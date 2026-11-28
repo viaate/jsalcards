@@ -4,7 +4,8 @@ Everything here reads files the other builds made (the directory, the IEM season
 files and zone polygons the weights build cached, the station archive) and writes
 only under ``out/internal/predict`` (gitignored): the per-day weather classes
 (``weather.parquet``) and the labels (``labels.parquet``), with their report and the
-audit sample. The model itself is fit from those by :mod:`snowlight.predict.pool`.
+audit sample, and the wind record beside the classes (``weather-wind.parquet``, never
+counted). The model itself is fit from those by :mod:`snowlight.predict.pool`.
 """
 
 import bisect
@@ -23,10 +24,12 @@ import polars as pl
 
 from snowlight.predict import pool
 from snowlight.predict.alerts_history import (
+    HistoryClasses,
     Reach,
     district_day_classes,
     read_season,
     school_day_classes,
+    school_day_winds,
 )
 from snowlight.predict.artifact import (
     SITUATION_KEYS,
@@ -194,6 +197,8 @@ class HistoryPlaces:
     """Season to its cached IEM file."""
     headsup_files: dict[int, Path] = field(default_factory=dict)
     """Season to its cached heads-up file (S7-F; empty unless asked for)."""
+    wind_files: dict[int, Path] = field(default_factory=dict)
+    """Season to its cached wind file (SCHOOLS-WIND W1; empty unless asked for)."""
 
 
 def history_places(
@@ -201,10 +206,15 @@ def history_places(
     schools: pl.DataFrame,
     seasons: Sequence[int],
     headsup: Mapping[int, Path] | None = None,
+    wind: Mapping[int, Path] | None = None,
 ) -> HistoryPlaces:  # pragma: no cover - reads the cached NWS and IEM files
     """Place every school in its zone versions, season by season, as the weights build does.
     ``headsup`` (S7-F) adds each season's heads-up file, so the zone book also holds the
-    versions its watches and cold advisories were issued for."""
+    versions its watches and cold advisories were issued for; ``wind`` (SCHOOLS-WIND W1) adds
+    each season's wind file the same way. A book with more rows can place a school apart
+    (another season's versions, a closer archived outline), so ``predict labels`` takes the
+    class reach from a placement without the wind files and only the wind rows' reach from
+    one with them (``weather.parquet`` byte-equal with and without them)."""
     from snowlight.sources.nws.http import HttpCache, make_client  # noqa: PLC0415
     from snowlight.weights import archive, schoolzones, zonepolys, zones  # noqa: PLC0415
     from snowlight.weights import schools as weight_schools  # noqa: PLC0415
@@ -226,6 +236,21 @@ def history_places(
                     + tuple(read_headsup(headsup[file.year].read_text(encoding="utf-8"))[0]),
                 )
                 if file.year in headsup
+                else file
+                for file in files
+            ]
+        if wind:
+            from dataclasses import replace  # noqa: PLC0415
+
+            from snowlight.predict.inputs import read_wind  # noqa: PLC0415
+
+            files = [
+                replace(
+                    file,
+                    rows=file.rows
+                    + tuple(read_wind(wind[file.year].read_text(encoding="utf-8"))[0]),
+                )
+                if file.year in wind
                 else file
                 for file in files
             ]
@@ -265,6 +290,7 @@ def history_places(
         zone_of_school,
         {file.year: file.file.path for file in files},
         dict(headsup or {}),
+        dict(wind or {}),
     )
 
 
@@ -298,16 +324,25 @@ def school_zones(
     return district_of_school, private_of_school, zone_by_index
 
 
-def weather_history(
+@dataclass(frozen=True, slots=True)
+class SchoolClasses:
+    """Every school-day above ``none`` (:func:`school_day_classes`) and the time zone each
+    directory index was classed in: what :func:`weather_history` and :func:`wind_history`
+    both read."""
+
+    classes: HistoryClasses
+    zone_by_index: list[str | None]
+
+
+def history_classes(
     places: HistoryPlaces, schools: pl.DataFrame, config: PredictConfig
-) -> tuple[pl.DataFrame, pl.DataFrame, dict[str, object], pl.DataFrame]:
-    """Each (district, day) whose class is above ``none``, each (private school, day) the same
-    way (its own school's class), the counts behind them, and each (charter LEA, day) by all
-    its schools (:func:`charter_lea_schools`; ``weather-charter.parquet``, apart from the
-    districts' file so that no exposure or label moves)."""
+) -> SchoolClasses:
+    """Every school-day's class at the snapshot, from the class rows of ``places``' season
+    files, each school in its district's zone (a private school in its own; a charter school
+    in its charter LEA's)."""
     weather = config.weather
     window = Window(weather.window_from, weather.window_until, weather.snapshot_hour)
-    district_of_school, private_of_school, zone_by_index = school_zones(places, schools)
+    _, _, zone_by_index = school_zones(places, schools)
     charter = charter_lea_schools(schools)
     charter_of_school = charter.select(
         pl.col("index").cast(pl.Int64).alias("school"), pl.col("district_id").alias("district")
@@ -322,7 +357,30 @@ def weather_history(
         for season, path in sorted(places.files.items())
         for row in read_season(path.read_text(encoding="utf-8"), season)
     ]
-    classes = school_day_classes(rows, places.reach, zone_by_index, window)
+    return SchoolClasses(
+        school_day_classes(rows, places.reach, zone_by_index, window), zone_by_index
+    )
+
+
+def weather_history(
+    places: HistoryPlaces,
+    schools: pl.DataFrame,
+    config: PredictConfig,
+    found_classes: SchoolClasses | None = None,
+) -> tuple[pl.DataFrame, pl.DataFrame, dict[str, object], pl.DataFrame]:
+    """Each (district, day) whose class is above ``none``, each (private school, day) the same
+    way (its own school's class), the counts behind them, and each (charter LEA, day) by all
+    its schools (:func:`charter_lea_schools`; ``weather-charter.parquet``, apart from the
+    districts' file so that no exposure or label moves). ``found_classes`` is
+    :func:`history_classes` of the same inputs, when the caller already has it."""
+    weather = config.weather
+    district_of_school, private_of_school, _ = school_zones(places, schools)
+    charter = charter_lea_schools(schools)
+    charter_of_school = charter.select(
+        pl.col("index").cast(pl.Int64).alias("school"), pl.col("district_id").alias("district")
+    )
+    found_classes = found_classes or history_classes(places, schools, config)
+    classes = found_classes.classes
     found = district_day_classes(classes.frame, district_of_school, weather.covered_share)
     private_found = district_day_classes(classes.frame, private_of_school, weather.covered_share)
     charter_found = district_day_classes(classes.frame, charter_of_school, weather.covered_share)
@@ -341,6 +399,135 @@ def weather_history(
         },
     }
     return found, private_found, stats, charter_found
+
+
+# --- the wind record (SCHOOLS-WIND W1: recorded beside the classes, never counted) --------------
+
+WIND_MARK_SHARE: Final = 0.5
+"""The wind mark rule's share: a district-day is marked when at least this share of its
+eligible schools is under a High Wind Warning with no class code, and no class covers
+``covered_share`` of them (the W3 spec may only reuse the rule)."""
+WIND_COLUMNS: Final = (
+    "district", "day", "hw_alone_share", "wi_alone_share", "strict", "wind_any", "wind_mark",
+)  # fmt: skip
+
+
+def wind_frame(
+    winds: pl.DataFrame,
+    classes: pl.DataFrame,
+    district_of_school: pl.DataFrame,
+    weather: pl.DataFrame,
+) -> pl.DataFrame:
+    """Each (district, day) with an eligible school under a High Wind Warning or a Wind
+    Advisory at the snapshot (so ``wind_any`` is true on every row; a district-day with none
+    is not in the frame).
+
+    ``winds`` is :func:`~snowlight.predict.alerts_history.school_day_winds`' frame,
+    ``classes`` :attr:`HistoryClasses.frame` (the school-days with a class code),
+    ``district_of_school`` the eligible schools (``school``, ``district``) and ``weather``
+    the district-day classes (``weather.parquet``). ``hw_alone_share`` is the share of the
+    district's eligible schools under HW.W with no class code, ``wi_alone_share`` the same for
+    WI.Y (an HW.W beside it or not), ``strict`` that no eligible school has a class code, and
+    ``wind_mark`` the wind mark rule (:data:`WIND_MARK_SHARE`, no class by the covered share).
+    """
+    totals = district_of_school.group_by("district").agg(pl.len().alias("eligible"))
+    coded = (
+        classes.select("school", "day")
+        .unique()
+        .join(district_of_school, on="school", how="inner")
+        .group_by("district", "day")
+        .agg(pl.len().alias("coded"))
+    )
+    marked_class = weather.select("district", "day", pl.lit(True).alias("has_class"))
+    per = (
+        winds.join(district_of_school, on="school", how="inner")
+        .join(
+            classes.select("school", "day", pl.lit(True).alias("school_coded")),
+            on=("school", "day"),
+            how="left",
+        )
+        .with_columns(pl.col("school_coded").fill_null(False))
+        .group_by("district", "day")
+        .agg(
+            (pl.col("hw") & ~pl.col("school_coded")).sum().alias("hw_alone"),
+            (pl.col("wi") & ~pl.col("school_coded")).sum().alias("wi_alone"),
+            (pl.col("hw") | pl.col("wi")).any().alias("wind_any"),
+        )
+        .join(totals, on="district", how="inner")
+        .join(coded, on=("district", "day"), how="left")
+        .join(marked_class, on=("district", "day"), how="left")
+    )
+    hw_share = (pl.col("hw_alone") / pl.col("eligible")).alias("hw_alone_share")
+    return (
+        per.with_columns(
+            hw_share,
+            (pl.col("wi_alone") / pl.col("eligible")).alias("wi_alone_share"),
+            (pl.col("coded").fill_null(0) == 0).alias("strict"),
+            pl.col("has_class").fill_null(False),
+        )
+        .with_columns(
+            ((pl.col("hw_alone_share") >= WIND_MARK_SHARE) & ~pl.col("has_class")).alias(
+                "wind_mark"
+            )
+        )
+        .filter(pl.col("wind_any"))
+        .select(WIND_COLUMNS)
+        .sort("district", "day")
+    )
+
+
+def wind_history(
+    wind_places: HistoryPlaces,
+    schools: pl.DataFrame,
+    config: PredictConfig,
+    found_classes: SchoolClasses,
+    weather: pl.DataFrame,
+) -> tuple[pl.DataFrame, dict[str, object]]:
+    """The wind record (``weather-wind.parquet``, :func:`wind_frame`) and its counts.
+
+    The wind rows are each season's wind file in ``wind_places`` (a placement whose zone book
+    holds their versions: :func:`history_places` with ``wind``), read as the class rows are
+    (zone rows only, at the class rule's snapshot and window), each school in the zone it was
+    classed in (``found_classes``). Nothing here changes a class: ``weather`` is read, not
+    written.
+    """
+    window = Window(
+        config.weather.window_from, config.weather.window_until, config.weather.snapshot_hour
+    )
+    from snowlight.predict.inputs import WIND_CODES  # noqa: PLC0415
+
+    district_of_school, _, _ = school_zones(wind_places, schools)
+    parts: list[pl.DataFrame] = []
+    seasons: dict[str, object] = {}
+    for season, path in sorted(wind_places.wind_files.items()):
+        rows = read_season(path.read_text(encoding="utf-8"), season, codes=WIND_CODES)
+        found = school_day_winds(rows, wind_places.reach, found_classes.zone_by_index, window)
+        parts.append(found.frame)
+        by_code = Counter(row.code for row in rows)
+        seasons[str(season)] = {
+            "rows_by_code": dict(sorted(by_code.items())),
+            "rows_reaching_by_code": found.by_code,
+            "rows_unresolved": found.rows_unresolved,
+            "school_days": found.frame.height,
+        }
+    winds = (
+        pl.concat(parts)
+        .group_by("school", "day")
+        .agg(pl.col("hw").any(), pl.col("wi").any())
+        .sort("school", "day")
+        if parts
+        else pl.DataFrame(
+            schema={"school": pl.Int64, "day": pl.Date, "hw": pl.Boolean, "wi": pl.Boolean}
+        )
+    )
+    frame = wind_frame(winds, found_classes.classes.frame, district_of_school, weather)
+    stats: dict[str, object] = {
+        "seasons": seasons,
+        "district_days": frame.height,
+        "wind_mark": int(frame["wind_mark"].sum()),
+        "wind_mark_strict": int((frame["wind_mark"] & frame["strict"]).sum()),
+    }
+    return frame, stats
 
 
 # --- the archive --------------------------------------------------------------------------------

@@ -21,6 +21,9 @@ for, school year by school year, as the weights build places them
 the product was issued. Only the codes of
 :data:`~snowlight.predict.situations.CLASS_BY_CODE` are read; zone rows only (the only
 county rows in the files are flash flood warnings, which no class reads).
+
+The wind record (SCHOOLS-WIND W1) reads the wind files' zone rows the same way, placed and timed
+as a class row is, and makes no class of them (:func:`school_day_winds`).
 """
 
 import csv
@@ -43,6 +46,7 @@ from snowlight.predict.situations import (
     Event,
     WeatherClass,
     Window,
+    in_effect,
     issued_counts,
     school_class,
 )
@@ -306,6 +310,84 @@ def school_day_classes(
         )
     else:
         frame = pl.DataFrame(schema={"school": pl.Int64, "day": pl.Date, "weather": pl.Int8})
+    return HistoryClasses(frame, counted, unresolved, dict(sorted(by_code.items())))
+
+
+WIND_FLAGS: Final = {"HW.W": "hw", "WI.Y": "wi"}
+"""The wind codes the wind record flags per school (SCHOOLS-WIND W1); an Extreme Wind Warning
+has no zone rows (it is issued by county) and flags nothing."""
+
+
+def row_wind_days(row: HistoryRow, zone: str, window: Window) -> list[date]:
+    """The school days a wind ``row`` is in effect for in ``zone`` at each day's snapshot: the
+    class rule's issue time, span and window (:func:`row_classes`), with no class."""
+    found: list[date] = []
+    for day in days_touched(row, zone):
+        as_of = window.snapshot(day, zone)
+        if in_effect(row.event(as_of), day, zone, window, as_of):
+            found.append(day)
+    return found
+
+
+def school_day_winds(
+    rows: Iterable[HistoryRow],
+    reach: Reach,
+    zone_of_school: Sequence[str | None],
+    window: Window,
+) -> HistoryClasses:
+    """Every (school, day) a High Wind Warning or a Wind Advisory is in effect for, at the
+    day's snapshot, as :func:`school_day_classes` places and times a class row.
+
+    The frame's columns: ``school``, ``day``, ``hw`` and ``wi`` (booleans). ``by_code``
+    counts the rows that reached a school.
+    """
+    zones = np.array([zone or "" for zone in zone_of_school], dtype=object)
+    schools_out: list[npt.NDArray[np.int64]] = []
+    days_out: list[npt.NDArray[np.int32]] = []
+    hw_out: list[npt.NDArray[np.bool_]] = []
+    counted = 0
+    unresolved = 0
+    by_code: dict[str, int] = defaultdict(int)
+    epoch = date(1970, 1, 1)
+    for row in rows:
+        counted += 1
+        flag = WIND_FLAGS.get(row.code)
+        if flag is None:
+            continue
+        reached = reach.schools(row)
+        if reached is None:
+            unresolved += 1
+            continue
+        if not reached.size:
+            continue
+        by_code[row.code] += 1
+        row_zones = zones[reached]
+        for zone in sorted(set(row_zones.tolist()) - {""}):
+            group = reached[row_zones == zone]
+            for day in row_wind_days(row, zone, window):
+                schools_out.append(group)
+                days_out.append(np.full(group.size, (day - epoch).days, dtype=np.int32))
+                hw_out.append(np.full(group.size, flag == "hw", dtype=np.bool_))
+    if schools_out:
+        hw = np.concatenate(hw_out)
+        frame = (
+            pl.DataFrame(
+                {
+                    "school": np.concatenate(schools_out),
+                    "day": np.concatenate(days_out),
+                    "hw": hw,
+                    "wi": ~hw,
+                }
+            )
+            .group_by("school", "day")
+            .agg(pl.col("hw").any(), pl.col("wi").any())
+            .with_columns(pl.col("day").cast(pl.Date))
+            .sort("school", "day")
+        )
+    else:
+        frame = pl.DataFrame(
+            schema={"school": pl.Int64, "day": pl.Date, "hw": pl.Boolean, "wi": pl.Boolean}
+        )
     return HistoryClasses(frame, counted, unresolved, dict(sorted(by_code.items())))
 
 

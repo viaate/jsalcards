@@ -196,6 +196,30 @@ def test_school_and_district_classes_by_the_half_rule() -> None:
     assert Reach({}, {}, {}).schools(rows[0]) is None
 
 
+def test_a_wind_row_never_changes_a_class() -> None:
+    # SCHOOLS-WIND W1: HW.W, WI.Y and EW.W are read beside the classes and make none.
+    reach = Reach(
+        members={"MOZ028/a": np.array([0, 1, 2], dtype=np.int64)},
+        extra={},
+        key_of={("MOZ028", 1000.5): "MOZ028/a"},
+    )
+    winds = [
+        row(phenomena="HW", eventid="2"),
+        row(phenomena="WI", significance="Y", eventid="3"),
+        row(phenomena="EW", eventid="4"),
+    ]
+    codes = {"WS.W", "WW.Y", "HW.W", "WI.Y", "EW.W"}
+    zones = [CHICAGO] * 3
+    for classes in ([row()], [row(phenomena="WW", significance="Y")], []):
+        alone = school_day_classes(read_season(season_csv(classes), 2024), reach, zones, WINDOW)
+        mixed = read_season(season_csv(classes + winds), 2024, codes)
+        assert len(mixed) == len(classes) + len(winds)
+        with_wind = school_day_classes(mixed, reach, zones, WINDOW)
+        assert with_wind.frame.equals(alone.frame)
+    only_wind = read_season(season_csv(winds), 2024, codes)
+    assert all(row_classes(item, CHICAGO, WINDOW) == [] for item in only_wind)
+
+
 def test_live_events_skip_ended_cancelled_and_other_codes() -> None:
     feed = parse_active(
         world.feed_bytes(

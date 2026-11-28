@@ -444,3 +444,104 @@ def load_headsup(
         file.provenance.size,
         parse_iso_utc(file.provenance.checked_at) >= end + FINAL_AFTER,
     )
+
+
+# --- the wind history (SCHOOLS-WIND W1: recorded beside the classes, never counted) -------------
+
+WIND_PAIRS: Final = (("HW", "W"), ("WI", "Y"), ("EW", "W"))
+"""The phenomena and significance pairs of the wind file: High Wind Warning, Wind Advisory and
+Extreme Wind Warning (:data:`~snowlight.predict.situations.WIND_BY_CODE`)."""
+WIND_CODES: Final = frozenset(
+    f"{phenomena}.{significance}" for phenomena, significance in WIND_PAIRS
+)
+WIND_FOLDER: Final = "watchwarn-wind-csv"
+
+
+def wind_url(year: int) -> str:
+    """The ``watchwarn.py`` CSV request for one school year of wind rows: the weights build's
+    request (:func:`snowlight.weights.archive.year_url`) with the wind pairs."""
+    first, end = request_window(year)
+    query = {
+        "accept": "csv",
+        "sts": f"{first.isoformat()}T00:00Z",
+        "ets": f"{end.isoformat()}T00:00Z",
+        "limitps": "1",
+        "phenomena": ",".join(phenomena for phenomena, _ in WIND_PAIRS),
+        "significance": ",".join(significance for _, significance in WIND_PAIRS),
+        "location_group": "states",
+        "states": ",".join(sorted(set(CONUS_STATES))),
+    }
+    return f"{WATCHWARN_URL}?{urlencode(query, safe=',:')}"
+
+
+def wind_path(root: Path, year: int) -> Path:
+    """Where one school year's wind file is cached (beside the heads-up files, in its own
+    folder)."""
+    return root / "mesonet.agron.iastate.edu" / WIND_FOLDER / f"{year}-{year + 1}.csv"
+
+
+@dataclass(frozen=True, slots=True)
+class WindSeason:
+    """One school year's wind file: its zone rows by code, the county rows dropped, and its
+    provenance."""
+
+    year: int
+    path: Path
+    rows: int
+    by_code: Mapping[str, int]
+    county_rows: Mapping[str, int]
+    """County rows by code, dropped (the Extreme Wind Warning is issued by county; every one
+    in 2013-26 sat under a Hurricane Warning for its own county, which the class already
+    counts)."""
+    sha256: str
+    url: str
+    bytes: int
+    final: bool
+
+
+def read_wind(text: str) -> tuple[list[EventRow], dict[str, int], dict[str, int]]:
+    """The zone rows of one wind file, their count by code, and the county rows dropped by
+    code (the class history reads zone rows only:
+    :func:`snowlight.predict.alerts_history.read_season`).
+
+    Raises:
+        snowlight.weights.archive.ArchiveCsvError: the file is malformed or holds another code.
+    """
+    rows, _ = read_rows(text, codes=WIND_CODES)
+    zone_rows = [row for row in rows if row.ugc[2] == "Z"]
+    by_code: dict[str, int] = {}
+    county: dict[str, int] = {}
+    for row in rows:
+        into = by_code if row.ugc[2] == "Z" else county
+        into[row.code] = into.get(row.code, 0) + 1
+    return zone_rows, dict(sorted(by_code.items())), dict(sorted(county.items()))
+
+
+def load_wind(
+    year: int, http: HttpCache, root: Path = HEADS_UP_CACHE
+) -> WindSeason:  # pragma: no cover - IEM
+    """One school year's wind file, fetched when missing or provisional, as the heads-up files
+    are (:func:`load_headsup`: final once fetched 21 days after its window ended).
+
+    Raises:
+        snowlight.weights.archive.ArchiveCsvError: the file is malformed.
+    """
+    url, dest = wind_url(year), wind_path(root, year)
+    end = datetime.combine(request_window(year)[1], datetime.min.time(), tzinfo=UTC)
+    cached = http.cached(url, dest)
+    final_copy = (
+        cached is not None and parse_iso_utc(cached.provenance.checked_at) >= end + FINAL_AFTER
+    )
+    file = http.fetch(url, dest, max_age=None if final_copy else PROVISIONAL_MAX_AGE)
+    rows, by_code, county = read_wind(file.path.read_text(encoding="utf-8"))
+    return WindSeason(
+        year,
+        file.path,
+        len(rows),
+        by_code,
+        county,
+        file.provenance.sha256,
+        url,
+        file.provenance.size,
+        parse_iso_utc(file.provenance.checked_at) >= end + FINAL_AFTER,
+    )

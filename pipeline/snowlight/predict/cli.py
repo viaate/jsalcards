@@ -292,6 +292,17 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         action="store_true",
         help="keep the weather history of an earlier run in --out (it reads no archive)",
     )
+    labels.add_argument(
+        "--wind-cache",
+        type=Path,
+        default=inputs.HEADS_UP_CACHE,
+        help="where the wind files are cached (weather-wind.parquet: recorded, never counted)",
+    )
+    labels.add_argument(
+        "--no-wind",
+        action="store_true",
+        help="fetch no wind file and write no weather-wind.parquet (the byte-equal gate's run)",
+    )
     labels.set_defaults(handler=run_labels)
 
     fit = actions.add_parser("train", help="fit the model and write model.json.gz")
@@ -544,13 +555,15 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
         weather = pl.read_parquet(paths.out / "weather.parquet")
         private = pl.read_parquet(paths.out / "private.parquet")
         private_weather = pl.read_parquet(paths.out / "weather-private.parquet")
+        _out("wind: --reuse-weather keeps the earlier run's weather-wind.parquet as it is")
     else:
         seasons = list(range(config.labels.first_season, season_of(date.today())))
         places = train.history_places(paths, schools, seasons)
         table = train.district_table(schools, places.zone_of_school)
         private = train.private_table(schools, places.zone_of_school)
+        classes = train.history_classes(places, schools, config)
         weather, private_weather, stats, charter_weather = train.weather_history(
-            places, schools, config
+            places, schools, config, classes
         )
         paths.out.mkdir(parents=True, exist_ok=True)
         table.write_parquet(paths.out / "districts.parquet")
@@ -559,6 +572,12 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
         private_weather.write_parquet(paths.out / "weather-private.parquet")
         charter_weather.write_parquet(paths.out / "weather-charter.parquet")
         write_json(paths.out / "weather-stats.json", json.loads(json.dumps(stats, default=str)))
+        if args.no_wind:
+            for name in ("weather-wind.parquet", "weather-wind-stats.json"):
+                (paths.out / name).unlink(missing_ok=True)
+            _out("wind: --no-wind, so no wind file read and no weather-wind.parquet")
+        else:
+            labels_wind(args.wind_cache, paths, schools, seasons, config, classes, weather)
     _out(f"weather: {weather.height:,} district-days, {private_weather.height:,} private days")
     zone_of = {
         d: z for d, z in zip(table["district"], table["time_zone"], strict=True) if z is not None
@@ -593,6 +612,50 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
         f"school-days; report and audit in {paths.out}"
     )
     return 0
+
+
+def labels_wind(  # noqa: PLR0913, PLR0917 - the weather history's inputs and what it found
+    cache: Path,
+    paths: train.TrainPaths,
+    schools: pl.DataFrame,
+    seasons: Sequence[int],
+    config: PredictConfig,
+    classes: train.SchoolClasses,
+    weather: pl.DataFrame,
+) -> None:  # pragma: no cover - IEM and the cached NWS files
+    """``predict labels``' wind record (SCHOOLS-WIND W1): fetch each season's wind file, place
+    its zone versions, and write ``weather-wind.parquet`` and its counts. Nothing it does
+    reaches ``weather.parquet`` or a label: the class placement is the one before it."""
+    from snowlight.sources.nws.http import HttpCache  # noqa: PLC0415
+
+    started = time.monotonic()
+    with HttpCache(inputs.client()) as http:
+        files = [inputs.load_wind(season, http, cache) for season in seasons]
+    fetched = time.monotonic() - started
+    wind_places = train.history_places(
+        paths, schools, seasons, wind={found.year: found.path for found in files}
+    )
+    frame, stats = train.wind_history(wind_places, schools, config, classes, weather)
+    stats["files"] = {
+        str(found.year): {
+            "zone_rows_by_code": dict(found.by_code),
+            "county_rows_dropped": dict(found.county_rows),
+            "sha256": found.sha256,
+            "bytes": found.bytes,
+            "final": found.final,
+            "url": found.url,
+        }
+        for found in files
+    }
+    stats["fetch_seconds"] = round(fetched, 1)
+    stats["seconds"] = round(time.monotonic() - started, 1)
+    frame.write_parquet(paths.out / "weather-wind.parquet")
+    write_json(paths.out / "weather-wind-stats.json", json.loads(json.dumps(stats, default=str)))
+    _out(
+        f"wind: {len(files)} files ({sum(found.bytes for found in files):,} bytes, fetched in "
+        f"{fetched:.1f} s), {frame.height:,} district-days, {stats['wind_mark']:,} marked; "
+        f"recorded, never counted ({stats['seconds']} s)"
+    )
 
 
 def write_audit(  # noqa: PLR0913, PLR0917 - the run and the labels it made

@@ -95,6 +95,16 @@ and Lake Effect Snow Watches folded into the Winter Storm Watch in 2017, the Win
 and Advisory became the Extreme Cold Watch and the Cold Weather Advisory in October 2024). There
 is no Ice Storm Watch and no Extreme Cold Advisory. Read by no class: F1 downloads them only."""
 
+WIND_BY_CODE: Final[dict[str, str]] = {
+    "HW.W": "high_wind_warning",
+    "WI.Y": "wind_advisory",
+    "EW.W": "extreme_wind_warning",
+}
+"""The wind VTEC codes the history records beside the classes (SCHOOLS-WIND W1). No class, no
+heads-up and no label reads them: :attr:`Event.weather` stays ``None`` for each, so a wind-only
+day stays ``none``. Only ``weather-wind.parquet`` holds them
+(:func:`snowlight.predict.train.wind_history`)."""
+
 type Group = Literal["none", "advisory", "snow", "severe", "cold", "tropical"]
 
 GROUP_OF: Final[dict[WeatherClass, Group]] = {
@@ -211,6 +221,16 @@ class Window:
 def counts(event: Event, day: date, zone: str, window: Window, as_of: datetime) -> bool:
     """Whether ``event`` counts for a school in ``zone`` on ``day``, known at ``as_of``."""
     if event.weather is None or event.issued > as_of:
+        return False
+    start, end = window.span(day, zone)
+    return event.start < end and (event.end is None or event.end > start)
+
+
+def in_effect(event: Event, day: date, zone: str, window: Window, as_of: datetime) -> bool:
+    """Whether ``event``, of any code, is in effect for a school in ``zone`` on ``day`` as known
+    at ``as_of``: :func:`counts` without its class check. The wind record uses it, so a wind
+    code is taken at the class rule's own snapshot and window."""
+    if event.issued > as_of:
         return False
     start, end = window.span(day, zone)
     return event.start < end and (event.end is None or event.end > start)
