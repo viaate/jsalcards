@@ -6,6 +6,7 @@ itself is the weights package's (tested with real IEM rows in tests/weights/).
 
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import UTC, date, datetime, time
@@ -544,3 +545,23 @@ def test_cli_wind_plan_writes_the_wanted_file_and_keeps_the_requests_after_its_a
     assert (wanted.read_bytes(), requests.read_bytes()) == first
     assert main([*args[:5], str(cdx), "--reask"]) == 1
     assert "--reask needs --wind" in capsys.readouterr().err
+
+
+def test_committed_wind_plan_names_registered_stations_and_their_archive_urls() -> None:
+    from snowlight.sources.stations.registry import DEFAULT_REGISTRY_DIR  # noqa: PLC0415
+
+    plan = json.loads((DEFAULT_REGISTRY_DIR / "archive-wanted-wind.json").read_text("utf-8"))
+    assert set(plan) == {"about", "asks", "kept"}
+    registry = load_registry()
+    why = re.compile(r"^(wind day|calm match for) [0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    for ask in plan["asks"]:
+        assert set(ask) == {"timestamp", "url", "station", "why"}
+        assert ask["url"] in {str(url) for url in registry.stations[ask["station"]].archive_urls}
+        assert why.match(ask["why"])
+        # The why's day is the wind day; a wind day's own capture is on it.
+        if ask["why"].startswith("wind day"):
+            assert ask["why"].endswith(
+                f"{ask['timestamp'][:4]}-{ask['timestamp'][4:6]}-{ask['timestamp'][6:8]}"
+            )
+    keys = [(item["timestamp"], item["url"]) for item in plan["asks"] + plan["kept"]]
+    assert len(keys) == len(set(keys))

@@ -1,6 +1,1596 @@
 {
  "snapshots": [
   {
+   "timestamp": "20251209145807",
+   "url": "https://www.conradschools.org/",
+   "station": "apptegy-conrad-mt",
+   "why": "wind day 2025-12-09"
+  },
+  {
+   "timestamp": "20220104145741",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "wind day 2022-01-04"
+  },
+  {
+   "timestamp": "20220107145636",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "calm match for 2022-01-04"
+  },
+  {
+   "timestamp": "20220110145702",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "calm match for 2022-01-04"
+  },
+  {
+   "timestamp": "20220201150939",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "wind day 2022-02-01"
+  },
+  {
+   "timestamp": "20220202145737",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "calm match for 2022-02-01"
+  },
+  {
+   "timestamp": "20220204145703",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "calm match for 2022-02-01"
+  },
+  {
+   "timestamp": "20260218150543",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "wind day 2026-02-18"
+  },
+  {
+   "timestamp": "20260312131025",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "wind day 2026-03-12"
+  },
+  {
+   "timestamp": "20260521135254",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "calm match for 2026-03-12"
+  },
+  {
+   "timestamp": "20260615141341",
+   "url": "https://www.converse2.org/",
+   "station": "apptegy-converse2-wy",
+   "why": "calm match for 2026-03-12"
+  },
+  {
+   "timestamp": "20250317134221",
+   "url": "https://www.landerschools.org/",
+   "station": "apptegy-fremont-1-wy",
+   "why": "wind day 2025-03-17"
+  },
+  {
+   "timestamp": "20250311143924",
+   "url": "https://www.landerschools.org/",
+   "station": "apptegy-fremont-1-wy",
+   "why": "calm match for 2025-03-17"
+  },
+  {
+   "timestamp": "20250310152719",
+   "url": "https://www.landerschools.org/",
+   "station": "apptegy-fremont-1-wy",
+   "why": "calm match for 2025-03-17"
+  },
+  {
+   "timestamp": "20211202151017",
+   "url": "https://geraldine.k12.mt.us/",
+   "station": "apptegy-geraldine-mt",
+   "why": "wind day 2021-12-02"
+  },
+  {
+   "timestamp": "20260313142038",
+   "url": "https://www.mvsd21.org/",
+   "station": "apptegy-marsh-valley-id",
+   "why": "wind day 2026-03-13"
+  },
+  {
+   "timestamp": "20260303142934",
+   "url": "https://www.mvsd21.org/",
+   "station": "apptegy-marsh-valley-id",
+   "why": "calm match for 2026-03-13"
+  },
+  {
+   "timestamp": "20260331141847",
+   "url": "https://www.mvsd21.org/",
+   "station": "apptegy-marsh-valley-id",
+   "why": "calm match for 2026-03-13"
+  },
+  {
+   "timestamp": "20250317124527",
+   "url": "https://www.pcsd1.org/",
+   "station": "apptegy-park-1-wy",
+   "why": "wind day 2025-03-17"
+  },
+  {
+   "timestamp": "20250324140710",
+   "url": "https://www.pcsd1.org/",
+   "station": "apptegy-park-1-wy",
+   "why": "calm match for 2025-03-17"
+  },
+  {
+   "timestamp": "20250328141107",
+   "url": "https://www.pcsd1.org/",
+   "station": "apptegy-park-1-wy",
+   "why": "calm match for 2025-03-17"
+  },
+  {
+   "timestamp": "20241028123754",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "wind day 2024-10-28"
+  },
+  {
+   "timestamp": "20241029123929",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2024-10-28"
+  },
+  {
+   "timestamp": "20241031131652",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2024-10-28"
+  },
+  {
+   "timestamp": "20250130140220",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "wind day 2025-01-30"
+  },
+  {
+   "timestamp": "20250131150256",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2025-01-30"
+  },
+  {
+   "timestamp": "20250114143721",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2025-01-30"
+  },
+  {
+   "timestamp": "20251110134820",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "wind day 2025-11-10"
+  },
+  {
+   "timestamp": "20251117133339",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2025-11-10"
+  },
+  {
+   "timestamp": "20251118161112",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2025-11-10"
+  },
+  {
+   "timestamp": "20251114143340",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "wind day 2025-11-14"
+  },
+  {
+   "timestamp": "20260320150735",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "wind day 2026-03-20"
+  },
+  {
+   "timestamp": "20260406131433",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2026-03-20"
+  },
+  {
+   "timestamp": "20260302140519",
+   "url": "https://www.sunburst.k12.mt.us/",
+   "station": "apptegy-sunburst-mt",
+   "why": "calm match for 2026-03-20"
+  },
+  {
+   "timestamp": "20251217160901",
+   "url": "https://www.kxly.com/weather/school-closures/",
+   "station": "blox-kxly",
+   "why": "wind day 2025-12-17"
+  },
+  {
+   "timestamp": "20211027124158",
+   "url": "https://www.boston25news.com/weather/school-closings/",
+   "station": "cox-wfxt",
+   "why": "wind day 2021-10-27"
+  },
+  {
+   "timestamp": "20230411141350",
+   "url": "https://www.livingston.k12.mt.us/",
+   "station": "edlio-livingston-mt",
+   "why": "wind day 2023-04-11"
+  },
+  {
+   "timestamp": "20230307152144",
+   "url": "https://www.livingston.k12.mt.us/",
+   "station": "edlio-livingston-mt",
+   "why": "calm match for 2023-04-11"
+  },
+  {
+   "timestamp": "20220405124700",
+   "url": "https://www.natronaschools.org/",
+   "station": "edlio-natrona-wy",
+   "why": "wind day 2022-04-05"
+  },
+  {
+   "timestamp": "20220404124607",
+   "url": "https://www.natronaschools.org/",
+   "station": "edlio-natrona-wy",
+   "why": "calm match for 2022-04-05"
+  },
+  {
+   "timestamp": "20220407125024",
+   "url": "https://www.natronaschools.org/",
+   "station": "edlio-natrona-wy",
+   "why": "calm match for 2022-04-05"
+  },
+  {
+   "timestamp": "20220406131035",
+   "url": "https://www.natronaschools.org/",
+   "station": "edlio-natrona-wy",
+   "why": "wind day 2022-04-06"
+  },
+  {
+   "timestamp": "20220331135715",
+   "url": "https://www.bcbe.org/",
+   "station": "finalsite-baldwin-al",
+   "why": "wind day 2022-03-31"
+  },
+  {
+   "timestamp": "20220401135549",
+   "url": "https://www.bcbe.org/",
+   "station": "finalsite-baldwin-al",
+   "why": "calm match for 2022-03-31"
+  },
+  {
+   "timestamp": "20220329135509",
+   "url": "https://www.bcbe.org/",
+   "station": "finalsite-baldwin-al",
+   "why": "calm match for 2022-03-31"
+  },
+  {
+   "timestamp": "20240109135342",
+   "url": "https://www.bcbe.org/",
+   "station": "finalsite-baldwin-al",
+   "why": "wind day 2024-01-09"
+  },
+  {
+   "timestamp": "20240124143625",
+   "url": "https://www.bcbe.org/",
+   "station": "finalsite-baldwin-al",
+   "why": "calm match for 2024-01-09"
+  },
+  {
+   "timestamp": "20240205134312",
+   "url": "https://www.bcbe.org/",
+   "station": "finalsite-baldwin-al",
+   "why": "calm match for 2024-01-09"
+  },
+  {
+   "timestamp": "20230412142823",
+   "url": "https://www.bsd7.org/",
+   "station": "finalsite-bozeman-mt",
+   "why": "wind day 2023-04-12"
+  },
+  {
+   "timestamp": "20230410140335",
+   "url": "https://www.bsd7.org/",
+   "station": "finalsite-bozeman-mt",
+   "why": "calm match for 2023-04-12"
+  },
+  {
+   "timestamp": "20230406152820",
+   "url": "https://www.bsd7.org/",
+   "station": "finalsite-bozeman-mt",
+   "why": "calm match for 2023-04-12"
+  },
+  {
+   "timestamp": "20260227151740",
+   "url": "https://www.bsd7.org/",
+   "station": "finalsite-bozeman-mt",
+   "why": "wind day 2026-02-27"
+  },
+  {
+   "timestamp": "20251204134013",
+   "url": "https://www.bsd7.org/",
+   "station": "finalsite-bozeman-mt",
+   "why": "calm match for 2026-02-27"
+  },
+  {
+   "timestamp": "20251209144652",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2025-12-09"
+  },
+  {
+   "timestamp": "20260108161822",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2025-12-09"
+  },
+  {
+   "timestamp": "20260122144256",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2025-12-09"
+  },
+  {
+   "timestamp": "20260317130216",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-03-17"
+  },
+  {
+   "timestamp": "20260323130550",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-03-17"
+  },
+  {
+   "timestamp": "20260324130621",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-03-17"
+  },
+  {
+   "timestamp": "20260318130045",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-03-18"
+  },
+  {
+   "timestamp": "20260319132442",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-03-19"
+  },
+  {
+   "timestamp": "20260320130120",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-03-20"
+  },
+  {
+   "timestamp": "20260326130230",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-03-26"
+  },
+  {
+   "timestamp": "20260325130310",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-03-26"
+  },
+  {
+   "timestamp": "20260327130114",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-03-26"
+  },
+  {
+   "timestamp": "20260407130613",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-04-07"
+  },
+  {
+   "timestamp": "20260406130041",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-04-07"
+  },
+  {
+   "timestamp": "20260409130453",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-04-07"
+  },
+  {
+   "timestamp": "20260408130242",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-04-08"
+  },
+  {
+   "timestamp": "20260515130736",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-05-15"
+  },
+  {
+   "timestamp": "20260512130219",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-05-15"
+  },
+  {
+   "timestamp": "20260511130146",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "calm match for 2026-05-15"
+  },
+  {
+   "timestamp": "20251209155525",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "wind day 2025-12-09"
+  },
+  {
+   "timestamp": "20251208155325",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "calm match for 2025-12-09"
+  },
+  {
+   "timestamp": "20251210155337",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "calm match for 2025-12-09"
+  },
+  {
+   "timestamp": "20260107155501",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "wind day 2026-01-07"
+  },
+  {
+   "timestamp": "20260113155512",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "calm match for 2026-01-07"
+  },
+  {
+   "timestamp": "20260114155740",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "calm match for 2026-01-07"
+  },
+  {
+   "timestamp": "20260112155721",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "wind day 2026-01-12"
+  },
+  {
+   "timestamp": "20260225155745",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "wind day 2026-02-25"
+  },
+  {
+   "timestamp": "20260213155747",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "calm match for 2026-02-25"
+  },
+  {
+   "timestamp": "20260212155450",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "calm match for 2026-02-25"
+  },
+  {
+   "timestamp": "20260313151527",
+   "url": "https://www.ifschools.org/",
+   "station": "finalsite-idaho-falls-id",
+   "why": "wind day 2026-03-13"
+  },
+  {
+   "timestamp": "20260318140327",
+   "url": "https://www.ifschools.org/",
+   "station": "finalsite-idaho-falls-id",
+   "why": "calm match for 2026-03-13"
+  },
+  {
+   "timestamp": "20250203160254",
+   "url": "https://www.laramie2.org/",
+   "station": "finalsite-laramie-2-wy",
+   "why": "wind day 2025-02-03"
+  },
+  {
+   "timestamp": "20260218143114",
+   "url": "https://www.laramie2.org/",
+   "station": "finalsite-laramie-2-wy",
+   "why": "wind day 2026-02-18"
+  },
+  {
+   "timestamp": "20201014132108",
+   "url": "https://www.mcpsmt.org/",
+   "station": "finalsite-missoula-mt",
+   "why": "wind day 2020-10-14"
+  },
+  {
+   "timestamp": "20200817134615",
+   "url": "https://www.mcpsmt.org/",
+   "station": "finalsite-missoula-mt",
+   "why": "calm match for 2020-10-14"
+  },
+  {
+   "timestamp": "20251210134101",
+   "url": "https://www.sweetwater1.org/",
+   "station": "finalsite-sweetwater-1-wy",
+   "why": "wind day 2025-12-10"
+  },
+  {
+   "timestamp": "20260227145914",
+   "url": "https://www.sweetwater1.org/",
+   "station": "finalsite-sweetwater-1-wy",
+   "why": "calm match for 2025-12-10"
+  },
+  {
+   "timestamp": "20250305135207",
+   "url": "https://www.kake.com/app/closings/closings.xml",
+   "station": "gray-kake",
+   "why": "wind day 2025-03-05"
+  },
+  {
+   "timestamp": "20250310121344",
+   "url": "https://www.kake.com/app/closings/closings.xml",
+   "station": "gray-kake",
+   "why": "calm match for 2025-03-05"
+  },
+  {
+   "timestamp": "20250311120846",
+   "url": "https://www.kake.com/app/closings/closings.xml",
+   "station": "gray-kake",
+   "why": "calm match for 2025-03-05"
+  },
+  {
+   "timestamp": "20250320120943",
+   "url": "https://www.kake.com/app/closings/closings.xml",
+   "station": "gray-kake",
+   "why": "wind day 2025-03-20"
+  },
+  {
+   "timestamp": "20250321120828",
+   "url": "https://www.kake.com/app/closings/closings.xml",
+   "station": "gray-kake",
+   "why": "calm match for 2025-03-20"
+  },
+  {
+   "timestamp": "20250324115630",
+   "url": "https://www.kake.com/app/closings/closings.xml",
+   "station": "gray-kake",
+   "why": "calm match for 2025-03-20"
+  },
+  {
+   "timestamp": "20210115143606",
+   "url": "https://www.blackhillsfox.com/weather/closings/",
+   "station": "gray-kevn",
+   "why": "wind day 2021-01-15"
+  },
+  {
+   "timestamp": "20210202133311",
+   "url": "https://www.blackhillsfox.com/weather/closings/",
+   "station": "gray-kevn",
+   "why": "calm match for 2021-01-15"
+  },
+  {
+   "timestamp": "20210216140841",
+   "url": "https://www.blackhillsfox.com/weather/closings/",
+   "station": "gray-kevn",
+   "why": "calm match for 2021-01-15"
+  },
+  {
+   "timestamp": "20210115152055",
+   "url": "https://www.ksnblocal4.com/weather/closings/",
+   "station": "gray-ksnb",
+   "why": "wind day 2021-01-15"
+  },
+  {
+   "timestamp": "20180403140952",
+   "url": "http://www.kwch.com:80/weather/closings/",
+   "station": "gray-kwch",
+   "why": "wind day 2018-04-03"
+  },
+  {
+   "timestamp": "20181213161634",
+   "url": "https://www.koat.com/weather/closings",
+   "station": "hearst-koat",
+   "why": "wind day 2018-12-13"
+  },
+  {
+   "timestamp": "20181205151336",
+   "url": "https://www.koat.com/weather/closings",
+   "station": "hearst-koat",
+   "why": "calm match for 2018-12-13"
+  },
+  {
+   "timestamp": "20190110140822",
+   "url": "https://www.koat.com/weather/closings",
+   "station": "hearst-koat",
+   "why": "calm match for 2018-12-13"
+  },
+  {
+   "timestamp": "20201008103139",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "wind day 2020-10-08"
+  },
+  {
+   "timestamp": "20200916120403",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "calm match for 2020-10-08"
+  },
+  {
+   "timestamp": "20200831104116",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "calm match for 2020-10-08"
+  },
+  {
+   "timestamp": "20220218125342",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "wind day 2022-02-18"
+  },
+  {
+   "timestamp": "20220125121014",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "calm match for 2022-02-18"
+  },
+  {
+   "timestamp": "20220120113907",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "calm match for 2022-02-18"
+  },
+  {
+   "timestamp": "20260317122051",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "wind day 2026-03-17"
+  },
+  {
+   "timestamp": "20190315121738",
+   "url": "https://www.wlwt.com/weather/closings",
+   "station": "hearst-wlwt",
+   "why": "wind day 2019-03-15"
+  },
+  {
+   "timestamp": "20241212132057",
+   "url": "https://www.wmtw.com/weather/closings",
+   "station": "hearst-wmtw",
+   "why": "wind day 2024-12-12"
+  },
+  {
+   "timestamp": "20220218121242",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "wind day 2022-02-18"
+  },
+  {
+   "timestamp": "20220201113422",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "calm match for 2022-02-18"
+  },
+  {
+   "timestamp": "20220121134000",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "calm match for 2022-02-18"
+  },
+  {
+   "timestamp": "20230215170921",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "wind day 2023-02-15"
+  },
+  {
+   "timestamp": "20230209162541",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "calm match for 2023-02-15"
+  },
+  {
+   "timestamp": "20230104153514",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "calm match for 2023-02-15"
+  },
+  {
+   "timestamp": "20230403151904",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "wind day 2023-04-03"
+  },
+  {
+   "timestamp": "20230517151702",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "calm match for 2023-04-03"
+  },
+  {
+   "timestamp": "20230404152256",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "wind day 2023-04-04"
+  },
+  {
+   "timestamp": "20241202144552",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "calm match for 2025-01-07"
+  },
+  {
+   "timestamp": "20250123170034",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "wind day 2025-01-23"
+  },
+  {
+   "timestamp": "20210119163218",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "wind day 2021-01-19"
+  },
+  {
+   "timestamp": "20210211152629",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "calm match for 2021-01-19"
+  },
+  {
+   "timestamp": "20241107170747",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "wind day 2024-11-07"
+  },
+  {
+   "timestamp": "20241113172719",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "calm match for 2024-11-07"
+  },
+  {
+   "timestamp": "20240912142355",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "calm match for 2024-11-07"
+  },
+  {
+   "timestamp": "20250123170103",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "wind day 2025-01-23"
+  },
+  {
+   "timestamp": "20250128163336",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "calm match for 2025-01-23"
+  },
+  {
+   "timestamp": "20250204170408",
+   "url": "https://www.nbcsandiego.com/weather/school-closings/",
+   "station": "nbc-owned-knsd",
+   "why": "calm match for 2025-01-23"
+  },
+  {
+   "timestamp": "20221129162556",
+   "url": "https://www.krqe.com/weather/closings/",
+   "station": "nexstar-krqe",
+   "why": "wind day 2022-11-29"
+  },
+  {
+   "timestamp": "20221102150938",
+   "url": "https://www.krqe.com/weather/closings/",
+   "station": "nexstar-krqe",
+   "why": "calm match for 2022-11-29"
+  },
+  {
+   "timestamp": "20220921141638",
+   "url": "https://www.krqe.com/weather/closings/",
+   "station": "nexstar-krqe",
+   "why": "calm match for 2022-11-29"
+  },
+  {
+   "timestamp": "20211027111125",
+   "url": "https://www.wpri.com/weather/closings/",
+   "station": "nexstar-wpri",
+   "why": "wind day 2021-10-27"
+  },
+  {
+   "timestamp": "20210831103334",
+   "url": "https://www.wpri.com/weather/closings/",
+   "station": "nexstar-wpri",
+   "why": "calm match for 2021-10-27"
+  },
+  {
+   "timestamp": "20230303125835",
+   "url": "https://www.newschannel5.com/weather/school-closings-delays",
+   "station": "scripps-wtvf",
+   "why": "wind day 2023-03-03"
+  },
+  {
+   "timestamp": "20230306130444",
+   "url": "https://www.newschannel5.com/weather/school-closings-delays",
+   "station": "scripps-wtvf",
+   "why": "calm match for 2023-03-03"
+  },
+  {
+   "timestamp": "20230307135314",
+   "url": "https://www.newschannel5.com/weather/school-closings-delays",
+   "station": "scripps-wtvf",
+   "why": "calm match for 2023-03-03"
+  },
+  {
+   "timestamp": "20211216142600",
+   "url": "https://cbs2iowa.com/weather/closings",
+   "station": "sinclair-kgan",
+   "why": "wind day 2021-12-16"
+  },
+  {
+   "timestamp": "20190225134726",
+   "url": "https://13wham.com/weather/closings",
+   "station": "sinclair-wham",
+   "why": "wind day 2019-02-25"
+  },
+  {
+   "timestamp": "20240228115248",
+   "url": "https://13wham.com/resources/ftptransfer/wham/closings/closings.html",
+   "station": "sinclair-wham",
+   "why": "calm match for 2024-02-29"
+  },
+  {
+   "timestamp": "20240201124536",
+   "url": "https://13wham.com/weather/closings",
+   "station": "sinclair-wham",
+   "why": "calm match for 2024-02-29"
+  },
+  {
+   "timestamp": "20220406133242",
+   "url": "https://www.laramie1.org/",
+   "station": "smartsites-laramie-1-wy",
+   "why": "wind day 2022-04-06"
+  },
+  {
+   "timestamp": "20221201135206",
+   "url": "https://www.laramie1.org/",
+   "station": "smartsites-laramie-1-wy",
+   "why": "wind day 2022-12-01"
+  },
+  {
+   "timestamp": "20250226142159",
+   "url": "https://www.laramie1.org/",
+   "station": "smartsites-laramie-1-wy",
+   "why": "wind day 2025-02-26"
+  },
+  {
+   "timestamp": "20250128153146",
+   "url": "https://www.laramie1.org/",
+   "station": "smartsites-laramie-1-wy",
+   "why": "calm match for 2025-02-26"
+  },
+  {
+   "timestamp": "20250115150139",
+   "url": "https://www.laramie1.org/",
+   "station": "smartsites-laramie-1-wy",
+   "why": "calm match for 2025-02-26"
+  },
+  {
+   "timestamp": "20240110124956",
+   "url": "https://spectrumlocalnews.com/nys/buffalo/weather/closings",
+   "station": "spectrum-buffalo",
+   "why": "wind day 2024-01-10"
+  },
+  {
+   "timestamp": "20200130172912",
+   "url": "https://www.cbs8.com/closings",
+   "station": "tegna-kfmb",
+   "why": "wind day 2020-01-30"
+  },
+  {
+   "timestamp": "20200224152556",
+   "url": "https://www.ktvb.com/closings",
+   "station": "tegna-ktvb",
+   "why": "wind day 2020-02-24"
+  },
+  {
+   "timestamp": "20200225161917",
+   "url": "https://www.ktvb.com/closings",
+   "station": "tegna-ktvb",
+   "why": "calm match for 2020-02-24"
+  },
+  {
+   "timestamp": "20201014131007",
+   "url": "https://kneb.com/weather-closings/",
+   "station": "weatherthreat-kneb",
+   "why": "wind day 2020-10-14"
+  },
+  {
+   "timestamp": "20201112153050",
+   "url": "https://kneb.com/weather-closings/",
+   "station": "weatherthreat-kneb",
+   "why": "calm match for 2020-10-14"
+  },
+  {
+   "timestamp": "20250218113507",
+   "url": "https://amb-feeds.s3.amazonaws.com/WKTV_closings.json",
+   "station": "allen-wktv",
+   "why": "wind day 2025-02-18"
+  },
+  {
+   "timestamp": "20250116125430",
+   "url": "https://amb-feeds.s3.amazonaws.com/WKTV_closings.json",
+   "station": "allen-wktv",
+   "why": "calm match for 2025-02-18"
+  },
+  {
+   "timestamp": "20241204133707",
+   "url": "https://amb-feeds.s3.amazonaws.com/WKTV_closings.json",
+   "station": "allen-wktv",
+   "why": "calm match for 2025-02-18"
+  },
+  {
+   "timestamp": "20260217135000",
+   "url": "https://www.alpineschools.org/",
+   "station": "apptegy-alpine-ut",
+   "why": "wind day 2026-02-17"
+  },
+  {
+   "timestamp": "20260213154719",
+   "url": "https://www.alpineschools.org/",
+   "station": "apptegy-alpine-ut",
+   "why": "calm match for 2026-02-17"
+  },
+  {
+   "timestamp": "20260209161915",
+   "url": "https://www.alpineschools.org/",
+   "station": "apptegy-alpine-ut",
+   "why": "calm match for 2026-02-17"
+  },
+  {
+   "timestamp": "20221202135652",
+   "url": "https://www.besd.net/",
+   "station": "apptegy-box-elder-ut",
+   "why": "wind day 2022-12-02"
+  },
+  {
+   "timestamp": "20221208135408",
+   "url": "https://www.besd.net/",
+   "station": "apptegy-box-elder-ut",
+   "why": "calm match for 2022-12-02"
+  },
+  {
+   "timestamp": "20230209143435",
+   "url": "https://www.besd.net/",
+   "station": "apptegy-box-elder-ut",
+   "why": "calm match for 2022-12-02"
+  },
+  {
+   "timestamp": "20220325141831",
+   "url": "https://www.corvallisschools.org/",
+   "station": "apptegy-corvallis-mt",
+   "why": "calm match for 2022-04-05"
+  },
+  {
+   "timestamp": "20220223154813",
+   "url": "https://www.davis.k12.ut.us/",
+   "station": "apptegy-davis-ut",
+   "why": "wind day 2022-02-23"
+  },
+  {
+   "timestamp": "20220225154816",
+   "url": "https://www.davis.k12.ut.us/",
+   "station": "apptegy-davis-ut",
+   "why": "calm match for 2022-02-23"
+  },
+  {
+   "timestamp": "20220217154825",
+   "url": "https://www.davis.k12.ut.us/",
+   "station": "apptegy-davis-ut",
+   "why": "calm match for 2022-02-23"
+  },
+  {
+   "timestamp": "20260217162327",
+   "url": "https://www.davis.k12.ut.us/",
+   "station": "apptegy-davis-ut",
+   "why": "wind day 2026-02-17"
+  },
+  {
+   "timestamp": "20260202153508",
+   "url": "https://www.davis.k12.ut.us/",
+   "station": "apptegy-davis-ut",
+   "why": "calm match for 2026-02-17"
+  },
+  {
+   "timestamp": "20260130134519",
+   "url": "https://www.davis.k12.ut.us/",
+   "station": "apptegy-davis-ut",
+   "why": "calm match for 2026-02-17"
+  },
+  {
+   "timestamp": "20221202150100",
+   "url": "https://www.landerschools.org/",
+   "station": "apptegy-fremont-1-wy",
+   "why": "wind day 2022-12-02"
+  },
+  {
+   "timestamp": "20221208142020",
+   "url": "https://www.landerschools.org/",
+   "station": "apptegy-fremont-1-wy",
+   "why": "calm match for 2022-12-02"
+  },
+  {
+   "timestamp": "20230118151924",
+   "url": "https://www.landerschools.org/",
+   "station": "apptegy-fremont-1-wy",
+   "why": "calm match for 2022-12-02"
+  },
+  {
+   "timestamp": "20260217142151",
+   "url": "https://www.irondistrict.org/",
+   "station": "apptegy-iron-ut",
+   "why": "wind day 2026-02-17"
+  },
+  {
+   "timestamp": "20260210145345",
+   "url": "https://www.irondistrict.org/",
+   "station": "apptegy-iron-ut",
+   "why": "calm match for 2026-02-17"
+  },
+  {
+   "timestamp": "20260206142641",
+   "url": "https://www.irondistrict.org/",
+   "station": "apptegy-iron-ut",
+   "why": "calm match for 2026-02-17"
+  },
+  {
+   "timestamp": "20221212142630",
+   "url": "https://www.juabsd.org/",
+   "station": "apptegy-juab-ut",
+   "why": "wind day 2022-12-12"
+  },
+  {
+   "timestamp": "20260218142658",
+   "url": "https://www.juabsd.org/",
+   "station": "apptegy-juab-ut",
+   "why": "wind day 2026-02-18"
+  },
+  {
+   "timestamp": "20260202142808",
+   "url": "https://www.juabsd.org/",
+   "station": "apptegy-juab-ut",
+   "why": "calm match for 2026-02-18"
+  },
+  {
+   "timestamp": "20260114134029",
+   "url": "https://www.juabsd.org/",
+   "station": "apptegy-juab-ut",
+   "why": "calm match for 2026-02-18"
+  },
+  {
+   "timestamp": "20250317152158",
+   "url": "https://www.msd321.com/",
+   "station": "apptegy-madison-id",
+   "why": "wind day 2025-03-17"
+  },
+  {
+   "timestamp": "20250312150521",
+   "url": "https://www.msd321.com/",
+   "station": "apptegy-madison-id",
+   "why": "calm match for 2025-03-17"
+  },
+  {
+   "timestamp": "20250327123343",
+   "url": "https://www.msd321.com/",
+   "station": "apptegy-madison-id",
+   "why": "calm match for 2025-03-17"
+  },
+  {
+   "timestamp": "20221216140314",
+   "url": "https://www.cbsnews.com/boston/school-closings/",
+   "station": "cbs-owned-wbz",
+   "why": "wind day 2022-12-16"
+  },
+  {
+   "timestamp": "20221215132440",
+   "url": "https://www.cbsnews.com/boston/school-closings/",
+   "station": "cbs-owned-wbz",
+   "why": "calm match for 2022-12-16"
+  },
+  {
+   "timestamp": "20230106120109",
+   "url": "https://www.cbsnews.com/boston/school-closings/",
+   "station": "cbs-owned-wbz",
+   "why": "calm match for 2022-12-16"
+  },
+  {
+   "timestamp": "20230417135009",
+   "url": "https://www.cbsnews.com/minnesota/school-closings/",
+   "station": "cbs-owned-wcco",
+   "why": "wind day 2023-04-17"
+  },
+  {
+   "timestamp": "20230419125547",
+   "url": "https://www.cbsnews.com/minnesota/school-closings/",
+   "station": "cbs-owned-wcco",
+   "why": "calm match for 2023-04-17"
+  },
+  {
+   "timestamp": "20230421120012",
+   "url": "https://www.cbsnews.com/minnesota/school-closings/",
+   "station": "cbs-owned-wcco",
+   "why": "calm match for 2023-04-17"
+  },
+  {
+   "timestamp": "20230314145713",
+   "url": "https://www.bsd7.org/",
+   "station": "finalsite-bozeman-mt",
+   "why": "wind day 2023-03-14"
+  },
+  {
+   "timestamp": "20230403150045",
+   "url": "https://www.bsd7.org/",
+   "station": "finalsite-bozeman-mt",
+   "why": "calm match for 2023-03-14"
+  },
+  {
+   "timestamp": "20260309131337",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-03-09"
+  },
+  {
+   "timestamp": "20260312130303",
+   "url": "https://www.ehpsmt.gov/",
+   "station": "finalsite-east-helena-mt",
+   "why": "wind day 2026-03-12"
+  },
+  {
+   "timestamp": "20251217155153",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "wind day 2025-12-17"
+  },
+  {
+   "timestamp": "20251211155103",
+   "url": "https://gfps.k12.mt.us/",
+   "station": "finalsite-great-falls-mt",
+   "why": "calm match for 2025-12-17"
+  },
+  {
+   "timestamp": "20260227161251",
+   "url": "https://www.blueponyk12.com/",
+   "station": "finalsite-havre-mt",
+   "why": "wind day 2026-02-27"
+  },
+  {
+   "timestamp": "20250324151755",
+   "url": "https://www.hobson.k12.mt.us/",
+   "station": "finalsite-hobson-mt",
+   "why": "wind day 2025-03-24"
+  },
+  {
+   "timestamp": "20240226134125",
+   "url": "https://www.ifschools.org/",
+   "station": "finalsite-idaho-falls-id",
+   "why": "wind day 2024-02-26"
+  },
+  {
+   "timestamp": "20210329143420",
+   "url": "https://www.mcpsmt.org/",
+   "station": "finalsite-missoula-mt",
+   "why": "wind day 2021-03-29"
+  },
+  {
+   "timestamp": "20210401152758",
+   "url": "https://www.mcpsmt.org/",
+   "station": "finalsite-missoula-mt",
+   "why": "calm match for 2021-03-29"
+  },
+  {
+   "timestamp": "20210406125416",
+   "url": "https://www.mcpsmt.org/",
+   "station": "finalsite-missoula-mt",
+   "why": "calm match for 2021-03-29"
+  },
+  {
+   "timestamp": "20250318130432",
+   "url": "https://www.tooeleschools.org/",
+   "station": "finalsite-tooele-ut",
+   "why": "wind day 2025-03-18"
+  },
+  {
+   "timestamp": "20250312125440",
+   "url": "https://www.tooeleschools.org/",
+   "station": "finalsite-tooele-ut",
+   "why": "calm match for 2025-03-18"
+  },
+  {
+   "timestamp": "20250324124734",
+   "url": "https://www.tooeleschools.org/",
+   "station": "finalsite-tooele-ut",
+   "why": "calm match for 2025-03-18"
+  },
+  {
+   "timestamp": "20241205133953",
+   "url": "https://www.wbng.com/weather/closings/",
+   "station": "gray-wbng",
+   "why": "wind day 2024-12-05"
+  },
+  {
+   "timestamp": "20250124120522",
+   "url": "https://www.wbng.com/weather/closings/",
+   "station": "gray-wbng",
+   "why": "calm match for 2024-12-05"
+  },
+  {
+   "timestamp": "20250127122912",
+   "url": "https://www.wbng.com/weather/closings/",
+   "station": "gray-wbng",
+   "why": "calm match for 2024-12-05"
+  },
+  {
+   "timestamp": "20240404113357",
+   "url": "https://www.wcax.com/weather/closings/",
+   "station": "gray-wcax",
+   "why": "wind day 2024-04-04"
+  },
+  {
+   "timestamp": "20221201124253",
+   "url": "https://www.wwnytv.com/weather/closings/",
+   "station": "gray-wwny",
+   "why": "wind day 2022-12-01"
+  },
+  {
+   "timestamp": "20230119114546",
+   "url": "https://www.wwnytv.com/weather/closings/",
+   "station": "gray-wwny",
+   "why": "calm match for 2022-12-01"
+  },
+  {
+   "timestamp": "20230110163622",
+   "url": "https://www.kcra.com/weather/closings",
+   "station": "hearst-kcra",
+   "why": "wind day 2023-01-10"
+  },
+  {
+   "timestamp": "20220224162346",
+   "url": "https://www.koat.com/weather/closings",
+   "station": "hearst-koat",
+   "why": "wind day 2022-02-24"
+  },
+  {
+   "timestamp": "20230302142633",
+   "url": "https://www.koat.com/weather/closings",
+   "station": "hearst-koat",
+   "why": "wind day 2023-03-02"
+  },
+  {
+   "timestamp": "20221216132707",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "wind day 2022-12-16"
+  },
+  {
+   "timestamp": "20221212131757",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "calm match for 2022-12-16"
+  },
+  {
+   "timestamp": "20221205114904",
+   "url": "https://www.wcvb.com/weather/closings",
+   "station": "hearst-wcvb",
+   "why": "calm match for 2022-12-16"
+  },
+  {
+   "timestamp": "20181116121015",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "wind day 2018-11-16"
+  },
+  {
+   "timestamp": "20221216135911",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "wind day 2022-12-16"
+  },
+  {
+   "timestamp": "20221212114012",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "calm match for 2022-12-16"
+  },
+  {
+   "timestamp": "20230221134711",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "calm match for 2022-12-16"
+  },
+  {
+   "timestamp": "20240404120657",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "wind day 2024-04-04"
+  },
+  {
+   "timestamp": "20240405123219",
+   "url": "https://www.wmur.com/weather/closings",
+   "station": "hearst-wmur",
+   "why": "calm match for 2024-04-04"
+  },
+  {
+   "timestamp": "20211215161824",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "wind day 2021-12-15"
+  },
+  {
+   "timestamp": "20211216164104",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "calm match for 2021-12-15"
+  },
+  {
+   "timestamp": "20211206162057",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "calm match for 2021-12-15"
+  },
+  {
+   "timestamp": "20230223150140",
+   "url": "https://www.nbclosangeles.com/weather/school-closings/",
+   "station": "nbc-owned-knbc",
+   "why": "wind day 2023-02-23"
+  },
+  {
+   "timestamp": "20221216123956",
+   "url": "https://www.nbcboston.com/weather/school-closings/",
+   "station": "nbc-owned-wbts",
+   "why": "wind day 2022-12-16"
+  },
+  {
+   "timestamp": "20230213113042",
+   "url": "https://www.nbcboston.com/weather/school-closings/",
+   "station": "nbc-owned-wbts",
+   "why": "calm match for 2022-12-16"
+  },
+  {
+   "timestamp": "20240208165438",
+   "url": "https://www.kget.com/weather/closings/",
+   "station": "nexstar-kget",
+   "why": "wind day 2024-02-08"
+  },
+  {
+   "timestamp": "20240325150257",
+   "url": "https://www.kget.com/weather/closings/",
+   "station": "nexstar-kget",
+   "why": "wind day 2024-03-25"
+  },
+  {
+   "timestamp": "20240424133314",
+   "url": "https://www.kget.com/weather/closings/",
+   "station": "nexstar-kget",
+   "why": "calm match for 2024-03-25"
+  },
+  {
+   "timestamp": "20240514143503",
+   "url": "https://www.kget.com/weather/closings/",
+   "station": "nexstar-kget",
+   "why": "calm match for 2024-03-25"
+  },
+  {
+   "timestamp": "20230120170310",
+   "url": "https://www.8newsnow.com/weather/closings/",
+   "station": "nexstar-klas",
+   "why": "wind day 2023-01-20"
+  },
+  {
+   "timestamp": "20221215163216",
+   "url": "https://www.8newsnow.com/weather/closings/",
+   "station": "nexstar-klas",
+   "why": "calm match for 2023-01-20"
+  },
+  {
+   "timestamp": "20250115153017",
+   "url": "https://www.8newsnow.com/weather/closings/",
+   "station": "nexstar-klas",
+   "why": "calm match for 2025-02-14"
+  },
+  {
+   "timestamp": "20250207155859",
+   "url": "https://fox40.com/weather/closings/",
+   "station": "nexstar-ktxl",
+   "why": "wind day 2025-02-07"
+  },
+  {
+   "timestamp": "20250115154017",
+   "url": "https://fox40.com/weather/closings/",
+   "station": "nexstar-ktxl",
+   "why": "calm match for 2025-02-07"
+  },
+  {
+   "timestamp": "20250109152606",
+   "url": "https://fox40.com/weather/closings/",
+   "station": "nexstar-ktxl",
+   "why": "calm match for 2025-02-07"
+  },
+  {
+   "timestamp": "20211026153203",
+   "url": "https://www.turnto23.com/weather/school-closings-delays",
+   "station": "scripps-kero",
+   "why": "wind day 2021-10-26"
+  },
+  {
+   "timestamp": "20221109144412",
+   "url": "https://www.turnto23.com/weather/school-closings-delays",
+   "station": "scripps-kero",
+   "why": "wind day 2022-11-09"
+  },
+  {
+   "timestamp": "20221130163525",
+   "url": "https://komonews.com/weather/closings",
+   "station": "sinclair-komo",
+   "why": "wind day 2022-11-30"
+  },
+  {
+   "timestamp": "20221110152334",
+   "url": "https://komonews.com/weather/closings",
+   "station": "sinclair-komo",
+   "why": "calm match for 2022-11-30"
+  },
+  {
+   "timestamp": "20221031153221",
+   "url": "https://komonews.com/weather/closings",
+   "station": "sinclair-komo",
+   "why": "calm match for 2022-11-30"
+  },
+  {
+   "timestamp": "20241120152802",
+   "url": "https://komonews.com/weather/closings",
+   "station": "sinclair-komo",
+   "why": "wind day 2024-11-20"
+  },
+  {
+   "timestamp": "20241008153515",
+   "url": "https://komonews.com/weather/closings",
+   "station": "sinclair-komo",
+   "why": "calm match for 2024-11-20"
+  },
+  {
+   "timestamp": "20241007141615",
+   "url": "https://komonews.com/weather/closings",
+   "station": "sinclair-komo",
+   "why": "calm match for 2024-11-20"
+  },
+  {
+   "timestamp": "20251117140551",
+   "url": "https://cnycentral.com/weather/closings",
+   "station": "sinclair-wstm",
+   "why": "wind day 2025-11-17"
+  },
+  {
+   "timestamp": "20231207160147",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "wind day 2023-12-07"
+  },
+  {
+   "timestamp": "20231212140540",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "calm match for 2023-12-07"
+  },
+  {
+   "timestamp": "20240108161837",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "calm match for 2023-12-07"
+  },
+  {
+   "timestamp": "20240226144823",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "wind day 2024-02-26"
+  },
+  {
+   "timestamp": "20240228150409",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "calm match for 2024-02-26"
+  },
+  {
+   "timestamp": "20240229142028",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "calm match for 2024-02-26"
+  },
+  {
+   "timestamp": "20260424150607",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "wind day 2026-04-24"
+  },
+  {
+   "timestamp": "20260430152730",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "calm match for 2026-04-24"
+  },
+  {
+   "timestamp": "20260508151233",
+   "url": "https://www.d93schools.org/",
+   "station": "smartsites-bonneville-id",
+   "why": "calm match for 2026-04-24"
+  },
+  {
+   "timestamp": "20220520141325",
+   "url": "https://www.laramie1.org/",
+   "station": "smartsites-laramie-1-wy",
+   "why": "wind day 2022-05-20"
+  },
+  {
+   "timestamp": "20221202151944",
+   "url": "https://www.murrayschools.org/",
+   "station": "smartsites-murray-ut",
+   "why": "wind day 2022-12-02"
+  },
+  {
+   "timestamp": "20221207141427",
+   "url": "https://www.murrayschools.org/",
+   "station": "smartsites-murray-ut",
+   "why": "calm match for 2022-12-02"
+  },
+  {
+   "timestamp": "20230202153657",
+   "url": "https://www.murrayschools.org/",
+   "station": "smartsites-murray-ut",
+   "why": "calm match for 2022-12-02"
+  },
+  {
+   "timestamp": "20250128135839",
+   "url": "https://spectrumlocalnews.com/services/closings.54e50077ceafc43649b4daf1.json",
+   "station": "spectrum-buffalo",
+   "why": "wind day 2025-01-28"
+  },
+  {
+   "timestamp": "20250226124015",
+   "url": "https://spectrumlocalnews.com/nys/buffalo/weather/closings",
+   "station": "spectrum-buffalo",
+   "why": "calm match for 2025-01-28"
+  },
+  {
+   "timestamp": "20211214160134",
+   "url": "https://www.abc10.com/closings",
+   "station": "tegna-kxtv",
+   "why": "wind day 2021-12-14"
+  },
+  {
+   "timestamp": "20211215150703",
+   "url": "https://www.abc10.com/closings",
+   "station": "tegna-kxtv",
+   "why": "calm match for 2021-12-14"
+  },
+  {
    "timestamp": "20190120185947",
    "url": "https://boces5.org/",
    "station": "district-pages-boces-5-wy",

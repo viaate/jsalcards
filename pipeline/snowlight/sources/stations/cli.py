@@ -12,7 +12,11 @@ Actions:
   station's URLs (``--update`` records the result in the registry files);
 * ``archive plan``: pick storm-day captures from downloaded CDX listings (the NWS
   winter-warning school days of each station's market first, see
-  :mod:`snowlight.sources.stations.storms`; ``--by-size`` ranks by size alone);
+  :mod:`snowlight.sources.stations.storms`; ``--by-size`` ranks by size alone).
+  ``--wind`` instead writes the wind-first requests (SCHOOLS-WIND W1b: each station's High
+  Wind Warning mornings and their calm matches) to ``config/sources/archive-wanted-wind.json``
+  and ahead of ``config/archive-requests.json``'s snapshots; ``--wind --reask`` writes the
+  requests file with only those of them no run has made yet;
 * ``archive plan-follow``: pick the captures of the files pages load their lists
   from, near the pages (see :func:`snowlight.sources.stations.archive.plan_follow`);
 * ``archive parse``: run downloaded Wayback captures through the adapters;

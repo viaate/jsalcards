@@ -24,6 +24,14 @@ Winter Storm Warning or stronger over the whole market. A capture is about the
 school day of its UTC time plus :data:`DAY_SHIFT` (8 hours): a capture from
 about 4 PM local time on is about the next morning, when closings for it are
 posted; one made in the morning is about that day.
+
+The wind plan (SCHOOLS-WIND W1b, data only) asks for other mornings: a station's school days
+on which half or more of its counties were under a High Wind Warning with no class code, then
+those under wind and a class code, each with up to two calm days of the same station, school
+year and part of year. It counts each county's codes by the weather class's own training
+snapshot and window (:func:`county_codes`), and asks for the capture in the labels' read
+window nearest 07:30 (:func:`wind_order`). Its pages enter the labels as every archive run's
+do; nothing here counts wind in any class or chance.
 """
 
 from collections import defaultdict
