@@ -4983,8 +4983,13 @@ county, which the `tropical` class already counts.
 **The placement.** The wind rows' zone versions are placed in their own zone book
 (`train.history_places(..., wind=...)`). The class reach is the one placed without them: a book
 with more rows can place a school apart (another version of its zone that year, a closer
-archived outline), so a shared book could move a class. Each wind row is read as a class row
-is: issued by the snapshot (9 PM the evening before), its first product's span overlapping
+archived outline), so a shared book could move a class. Every class, and the eligible
+schools' time zones, come from the placement without the wind rows; the second book gives only
+the schools each wind row reaches. How far the two placements sit apart is counted in
+`weather-wind-stats.json` (`placement`: the eligible schools whose time zone differs, those
+some class zone version reaches in one book and not the other, the class versions that differ,
+each book's IEM outline requests and the weights-cache bytes the second book added). Each wind
+row is read as a class row is: issued by the snapshot (9 PM the evening before), its first product's span overlapping
 6 PM to 9 AM, each school in the time zone it is classed in.
 
 **`weather-wind.parquet`** (internal, beside `weather.parquet`; never committed). One row per
@@ -4996,20 +5001,31 @@ district and school day on which an eligible school is under HW.W or WI.Y at the
 | `hw_alone_share` | The share of the district's eligible schools under HW.W with no class code. |
 | `wi_alone_share` | The same for WI.Y (with or without HW.W beside it). |
 | `strict` | No eligible school of the district has a class code that day. |
-| `wind_any` | Some eligible school is under HW.W or WI.Y (true on every row: a district-day not in the file had none). |
+| `wind_any` | Some eligible school is under HW.W or WI.Y (true on every row). A district-day not in the file had no wind row placed on an eligible school at the snapshot: a row whose zone version has no outline, or a school with no time zone, places none, and both are counted in the stats, so a reader that takes absence as calm reads those counts first. |
 | `wind_mark` | The wind mark rule: `hw_alone_share` is at least 0.5 and no class covers half of the schools by the class rule (the district-day is not in `weather.parquet`). |
 
 `weather-wind-stats.json` holds, per season, the wind zone rows read by code, the rows that
-reached a school, the rows whose zone version has no outline, and each file's county rows
-dropped, size, SHA-256 and fetch time. The run prints one `wind:` line with the files, the
-district-days and the marked ones.
+reached a school, the rows whose zone version has no outline (`rows_unresolved`, and by UGC in
+`rows_unresolved_by_ugc`), the schools a wind row reached that have no time zone
+(`schools_without_zone`), and each file's county rows dropped, size, SHA-256 and fetch time.
+It also holds the placement counts above, the step's time, the run's peak memory and
+`weather_sha256`: the SHA-256 of the `weather.parquet` the record was built from. The run
+prints `wind:` lines with the files, the placement counts, the district-days and the marked
+ones, and a last line with its peak memory.
 
 **The gate.** `weather.parquet`, `labels.parquet` and every fold label file are byte-equal with
-and without the wind files. `predict labels --no-wind` fetches no wind file and removes an
-earlier `weather-wind.parquet`, for the run without them; `--reuse-weather` keeps the earlier
-run's file as it is. The test (`tests/predict/test_wind_history.py`) checks the weather files
-byte-equal on a small world, and `tests/predict/test_alerts.py` checks that a wind row never
-changes a school's class. Only the wind probe and the G-W1 screen read the file.
+and without the wind files. `predict labels --no-wind` fetches no wind file, for the run
+without them. **The order** (`train.labels_sequence`): a run removes the earlier wind record
+before it writes any weather file, writes the weather files, the labels and the rest, and only
+then builds the wind record. So the wind step can change no class output, and if it fails (a
+fetch, a file or an outline: `train.wind_failures`) the run says so, writes no wind record and
+keeps its class outputs. No old record is ever left beside new weather. `--reuse-weather`
+builds no wind record: it keeps the earlier one only when its `weather_sha256` is the reused
+`weather.parquet`'s, and removes it otherwise, saying which. The tests
+(`tests/predict/test_wind_history.py`) check the weather and a labels step byte-equal with no
+wind step, a wind step, a failed one, and one whose book moves a class version, and
+`tests/predict/test_alerts.py` checks that a wind row never changes a school's class. Only the
+wind probe and the G-W1 screen read the file.
 
 ## Inputs for the tuning candidates (calc-data lane: data and checks only)
 

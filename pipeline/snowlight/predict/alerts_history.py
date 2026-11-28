@@ -329,17 +329,37 @@ def row_wind_days(row: HistoryRow, zone: str, window: Window) -> list[date]:
     return found
 
 
+@dataclass(slots=True)
+class HistoryWinds:
+    """Per school and day, the wind codes in effect at the snapshot (SCHOOLS-WIND W1), and
+    what could not be placed: a school-day missing from ``frame`` had no wind row *placed*."""
+
+    frame: pl.DataFrame
+    """Columns ``school`` (directory index), ``day``, ``hw`` and ``wi`` (booleans)."""
+    rows: int
+    rows_unresolved: int
+    """Wind rows whose zone version has no outline (they reach no school; counted here)."""
+    by_code: dict[str, int] = field(default_factory=dict)
+    """Wind rows that reached a school, by code."""
+    unresolved_by_ugc: dict[str, int] = field(default_factory=dict)
+    """The unresolved rows by UGC, so a reader can hold the days they span as unknown."""
+    schools_without_zone: int = 0
+    """Distinct schools a wind row reached that have no time zone in the class placement (no
+    snapshot, so no day is placed for them; counted, not silently dropped)."""
+
+
 def school_day_winds(
     rows: Iterable[HistoryRow],
     reach: Reach,
     zone_of_school: Sequence[str | None],
     window: Window,
-) -> HistoryClasses:
+) -> HistoryWinds:
     """Every (school, day) a High Wind Warning or a Wind Advisory is in effect for, at the
     day's snapshot, as :func:`school_day_classes` places and times a class row.
 
     The frame's columns: ``school``, ``day``, ``hw`` and ``wi`` (booleans). ``by_code``
-    counts the rows that reached a school.
+    counts the rows that reached a school; the rows with no outline and the reached schools
+    with no time zone are counted too (:class:`HistoryWinds`).
     """
     zones = np.array([zone or "" for zone in zone_of_school], dtype=object)
     schools_out: list[npt.NDArray[np.int64]] = []
@@ -348,6 +368,8 @@ def school_day_winds(
     counted = 0
     unresolved = 0
     by_code: dict[str, int] = defaultdict(int)
+    unresolved_by_ugc: dict[str, int] = defaultdict(int)
+    without_zone: set[int] = set()
     epoch = date(1970, 1, 1)
     for row in rows:
         counted += 1
@@ -357,11 +379,13 @@ def school_day_winds(
         reached = reach.schools(row)
         if reached is None:
             unresolved += 1
+            unresolved_by_ugc[row.ugc] += 1
             continue
         if not reached.size:
             continue
         by_code[row.code] += 1
         row_zones = zones[reached]
+        without_zone.update(reached[row_zones == ""].tolist())
         for zone in sorted(set(row_zones.tolist()) - {""}):
             group = reached[row_zones == zone]
             for day in row_wind_days(row, zone, window):
@@ -388,7 +412,14 @@ def school_day_winds(
         frame = pl.DataFrame(
             schema={"school": pl.Int64, "day": pl.Date, "hw": pl.Boolean, "wi": pl.Boolean}
         )
-    return HistoryClasses(frame, counted, unresolved, dict(sorted(by_code.items())))
+    return HistoryWinds(
+        frame,
+        counted,
+        unresolved,
+        dict(sorted(by_code.items())),
+        dict(sorted(unresolved_by_ugc.items())),
+        len(without_zone),
+    )
 
 
 def district_day_classes(

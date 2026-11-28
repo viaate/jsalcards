@@ -11,7 +11,7 @@ counted). The model itself is fit from those by :mod:`snowlight.predict.pool`.
 import bisect
 import json
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -25,6 +25,7 @@ import polars as pl
 from snowlight.predict import pool
 from snowlight.predict.alerts_history import (
     HistoryClasses,
+    HistoryWinds,
     Reach,
     district_day_classes,
     read_season,
@@ -199,6 +200,9 @@ class HistoryPlaces:
     """Season to its cached heads-up file (S7-F; empty unless asked for)."""
     wind_files: dict[int, Path] = field(default_factory=dict)
     """Season to its cached wind file (SCHOOLS-WIND W1; empty unless asked for)."""
+    outline_requests: int = 0
+    """The IEM outline requests its zone book planned (each a cached fetch; the wind record's
+    counts report the wind book's beside the class book's)."""
 
 
 def history_places(
@@ -291,6 +295,7 @@ def history_places(
         {file.year: file.file.path for file in files},
         dict(headsup or {}),
         dict(wind or {}),
+        len(book.requests),
     )
 
 
@@ -504,12 +509,7 @@ def wind_history(
         found = school_day_winds(rows, wind_places.reach, found_classes.zone_by_index, window)
         parts.append(found.frame)
         by_code = Counter(row.code for row in rows)
-        seasons[str(season)] = {
-            "rows_by_code": dict(sorted(by_code.items())),
-            "rows_reaching_by_code": found.by_code,
-            "rows_unresolved": found.rows_unresolved,
-            "school_days": found.frame.height,
-        }
+        seasons[str(season)] = wind_season_counts(by_code, found)
     winds = (
         pl.concat(parts)
         .group_by("school", "day")
@@ -528,6 +528,184 @@ def wind_history(
         "wind_mark_strict": int((frame["wind_mark"] & frame["strict"]).sum()),
     }
     return frame, stats
+
+
+def wind_season_counts(by_code: Mapping[str, int], found: HistoryWinds) -> dict[str, object]:
+    """One season's wind counts in ``weather-wind-stats.json``: the zone rows read, those that
+    reached a school, and what could not be placed (rows with no outline, by UGC, and reached
+    schools with no time zone). A district-day missing from the wind record had no wind row
+    *placed*; a reader that takes absence as calm reads these counts first."""
+    return {
+        "rows_by_code": dict(sorted(by_code.items())),
+        "rows_reaching_by_code": found.by_code,
+        "rows_unresolved": found.rows_unresolved,
+        "rows_unresolved_by_ugc": found.unresolved_by_ugc,
+        "schools_without_zone": found.schools_without_zone,
+        "school_days": found.frame.height,
+    }
+
+
+def _reached(reach: Reach, key: str | None, season: int) -> npt.NDArray[np.int64]:
+    """The directory indexes polygon ``key`` reaches in ``season`` (none for no key)."""
+    if key is None:
+        return np.zeros(0, dtype=np.int64)
+    parts = [
+        part
+        for part in (reach.members.get(key), reach.extra.get((key, season)))
+        if part is not None and part.size
+    ]
+    return np.unique(np.concatenate(parts)) if parts else np.zeros(0, dtype=np.int64)
+
+
+def placement_difference(
+    plain: HistoryPlaces, windy: HistoryPlaces, eligible: Iterable[int]
+) -> dict[str, int]:
+    """How far the wind placement (a zone book with the wind rows too) sits from the class
+    placement, over the eligible schools: those whose time zone differs, and those some class
+    zone version reaches in one placement and not the other, in a season it is read. The class
+    reach and every class come from ``plain`` alone; this measures what the wind reach adds."""
+    schools = set(eligible)
+    zone = {
+        school
+        for school in schools
+        if plain.zone_of_school.get(school) != windy.zone_of_school.get(school)
+    }
+    reach: set[int] = set()
+    versions = 0
+    seasons = sorted(plain.files)
+    for version, key in sorted(plain.reach.key_of.items()):
+        other = windy.reach.key_of.get(version)
+        moved: set[int] = set()
+        for season in seasons:
+            found = np.setxor1d(
+                _reached(plain.reach, key, season), _reached(windy.reach, other, season)
+            )
+            moved.update(found.tolist())
+        moved &= schools
+        versions += bool(moved)
+        reach |= moved
+    return {
+        "eligible_schools": len(schools),
+        "zone_differs": len(zone),
+        "class_reach_differs": len(reach),
+        "schools_differ": len(zone | reach),
+        "class_versions_differ": versions,
+    }
+
+
+WIND_RECORD_FILES: Final = ("weather-wind.parquet", "weather-wind-stats.json")
+"""The wind record's two files in the labels folder."""
+
+
+def wind_failures() -> tuple[type[Exception], ...]:
+    """What a wind step can raise from IEM, the caches or the zone book (a fetch, a file or an
+    outline that fails): ``predict labels`` reports it and writes no wind record, and its
+    class outputs stand (they are written before the wind step starts)."""
+    from snowlight.sources.nws.http import FetchError  # noqa: PLC0415
+
+    return (FetchError, OSError, ValueError, pl.exceptions.PolarsError)
+
+
+def file_sha256(path: Path) -> str:
+    """The sha256 of ``path``'s bytes."""
+    import hashlib  # noqa: PLC0415
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def clear_wind_record(out: Path) -> None:
+    """Remove the wind record, so that no step can leave an old one beside new weather."""
+    for name in WIND_RECORD_FILES:
+        (out / name).unlink(missing_ok=True)
+
+
+def write_wind_record(out: Path, frame: pl.DataFrame, stats: Mapping[str, object]) -> None:
+    """Write ``weather-wind.parquet`` and its counts, with the sha256 of the
+    ``weather.parquet`` beside it that the record was built against (``weather_sha256``)."""
+    from snowlight.output import write_json  # noqa: PLC0415
+
+    found = {**stats, "weather_sha256": file_sha256(out / "weather.parquet")}
+    frame.write_parquet(out / WIND_RECORD_FILES[0])
+    write_json(out / WIND_RECORD_FILES[1], json.loads(json.dumps(found, default=str)))
+
+
+def reused_wind_record(out: Path) -> str:
+    """On ``--reuse-weather``: keep the wind record only when its ``weather_sha256`` is the
+    reused ``weather.parquet``'s; otherwise remove it. Returns the line to print."""
+    record, stats_path = (out / name for name in WIND_RECORD_FILES)
+    if not record.exists():
+        clear_wind_record(out)
+        return "wind: no weather-wind.parquet to keep"
+    try:
+        stats = json.loads(stats_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        stats = None
+    built = stats.get("weather_sha256") if isinstance(stats, dict) else None
+    if built is None:
+        clear_wind_record(out)
+        return "wind: removed weather-wind.parquet: it names no weather.parquet it was built from"
+    if built != file_sha256(out / "weather.parquet"):
+        clear_wind_record(out)
+        return "wind: removed weather-wind.parquet: it was built from another weather.parquet"
+    return f"wind: kept weather-wind.parquet, built from this weather.parquet ({built[:12]})"
+
+
+def record_wind(
+    out: Path, build: Callable[[], tuple[pl.DataFrame, dict[str, object]]]
+) -> tuple[bool, str]:
+    """Build and write the wind record after the class outputs: the old record is removed
+    first, and a failure (:func:`wind_failures`) leaves none. Returns whether it was written
+    and the line to print."""
+    clear_wind_record(out)
+    try:
+        frame, stats = build()
+    except wind_failures() as error:
+        clear_wind_record(out)
+        return False, (
+            f"wind: not recorded ({type(error).__name__}: {error}); no weather-wind.parquet, "
+            "and every class output stands"
+        )
+    write_wind_record(out, frame, stats)
+    return True, (
+        f"wind: weather-wind.parquet, {frame.height:,} district-days, "
+        f"{stats.get('wind_mark', 0):,} marked; recorded, never counted"
+    )
+
+
+def labels_sequence[T](  # noqa: PLR0913 - the run's steps
+    out: Path,
+    *,
+    reuse: Callable[[], T] | None,
+    weather: Callable[[], T],
+    labels: Callable[[T], None],
+    wind: Callable[[T], tuple[pl.DataFrame, dict[str, object]]] | None,
+    say: Callable[[str], None],
+    warn: Callable[[str], None],
+) -> T:
+    """``predict labels``' order: the wind record is removed before any weather file is
+    written (or, with ``reuse``, kept only when built from the reused ``weather.parquet``);
+    the weather and the labels come from the class placement alone; the wind record (``wind``;
+    ``None`` for ``--no-wind``) is built last, so it can neither change nor stop them (a wind
+    failure goes to ``warn``)."""
+    if reuse is not None:
+        say(reused_wind_record(out))
+        found = reuse()
+    else:
+        out.mkdir(parents=True, exist_ok=True)
+        clear_wind_record(out)
+        found = weather()
+    labels(found)
+    if reuse is None:
+        if wind is None:
+            say("wind: --no-wind, so no wind file read and no weather-wind.parquet")
+        else:
+            written, line = record_wind(out, lambda: wind(found))
+            (say if written else warn)(line)
+    return found
 
 
 # --- the archive --------------------------------------------------------------------------------

@@ -28,6 +28,7 @@ import logging
 import math
 import os
 import re
+import resource
 import shutil
 import sqlite3
 import sys
@@ -550,14 +551,17 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
         out=args.out,
     )
     schools = pl.read_parquet(paths.directory / "schools.parquet")
-    if args.reuse_weather:
-        table = pl.read_parquet(paths.out / "districts.parquet")
-        weather = pl.read_parquet(paths.out / "weather.parquet")
-        private = pl.read_parquet(paths.out / "private.parquet")
-        private_weather = pl.read_parquet(paths.out / "weather-private.parquet")
-        _out("wind: --reuse-weather keeps the earlier run's weather-wind.parquet as it is")
-    else:
-        seasons = list(range(config.labels.first_season, season_of(date.today())))
+    seasons = list(range(config.labels.first_season, season_of(date.today())))
+
+    def reused() -> _LabelsWeather:
+        return _LabelsWeather(
+            pl.read_parquet(paths.out / "districts.parquet"),
+            pl.read_parquet(paths.out / "weather.parquet"),
+            pl.read_parquet(paths.out / "private.parquet"),
+            pl.read_parquet(paths.out / "weather-private.parquet"),
+        )
+
+    def made() -> _LabelsWeather:
         places = train.history_places(paths, schools, seasons)
         table = train.district_table(schools, places.zone_of_school)
         private = train.private_table(schools, places.zone_of_school)
@@ -565,19 +569,60 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
         weather, private_weather, stats, charter_weather = train.weather_history(
             places, schools, config, classes
         )
-        paths.out.mkdir(parents=True, exist_ok=True)
         table.write_parquet(paths.out / "districts.parquet")
         weather.write_parquet(paths.out / "weather.parquet")
         private.write_parquet(paths.out / "private.parquet")
         private_weather.write_parquet(paths.out / "weather-private.parquet")
         charter_weather.write_parquet(paths.out / "weather-charter.parquet")
         write_json(paths.out / "weather-stats.json", json.loads(json.dumps(stats, default=str)))
-        if args.no_wind:
-            for name in ("weather-wind.parquet", "weather-wind-stats.json"):
-                (paths.out / name).unlink(missing_ok=True)
-            _out("wind: --no-wind, so no wind file read and no weather-wind.parquet")
-        else:
-            labels_wind(args.wind_cache, paths, schools, seasons, config, classes, weather)
+        return _LabelsWeather(table, weather, private, private_weather, places, classes)
+
+    def wind(found: _LabelsWeather) -> tuple[pl.DataFrame, dict[str, object]]:
+        if found.places is None or found.classes is None:
+            raise RuntimeError("the wind record reads the weather step's own class placement")
+        return labels_wind(
+            args.wind_cache, paths, schools, seasons, config, found.places, found.classes,
+            found.weather,
+        )  # fmt: skip
+
+    train.labels_sequence(
+        paths.out,
+        reuse=reused if args.reuse_weather else None,
+        weather=made,
+        labels=lambda found: labels_outputs(args, paths, schools, config, found),
+        wind=None if args.no_wind else wind,
+        say=_out,
+        warn=_err,
+    )
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    _out(f"labels: peak RSS {peak:,.0f} MB")
+    return 0
+
+
+@dataclass(slots=True)
+class _LabelsWeather:
+    """``predict labels``' weather step: what the labels read, and (when it was made, not
+    reused) the class placement and classes the wind record reads."""
+
+    table: pl.DataFrame
+    weather: pl.DataFrame
+    private: pl.DataFrame
+    private_weather: pl.DataFrame
+    places: train.HistoryPlaces | None = None
+    classes: train.SchoolClasses | None = None
+
+
+def labels_outputs(  # pragma: no cover - the real archive
+    args: argparse.Namespace,
+    paths: train.TrainPaths,
+    schools: pl.DataFrame,
+    config: PredictConfig,
+    found: _LabelsWeather,
+) -> None:
+    """``predict labels``' labels, posts, reports and audit, from the weather step alone."""
+    table, weather, private, private_weather = (
+        found.table, found.weather, found.private, found.private_weather
+    )  # fmt: skip
     _out(f"weather: {weather.height:,} district-days, {private_weather.height:,} private days")
     zone_of = {
         d: z for d, z in zip(table["district"], table["time_zone"], strict=True) if z is not None
@@ -611,7 +656,6 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
         f"labels: {labels.height:,} district-days, {private_labels.height:,} private "
         f"school-days; report and audit in {paths.out}"
     )
-    return 0
 
 
 def labels_wind(  # noqa: PLR0913, PLR0917 - the weather history's inputs and what it found
@@ -620,42 +664,63 @@ def labels_wind(  # noqa: PLR0913, PLR0917 - the weather history's inputs and wh
     schools: pl.DataFrame,
     seasons: Sequence[int],
     config: PredictConfig,
+    places: train.HistoryPlaces,
     classes: train.SchoolClasses,
     weather: pl.DataFrame,
-) -> None:  # pragma: no cover - IEM and the cached NWS files
+) -> tuple[pl.DataFrame, dict[str, object]]:  # pragma: no cover - IEM and the cached NWS files
     """``predict labels``' wind record (SCHOOLS-WIND W1): fetch each season's wind file, place
-    its zone versions, and write ``weather-wind.parquet`` and its counts. Nothing it does
-    reaches ``weather.parquet`` or a label: the class placement is the one before it."""
+    its zone versions in a second zone book, and return ``weather-wind.parquet``'s frame and
+    counts (:func:`train.record_wind` writes them). Nothing it does reaches ``weather.parquet``
+    or a label: it runs after them, from the class placement and classes they were made from.
+    """
     from snowlight.sources.nws.http import HttpCache  # noqa: PLC0415
 
     started = time.monotonic()
     with HttpCache(inputs.client()) as http:
         files = [inputs.load_wind(season, http, cache) for season in seasons]
     fetched = time.monotonic() - started
+    cache_before = _tree_bytes(paths.weights_cache)
     wind_places = train.history_places(
-        paths, schools, seasons, wind={found.year: found.path for found in files}
+        paths, schools, seasons, wind={file.year: file.path for file in files}
     )
+    cache_added = _tree_bytes(paths.weights_cache) - cache_before
+    eligible = train.eligible_schools(schools)["index"].cast(pl.Int64).to_list()
+    difference = train.placement_difference(places, wind_places, eligible)
     frame, stats = train.wind_history(wind_places, schools, config, classes, weather)
+    wind_requests = wind_places.outline_requests
+    del wind_places
     stats["files"] = {
-        str(found.year): {
-            "zone_rows_by_code": dict(found.by_code),
-            "county_rows_dropped": dict(found.county_rows),
-            "sha256": found.sha256,
-            "bytes": found.bytes,
-            "final": found.final,
-            "url": found.url,
+        str(file.year): {
+            "zone_rows_by_code": dict(file.by_code),
+            "county_rows_dropped": dict(file.county_rows),
+            "sha256": file.sha256,
+            "bytes": file.bytes,
+            "final": file.final,
+            "url": file.url,
         }
-        for found in files
+        for file in files
+    }
+    stats["placement"] = {
+        "class_outline_requests": places.outline_requests,
+        "wind_outline_requests": wind_requests,
+        "weights_cache_bytes_added": cache_added,
+        **difference,
     }
     stats["fetch_seconds"] = round(fetched, 1)
     stats["seconds"] = round(time.monotonic() - started, 1)
-    frame.write_parquet(paths.out / "weather-wind.parquet")
-    write_json(paths.out / "weather-wind-stats.json", json.loads(json.dumps(stats, default=str)))
+    stats["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
     _out(
-        f"wind: {len(files)} files ({sum(found.bytes for found in files):,} bytes, fetched in "
-        f"{fetched:.1f} s), {frame.height:,} district-days, {stats['wind_mark']:,} marked; "
-        f"recorded, never counted ({stats['seconds']} s)"
+        f"wind: {len(files)} files ({sum(file.bytes for file in files):,} bytes, fetched in "
+        f"{fetched:.1f} s); wind zone book {stats['placement']} ({stats['seconds']} s)"
     )
+    return frame, stats
+
+
+def _tree_bytes(root: Path) -> int:  # pragma: no cover - the weights cache
+    """The bytes of every file under ``root`` (0 when it is missing)."""
+    if not root.exists():
+        return 0
+    return sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
 
 
 def write_audit(  # noqa: PLR0913, PLR0917 - the run and the labels it made
