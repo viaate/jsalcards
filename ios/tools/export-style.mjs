@@ -1,0 +1,885 @@
+// export-style.mjs: the site's map style, exported for the iPhone app's map engine (M3 part 1,
+// SPEC r6 2.2), and checked against what that engine can draw.
+//
+//   node ios/tools/export-style.mjs [--spec <tgz>]           write the map's style files
+//   node ios/tools/export-style.mjs --check [--spec <tgz>]   write nothing; compare
+//
+// It builds the site's own style (web/src/map/basemap/style.ts) in plain Node, through the
+// app's hooks (node-register.mjs) and style-hooks.mjs, for each appearance with the site's own
+// theme: Midnight for dark, Daylight for light, with the phone rules. It applies the
+// replacements of ios/tools/style-native.json (the rows of SPEC r6 2.2's table), each by its
+// own function below, and writes, under ios/SnowlightKit/Sources/SnowlightKit/Map/Styles/:
+//
+//   dark.json, light.json      the two styles
+//   us-lines.json              the site's bundled land and lines (splitUsLines' first half)
+//   us-names.json              its city names, each with a numeric id (its place in the file)
+//   us-state-names.json        its state names, each with a numeric id (its place in the site's
+//                              namedStates order) and the zooms it is named from, fromSmall
+//                              and from
+//
+// Every file is written compact, with no time stamp, so two runs give the same bytes on any
+// machine and in any zone. --check makes them again and compares bytes, so a change to the
+// site's style or its bundled geography with no new export fails. It also checks that
+// us-names.json and us-state-names.json together are the site's own us-names file, feature
+// for feature, less the fields the export adds, and that the state table is the site's
+// namedStates.
+//
+// The check against the engine: every layer type, layout and paint property (and its
+// data-driven use), root key, source key, layer filter and expression operator in both
+// exported styles is looked up in the style spec's own support table (sdk-support, "ios"),
+// from @maplibre/maplibre-gl-style-spec at the version web/package-lock.json names, fetched
+// from the npm registry and checked against the lock's integrity (never from node_modules).
+// A piece is "read" when its iOS entry is a version at or below the engine pinned in
+// ios/SnowlightKit/Package.swift; "marked otherwise" (a failure) when its entry is anything
+// else; "unlisted" (a failure unless style-native.json names it, with its proof) when the
+// table has no iOS entry for it. The report is printed on every run, and the check's
+// self-test refuses its samples on every run.
+//
+// The site's look() (web/src/map/basemap/index.ts) imports maplibre-gl and cannot load in
+// plain Node, so its lines are restated below; their sha256 is printed and compared with the
+// one style-native.json holds, so a change to them fails here (a warning on the words watch).
+//
+// Exit codes:
+//   0  everything matches (or, when writing, everything was written)
+//   1  a file differs from what the site makes now, the support check failed, or its
+//      self-test passed a sample it must refuse
+//   2  the site's code could not be loaded or run, or the style spec could not be fetched
+//   3  Node is older than 22.18, or the arguments are wrong
+//   4  a site file that was loaded lies outside web/src, which the words watch covers
+//
+// Node's built-in modules only, and curl to fetch the style spec: it needs no `npm ci`.
+
+// The export reads no clock; CI runs it under two odd zones to prove it.
+if (process.env.TZ === undefined || process.env.TZ === '' || process.env.TZ === 'UTC') {
+  process.env.TZ = 'America/St_Johns';
+}
+
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { register } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+
+const EXIT_DIFFERS = 1;
+const EXIT_CANNOT_LOAD = 2;
+const EXIT_USAGE = 3;
+const EXIT_OUTSIDE_WATCH = 4;
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = realpathSync(join(HERE, '..', '..'));
+const WEB = join(REPO, 'web');
+const SITE = join(WEB, 'src');
+const STYLES = join(REPO, 'ios', 'SnowlightKit', 'Sources', 'SnowlightKit', 'Map', 'Styles');
+const CORRECTIONS = join(HERE, 'style-native.json');
+const WINDOWS = join(HERE, 'map-windows.json');
+const KIT_MANIFEST = join(REPO, 'ios', 'SnowlightKit', 'Package.swift');
+const LOCK = join(WEB, 'package-lock.json');
+const STYLE_SPEC_PACKAGE = '@maplibre/maplibre-gl-style-spec';
+/** The support table inside the style spec's package tarball. */
+const STYLE_SPEC_TABLE = 'package/src/reference/v8.json';
+/** The site file whose look() is restated here, and the function's first line there. */
+const LOOK_FILE = 'web/src/map/basemap/index.ts';
+const LOOK_START = 'function look(): BasemapLook {';
+
+/** The one placeholder for the kit's own resource folder (MapResources.swift replaces it). */
+const RESOURCE = 'snowlight-resource:/';
+/** The placeholder for the street tiles' address (MapStyles.swift replaces it). */
+const TILES = 'snowlight-tiles:/';
+/** The placeholder for the school archive's address (MapStyles.swift replaces it). */
+const SCHOOLS = 'snowlight-schools:/';
+/** The style files' URLs, below the kit's resource folder (.copy("Map/Styles") keeps the name). */
+const STYLE_URL = (file) => `${RESOURCE}Styles/${file}`;
+
+/** Each appearance and the site's theme it is drawn with (THEMES; O1, R8). */
+const APPEARANCES = [
+  { file: 'dark.json', theme: 'midnight' },
+  { file: 'light.json', theme: 'daylight' },
+];
+
+class Stop extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function say(line) {
+  process.stdout.write(`${line}\n`);
+}
+
+function repoPath(absolute) {
+  return relative(REPO, absolute).split(sep).join('/');
+}
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function copyOf(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function sameJson(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function nodeIsNewEnough() {
+  const [major, minor] = process.versions.node.split('.').map((part) => Number(part));
+  return major > 22 || (major === 22 && minor >= 18);
+}
+
+function readJson(path) {
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+// The site's code ------------------------------------------------------------------------
+
+/**
+ * Loads the site's modules the export calls. Nothing may be loaded from outside web/src,
+ * which the words watch covers.
+ */
+async function loadSite() {
+  const { reported } = await import('./node-register.mjs');
+  // Registered after node-register.mjs, so Node asks these hooks first.
+  register('./style-hooks.mjs', import.meta.url);
+  const { STAND_IN } = await import('./style-hooks.mjs');
+  const names = [
+    'map/basemap/style.ts',
+    'map/basemap/ids.ts',
+    'map/basemap/us-geo.ts',
+    'map/basemap/state-names.ts',
+    'map/basemap/openfreemap.ts',
+    'map/basemap/mask/format.ts',
+    'theme/themes.ts',
+    'theme/css.ts',
+  ];
+  const site = {};
+  for (const name of names) {
+    const file = join(SITE, ...name.split('/'));
+    try {
+      site[name] = await import(pathToFileURL(file).href);
+    } catch (error) {
+      throw new Stop(EXIT_CANNOT_LOAD, `${repoPath(file)}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const outside = new Set();
+  for (const message of reported()) {
+    const paths = message.kind === 'load' ? [message.path] : [message.from, message.to];
+    for (const path of paths) {
+      let real = path;
+      try {
+        real = realpathSync(path);
+      } catch {
+        // A path that is not there is judged as written.
+      }
+      if (!repoPath(real).startsWith('web/src/')) outside.add(repoPath(real));
+    }
+  }
+  if (outside.size > 0) {
+    throw new Stop(EXIT_OUTSIDE_WATCH, `loaded from outside web/src, which the words watch does not cover:\n  ${[...outside].sort().join('\n  ')}`);
+  }
+  return { site, STAND_IN };
+}
+
+/**
+ * The site's look() (index.ts), restated: index.ts imports maplibre-gl, so it cannot load in
+ * plain Node. `token` reads the theme's custom properties as the page's computed style
+ * would: a property that is not set reads as '' and takes the fallback. Restated line for
+ * line; the sha256 of the site's lines is compared with style-native.json's.
+ */
+function restatedLook(token, paletteTokens) {
+  const hairline = Number.parseFloat(token('--hairline', '1px'));
+  return {
+    hairline: Number.isFinite(hairline) && hairline > 0 ? hairline : 1,
+    phoneNames: token('--map-names', '') === 'phone',
+    colors: {
+      background: token('--bg', '#000'),
+      land: token('--land', '#000'),
+      outline: token('--line-outline', '#6b6b6b'),
+      state: token('--line-state', '#2a2a2a'),
+      label: token('--map-label', token('--text-2', '#a3a3a3')),
+      labelDim: token('--map-label-dim', token('--text-3', '#6b6b6b')),
+      labelBright: token('--text-1', '#f5f5f5'),
+      building: token('--surface-2', '#111'),
+      buildingEdge: token('--border-1', '#1f1f1f'),
+      palette: paletteTokens(token),
+    },
+  };
+}
+
+/** The site's own lines of look(), from its first line to the closing brace. */
+function siteLookLines() {
+  const lines = readFileSync(join(REPO, ...LOOK_FILE.split('/')), 'utf8').split('\n');
+  const start = lines.findIndex((line) => line === LOOK_START);
+  if (start < 0) throw new Stop(EXIT_DIFFERS, `${LOOK_FILE} has no line '${LOOK_START}': restate the site's look() again`);
+  const end = lines.findIndex((line, index) => index > start && line === '}');
+  if (end < 0) throw new Stop(EXIT_DIFFERS, `${LOOK_FILE}: look() has no closing brace`);
+  return { text: `${lines.slice(start, end + 1).join('\n')}\n`, from: start + 1, to: end + 1 };
+}
+
+/**
+ * The custom properties a theme's page holds on a phone: the theme's own (css.ts
+ * themeProperties), then the phone rules (css.ts PHONE, and index.html's for Midnight): the
+ * lines a step clearer, and --map-names: phone.
+ */
+function phoneProperties(theme, css) {
+  const props = new Map(css.themeProperties(theme));
+  props.set('--line-outline', theme.tokens.lineOutlinePhone);
+  props.set('--line-state', theme.tokens.lineStatePhone);
+  props.set('--map-names', 'phone');
+  return props;
+}
+
+function tokenReader(props) {
+  return (name, fallback) => {
+    const value = props.has(name) ? String(props.get(name)).trim() : '';
+    return value === '' ? fallback : value;
+  };
+}
+
+// The replacements (style-native.json's rows; SPEC r6 2.2's table) -------------------------
+//
+// Each takes the style and its row and changes the style in place. A row's layers and
+// sources are named in style-native.json; each function refuses a style that does not look
+// as the row says, so a change on the site shows here and is not exported half-replaced.
+
+/** Whether an expression reads feature state. */
+function readsFeatureState(value) {
+  return JSON.stringify(value).includes('"feature-state"');
+}
+
+/** Row 1: the `case` on feature state taken out of each opacity, leaving the site's own stops. */
+function withoutFeatureState(value) {
+  if (!Array.isArray(value)) return value;
+  if (value[0] === 'case' && readsFeatureState(value)) {
+    if (value.length !== 4 || !readsFeatureState(value[1]) || readsFeatureState(value[3])) {
+      throw new Stop(EXIT_DIFFERS, `row 1: a 'case' on feature state that is not [case, <feature state>, 0, <the site's stop>]: ${JSON.stringify(value).slice(0, 200)}`);
+    }
+    return withoutFeatureState(value[3]);
+  }
+  return value.map(withoutFeatureState);
+}
+
+function layerOf(style, id, row) {
+  const layer = style.layers.find((one) => one.id === id);
+  if (layer === undefined) throw new Stop(EXIT_DIFFERS, `row ${row}: the style has no layer '${id}'`);
+  return layer;
+}
+
+function sourceOf(style, id, row) {
+  const source = style.sources[id];
+  if (source === undefined) throw new Stop(EXIT_DIFFERS, `row ${row}: the style has no source '${id}'`);
+  return source;
+}
+
+/** Puts a source into the style right after another, keeping the site's order for the rest. */
+function addSourceAfter(style, after, id, source) {
+  const entries = Object.entries(style.sources);
+  const at = entries.findIndex(([key]) => key === after);
+  entries.splice(at + 1, 0, [id, source]);
+  style.sources = Object.fromEntries(entries);
+}
+
+const REPLACE = {
+  /** Row 1: no feature state (marked on iOS with issue #1698). */
+  1(style, row) {
+    for (const id of row.layers) {
+      const layer = layerOf(style, id, row.row);
+      let changed = false;
+      for (const group of ['layout', 'paint']) {
+        for (const [key, value] of Object.entries(layer[group] ?? {})) {
+          if (!readsFeatureState(value)) continue;
+          layer[group][key] = withoutFeatureState(value);
+          changed = true;
+        }
+      }
+      if (!changed) throw new Stop(EXIT_DIFFERS, `row 1: '${id}' reads no feature state`);
+    }
+  },
+  /** Row 3: the street tiles by a placeholder template, with the site's zooms and attribution. */
+  3(style, row, site) {
+    for (const id of row.sources) {
+      const source = sourceOf(style, id, row.row);
+      const scheme = `${site['map/basemap/openfreemap.ts'].OPENFREEMAP_PROTOCOL}://`;
+      if (source.type !== 'vector' || !Array.isArray(source.tiles) || source.tiles.length !== 1 || !source.tiles[0].startsWith(scheme)) {
+        throw new Stop(EXIT_DIFFERS, `row 3: '${id}' is not one vector source with one ${scheme} tile template`);
+      }
+      source.tiles = [`${TILES}{z}/{x}/{y}`];
+    }
+  },
+  /** Row 4 (a): layers 18 and 19 read the native mask archive, a source of their own. */
+  '4a'(style, row, site) {
+    const { MASK_LAYER, BORDER_LAYER } = site['map/basemap/mask/format.ts'];
+    const street = site['map/basemap/ids.ts'].BASEMAP_IDS.openFreeMapSource;
+    for (const id of row.layers) {
+      const layer = layerOf(style, id, row.row);
+      if (layer.source !== street || ![MASK_LAYER, BORDER_LAYER].includes(layer['source-layer'])) {
+        throw new Stop(EXIT_DIFFERS, `row 4a: '${id}' does not read the street tiles' ${MASK_LAYER} or ${BORDER_LAYER}`);
+      }
+      layer.source = row.newSource;
+    }
+    addSourceAfter(style, street, row.newSource, { type: 'vector', url: `pmtiles://${STYLE_URL('us-mask-native.pmtiles')}` });
+  },
+  /** Row 4 (b), L8: the street tiles' place names kept within the bundled US land outline. */
+  '4b'(style, row, site, geo) {
+    const street = site['map/basemap/ids.ts'].BASEMAP_IDS.openFreeMapSource;
+    const named = style.layers.filter((layer) => layer.type === 'symbol' && layer.source === street).map((layer) => layer.id);
+    if (!sameJson([...named].sort(), [...row.layers].sort())) {
+      throw new Stop(EXIT_DIFFERS, `row 4b names ${row.layers.join(', ')}, but the street tiles' symbol layers are ${named.join(', ')}`);
+    }
+    for (const id of row.layers) {
+      const layer = layerOf(style, id, row.row);
+      const within = ['within', geo.land];
+      layer.filter = layer.filter === undefined ? within : ['all', layer.filter, within];
+    }
+  },
+  /** Row 5: the school archive by a placeholder `pmtiles` URL; the school names hidden until S3. */
+  5(style, row) {
+    for (const id of row.sources) {
+      const source = sourceOf(style, id, row.row);
+      if (source.type !== 'vector') throw new Stop(EXIT_DIFFERS, `row 5: '${id}' is not a vector source`);
+      style.sources[id] = { type: 'vector', url: `pmtiles://${SCHOOLS}` };
+    }
+    for (const id of row.layers) {
+      const layer = layerOf(style, id, row.row);
+      layer.layout = { ...(layer.layout ?? {}), visibility: 'none' };
+    }
+  },
+  /**
+   * Row 10, the export's half: the state names read a source of their own, and the layer's
+   * filter and size test the feature's numeric id against an empty list where the site's
+   * test the name, so no state name is drawn in part 1.
+   */
+  10(style, row, site) {
+    const cities = site['map/basemap/ids.ts'].BASEMAP_IDS.usCitySource;
+    const source = copyOf(sourceOf(style, cities, row.row));
+    delete source.filter;
+    source.data = STYLE_URL('us-state-names.json');
+    addSourceAfter(style, cities, row.newSource, source);
+    const NAME = ['coalesce', ['get', 'name'], ''];
+    for (const id of row.layers) {
+      const layer = layerOf(style, id, row.row);
+      if (layer.source !== cities) throw new Stop(EXIT_DIFFERS, `row 10: '${id}' does not read '${cities}'`);
+      layer.source = row.newSource;
+      let swapped = 0;
+      const byId = (value) => {
+        if (!Array.isArray(value)) return value;
+        if (value[0] === 'in' && sameJson(value[1], NAME)) {
+          if (!sameJson(value[2], ['literal', []])) throw new Stop(EXIT_DIFFERS, `row 10: '${id}' names states: ${JSON.stringify(value[2])}`);
+          swapped += 1;
+          return ['in', ['id'], ['literal', []]];
+        }
+        return value.map(byId);
+      };
+      layer.filter = byId(layer.filter);
+      layer.layout['text-size'] = byId(layer.layout['text-size']);
+      if (swapped !== row.swaps) throw new Stop(EXIT_DIFFERS, `row 10: '${id}' tests the name ${swapped} times, not ${row.swaps}`);
+      if (JSON.stringify(layer).includes('"name"]')) throw new Stop(EXIT_DIFFERS, `row 10: '${id}' still reads a name`);
+    }
+  },
+  /** Row 14: the GeoJSON sources' `filter` key dropped; the files are split beforehand. */
+  14(style, row) {
+    for (const id of row.sources) {
+      const source = sourceOf(style, id, row.row);
+      if (source.type !== 'geojson' || source.filter === undefined) throw new Stop(EXIT_DIFFERS, `row 14: '${id}' is not a GeoJSON source with a filter`);
+      delete source.filter;
+    }
+  },
+  /**
+   * Row 15: each bundled file by a URL below the kit's resource folder. The site's style holds
+   * the data itself; it must be the half of splitUsLines the file was written from.
+   */
+  15(style, row, site, geo) {
+    for (const [id, file] of Object.entries(row.files)) {
+      const source = sourceOf(style, id, row.row);
+      if (!sameJson(source.data, geo.split[file])) throw new Stop(EXIT_DIFFERS, `row 15: the data of '${id}' is not the half of splitUsLines ${file} is written from`);
+      source.data = STYLE_URL(file);
+    }
+  },
+};
+
+/** The rows the export applies, in the order it applies them. */
+const APPLIED = ['1', '3', '4a', '4b', '5', '10', '14', '15'];
+
+// The bundled geography ------------------------------------------------------------------
+
+/**
+ * The three geography files, made from the site's own bundled file by its splitUsLines, the
+ * names split by kind: the city names numbered in their order, the state names by their place
+ * in the site's namedStates, with the zooms each is named from.
+ */
+function geographyFiles(site) {
+  const usGeo = site['map/basemap/us-geo.ts'];
+  const style = site['map/basemap/style.ts'];
+  const stateNames = site['map/basemap/state-names.ts'];
+  const usLines = readJson(join(WEB, 'public', ...usGeo.US_LINES_FILE.split('/')));
+  const usNames = readJson(join(WEB, 'public', ...usGeo.US_NAMES_FILE.split('/')));
+  const [geometry, names] = style.splitUsLines(usLines);
+  const named = stateNames.namedStates(stateNames.stateNamesOf(usNames));
+  const place = new Map(named.map((state, index) => [state.name, index]));
+  const cities = [];
+  const states = [];
+  for (const feature of names.features) {
+    const kind = feature.properties.kind;
+    if (kind === 'city') {
+      cities.push({ type: feature.type, id: cities.length, properties: feature.properties, geometry: feature.geometry });
+    } else if (kind === 'state-name') {
+      const index = place.get(feature.properties.name);
+      if (index === undefined) throw new Stop(EXIT_DIFFERS, `the state name '${feature.properties.name}' is not among the site's namedStates, so it has no place to be numbered by`);
+      const { from, fromSmall } = named[index];
+      states.push({ type: feature.type, id: index, properties: { ...feature.properties, fromSmall, from }, geometry: feature.geometry });
+    } else {
+      throw new Stop(EXIT_DIFFERS, `splitUsLines gave a name of kind '${kind}'`);
+    }
+  }
+  const land = geometry.features.filter((feature) => feature.properties.kind === 'land');
+  if (land.length !== 1) throw new Stop(EXIT_DIFFERS, `the bundled file has ${land.length} features of kind 'land', not one`);
+  return {
+    files: {
+      'us-lines.json': geometry,
+      'us-names.json': { type: 'FeatureCollection', features: cities },
+      'us-state-names.json': { type: 'FeatureCollection', features: states },
+    },
+    usNames,
+    named,
+    usLinesData: usLines,
+    split: { 'us-lines.json': geometry, 'us-names.json': names },
+    land: land[0].geometry,
+  };
+}
+
+/**
+ * us-names.json and us-state-names.json together are the site's own us-names file, feature
+ * for feature, less the fields the export adds; and the state table is the site's namedStates.
+ */
+function checkNames(geo) {
+  const problems = [];
+  const bare = (feature) => {
+    const { id, ...rest } = feature;
+    const properties = { ...rest.properties };
+    if (feature.properties.kind === 'state-name') {
+      delete properties.fromSmall;
+      delete properties.from;
+    }
+    return { ...rest, properties };
+  };
+  const ours = [...geo.files['us-names.json'].features, ...geo.files['us-state-names.json'].features];
+  const theirs = geo.usNames.features;
+  for (const kind of ['city', 'state-name']) {
+    const a = ours.filter((feature) => feature.properties.kind === kind).map(bare);
+    const b = theirs.filter((feature) => feature.properties.kind === kind);
+    if (!sameJson(a, b)) problems.push(`the ${kind} features differ from the site's own names file`);
+  }
+  if (ours.length !== theirs.length) problems.push(`${ours.length} name features, where the site's names file has ${theirs.length}`);
+  geo.files['us-state-names.json'].features.forEach((feature) => {
+    const state = geo.named[feature.id];
+    if (state === undefined || state.name !== feature.properties.name || state.from !== feature.properties.from || state.fromSmall !== feature.properties.fromSmall) {
+      problems.push(`the state table's entry ${feature.id} is not the site's namedStates entry`);
+    }
+  });
+  if (geo.files['us-state-names.json'].features.length !== geo.named.length) problems.push('the state table does not hold every state the site names');
+  return { problems, count: ours.length };
+}
+
+// The style spec's support table ---------------------------------------------------------
+
+/** The style spec's version, tarball and integrity, as the site's lock names them. */
+function lockedStyleSpec() {
+  const entry = readJson(LOCK).packages?.[`node_modules/${STYLE_SPEC_PACKAGE}`];
+  if (entry === undefined || typeof entry.resolved !== 'string' || typeof entry.integrity !== 'string') {
+    throw new Stop(EXIT_CANNOT_LOAD, `${repoPath(LOCK)} names no ${STYLE_SPEC_PACKAGE} with a tarball and an integrity`);
+  }
+  return entry;
+}
+
+/** The map engine's version, from the kit's pinned package line. */
+function pinnedEngine() {
+  const found = /\.package\(url: "https:\/\/github\.com\/maplibre\/maplibre-gl-native-distribution", exact: "(\d+)\.(\d+)\.(\d+)"\)/.exec(readFileSync(KIT_MANIFEST, 'utf8'));
+  if (found === null) throw new Stop(EXIT_CANNOT_LOAD, `${repoPath(KIT_MANIFEST)} pins no map engine`);
+  return found.slice(1).map(Number);
+}
+
+/** One file out of a .tar.gz, by its path. */
+function fromTarball(gzipped, wanted) {
+  const tar = gunzipSync(gzipped);
+  let longName = null;
+  for (let at = 0; at + 512 <= tar.length; ) {
+    const header = tar.subarray(at, at + 512);
+    if (header.every((byte) => byte === 0)) break;
+    const field = (from, length) => header.subarray(from, from + length).toString('utf8').replace(/\0.*$/s, '');
+    const size = Number.parseInt(field(124, 12).trim() || '0', 8);
+    const type = field(156, 1);
+    const prefix = field(345, 155);
+    const name = longName ?? (prefix === '' ? field(0, 100) : `${prefix}/${field(0, 100)}`);
+    const body = tar.subarray(at + 512, at + 512 + size);
+    longName = null;
+    if (type === 'x') {
+      const path = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(body.toString('utf8'));
+      if (path !== null) longName = path[1];
+    } else if ((type === '0' || type === '') && name === wanted) {
+      return body;
+    }
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  throw new Stop(EXIT_CANNOT_LOAD, `the tarball holds no ${wanted}`);
+}
+
+/** The support table: the given tarball, or one fetched from the npm registry; either checked. */
+function supportTable(given) {
+  const locked = lockedStyleSpec();
+  let bytes;
+  let scratch = null;
+  if (given !== null) {
+    bytes = readFileSync(given);
+  } else {
+    scratch = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), 'style-spec-'));
+    const file = join(scratch, 'style-spec.tgz');
+    try {
+      execFileSync('curl', ['-sSfL', '--retry', '3', '-o', file, locked.resolved], { stdio: ['ignore', 'inherit', 'inherit'] });
+    } catch {
+      rmSync(scratch, { recursive: true, force: true });
+      throw new Stop(EXIT_CANNOT_LOAD, `could not fetch ${locked.resolved}`);
+    }
+    bytes = readFileSync(file);
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  const [algorithm, expected] = locked.integrity.split('-', 2);
+  const actual = createHash(algorithm).update(bytes).digest('base64');
+  if (actual !== expected) {
+    throw new Stop(EXIT_CANNOT_LOAD, `the ${STYLE_SPEC_PACKAGE} tarball's ${algorithm} is ${actual}, not the lock's ${expected}`);
+  }
+  return { table: JSON.parse(fromTarball(bytes, STYLE_SPEC_TABLE).toString('utf8')), version: locked.version, resolved: locked.resolved };
+}
+
+// The check against the engine -----------------------------------------------------------
+
+/** A property's types that hold an array as a plain value, not an expression. */
+const ARRAY_TYPES = new Set(['array', 'padding', 'variableAnchorOffsetCollection', 'numberArray', 'colorArray']);
+/** Expression operators that read the feature, so a property using one is data-driven. */
+const FEATURE_OPERATORS = new Set(['get', 'has', 'id', 'properties', 'geometry-type', 'feature-state', 'within', 'distance', 'accumulated']);
+
+/** A piece's iOS entry, or undefined when the table has none. */
+function iosEntry(table, key) {
+  const support = (entry, kind = 'basic functionality') => entry?.['sdk-support']?.[kind]?.ios;
+  const dataDriven = key.endsWith(' (data-driven)');
+  const bare = dataDriven ? key.slice(0, -' (data-driven)'.length) : key;
+  const [kind, name] = bare.includes(':') ? [bare.slice(0, bare.indexOf(':')), bare.slice(bare.indexOf(':') + 1)] : [bare, ''];
+  if (kind === 'root') return support(table.$root?.[name]);
+  if (kind === 'filter') return support(table.layer?.filter);
+  if (kind === 'layer-type') return support(table.layer?.type?.values?.[name]);
+  if (kind === 'expr') return support(table.expression_name?.values?.[name]);
+  if (/^(source_|layout_|paint_)/.test(kind)) {
+    if (kind.startsWith('source_') && name === '*') return undefined;
+    return support(table[kind]?.[name], dataDriven ? 'data-driven styling' : 'basic functionality');
+  }
+  return undefined;
+}
+
+function versionAtMost(value, pin) {
+  if (typeof value !== 'string') return false;
+  const found = /^(\d+)\.(\d+)\.(\d+)$/.exec(value.trim());
+  if (found === null) return false;
+  const version = found.slice(1).map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if (version[i] < pin[i]) return true;
+    if (version[i] > pin[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Every piece of the styles, each with its outcome, and the problems no table entry covers:
+ * an array that is not an expression where one must be, and an interpolation type that is
+ * neither read nor named.
+ */
+function supportCheck(styles, table, corrections, pin) {
+  const operators = table.expression_name.values;
+  const interpolations = new Set(corrections.interpolations);
+  const pieces = new Map();
+  const problems = [];
+  const counts = new Map();
+  const note = (key, where) => {
+    if (!pieces.has(key)) pieces.set(key, { places: new Set() });
+    pieces.get(key).places.add(where);
+  };
+  const isExpression = (value) => Array.isArray(value) && value.length > 0 && typeof value[0] === 'string' && operators[value[0]] !== undefined;
+  const readsFeature = (value) => {
+    if (!Array.isArray(value)) return value !== null && typeof value === 'object' ? Object.values(value).some(readsFeature) : false;
+    if (typeof value[0] === 'string' && FEATURE_OPERATORS.has(value[0])) return true;
+    if (value[0] === 'literal' || value[0] === 'within' || value[0] === 'distance') return false;
+    return value.some(readsFeature);
+  };
+  const walk = (value, where, styleName) => {
+    if (Array.isArray(value)) {
+      if (value.length > 0 && typeof value[0] === 'string') {
+        const op = value[0];
+        if (operators[op] === undefined) {
+          problems.push(`${where}: ["${op}", ...] is not an operator in the table, and an array whose first element is a string must be one (or sit inside a literal, or be a match label list)`);
+          return;
+        }
+        note(`expr:${op}`, where);
+        if (op === 'literal' || op === 'within' || op === 'distance') return;
+        if (op.startsWith('interpolate')) {
+          const type = value[1];
+          const name = Array.isArray(type) && typeof type[0] === 'string' ? type[0] : JSON.stringify(type);
+          if (interpolations.has(name)) {
+            const key = `${styleName} ${name}`;
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+          } else {
+            problems.push(`${where}: the interpolation type '${name}' is neither ${corrections.interpolations.join(' nor ')} nor a named piece`);
+          }
+          for (const item of value.slice(2)) walk(item, where, styleName);
+          return;
+        }
+        if (op === 'match') {
+          walk(value[1], where, styleName);
+          for (let i = 2; i < value.length - 1; i += 2) {
+            if (!Array.isArray(value[i])) walk(value[i], where, styleName);
+            walk(value[i + 1], where, styleName);
+          }
+          walk(value[value.length - 1], where, styleName);
+          return;
+        }
+        for (const item of value.slice(1)) walk(item, where, styleName);
+        return;
+      }
+      for (const item of value) walk(item, where, styleName);
+      return;
+    }
+    if (value !== null && typeof value === 'object') for (const item of Object.values(value)) walk(item, where, styleName);
+  };
+  for (const [styleName, style] of styles) {
+    for (const key of Object.keys(style)) note(`root:${key}`, `${styleName} (root)`);
+    for (const [id, source] of Object.entries(style.sources)) {
+      for (const key of Object.keys(source)) note(`source_${source.type}:${key}`, `${styleName} source ${id}`);
+    }
+    for (const layer of style.layers) {
+      const where = `${styleName} ${layer.id}`;
+      note(`layer-type:${layer.type}`, where);
+      if (layer.filter !== undefined) {
+        note('filter', where);
+        if (isExpression(layer.filter)) walk(layer.filter, `${where} filter`, styleName);
+        else problems.push(`${where}: its filter is not an expression`);
+      }
+      for (const group of ['layout', 'paint']) {
+        for (const [key, value] of Object.entries(layer[group] ?? {})) {
+          const piece = `${group}_${layer.type}:${key}`;
+          note(piece, where);
+          if (isExpression(value)) {
+            walk(value, `${where} ${key}`, styleName);
+            if (readsFeature(value)) note(`${piece} (data-driven)`, where);
+          } else if (Array.isArray(value) && !ARRAY_TYPES.has(table[`${group}_${layer.type}`]?.[key]?.type)) {
+            problems.push(`${where} ${key}: an array that is not an expression, for a property that takes no array`);
+          }
+        }
+      }
+    }
+  }
+  for (const key of corrections.runtime) note(key, 'run time (the kit)');
+  const unlistedNamed = new Map(corrections.unlisted.map((entry) => [entry.piece, entry]));
+  const rows = [...pieces.entries()].map(([key, { places }]) => {
+    const ios = iosEntry(table, key);
+    let outcome;
+    if (ios === undefined) outcome = unlistedNamed.has(key) ? 'unlisted, named' : 'UNLISTED';
+    else outcome = versionAtMost(ios, pin) ? 'read' : 'MARKED OTHERWISE';
+    return { key, ios: ios === undefined ? '(none)' : String(ios), outcome, places: [...places] };
+  });
+  rows.sort((a, b) => a.outcome.localeCompare(b.outcome) || a.key.localeCompare(b.key));
+  for (const row of rows) {
+    if (row.outcome === 'UNLISTED') problems.push(`${row.key}: the table has no iOS entry for it, and style-native.json does not name it`);
+    if (row.outcome === 'MARKED OTHERWISE') problems.push(`${row.key}: its iOS entry is ${row.ios}, not a version at or below ${pin.join('.')}`);
+  }
+  const runtimeRead = corrections.runtime.filter((key) => {
+    const ios = iosEntry(table, key);
+    return ios !== undefined && versionAtMost(ios, pin);
+  });
+  for (const key of corrections.runtime) if (!runtimeRead.includes(key)) problems.push(`run-time piece ${key}: the table does not read it on iOS ${pin.join('.')}`);
+  const notes = corrections.unlisted.filter((entry) => !pieces.has(entry.piece)).map((entry) => `note: style-native.json names ${entry.piece}, which the styles no longer use`);
+  return { rows, problems, counts, notes };
+}
+
+/** Every layer each replacement row names is in the site's style: a row may not go stale. */
+function rowsName(siteStyles, corrections) {
+  const problems = [];
+  const layers = new Set(siteStyles.flatMap((style) => style.layers.map((layer) => layer.id)));
+  for (const row of corrections.replacements) {
+    for (const id of row.layers ?? []) {
+      if (!layers.has(id)) problems.push(`replacement row ${row.row} names the layer '${id}', which the site's style no longer has`);
+    }
+  }
+  return problems;
+}
+
+/** The six samples the check must refuse, each beside a base it passes. */
+function selfTest(table, corrections, pin, siteStyles) {
+  const base = {
+    version: 8,
+    name: 'sample',
+    sources: {},
+    layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#000000' } }],
+  };
+  const passes = (styles, fixes = corrections) => supportCheck(styles, table, fixes, pin).problems.length === 0 && rowsName(siteStyles, fixes).length === 0;
+  const withLayer = (layer) => {
+    const style = copyOf(base);
+    style.sources.lines = { type: 'geojson', data: STYLE_URL('us-lines.json') };
+    style.layers.push(layer);
+    return style;
+  };
+  const failures = [];
+  if (!passes([['sample', base]])) failures.push('the base sample itself does not pass');
+  const samples = [
+    ['a property the table marks unsupported (a data-driven line-cap)', [['sample', withLayer({ id: 'lines', type: 'line', source: 'lines', layout: { 'line-cap': ['get', 'cap'] } })]], corrections],
+    ['an unlisted key not on the list (the root key transition, taken off the list)', [['sample', { ...base, transition: { duration: 0, delay: 0 } }]], { ...corrections, unlisted: corrections.unlisted.filter((entry) => entry.piece !== 'root:transition') }],
+    ['an operator missing from the table', [['sample', withLayer({ id: 'lines', type: 'line', source: 'lines', paint: { 'line-width': ['sum-of', 1, 2] } })]], corrections],
+    ['a replacement row naming a layer the style no longer has', [['sample', base]], { ...corrections, replacements: [...corrections.replacements, { row: 'sample', layers: ['us-label-gone'] }] }],
+    ['a run-time piece the table does not read (feature-state)', [['sample', base]], { ...corrections, runtime: ['expr:feature-state'] }],
+    ['an interpolation type neither linear, exponential nor a named piece', [['sample', withLayer({ id: 'lines', type: 'line', source: 'lines', paint: { 'line-width': ['interpolate', ['cubic-bezier', 0, 0, 1, 1], ['zoom'], 3, 1, 6, 2] } })]], corrections],
+  ];
+  let refused = 0;
+  for (const [name, styles, fixes] of samples) {
+    if (passes(styles, fixes)) failures.push(`the sample '${name}' was not refused`);
+    else refused += 1;
+  }
+  return { failures, refused, count: samples.length };
+}
+
+// Making the files -----------------------------------------------------------------------
+
+function fileText(value) {
+  return `${JSON.stringify(value)}\n`;
+}
+
+async function makeAll(specTarball) {
+  const { site, STAND_IN } = await loadSite();
+  const corrections = readJson(CORRECTIONS);
+  const style = site['map/basemap/style.ts'];
+  const themes = site['theme/themes.ts'];
+  const css = site['theme/css.ts'];
+  const ids = site['map/basemap/ids.ts'];
+
+  const look = siteLookLines();
+  const lookSha = sha256(look.text);
+  const watched = corrections.watched.find((entry) => entry.path === LOOK_FILE && entry.function === 'look');
+  say(`look(): ${LOOK_FILE}:${look.from}-${look.to}, sha256 ${lookSha}`);
+  const problems = [];
+  if (watched === undefined || watched.sha256 !== lookSha) {
+    problems.push(`the site's look() (${LOOK_FILE}:${look.from}-${look.to}) is not the one restated here (style-native.json holds ${watched?.sha256 ?? 'no sha256'}): restate it in export-style.mjs and put its new sha256 in style-native.json`);
+  }
+
+  const geo = geographyFiles(site);
+  const files = {};
+  for (const [name, value] of Object.entries(geo.files)) files[name] = value;
+
+  const siteStyles = [];
+  const styles = [];
+  for (const appearance of APPEARANCES) {
+    const theme = themes.themeOf(appearance.theme);
+    const token = tokenReader(phoneProperties(theme, css));
+    const built = style.buildBasemapStyle({
+      usLines: geo.usLinesData,
+      schools: `${STAND_IN}schools.pmtiles`,
+      ...restatedLook(token, style.paletteTokens),
+    });
+    siteStyles.push(copyOf(built));
+    const native = copyOf(built);
+    for (const name of APPLIED) {
+      const row = corrections.replacements.find((one) => one.row === name);
+      if (row === undefined) throw new Stop(EXIT_DIFFERS, `style-native.json has no replacement row ${name}`);
+      REPLACE[name](native, row, site, geo);
+    }
+    const text = JSON.stringify(native);
+    if (text.includes(STAND_IN)) problems.push(`${appearance.file}: a stand-in of style-hooks.mjs reached the style`);
+    if (text.includes('"feature-state"')) problems.push(`${appearance.file}: feature state is left (row 1)`);
+    for (const scheme of ['asset://', `${site['map/basemap/openfreemap.ts'].OPENFREEMAP_PROTOCOL}://`, `${ids.SCHOOL_TILES_PROTOCOL}://`]) {
+      if (text.includes(scheme)) problems.push(`${appearance.file}: the site's ${scheme} is left`);
+    }
+    for (const key of ['glyphs', 'sprite']) if (key in native) problems.push(`${appearance.file}: the style has a ${key} key`);
+    for (const [id, source] of Object.entries(native.sources)) if ('filter' in source) problems.push(`${appearance.file}: the source ${id} keeps a filter (row 14)`);
+    say(`${appearance.file}: the site's ${theme.id} theme (${theme.scheme}), phone rules; ${native.layers.length} layers; sources ${Object.keys(native.sources).join(', ')}`);
+    styles.push([appearance.file, native]);
+    files[appearance.file] = native;
+  }
+
+  const names = checkNames(geo);
+  problems.push(...names.problems);
+  say(`names: ${names.count} features (${geo.files['us-names.json'].features.length} cities, ${geo.files['us-state-names.json'].features.length} state names), the site's own names file less the fields the export adds; the state table is the site's namedStates`);
+
+  const pin = pinnedEngine();
+  const { table, version } = supportTable(specTarball);
+  say(`the support table: ${STYLE_SPEC_PACKAGE} ${version} (the lock's integrity checked), against MapLibre Native iOS ${pin.join('.')} (ios/SnowlightKit/Package.swift)`);
+  const support = supportCheck(styles, table, corrections, pin);
+  problems.push(...support.problems, ...rowsName(siteStyles, corrections));
+  say('the support report (outcome, piece, iOS entry, where):');
+  for (const row of support.rows) {
+    const places = row.places.slice(0, 3).join(', ') + (row.places.length > 3 ? ` (+${row.places.length - 3})` : '');
+    say(`  ${row.outcome.padEnd(16)} ${row.key}  ios ${row.ios}  ${places}`);
+  }
+  for (const line of support.notes) say(line);
+  const tally = (outcome) => support.rows.filter((row) => row.outcome === outcome).length;
+  say(`support: ${support.rows.length} distinct pieces; ${tally('read')} read; ${tally('MARKED OTHERWISE')} marked otherwise; ${tally('unlisted, named') + tally('UNLISTED')} unlisted (${tally('unlisted, named')} named in style-native.json); run-time pieces ${corrections.runtime.length}`);
+  for (const [key, count] of [...support.counts.entries()].sort()) say(`  interpolation ${key}: ${count}, read under interpolate`);
+  const test = selfTest(table, corrections, pin, siteStyles);
+  problems.push(...test.failures.map((failure) => `self-test: ${failure}`));
+  say(`self-test: ${test.refused} of ${test.count} samples refused${test.failures.length === 0 ? ', and the base sample passes' : ''}`);
+
+  const windows = readJson(WINDOWS);
+  for (const window of windows) {
+    say(`map window ${window.name}: ${window.width} x ${window.height} pt; insets top ${window.top} leading ${window.leading} bottom ${window.bottom} trailing ${window.trailing}`);
+  }
+  return { files, problems };
+}
+
+async function main(argv) {
+  if (!nodeIsNewEnough()) throw new Stop(EXIT_USAGE, `this needs Node 22.18 or newer to load the site's TypeScript; this is ${process.versions.node}`);
+  const usage = 'usage: node ios/tools/export-style.mjs [--check] [--spec <style spec tarball>]';
+  let checking = false;
+  let spec = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--check') checking = true;
+    else if (argv[i] === '--spec' && i + 1 < argv.length) spec = argv[(i += 1)];
+    else throw new Stop(EXIT_USAGE, usage);
+  }
+  const started = Date.now();
+  const { files, problems } = await makeAll(spec);
+  if (problems.length > 0) {
+    for (const problem of problems) say(`FAILED: ${problem}`);
+    throw new Stop(EXIT_DIFFERS, `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} above`);
+  }
+  if (checking) {
+    const differ = [];
+    for (const [name, value] of Object.entries(files)) {
+      const path = join(STYLES, name);
+      const text = fileText(value);
+      if (!existsSync(path) || readFileSync(path, 'utf8') !== text) differ.push(repoPath(path));
+      else say(`same: ${repoPath(path)} (${Buffer.byteLength(text)} bytes)`);
+    }
+    if (differ.length > 0) {
+      for (const path of differ) say(`differs: ${path} is not what the site's style and geography make now`);
+      throw new Stop(EXIT_DIFFERS, "the map's style files differ from the site's. Make them again (node ios/tools/export-style.mjs)");
+    }
+    say(`export-style: ${Object.keys(files).length} files match the site's style and geography (zone ${process.env.TZ}, ${Date.now() - started} ms)`);
+    return;
+  }
+  mkdirSync(STYLES, { recursive: true });
+  for (const [name, value] of Object.entries(files)) {
+    const text = fileText(value);
+    writeFileSync(join(STYLES, name), text);
+    say(`wrote ${repoPath(join(STYLES, name))} (${Buffer.byteLength(text)} bytes)`);
+  }
+  say(`export-style: wrote ${Object.keys(files).length} files (zone ${process.env.TZ}, ${Date.now() - started} ms)`);
+}
+
+try {
+  await main(process.argv.slice(2));
+} catch (error) {
+  if (error instanceof Stop) {
+    say(`export-style: ${error.message}`);
+    process.exitCode = error.code;
+  } else {
+    say(`export-style: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    process.exitCode = EXIT_CANNOT_LOAD;
+  }
+}

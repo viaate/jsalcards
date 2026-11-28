@@ -1,0 +1,177 @@
+{
+  "about": [
+    "The corrections file of ios/tools/export-style.mjs (M3 part 1, SPEC r6 2.2): every piece of the site's map style the native engine cannot take as it is, and its replacement, and the pieces the style spec's support table has no iOS entry for, each with its proof.",
+    "replacements: the rows of SPEC r6 2.2's table. export-style.mjs applies rows 1, 3, 4a, 4b, 5, 10 (its export half), 14 and 15, each by its own function, to exactly the layers and sources a row names here; every layer a row names must be in the site's style. Rows 2 (step 3b2), 6, 7, 8, 10's run-time half and 13 are part 2's, and 9, 11 and 12 are not style; they are listed so the table is whole.",
+    "unlisted: a piece with no iOS entry fails the check unless it is named here. runtime: the pieces the kit builds at run time, each checked against the table too (none in part 1). interpolations: the interpolation types read under interpolate's own entry.",
+    "watched: the site's lines export-style.mjs restates, by sha256; a change fails the check (a warning on the words watch) until they are restated again."
+  ],
+  "interpolations": ["linear", "exponential"],
+  "runtime": [],
+  "unlisted": [
+    { "piece": "root:version", "after": "kept", "proof": "every map picture from step 3a2: the style loads and the map goes idle (2.4 item 5)" },
+    { "piece": "root:name", "after": "kept", "proof": "every map picture from step 3a2: the style loads and the map goes idle (2.4 item 5)" },
+    { "piece": "root:sources", "after": "kept", "proof": "every map picture from step 3a2: the style loads and the map goes idle (2.4 item 5)" },
+    { "piece": "root:layers", "after": "kept", "proof": "every map picture from step 3a2: the style loads and the map goes idle (2.4 item 5)" },
+    { "piece": "root:transition", "after": "kept (0)", "proof": "nothing moves in the tour; seen on a Mac (part 2's hour)" },
+    { "piece": "filter", "after": "kept", "proof": "the national pictures' outline line (us-outline-simple draws only the features of kind land-simple), judged from step 3b2; Wichita's ink line (the city layers' filters by rank), step 3b2" },
+    { "piece": "source_geojson:type", "after": "kept, data rewritten (row 15)", "proof": "the national pictures' outline line and Wichita's ink line, step 3b2" },
+    { "piece": "source_geojson:data", "after": "kept, data rewritten (row 15)", "proof": "the national pictures' outline line and Wichita's ink line, step 3b2" },
+    { "piece": "source_geojson:maxzoom", "after": "kept, data rewritten (row 15)", "proof": "the national pictures' outline line and Wichita's ink line, step 3b2" },
+    { "piece": "source_geojson:tolerance", "after": "kept, data rewritten (row 15)", "proof": "the national pictures' outline line and Wichita's ink line, step 3b2" },
+    { "piece": "source_vector:type", "after": "kept on openfreemap, tiles rewritten (row 3)", "proof": "in part 1 the source loads (the map goes idle) and asks for nothing below its minzoom 7; its tiles are drawn first in part 2's town picture" },
+    { "piece": "source_vector:tiles", "after": "kept on openfreemap, tiles rewritten (row 3)", "proof": "in part 1 the source loads (the map goes idle) and asks for nothing below its minzoom 7; its tiles are drawn first in part 2's town picture" },
+    { "piece": "source_vector:minzoom", "after": "kept on openfreemap, tiles rewritten (row 3)", "proof": "in part 1 the source loads (the map goes idle) and asks for nothing below its minzoom 7; its tiles are drawn first in part 2's town picture" },
+    { "piece": "source_vector:maxzoom", "after": "kept on openfreemap, tiles rewritten (row 3)", "proof": "in part 1 the source loads (the map goes idle) and asks for nothing below its minzoom 7; its tiles are drawn first in part 2's town picture" },
+    { "piece": "source_vector:url", "after": "written (new: the two pmtiles sources, rows 4 and 5)", "proof": "every map picture from step 3a2 goes idle only once both archives' headers have loaded (style_impl.cpp:375-391): U4" },
+    { "piece": "source_vector:attribution", "after": "kept", "proof": "never drawn by the engine (its button is off); the app's credit is part 2's" }
+  ],
+  "replacements": [
+    {
+      "row": "1",
+      "piece": "feature-state (lit, covered, later) in the opacities of school-light, school-dots and school-names (schools.ts:178-219, :275-276, :549)",
+      "why": "marked with issue #1698 in the spec's table; and the engine's feature state takes a text id, which the kit's words rules refuse to make from a number",
+      "replacement": "step 2: the export takes the case on feature state out of each opacity, leaving the site's own stops; part 2: Map/MapFilters.swift sets each such layer's predicate from NSNumbers alone",
+      "proof": "part 1: the check (no feature-state left); no part-1 picture draws a school; part 2: U5",
+      "part": 1,
+      "layers": ["school-light", "school-dots", "school-names"]
+    },
+    {
+      "row": "2",
+      "piece": "no glyphs key: GL JS draws labels from the page's own Geist faces (fonts.ts:1-14)",
+      "why": "the native engine has no page fonts",
+      "replacement": "step 3b2: font-faces naming the two bundled fonts of 2.3 for Geist Map Regular and Geist Map Medium, with the ranges of map-font-advances.json",
+      "proof": "Wichita's ink line in dark-map-state (step 3b2): U3",
+      "part": 1
+    },
+    {
+      "row": "3",
+      "piece": "the openfreemap:// scheme, served in the site's workers (openfreemap.ts:6-24)",
+      "why": "no custom scheme in the native engine; and a vector source with neither url nor tiles is refused (tileset.cpp:16)",
+      "replacement": "tiles [\"snowlight-tiles:/{z}/{x}/{y}\"], its minzoom 7, maxzoom 14 and attribution as the site's; MapStyles.swift replaces the placeholder before the style text reaches the engine",
+      "proof": "part 1: the map goes idle and the facts show no request (every part-1 camera is below zoom 7); part 2: the town, near and border pictures",
+      "part": 1,
+      "sources": ["openfreemap"]
+    },
+    {
+      "row": "4a",
+      "piece": "street tiles cut to the US in the worker (street-tiles.ts:1-23, mask/rewrite.ts); the cut tiles carry us_mask and us_border for layers 18 and 19; the site's mask archive is sparse (format.ts:9-13, source.ts:53-70)",
+      "why": "no tile hook in the native engine, and no ancestor rule",
+      "replacement": "layers 18 and 19 read their own vector source, us-mask-native, url pmtiles://snowlight-resource:/Styles/us-mask-native.pmtiles, with no maxzoom of its own (the source from step 2; the archive, by export-mask.mjs, from step 2b)",
+      "proof": "part 1: export-mask.mjs --check (step 2b); every map picture from step 3a2 goes idle (the archive's header loads, U4); part 2: the border picture's lines",
+      "part": 1,
+      "layers": ["us-mask", "us-border"],
+      "newSource": "us-mask-native"
+    },
+    {
+      "row": "4b",
+      "piece": "the street tiles' place names, cut to the US in the worker",
+      "why": "no tile hook in the native engine",
+      "replacement": "L8: the eight ofm-label-* layers get [\"within\", <US land>] (iOS 5.8.0) with the bundled land outline (4,231 vertices); what that keeps and drops beyond the site is RD-M3",
+      "proof": "part 1: the check; part 2: the border picture's lines",
+      "part": 1,
+      "layers": ["ofm-label-neighbourhood", "ofm-label-water", "ofm-label-street", "ofm-label-park", "ofm-label-major-road", "ofm-label-village", "ofm-label-town", "ofm-label-city"]
+    },
+    {
+      "row": "5",
+      "piece": "snowlight-schools:// (the worker reads schools.pmtiles by range and rewrites each name, school-tiles.ts:1-16)",
+      "why": "no custom scheme",
+      "replacement": "url pmtiles://snowlight-schools:/, a placeholder MapStyles.swift replaces with the tour's archive's file:// URL (M5 reads the real one through S1); school-names gets visibility none until S3",
+      "proof": "every map picture from step 3a2 goes idle",
+      "part": 1,
+      "sources": ["schools"],
+      "layers": ["school-names"]
+    },
+    {
+      "row": "6",
+      "piece": "the lights, a GL JS custom WebGL2 layer at glow-slot (dark) or glow-slot-flat (light)",
+      "why": "the engine's custom layer is drawn by the app's own Metal code (MLNCustomStyleLayer.h:39); the site's is WebGL2 (L4b)",
+      "replacement": "part 2; in part 1 the export writes no lights source, and the site's two slot layers stay as they are and draw nothing",
+      "proof": "part 2",
+      "part": 2,
+      "layers": ["glow-slot", "glow-slot-flat"]
+    },
+    {
+      "row": "7",
+      "piece": "the dust, drawn by the same custom layer",
+      "why": "the same",
+      "replacement": "part 2; step 2 writes no dust source",
+      "proof": "part 2",
+      "part": 2
+    },
+    {
+      "row": "8",
+      "piece": "school-space's icon snowlight-school-space, made at run time (index.ts:667-670, schools.ts:121-124)",
+      "why": "no image in the style",
+      "replacement": "part 2: the app adds the image with MLNStyle.setImage(_:forName:); in part 1 the layer (from zoom 12.75) is never reached, so no image is asked for",
+      "proof": "part 2",
+      "part": 2,
+      "layers": ["school-space"]
+    },
+    {
+      "row": "9",
+      "piece": "us-states-in-view (filled at run time, state-areas.ts)",
+      "why": "run time, not style",
+      "replacement": "left empty: held (part 2 rules it)",
+      "proof": "nothing drawn",
+      "part": 2,
+      "layers": ["us-states-in-view-label"]
+    },
+    {
+      "row": "10",
+      "piece": "city names cut by the screen's edges at the home view, and the state names that fit and their small size, set at run time by name (index.ts:570-596, :954-1000; style.ts:392-439)",
+      "why": "run time; the kit may not hold names as text; and the engine evaluates a layer's filter at the tile's whole zoom, so a filter cannot hold a state's threshold",
+      "replacement": "step 2: each state-name point in us-state-names.json with a numeric id (its place in the site's namedStates order) and its two thresholds, fromSmall and from; the us-label-state layer reads that source, and its exported filter and size have an empty id list where the site's have names, so no state name is drawn in part 1. Step 3b1: the home cut (home-cut.json). Part 2: the run-time half",
+      "proof": "part 1: export-style.mjs --check (the state table equal to the site's namedStates; home-cut.json from step 3b1); part 2: the map-names vectors and KANSAS's line",
+      "part": 1,
+      "layers": ["us-label-state"],
+      "newSource": "us-state-names",
+      "swaps": 3
+    },
+    {
+      "row": "11",
+      "piece": "map options in code: no pitch, no rotation, no world copies, transformConstrain (index.ts:637-660)",
+      "why": "not style",
+      "replacement": "step 3a2: the map view's own settings (RD-M16)",
+      "proof": "map-view vectors; panning on a Mac (part 2's hour)",
+      "part": 1
+    },
+    {
+      "row": "12",
+      "piece": "fadeDuration: 0 (index.ts:656)",
+      "why": "not style",
+      "replacement": "native symbol fades are left at the engine's default; the tour waits for the map to be idle",
+      "proof": "RD-M13; seen on a Mac",
+      "part": 1
+    },
+    {
+      "row": "13",
+      "piece": "the attribution control (GL JS's DOM button)",
+      "why": "not style",
+      "replacement": "part 2; in part 1 the engine's own attribution button is off and no build a person installs has a map",
+      "proof": "part 2",
+      "part": 2
+    },
+    {
+      "row": "14",
+      "piece": "the GeoJSON source filter key on us-lines and us-cities",
+      "why": "unlisted in the table",
+      "replacement": "the pre-split files (us-lines.json, us-names.json, us-state-names.json); the key is dropped",
+      "proof": "the national pictures' outline line; Wichita's ink line",
+      "part": 1,
+      "sources": ["us-lines", "us-cities"]
+    },
+    {
+      "row": "15",
+      "piece": "asset:// data and archive URLs (us-lines.json, the archives)",
+      "why": "the engine's asset:// reads the app's main bundle; the kit's files live in the package's own bundle",
+      "replacement": "each bundled file's URL as snowlight-resource:/Styles/<file> (or, for the fonts, snowlight-resource:/Fonts/<file>); MapResources.swift replaces the one placeholder snowlight-resource:/ with the kit bundle's resource folder as a file:// URL",
+      "proof": "every map picture from step 3a2 (the bundled lines drawn)",
+      "part": 1,
+      "sources": ["us-lines", "us-cities"],
+      "files": { "us-lines": "us-lines.json", "us-cities": "us-names.json" }
+    }
+  ],
+  "watched": [
+    { "path": "web/src/map/basemap/index.ts", "function": "look", "sha256": "8f47d6b45a6a1d1254b414572c36bc0a86e4b7f2a37e17e303962bf863bc752f" }
+  ]
+}

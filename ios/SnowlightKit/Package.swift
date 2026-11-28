@@ -19,7 +19,9 @@ let package = Package(
                 .product(name: "SnowlightCore", package: "SnowlightCore"),
                 .product(name: "MapLibre", package: "maplibre-gl-native-distribution"),
             ],
-            resources: [.process("Glyphs.xcassets")],
+            // The map's style files (M3), copied as they are: exported from the site's own by
+            // tools/export-style.mjs, never edited by hand.
+            resources: [.process("Glyphs.xcassets"), .copy("Map/Styles")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]
