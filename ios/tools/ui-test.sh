@@ -15,6 +15,7 @@
 #                          its number to ui-ran.txt's, and the sum must equal
 #                          ui-test-count.txt.
 #
+# - The my-school group first checks the map engine's pin on the job's resolve (M3 2.1).
 # - Each simulator is made and booted as tools/tour.sh makes the tour's, and deleted on exit.
 # - Built for testing, unsigned, exactly as tools/build.sh builds the app: no certificate,
 #   no account, no secret. The project's scheme builds the UI test target for testing only.
@@ -40,6 +41,44 @@ TEST_LOG="$RUNNER_TEMP/xcodebuild-ui-test-$GROUP.log"
 RESULT="$RUNNER_TEMP/ui-$GROUP.xcresult"
 PRETTY=cat
 if command -v xcbeautify >/dev/null 2>&1; then PRETTY=xcbeautify; fi
+
+# The map engine's pin (M3 2.1): Xcode checks the downloaded framework against the checksum
+# in the package's own Package.swift at the resolved tag, and no Package.resolved is
+# committed, so a tag moved upstream would move the manifest and its checksum together. So
+# after the resolve, the resolved checkout of maplibre-gl-native-distribution must be the
+# commit tag 7.1.0 names (never the tag object), and its Package.swift must name the pinned
+# checksum: then the commit and the checksum pin the bytes together. The commit is read from
+# the checkout's git data, or, on an image whose checkout holds none, from the revision
+# SwiftPM records for the package in workspace-state.json; the log says which.
+PIN_COMMIT=51a47dd173ffa4218826e1631b560bb1143f528a
+PIN_CHECKSUM=a1b648c78f3a226fbf3c615da67a1abcafa793f7f66cf9835c51808499647e6b
+pin_check() {  # pin_check <the SourcePackages folder of the resolve>
+  local packages=$1 checkout="$1/checkouts/maplibre-gl-native-distribution" commit="" source=""
+  if [ ! -f "$checkout/Package.swift" ]; then
+    echo "::error::The map package was not resolved: there is no $checkout/Package.swift."
+    ls -la "$packages" "$packages/checkouts" 2>&1 | head -20 || true
+    return 1
+  fi
+  if [ -e "$checkout/.git" ]; then
+    commit=$(git -C "$checkout" rev-parse HEAD 2>/dev/null || true)
+    source="the checkout's git data (git rev-parse HEAD)"
+  fi
+  if [ -z "$commit" ]; then
+    commit=$(jq -r '[.object.dependencies[]? | select(.packageRef.identity == "maplibre-gl-native-distribution") | .state.checkoutState.revision // empty] | first // empty' "$packages/workspace-state.json" 2>/dev/null || true)
+    source="the revision in $packages/workspace-state.json"
+  fi
+  echo "The map package's resolved commit, read from $source: ${commit:-none}"
+  if [ "$commit" != "$PIN_COMMIT" ]; then
+    echo "::error::The map package resolved to the commit '${commit:-none}', not $PIN_COMMIT (tag 7.1.0)."
+    return 1
+  fi
+  if ! grep -qF "$PIN_CHECKSUM" "$checkout/Package.swift"; then
+    echo "::error::The map package's Package.swift does not name the pinned checksum $PIN_CHECKSUM."
+    grep -n 'checksum' "$checkout/Package.swift" || true
+    return 1
+  fi
+  echo "The map package is pinned: commit $PIN_COMMIT, checksum $PIN_CHECKSUM."
+}
 
 # The committed count: one whole number; lines that start with # are notes.
 WANTED=$(grep -v '^#' ios/tools/ui-test-count.txt | grep -v '^[[:space:]]*$' || true)
@@ -107,6 +146,8 @@ xcrun simctl bootstatus "$UDID" -b
 echo "[$SECONDS s] the simulator is up"
 
 if [ "$GROUP" = my-school ]; then
+  # The job's one resolve was its own step, into $SPM.
+  pin_check "$SPM"
   if ! xcodebuild build-for-testing -project ios/Snowlight.xcodeproj -scheme Snowlight -configuration Debug \
     -destination "id=$UDID" -derivedDataPath "$DD" -clonedSourcePackagesDirPath "$SPM" \
     CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \

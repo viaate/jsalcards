@@ -10,6 +10,10 @@
 # symbol outside it would build in Debug and first fail on the day of a signed build. And
 # the release app must hold no trace of the tour: its launch keys are looked for in it.
 #
+# The Debug build resolves the packages, the map engine's binary package among them (M3
+# 2.1), once for the job into the derived data that every build here shares; the pin check
+# below then holds the resolved commit and the checksum.
+#
 # BUILD_SET=debug (the map job, M3): the Debug build alone, which the map's pictures run; no
 # Release build, no Release check and no iPhone build, which the app job makes on the same
 # push. Unset: every build, as above.
@@ -19,6 +23,44 @@ case "$BUILD_SET" in
   ''|debug) ;;
   *) echo "::error::BUILD_SET must be unset or debug, not '$BUILD_SET'."; exit 1 ;;
 esac
+# The map engine's pin (M3 2.1): Xcode checks the downloaded framework against the checksum
+# in the package's own Package.swift at the resolved tag, and no Package.resolved is
+# committed, so a tag moved upstream would move the manifest and its checksum together. So
+# after the resolve, the resolved checkout of maplibre-gl-native-distribution must be the
+# commit tag 7.1.0 names (never the tag object), and its Package.swift must name the pinned
+# checksum: then the commit and the checksum pin the bytes together. The commit is read from
+# the checkout's git data, or, on an image whose checkout holds none, from the revision
+# SwiftPM records for the package in workspace-state.json; the log says which.
+PIN_COMMIT=51a47dd173ffa4218826e1631b560bb1143f528a
+PIN_CHECKSUM=a1b648c78f3a226fbf3c615da67a1abcafa793f7f66cf9835c51808499647e6b
+pin_check() {  # pin_check <the SourcePackages folder of the resolve>
+  local packages=$1 checkout="$1/checkouts/maplibre-gl-native-distribution" commit="" source=""
+  if [ ! -f "$checkout/Package.swift" ]; then
+    echo "::error::The map package was not resolved: there is no $checkout/Package.swift."
+    ls -la "$packages" "$packages/checkouts" 2>&1 | head -20 || true
+    return 1
+  fi
+  if [ -e "$checkout/.git" ]; then
+    commit=$(git -C "$checkout" rev-parse HEAD 2>/dev/null || true)
+    source="the checkout's git data (git rev-parse HEAD)"
+  fi
+  if [ -z "$commit" ]; then
+    commit=$(jq -r '[.object.dependencies[]? | select(.packageRef.identity == "maplibre-gl-native-distribution") | .state.checkoutState.revision // empty] | first // empty' "$packages/workspace-state.json" 2>/dev/null || true)
+    source="the revision in $packages/workspace-state.json"
+  fi
+  echo "The map package's resolved commit, read from $source: ${commit:-none}"
+  if [ "$commit" != "$PIN_COMMIT" ]; then
+    echo "::error::The map package resolved to the commit '${commit:-none}', not $PIN_COMMIT (tag 7.1.0)."
+    return 1
+  fi
+  if ! grep -qF "$PIN_CHECKSUM" "$checkout/Package.swift"; then
+    echo "::error::The map package's Package.swift does not name the pinned checksum $PIN_CHECKSUM."
+    grep -n 'checksum' "$checkout/Package.swift" || true
+    return 1
+  fi
+  echo "The map package is pinned: commit $PIN_COMMIT, checksum $PIN_CHECKSUM."
+}
+
 LOG="$RUNNER_TEMP/xcodebuild.log"
 PRETTY=cat
 if command -v xcbeautify >/dev/null 2>&1; then PRETTY=xcbeautify; fi
@@ -32,6 +74,8 @@ if ! xcodebuild build \
   tail -80 "$LOG"
   exit 1
 fi
+echo "[$SECONDS s] the Debug build is done (with this job's one resolve of the packages)"
+pin_check "$RUNNER_TEMP/dd/SourcePackages"
 APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
 if [ ! -d "$APP" ]; then
   echo "::error::The build passed but left no app at $APP."
@@ -73,6 +117,7 @@ if ! xcodebuild build \
   tail -80 "$RLOG"
   exit 1
 fi
+echo "[$SECONDS s] the Release build is done"
 RAPP="$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Snowlight.app"
 if [ ! -d "$RAPP" ]; then
   echo "::error::The Release build passed but left no app at $RAPP."
@@ -138,6 +183,7 @@ if [ "${SIM_OS_PREFIX:-}" = "iOS 26." ]; then
     tail -80 "$PLOG"
     exit 1
   fi
+  echo "[$SECONDS s] the iPhone build is done"
   PAPP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Snowlight.app"
   if [ ! -d "$PAPP" ]; then
     echo "::error::The iPhone build passed but left no app at $PAPP."

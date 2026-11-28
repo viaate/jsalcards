@@ -21,7 +21,12 @@
 //   (e) debug code that a release build would hold: the picture tour's folder is outside
 //       the words rules, so every line of code in it must sit inside `#if DEBUG`;
 //   (f) a glyph that is not flat: every .svg is one plain path filled #000, with no mask,
-//       no variable, no currentColor, no stroke, no transform, no style and no opacity.
+//       no variable, no currentColor, no stroke, no transform, no style and no opacity;
+//   (g) the map engine (M3 2.1, 2.4): MapLibre imported or an MLN name used outside the
+//       kit's Map/ and Tour/ folders; the kit's package line for it other than the pinned
+//       one; a map view made other than from style text (init(frame:styleJSON:)), or a
+//       style loaded by address (styleURL, reloadStyle); and the network named in tour
+//       code outside the tour's network guard.
 //
 // It reads code, not comments. It skips itself and ios/README.md: both must be able to
 // name what is banned. Its lists of names are lists: what a list leaves out passes. The
@@ -79,6 +84,19 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const LOCAL_CONFIG = 'ios/Local.xcconfig';
 const THIS_MACHINE = 'ThisMachineTests.swift';
 const WORKFLOWS = '.github/workflows/';
+
+/** (g) The map engine (M3 2.1): imported and named only in these two kit folders. */
+const MAP_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Map/';
+const TOUR_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/';
+/** The kit's manifest, and the one package line it may hold for a package fetched by address. */
+const KIT_PACKAGE = 'ios/SnowlightKit/Package.swift';
+const MAP_PACKAGE_LINE = '.package(url: "https://github.com/maplibre/maplibre-gl-native-distribution", exact: "7.1.0"),';
+/** A package line of a package in this repository: the other kind the kit's manifest may hold. */
+const LOCAL_PACKAGE_LINE = /^\.package\(path: "[^"\\]*"\),?$/;
+/** The map view's subclass (M3 3a2), whose super.init must be the style text's too. */
+const MAP_VIEW_FILE = `${MAP_DIR}SnowlightMapView.swift`;
+/** The two tour files that may name the network (rule tour.network): the guard, and part 2's live tour. */
+const TOUR_NETWORK_FILES = new Set([`${TOUR_DIR}TourNetwork.swift`, `${TOUR_DIR}LiveTour.swift`]);
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -675,6 +693,24 @@ function checkTree(files, banned) {
 
     const swift = readSwift(text);
 
+    // (g) The map engine: imported and named only in the kit's Map/ and Tour/ folders.
+    if (!path.startsWith(MAP_DIR) && !path.startsWith(TOUR_DIR)) {
+      for (const found of matches(swift.code, /^[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+(?:(?:class|struct|enum|protocol|typealias|func|var|let)[ \t]+)?MapLibre(?![A-Za-z0-9_])/m)) {
+        hit('map.import', path, found.line, 'import MapLibre outside the kit\'s Map/ and Tour/ folders');
+      }
+      for (const found of matches(swift.code, /(?<![A-Za-z0-9_])MLN[A-Za-z0-9_]*/)) {
+        hit('map.mln', path, found.line, `${found.text}: a name of the map engine outside the kit's Map/ and Tour/ folders`);
+      }
+    }
+    if (path === KIT_PACKAGE) checkMapPackage(path, swift, hit);
+    if (path.startsWith(KIT) || path.startsWith(APP)) checkMapView(path, swift, hit);
+    // (g) Tour code names the network only in its guard (and in part 2's live tour).
+    if (isTourCode(path) && !TOUR_NETWORK_FILES.has(path)) {
+      for (const [pattern, what] of NETWORK) {
+        for (const found of matches(swift.code, pattern)) hit('tour.network', path, found.line, `the network in tour code outside Tour/TourNetwork.swift: ${what}`);
+      }
+    }
+
     if (isViewCode(path)) {
       // (b) No text in quotes in a view; in the names file, names only.
       for (const literal of swift.literals) {
@@ -857,6 +893,57 @@ function checkNetwork(path, swift, rule, hit) {
   for (const literal of swift.literals) {
     if (ADDRESS_LITERAL.test(literal.value)) hit(rule, path, literal.line, `the network: an address in a string, "${literal.value}"`);
   }
+}
+
+/** The text between the parenthesis at `open` and the one that closes it. */
+function argumentsAt(code, open) {
+  let depth = 0;
+  for (let at = open; at < code.length; at += 1) {
+    if (code[at] === '(') depth += 1;
+    else if (code[at] === ')') {
+      depth -= 1;
+      if (depth === 0) return code.slice(open + 1, at);
+    }
+  }
+  return code.slice(open + 1);
+}
+
+/**
+ * (g) A map view is made only from style text, init(frame:styleJSON:) (rule map.view): a
+ * call of MLNMapView( or SnowlightMapView( (or their .init), and a super.init( in the
+ * subclass's own file, whose arguments do not name styleJSON:, are refused; so are the
+ * names styleURL (init(frame:) loads MapLibre's default style by it) and reloadStyle (it
+ * reloads by address).
+ */
+function checkMapView(path, swift, hit) {
+  const calls = [/(?<![A-Za-z0-9_])(?:MLNMapView|SnowlightMapView)\s*(?:\.\s*init\s*)?\(/];
+  if (path === MAP_VIEW_FILE) calls.push(/(?<![A-Za-z0-9_.])super\s*\.\s*init\s*\(/);
+  for (const pattern of calls) {
+    for (const found of matches(swift.code, pattern)) {
+      const args = argumentsAt(swift.code, found.match.index + found.match[0].length - 1);
+      if (!/(?<![A-Za-z0-9_])styleJSON\s*:/.test(args)) {
+        hit('map.view', path, found.line, `${found.text.replace(/\s+/g, '')}...) without styleJSON: (a map view is made only by init(frame:styleJSON:))`);
+      }
+    }
+  }
+  for (const found of matches(swift.code, /(?<![A-Za-z0-9_])(?:styleURL|reloadStyle)(?![A-Za-z0-9_])/)) {
+    hit('map.view', path, found.line, `${found.text}: a style loaded by address`);
+  }
+}
+
+/**
+ * (g) The kit's manifest holds the map engine's package line exactly as pinned, once, and
+ * no other package fetched by address (rule map.package).
+ */
+function checkMapPackage(path, swift, hit) {
+  const lines = swift.uncommented.split('\n');
+  let pinned = 0;
+  for (const found of matches(swift.code, /\.\s*package\s*\(/)) {
+    const line = lines[found.line - 1].trim();
+    if (line === MAP_PACKAGE_LINE) pinned += 1;
+    else if (!LOCAL_PACKAGE_LINE.test(line)) hit('map.package', path, found.line, `'${line}' is not the pinned map package line (${MAP_PACKAGE_LINE})`);
+  }
+  if (pinned !== 1) hit('map.package', path, 0, `the pinned map package line is there ${pinned} times, not once`);
 }
 
 /**
@@ -1214,6 +1301,11 @@ function checkFamilies(files, hit) {
 
 const VIEW = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/Sample.swift';
 const TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/Sample.swift';
+/** (g) A tour file and a kit Map/ file of the self-test, and the kit's manifest. */
+const MAP_TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/SampleMap.swift';
+const MAP_FILE = 'ios/SnowlightKit/Sources/SnowlightKit/Map/Sample.swift';
+const ROOT_VIEW = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift';
+const KIT_MANIFEST = `// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(\n    name: "SnowlightKit",\n    dependencies: [\n        .package(path: "../SnowlightCore"),\n        // .package(url: "https://example.com/other", exact: "1.0.0"),\n        ${MAP_PACKAGE_LINE}\n    ]\n)\n`;
 const CORE_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Days/Sample.swift';
 const SCREEN_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Screens/Sample.swift';
 const TEST_FILE = 'ios/SnowlightCore/Tests/SnowlightCoreTests/SampleTests.swift';
@@ -1311,6 +1403,13 @@ const CLEAN = new Map([
   [WINDOW_STYLE, 'import SwiftUI\nfinal class AppearanceStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
   // The one view file that knows the phone: its two names and ProcessInfo.
   [THIS_PHONE, 'import Foundation\nimport SnowlightCore\nenum ThisPhone {\n    static let hasOuterScreen: Bool = PhoneModel.hasOuterScreen(machine: ThisPhone.modelBytes())\n    private static func modelBytes() -> [UInt8] {\n        #if targetEnvironment(simulator)\n        guard let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] else {\n            return []\n        }\n        return Array(model.utf8)\n        #else\n        var size = 0\n        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0 else {\n            return []\n        }\n        var bytes = [UInt8](repeating: 0, count: size)\n        _ = sysctlbyname("hw.machine", &bytes, &size, nil, 0)\n        return bytes\n        #endif\n    }\n}\n'],
+  // (g) The map engine: the kit's manifest with the pinned line; MapLibre imported and its
+  // view made from style text in the tour and in the kit's Map/ folder; the network named in
+  // the tour's guard.
+  [KIT_PACKAGE, KIT_MANIFEST],
+  [MAP_TOUR, '#if DEBUG\nimport MapLibre\nfunc probe(_ text: String) -> MLNMapView {\n    let map = MLNMapView(frame: .zero, styleJSON: text)\n    map.automaticallyAdjustsContentInset = false\n    MLNLoggingConfiguration.shared.loggingLevel = .verbose\n    return map\n}\n#endif\n'],
+  [MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    init(frame: CGRect, style text: String) {\n        super.init(frame: frame, styleJSON: text)\n    }\n}\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView.init(frame: .zero, styleJSON: text)\n}\n'],
+  [`${TOUR_DIR}TourNetwork.swift`, '#if DEBUG\nimport Foundation\nimport MapLibre\nfinal class TourNetwork: URLProtocol {\n    override class func canInit(with request: URLRequest) -> Bool {\n        true\n    }\n    static let session = URLSession(configuration: MLNNetworkConfiguration.sharedManager.sessionConfiguration)\n}\n#endif\n'],
 ]);
 
 /**
@@ -1608,6 +1707,24 @@ for (const example of [
   SAMPLES.push({ name: `in SnowlightCore, as planted: ${example}`, rules: ['core.device'], files: [[CORE_FILE, core(example)]] });
 }
 
+// (g) The map engine (M3 2.1, 2.4), from step 1b.
+SAMPLES.push(
+  { name: 'import MapLibre in Shell/RootView.swift', rules: ['map.import'], files: [[ROOT_VIEW, 'import MapLibre\nimport SwiftUI\n']] },
+  { name: 'MLNMapView named in Shell/Shown.swift', rules: ['map.mln'], files: [[SHOWN, 'import SwiftUI\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nfunc label(_ map: MLNMapView, with text: ShownText) {\n}\n']] },
+  { name: 'MapLibre imported in SnowlightCore', rules: ['map.import', 'core.import'], files: [[CORE_FILE, 'import MapLibre\n']] },
+  { name: 'the map package at exact: "7.0.0"', rules: ['map.package'], files: [[KIT_PACKAGE, KIT_MANIFEST.replace('exact: "7.1.0"', 'exact: "7.0.0"')]] },
+  { name: 'the map package from a version on', rules: ['map.package'], files: [[KIT_PACKAGE, KIT_MANIFEST.replace('exact: "7.1.0"', 'from: "7.1.0"')]] },
+  { name: 'no map package line', rules: ['map.package'], files: [[KIT_PACKAGE, KIT_MANIFEST.replace(MAP_PACKAGE_LINE, '')]] },
+  { name: 'a second package fetched by address', rules: ['map.package'], files: [[KIT_PACKAGE, KIT_MANIFEST.replace('// .package(url: "https://example.com/other"', '.package(url: "https://example.com/other"')]] },
+  { name: 'MLNMapView(frame: bounds)', rules: ['map.view'], files: [[MAP_TOUR, '#if DEBUG\nimport MapLibre\nfunc probe(_ bounds: CGRect) -> MLNMapView {\n    MLNMapView(frame: bounds)\n}\n#endif\n']] },
+  { name: 'SnowlightMapView(frame: .zero)', rules: ['map.view'], files: [[MAP_FILE, 'import MapLibre\nfunc made() -> SnowlightMapView {\n    SnowlightMapView(frame: .zero)\n}\n']] },
+  { name: 'map.styleURL = nil', rules: ['map.view'], files: [[MAP_TOUR, '#if DEBUG\nimport MapLibre\nfunc probe(_ map: MLNMapView) {\n    map.styleURL = nil\n}\n#endif\n']] },
+  { name: 'map.reloadStyle(nil)', rules: ['map.view'], files: [[MAP_FILE, 'import MapLibre\nfunc again(_ map: SnowlightMapView) {\n    map.reloadStyle(nil)\n}\n']] },
+  { name: 'a super.init in the map view subclass without styleJSON:', rules: ['map.view'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    override init(frame: CGRect) {\n        super.init(frame: frame)\n    }\n}\n']] },
+  { name: 'URLSession.shared in Tour/Tour.swift', rules: ['tour.network'], files: [[`${TOUR_DIR}Tour.swift`, '#if DEBUG\nimport Foundation\nlet session = URLSession.shared\n#endif\n']] },
+  { name: 'URLSessionConfiguration.ephemeral in Tour/TourFixtures.swift', rules: ['tour.network'], files: [[`${TOUR_DIR}TourFixtures.swift`, '#if DEBUG\nimport Foundation\nlet configuration = URLSessionConfiguration.ephemeral\n#endif\n']] },
+);
+
 /** The rules, each of which at least one sample must hold. */
 const RULES = [
   'signing.file', 'signing.profile', 'signing.identity', 'signing.team',
@@ -1621,6 +1738,7 @@ const RULES = [
   'families.unnamed', 'families.missing',
   'tour.debug',
   'glyph.flat',
+  'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
 ];
 
 /**
@@ -1753,7 +1871,7 @@ async function main() {
 
   const { files, how } = readTree();
   // The checks mean nothing if they looked in the wrong place.
-  const needed = [SHOWN, NAMES, WINDOW_STYLE, APP_WORDS_SWIFT, APP_WORDS_LIST, TEST_COUNT, 'ios/project.yml', `${WORKFLOWS}ios-core.yml`, `${WORKFLOWS}ios-app.yml`];
+  const needed = [SHOWN, NAMES, WINDOW_STYLE, APP_WORDS_SWIFT, APP_WORDS_LIST, TEST_COUNT, KIT_PACKAGE, 'ios/project.yml', `${WORKFLOWS}ios-core.yml`, `${WORKFLOWS}ios-app.yml`];
   const absent = needed.filter((path) => !files.has(path));
   if (absent.length > 0) {
     say(`check-ios: these files were not found, so the tree is not what the guards expect: ${absent.join(', ')}`);

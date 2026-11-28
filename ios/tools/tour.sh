@@ -16,6 +16,11 @@
 # TOUR_SET=map (the map job, M3): the map's pictures alone, on the iPhone, with no Duo leg.
 # Unset: M0a's and M1's pictures, as below.
 #
+# A map picture (M3 2.4 item 1) also has a facts file, Documents/tour/<picture>.facts.txt,
+# which the app writes before its words file: it is copied to ios/out/words/, printed,
+# uploaded with the small pictures and checked (one map view; no network request; the map
+# idle, but on the map engine's probe), and never compared with a committed file.
+#
 # Bash 3.2 on macOS: no associative arrays, no mapfile.
 set -euo pipefail
 TOUR_SET=${TOUR_SET:-}
@@ -34,13 +39,6 @@ if [ ! -d "$APP" ]; then
   exit 1
 fi
 
-# The map list (M3) is empty until the map engine comes in (M3 part 1, step 1b): there is
-# no map picture to take, so no simulator is made.
-if [ "$TOUR_SET" = map ]; then
-  echo "TOUR_SET=map: the map list is empty, so there is no picture to take and no simulator is made."
-  exit 0
-fi
-
 # On the iOS 27 leg only, FIRST: the same tour on the iPhone Duo, closed (tools/duo.sh),
 # given 1000 seconds of its own. The job has 30 minutes: the steps before this one take
 # about 2 to 3 and those after it under 1, and both phones' boots and installs are slow on
@@ -57,7 +55,7 @@ fi
 # fails the tour.
 DUO_FAILED=0
 DEADLINE=""
-if [ "$SIM_OS_PREFIX" = "iOS 27." ]; then
+if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ "$TOUR_SET" != map ]; then
   echo "[$SECONDS s] the iPhone Duo's tour (tools/duo.sh)"
   if ! DUO_BUDGET=1000 bash ios/tools/duo.sh; then
     echo "::error::A check of the iPhone Duo's tour failed (above)."
@@ -170,9 +168,9 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
     || echo "::warning::The simulator's look could not be set to $mode for '$name'."
   while [ $tries -lt 2 ]; do
     tries=$((tries + 1))
-    # A words file left by an earlier try must not be taken for this try's.
+    # A words or facts file left by an earlier try must not be taken for this try's.
     app_data
-    if [ -n "$DATA" ]; then rm -f "$DATA/Documents/tour/$name.txt"; fi
+    if [ -n "$DATA" ]; then rm -f "$DATA/Documents/tour/$name.txt" "$DATA/Documents/tour/$name.facts.txt"; fi
     if ! start_app "$name" "$screen" ${1+"$@"}; then
       echo "::warning::simctl launch failed for '$name' (try $tries)."
       sleep 5
@@ -204,6 +202,10 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
   fi
   cp "$ready" "$OUT/words/$name.txt"
   echo "[$SECONDS s] --- $name"; cat "$OUT/words/$name.txt"
+  # A map picture's facts, written before its words file (M3 2.4 item 1).
+  if [ -f "$DATA/Documents/tour/$name.facts.txt" ]; then
+    cp "$DATA/Documents/tour/$name.facts.txt" "$OUT/words/$name.facts.txt"
+  fi
   if [ "$check" = diff ]; then
     diff -u "ios/tools/tour-words/$name.txt" "$OUT/words/$name.txt" \
       || { echo "::error::The model's words for '$name' changed."; FAILED=1; }
@@ -215,6 +217,45 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
   fi
   head -20 "$LOGS/$name.err" 2>/dev/null || true
 }
+
+# check_facts <picture> <map|probe>: a map picture's facts file (M3 2.4 item 1), printed and
+# checked: missing, a number of map views that is not 1, a number of network requests that
+# is not 0, or (but on the map engine's probe, whose drawing is the question it asks) a map
+# that did not go idle after a full render fails the tour. Its other lines (the seconds to
+# idle, the window, the content inset, the framework's version, the engine's messages) are
+# printed only.
+check_facts() {
+  local name=$1 kind=$2 facts="$OUT/words/$1.facts.txt"
+  if [ ! -f "$facts" ]; then
+    echo "::error::The map picture '$name' has no facts file."
+    FAILED=1
+    return 0
+  fi
+  echo "--- $name.facts.txt"; cat "$facts"
+  if ! grep -qxF "map views made: 1" "$facts"; then
+    echo "::error::'$name': the facts do not say one map view was made."
+    FAILED=1
+  fi
+  if ! grep -qxF "network requests: 0" "$facts"; then
+    echo "::error::'$name': the facts do not say no network request was made."
+    FAILED=1
+  fi
+  if [ "$kind" != probe ] && ! grep -qxF "map: idle" "$facts"; then
+    echo "::error::'$name': the map did not go idle after a full render."
+    FAILED=1
+  fi
+}
+
+# The map list (TOUR_SET=map, the map job): in M3 part 1, step 1b, the map engine's probe
+# alone (M3 2.1): one MapLibre view in place of the shell, a teal ground and three white
+# circles. Its words file is empty (nodiff). Whether the map drew is read by
+# ios/tools/pixels.swift and printed as yes or no; its facts are checked as above, idle
+# printed only.
+if [ "$TOUR_SET" = map ]; then
+  shoot dark dark-map-probe map-probe nodiff
+  check_facts dark-map-probe probe
+  exit $FAILED
+fi
 
 # Ten pictures: each of the five screens with the simulator in its light look and in its
 # dark look, and the app on System.

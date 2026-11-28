@@ -12,12 +12,12 @@ name: iOS app
 #
 # There are four jobs. The first is the one that counts for the app's own screens: the
 # Xcode pinned by its path, on the settled image. The map job takes the map's pictures
-# (M3), from a Debug build alone; its list is empty until the map engine comes in. The ui
-# job runs the UI tests, in two groups (My School, then the map), on a simulator of its
-# own for each. The three run side by side on the settled image. The last does the app
-# job's steps on the newer image with whatever Xcode is its default, on an iOS 27
-# simulator; that image is still marked a preview, so that job may fail without failing
-# the run, and what it did is read from its log.
+# (M3), from a Debug build alone, and reads their colors; in M3 part 1 its list starts
+# with the map engine's probe. The ui job runs the UI tests, in two groups (My School,
+# then the map), on a simulator of its own for each. The three run side by side on the
+# settled image. The last does the app job's steps on the newer image with whatever Xcode
+# is its default, on an iOS 27 simulator; that image is still marked a preview, so that
+# job may fail without failing the run, and what it did is read from its log.
 on:
   push:
     paths:
@@ -151,6 +151,11 @@ jobs:
       - name: Picture tour, the map list
         run: |
           TOUR_SET=map bash ios/tools/tour.sh
+      - name: Colors at named points in the pictures
+        if: always()
+        run: |
+          xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels"
+          "$RUNNER_TEMP/pixels" ios/out/full
       - name: Small pictures
         if: always()
         run: bash ios/tools/shots.sh

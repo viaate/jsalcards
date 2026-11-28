@@ -5,7 +5,8 @@
 //
 //     -tour.name <picture>        the picture's name; without it the app runs as usual
 //     -tour.screen <screen>       the screen to show: myschool, map, callit, settings, search,
-//                                 or probe (the machine probe, MetalProbe.swift)
+//                                 probe (the machine probe, MetalProbe.swift) or map-probe
+//                                 (the map engine's probe, MapProbe.swift; M3 step 1b)
 //     -tour.appearance <choice>   the look to start with: system, light or dark
 //     -tour.then <choice>         a look to switch to in code, after the first frame
 //     -tour.outside <layout>      the Outside screen layout to start with: beside or under
@@ -53,6 +54,10 @@
 //
 // The probe is the one exception. It has no model and shows no word: it stands in place
 // of the shell, and its file holds two facts about the machine instead (MetalProbe.swift).
+// The map engine's probe stands in place of the shell too, and its words file is empty:
+// before it, the tour writes the picture's facts file, Documents/tour/<picture>.facts.txt,
+// which the script prints and checks and never compares with a committed file (M3 2.4
+// item 1; mapFactLines below).
 //
 // Only keys that begin with "tour." are ever passed. A launch argument shadows a stored
 // value for the whole run, so the app's own settings keys are never given this way: if
@@ -66,6 +71,7 @@
 #if DEBUG
 
 import Foundation
+import MapLibre
 import SnowlightCore
 import SwiftUI
 import UIKit
@@ -76,6 +82,8 @@ enum TourShow: Sendable {
     case shell(ScreenID)
     /// The machine probe, in place of the shell.
     case probe
+    /// The map engine's probe, in place of the shell (M3 step 1b).
+    case mapProbe
 }
 
 /// What one launch of the tour asks for.
@@ -108,7 +116,7 @@ struct TourPlan: Sendable {
         switch show {
         case .shell(let id):
             return id
-        case .probe:
+        case .probe, .mapProbe:
             return nil
         }
     }
@@ -116,9 +124,19 @@ struct TourPlan: Sendable {
     /// True when the launch shows the machine probe in place of the shell.
     var showsProbe: Bool {
         switch show {
-        case .shell:
+        case .shell, .mapProbe:
             return false
         case .probe:
+            return true
+        }
+    }
+
+    /// True when the launch shows the map engine's probe in place of the shell.
+    var showsMapProbe: Bool {
+        switch show {
+        case .shell, .probe:
+            return false
+        case .mapProbe:
             return true
         }
     }
@@ -197,6 +215,8 @@ struct TourPlan: Sendable {
             return .shell(.search)
         case "probe":
             return .probe
+        case "map-probe":
+            return .mapProbe
         default:
             return nil
         }
@@ -298,7 +318,8 @@ struct TourFixture: Sendable {
 /// launch it turns animations off and, a little after the shell appears, makes the switch
 /// the launch asked for, if any, and has the words of the screen's model written; all the
 /// while, the window's measure goes to the log. On the one launch that asks for the probe,
-/// it shows the probe in place of the shell.
+/// it shows the probe in place of the shell; on the one that asks for the map engine's
+/// probe, that probe.
 struct TourStage: ViewModifier {
     /// The app's appearance choice: the same object the Settings tiles change.
     let appearance: AppearanceStore
@@ -309,6 +330,10 @@ struct TourStage: ViewModifier {
         if let plan = TourPlan.ofThisLaunch, plan.showsProbe {
             // None of the shell is shown on this launch, and the probe writes its own file.
             MetalProbeScreen(plan: plan)
+        } else if let plan = TourPlan.ofThisLaunch, plan.showsMapProbe {
+            // None of the shell is shown on this launch either; the map probe writes its
+            // facts file and its empty words file itself.
+            MapProbeScreen(plan: plan)
         } else {
             // Behind the shell, a view of no look that writes the window's size, safe area,
             // size classes and the places of the system's bars to the log whenever they
@@ -476,17 +501,28 @@ enum Tour {
         Tour.write(lines, for: plan)
     }
 
+    /// Writes the words file of a picture, Documents/tour/<picture>.txt.
+    static func write(_ lines: [String], for plan: TourPlan) {
+        Tour.write(lines, named: plan.name + ".txt", draft: plan.name + ".draft")
+    }
+
+    /// Writes the facts file of a map picture, Documents/tour/<picture>.facts.txt (M3 2.4
+    /// item 1). It is written before the picture's words file, which the script waits for.
+    static func writeMapFacts(_ lines: [String], for plan: TourPlan) {
+        Tour.write(lines, named: plan.name + ".facts.txt", draft: plan.name + ".facts.draft")
+    }
+
     /// Writes a draft first, then moves it, so the script outside never reads a
     /// half-written file.
-    static func write(_ lines: [String], for plan: TourPlan) {
+    private static func write(_ lines: [String], named name: String, draft draftName: String) {
         let files = FileManager.default
         guard let documents = files.urls(for: .documentDirectory, in: .userDomainMask).first else {
             note("this app has no Documents folder")
             return
         }
         let folder = documents.appendingPathComponent("tour", isDirectory: true)
-        let draft = folder.appendingPathComponent(plan.name + ".draft", isDirectory: false)
-        let ready = folder.appendingPathComponent(plan.name + ".txt", isDirectory: false)
+        let draft = folder.appendingPathComponent(draftName, isDirectory: false)
+        let ready = folder.appendingPathComponent(name, isDirectory: false)
         var text = ""
         for line in lines {
             text += line
@@ -501,13 +537,117 @@ enum Tour {
             try files.moveItem(at: draft, to: ready)
             note("wrote " + ready.path)
         } catch {
-            note("the words file could not be written: " + String(describing: error))
+            note("the file " + name + " could not be written: " + String(describing: error))
         }
+    }
+
+    // The map's facts (M3 2.4 item 1) ----------------------------------------------------
+
+    /// The map views the tour has made on this launch.
+    static var mapViewsMade = 0
+
+    /// Before the first map view, once: the engine's log level set to verbose, with a handler
+    /// that keeps every message for the facts file (MC-B20), and the network guard
+    /// (TourNetwork.swift). The level must be set: its default is none, and a message
+    /// reaches the handler only when the level is not none and the message's level is at or
+    /// below it; verbose is the last level, so every message passes. Touching the shared
+    /// configuration also hands the engine core's own messages to it.
+    static func prepareMapEngine() {
+        _ = Tour.mapEnginePrepared
+    }
+
+    private static let mapEnginePrepared: Bool = {
+        let logging = MLNLoggingConfiguration.shared
+        logging.handler = { level, _, _, message in
+            EngineLog.keep(Tour.levelName(level) + " " + message.replacingOccurrences(of: "\n", with: " "))
+        }
+        logging.loggingLevel = .verbose
+        Tour.note("the map engine logs every message at its verbose level to the tour")
+        TourNetwork.guardTheNetwork()
+        return true
+    }()
+
+    /// A log level's name in the facts file.
+    private static func levelName(_ level: MLNLoggingLevel) -> String {
+        if level == .none {
+            return "none"
+        }
+        if level == .fault {
+            return "fault"
+        }
+        if level == .error {
+            return "error"
+        }
+        if level == .warning {
+            return "warning"
+        }
+        if level == .info {
+            return "info"
+        }
+        if level == .verbose {
+            return "verbose"
+        }
+        // The one level left, which the framework's header declares in some builds only.
+        return "debug"
+    }
+
+    /// The facts of a map picture, in this order (M3 2.4 item 1, as far as step 1b's probe
+    /// prints them): the map views made; the network requests; idle after a full render or
+    /// not within the limit, and the seconds from the view's creation to that idle; the
+    /// window's size; the map view's own content inset; the framework's version from its
+    /// own bundle; one line for every message the engine logged, or "engine: none".
+    static func mapFactLines(map: MLNMapView, idle: Bool, seconds: TimeInterval?, limit: Int) -> [String] {
+        var lines = [
+            "map views made: " + String(Tour.mapViewsMade),
+            "network requests: " + String(TourNetwork.requests),
+        ]
+        if idle {
+            lines.append("map: idle")
+        } else {
+            lines.append("map: not idle after " + String(limit) + " s")
+        }
+        if let seconds = seconds {
+            lines.append("seconds to idle: " + String(format: "%.2f", seconds))
+        }
+        let window = map.window?.bounds.size ?? map.bounds.size
+        lines.append("window: \(window.width) x \(window.height) pt")
+        let inset = map.contentInset
+        lines.append("content inset: top \(inset.top) leading \(inset.left) bottom \(inset.bottom) trailing \(inset.right)")
+        let version = Bundle(for: MLNMapView.self).object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        lines.append("framework version: " + (version ?? "none"))
+        let logged = EngineLog.all
+        if logged.isEmpty {
+            lines.append("engine: none")
+        } else {
+            for message in logged {
+                lines.append("engine: " + message)
+            }
+        }
+        return lines
     }
 
     /// One line on the app's standard error, which the script keeps in a file.
     static func note(_ message: String) {
         FileHandle.standardError.write(Data(("tour: " + message + "\n").utf8))
+    }
+}
+
+/// Every message the map engine logs, kept for the facts file. The engine calls its handler
+/// from threads of its own, so the list is locked.
+enum EngineLog {
+    private static let lock = NSLock()
+    private static var kept: [String] = []
+
+    static func keep(_ line: String) {
+        lock.lock()
+        kept.append(line)
+        lock.unlock()
+    }
+
+    static var all: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return kept
     }
 }
 

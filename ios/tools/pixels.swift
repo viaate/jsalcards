@@ -12,12 +12,12 @@
 // with x from the left and y from the top. It ends with status 1 if any judged line says
 // WRONG, if a picture cannot be read or has no named point, or if there is no picture at
 // all. Lines that are not judged end in yes or no and never fail the run: the Metal
-// probe's (a fact about the machine), and the tab bar's and the tiles' on a device other
-// than the one their places were measured on.
+// probe's and the map engine's probe's (facts about the machine), and the tab bar's and the
+// tiles' on a device other than the one their places were measured on.
 //
 // The points, by the screen a picture shows (its name is <look>-<screen>[-more]):
-//   - every picture but the probe: 50%, 60% is the page color of the look the screen is in
-//     (the light or dark `page` token);
+//   - every picture but the probe and the map pictures: 50%, 60% is the page color of the
+//     look the screen is in (the light or dark `page` token);
 //   - the four tab screens (myschool, map, callit, settings): on the tab bar, at 94% from
 //     the top, a point inside each tab's capsule and clear of its symbol and its name
 //     (x 10%, 28%, 45%, 61%). The chosen tab's point is the system's capsule, at least 12
@@ -28,6 +28,14 @@
 //     33% to 47%, all the page color: no Outside screen row, which only the Duo has;
 //   - search: the page point only (iOS folds the bar into one button there);
 //   - the probe: 10%, 25% is the teal the Metal view is cleared to.
+//   - a map picture (M3, from step 1b), named <look>-map-<more> (three or more parts to its
+//     name; M0a's light-map and dark-map have two and keep the tab screens' points above):
+//     no page point, since the map is not the page; the four tab bar points printed only
+//     (over the map, the bar's glass shows the map, not the page); then the picture's own
+//     lines. The map engine's probe, dark-map-probe (M3 2.1), has no tab bar and only its
+//     own lines, printed: the probe teal its style's background is drawn in, within 8, at
+//     10%, 25% and at 90%, 75%, and the white of its middle circle, within 8, at 50%, 50%,
+//     the circle's center at the camera's center (the window's middle).
 //   - My School drawn from a tour fixture (<look>-myschool-closed, M1 5.4): the panel's
 //     ground in place of the page, at 50%, 75% (201, 655.5 pt: the empty panel below the
 //     season card, which ends at 547, and above the tab bar at 791), `sheet` within 8; the
@@ -159,6 +167,8 @@ enum Wanted {
     static let pageLight = Shade(red: 0xff, green: 0xff, blue: 0xff)
     static let pageDark = Shade(red: 0x13, green: 0x14, blue: 0x18)
     static let probeTeal = Shade(red: 0x12, green: 0xa5, blue: 0x94)
+    /// The map engine's probe's circles (Tour/MapProbe.swift).
+    static let probeWhite = Shade(red: 0xff, green: 0xff, blue: 0xff)
 
     // My School's colors, the tokens of SnowlightCore's State/Tokens.swift (approved draft 3,
     // d3t/app.css), light and dark.
@@ -489,6 +499,28 @@ func duoPoints(for rest: String) -> [NamedPoint] {
     return drawn + points
 }
 
+/// The points of a map picture, <look>-map-<more> (M3, from step 1b): see the list at the top.
+func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
+    if picture == "dark-map-probe" {
+        return [
+            NamedPoint(x: 10, y: 25, expect: .near(Wanted.probeTeal, 8), what: "the map's background, the probe teal " + Wanted.probeTeal.hex, judged: false),
+            NamedPoint(x: 90, y: 75, expect: .near(Wanted.probeTeal, 8), what: "the map's background, the probe teal " + Wanted.probeTeal.hex, judged: false),
+            NamedPoint(x: 50, y: 50, expect: .near(Wanted.probeWhite, 8), what: "the middle circle's center " + Wanted.probeWhite.hex, judged: false),
+        ]
+    }
+    var points: [NamedPoint] = []
+    for tab in tabs {
+        if tab.screen == "map" {
+            let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the page, over the map"
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(page, 12), what: what, judged: false))
+        } else {
+            let what = "the bar's glass over " + tab.screen + ", within 10 of the page, over the map"
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(page, 10), what: what, judged: false))
+        }
+    }
+    return points
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -502,6 +534,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     let parts = picture.split(separator: "-").map { String($0) }
     let screen = parts.count > 1 ? parts[1] : ""
+    if screen == "map" && parts.count > 2 {
+        return mapPoints(for: picture, page: page.shade)
+    }
     if screen == "myschool" && parts.count > 2 {
         return mySchoolPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: parts[2...].joined(separator: "-"))
     }
