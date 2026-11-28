@@ -2894,7 +2894,7 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 
 | Command | What it does |
 |---|---|
-| `uv run snowlight predict labels` | The weather history (IEM season files) and the labels (archived closing lists, matched and read once) to `out/internal/predict/` (internal: never committed). Heavy: run it under the heavy lock. |
+| `uv run snowlight predict labels` | The weather history (IEM season files) and the labels (archived closing lists, matched and read once) to `out/internal/predict/` (internal: never committed), with the wind record beside them (`weather-wind.parquet`, never counted; `--no-wind` leaves it out, see "Wind alerts: recorded, not counted"). Heavy: run it under the heavy lock. |
 | `uv run snowlight predict train` | Fit the strengths on every labeled season and write the committed model, `data/predict/model.json.gz` (derived counts by LEAID only). |
 | `uv run snowlight predict backtest` | The walk-forward backtest and its gates to `out/internal/predict/backtest/` (internal). |
 | `uv run snowlight predict once` | One serving pass. `--site-data DIR` reads a local `meta.json` and `points.bin` instead of the deployed site; `--write FILE` keeps a copy; `--host dir --host-dir DIR` publishes to a folder. |
@@ -4957,6 +4957,59 @@ ended only at a time after that. It exits 1 when a code has
 rows in a season it cannot (Blizzard and Lake Effect Snow Watches after 2016-17, the Wind
 Chill Watch and Advisory after 2023-24, the Extreme Cold Watch and Cold Weather Advisory
 before 2024-25); on 2026-10-21 there were none. No class reads these yet.
+
+## Wind alerts: recorded, not counted (SCHOOLS-WIND W1: data only)
+
+Nothing served changes with this piece: no chance, no why panel word and no how page. A wind
+alert makes no class, no heads-up and no label, so a day with only a wind alert stays `none`,
+as before. The piece only records wind beside the weather history, for the wind probe (W1c)
+and the G-W1 screen to read later.
+
+**The codes.** High Wind Warning (HW.W), Wind Advisory (WI.Y) and Extreme Wind Warning (EW.W)
+(`situations.WIND_BY_CODE`). No other part of the pipeline reads them: `CLASS_BY_CODE`,
+`HEADS_UP_BY_CODE` and the live feed's codes are unchanged.
+
+**The files.** `predict labels` fetches one wind file per school year from IEM, as the heads-up
+files are fetched (`inputs.wind_url`: the weights build's request with
+`phenomena=HW,WI,EW&significance=W,Y,W`; free, no key). They are cached in their own folder,
+`.cache/predict/mesonet.agron.iastate.edu/watchwarn-wind-csv/`, and are final once fetched 21
+days after their window ended. On Nov 28, 2026 the 11 files the run reads (2015-16 to 2025-26)
+held 53.1 MB and took 28.3 s to fetch; each file's sorted-line fingerprint and its HW.W and WI.Y
+zone-row counts equal the SCHOOLS-WIND spec's own pull (`exposure.out`). The reader keeps zone
+rows only, as the class history does. The Extreme Wind Warning is issued by county, so its rows
+are dropped and counted: 145 county rows in 2015-26, each under a Hurricane Warning for its own
+county, which the `tropical` class already counts.
+
+**The placement.** The wind rows' zone versions are placed in their own zone book
+(`train.history_places(..., wind=...)`). The class reach is the one placed without them: a book
+with more rows can place a school apart (another version of its zone that year, a closer
+archived outline), so a shared book could move a class. Each wind row is read as a class row
+is: issued by the snapshot (9 PM the evening before), its first product's span overlapping
+6 PM to 9 AM, each school in the time zone it is classed in.
+
+**`weather-wind.parquet`** (internal, beside `weather.parquet`; never committed). One row per
+district and school day on which an eligible school is under HW.W or WI.Y at the snapshot:
+
+| Column | What it holds |
+|---|---|
+| `district`, `day` | The district (LEAID) and the school day. |
+| `hw_alone_share` | The share of the district's eligible schools under HW.W with no class code. |
+| `wi_alone_share` | The same for WI.Y (with or without HW.W beside it). |
+| `strict` | No eligible school of the district has a class code that day. |
+| `wind_any` | Some eligible school is under HW.W or WI.Y (true on every row: a district-day not in the file had none). |
+| `wind_mark` | The wind mark rule: `hw_alone_share` is at least 0.5 and no class covers half of the schools by the class rule (the district-day is not in `weather.parquet`). |
+
+`weather-wind-stats.json` holds, per season, the wind zone rows read by code, the rows that
+reached a school, the rows whose zone version has no outline, and each file's county rows
+dropped, size, SHA-256 and fetch time. The run prints one `wind:` line with the files, the
+district-days and the marked ones.
+
+**The gate.** `weather.parquet`, `labels.parquet` and every fold label file are byte-equal with
+and without the wind files. `predict labels --no-wind` fetches no wind file and removes an
+earlier `weather-wind.parquet`, for the run without them; `--reuse-weather` keeps the earlier
+run's file as it is. The test (`tests/predict/test_wind_history.py`) checks the weather files
+byte-equal on a small world, and `tests/predict/test_alerts.py` checks that a wind row never
+changes a school's class. Only the wind probe and the G-W1 screen read the file.
 
 ## Inputs for the tuning candidates (calc-data lane: data and checks only)
 
