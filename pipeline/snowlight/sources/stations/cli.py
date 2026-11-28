@@ -36,12 +36,13 @@ import argparse
 import hashlib
 import json
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import polars as pl
 
 from snowlight.output import JSONValue
+from snowlight.predict.inputs import HEADS_UP_CACHE
 from snowlight.sources.nws.http import SIDECAR_SUFFIX, HttpCache, sha256_file
 from snowlight.sources.nws.http import FetchError as ReferenceFetchError
 from snowlight.sources.nws.http import make_client as make_reference_client
@@ -86,6 +87,7 @@ from snowlight.weights import schools as weights_schools
 from snowlight.weights import zones as weights_zones
 from snowlight.weights.archive import ArchiveCsvError
 from snowlight.weights.build import WeightsBuildError
+from snowlight.weights.cache import DEFAULT_CACHE_DIR as WEIGHTS_CACHE_DIR
 from snowlight.weights.cache import WeightsCache
 from snowlight.weights.schools import SchoolsError
 from snowlight.weights.zones import ZoneCountyError
@@ -94,6 +96,10 @@ DEFAULT_REFERENCE_DIR = PIPELINE_ROOT / ".cache" / "stations" / "reference"
 DEFAULT_DIRECTORY = PIPELINE_ROOT / "out" / "internal" / "directory" / "schools.parquet"
 DEFAULT_WEIGHTS = PIPELINE_ROOT / "out" / "internal" / "weights" / "closure-weights.json"
 DEFAULT_FIXTURES = PIPELINE_ROOT / "tests" / "stations" / "fixtures"
+ARCHIVE_REQUESTS = PIPELINE_ROOT / "config" / "archive-requests.json"
+"""The archive-captures workflow's request file (a push of it starts a run)."""
+WIND_WANTED = DEFAULT_REGISTRY_DIR / "archive-wanted-wind.json"
+"""The wind plan's snapshots (SCHOOLS-WIND W1b): its asks and the snapshots it kept."""
 COUNTY_SHAPES_URL = "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_county_20m.zip"
 _FAILURES = (
     RegistryError,
@@ -256,6 +262,35 @@ def _register_archive(actions: "argparse._SubParsersAction[argparse.ArgumentPars
         action="store_true",
         help="rank captures by size alone, not by NWS winter-warning school days first",
     )
+    plan_p.add_argument(
+        "--wind",
+        action="store_true",
+        help="plan the wind-first requests (SCHOOLS-WIND W1b) instead: write the wanted file "
+        "and put its asks ahead of the requests file's snapshots",
+    )
+    plan_p.add_argument(
+        "--reask",
+        action="store_true",
+        help="with --wind: write the requests file with only the wind plan's snapshots that "
+        "no run under CDX_DIR has made yet (read from the wanted file alone)",
+    )
+    plan_p.add_argument(
+        "--archive-reads",
+        type=Path,
+        default=fetch.DEFAULT_OUT_DIR / "archive" / "reads.jsonl",
+        help="with --wind: the archive reads; a station-day read in the labels' window is "
+        "not asked",
+    )
+    plan_p.add_argument("--requests", type=Path, default=ARCHIVE_REQUESTS)
+    plan_p.add_argument("--wanted", type=Path, default=WIND_WANTED)
+    plan_p.add_argument(
+        "--last-season",
+        type=int,
+        help="with --wind: the last school year planned (default: the one before today's, as "
+        "predict labels has it)",
+    )
+    plan_p.add_argument("--weights-cache", type=Path, default=WEIGHTS_CACHE_DIR)
+    plan_p.add_argument("--wind-cache", type=Path, default=HEADS_UP_CACHE)
     plan_p.set_defaults(handler=run_archive_plan)
     follow_p = archive_actions.add_parser(
         "plan-follow", help="pick list-file captures near pages that hold no list"
@@ -586,6 +621,10 @@ def run_robots(args: argparse.Namespace) -> int:
 
 def run_archive_plan(args: argparse.Namespace) -> int:
     """Run ``snowlight stations archive plan``: print snapshot requests as JSON."""
+    if args.reask and not args.wind:
+        return _fail("archive plan", ValueError("--reask needs --wind"))
+    if args.wind:
+        return run_archive_plan_reask(args) if args.reask else run_archive_plan_wind(args)
     try:
         registry = load_registry(args.registry)
         index = archive.station_index(registry)
@@ -610,6 +649,151 @@ def run_archive_plan(args: argparse.Namespace) -> int:
     except _FAILURES as error:
         return _fail("archive plan", error)
     _print(json.dumps({"snapshots": plan}, indent=2))
+    return 0
+
+
+WIND_ABOUT = (
+    "SCHOOLS-WIND W1b: the wind-first archive requests (data only). 'asks' are the plan's "
+    "snapshots in its request order: each station-day's capture in [06:30, 09:30) local nearest "
+    "07:30, school year 2015-16 on; HW-alone wind days (half or more of the station's counties "
+    "under a High Wind Warning with no class code) by (station, date), then wind-with-class "
+    "days, each wind day's ask followed by its calm picks (no HW.W or WI.Y in any county, class "
+    "codes on under half; the same station, school year and part of year, nearest, a tie to the "
+    "earlier date); station-days already read in the labels' window are not asked. 'kept' are "
+    "the snapshots that were in archive-requests.json when the plan ran, in order, after the "
+    "asks. 'stations archive plan --wind --reask' reads its snapshots from this file alone."
+)
+
+
+def _write_json(path: Path, data: object) -> None:
+    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+
+
+def _archive_reads(path: Path) -> list[tuple[str, datetime, str]]:
+    """(source, fetched at, state) of each archive read in ``path`` (JSON Lines)."""
+    found: list[tuple[str, datetime, str]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            item = json.loads(line)
+            fetched = datetime.fromisoformat(str(item["fetched_at"]).replace("Z", "+00:00"))
+            found.append((str(item["source_id"]), fetched, str(item["state"])))
+    return found
+
+
+def _wanted_snapshots(path: Path) -> list[dict[str, object]]:
+    """The wind plan's snapshots: its asks, then ``kept``, from the wanted file."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise archive.ArchiveError(f"{path.name}: not a JSON object")
+    found: list[dict[str, object]] = []
+    for key in ("asks", "kept"):
+        items = data.get(key)
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise archive.ArchiveError(f"{path.name}: {key!r} is not a list of snapshots")
+        found += items
+    return found
+
+
+def run_archive_plan_wind(args: argparse.Namespace) -> int:
+    """Run ``snowlight stations archive plan --wind``: write the wanted file and the requests."""
+    from snowlight.predict.calendar import season_of  # noqa: PLC0415
+    from snowlight.predict.config import PredictConfig  # noqa: PLC0415
+    from snowlight.predict.situations import Window  # noqa: PLC0415
+
+    try:
+        registry = load_registry(args.registry)
+        config = PredictConfig.load()
+        labels, weather = config.labels, config.weather
+        window = Window(weather.window_from, weather.window_until, weather.snapshot_hour)
+        last = (
+            args.last_season
+            if args.last_season is not None
+            else season_of(datetime.now(UTC).date()) - 1
+        )
+        listed = [
+            capture
+            for path in sorted(args.cdx_dir.rglob("*.json"))
+            for capture in archive.read_cdx(path)
+        ]
+        captures = storms.station_captures(registry, listed)
+        fips_of = {
+            station.id: tuple(station.counties.fips)
+            for station in registry.stations.values()
+            if station.counties is not None and station.id in captures
+        }
+        wanted_counties = {fips for codes in fips_of.values() for fips in codes}
+        with HttpCache(make_reference_client()) as http:
+            codes, zone_of_county = storms.load_county_codes(
+                range(labels.first_season, last + 1),
+                wanted_counties,
+                window,
+                http,
+                args.weights_cache,
+                args.wind_cache,
+            )
+        zone_of_station = {
+            station_id: zone
+            for station_id, fips in fips_of.items()
+            if (zone := storms.station_zone(fips, zone_of_county)) is not None
+        }
+        wanted_day = storms.plan_day(
+            labels.first_season, last, (labels.excluded_from, labels.excluded_until)
+        )
+        mornings = storms.morning_captures(
+            {sid: caps for sid, caps in captures.items() if sid in fips_of},
+            zone_of_station,
+            wanted_day,
+        )
+        already = storms.label_window_reads(_archive_reads(args.archive_reads), zone_of_station)
+        days = storms.wind_days(mornings, fips_of, codes, already)
+        asks = storms.wind_order(days, mornings)
+        data = json.loads(args.requests.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise archive.ArchiveError(f"{args.requests.name}: not a JSON object")
+        kept = storms.kept_requests(list(data.get("snapshots") or []), asks)
+    except _FAILURES as error:
+        return _fail("archive plan --wind", error)
+    requests = [ask.request() for ask in asks]
+    _write_json(args.wanted, {"about": WIND_ABOUT, "asks": requests, "kept": kept})
+    _write_json(args.requests, {**data, "snapshots": [*requests, *kept]})
+    hw_alone, wind_class = set(days.hw_alone), set(days.wind_class)
+    for name, group in (("HW alone", hw_alone), ("wind with class", wind_class)):
+        read = len(group & days.already_read)
+        _print(
+            f"{name}: {len(group)} station-days on {len({d for _, d in group})} dates, "
+            f"{read} already read in the labels' window"
+        )
+    wind_asks = sum(1 for ask in asks if (ask.station, ask.day) in hw_alone)
+    class_asks = sum(1 for ask in asks if (ask.station, ask.day) in wind_class)
+    _print(
+        f"asks: {wind_asks} HW alone, {class_asks} wind with class, "
+        f"{len(asks) - wind_asks - class_asks} calm; {len(asks)} snapshots, then {len(kept)} kept"
+    )
+    _print(f"wrote {args.wanted} and {args.requests} ({len(asks) + len(kept)} snapshots)")
+    return 0
+
+
+def run_archive_plan_reask(args: argparse.Namespace) -> int:
+    """Run ``snowlight stations archive plan --wind --reask``: the wind plan's snapshots no run
+    under CDX_DIR has made yet, alone in the requests file."""
+    try:
+        wanted = _wanted_snapshots(args.wanted)
+        waiting = archive.unattempted_requests(args.cdx_dir)
+    except _FAILURES as error:
+        return _fail("archive plan --wind --reask", error)
+    left = storms.reask_requests(wanted, waiting)
+    others = len(set(waiting) - {(item.get("timestamp"), item.get("url")) for item in wanted})
+    if not left:
+        _print(
+            f"re-ask: none of the wind plan's {len(wanted)} snapshots is waiting; wrote nothing "
+            f"({others} other requests wait, not the wind plan's)"
+        )
+        return 0
+    _write_json(args.requests, {"snapshots": left})
+    _print(
+        f"re-ask: {len(left)} of the wind plan's {len(wanted)} snapshots are not attempted yet; "
+        f"wrote {args.requests} ({others} other requests wait, left out)"
+    )
     return 0
 
 
