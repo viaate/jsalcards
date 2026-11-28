@@ -22,7 +22,9 @@
 // site's style or its bundled geography with no new export fails. It also checks that
 // us-names.json and us-state-names.json together are the site's own us-names file, feature
 // for feature, less the fields the export adds, and that the state table is the site's
-// namedStates.
+// namedStates. From step 2b it also checks that every snowlight-resource:/ URL in either style
+// names a committed file under Map/ (the mask archive, us-mask-native.pmtiles, is made by
+// export-mask.mjs and checked there; this byte check covers only the five files above).
 //
 // The check against the engine: every layer type, layout and paint property (and its
 // data-driven use), root key, source key, layer filter and expression operator in both
@@ -56,7 +58,7 @@ if (process.env.TZ === undefined || process.env.TZ === '' || process.env.TZ === 
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -72,7 +74,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = realpathSync(join(HERE, '..', '..'));
 const WEB = join(REPO, 'web');
 const SITE = join(WEB, 'src');
-const STYLES = join(REPO, 'ios', 'SnowlightKit', 'Sources', 'SnowlightKit', 'Map', 'Styles');
+const MAP = join(REPO, 'ios', 'SnowlightKit', 'Sources', 'SnowlightKit', 'Map');
+const STYLES = join(MAP, 'Styles');
 const CORRECTIONS = join(HERE, 'style-native.json');
 const WINDOWS = join(HERE, 'map-windows.json');
 const KIT_MANIFEST = join(REPO, 'ios', 'SnowlightKit', 'Package.swift');
@@ -701,6 +704,33 @@ function supportCheck(styles, table, corrections, pin) {
   return { rows, problems, counts, notes };
 }
 
+/**
+ * Every snowlight-resource:/ URL in the styles names a file under Map/ (MapResources.swift
+ * makes the placeholder the kit bundle's resource folder, where .copy("Map/Styles") and
+ * .copy("Map/Fonts") keep each folder by name): a URL naming no file would leave a source
+ * that never loads, and a map that never goes idle.
+ */
+function resourceCheck(styles) {
+  const problems = [];
+  const named = new Set();
+  for (const [styleName, style] of styles) {
+    const text = JSON.stringify(style);
+    for (const found of text.matchAll(/snowlight-resource:\/([^"]*)/g)) {
+      const rest = found[1];
+      const path = join(MAP, ...rest.split('/'));
+      named.add(rest);
+      let isFile = false;
+      try {
+        isFile = rest !== '' && !rest.split('/').includes('..') && statSync(path).isFile();
+      } catch {
+        // Not there: judged below.
+      }
+      if (!isFile) problems.push(`${styleName}: ${RESOURCE}${rest} names no committed file (${repoPath(path)})`);
+    }
+  }
+  return { problems, named: [...named].sort() };
+}
+
 /** Every layer each replacement row names is in the site's style: a row may not go stale. */
 function rowsName(siteStyles, corrections) {
   const problems = [];
@@ -713,7 +743,7 @@ function rowsName(siteStyles, corrections) {
   return problems;
 }
 
-/** The six samples the check must refuse, each beside a base it passes. */
+/** The seven samples the check must refuse, each beside a base it passes. */
 function selfTest(table, corrections, pin, siteStyles) {
   const base = {
     version: 8,
@@ -721,15 +751,15 @@ function selfTest(table, corrections, pin, siteStyles) {
     sources: {},
     layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#000000' } }],
   };
-  const passes = (styles, fixes = corrections) => supportCheck(styles, table, fixes, pin).problems.length === 0 && rowsName(siteStyles, fixes).length === 0;
-  const withLayer = (layer) => {
+  const passes = (styles, fixes = corrections) => supportCheck(styles, table, fixes, pin).problems.length === 0 && rowsName(siteStyles, fixes).length === 0 && resourceCheck(styles).problems.length === 0;
+  const withLayer = (layer, file = 'us-lines.json') => {
     const style = copyOf(base);
-    style.sources.lines = { type: 'geojson', data: STYLE_URL('us-lines.json') };
+    style.sources.lines = { type: 'geojson', data: STYLE_URL(file) };
     style.layers.push(layer);
     return style;
   };
   const failures = [];
-  if (!passes([['sample', base]])) failures.push('the base sample itself does not pass');
+  if (!passes([['sample', base]]) || !passes([['sample', withLayer({ id: 'lines', type: 'line', source: 'lines' })]])) failures.push('the base sample itself does not pass');
   const samples = [
     ['a property the table marks unsupported (a data-driven line-cap)', [['sample', withLayer({ id: 'lines', type: 'line', source: 'lines', layout: { 'line-cap': ['get', 'cap'] } })]], corrections],
     ['an unlisted key not on the list (the root key transition, taken off the list)', [['sample', { ...base, transition: { duration: 0, delay: 0 } }]], { ...corrections, unlisted: corrections.unlisted.filter((entry) => entry.piece !== 'root:transition') }],
@@ -737,6 +767,7 @@ function selfTest(table, corrections, pin, siteStyles) {
     ['a replacement row naming a layer the style no longer has', [['sample', base]], { ...corrections, replacements: [...corrections.replacements, { row: 'sample', layers: ['us-label-gone'] }] }],
     ['a run-time piece the table does not read (feature-state)', [['sample', base]], { ...corrections, runtime: ['expr:feature-state'] }],
     ['an interpolation type neither linear, exponential nor a named piece', [['sample', withLayer({ id: 'lines', type: 'line', source: 'lines', paint: { 'line-width': ['interpolate', ['cubic-bezier', 0, 0, 1, 1], ['zoom'], 3, 1, 6, 2] } })]], corrections],
+    ['a snowlight-resource:/ URL that names no committed file', [['sample', withLayer({ id: 'lines', type: 'line', source: 'lines' }, 'us-lines-gone.json')]], corrections],
   ];
   let refused = 0;
   for (const [name, styles, fixes] of samples) {
@@ -829,7 +860,7 @@ async function makeAll(specTarball) {
   for (const window of windows) {
     say(`map window ${window.name}: ${window.width} x ${window.height} pt; insets top ${window.top} leading ${window.leading} bottom ${window.bottom} trailing ${window.trailing}`);
   }
-  return { files, problems };
+  return { files, problems, resources: resourceCheck(styles) };
 }
 
 async function main(argv) {
@@ -843,7 +874,11 @@ async function main(argv) {
     else throw new Stop(EXIT_USAGE, usage);
   }
   const started = Date.now();
-  const { files, problems } = await makeAll(spec);
+  const { files, problems, resources } = await makeAll(spec);
+  if (checking) {
+    problems.push(...resources.problems);
+    if (resources.problems.length === 0) say(`resources: every ${RESOURCE} URL in both styles names a committed file under Map/: ${resources.named.join(', ')}`);
+  }
   if (problems.length > 0) {
     for (const problem of problems) say(`FAILED: ${problem}`);
     throw new Stop(EXIT_DIFFERS, `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} above`);
