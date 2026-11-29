@@ -34,15 +34,18 @@ struct MapScreen: View {
                     safe = rect
                     report()
                 }
-            Color.clear
-                .accessibilityHidden(true)
-                .ignoresSafeArea()
-                .onGeometryChange(for: CGSize.self) { room in
-                    room.size
-                } action: { size in
-                    window = size
-                    report()
-                }
+            // The window: read inside the view that ignores the safe area, as My School reads
+            // it (MySchool/MySchoolScreen.swift). Read outside that modifier, the size is the
+            // safe area's, not the window's (step 3a2's first run: 402 x 729 on the 17 Pro).
+            GeometryReader { room in
+                Color.clear
+                    .accessibilityHidden(true)
+                    .onChange(of: room.size, initial: true) {
+                        window = room.size
+                        report()
+                    }
+            }
+            .ignoresSafeArea()
         }
         // The map behind takes the touches.
         .allowsHitTesting(false)

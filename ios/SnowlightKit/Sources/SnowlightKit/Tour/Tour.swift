@@ -65,9 +65,13 @@
 // of the shell, and its file holds two facts about the machine instead (MetalProbe.swift).
 //
 // A launch that makes the map view writes its words only once the map is drawn (M3 2.4 item
-// 5): after the camera is set for the measured Map tab, the map has rendered in full and
-// then gone idle (and, with -tour.thenTab, the tab has been switched), or after the limit of
-// mapLimit seconds. Before its words file it writes the picture's facts file,
+// 5): once the map has rendered in full and, after the camera is set for the measured Map
+// tab, gone idle (and, with -tour.thenTab, the tab has been switched), or after the limit of
+// mapLimit seconds. The engine says it has rendered in full only once for a style, when it
+// has loaded (Map::Impl::onDidFinishRenderingMap at ios-v7.1.0 calls it only while the map
+// is loading), and that can come before the camera is set, as when My School is shown first;
+// it says it is idle after every frame that is in full and needs no other, so the first idle
+// after the camera is set comes from a frame drawn in full at that camera. Before its words file it writes the picture's facts file,
 // Documents/tour/<picture>.facts.txt, which the script prints and checks and never compares
 // with a committed file (M3 2.4 item 1; mapFactLines below). Its words are the tab bar's
 // names and the Map model's (the map's VoiceOver label), in that order.
@@ -661,7 +665,7 @@ enum Tour {
     private static var mapMadeAt: TimeInterval = 0
     private static var mapModel: MapModel?
     private static var mapCameraSet = false
-    private static var mapRenderedSinceCamera = false
+    private static var mapRenderedFully = false
     private static var mapIdleAt: TimeInterval?
     private static var mapTabReady = false
     private static var mapWritten = false
@@ -747,19 +751,18 @@ enum Tour {
     static func noteMapCamera(_ map: MLNMapView, model: MapModel) {
         mapModel = model
         mapCameraSet = true
-        mapRenderedSinceCamera = false
         mapIdleAt = nil
         note("set the map's camera: " + cameraLine(map))
     }
 
     static func noteMapRendered(fully: Bool) {
-        if fully && mapCameraSet {
-            mapRenderedSinceCamera = true
+        if fully {
+            mapRenderedFully = true
         }
     }
 
     static func noteMapIdle() {
-        if mapCameraSet && mapRenderedSinceCamera && mapIdleAt == nil {
+        if mapCameraSet && mapRenderedFully && mapIdleAt == nil {
             mapIdleAt = ProcessInfo.processInfo.systemUptime
             maybeFinishMap()
         }
