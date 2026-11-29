@@ -15,15 +15,15 @@ for what it claims:
   place the picture does not ("could close", "the Rockies"). The rules below still hold for
   the words the facts do give.
 * **The hook style** (:data:`HOOK`, a queued post the lead wrote only; Haiku never writes
-  it): the closed vocabulary plus the reviewed loud words of :data:`HOOK_WORDS` (any other
-  word is refused), the hype words of :data:`HOOK_HYPE`, up to :data:`HOOK_EMOJI`
-  emoji, one '!', a hashtag only of :data:`HASHTAGS` and the site's own domain
-  (:data:`SITE_DOMAIN`, read as "the site" by every other rule); every rule of what is true
-  below still holds it.
+  it): any words (no closed vocabulary, LR-X5), the hype words of :data:`HOOK_HYPE`, up to
+  :data:`HOOK_EMOJI` emoji, one '!', a hashtag only of :data:`HASHTAGS` and the site's own
+  domain (:data:`SITE_DOMAIN`, read as "the site" by every other rule); the hard noes below
+  still hold it (a made-up closing, number or quote, the site called open while locked,
+  another company, an @mention, another domain).
 * **Model first.** When the facts file holds LIVE model facts (ids ``model`` and
-  ``model-*``), every post names one of them by its terms, and a Haiku post the one it was
-  given for the day (:func:`model_fact_for`, rotating): Snowlight's chances come from a real
-  prediction model trained on real closing records.
+  ``model-*``), every Haiku post names one of them by its terms, the one it was given for the
+  day (:func:`model_fact_for`, rotating): Snowlight's chances come from a real prediction
+  model trained on real closing records. A hook post need not (LR-X5).
 * **No one else.** A post says what Snowlight does and never describes, names or compares
   other products, sites or people: competitor names (also run together or spaced out,
   :data:`NAMES`, matched on the text with spaces, hyphens and dots taken out), "snow day"
@@ -125,42 +125,11 @@ type QueueStyle = Literal["dev_log", "waitlist", "hook"]
 ``hook`` (:data:`HOOK`)."""
 
 HOOK: Final = "hook"
-"""The louder style of a queued post only (docs/social.md, "The hook style"): the closed
-vocabulary holds it widened by the reviewed loud words (:data:`HOOK_VOCAB`), and it may
-have up to :data:`HOOK_EMOJI` emoji,
-one hashtag of :data:`HASHTAGS`, one '!' and the site's own domain (:data:`SITE_DOMAIN`);
-every rule of what is true still does, and no word of :data:`HYPE` but :data:`HOOK_HYPE`.
-Haiku never writes it."""
+"""The louder style of a queued post only (docs/social.md, "The hook style"): any words, no
+fine print (LR-X5), up to :data:`HOOK_EMOJI` emoji, one hashtag of :data:`HASHTAGS`, one '!'
+and the site's own domain (:data:`SITE_DOMAIN`); the hard noes still hold it, and no word of
+:data:`HYPE` but :data:`HOOK_HYPE`. Haiku never writes it."""
 HOOK_EMOJI: Final = 2
-HOOK_WORDS: Final = frozenset(
-    """
-    across against disagree alarm ask asking answer battery below boss bragging calm
-    care chaotic chat group class closer collected cool courtesy crack dawn deserves
-    different drink water drop drying dusting duty eve explodes gave head heads help hits
-    homework hunch inside judge math middle neighbors opinion unpopular pack starter
-    pajamas spoon pillow cubes socks radiator superstitions ritual passed people pick
-    pretending ranked rate receipts refresh refreshing reply screenshot secret secretly send
-    since skips sticks snowiest soundtrack spells sunrise surprise tabs town towns
-    turn turns type view vote wait weirder worn coin flip welcome bad romance kid kids
-    stayed tiny whose afternoon bedtime bookmark borrows couldn't dear future
-    glass place please project recipe sentence shrug shuts signed single standing thank
-    version area crystal ball lucky cheat fix friend side
-    boots energy sleep sleeps noon cereal pancakes waffles cocoa hot busy sound short
-    ideal sledding hill couch straight random weekday weekend game generous stingy easy
-    tough toilet rest rule tap grab suddenly sits puts job anyway sorry pop quiz
-    hint needed could looking look spend tradition watching break describe
-    ends read wildest story memory cute
-    """.split()  # noqa: SIM905 - a word list reads best as text
-)
-"""The loud words a hook post may say besides the closed vocabulary (:func:`vocabulary`):
-jokes, rituals, the group chat, a dare or a reply prompt. This list is a second layer, not the
-guard: every hook post is a queued file a person reviews, because Haiku can never write the
-hook style (:func:`check`), and the rules of what is true (:func:`_state_claims`) refuse a
-claim even in words that are here. None names a place, a person, a school, a company or a
-feature, and none says a state, a forecast, a level, a certainty, a quality or a crowd
-("canceled", "confirmed", "official", "unlocked", "brewing", "notified", "probably", "says",
-"best", "safe", "everywhere", and since LR-X3 "decided", "already", "know", "wins", "agree",
-"plenty", "big", "everybody", "lots" and "teachers", are not here)."""
 HOOK_HYPE: Final = ("huge", "massive", "insane")
 """The words of :data:`HYPE` a hook post may say: loud, and no claim about anyone else. Every
 other one (a comparison, another product or person, "AI", "the only", "unique") it may not:
@@ -706,6 +675,33 @@ DISTRICT_NAME: Final = re.compile(
 )
 """A school or district by name, plural, singular or possessive ("Bozeman Public Schools",
 "Denver Public School's", "Lincoln High's", "Katy ISD"): never named."""
+SCHOOL_NAME_LOWER: Final = re.compile(
+    r"\b(?!(?:are|is|was|were|so|too|very|sky|knee|stay|stays|run|runs|get|gets|got|the|your"
+    r"|my|our|their|his|her|its|every|each|any|this|that|local|public|private|nearby|new|old"
+    r"|junior|senior|one)\b)[a-z]{3,}\s+(?:high|elementary|middle\s+school|academy)(?:'s)?"
+    r"\s+(?:is|was|has|had|kids|students|parents|closed|closes|closing|got|gets|always|never"
+    r"|just)\b"
+)
+"""A school by name in lower case ("lincoln high is a snow day legend"): never named, as
+:data:`DISTRICT_NAME` (LR-X5: the closed vocabulary that held it is gone for a hook post)."""
+BRANDS: Final = re.compile(
+    r"\b(?:netflix|tik\s?tok|google|spotify|instagram|snapchat|youtube|facebook|amazon|disney"
+    r"|starbucks|mcdonald'?s|roblox|minecraft|fortnite|discord|reddit|twitch|duolingo"
+    r"|doordash|venmo|weather\s+channel|accuweather)\b",
+    re.IGNORECASE,
+)
+"""Another company by name ("Netflix and snow day", "check it on tiktok"): a post names none
+(LR-X5 keeps it a hard no; the closed vocabulary that held it is gone for a hook post)."""
+CROWD: Final = re.compile(
+    r"\b(?:every(?:body|one)|lots\s+of(?:\s+\w+)?|tons\s+of(?:\s+\w+)?|teachers|parents|kids"
+    r"|students|families|people|thousands|millions)\b(?:\s+(?:already|all|really|now|just"
+    r"|totally))*\s+(?:(?:check(?:s|ing)?|use[sd]?|using|love[sd]?|trust(?:s|ed)?|rel(?:y|ies)"
+    r"\s+on)\s+(?:it|this|the\s+(?:snow\s+day\s+)?(?:map|model|site)|snowlight|my\s+(?:map"
+    r"|model))\b|swear(?:s)?\s+by\b|agree(?:s|d)?\b|vouch(?:es)?\b)",
+    re.IGNORECASE,
+)
+"""A made-up crowd that uses or praises Snowlight ("Kids already use it", "Teachers swear by
+it", "Teachers agree"): a review no one gave (LR-X5 keeps it a hard no)."""
 SPACED_AI: Final = re.compile(r"\bA\.?\s+I\b\.?|\bM\.\s?L\.")
 """"A I" and "M.L." spelled apart."""
 LETTERS_AND_DIGITS: Final = re.compile(r"\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]+\b", re.I)
@@ -2175,7 +2171,8 @@ def _names(text: str, fact: Fact) -> bool:
 
 
 def _model_first(text: str, facts: Facts, model_fact: Fact | None) -> list[str]:
-    """Every post names a LIVE model fact, and a Haiku post the one it was given."""
+    """A Haiku post names a LIVE model fact, the one it was given (a hook post need not,
+    LR-X5)."""
     model = facts.model
     if not model:
         return []
@@ -2226,8 +2223,12 @@ def _others_and_claims(  # noqa: PLR0912 - a rule a branch
         problems.append(f"it claims accuracy ('{said}'); no accuracy is ever posted")
     if word := _has(text, [word for word in PRODUCT if not hook or word not in HOOK_WE]):
         problems.append(f"it says '{word}', which the facts do not say of Snowlight")
-    if match := DISTRICT_NAME.search(text):
+    if match := DISTRICT_NAME.search(text) or SCHOOL_NAME_LOWER.search(text):
         problems.append(f"it names a school or district ('{match.group()}')")
+    if match := BRANDS.search(text):
+        problems.append(f"it names another company ('{match.group().lower()}')")
+    if match := CROWD.search(text):
+        problems.append(f"it makes up a crowd that uses or praises it ('{match.group().lower()}')")
     if match := PERSON.search(text):
         problems.append(f"it names a person ('{match.group()}')")
     if match := PLURAL_OTHERS.search(text):
@@ -2306,18 +2307,13 @@ TITLE_NAME: Final = re.compile(
 """"Mr. Smith", "Principal Lee": the posts name no person."""
 HOOK_CAPS: Final = frozenset(
     """
-    pov ok okay lol nope yep yes nah plot twist hot take fun fact real talk quick reminder
+    pov ok okay lol omg pjs nope yep yes nah plot twist hot take fun fact real talk quick reminder
     nobody everyone someone somebody anyone anybody nothing everything something
     tomorrow tonight today tell me name be honest imagine picture same raise hands hand
     """.split()  # noqa: SIM905 - a word list reads best as text
 )
 """Words a hook post may capitalize that the facts do not hold: none names a place, a person
 or a thing (:func:`_names_in`)."""
-HOOK_VOCAB: Final = frozenset(
-    form for word in HOOK_WORDS | HOOK_CAPS | set(HOOK_WE) | set(HOOK_HYPE) for form in _forms(word)
-)
-"""The words a hook post may say besides the closed vocabulary (:func:`vocabulary`): every
-form of :data:`HOOK_WORDS` and :data:`HOOK_CAPS`."""
 NAME_NEXT: Final = frozenset(
     [
         "schools",
@@ -2370,7 +2366,8 @@ closed", "It's a snow day across the Midwest"): only with a fresh card that show
 SNOW_DAY_SAID: Final = re.compile(
     r"\b(?:today|tomorrow|tonight)(?:'s|\u2019s|\s+is|\s+will\s+be)\s+(?:a\s+)?snow\s+day\b"
     r"(?!\s+(?:chance|chances|odds|model|math))"
-    r"|\bsnow\s+day\s+(?:today|tomorrow|tonight|confirmed|incoming|it\s+is)\b"
+    r"|\bsnow\s+day\s+(?:today|tomorrow|tonight|confirmed|incoming|it\s+is|decided|called"
+    r"|official|locked\s+in)\b"
     r"|\b(?:school|class|classes)(?:'s|\u2019s|\s+is|\s+are)\s+(?:canceled|cancelled|called\s+off"
     r"|off|out|closed)\b|\b(?:it's|it\u2019s|it\s+is)\s+(?:official|confirmed)\b"
     r"|\bdown\s+the\s+(?:road|street)\b|\bnext\s+town\s+over\b"
@@ -2408,11 +2405,12 @@ GENERIC: Final = re.compile(
 WEATHER_SOON: Final = re.compile(
     r"\b(?:snow(?!\s*days?\b)(?!light)|snowfall|snowstorms?|storms?|blizzards?|ice|sleet"
     r"|freezing\s+rain|nor'?easters?|cold\s+snap|arctic\s+blast|polar\s+vortex|flakes|inches"
-    r"|lake\s+effect|whiteout)\b[^.?!;:,]{0,40}?\b(?:tonight|tomorrow|this\s+week(?:end)?"
+    r"|flurries|lake\s+effect|whiteout)\b[^.?!;:,]{0,40}?\b(?:tonight|tomorrow|this\s+week(?:end)?"
     r"|overnight|later\s+today|hitting|hits|slamming|slams|rolling\s+in|moving\s+in|on\s+the"
-    r"\s+way|incoming|headed|heading|coming|expected|arriving|arrives|dumping|will)\b"
+    r"\s+way|incoming|headed|heading|coming|expected|arriving|arrives|dumping|brewing|building"
+    r"|forming|returns?|is\s+back|will)\b"
     r"|\b(?:tonight|tomorrow|this\s+week(?:end)?|overnight)\b[^.?!;:,]{0,30}?\b(?:snow(?!\s*days?"
-    r"\b)(?!light)|snowstorms?|storms?|blizzards?|ice|sleet|inches|flakes)\b"
+    r"\b)(?!light)|snowstorms?|storms?|blizzards?|ice|sleet|inches|flakes|flurries)\b"
     r"|\b(?:winter|season|storm|snow|cold)\s+(?:is\s+)?(?:ahead|returns?|is\s+back)\b"
     r"|\b(?:huge|massive|insane|big|snowy|wild|record)\s+(?:winter|season)\b"
     r"|\bby\s+(?:morning|tonight|tomorrow|the\s+weekend)\b",
@@ -2453,17 +2451,6 @@ WORLD: Final = re.compile(
     re.IGNORECASE,
 )
 """Coverage past the US: the directory holds US schools only."""
-ALL_US: Final = re.compile(
-    r"\b(?:every|each|any|all)\s+(?:\w+\s+)?(?:school|district|state|kid|student|child|family"
-    r"|parent)s?\s+in\s+(?:the\s+)?(?:US|USA|U\.S\.?|country|nation|America)\b|\bnation\s*wide\b"
-    r"|\bcoast\s+to\s+coast\b|\ball\s+50\s+states\b|\bevery\s+(?:US|U\.S\.|American)\s+school\b"
-    r"|\bevery\s+state\b|\ball\s+of\s+(?:the\s+)?(?:US|USA|U\.S\.?|country|nation|America)\b"
-    r"|\b(?:any|every|each|all)\s+(?:\w+\s+)?(?:schools?|districts?)\b"
-    r"(?!\s+(?:days?\b|in\s+the\s+lower\s+48))|\b(?:each|every)\s+one\b|\ball\s+of\s+them\b",
-    re.IGNORECASE,
-)
-"""All of the US: true of the map and the directory, but the chances cover the lower 48
-states only (:func:`_state_claims`)."""
 GLOW_NOW: Final = re.compile(
     r"\b(?:map|maps|schools?|it|region|country|everything|everyone)(?:'s|\u2019s|\s+is|\s+are)\s+"
     r"(?:all\s+|already\s+|so\s+)?(?:glowing|lit(?:\s+up)?|lighting\s+up|on\s+fire|bright)\b"
@@ -2488,7 +2475,8 @@ OVERCLAIM: Final = re.compile(
     r"|\bemails?\s+(?:me\s+|you\s+)?(?:when|whenever|if|as\s+soon\s+as)\s+(?:your|my|a|the)"
     r"\s+(?:school|district|kid)|\bno\s+ads\b|\bad-?free\b|\breal[\s-]?time\b"
     r"|\binstant(?:ly)?\b|\bevery\s+(?:single\s+)?(?:minute|second)\b"
-    r"|\bright\s+every\s+time\b|\b(?:never|rarely)\s+wrong\b|\balways\s+right\b"
+    r"|\b(?:right|wins?|nails?\s+it)\s+every\s+time\b|\b(?:never|rarely)\s+wrong\b"
+    r"|\balways\s+right\b"
     r"|\bcalled\s+(?:it|tomorrow|today|the\s+snow\s+day)\b|\bknows?\s+which\s+schools?\s+(?:will\s+)?"
     r"(?:close|closes|closing|get|are)\b|\b(?:says|said|answers?)\s+(?:yes|no|nope|yep)\b"
     r"|\bchances?\s+(?:right\s+)?(?:beside|next\s+to|by)\s+(?:each|every|a|the|its)\b"
@@ -2523,10 +2511,11 @@ closing foretold, whatever the card."""
 CLOSED_VERB: Final = re.compile(
     r"\b(?:(?:is|are|was|were|got|gets|get|already|just|all|now|stays?)\s+)*(?:closed|closes"
     r"|shut(?:s|ting)?(?:\s+down)?|close\s+down|cancell?ed|called\s+off)\b"
-    r"|\b(?:is|are)\s+closing\b",
+    r"|\b(?:is|are)\s+closing\b|\bclosing\s+(?:everywhere|all\s+over|nationwide)\b",
     re.IGNORECASE,
 )
-"""A closing said as a verb ("closed", "closes", "is closing", "shut down")."""
+"""A closing said as a verb ("closed", "closes", "is closing", "shut down", "closing
+everywhere")."""
 HABIT_CLOSES: Final = re.compile(
     r"\b(?:closes|shuts(?:\s+down)?|closes\s+down)\b(?!\s+(?:on|for)\s+(?:a\s+)?(?:smaller"
     r"|larger|bigger))",
@@ -2537,10 +2526,12 @@ closes"): a claim of what does happen, which no card shows."""
 PLACE_SUBJECT: Final = re.compile(
     r"\b(?:country|nation|states?|count(?:y|ies)|towns?|cit(?:y|ies)|regions?|areas?|hills?"
     r"|world|america|us|usa|neighborhoods?|everyone|everything|everybody|nearby|your|my|our"
-    r"|every|each|all|whole|entire|lower\s+48)\b",
+    r"|every|each|all|whole|entire|lower\s+48|plenty|lots|tons|dozens|hundreds|thousands"
+    r"|millions|many|most|half)\b",
     re.IGNORECASE,
 )
-"""A subject no card can show closed: a place, the reader's own, or all of them."""
+"""A subject no card can show closed: a place, the reader's own, all of them or a crowd of
+them ("Plenty of schools closed already")."""
 COUNT_SUBJECT: Final = re.compile(r"\d[\d,]*(?:\s+[\w'-]+){0,3}\s*$")
 """A count right before a closing ("118,211 schools closed")."""
 ANSWERED: Final = re.compile(
@@ -2640,7 +2631,7 @@ def _said_states(  # noqa: PLR0911 - one rule a return
         before, said = text[begin : match.start()], match.group().lower()
         if HABIT_CLOSES.search(said):
             return [f"it says what closes ('{said}'); no card shows that"]
-        if PLACE_SUBJECT.search(before) or re.search(r"\ball\b", said):
+        if PLACE_SUBJECT.search(before) or re.search(r"\b(?:all|everywhere|nationwide)\b", said):
             return [f"it says a place or all of them closed ('{said}'); no card shows it"]
         count = COUNT_SUBJECT.search(before)
         number = re.match(r"\d[\d,]*", count.group()) if count else None
@@ -2792,17 +2783,6 @@ def _state_claims(  # noqa: PLR0912 - one rule a branch
         )
     if said := WORLD.search(text):
         problems.append(f"it claims more than the US ('{said.group().lower()}')")
-    for sentence in _sentences(text):
-        if (
-            (said := ALL_US.search(sentence))
-            and mentions_chance(sentence)
-            and "lower 48" not in sentence.lower()
-        ):
-            problems.append(
-                f"it gives a chance for all of the US ('{said.group()}'); the chances cover"
-                " the lower 48 states"
-            )
-            break
     problems += _said_states(
         text, facts, image_description, shows_closings=shows_closings, shows_chance=shows_chance
     )
@@ -2881,12 +2861,11 @@ def check(  # noqa: PLR0912, PLR0913, PLR0915 - one rule a branch; the post and 
     if odd := _odd_letters(text):
         problems.append(f"it has a letter or mark that is not plain Latin text ({odd})")
     allowed = vocabulary(facts, image_description, commits)
-    if unknown := _closed(text, allowed | HOOK_VOCAB if hook else allowed):
+    if not hook and (unknown := _closed(text, allowed)):
         shown = ", ".join(f"'{word}'" for word in unknown[:6])
         problems.append(
             f"it uses words the facts, the picture's description and the recent work do not"
             f" ({shown}); a post says only what they say, in their words"
-            + (" or the reviewed loud words (HOOK_WORDS)" if hook else "")
         )
     problems += _others_and_claims(text, facts, hook=hook)
     if SDC.search(text):
@@ -2897,7 +2876,8 @@ def check(  # noqa: PLR0912, PLR0913, PLR0915 - one rule a branch; the post and 
         problems.append("it says 'guess' other than 'not a guess'")
     if PRACTICE.search(text) and not PRACTICE.search(facts.said):
         problems.append("it says 'practice', but no fact is in practice mode now")
-    problems += _model_first(text, facts, model_fact)
+    if not hook:
+        problems += _model_first(text, facts, model_fact)
     if CALL_SIGN.search(text):
         problems.append("it names a station's call letters")
     if style == "waitlist" and "link in my bio" not in lowered:

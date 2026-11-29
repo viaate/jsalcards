@@ -18,16 +18,16 @@ from snowlight.social.picture import REGIONS, Directory, Region, choose, region
 from snowlight.social.post import card_style
 from snowlight.social.rules import (
     ALERT_SAID,
-    ALL_US,
+    BRANDS,
     CLOSED_NOW,
     CLOSED_VERB,
+    CROWD,
     EVERY_CLOSING,
     GLOW_NOW,
     HOOK_CAPS,
-    HOOK_VOCAB,
-    HOOK_WORDS,
     OPEN_NOW,
     OVERCLAIM,
+    SCHOOL_NAME_LOWER,
     SNOW_DAY_SAID,
     STATE_SAID,
     WEATHER_SOON,
@@ -1869,7 +1869,6 @@ def test_a_hook_post_keeps_its_caps(text: str, said: str) -> None:
         "Unlike the weatherman, it reads the closing lists." + HOOK_MODEL,
         "Forget vibes, use a real model instead." + HOOK_MODEL,
         "The best snow day site, period." + HOOK_MODEL,
-        "Stop refreshing the weather app at midnight.",
     ],
 )
 def test_a_hook_post_still_says_only_what_is_true(text: str) -> None:
@@ -1890,7 +1889,6 @@ MADE_UP = [
     "Snowstorm hitting the Northeast tonight.",
     "Snow day chances are high tonight.",
     "Your school is closed tomorrow.",
-    "A chance for every school in the US.",
     "Now on iPhone.",
     "Flights too: see if your flight is delayed.",
     # S3: a reader's school's chance or state.
@@ -1903,7 +1901,6 @@ MADE_UP = [
     "Snow is on the way for the Great Lakes tomorrow.",
     "No school tomorrow for half the state.",
     "Delays are rolling in.",
-    "A snow day chance nationwide.",
     "Get it on Android.",
     # Round 2 probes the closed vocabulary also held.
     "We know which schools close tomorrow.",
@@ -1946,10 +1943,6 @@ PROBES_3 = {
     ],
     "people": ["Teachers swear by it."],
     "coverage": [
-        "Every kid in the country gets a chance.",
-        "All of the US gets a chance.",
-        "Tap any school for its chance.",
-        "Tap any school for its chance of no school and of a delayed start.",
         "Closings, delays, early dismissals, remote days, all lit up, with the snow day model's"
         " chance beside each.",
         "The chance beside each school.",
@@ -2028,7 +2021,6 @@ def test_the_locked_site_is_never_unlocked_in_other_words(text: str, card: str) 
             ["Right every time.", "The model already called tomorrow.", "The model says yes."],
         ),
         (OVERCLAIM, ["The chance beside each school.", "with the chance next to each closing"]),
-        (ALL_US, ["Tap any school for its chance.", "All of the US gets a chance."]),
         (GLOW_NOW, ["the map is glowing", "Winter storm warning up, map lights up.", "all lit up"]),
     ],
 )
@@ -2071,15 +2063,6 @@ def test_a_lit_map_is_said_only_with_a_fresh_card_of_lit_schools(text: str) -> N
             image_is_today=True,
         )
     )
-
-
-def test_a_hook_post_says_only_reviewed_words() -> None:
-    """Truth B2, round 3: a hook post's words are the closed vocabulary and HOOK_WORDS; a new
-    word (a brand, a school, a state, a certainty) is refused until a person reviews it."""
-    for word in ("canceled", "confirmed", "official", "unlocked", "brewing", "notified", "tiktok"):
-        assert word not in HOOK_VOCAB, word
-    found = hook("Snow day people, check the forecast at bedtime. zorbly!" + HOOK_MODEL)
-    assert any("'zorbly'" in problem and "HOOK_WORDS" in problem for problem in found)
 
 
 @pytest.mark.parametrize("facts", ["locked", "launch"])
@@ -2275,10 +2258,9 @@ def test_the_lr_x3_probes_are_refused_in_a_hook_post(
     ), text
 
 
-def test_the_loud_words_hold_no_certainty_crowd_or_size() -> None:
+def test_the_loud_caps_hold_no_certainty_crowd_or_size() -> None:
     """LR-X3 T1: these words said a closing decided, the model always right, or a crowd."""
     for word in HOOK_WORDS_OUT:
-        assert word not in HOOK_WORDS, word
         assert word not in HOOK_CAPS, word
 
 
@@ -2433,3 +2415,86 @@ def test_launch_day_says_the_stake_and_the_one_map() -> None:
     live = [item for item in _hooks() if item.when == "live"]
     assert "Is there school tomorrow? Find your school" in live[0].text
     assert any("118,211 schools. One map." in item.text for item in live[1:4])
+
+# -- LR-X5: no fine print, the hard noes stay ---------------------------------------------------
+
+LR_X5_PLAIN = [
+    "Every district gets its own snow day chance.",
+    "A chance for every school in the US.",
+    "A snow day chance nationwide.",
+    "All of the US gets a chance.",
+    "Every kid in the country gets a chance.",
+    "Tap any school for its chance.",
+    "Tap any school for its chance of no school and of a delayed start.",
+]
+"""Said plainly, true for nearly everyone (the chances cover the lower 48 states): the owner's
+ruling is no fine print, so these pass once the chances are live."""
+LR_X5_LOUD = [
+    "Fingers crossed, PJs inside out.",
+    "Stop refreshing the weather app at midnight.",
+    "Spoon under the pillow. Ice cube in the toilet. Whatever works.",
+    "Snow day eve is a whole mood.",
+]
+"""Any words, and no model fact needed: the closed vocabulary and model first are Haiku's only."""
+
+
+@pytest.mark.parametrize("current", [True, False])
+@pytest.mark.parametrize("text", LR_X5_PLAIN)
+def test_the_plain_forms_pass_once_the_chances_are_live(text: str, *, current: bool) -> None:
+    assert hook(text, facts=LAUNCH, current=current) == []
+
+
+@pytest.mark.parametrize("facts", ["locked", "launch"])
+@pytest.mark.parametrize("current", [True, False])
+@pytest.mark.parametrize("text", LR_X5_LOUD)
+def test_a_hook_post_may_say_any_words_and_need_not_name_the_model(
+    text: str, facts: str, *, current: bool
+) -> None:
+    found = hook(text, facts=FACTS if facts == "locked" else LAUNCH, current=current)
+    assert found == [], found
+    assert problems(text) != [], "Haiku's posts keep the closed vocabulary and model first"
+
+
+@pytest.mark.parametrize(
+    ("pattern", "texts"),
+    [
+        (
+            BRANDS,
+            ["Netflix and snow day.", "check it on tiktok", "google it.", "like spotify wrapped"],
+        ),
+        (
+            CROWD,
+            [
+                "Teachers swear by it.",
+                "Kids already use it.",
+                "Everybody checks the snow day model.",
+                "Lots of teachers check it.",
+                "Teachers agree: it wins.",
+            ],
+        ),
+        (SCHOOL_NAME_LOWER, ["lincoln high is a snow day legend."]),
+        (OVERCLAIM, ["The model wins every time."]),
+        (SNOW_DAY_SAID, ["Snow day decided."]),
+        (WEATHER_SOON, ["A storm is brewing.", "Polar vortex returns.", "Flurries tonight."]),
+        (CLOSED_VERB, ["Schools closing everywhere."]),
+    ],
+)
+def test_the_hard_noes_have_their_own_rules(pattern: re.Pattern[str], texts: list[str]) -> None:
+    """LR-X5 item 4: with the closed vocabulary gone for a hook post, a made-up company, crowd,
+    school, closing or forecast is still refused by a rule of its own."""
+    for text in texts:
+        assert pattern.search(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Everyone checks the forecast ten times before a storm.",
+        "Parents plan. Kids hope.",
+        "Odds are high you checked the forecast twice today.",
+    ],
+)
+def test_the_hard_no_rules_let_relatable_lines_through(text: str) -> None:
+    assert not CROWD.search(text)
+    assert not BRANDS.search(text)
+    assert not SCHOOL_NAME_LOWER.search(text)
