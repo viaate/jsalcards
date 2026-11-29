@@ -527,8 +527,6 @@ selection is under :data:`MIN_TARGET_SKILL`."""
 WHY_DROPPED: Final = "taken out by drop_under_said"
 """Added by :func:`snowlight.flights.train.evaluate`: taken out so the chances shown, pooled,
 have no bin said too low (:func:`drop_under_said`)."""
-WHY_NOT_ROWS: Final = "no rows"
-"""Added by :func:`snowlight.flights.train.evaluate`: no rows in the year that sets the gate."""
 
 
 def why_not(target: str, test: Score, halves: Sequence[Score] = ()) -> tuple[str, ...]:

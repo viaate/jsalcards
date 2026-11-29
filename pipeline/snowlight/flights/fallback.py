@@ -49,12 +49,61 @@ class DoubledHourError(ValueError):
     """A station's hour is in the month files twice (:func:`obs.before_runs` sums hours)."""
 
 
+@dataclasses.dataclass(frozen=True)
+class Seam:
+    """Where one source hands over to the next, station by station: each station's own hour
+    (UTC), and ``default`` for a station not named."""
+
+    by_station: Mapping[str, datetime]
+    default: datetime
+
+
+Bound = datetime | Seam
+"""One end of a source's hours: the same hour for every station, or a :class:`Seam`."""
+
+
+def own_ends(paths: Sequence[Path], default: datetime) -> Seam:
+    """The hour after each station's last report in ``paths``, as a :class:`Seam`: the next
+    source takes over from there, so a station whose files end early loses no hour the next
+    source holds (the open-data bucket's 2025 ISD files end on different days, from Aug 24 to
+    Aug 27). ``default`` stands for a station with no report in them."""
+    if not paths:
+        return Seam({}, default)
+    ends = (
+        pl.scan_parquet(list(paths))
+        .group_by("station")
+        .agg(pl.col("hour").max())
+        .collect()
+        .sort("station")
+    )
+    return Seam(
+        {
+            str(row["station"]): row["hour"] + timedelta(hours=1)
+            for row in ends.iter_rows(named=True)
+        },
+        default,
+    )
+
+
+def _bound(frame: pl.LazyFrame, bound: Bound, name: str) -> pl.LazyFrame:
+    if isinstance(bound, datetime):
+        return frame.with_columns(pl.lit(bound).cast(pl.Datetime("us", "UTC")).alias(name))
+    stations = pl.LazyFrame(
+        {"station": list(bound.by_station), name: list(bound.by_station.values())},
+        schema={"station": pl.String, name: pl.Datetime("us", "UTC")},
+    )
+    return frame.join(stations, on="station", how="left").with_columns(
+        pl.col(name).fill_null(pl.lit(bound.default).cast(pl.Datetime("us", "UTC")))
+    )
+
+
 def month_files(
-    sources: Sequence[tuple[Sequence[Path], datetime, datetime]], out: Path
+    sources: Sequence[tuple[Sequence[Path], Bound, Bound]], out: Path
 ) -> tuple[list[str], int]:
     """Write the hourly flags as month files (``out/<year>_<month>.parquet``, the key unpadded
     as :attr:`snowlight.flights.bts.Month.key`), from per station-year files: each source is
-    its files and the hours it supplies (``[start, end)``, UTC). A month is built from every
+    its files and the hours it supplies (``[start, end)``, UTC, the same for every station or a
+    :class:`Seam` station by station). A month is built from every
     file whose hours reach it, so a local-time calendar year that runs past 05Z on Jan 1 puts
     those hours in January of the next year; where two year files of one source both hold an
     hour (the same report), it is kept once, with a flag set where either file sets it.
@@ -71,9 +120,9 @@ def month_files(
         if not paths:
             continue
         frame = (
-            pl.scan_parquet(list(paths))
+            _bound(_bound(pl.scan_parquet(list(paths)), start, "_start"), end, "_end")
+            .filter((pl.col("hour") >= pl.col("_start")) & (pl.col("hour") < pl.col("_end")))
             .select("station", "hour", *FLAGS)
-            .filter((pl.col("hour") >= start) & (pl.col("hour") < end))
         )
         merged += int(
             frame.group_by("station", "hour")
@@ -355,6 +404,11 @@ def markdown(  # noqa: PLR0912, PLR0913 - the run's findings
 # --- the run ----------------------------------------------------------------------------------
 
 
+def _span(window: tuple[date, date] | None) -> str:
+    """A date window as ISO dates, both ends inclusive."""
+    return "none" if window is None else f"{window[0].isoformat()} to {window[1].isoformat()}"
+
+
 def _now() -> datetime:
     return datetime.now(UTC).replace(microsecond=0)
 
@@ -405,7 +459,7 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
             f"(coverage.csv); under {100 * COVERAGE:.0f}% of a month's hours leaves it out"
         ),
         "Inputs (pinned to the committed model's)": " ".join(committed.model.inputs),
-        "Usual rates' window (pinned)": f"{PINNED_YEARS} years, {tables.usual_window}",
+        "Usual rates' window (pinned)": f"{PINNED_YEARS} years, {_span(tables.usual_window)}",
         "Usual rates against the committed model's, per mille": (
             "equal" if not mismatch else f"{len(mismatch)} differ (first: {mismatch[0]})"
         ),
@@ -455,8 +509,12 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
     again = artifact_module.read(model_path)
     if again.model.fallback != published.fallback:  # pragma: no cover - a write that lost it
         raise RuntimeError("the model file lost its fallback")
-    # Step 6, once, after the choice: the test year scores the model as published.
-    tests = train.evaluate(tables, published, set_gates=False)
+    # Step 6, once, after the choice: the test year scores the model as published, on every
+    # airport the model file serves (a left-out airport keeps its committed gates and shows no
+    # fallback), so the record's counts are the live file's.
+    del tables
+    served = train.assemble(raw / "bts", rows, airports, flags, base_years=PINNED_YEARS)
+    tests = train.evaluate(served, published, set_gates=False)
     second = [
         f"- {t.target} lead {t.lead}: the fallback showed {t.fallback_shown.units:,.0f} "
         f"flights ({report.score_line(t.fallback_shown)}); out of selection "
@@ -477,7 +535,7 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
         )
     )
     record = report.track_record(
-        tests, made.gates(), _now(), build._usual(tables), fallback=made.fallback_gates()
+        tests, made.gates(), _now(), build._usual(served), fallback=made.fallback_gates()
     )
     path = out / "files" / "flights" / "track-record.json"
     path.parent.mkdir(parents=True, exist_ok=True)

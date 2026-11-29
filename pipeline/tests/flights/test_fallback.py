@@ -5,13 +5,15 @@ import dataclasses
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import polars as pl
 import pytest
 
-from snowlight.flights import artifact, fallback, report, train
+from snowlight.flights import artifact, build, fallback, report, train
 from snowlight.flights import model as fm
+from snowlight.flights.airports import Airport
 from snowlight.flights.bts import Month
 from snowlight.flights.obs import FLAGS
 from snowlight.schemas.flights import FlightsWhy
@@ -306,6 +308,37 @@ def test_month_files_put_the_new_years_hours_in_january_and_refuse_a_doubled_hou
         fallback.month_files([([year], *every), ([year], *every)], tmp_path / "bad")
 
 
+def test_each_station_hands_over_at_its_own_last_report(tmp_path: Path) -> None:
+    # The bucket's year files end on different days: AAA's ends a day before BBB's. The next
+    # source takes each station from its own end, so AAA keeps the hours only it holds, and no
+    # hour comes from both.
+    isd = [tmp_path / "AAA_isd.parquet", tmp_path / "BBB_isd.parquet"]
+    start = datetime(2025, 8, 24, tzinfo=UTC)
+    _hours("AAA", start, 36).write_parquet(isd[0])  # to Aug 25 11Z
+    _hours("BBB", start, 60).write_parquet(isd[1])  # to Aug 26 11Z
+    lcd = [tmp_path / "AAA_lcd.parquet", tmp_path / "BBB_lcd.parquet", tmp_path / "CCC.parquet"]
+    for station, path in zip(("AAA", "BBB", "CCC"), lcd, strict=True):
+        _hours(station, start, 7 * 24).write_parquet(path)
+    seam = fallback.own_ends(isd, datetime(2025, 8, 27, tzinfo=UTC))
+    assert seam.by_station == {
+        "AAA": datetime(2025, 8, 25, 12, tzinfo=UTC),
+        "BBB": datetime(2025, 8, 26, 12, tzinfo=UTC),
+    }
+    every = (datetime(2020, 1, 1, tzinfo=UTC), datetime(2030, 1, 1, tzinfo=UTC))
+    out = tmp_path / "obs"
+    assert fallback.month_files([(isd, every[0], seam), (lcd, seam, every[1])], out)[0] == [
+        "2025_8"
+    ]
+    month = pl.read_parquet(out / "2025_8.parquet")
+    held = dict(month.group_by("station").len().iter_rows())
+    assert held == {"AAA": 7 * 24, "BBB": 7 * 24, "CCC": 7 * 24 - 3 * 24}
+    # CCC has no ISD file: the default seam stands for it.
+    assert month.filter(pl.col("station") == "CCC")["hour"].min() == datetime(
+        2025, 8, 27, tzinfo=UTC
+    )
+    assert fallback.own_ends([], every[0]) == fallback.Seam({}, every[0])
+
+
 def test_coverage_names_a_station_with_a_thin_month(tmp_path: Path) -> None:
     _hours("AAA", datetime(2025, 1, 1, tzinfo=UTC), 31 * 24).write_parquet(
         tmp_path / "2025_1.parquet"
@@ -329,6 +362,20 @@ def test_coverage_names_a_station_with_a_thin_month(tmp_path: Path) -> None:
         {"station": ["CCC", "CCC"], "month": ["2025_10", "2025_9"], "share": [0.5, 0.8]}
     )
     assert fallback.first_thin_months(later) == {"CCC": "2025_9 80%"}
+    # The refit's guard names the airports by code, from the month before the first run.
+    airports = [cast(Airport, _Named(*pair)) for pair in (("AAX", "AAA"), ("BBX", "BBB"))]
+    assert build.thin_airports(tmp_path, airports, date(2025, 2, 1), Month(2025, 2)) == {
+        "BBX": "2025_1 0%"
+    }
+    assert build.thin_airports(tmp_path, airports, date(2025, 3, 1), Month(2025, 2)) == {
+        "BBX": "2025_2 71%"
+    }
+
+
+@dataclasses.dataclass(frozen=True)
+class _Named:
+    code: str
+    wx: str
 
 
 def test_gate_flips_over_five_percent_of_the_bits_passing_in_either_stop() -> None:
@@ -504,3 +551,46 @@ def test_the_fallback_rows_follow_the_gates_they_serve() -> None:
     assert own.tolist() == [False, False, False]
     served = train.fallback_rows(gating, "dep_canc", 1, frame, storm, gates=reference)
     assert served.tolist() == [True, False, True]
+
+
+def test_block_chances_show_a_listed_airports_block_in_its_band(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The flight test's block chances pass each block's bands to :meth:`Model.shows`, as the
+    live pass and the wind report do: a failed-gate airport on the band's list shows the model's
+    chance in that band; the same block at an airport not listed, or out of the band, shows the
+    usual rate."""
+    cut = train.split(Month(2026, 9))
+    day = cut.test_first
+    blocks = pl.DataFrame(
+        {
+            "apt": ["AAA", "AAA", "BBB", "CCC"],
+            "day": [day] * 4,
+            "block": [0, 1, 0, 0],
+            "lead_class": [1] * 4,
+            "gust": [50.0, 0.0, 50.0, 0.0],
+            "usual": [0.02] * 4,
+        }
+    ).with_columns(pl.col("block").cast(pl.Int8))
+    tables = train.Tables(
+        split=cut, base={}, rough=pl.DataFrame(), blocks={"dep": blocks}, days=pl.DataFrame()
+    )
+    monkeypatch.setattr(train, "weather_days", lambda: pl.lit(value=True))
+    monkeypatch.setattr(train, "stormy", lambda frame: np.zeros(len(frame), dtype=bool))
+    monkeypatch.setattr(
+        train,
+        "_rows",
+        lambda rows, _target: (rows, None, None, rows.get_column("usual").to_numpy()),
+    )
+    monkeypatch.setattr(fm.Model, "chance", lambda _self, _t, _l, x: np.full(len(x), 0.3))
+    model = fm.Model()
+    model.fitted[("dep_canc", 1)] = cast(fm.Fitted, object())  # never read: chance is patched
+    model.published[("CCC", "dep_canc", 1)] = True
+    model.fallback[("dep_canc", 1)] = {FlightsWhy.WIND: frozenset({"AAA"})}
+    shown = train.block_chances(tables, model, "dep").sort("apt", "block")
+    # AAA in wind: the band's; AAA calm and BBB (not listed) in wind: usual; CCC passed itself.
+    assert shown.get_column("shown").to_list() == [0.3, 0.02, 0.02, 0.3]
+    model.fallback.clear()
+    assert train.block_chances(tables, model, "dep").sort("apt", "block").get_column(
+        "shown"
+    ).to_list() == [0.02, 0.02, 0.02, 0.3]
