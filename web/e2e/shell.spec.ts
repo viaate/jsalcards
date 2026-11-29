@@ -29,6 +29,7 @@ import {
   US_LINES_GZIP_BYTES,
   US_STATES_FILE,
 } from '../src/map/basemap/us-geo';
+import { FLIGHTS_SWITCH } from '../tools/flights-switch';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 
@@ -1293,6 +1294,15 @@ test.describe('handover to the WebGL map', () => {
       expect(entryJs).toContain(DEPLOYED_API_ROOT.replace(/\/$/, ''));
       expect(entryJs.length).toBeLessThan(FIRST_SCRIPT_BUDGET);
       expect(Buffer.byteLength(entryJs)).toBeLessThan(FIRST_SCRIPT_BUDGET);
+      // As deployed, Flights shows only where tools/flights-switch.ts says on: off, no script of
+      // the build carries the Flights mode (its route line's map layer is in its own code alone).
+      const scripts = readdirSync(path.join(outDir, 'assets')).filter((name) =>
+        name.endsWith('.js'),
+      );
+      const flightsCode = scripts.filter((name) =>
+        readFileSync(path.join(outDir, 'assets', name), 'utf8').includes('flights-route-line'),
+      );
+      expect(flightsCode.length > 0).toBe(FLIGHTS_SWITCH === 'on');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

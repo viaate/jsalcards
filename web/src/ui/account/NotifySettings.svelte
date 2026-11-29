@@ -20,6 +20,7 @@
     type GoogleState,
     type TripsClient,
   } from '../../modes/flights/trips';
+  import { FLIGHTS_ON } from '../../modes/registry';
 
   interface Props {
     store: AccountStore;
@@ -73,18 +74,22 @@
   }
 
   onMount(() => {
-    const flightsClient = createTripsClient(store);
-    trips = flightsClient;
-    void flightsClient.notify().then(
-      (read) => {
-        flights = read;
-      },
-      () => undefined,
-    );
-    void flightsClient.googleConfig().then(async (config) => {
-      if (!config.configured) return;
-      google = await flightsClient.google().catch(() => null);
-    });
+    // A build without Flights (tools/flights-switch.ts) shows no Flights group and asks the API
+    // nothing about it.
+    if (FLIGHTS_ON) {
+      const flightsClient = createTripsClient(store);
+      trips = flightsClient;
+      void flightsClient.notify().then(
+        (read) => {
+          flights = read;
+        },
+        () => undefined,
+      );
+      void flightsClient.googleConfig().then(async (config) => {
+        if (!config.configured) return;
+        google = await flightsClient.google().catch(() => null);
+      });
+    }
     client =
       given ??
       createNotifyClient(

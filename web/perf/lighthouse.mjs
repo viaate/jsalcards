@@ -552,10 +552,11 @@ async function main() {
         { ...process.env, VITE_THEMES_PREVIEW: THEME },
       );
     } else if (FLIGHTS) {
+      // Flights shown whatever tools/flights-switch.ts says: this run measures the Flights mode.
       run(
         process.execPath,
         [join(WEB, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', OUT_DIR, '--emptyOutDir'],
-        process.env,
+        { ...process.env, VITE_FLIGHTS: 'on' },
       );
     } else {
       run('npm', ['run', 'build']);

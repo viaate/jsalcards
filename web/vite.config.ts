@@ -19,6 +19,7 @@ import { getRedirect, getRedirectSwitch } from './tools/get-redirect.ts';
 import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
+import { flightsSwitch } from './tools/flights-switch.ts';
 
 const isVitest = process.env.VITEST !== undefined;
 /**
@@ -64,6 +65,10 @@ export default defineConfig(({ mode }) => {
       ? {}
       : {
           __UNRELEASED_THEMES__: JSON.stringify(carriesUnreleased(themesPreview)),
+          // Whether this build shows Flights (tools/flights-switch.ts; src/modes/registry.ts).
+          __FLIGHTS__: JSON.stringify(
+            flightsSwitch(loadEnv(mode, import.meta.dirname, 'VITE_FLIGHTS')) === 'on',
+          ),
         },
     // One static page and no client-side routes: unknown paths 404, as on GitHub Pages.
     appType: 'mpa',

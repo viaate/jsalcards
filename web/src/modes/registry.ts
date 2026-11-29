@@ -49,23 +49,37 @@ export interface ModeEntry {
   readonly load: (() => Promise<ModeModule>) | null;
 }
 
-export const MODES: readonly ModeEntry[] = Object.freeze([
-  {
-    key: 'schools',
-    label: modesCopy.schools,
-    glyph: 'M2.25 7.25L8 3.25l5.75 4M3.75 6.25v7h8.5v-7M6.75 13.25v-3h2.5v3',
-    // Schools' own (state/url.ts PARAMS): a school, a district or a ZIP open.
-    params: ['school', 'district', 'zip'],
-    load: null,
-  },
-  {
-    key: 'flights',
-    label: modesCopy.flights,
-    glyph: 'M8 1.75v12.5M8 5.5L2.25 9v1.25L8 8.5l5.75 1.75V9zM5.75 14.25L8 13l2.25 1.25',
-    params: FLIGHTS_PARAMS,
-    load: () => import('./flights/index').then((module) => module.flightsMode),
-  },
-]);
+/**
+ * Whether this build shows Flights (tools/flights-switch.ts, written in by vite.config.ts as
+ * __FLIGHTS__; the tests, which have no build, carry it). Off, the registry lists Schools alone:
+ * no switch in the strip (modes/host.ts), and the Flights module is never built into a script.
+ */
+declare const __FLIGHTS__: boolean | undefined;
+export const FLIGHTS_ON: boolean = typeof __FLIGHTS__ === 'boolean' ? __FLIGHTS__ : true;
+
+const SCHOOLS_ENTRY: ModeEntry = {
+  key: 'schools',
+  label: modesCopy.schools,
+  glyph: 'M2.25 7.25L8 3.25l5.75 4M3.75 6.25v7h8.5v-7M6.75 13.25v-3h2.5v3',
+  // Schools' own (state/url.ts PARAMS): a school, a district or a ZIP open.
+  params: ['school', 'district', 'zip'],
+  load: null,
+};
+
+export const MODES: readonly ModeEntry[] = Object.freeze(
+  FLIGHTS_ON
+    ? [
+        SCHOOLS_ENTRY,
+        {
+          key: 'flights',
+          label: modesCopy.flights,
+          glyph: 'M8 1.75v12.5M8 5.5L2.25 9v1.25L8 8.5l5.75 1.75V9zM5.75 14.25L8 13l2.25 1.25',
+          params: FLIGHTS_PARAMS,
+          load: () => import('./flights/index').then((module) => module.flightsMode),
+        },
+      ]
+    : [SCHOOLS_ENTRY],
+);
 
 /** The mode a list opens on with no `mode` in its address: its first. */
 export function firstMode(modes: readonly ModeEntry[] = MODES): ModeEntry {

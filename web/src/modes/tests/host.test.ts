@@ -193,6 +193,21 @@ describe('the switch with a mode this build does not have', () => {
     }
   });
 
+  it('shows no switch in a build with Schools alone (Flights off), and opens Schools on a Flights link', async () => {
+    // tools/flights-switch.ts off: the registry lists Schools alone.
+    const schoolsOnly = MODES.filter((mode) => mode.key === 'schools');
+    history.replaceState(null, '', '/?mode=flights');
+    localStorage.setItem('snowlight:mode', 'flights');
+    document.documentElement.dataset.mode = 'flights';
+    startModes({ map: stubMap(), signal: stop.signal, closeSchools, modes: schoolsOnly });
+    expect(document.documentElement.dataset.mode).toBeUndefined();
+    await settle();
+    expect(document.querySelector('.mode-switch')).toBeNull();
+    expect(names(document.querySelector('header.bar'))).toEqual(SCHOOLS_STRIP.slice(0, 3));
+    expect(closeSchools).not.toHaveBeenCalled();
+    localStorage.removeItem('snowlight:mode');
+  });
+
   it('takes off a mode the page’s head marked that this build does not have', async () => {
     history.replaceState(null, '', '/?mode=gliders');
     document.documentElement.dataset.mode = 'gliders';

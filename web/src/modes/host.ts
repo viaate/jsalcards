@@ -146,10 +146,15 @@ export function startModes(options: ModeHostOptions): void {
   }
   if (opening.key !== first.key) options.closeSchools();
 
-  const switcher = mount(ModeSwitch, {
-    target: header,
-    props: { modes, current: switchProps, onpick: pick },
-  });
+  // One mode (a build without Flights: tools/flights-switch.ts) has nothing to switch between,
+  // so the strip shows no switch.
+  const switcher =
+    modes.length > 1
+      ? mount(ModeSwitch, {
+          target: header,
+          props: { modes, current: switchProps, onpick: pick },
+        })
+      : null;
   show(opening, true);
 
   // Back and Forward between modes.
@@ -170,7 +175,7 @@ export function startModes(options: ModeHostOptions): void {
     () => {
       running?.abort();
       map.map.off('styledata', onStyle);
-      void unmount(switcher);
+      if (switcher !== null) void unmount(switcher);
     },
     { once: true },
   );
