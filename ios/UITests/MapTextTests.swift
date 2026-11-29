@@ -2,7 +2,7 @@
 // reads My School's.
 //
 // It starts the app once with dark-map-national-quiet's launch arguments (the Map tab, the one
-// map view behind it at the site's home view), in the dark look, and reads the label and the
+// map view in it at the site's home view), in the dark look, and reads the label and the
 // value of every element the app shows, as VoiceOver and the system's other readers are given
 // them. Every one it reads is printed, one line each, starting "ui-read".
 //
@@ -19,9 +19,10 @@
 // - The map engine's own words (M3 2.1), as examples: a label or value equal to "Zoom",
 //   "Compass", "N", "About this map" or "Mapbox", or that starts with "Zoom ", "Places
 //   visible" or "Shows credits", or ends with "road(s) visible." or "annotation(s) visible.",
-//   fails, whatever else holds. The list is not whole; the real guard is the map view's nil
-//   value and its 0 children (Map/SnowlightMapView.swift, held by the tour's facts line), and
-//   from M3 step 3b2 the strict read below.
+//   fails, whatever else holds. The list is not whole; the real guard is the map view hidden
+//   from accessibility with everything under it, and the one element over it with its nil
+//   value and its 0 children (Map/SnowlightMapView.swift, M3 U7's fallback, lead ruling MV-2;
+//   held by the tour's facts line), and from M3 step 3b2 the strict read below.
 // - tour-words/system/map.txt, the words iOS itself draws on this screen. Until it names the
 //   joiner (M3 step 3b2 writes it from this test's printed lines, as M1's step 9b wrote
 //   myschool.txt), a label that holds no model word is printed only. Once it does, every

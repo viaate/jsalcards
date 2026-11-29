@@ -1,23 +1,31 @@
-// The Map tab's page (M3 2.4), in part 1 a clear page over the map and nothing else: the map
-// itself is the one map view behind the tab bar (Map/MapHost.swift), which the root view
-// holds and draws behind the system's TabView. The key, the pill, the buttons and the credit
-// over it are M3 part 2's.
+// The Map tab's page (M3 2.4, lead ruling MV-1), in part 1 the map and nothing else: the one
+// map view, which the root view's MapHost makes once (Map/MapHost.swift), shown here in a
+// slot under .ignoresSafeArea(), so it fills the window under the system's tab bar. The page
+// takes the host it is given and never makes one. The key, the pill, the buttons and the
+// credit over the map are M3 part 2's.
 //
-// What the page does is measure: the window and the Map tab's content insets, the frame the
-// site's viewLimits would take its padding from (2.2, map-windows.json). On the iPhone 17 Pro
-// they are 402 x 874 pt with 62 at the top and 83 at the bottom, the tab bar's. They are
-// handed to the root view, which hands them to the map view for its home view, zoom limits
-// and area (SnowlightCore's mapModel(_:)). A view laid out over the whole window sees no safe
-// area (M1's run 43656288039), so, as My School does, the insets come from the frame of a view
-// that keeps to the safe area, and the window from one that does not; nothing is handed on
-// until the first is measured. In debug builds the same measure goes to the picture tour.
+// What the page also does is measure: the window and the Map tab's content insets, the frame
+// the site's viewLimits would take its padding from (2.2, map-windows.json). On the iPhone 17
+// Pro they are 402 x 874 pt with 62 at the top and 83 at the bottom, the tab bar's. They are
+// handed to the host, for the map's home view, zoom limits and area (SnowlightCore's
+// mapModel(_:)). A view laid out over the whole window sees no safe area (M1's run
+// 43656288039), so, as My School does, the insets come from the frame of a view that keeps
+// to the safe area, and the window from one that does not; nothing is handed on until the
+// first is measured. The measuring views are clear, hidden from accessibility and take no
+// touches, so the map's gestures reach it. In debug builds the same measure goes to the
+// picture tour.
+//
+// Debug builds only in part 1, as the host is (rule map.host): a release build's Map tab is
+// the plain one (Shell/RootView.swift).
+
+#if DEBUG
 
 import SnowlightCore
 import SwiftUI
 
 struct MapScreen: View {
-    /// Called with the window and its insets whenever they change, once measured.
-    let measured: (MapLayout) -> Void
+    /// The one map view's host, held by the root view.
+    let host: MapHost
 
     /// The safe area, in the window's points: measured by a view that keeps to it.
     @State private var safe = CGRect.zero
@@ -26,8 +34,11 @@ struct MapScreen: View {
 
     var body: some View {
         ZStack {
+            MapSlot(host: host)
+                .ignoresSafeArea()
             Color.clear
                 .accessibilityHidden(true)
+                .allowsHitTesting(false)
                 .onGeometryChange(for: CGRect.self) { room in
                     room.frame(in: .global)
                 } action: { rect in
@@ -46,9 +57,8 @@ struct MapScreen: View {
                     }
             }
             .ignoresSafeArea()
+            .allowsHitTesting(false)
         }
-        // The map behind takes the touches.
-        .allowsHitTesting(false)
     }
 
     /// Hands on the window and its insets, once both are measured.
@@ -62,7 +72,7 @@ struct MapScreen: View {
             bottom: max(0, window.height - safe.maxY),
             trailing: max(0, window.width - safe.maxX)
         )
-        measured(
+        host.measured(
             MapLayout(
                 width: Double(window.width),
                 height: Double(window.height),
@@ -72,8 +82,8 @@ struct MapScreen: View {
                 trailing: Double(insets.trailing)
             )
         )
-        #if DEBUG
         Tour.noteMapWindow(window: window, insets: insets)
-        #endif
     }
 }
+
+#endif

@@ -29,13 +29,13 @@
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
-//     -tour.thenTab map           make the map view behind the screen shown, then select the
+//     -tour.thenTab map           make the map's host with the screen shown, then select the
 //                                 Map tab in code after the first frame, through the tab
-//                                 bar's own selection: the same one view moves with the tab
-//                                 (M3 2.4 item 2)
+//                                 bar's own selection: the one view the host makes is shown
+//                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
 //
 // Only a launch with -tour.camera or -tour.thenTab map makes the map view (M3 MC-B15): every
-// other launch shows the Map tab as M0a's plain tab, with no map behind it.
+// other launch shows the Map tab as M0a's plain tab, with no map in it.
 //
 // On such a launch the app:
 //
@@ -74,7 +74,10 @@
 // after the camera is set comes from a frame drawn in full at that camera. Before its words file it writes the picture's facts file,
 // Documents/tour/<picture>.facts.txt, which the script prints and checks and never compares
 // with a committed file (M3 2.4 item 1; mapFactLines below). Its words are the tab bar's
-// names and the Map model's (the map's VoiceOver label), in that order.
+// names and the Map model's (the map's VoiceOver label), in that order. The facts' line of
+// the map's accessibility reads the one element over the map (Map/SnowlightMapView.swift,
+// lead ruling MV-2), and one more line lists the background color of the map view and of
+// each view it lies in, up to the window (lead ruling MV-3).
 //
 // Only keys that begin with "tour." are ever passed. A launch argument shadows a stored
 // value for the whole run, so the app's own settings keys are never given this way: if
@@ -662,6 +665,7 @@ enum Tour {
     /// What the map's facts are read from, as the map reports it (Map/MapHost.swift,
     /// Map/MapScreen.swift, Shell/RootView.swift).
     private static weak var mapView: MLNMapView?
+    private static weak var mapElement: UIView?
     private static var mapMadeAt: TimeInterval = 0
     private static var mapModel: MapModel?
     private static var mapCameraSet = false
@@ -726,10 +730,12 @@ enum Tour {
         }
     }
 
-    /// The map view was made (Map/MapHost.swift): counted, its clock started, and the limit set.
-    static func noteMapMade(_ map: MLNMapView) {
+    /// The map view was made (Map/MapHost.swift), with the one element VoiceOver finds over
+    /// it: counted, its clock started, and the limit set.
+    static func noteMapMade(_ map: MLNMapView, element: UIView) {
         mapViewsMade += 1
         mapView = map
+        mapElement = element
         mapMadeAt = ProcessInfo.processInfo.systemUptime
         map.prefetchesTiles = false
         note("made the map view (" + String(mapViewsMade) + " made on this launch)")
@@ -870,12 +876,46 @@ enum Tour {
         return names.isEmpty ? "none" : names.joined(separator: "+")
     }
 
+    /// The background color of a view and of each view it lies in, up to the window, as the
+    /// facts print it (lead ruling MV-3): each view's class and its color as #rrggbbaa,
+    /// resolved for the view's own traits, or "none" when it has none, from the map view up.
+    private static func backgroundsLine(_ map: UIView) -> String {
+        var parts: [String] = []
+        var next: UIView? = map
+        while let view = next {
+            var color = "none"
+            if let background = view.backgroundColor {
+                var red: CGFloat = 0
+                var green: CGFloat = 0
+                var blue: CGFloat = 0
+                var alpha: CGFloat = 0
+                if background.resolvedColor(with: view.traitCollection).getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+                    color = String(format: "#%02x%02x%02x%02x", Tour.byte(red), Tour.byte(green), Tour.byte(blue), Tour.byte(alpha))
+                } else {
+                    color = "unread"
+                }
+            }
+            // The class's name, without its generic arguments (a hosting view's are long).
+            let name = String(describing: type(of: view)).split(separator: "<", maxSplits: 1).first.map { String($0) } ?? "view"
+            parts.append(name + " " + color)
+            next = view.superview
+        }
+        return "superview backgrounds: " + parts.joined(separator: " < ")
+    }
+
+    /// A color channel, 0 to 1, as a byte.
+    private static func byte(_ channel: CGFloat) -> Int32 {
+        Int32((min(max(channel, 0), 1) * 255).rounded())
+    }
+
     /// The facts of a map picture, in this order (M3 2.4 item 1): the map views made; the
     /// network requests; idle after a full render or not within the limit, and the seconds
     /// from the view's making to that idle; the tab shown; the Map tab's window and content
-    /// insets; the map view's own content inset; its accessibility (element, label, value,
-    /// children, traits); its camera; the framework's version from its own bundle; one line
-    /// for every message the engine logged, or "engine: none".
+    /// insets; the map view's own content inset; the accessibility (element, label, value,
+    /// children, traits) of the one element over the map (lead ruling MV-2); the map's
+    /// camera; the background color of the map view and of each view it lies in, up to the
+    /// window (lead ruling MV-3); the framework's version from its own bundle; one line for
+    /// every message the engine logged, or "engine: none".
     static func mapFactLines(idle: Bool, seconds: TimeInterval?) -> [String] {
         var lines = [
             "map views made: " + String(Tour.mapViewsMade),
@@ -898,12 +938,17 @@ enum Tour {
         if let map = mapView {
             let inset = map.contentInset
             lines.append("content inset: top \(inset.top) leading \(inset.left) bottom \(inset.bottom) trailing \(inset.right)")
-            let element = map.isAccessibilityElement ? "true" : "false"
-            let label = map.accessibilityLabel ?? ""
-            let value = map.accessibilityValue ?? ""
-            let traits = traitNames(map.accessibilityTraits)
-            lines.append("accessibility: element " + element + "; label \"" + label + "\"; value \"" + value + "\"; elements " + String(map.accessibilityElementCount()) + "; traits " + traits)
+            if let one = mapElement {
+                let element = one.isAccessibilityElement ? "true" : "false"
+                let label = one.accessibilityLabel ?? ""
+                let value = one.accessibilityValue ?? ""
+                let traits = traitNames(one.accessibilityTraits)
+                lines.append("accessibility: element " + element + "; label \"" + label + "\"; value \"" + value + "\"; elements " + String(one.accessibilityElementCount()) + "; traits " + traits)
+            } else {
+                lines.append("accessibility: no element")
+            }
             lines.append("camera: " + cameraLine(map))
+            lines.append(backgroundsLine(map))
         } else {
             lines.append("map view: none")
         }
