@@ -71,7 +71,12 @@
 // has loaded (Map::Impl::onDidFinishRenderingMap at ios-v7.1.0 calls it only while the map
 // is loading), and that can come before the camera is set, as when My School is shown first;
 // it says it is idle after every frame that is in full and needs no other, so the first idle
-// after the camera is set comes from a frame drawn in full at that camera. Before its words file it writes the picture's facts file,
+// after the camera is set comes from a frame drawn in full at that camera. On the frame that
+// finishes the loading, the engine says idle first and rendered in full after it
+// (Renderer::Impl::render at ios-v7.1.0, src/mln/renderer/renderer_impl.cpp:491-502, calls
+// onDidFinishRenderingFrame, which says idle, map_impl.cpp:273-279, before
+// onDidFinishRenderingMap), and no frame may follow, so the two are counted in either order:
+// the words wait for both. Before its words file it writes the picture's facts file,
 // Documents/tour/<picture>.facts.txt, which the script prints and checks and never compares
 // with a committed file (M3 2.4 item 1; mapFactLines below). Its words are the tab bar's
 // names and the Map model's (the map's VoiceOver label), in that order. The facts' line of
@@ -761,14 +766,18 @@ enum Tour {
         note("set the map's camera: " + cameraLine(map))
     }
 
+    /// The map has rendered in full. On the frame that finishes the loading this comes just
+    /// after that frame's idle (see the top of this file), so it may finish the picture.
     static func noteMapRendered(fully: Bool) {
         if fully {
             mapRenderedFully = true
+            maybeFinishMap()
         }
     }
 
+    /// The map has gone idle: the first time after the camera is set is kept.
     static func noteMapIdle() {
-        if mapCameraSet && mapRenderedFully && mapIdleAt == nil {
+        if mapCameraSet && mapIdleAt == nil {
             mapIdleAt = ProcessInfo.processInfo.systemUptime
             maybeFinishMap()
         }
@@ -794,7 +803,7 @@ enum Tour {
 
     /// The facts and the words, once the map is drawn and the tab is the one asked for.
     private static func maybeFinishMap() {
-        if mapTabReady && mapIdleAt != nil {
+        if mapTabReady && mapRenderedFully && mapIdleAt != nil {
             finishMap(idle: true)
         }
     }
