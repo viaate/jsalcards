@@ -15,7 +15,8 @@ for what it claims:
   place the picture does not ("could close", "the Rockies"). The rules below still hold for
   the words the facts do give.
 * **The hook style** (:data:`HOOK`, a queued post the lead wrote only; Haiku never writes
-  it): no closed vocabulary, the loud words of :data:`HOOK_HYPE`, up to :data:`HOOK_EMOJI`
+  it): the closed vocabulary plus the reviewed loud words of :data:`HOOK_WORDS` (any other
+  word is refused), the hype words of :data:`HOOK_HYPE`, up to :data:`HOOK_EMOJI`
   emoji, one '!', a hashtag only of :data:`HASHTAGS` and the site's own domain
   (:data:`SITE_DOMAIN`, read as "the site" by every other rule); every rule of what is true
   below still holds it.
@@ -125,7 +126,8 @@ type QueueStyle = Literal["dev_log", "waitlist", "hook"]
 
 HOOK: Final = "hook"
 """The louder style of a queued post only (docs/social.md, "The hook style"): the closed
-vocabulary does not hold it, and it may have up to :data:`HOOK_EMOJI` emoji,
+vocabulary holds it widened by the reviewed loud words (:data:`HOOK_VOCAB`), and it may
+have up to :data:`HOOK_EMOJI` emoji,
 one hashtag of :data:`HASHTAGS`, one '!' and the site's own domain (:data:`SITE_DOMAIN`);
 every rule of what is true still does, and no word of :data:`HYPE` but :data:`HOOK_HYPE`.
 Haiku never writes it."""

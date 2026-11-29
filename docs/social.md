@@ -40,11 +40,11 @@ own account as the managing one.
   asked for at least one post a day and 2 to 3 is best, so the lead keeps the queue filled
   until the Haiku writer is switched on (the first nine, `0002` to `0010`, ran out on Oct 30;
   `0011` to `0031`, queued Nov 14, are seven days at three a day, and ran out on Nov 20;
-  `0032` to `0041` are 10 locked posts to the launch and `0042` to `0092` are 51 live posts
-  from launch day on, queued Nov 29, about seventeen days at three a day; `0093` to `0104`
+  `0032` to `0041` are 10 locked posts to the launch and `0042` to `0082` are 41 live posts
+  from launch day on, queued Nov 29, about fourteen days at three a day; `0083` to `0094`
   are 12 `"any"` posts true either way, after both, which fill a launch that slips past the
-  locked posts and the days after the live ones run out, about Dec 18 to 22: the lead
-  plans the next refill before Dec 15). Posted files stay in the
+  locked posts and the days after the live ones run out, about Dec 15 to 18: the lead
+  plans the next refill before Dec 12). Posted files stay in the
   queue as the voice reference: D1 records each as posted, so none goes twice, and one whose
   words a later change of the facts file no longer holds is listed in
   `POSTED_BEFORE_A_FACT_CHANGED` (`pipeline/tests/social/test_rules_real.py`) instead of being
@@ -69,8 +69,14 @@ The lead writes and reviews each one; Haiku never writes it (its answer schema a
 hold only `dev_log` and `waitlist`, and `rules.check` refuses a hook draft given a model fact
 or commit subjects, which only Haiku's drafts carry). For a hook post only:
 
-- the closed vocabulary does not apply (any plain English word: "hot take", "pajamas"),
-  and of the hype words only "huge", "massive" and "insane" are allowed (`rules.HOOK_HYPE`):
+- the closed vocabulary still applies, widened by a reviewed list of loud words
+  (`rules.HOOK_WORDS` and `rules.HOOK_CAPS`: "pov", "hot take", "pajamas", "group chat",
+  "bedtime", a reply prompt), none of which names a place, a person, a school, a company or
+  a feature or says a state, a forecast, a level or a certainty ("canceled", "confirmed",
+  "official", "unlocked", "brewing", "notified", "probably", "says", "safe" and "everywhere"
+  are not on it). Any other word is refused until a person reviews it and adds it, so a
+  lower-case brand, school or state word cannot slip in. Of the hype words only "huge",
+  "massive" and "insane" are allowed (`rules.HOOK_HYPE`):
   every comparison, other product or person, "AI", "the only", "unique", "instead" or
   "vibes" is still refused, since "No one else" holds every post;
 - up to **2 emoji**, **1 hashtag** from `rules.HASHTAGS` only, and **one `!`** (never `!!`);
@@ -99,7 +105,18 @@ facts could back:
 - the site called open while the facts' launch is COMING ("It's live", "Out now", "Doors are
   open"), and a waitlist, a lock or a countdown once it is LIVE ("Coming soon", "Almost
   time", "Get on the list");
-- more than the US ("in the world") and a chance for all of it without "lower 48";
+- more than the US ("in the world") and a chance for all of it, or for any or each school
+  or district ("Tap any school for its chance"), without "lower 48" in the sentence: Alaska
+  and Hawaii get none, and a school whose day is decided shows that instead of a chance, so
+  no post puts "the chance beside each" closing;
+- a snow day said for no named school, so for the reader's ("Tomorrow is a snow day",
+  "School's canceled", "It's official", "the district down the road already closed";
+  `rules.SNOW_DAY_SAID`), with every card;
+- the map said to be lit now ("the map is glowing", "map lights up"; `rules.GLOW_NOW`)
+  unless the run's fresh card shows lit schools: a glow post says what happens when a school
+  closes ("Closed? It glows.");
+- the district model's numbers (2,388 days, 11 past winters) in a sentence that does not say
+  "district": the private school model is trained on 661 other days;
 - a region or city (`rules.PLACES`) the picture's description or the facts do not name, a
   title and a name ("Mr. Smith"), and in a hook post any capitalized name the facts and the
   picture's description do not hold ("Buffalo schools", "Jefferson County");
@@ -110,16 +127,28 @@ facts could back:
 A hook post may say "we" (Snowlight) and "tomorrow" in a general sense (`rules.HOOK_WE`,
 `rules.HOOK_DATES`), and an allowed hashtag next to the link. The lead's ruling: loud, yes;
 false facts, no. "Tomorrow could be a snow day. We already know which schools." is fine;
-"your school is closed tomorrow" is not. A countdown says "soon", never a date (a launch can
-slip), and the locked posts escalate in queue order ("soon", "almost time", "final checks",
-"last call" last).
+"your school is closed tomorrow" is not. A locked post never counts down ("almost time",
+"final checks", "last call"): a launch can slip, and every locked post must stay true however
+long the lock stays on, so they say "something's coming", "coming this winter" or "when it
+opens". A forecast only moves the chance on alert days, so a post that says the forecast
+moves it says "on alert days".
 
-The queue is checked for sameness too (`test_rules_real.py`): the "real model / real closing
-records / not a guess" line in at most 2 of any 6 hook posts and never twice in a row, so the
-model fact is the hook itself, in varied words, not a closing tag; no opening shape (a
-question, a POV, "Hot take", one first word) twice in a row; no claim twice within 15 posts on
-the open site (10 on the locked one); a '!' or a hashtag in at least a quarter; and the link
-in about half of the live posts, first only on launch day (`0042` to `0044`).
+The queue is checked for sameness too (`test_rules_real.py`), along every order the same
+followers see it: locked then filler (a slipped launch), locked then live (the launch on
+time) and live then filler. In each: the "real model / real closing records / not a guess"
+line in at most 2 of any 6 hook posts and never twice in a row; no opening shape (a
+question, a POV, "Hot take", one first word) twice in a row; no ending (the link, a
+question, a reply prompt, the bio link, a statement) three times in a row; a model sentence
+never closing two posts in a row; and no claim twice within 15 posts. No six-word phrase is
+in two hook posts at all. Of each site's own posts: a '!' or a hashtag in at least a
+quarter, at least a sixth ending on a question or a reply prompt ("Drop it below"), at most
+a third with the emoji right after the first sentence, at most a quarter ending on a model
+sentence, and the model named outright in at most two thirds: the rest state a model fact
+in other words (the winter alerts, the forecast on alert days, the past winters), which
+model first allows. Live posts include a few with no emoji and a few one line long. The
+locked posts say the bio link a different way each time, and end on it at most half the
+time. The link is in about half of the live posts, first only once, in the launch post
+(`0042`), and launch day opens three different ways.
 
 ## At the unlock: the facts at launch
 
@@ -136,12 +165,18 @@ changes nothing else of `facts.md` (a change to any other fact must be made in b
 - **A missed copy.** If `web/index.html` holds no lock but `facts.md`'s launch is not LIVE,
   `content.load` reads `facts-at-launch.md` in its place and the run says so as a warning
   ("copy it over social/facts.md"): the live posts still go on launch day.
+- **The waitlist card.** Once the facts have no waitlist fact, `content.load` leaves the
+  library's waitlist card (`social/images/2026-10-27-northeast-corridor-waitlist.json`) out
+  (`Content.retired`) and the run says so as a warning, so the open site still loads and
+  posts; the unlock may delete the card and its JSON in the same commit.
+  `test_post.py` loads a copy of the real `social/` folder on an open page, with the facts
+  copied and without, and checks that it loads and picks `0042`.
 - **When to push.** The run reads the checked-out commit, not the deployed site: push the
   unlock at least 30 minutes before the next scheduled run (13:07, 17:37 or 00:41 UTC), so the
   page that says "Snowlight is live" is the page people get.
 - **A re-lock** reverts the unlock and the facts copy in the same commit, and the lead reads
-  the locked posts left in the queue first ("Last call", "Almost time" would be stale after a
-  launch). A run on a locked site whose facts say Snowlight is live posts nothing and ends
+  the locked posts left in the queue first (none counts down, so each stays true through a
+  re-lock). A run on a locked site whose facts say Snowlight is live posts nothing and ends
   red until they agree.
 - **Haiku**, if it is ever switched on, writes no waitlist post once the facts have no
   waitlist fact (`post.Run.haiku`).
