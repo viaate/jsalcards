@@ -203,6 +203,11 @@ site's at the same moment the posts' `when` switches. Until then, `test_rules_re
 every `"live"` post against it (and every `"any"` post against both files) and checks that it
 changes nothing else of `facts.md` (a change to any other fact must be made in both).
 
+- **The facts commit** (held with the unlock, pushed with it): the copy above. From then the
+  rule tests keep the locked site's facts word for word as
+  `pipeline/tests/social/fixtures/facts-before-go-live.md`, so the drafts and the locked posts
+  are still judged by the facts of their time, and the waitlist's headlines only by them; a
+  re-lock reverts the facts commit with the go-live commit.
 - **A missed copy.** If `web/index.html` holds no lock but `facts.md`'s launch is not LIVE,
   `content.load` reads `facts-at-launch.md` in its place and the run says so as a warning
   ("copy it over social/facts.md"): the live posts still go on launch day.
@@ -655,8 +660,9 @@ sandbox (the job first allows the unprivileged user namespaces that sandbox need
 runs without it, still reaching only those hosts. The card pages it lays out next reach no
 network at all:
 
-1. Headless Chromium (installed in the job) reads the site's lock check from its own page and
-   unlocks it in that browser only (never printed). Signed out, it opens the map at a view
+1. Headless Chromium (installed in the job) reads the site's lock check from its own page, if
+   it has one, and unlocks it in that browser only (never printed); since go-live the page has
+   none and the map shows as it does for every visitor. Signed out, it opens the map at a view
    where the site reads the school directory and `live/closings.json`, and keeps their bytes.
    It keeps `predictions/latest.json` too, always: the page's own read of it when it made
    one, else read from the same live root. The site lights each school with its row on the

@@ -399,6 +399,26 @@ test.describe('accounts', () => {
     );
   });
 
+  test('a signed-out first load asks the API once, and the map works while it refuses', async ({
+    page,
+  }) => {
+    // Since go-live every visitor's first load reaches the accounts Worker once, for its health
+    // check, and nothing more: the free plan's daily limit counts map loads, not clicks. Past that
+    // limit (an error, as here) the map, its closings and its chances are all still there; only
+    // the account control stays away.
+    const api = new StubApi();
+    api.up = false;
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().startsWith(ACCOUNTS_API)) asked.push(new URL(request.url()).pathname);
+    });
+    await openPage(page, api);
+    await expect(page.locator('main.stage')).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(asked).toEqual(['/v1/health']);
+    await expect(page.locator('.account')).toHaveCount(0);
+  });
+
   test('sign up, see the name, open the menu and log out', async ({ page }) => {
     const api = new StubApi();
     await openPage(page, api);

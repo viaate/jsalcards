@@ -133,7 +133,9 @@ def test_malformed_facts_are_refused() -> None:
 
 def test_the_repository_facts_and_queue_pass_their_own_checks() -> None:
     content = load(REPO)
-    assert {image.style for image in content.images} == {"dev_log", "waitlist"}
+    # Since go-live the facts have no waitlist: its library card is left out (retired).
+    assert {image.style for image in content.images} == {"dev_log"}
+    assert content.retired == ("2026-10-27-northeast-corridor-waitlist",)
     assert content.queue, "the scheduled runs have queued posts to send"
     newest = content.newest()
     assert newest is not None

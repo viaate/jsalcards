@@ -1,9 +1,9 @@
 /**
- * The privacy policy and the terms of use (src/app/legal.ts, ?privacy and ?terms): behind the
- * lock, word for word as the owner approved them, in the theme's colors at phone and desktop
- * widths, and never on the public waitlist. The links at the foot of the menu's About page are
- * here; those at the foot of Settings are in e2e/accounts.spec.ts, with the accounts build's
- * stand-in API.
+ * The privacy policy and the terms of use (src/app/legal.ts, ?privacy and ?terms): open to every
+ * visitor since go-live, word for word as the owner approved them, in the theme's colors at phone
+ * and desktop widths, and never on the public waitlist. The links at the foot of the menu's About
+ * page are here; those at the foot of Settings are in e2e/accounts.spec.ts, with the accounts
+ * build's stand-in API.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
@@ -15,20 +15,35 @@ import { approvedWords, words } from '../src/ui/tests/legal-words';
 
 import { WAITLIST_URL } from './waitlist-server';
 
-/** The site's own address, answered from the suite's build: the lock applies there. */
+/** The site's own address, answered from the suite's build: the address a visitor opens, with no lock since go-live. */
 const SITE = 'https://snowlightmap.com/';
 
-/** The value the lock keeps on a device that has entered the code. */
+/**
+ * The value the waitlist's gate keeps on a device that has the code: the waitlist's own build
+ * still has the gate (the waitlist is off since go-live).
+ */
 const CODE = ['sl-lock', 'MjM4MQ=='] as const;
 
 const PAGES: readonly LegalDocName[] = ['privacy', 'terms'];
+
+/**
+ * A route still waiting after its test closed the page (the map was still asking for files as the
+ * test ended), or whose fetched answer went with it: nothing is left to answer, so it is dropped. Any other error still fails the test.
+ */
+function closed(error: unknown): null {
+  if (error instanceof Error && /has been (?:closed|disposed)/u.test(error.message)) return null;
+  throw error;
+}
 
 /** Every request to the site's address, answered from the suite's build at `base`. */
 async function serveSite(context: BrowserContext, base: string): Promise<void> {
   await context.route(`${SITE}**`, async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${base}${url.pathname}${url.search}` });
-    await route.fulfill({ response });
+    const response = await route
+      .fetch({ url: `${base}${url.pathname}${url.search}` })
+      .catch(closed);
+    if (response === null) return;
+    await route.fulfill({ response }).catch(closed);
   });
 }
 
@@ -55,9 +70,9 @@ async function onTop(page: Page, selector: string): Promise<boolean> {
   }, selector);
 }
 
-test.describe('behind the lock', () => {
+test.describe('on the open site', () => {
   for (const name of PAGES) {
-    test(`?${name} shows nothing of the page until the code is in`, async ({
+    test(`opens ${name} straight away for a fresh visitor: no lock since go-live`, async ({
       browser,
       baseURL,
     }) => {
@@ -65,57 +80,24 @@ test.describe('behind the lock', () => {
       await serveSite(context, baseURL ?? '');
       const page = await context.newPage();
       await page.goto(`${SITE}?${name}`);
-      await expect(page.locator('#lock')).toBeVisible();
-      // Whatever the app has drawn by now lies under the lock, and nothing of the page is in it:
-      // not drawn, not read out, and not holding the keyboard.
-      await page.waitForTimeout(2500);
-      expect(await onTop(page, '#lock')).toBe(true);
-      await expect(page.locator('.legal')).toHaveCount(0);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByText(legalCopy.pages[name].title, { exact: true })).toHaveCount(0);
-      await expect(page.locator('#lock-input')).toBeFocused();
-      await page.keyboard.type('9');
-      await expect(page.locator('#lock-input')).toHaveValue('9');
+      await expect(page.locator('#lock')).toHaveCount(0);
+      const doc = legalCopy.pages[name];
+      await expect(
+        page.getByRole('dialog', { name: doc.title }).getByRole('heading', { level: 1 }),
+      ).toHaveText(doc.title);
       await context.close();
     });
   }
 
-  test('?privacy shows the page asked for once the right code is typed in', async ({
-    browser,
-    baseURL,
-  }) => {
-    const context = await browser.newContext({ serviceWorkers: 'block' });
-    await serveSite(context, baseURL ?? '');
-    const page = await context.newPage();
-    await page.goto(`${SITE}?privacy`);
-    await expect(page.locator('#lock-input')).toBeFocused();
-    await page.waitForTimeout(1500);
-    // Typed as a person types it: the code screen takes it as the last digit goes in.
-    await page.keyboard.type(atob(CODE[1]));
-    await expect(page.locator('#lock')).toBeHidden();
-    const doc = legalCopy.pages.privacy;
-    await expect(
-      page.getByRole('dialog', { name: doc.title }).getByRole('heading', { level: 1 }),
-    ).toHaveText(doc.title);
-    await expect(page.locator('#legal-title')).toBeFocused();
-    await context.close();
-  });
-
   for (const name of PAGES) {
-    test(`?${name} shows the approved words, on top, once the code is in`, async ({
-      browser,
-      baseURL,
-    }) => {
+    test(`?${name} shows the approved words, on top`, async ({ browser, baseURL }) => {
       const context = await browser.newContext({ serviceWorkers: 'block' });
       await serveSite(context, baseURL ?? '');
-      await context.addInitScript(([key, value]) => {
-        localStorage.setItem(key, value);
-      }, CODE);
       const page = await context.newPage();
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto(`${SITE}?ref=e2e&${name}`);
-      await expect(page.locator('#lock')).toBeHidden();
+      await expect(page.locator('#lock')).toHaveCount(0);
       const doc = legalCopy.pages[name];
       const dialog = page.getByRole('dialog', { name: doc.title });
       await expect(dialog.getByRole('heading', { level: 1 })).toHaveText(doc.title);
@@ -148,14 +130,11 @@ test.describe('behind the lock', () => {
     // A device with the code and no account: the menu is all it has for the site's own pages.
     const context = await browser.newContext({ serviceWorkers: 'block' });
     await serveSite(context, baseURL ?? '');
-    await context.addInitScript(([key, value]) => {
-      localStorage.setItem(key, value);
-    }, CODE);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`${SITE}?ref=e2e`);
-    await expect(page.locator('#lock')).toBeHidden();
+    await expect(page.locator('#lock')).toHaveCount(0);
     const button = page.getByRole('button', { name: copy.menu.label, exact: true });
     const menu = page.locator('aside.menu');
     const about = async (): Promise<void> => {
@@ -206,11 +185,10 @@ test.describe('behind the lock', () => {
       const context = await browser.newContext({ serviceWorkers: 'block' });
       await serveSite(context, baseURL ?? '');
       await context.addInitScript(
-        ([key, value, themeKey, theme]) => {
-          localStorage.setItem(key, value);
+        ([themeKey, theme]) => {
           localStorage.setItem(themeKey, theme);
         },
-        [...CODE, THEME_STORAGE_KEY, JSON.stringify({ id })] as const,
+        [THEME_STORAGE_KEY, JSON.stringify({ id })] as const,
       );
       const page = await context.newPage();
       await page.goto(`${SITE}?privacy`);

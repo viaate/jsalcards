@@ -2,9 +2,9 @@
 
 It runs when the landing's files change, on the default branch only, reads the repository
 and nothing more, fails dark without the Cloudflare secrets, builds the landing to its own
-folder (web/dist-get, never the map's web/dist), refuses to deploy a landing without the
-site's lock, and deploys to the Pages project getsnowlight with www.getsnowlight.com attached.
-Its secrets check and lock check are run here to see what they do.
+folder (web/dist-get, never the map's web/dist), refuses to deploy a landing that still carries
+the site's old lock (open since go-live), and deploys to the Pages project getsnowlight with
+www.getsnowlight.com attached. Its secrets check and open check are run here to see what they do.
 """
 
 import fnmatch
@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1].parent
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "getsnowlight.yml"
 WEB = REPO_ROOT / "web"
 SECRETS = "Are the Cloudflare secrets set"
-LOCK = "Check the landing is locked"
+OPEN = "Check the landing is open"
 
 type Step = dict[str, object]
 
@@ -160,14 +160,14 @@ def test_it_builds_the_landing_alone(workflow: dict[object, object]) -> None:
     assert not [run for run in runs if "npm run build\n" in f"{run}\n" or " dist " in f" {run} "]
 
 
-@pytest.mark.parametrize(("count", "ok"), [(3, True), (2, False), (0, False)])
-def test_it_never_deploys_a_landing_without_the_lock(
+@pytest.mark.parametrize(("count", "ok"), [(0, True), (1, False), (3, False)])
+def test_it_never_deploys_a_landing_that_still_carries_the_lock(
     workflow: dict[object, object], tmp_path: Path, count: int, ok: bool
 ) -> None:
     dist = tmp_path / "dist-get"
     dist.mkdir()
     (dist / "index.html").write_text("<p>page</p>\n" + "lock-form\n" * count, encoding="utf-8")
-    result = _bash(str(_step(workflow, LOCK)["run"]), tmp_path, {})
+    result = _bash(str(_step(workflow, OPEN)["run"]), tmp_path, {})
     assert (result.returncode == 0) == ok
     assert ("::error::" in result.stdout) == (not ok)
 

@@ -50,7 +50,13 @@ from social.test_picture import directory as picture_directory
 from social.test_picture import zone_closings, zone_directory, zone_file
 
 REPO = Path(__file__).resolve().parents[3]
-FACTS = parse_facts((REPO / "social" / "facts.md").read_text(encoding="utf-8"))
+REAL = parse_facts((REPO / "social" / "facts.md").read_text(encoding="utf-8"))
+"""The real facts file: the open site's since go-live (the facts commit copies facts-at-launch.md
+over it), and the facts the queue goes out under."""
+LOCKED_FILE = Path(__file__).resolve().parent / "fixtures" / "facts-before-go-live.md"
+FACTS = parse_facts(LOCKED_FILE.read_text(encoding="utf-8"))
+"""The locked site's facts, word for word (facts.md until go-live): the drafts in this file pin the
+rules' own behaviour on them, so a locked post's words are still judged as they were."""
 """The facts file itself (S2, round 3): never load()'s pick, which reads the facts at launch
 on an open site whose facts.md was not copied."""
 FRESH = (
@@ -424,7 +430,8 @@ def test_a_picture_description_with_a_chance_is_refused_while_chances_are_testin
 
 
 def _facts_with_chances(status: str, text: str) -> str:
-    real = (REPO / "social" / "facts.md").read_text(encoding="utf-8")
+    # The locked site's facts, where chances were TESTING (since go-live they are LIVE).
+    real = LOCKED_FILE.read_text(encoding="utf-8")
     lines = [
         f"- [{status}] chances: {text} | terms: chance, chances, odds"
         if line.startswith("- [TESTING] chances:")
@@ -644,7 +651,7 @@ LAST_BEFORE_THE_LOCKED_FLAG = 31
 def facts_for(when: str) -> Facts:
     """The facts a queued post is checked against: the live posts against the facts at launch
     while the site is still locked, else the real facts file (the unlock installs them)."""
-    return LAUNCH if when == "live" and SITE == "locked" else FACTS
+    return LAUNCH if when == "live" and SITE == "locked" else REAL
 
 
 def test_the_queue_holds_posts() -> None:
@@ -683,7 +690,7 @@ def test_every_post_queued_before_the_flag_is_for_the_locked_site() -> None:
 def test_the_facts_at_launch_change_only_the_unlock_s_facts() -> None:
     """facts-at-launch.md is facts.md with the unlock's facts changed and ``| private``
     dropped: so a change to any other fact must be made in both (this fails until it is)."""
-    now = {fact.id: fact for fact in FACTS.facts}
+    now = {fact.id: fact for fact in REAL.facts}
     then = {fact.id: fact for fact in LAUNCH.facts}
     assert set(now) - set(then) <= AT_LAUNCH
     assert set(then) - set(now) <= AT_LAUNCH
@@ -708,12 +715,12 @@ def test_once_the_site_is_open_the_facts_file_is_the_facts_at_launch() -> None:
     live posts are checked against what the run checks them against."""
     if SITE != "live":
         pytest.skip("the site is locked: the live posts are checked against facts-at-launch.md")
-    if not launched(FACTS):
+    if not launched(REAL):
         # The unlock left the locked site's facts: the run reads the facts at launch, and says
         # so on every run (test_post), until facts.md is copied.
         assert load(REPO).facts_file == LAUNCH_FILE.name
         return
-    assert [(f.id, f.status, f.text, f.terms) for f in FACTS.facts] == [
+    assert [(f.id, f.status, f.text, f.terms) for f in REAL.facts] == [
         (f.id, f.status, f.text, f.terms) for f in LAUNCH.facts
     ]
 

@@ -452,7 +452,11 @@ def test_malformed_content_is_named(tmp_path: Path, change: object, message: str
 
 
 def test_haiku_sees_no_commit_subject_with_a_number_a_station_or_a_chance() -> None:
-    real = (Path(__file__).resolve().parents[3] / "social" / "facts.md").read_text(encoding="utf-8")
+    # The facts of the locked site (chances TESTING), word for word: since go-live chances are
+    # LIVE, and the last two lines below are that case.
+    real = (Path(__file__).resolve().parent / "fixtures" / "facts-before-go-live.md").read_text(
+        encoding="utf-8"
+    )
     facts = parse_facts(real)
     assert not chances_shown(facts)
     subjects = [

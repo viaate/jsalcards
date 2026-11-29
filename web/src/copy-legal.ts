@@ -60,7 +60,7 @@ const privacy: LegalDocument = {
   title: 'Privacy policy',
   blocks: [
     {
-      p: 'You can use Snowlight’s map and snow-day chances without an account, and we collect nothing about you to do that. We collect personal information only when you make an account, turn on alerts or join the waitlist, and only what each of those needs.',
+      p: 'You can use Snowlight’s map and snow-day chances without an account, and we collect nothing about you to do that. We collect personal information only when you make an account or turn on alerts, and only what each of those needs.',
     },
   ],
   sections: [

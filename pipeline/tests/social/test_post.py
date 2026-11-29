@@ -2354,6 +2354,12 @@ def test_the_real_repo_opened_by_the_unlock_loads_and_posts_the_launch_post(
     _page(tmp_path, locked=False)
     if copied:
         shutil.copy(tmp_path / "social" / "facts-at-launch.md", tmp_path / "social" / "facts.md")
+    else:
+        # The unlock without the facts commit: facts.md is still the locked site's.
+        shutil.copy(
+            Path(__file__).resolve().parent / "fixtures" / "facts-before-go-live.md",
+            tmp_path / "social" / "facts.md",
+        )
     content = load(tmp_path)
     assert content.facts_file == ("facts.md" if copied else "facts-at-launch.md")
     assert content.retired == ("2026-10-27-northeast-corridor-waitlist",)
@@ -2372,6 +2378,11 @@ def test_the_real_repo_opened_by_the_unlock_loads_and_posts_the_launch_post(
 
 def test_the_real_repo_while_locked_keeps_the_waitlist_card(tmp_path: Path) -> None:
     shutil.copytree(REPO / "social", tmp_path / "social")
+    # A re-lock brings the locked site's facts back with the lock.
+    shutil.copy(
+        Path(__file__).resolve().parent / "fixtures" / "facts-before-go-live.md",
+        tmp_path / "social" / "facts.md",
+    )
     _page(tmp_path, locked=True)
     content = load(tmp_path)
     assert content.facts_file == "facts.md"

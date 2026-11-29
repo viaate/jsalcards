@@ -300,6 +300,20 @@ def test_practice_mode_takes_the_national_map(served: tuple[Site, str], tmp_path
     assert not any(LOCK in line for line in said), "the lock value is never said"
 
 
+def test_the_open_site_needs_no_lock(served: tuple[Site, str], tmp_path: Path) -> None:
+    # Since go-live the page holds no lock: nothing goes into the browser's storage, and the map
+    # shows for the picture as it does for every visitor.
+    site, base = served
+    site.lock = False
+    site.predictions = _predictions([0.01, 0.01])
+    said: list[str] = []
+    taken = render(tmp_path, facts=SHOWN, site=base, now=lambda: site.now, say=said.append)
+    assert taken is not None
+    assert taken.kind == "national"
+    assert _png_size(tmp_path / "picture.png") == (1600, 900)
+    assert not any(LOCK in line or "no lock" in line for line in said)
+
+
 def test_lit_schools_zoom_in_and_match_the_glow(served: tuple[Site, str], tmp_path: Path) -> None:
     site, base = served
     site.closings = {
@@ -441,7 +455,6 @@ def test_a_calm_region_must_draw_its_specks(served: tuple[Site, str], tmp_path: 
     "case",
     [
         (True, 1, 0.0, "the map lit 1 schools; the description counts 0"),
-        (False, 0, 0.0, "no lock check"),
         (True, 0, 0.5, "the map opened at zoom 7.25, not the 6.75 asked"),
     ],
 )
@@ -469,8 +482,7 @@ def test_a_picture_that_does_not_match_is_dropped_after_one_retry(
 
 def test_the_pure_parts() -> None:
     assert lock_value("if (localStorage.getItem('sl-lock') === 'QUJD') {") == "QUJD"
-    with pytest.raises(RenderError):
-        lock_value("<html></html>")
+    assert lock_value("<html></html>") is None
     assert live_root("https://h.example/v1/live/closings.json") == "https://h.example/v1/"
     with pytest.raises(RenderError):
         live_root("https://h.example/v1/closings.json")
@@ -676,7 +688,7 @@ def test_the_render_command_reads_the_switch_from_the_facts_file(
     assert got["sandbox"] is True, "the workflow's --sandbox reaches the browser's launch"
     facts = got["facts"]
     assert isinstance(facts, Facts)
-    assert not chances_shown(facts), "social/facts.md marks chances TESTING"
+    assert chances_shown(facts), "social/facts.md marks chances LIVE since go-live"
     assert closings_shown(facts), "social/facts.md marks closings LIVE (the reader is on)"
     assert got["out"] == tmp_path
     # No facts file: no picture at all (never a guess at the switch).

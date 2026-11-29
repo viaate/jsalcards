@@ -1244,10 +1244,11 @@ test.describe('handover to the WebGL map', () => {
       'VITE_WAITLIST_HEADLINE',
       'VITE_WAITLIST_KIT_FORM',
     ]);
-    // The live root and the waitlist as deployed: the page is the waitlist's.
+    // The live root and the waitlist as deployed: since go-live the waitlist is off and the page
+    // is the map's, open to every visitor.
     expect(vite.VITE_SNOWLIGHT_LIVE_ROOT).toMatch(/^https:\/\//u);
     expect(vite.VITE_SNOWLIGHT_LIVE_FALLBACK).toBe(DEPLOYED_LIVE_FALLBACK);
-    expect(vite.VITE_WAITLIST_KIT_FORM).not.toBe('');
+    expect(vite.VITE_WAITLIST_KIT_FORM).toBe('');
     const env = Object.fromEntries(
       Object.entries(process.env).filter(([name]) => !name.startsWith('VITE_')),
     );
@@ -1282,7 +1283,7 @@ test.describe('handover to the WebGL map', () => {
         },
       );
       const html = readFileSync(path.join(outDir, 'index.html'), 'utf8');
-      // The app's first script, as the page names it: the waitlist's page by data-entry.
+      // The app's first script, as the page names it (a waitlist page would name it by data-entry).
       const entry =
         /(?:data-entry|<script type="module" crossorigin src)="\/(assets\/index-[\w-]+\.js)"/.exec(
           html,

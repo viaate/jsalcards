@@ -20,8 +20,9 @@ visitors of the map there.
   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets as the status page,
   makes the project on its first run, and attaches `www.getsnowlight.com`. It
   prints where the page answers (`getsnowlight.pages.dev`).
-- **Lock:** until go-live the page carries the map's lock, as the map does. The
-  workflow refuses to deploy a build without it.
+- **Lock:** none since go-live, as the map has none. The workflow refuses to deploy
+  a build that still carries the old lock (a re-lock reverts the go-live commit, and
+  that check with it).
 - **App Store badge:** hidden until the repository variable `APP_STORE_URL`
   names the app's App Store page; then Apple's badge links there in place of
   "Open the live map" and "The iPhone app is coming this winter".
@@ -40,7 +41,6 @@ Safari that opens the map's front page is sent to
 - from the home screen;
 - for a crawler, another browser or an app's own browser on iPhone, an iPod, an
   iPad, an Android phone or a desktop;
-- before the site's lock is passed;
 - where the browser cannot remember the choice.
 
 When it sends, it stops the map's page first, so nothing more of the map loads

@@ -1,6 +1,6 @@
 /**
- * The privacy policy and the terms of use (?privacy, ?terms): full screen over the app, behind the
- * lock as the app is. The site has one page and no client-side routes (vite.config.ts appType
+ * The privacy policy and the terms of use (?privacy, ?terms): full screen over the app, open to
+ * every visitor as the app is since go-live. The site has one page and no client-side routes (vite.config.ts appType
  * 'mpa'; on GitHub Pages /privacy is the waitlist's own page), so, as ?admin and ?diag=1 do, each
  * is asked for in the address. Started with the app's services (app/boot.ts), after the first
  * paint, so the page's first script carries none of it; the page's code and words
@@ -12,9 +12,9 @@
  *   LEGAL_EVENT) open one in place with a history entry of its own: Back closes it, and so does
  *   closing it.
  * - Back and Forward show what the address then asks for.
- * - While the code screen is up (index.html's #lock), nothing of a page is put in the page: it
- *   would take the keyboard from the code's field and be read out under the lock. The page asked
- *   for shows once the code is in.
+ * - While a code screen is up (an #lock in the page: none since go-live, and back only with a
+ *   re-lock), nothing of a page is put in the page: it would take the keyboard from the code's
+ *   field and be read out under the lock. The page asked for shows once the code is in.
  */
 import { mount, unmount } from 'svelte';
 

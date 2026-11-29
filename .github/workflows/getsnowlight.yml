@@ -88,13 +88,14 @@ jobs:
           VITE_APP_STORE_URL: ${{ vars.APP_STORE_URL }}
         run: npm run build:get
 
-      # It carries the map's lock until go-live: a build without it never goes up.
+      # Since go-live the landing is open, as the map is: a build that still carries the old lock
+      # never goes up (a re-lock reverts the go-live commit, and this check with it).
       - if: steps.secrets.outputs.enabled == 'true'
-        name: Check the landing is locked
+        name: Check the landing is open
         run: |
           count="$(grep -c 'lock-form' dist-get/index.html || true)"
-          if [ "${count}" != "3" ]; then
-            echo "::error::The built landing does not carry the lock (lock-form ${count} times, not 3). Not deploying."
+          if [ "${count}" != "0" ]; then
+            echo "::error::The built landing still carries the lock (lock-form ${count} times, not 0). Not deploying."
             exit 1
           fi
 
@@ -161,7 +162,7 @@ jobs:
 
       # The page check and the DNS notice. The record's value is read from Cloudflare,
       # never assumed: if the short name was taken on pages.dev, it differs. Only the
-      # status code and a count of the lock are read from the page.
+      # status code and a count of the old lock (0 since go-live) are read from the page.
       - if: steps.secrets.outputs.enabled == 'true'
         name: Check the landing and say where it is
         working-directory: .
@@ -175,15 +176,17 @@ jobs:
           fi
           answered=false
           for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            locks="$(curl -sS --max-time 10 "https://${sub}/" 2> /dev/null | grep -c 'lock-form' || true)"
-            if [ "${locks}" = "3" ]; then
+            code="$(curl -sS --max-time 10 -o landing.html -w '%{http_code}' "https://${sub}/" 2> /dev/null || true)"
+            locks="$(grep -c 'lock-form' landing.html 2> /dev/null || true)"
+            rm -f landing.html
+            if [ "${code}" = "200" ] && [ "${locks}" = "0" ]; then
               answered=true
               break
             fi
             sleep 15
           done
           if [ "${answered}" != "true" ]; then
-            echo "::error::The landing did not answer locked at https://${sub}/. Run this workflow again."
+            echo "::error::The landing did not answer open at https://${sub}/. Run this workflow again."
             exit 1
           fi
           state="$(curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "${project}/domains" \

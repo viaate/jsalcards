@@ -18,6 +18,7 @@ import { carriesUnreleased, themes } from './tools/themes.ts';
 import { getRedirect, getRedirectSwitch } from './tools/get-redirect.ts';
 import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
+import { legalPages } from './tools/legal-pages.ts';
 
 const isVitest = process.env.VITEST !== undefined;
 /**
@@ -79,6 +80,9 @@ export default defineConfig(({ mode }) => {
       // waiting for the owner's approval, unless VITE_THEMES_PREVIEW names it.
       themes(themesPreview),
       waitlistPost(waitlistOn, import.meta.dirname),
+      // Without the waitlist (the site since go-live): privacy.html and terms.html, each sending
+      // to the map's own page for it, so an older link still answers (tools/legal-pages.ts).
+      legalPages(waitlistOn === null),
       // Lists the data files staged in public/data/, so the page asks only for files that exist.
       dataFiles(DATA_DIR, { ship: shipData }),
       // Names the staged directory says to show another way: cut off by NCES, or only generic words.

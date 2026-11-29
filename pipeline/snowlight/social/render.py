@@ -213,16 +213,14 @@ class Kept:
     body: bytes = field(repr=False)
 
 
-def lock_value(html: str) -> str:
-    """The site's unlock value, from its own page (never printed).
+def lock_value(html: str) -> str | None:
+    """The site's unlock value, from its own page (never printed); None for an open page.
 
-    Raises:
-        RenderError: the page holds no lock the way index.html writes it.
+    Since go-live the site carries no lock, so its page holds none and nothing is put in the
+    browser's storage; a re-locked page (the waitlist again) holds one, and the map shows past it.
     """
     found = LOCK_VALUE.search(html)
-    if found is None:
-        raise RenderError("the site's page holds no lock check where index.html has it")
-    return found.group(1)
+    return None if found is None else found.group(1)
 
 
 def live_root(closings_url: str) -> str:
@@ -530,11 +528,12 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
         if home.status != 200:  # noqa: PLR2004
             raise RenderError(f"the site answered HTTP {home.status}")
         value = lock_value(home.text())
-        # The value goes into this browser's storage only; it is never printed.
-        context.add_init_script(
-            script=f"try {{ localStorage.setItem({json.dumps(LOCK_KEY)}, {json.dumps(value)}); }}"
-            " catch {}"
-        )
+        if value is not None:
+            # The value goes into this browser's storage only; it is never printed.
+            context.add_init_script(
+                script="try { localStorage.setItem("
+                f"{json.dumps(LOCK_KEY)}, {json.dumps(value)}); }} catch {{}}"
+            )
         try:
             page = context.new_page()
             attempt = Attempt(context, site, say, live=live, hosts=hosts)
@@ -588,7 +587,10 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
             raise
         except (RenderError, PictureError, PlaywrightError) as error:
             # No message that leaves this attempt carries the lock value.
-            raise RenderError(_short(error).replace(value, "[lock]")) from None
+            message = _short(error)
+            if value is not None:
+                message = message.replace(value, "[lock]")
+            raise RenderError(message) from None
     finally:
         context.close()
     return Taken(

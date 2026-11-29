@@ -82,13 +82,19 @@ describe('waitlistSettings', () => {
 });
 
 describe('keepBlocks', () => {
-  it('keeps the code screen and drops the waitlist and every marker when off', () => {
+  it('drops the waitlist and every marker when off, with no code screen since go-live', () => {
     const off = keepBlocks(indexHtml, false);
     expect(off).not.toContain('waitlist:');
     expect(off).not.toContain('id="waitlist"');
     expect(off).not.toContain('data-waitlist-gate');
-    expect(off).not.toContain('og:image');
-    expect(off.match(/lock-form/g)).toHaveLength(3);
+    // The site's own share preview since go-live, never the waitlist's.
+    expect(off).not.toContain('%waitlist.art.social%');
+    expect(off).toContain(
+      '<meta property="og:image" content="https://snowlightmap.com/share-card.v1.png" />',
+    );
+    expect(off).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    // The code screen went at go-live: the site opens with no code.
+    expect(off).not.toMatch(/lock-form|id="lock"/u);
     expect(off).toContain('<script type="module" src="/src/main.ts"></script>');
   });
 

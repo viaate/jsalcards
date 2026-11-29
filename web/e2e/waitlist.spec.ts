@@ -68,18 +68,30 @@ async function expectNoModelLine(page: Page, urls: readonly string[]): Promise<v
 }
 
 test.describe('without VITE_WAITLIST_KIT_FORM', () => {
-  test('is the site as before: the code screen, the app script, no waitlist', async ({ page }) => {
+  test('is the open site: no code screen since go-live, the app script, no waitlist', async ({
+    page,
+  }) => {
     await page.goto('/', { waitUntil: 'load' });
     await expect(page.locator('#waitlist')).toHaveCount(0);
-    await expect(page.locator('#lock-form')).toHaveCount(1);
+    await expect(page.locator('#lock-form')).toHaveCount(0);
     await expect(page.locator('head script[type="module"][src*="/assets/index-"]')).toHaveCount(1);
-    await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
+    // The open site's own share card (index.html), never the waitlist's.
+    const meta = (selector: string) => page.locator(selector).getAttribute('content');
+    expect(await meta('meta[property="og:image"]')).toBe(
+      'https://snowlightmap.com/share-card.v1.png',
+    );
+    expect(await meta('meta[name="twitter:card"]')).toBe('summary_large_image');
+    const card = await page.request.get('/share-card.v1.png');
+    expect(card.status()).toBe(200);
+    expect(card.headers()['content-type']).toBe('image/png');
     await expect(page.locator('main.stage')).toBeVisible();
     await expect(page.getByText(waitlistCopy.model)).toHaveCount(0);
     expect(await (await page.request.get('/')).text()).not.toContain(waitlistCopy.model);
     const privacy = await page.request.get('/privacy.html');
-    // The preview server answers unknown paths with the page itself; the build has no privacy page.
+    // Without the waitlist, privacy.html sends to the map's own page for it (tools/legal-pages.ts),
+    // never the waitlist's words.
     expect(await privacy.text()).not.toContain(waitlistCopy.privacy.intro);
+    expect(await privacy.text()).toContain('url=/?privacy');
   });
 });
 

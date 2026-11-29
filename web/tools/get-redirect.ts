@@ -49,11 +49,11 @@ export const WHO =
 /**
  * The script, as the page runs it (then minified). HOME is the map's front page under the
  * build's base path. In order: ?map=1 is remembered and taken out of the address bar whatever
- * the switch says; then no one is sent while the switch is off, before the site's lock is passed
- * (that line goes with the lock at go-live), from any link but the bare front page (a school or
- * a shared card has a query or a hash), once the device has chosen the map, by anything but
- * WHO, or from the home screen; and never where the choice could not be remembered. Sending
- * stops the map's page first, so nothing more of it loads or paints.
+ * the switch says; then no one is sent while the switch is off, from any link but the bare front
+ * page (a school or a shared card has a query or a hash), once the device has chosen the map, by
+ * anything but WHO, or from the home screen; and never where the choice could not be remembered.
+ * Sending stops the map's page first, so nothing more of it loads or paints. (Before go-live no
+ * one was sent before the site's lock was passed; the lock went at go-live.)
  */
 const SOURCE = String.raw`
 (function (script) {
@@ -74,9 +74,6 @@ const SOURCE = String.raw`
       return;
     }
     if (script.getAttribute('data-get-redirect') !== 'on') return;
-    var host = location.hostname;
-    var local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-    if (!local && localStorage.getItem('sl-lock') !== 'MjM4MQ==') return;
     if (location.search !== '' || location.hash !== '') return;
     if (location.pathname !== HOME && location.pathname !== HOME + 'index.html') return;
     if (localStorage.getItem(KEY) !== null) return;

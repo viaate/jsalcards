@@ -20,9 +20,8 @@ import {
  * storage, browser and history.
  */
 const TO = 'https://www.getsnowlight.com/';
-const LOCKED_KEY = 'sl-lock';
-/** The value the lock stores once passed, as index.html's lock stores it. */
-const PASSED = /localStorage\.setItem\('sl-lock', '([^']+)'\)/u.exec(indexHtml)?.[1] ?? '';
+/** The key the site's lock kept until go-live: a device may still hold it, and it changes nothing. */
+const OLD_LOCK_KEY = 'sl-lock';
 const SHIPPED = { '/': redirectCode('/'), '/preview/': redirectCode('/preview/') };
 
 const IPHONE_SAFARI =
@@ -85,13 +84,13 @@ interface Result {
   readonly storage: Map<string, string>;
 }
 
-function unlocked(): Map<string, string> {
-  return new Map([[LOCKED_KEY, PASSED]]);
+function fresh(): Map<string, string> {
+  return new Map();
 }
 
 function visit(given: Visit = {}): Result {
   const url = new URL(given.url ?? 'https://snowlightmap.com/');
-  const storage = given.storage ?? unlocked();
+  const storage = given.storage ?? fresh();
   let sentTo: string | null = null;
   let stopped = false;
   let address = url.href;
@@ -216,14 +215,14 @@ describe('the phone redirect (index.html)', () => {
   });
 
   it('sends it on every visit until it chooses the map, and marks nothing on the way', () => {
-    const storage = unlocked();
+    const storage = fresh();
     expect(visit({ storage }).sentTo).toBe(TO);
     expect(visit({ storage }).sentTo).toBe(TO);
-    expect([...storage.keys()]).toEqual([LOCKED_KEY]);
+    expect([...storage.keys()]).toEqual([]);
   });
 
   it('remembers ?map=1 from the landing, takes it out of the address, and never sends again', () => {
-    const storage = unlocked();
+    const storage = fresh();
     const back = visit({ url: 'https://snowlightmap.com/?map=1', storage });
     expect(back.sentTo).toBeNull();
     expect(back.address).toBe('https://snowlightmap.com/');
@@ -232,7 +231,7 @@ describe('the phone redirect (index.html)', () => {
     // Another query and a hash stay as they were.
     const kept = visit({
       url: 'https://snowlightmap.com/?map=1&school=123#x',
-      storage: unlocked(),
+      storage: fresh(),
     });
     expect(kept.address).toBe('https://snowlightmap.com/?school=123#x');
     expect(kept.sentTo).toBeNull();
@@ -273,9 +272,9 @@ describe('the phone redirect (index.html)', () => {
     }
   });
 
-  it('never sends before the lock is passed', () => {
-    expect(visit({ storage: new Map() }).sentTo).toBeNull();
-    expect(visit({ storage: new Map([[LOCKED_KEY, 'wrong']]) }).sentTo).toBeNull();
+  it('sends a fresh device too: the lock went at go-live, and a key it left changes nothing', () => {
+    expect(visit({ storage: new Map() }).sentTo).toBe(TO);
+    expect(visit({ storage: new Map([[OLD_LOCK_KEY, 'anything']]) }).sentTo).toBe(TO);
   });
 
   it('never sends where the choice could not be remembered', () => {

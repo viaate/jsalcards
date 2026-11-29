@@ -131,16 +131,16 @@ describe('the landing (get/index.html)', () => {
     expect(() => markLast('<h1 data-mark-last="5">Too short.</h1>')).toThrow(/cannot mark/);
   });
 
-  it("carries the map's own lock, whole", () => {
-    const lock = (html: string) =>
-      /<div id="lock" hidden>[\s\S]*?<\/script>/u.exec(html)?.[0].replace(/^ +/gmu, '');
-    expect(getHtml.match(/lock-form/gu)).toHaveLength(3);
-    expect(lock(getHtml)).toBeDefined();
-    expect(lock(getHtml)).toBe(lock(indexHtml));
+  it('is open since go-live, as the map is: no lock in either page', () => {
+    for (const html of [getHtml, indexHtml]) {
+      expect(html.match(/lock-form/gu)).toBeNull();
+      expect(html).not.toMatch(/<div id="lock"/u);
+      expect(html).not.toMatch(/#lock\b/u);
+    }
   });
 
-  it('runs no script but the lock', () => {
-    expect(getHtml.match(/<script/gu)).toHaveLength(1);
+  it('runs no script', () => {
+    expect(getHtml.match(/<script/gu)).toBeNull();
   });
 });
 

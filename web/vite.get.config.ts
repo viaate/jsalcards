@@ -9,7 +9,7 @@ import { htmlCopy, pageCopy } from './tools/html-copy.ts';
 /**
  * The getsnowlight landing (get/, docs/getsnowlight.md), built on its own to dist-get/ for
  * https://www.getsnowlight.com (.github/workflows/getsnowlight.yml): one page, its pictures and
- * fonts, and no script but the lock's. The map's build (vite.config.ts) never carries it.
+ * fonts, and no script. The map's build (vite.config.ts) never carries it.
  * VITE_APP_STORE_URL, once the app is out, shows Apple's badge in place of the live map's links.
  */
 const ROOT = `${import.meta.dirname}/get`;

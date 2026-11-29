@@ -812,8 +812,11 @@ def test_an_older_national_card_drops_the_days_chance() -> None:
 
 
 def test_the_library_holds_dated_cards_for_both_styles() -> None:
-    images = load(REPO).images
-    assert {image.style for image in images} == {"dev_log", "waitlist"}
+    content = load(REPO)
+    images = content.images
+    # Since go-live the facts have no waitlist: its card is kept on disk but left out (retired).
+    assert {image.style for image in images} == {"dev_log"}
+    assert content.retired == ("2026-10-27-northeast-corridor-waitlist",)
     for image in images:
         assert image.alt is not None
         assert f"pictured on {image.day:%b} {image.day.day}, {image.day.year}" in image.alt
@@ -992,6 +995,15 @@ def launch_facts() -> Facts:
     return parse_facts((REPO / "social" / "facts-at-launch.md").read_text(encoding="utf-8"))
 
 
+def locked_facts() -> Facts:
+    """The locked site's facts, word for word (facts.md until go-live)."""
+    return parse_facts(
+        (Path(__file__).resolve().parent / "fixtures" / "facts-before-go-live.md").read_text(
+            encoding="utf-8"
+        )
+    )
+
+
 def test_every_headline_is_short_and_true_per_the_real_facts_file() -> None:
     facts = real_facts()
     for (post, kind), lines in HEADLINES.items():
@@ -999,9 +1011,14 @@ def test_every_headline_is_short_and_true_per_the_real_facts_file() -> None:
         assert kind in {"any", "closings", "district", "national", "region"}
         for line in lines:
             assert 2 <= len(line.split()) <= 6, line
-            assert still_true(line, facts) or still_true(line, launch_facts()), (
-                f"{line!r} is not words of a LIVE fact"
-            )
+            # A waitlist post goes only while the site is locked: its lines are words of the
+            # locked site's facts; every other line, of today's facts or the facts at launch.
+            if post == "waitlist":
+                assert still_true(line, locked_facts()), f"{line!r} is not words of a LIVE fact"
+            else:
+                assert still_true(line, facts) or still_true(line, launch_facts()), (
+                    f"{line!r} is not words of a LIVE fact"
+                )
             assert not mentions_chance(line), line
             assert not re.search(r"\b(now|live|today|tonight)\b", line, re.IGNORECASE), line
             check_words(line, current=False, fallback=True)
@@ -1009,8 +1026,9 @@ def test_every_headline_is_short_and_true_per_the_real_facts_file() -> None:
             assert not INSIDER.search(line), line
     posts: tuple[Post, ...] = ("dev-log", "waitlist")
     for post in posts:
+        under = locked_facts() if post == "waitlist" else facts
         for kind, seen in (("national", Seen()), ("region", REGION), ("closings", STORM)):
-            assert headline_for(taken(kind, seen), post, facts) is not None, (post, kind)
+            assert headline_for(taken(kind, seen), post, under) is not None, (post, kind)
 
 
 def test_a_headline_rotates_by_run_slot_and_speaks_of_closings_only_over_them() -> None:
@@ -1044,7 +1062,7 @@ def test_the_open_site_s_headline_goes_out_only_once_it_is_open() -> None:
     moments = [datetime(2026, 12, 1, hour, 7, tzinfo=UTC) for hour in range(6)]
     locked = {
         headline_for(
-            taken("region", REGION).model_copy(update={"taken_at": m}), "dev-log", real_facts()
+            taken("region", REGION).model_copy(update={"taken_at": m}), "dev-log", locked_facts()
         )
         for m in moments
     }

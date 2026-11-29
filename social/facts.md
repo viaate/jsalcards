@@ -1,4 +1,10 @@
-# Snowlight facts for posts on @SnowlightMap
+# Snowlight facts for posts on @SnowlightMap, once the site is open
+
+AT_LAUNCH: the unlock commit (the one that takes the lock out of web/index.html) puts this
+file in place of social/facts.md, word for word (docs/social.md, "At the unlock"). Until
+then the queued posts marked `"when": "live"` are checked against it
+(pipeline/tests/social/test_rules_real.py), and it keeps every other fact of facts.md as
+it is (a test checks that too).
 
 HAIKU_POSTS = off
 
@@ -62,19 +68,18 @@ past records lean toward big storm days, so a score on them would not be a fair 
 ## Facts
 
 - [LIVE] founder: I am the founder building Snowlight, and I post what I build here.
-- [LIVE] waitlist: The Snowlight waitlist is open, and the link is in my bio. Joining means one email when Snowlight goes live; the address is never sold. | terms: waitlist
 - [LIVE] reader: The live closings reader runs 24/7, checking school closing lists every 5 minutes from 4 to 9 AM and 6 to 11 PM local time and during winter weather alerts, and every 30 minutes otherwise. | terms: closings reader, reader, closing lists
 - [LIVE] directory: Snowlight's school directory holds 118,211 US K-12 schools in 18,227 districts, public and private. | terms: directory, school directory
-- [TESTING] map: The map is in private testing behind a lock; only I can open it before launch. It is a near-black map of the US with every school on it. | terms: the map, map, the site, the app, website
-- [TESTING] search: On the map you can search by school, city or ZIP code. | terms: search, zip code, zip codes
-- [TESTING] chances: Every school day the model works out a chance of no school and a chance of a delayed start, today and tomorrow, for every public school district and every private school in the lower 48 states. While I test them they show only on the locked map, so no post or picture gives a chance number. | terms: chance, chances, snow day chances, odds, prediction, predictions, delayed start
-- [LIVE] closings: Real school closings and delays go into Snowlight within minutes of the reader finding them; until launch they show only behind the lock, and on the cards I post here. | terms: closings, closing, closed, closures, closure, closes, delays, delayed, school is closed, schools are closed, which schools | except: closings reader, closing lists, closing records, delayed start, delayed starts | private
-- [LIVE] glow: Every school that is closed, delayed, remote or dismissing early for weather glows like city lights seen from space. | terms: glow, glows, glowing, lights up, light up, lit up, city lights | private
-- [LIVE] evening: From 3:30 PM on each school's own clock, Snowlight shows that school's next day. | terms: own clock, next day | private
-- [LIVE] later-days: Closings announced ahead for a later day show as quiet dashed rings up close, apart from the glow. | terms: later day, later days, dashed rings, announced ahead | private
-- [LIVE] share-cards: A school's panel can make a Story or a Post picture of that school's day, ready to share, with the link. | terms: share card, share cards, post picture, story picture | private
-- [LIVE] details: Beside a closing, a school's panel gives plain details in Snowlight's own words, like buses on snow routes or no breakfast. | terms: plain details, snow routes, no breakfast | private
+- [LIVE] map: The map is open to everyone at snowlightmap.com, with no waitlist and no code: one near-black map of the US with every school on it, public and private. | terms: the map, map, the site, the app, website
+- [LIVE] search: On the map you can search by school, city or ZIP code. | terms: search, zip code, zip codes
+- [LIVE] chances: Every school day the model works out a chance of no school and a chance of a delayed start, today and tomorrow, for every public school district and every private school in the lower 48 states, and the map shows them to everyone. | terms: chance, chances, snow day chances, odds, prediction, predictions, delayed start
+- [LIVE] closings: Real school closings and delays go into Snowlight within minutes of the reader finding them, and the map shows them to everyone. | terms: closings, closing, closed, closures, closure, closes, delays, delayed, school is closed, schools are closed, which schools | except: closings reader, closing lists, closing records, delayed start, delayed starts
+- [LIVE] glow: Every school that is closed, delayed, remote or dismissing early for weather glows like city lights seen from space. | terms: glow, glows, glowing, lights up, light up, lit up, city lights
+- [LIVE] evening: From 3:30 PM on each school's own clock, Snowlight shows that school's next day. | terms: own clock, next day
+- [LIVE] later-days: Closings announced ahead for a later day show as quiet dashed rings up close, apart from the glow. | terms: later day, later days, dashed rings, announced ahead
+- [LIVE] share-cards: A school's panel can make a Story or a Post picture of that school's day, ready to share, with the link. | terms: share card, share cards, post picture, story picture
+- [LIVE] details: Beside a closing, a school's panel gives plain details in Snowlight's own words, like buses on snow routes or no breakfast. | terms: plain details, snow routes, no breakfast
 - [LIVE] logo: Snowlight's logo is a snow crystal rising over a snowy hill the way the sun would. | terms: logo, snow crystal
-- [COMING] aim: Every school closing in the US on one map, coming this winter. | terms: every school closing, one map
-- [TESTING] notifications: Notifications on your phone or computer when a saved school closes, starts late, goes remote or lets out early, or when its chance for tomorrow gets high; built, and in private testing behind the lock until launch. | terms: notification, notifications, notify, notified, notifies, get notified, push alert, push alerts, phone alert, phone alerts, text alert, text alerts, alert you, alerts you, alerted, text, texts, phone
-- [COMING] launch: Snowlight goes live this winter. | terms: launch, launches, launching, launched, goes live, go live, going live
+- [COMING] aim: Every school closing in the US on the map, coming this winter. | terms: every school closing, every closing
+- [TESTING] notifications: Notifications on your phone or computer when a saved school closes, starts late, goes remote or lets out early, or when its chance for tomorrow gets high; built, and I am still testing them, so no post here calls them on. | terms: notification, notifications, notify, notified, notifies, get notified, push alert, push alerts, phone alert, phone alerts, text alert, text alerts, alert you, alerts you, alerted, text, texts, phone
+- [LIVE] launch: Snowlight is live: the map is open to everyone at snowlightmap.com. | terms: launch, launches, launched, is live, goes live, went live, live now

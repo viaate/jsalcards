@@ -55,17 +55,29 @@ async function switchOn(context: BrowserContext, baseURL: string): Promise<void>
 }
 
 /**
+ * A route still waiting after its test closed the page (the map was still asking for files as the
+ * test ended), or whose fetched answer went with it: nothing is left to answer, so it is dropped. Any other error still fails the test.
+ */
+function closed(error: unknown): null {
+  if (error instanceof Error && /has been (?:closed|disposed)/u.test(error.message)) return null;
+  throw error;
+}
+
+/**
  * Every request to the map's own address, https://snowlightmap.com, answered from the map's
- * local server, its front page switched on: there the lock's check is the real one.
+ * local server, its front page switched on (an address the redirect sends from, as the real site).
  */
 async function serveMap(context: BrowserContext, baseURL: string): Promise<void> {
   await context.route('https://snowlightmap.com/**', async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${baseURL}${url.pathname}${url.search}` });
+    const response = await route
+      .fetch({ url: `${baseURL}${url.pathname}${url.search}` })
+      .catch(closed);
+    if (response === null) return;
     if (route.request().resourceType() === 'document' && FRONT(url)) {
-      await route.fulfill({ response, body: switchedOn(await response.text()) });
+      await route.fulfill({ response, body: switchedOn(await response.text()) }).catch(closed);
     } else {
-      await route.fulfill({ response });
+      await route.fulfill({ response }).catch(closed);
     }
   });
 }
@@ -142,30 +154,15 @@ test.describe('the landing', () => {
     expect(lazy).toBe(true);
   });
 
-  test('is locked on its own address until the code is in', async ({ browser }) => {
+  test('opens for a fresh visitor with no code: the lock went at go-live', async ({ browser }) => {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     await serveLanding(context);
     const page = await context.newPage();
     await page.goto(LANDING);
-    await expect(page.locator('#lock')).toBeVisible();
-    await expect(page.locator('#lock-input')).toBeFocused();
-    await page.locator('#lock-input').fill('0000');
-    await page.locator('#lock-input').press('Enter');
-    await expect(page.locator('#lock')).toHaveClass(/is-wrong/u);
-    await expect(page.locator('#lock')).toBeVisible();
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.locator('#lock')).toHaveCount(0);
+    await expect(page.locator('form')).toHaveCount(0);
     await context.close();
-
-    // A device that passed the lock before (the value the lock keeps) sees the page.
-    const passed = await browser.newContext({ serviceWorkers: 'block' });
-    await serveLanding(passed);
-    await passed.addInitScript(() => {
-      localStorage.setItem('sl-lock', 'MjM4MQ==');
-    });
-    const open = await passed.newPage();
-    await open.goto(LANDING);
-    await expect(open.locator('h1')).toBeVisible();
-    await expect(open.locator('#lock')).toBeHidden();
-    await passed.close();
   });
 });
 
@@ -228,11 +225,8 @@ test.describe('the phone redirect', () => {
     browser,
     baseURL,
   }) => {
-    // On the map's own address, past its lock, as an iPhone that has the code.
+    // On the map's own address, open to every visitor since go-live.
     const { context, page } = await iPhone(browser, baseURL ?? '');
-    await context.addInitScript(() => {
-      localStorage.setItem('sl-lock', 'MjM4MQ==');
-    });
     await page.goto('https://snowlightmap.com/');
     await expect(page).toHaveURL(LANDING);
     const steps = page.locator('#get details');
