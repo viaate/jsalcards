@@ -67,7 +67,7 @@
         },
         "why": {
           "$ref": "#/$defs/FlightsWhy",
-          "description": "The band: WIND, SNOW, ICE or THUNDER."
+          "description": "The band: SNOW, ICE, THUNDER or WIND."
         }
       },
       "required": [

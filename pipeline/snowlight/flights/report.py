@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
+from typing import Final
 
 from snowlight.flights.model import (
     AFTER_DRAWS,
@@ -231,15 +232,44 @@ def band_lines(line: BandLine, gates: Model, left_out: Sequence[str] = ()) -> li
     return [*out, ""]
 
 
-def band_section(validated: Sequence[Tested], gates: Model) -> list[str]:
+READ_BEFORE: Final = (date(2024, 10, 1), date(2026, 9, 30))
+"""The months already read band by band (the committed model's validation and test years, by
+``snowlight flights fallback`` and the windy-days lane): a refit whose validation year overlaps
+them says so in its band lines."""
+
+
+def band_section(
+    validated: Sequence[Tested], gates: Model, thin: Mapping[str, str] | None = None
+) -> list[str]:
     """The rough-weather band lines of a refit, on the validation year that set them, for the
-    held-out report: what the refit's band gate chose can be read before it goes live."""
+    held-out report: what the refit's band gate chose can be read before it goes live.
+    ``thin``: the airports its coverage guard kept off every band's list, each with its first
+    thin month."""
     lines = [
         f"{target} lead {lead}, {BAND_NAMES[band]}: kept at {' '.join(sorted(codes))}."
         for (target, lead), bands in sorted(gates.fallback.items())
         for band, codes in sorted(bands.items())
     ] or ["None kept: every block whose own gate failed keeps the usual rate."]
-    out = ["", "## Rough-weather bands on the validation year", "", *lines, ""]
+    out = ["", "## Rough-weather bands on the validation year", ""]
+    if validated:
+        first, last = validated[0].split
+        out.append(f"Set on the validation year {first.isoformat()} to {last.isoformat()}.")
+        if first <= READ_BEFORE[1] and last >= READ_BEFORE[0]:
+            out.append(
+                f"Part of it ({READ_BEFORE[0].isoformat()} to {READ_BEFORE[1].isoformat()}) "
+                "was read band by band before this refit, by the one-off that set the bands "
+                "for the committed model and by the windy-days work, so its bands were not "
+                "chosen blind."
+            )
+        out.append("")
+    if thin:
+        named = ", ".join(f"{code} ({month})" for code, month in sorted(thin.items()))
+        out += [
+            f"Kept off every band's list, their hourly reports under 90% of the hours in a "
+            f"month ({len(thin)}): {named}.",
+            "",
+        ]
+    out += [*lines, ""]
     for test in validated:
         for line in test.bands:
             out += band_lines(line, gates)

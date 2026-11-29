@@ -213,7 +213,7 @@
           "$ref": "#/$defs/Count"
         },
         "fallback_bands": {
-          "description": "The rough-weather bands kept for this target and lead (WIND, SNOW, ICE or THUNDER, in FlightsWhy order): the weather the fallback's chances were shown in (empty in older files and where none was kept).",
+          "description": "The rough-weather bands kept for this target and lead (SNOW, ICE, THUNDER or WIND, in FlightsWhy order): the weather the fallback's chances were shown in (empty in older files and where none was kept).",
           "items": {
             "$ref": "#/$defs/FlightsWhy"
           },

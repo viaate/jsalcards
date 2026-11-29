@@ -14,8 +14,8 @@ from typing import Final
 import polars as pl
 
 from snowlight.flights import artifact as artifact_module
+from snowlight.flights import fallback, obs, records, replays, report, schedules, spans, train
 from snowlight.flights import model as fm
-from snowlight.flights import obs, records, replays, report, schedules, spans, train
 from snowlight.flights.airports import Airport, current_code, load
 from snowlight.flights.bts import Month, kept_months, scan
 from snowlight.flights.bts import months as months_between
@@ -180,7 +180,21 @@ def _usual(tables: train.Tables) -> tuple[date, date]:
     return tables.usual_window
 
 
-def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:
+def thin_airports(
+    obs_root: Path, airports: Sequence[Airport], first_run: date, newest: Month
+) -> dict[str, str]:
+    """The airports whose weather station's hourly reports hold a month under
+    :data:`snowlight.flights.fallback.COVERAGE` of its hours, from the month before the first
+    run to ``newest``, each with its first such month (``2025_8 89%``): the refit's band gate
+    keeps them off every band's list, as the one-off does (docs/flights.md "Rough-weather
+    fallback")."""
+    first = Month(first_run.year, first_run.month).back(1)
+    table = fallback.coverage(obs_root, sorted({a.wx for a in airports}), first, newest)
+    months = fallback.first_thin_months(table)
+    return {a.code: months[a.wx] for a in sorted(airports, key=lambda a: a.code) if a.wx in months}
+
+
+def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:  # noqa: PLR0915 - the refit's steps
     """Fit, test, and write the model file, the report, the track record and the replays."""
     airports = load()
     rows = nbs_rows(raw).filter(pl.col("run").dt.date() >= first_run)
@@ -191,12 +205,13 @@ def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:
         _say(f"flights: the weather reports lack {len(gaps)} months ({', '.join(gaps[:6])})")
         return 1
     flags = pl.scan_parquet(raw / "obs" / "*.parquet")
+    thin = thin_airports(raw / "obs", airports, first_run, kept[-1])
     tables = train.assemble(raw / "bts", rows, airports, flags)
     checks = train.validation_day_features(tables)
     chosen, left = train.choose_inputs(checks)
     together = train.validation_chosen(tables, chosen)
     inputs = train.confirm_inputs(chosen, together)
-    model, validated, tests = train.fit_and_gate(tables, inputs)
+    model, validated, tests = train.fit_and_gate(tables, inputs, thin=frozenset(thin))
     base_dep, national_dep = artifact_module.base_tables(tables.base["dep"])
     base_arr, national_arr = artifact_module.base_tables(tables.base["arr"])
     rough, national_rough = artifact_module.rough_table(tables.rough)
@@ -272,7 +287,7 @@ def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:
     notes += gate_notes(validated, model)
     out.mkdir(parents=True, exist_ok=True)
     (out / "heldout.md").write_text(
-        report.markdown(tests, gates, notes, report.band_section(validated, model)),
+        report.markdown(tests, gates, notes, report.band_section(validated, model, thin)),
         encoding="utf-8",
     )
     now = _now()

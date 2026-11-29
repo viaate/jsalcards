@@ -981,7 +981,7 @@ export type FlightsCoefficient = number;
  * block whose own forecast is in the band shows the model's chance.
  */
 export interface FlightsFallback {
-  /** The band: WIND, SNOW, ICE or THUNDER. */
+  /** The band: SNOW, ICE, THUNDER or WIND. */
   readonly why: FlightsWhy;
   /** The airports it shows at, in code order. */
   readonly airports: readonly FlightsAirportCode[];
@@ -1339,7 +1339,7 @@ export interface FlightsTargetTest {
    */
   readonly fallback_skill_confirmed: FlightsSkill | null;
   /**
-   * The rough-weather bands kept for this target and lead (WIND, SNOW, ICE or THUNDER, in
+   * The rough-weather bands kept for this target and lead (SNOW, ICE, THUNDER or WIND, in
    * FlightsWhy order): the weather the fallback's chances were shown in (empty in older files and
    * where none was kept).
    */

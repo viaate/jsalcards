@@ -703,7 +703,10 @@ def _halves(frame: pl.DataFrame) -> np.ndarray:
 
 
 def gate_on_validation(
-    tables: Tables, inputs: Sequence[str] = fm.FEATURES, reference: fm.Model | None = None
+    tables: Tables,
+    inputs: Sequence[str] = fm.FEATURES,
+    reference: fm.Model | None = None,
+    thin: frozenset[str] = frozenset(),
 ) -> tuple[fm.Model, list[Tested]]:
     """Step 1 of :func:`fit_and_gate` alone: the fit on the years before the validation year,
     gated and scored there. A candidate (a span, an input, a winter tried) is judged on this,
@@ -711,16 +714,17 @@ def gate_on_validation(
     model published).
 
     ``reference``: the published model whose failed gates the rough-weather band gate serves
-    (default: the gates this fit sets, :func:`evaluate`).
+    (default: the gates this fit sets, :func:`evaluate`). ``thin``: airports kept off every
+    band's list (:func:`evaluate`).
 
     Out: the gating fit and the validation year's tests."""
     window = validation_of(tables.split)
     gating = train(tables, inputs=inputs, before=window.test_first)
-    return gating, evaluate(tables, gating, window=window, reference=reference)
+    return gating, evaluate(tables, gating, window=window, reference=reference, thin=thin)
 
 
 def fit_and_gate(
-    tables: Tables, inputs: Sequence[str] = fm.FEATURES
+    tables: Tables, inputs: Sequence[str] = fm.FEATURES, thin: frozenset[str] = frozenset()
 ) -> tuple[fm.Model, list[Tested], list[Tested]]:
     """LR-H1: set every gate on the validation year, never on the test year.
 
@@ -731,9 +735,12 @@ def fit_and_gate(
     3. Score the test year once, as published (the split-week out-of-selection figures there
        are a second view only; they set nothing).
 
+    ``thin``: airports kept off every rough-weather band's list, as their hourly reports are
+    thin (:func:`evaluate`).
+
     Out: the published model, the validation year's tests (of the gating fit) and the test
     year's."""
-    gating, validated = gate_on_validation(tables, inputs)
+    gating, validated = gate_on_validation(tables, inputs, thin=thin)
     model = train(tables, inputs=inputs)
     model.published = dict(gating.published)
     model.after = dict(gating.after)
@@ -742,13 +749,14 @@ def fit_and_gate(
     return model, validated, tested
 
 
-def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and views
+def evaluate(  # noqa: PLR0912, PLR0913, PLR0915 - one target and lead's test, gate and views
     tables: Tables,
     model: fm.Model,
     window: Split | None = None,
     *,
     set_gates: bool = True,
     reference: fm.Model | None = None,
+    thin: frozenset[str] = frozenset(),
 ) -> list[Tested]:
     """Test every target and lead on ``window`` (the held-out year by default), and, with
     ``set_gates``, set the model's gate there: an airport's chance passes on the whole year and
@@ -761,7 +769,9 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
     With ``set_gates``, the rough-weather band gate (:func:`band_gate`) is set too, after the
     airport gates, on the rows of the airports whose own gate failed: in ``reference`` (the
     published model whose failed gates and after-storm gates the fallback serves), or by
-    default in the gates just set."""
+    default in the gates just set. ``thin``: airports whose hourly reports hold a month under
+    :data:`snowlight.flights.fallback.COVERAGE` of its hours; their rows never enter a band's
+    pool, so none is put on a band's list."""
     span = tables.split if window is None else window
     out: list[Tested] = []
     for target in fm.TARGETS:
@@ -848,7 +858,7 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
             gates = model if reference is None else reference
             if set_gates and target in fm.BLOCK_TARGETS:
                 own = {str(c) for c in by_airport if gates.is_published(str(c), target, lead)}
-                pool = ~np.isin(apts, sorted(own)) & (
+                pool = ~np.isin(apts, sorted(own | thin)) & (
                     ~storm | gates.after.get((target, lead), False)
                 )
                 lead_one = None if lead == 1 else frozenset(model.fallback.get((target, 1), {}))

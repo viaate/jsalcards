@@ -567,9 +567,9 @@ class FlightsTargetTest(PublishedModel):
     fallback_bands: tuple[FlightsWhy, ...] = Field(
         default=(),
         description=(
-            "The rough-weather bands kept for this target and lead (WIND, SNOW, ICE or THUNDER,"
-            " in FlightsWhy order): the weather the fallback's chances were shown in (empty in"
-            " older files and where none was kept)."
+            "The rough-weather bands kept for this target and lead (SNOW, ICE, THUNDER or"
+            " WIND, in FlightsWhy order): the weather the fallback's chances were shown in"
+            " (empty in older files and where none was kept)."
         ),
     )
 
@@ -756,7 +756,7 @@ class FlightsFallback(PublishedModel):
     year: at the airports listed (whose own gate failed, and that passed the band's guard), a
     block whose own forecast is in the band shows the model's chance."""
 
-    why: FlightsWhy = Field(description="The band: WIND, SNOW, ICE or THUNDER.")
+    why: FlightsWhy = Field(description="The band: SNOW, ICE, THUNDER or WIND.")
     airports: tuple[FlightsAirportCode, ...] = Field(
         description="The airports it shows at, in code order."
     )

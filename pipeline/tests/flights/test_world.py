@@ -1525,6 +1525,11 @@ def test_a_refit_keeps_a_band_writes_it_and_the_live_pass_shows_it(  # noqa: PLR
     again, _, _ = train.fit_and_gate(_all_cancels(tables))
     assert again.fallback == model.fallback
     assert again.published == model.published
+    # The coverage guard: an airport whose hourly reports are thin is kept off every band's
+    # list, and nothing else changes.
+    guarded, _, _ = train.fit_and_gate(tables, thin=frozenset({"AAA"}))
+    assert guarded.fallback == {}
+    assert guarded.published == model.published
     # train_all publishes the same fallback in a model file and track record that validate.
     path = tmp_path / "model.json.gz"
     assert build.train_all(raw, tmp_path, path, FIRST_RUN) == 0
@@ -1544,7 +1549,13 @@ def test_a_refit_keeps_a_band_writes_it_and_the_live_pass_shows_it(  # noqa: PLR
     assert lead1.fallback_skill is not None
     assert lead1.fallback_bands == (FlightsWhy.SNOW,)
     assert all(t.fallback_units == 0 for t in track.tests if (int(t.target), t.lead) != (0, 1))
-    assert "Rough-weather bands" in (tmp_path / "heldout.md").read_text()
+    held = (tmp_path / "heldout.md").read_text()
+    assert "Rough-weather bands" in held
+    # The band lines name the year that set them, and whether it was read before.
+    (set_on,) = (line for line in held.splitlines() if line.startswith("Set on the validation"))
+    first, last = (date.fromisoformat(d) for d in set_on.removesuffix(".").split()[-3::2])
+    before = first <= report.READ_BEFORE[1] and last >= report.READ_BEFORE[0]
+    assert ("was read band by band before this refit" in held) == before
     # The live pass from that file: AAA's dep_canc blocks in forecast snow show the model's
     # chance with the usual bit off; BBB (failed, not on the list) and calm days stay usual.
     aaa, bbb = _pass(made, _runs(snow=True), NOW).airports
