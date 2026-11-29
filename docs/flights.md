@@ -233,8 +233,10 @@ for the four block targets (never the rough day):
    the odd-week rows, and the reverse. Both must pass.
 5. Leads 2 and 3 are tried only for a band that passed at lead 1. The bands that passed for a
    target and lead, together, must still have no bin said too low and heavy block-days said far
-   too low rare on the rows any of them shows; while not, the band with the most events over
-   what it said in the failing bins is dropped.
+   too low rare on the rows any of them shows; while not, one band is dropped: where a bin
+   fails, the band with the most events over what it said in the failing bins; where no bin
+   fails but the heavy check does, the band with the most heavy block-days said far too low
+   (under a third of what happened).
 
 The model file names the bands kept and the airports each shows at (`fits[].fallback`; empty in
 older files). `Model.shows` gives the model's chance where the airport passed, as before, or
@@ -247,10 +249,16 @@ hub line say the cancel number is usual in part only, Best time to fly can rank 
 map's dot takes its level when that level is some or high risk (a low forecast beside usual
 blocks keeps the dot hollow, as on any day the usual rate stands in part). An airport that passes its own gate shows the
 same values with or without the fallback. No replay shows a fallback (`replays.py` passes no
-bands). The track record lists the airports and leads each target's bands show at
-(`fallback`), so the record panel counts those chances as the record's, and says under each
-target how the chances the fallback showed did in the test year (`fallback_units`,
-`fallback_skill`, `fallback_skill_confirmed`).
+bands). A trip alert reads the same bits: a leg gets a chance alert only where the cancel and
+late values at both ends are forecasts, so a fallback block whose late chance is still the
+usual rate gives "no forecast yet", as any usual value does. The track record lists the
+airports and leads each target's bands show at (`fallback`) and each target's bands kept
+(`tests[].fallback_bands`), so the record panel counts those chances as the record's, and says
+under each target, naming only those bands, how the chances the fallback showed did in the test
+year and out of selection (`fallback_units`, `fallback_skill`, `fallback_skill_confirmed`): "At
+other airports in thunder: beat the usual rate by 3% (2% out of selection), on a year we had
+already studied." Every refit's held-out report (`heldout.md`) prints the band lines it chose
+on the validation year (`report.band_section`), so its choice can be read before it goes live.
 
 Each refit sets its own bands on its own validation year and never carries them over. The
 committed model's bands were set once by `snowlight flights fallback --raw RAW --model
@@ -264,21 +272,34 @@ band's lines, the flips, the airports left out and why each gate failed (`model.
 the target out of selection and the pooled drop), the six East Coast hubs first.
 
 The run for the committed model (Nov 29 2026) read BTS 2015-01 to 2026-09 and the NBS runs from
-2020-06-01 fetched again, and the hourly reports of NOAA's ISD (FL-1b's reader, `isd.py`) to
-2025-08-26, where the open-data bucket's 2025 files end; the 5 weeks after it in the validation
-year, and the test year, come from NCEI's LCD (the same METAR text; the wind lane's flags). The
-committed fit read IEM's reports. The coverage check read the ISD months (2020-05 to 2025-07):
-59 airports with a month under 90% of its hours were left out and keep their committed gates.
-The pinned usual rates equal the committed model's for every airport, block and month. The
-refit's gates flip at 131 of the 419 bits passing in either fit (31%; 97 of them are arrivals
-late at lead 1, which the refit passes at 97 airports and the committed model at none, its skill
-out of selection having been under 1%), so the run stopped there and the model file is
-unchanged. On that validation year no band passed for any target at lead 1, so none was tried
-at leads 2 and 3: strong wind, snow and ice had no airport with 50 events on 10 distinct days
-(the six included), and thunder failed its skill bound (arrivals late: the rows it would show
-at 65 airports had a skill of +0.9% with a lower bound of -0.2%). So the files show the usual
-rate wherever an airport's own gate fails, at EWR, JFK, LGA, PHL, BOS and DCA too, as before.
-The test year was not read for the fallback: nothing was chosen for it to score.
+2020-06-01 fetched again. The hourly reports come from two sources: NOAA's ISD (FL-1b's reader,
+`isd.py`) up to 2025-08-27 00Z (the open-data bucket's 2025 files end at 09Z that day), and
+NCEI's LCD (the same METAR text; the wind lane's flags, 319 stations) from then, for the last 5
+weeks of the validation year and the whole test year. Neither holds 2025-08-30 to 2025-09-01:
+every station has no reports on those 3 days. The model's inputs from the reports are observed
+snow and freezing rain, which late summer does not bring to the airports kept. The committed
+fit read IEM's reports.
+
+The coverage check read every month from 2020-05 to 2026-09 (`coverage.csv`, per station and
+month). 178 of the 359 airports have a month under 90% of its hours and were left out of the
+gating fit and the pool; they keep their committed gates. By their first such month: 48 before
+the validation year, 11 in it to 2025-07, 97 in Aug or Sep 2025 (the seam above, with the 40
+stations LCD lacks), and 22 in the test year (among them every station in Alaska, Hawaii and the
+territories, which LCD lacks in the test year). EWR is among them: 661 of 744 hours in Aug 2025
+(89%). The pinned usual rates equal the committed model's for every airport, block and month.
+
+On the 181 airports kept, the refit's gates flip at 225 of the 375 bits passing in either fit
+(60%), so the run stopped there and the model file is unchanged: no band is published. The band
+gate on that validation year alone kept one band, thunder for arrivals late, at lead 1 (51
+airports, PHL and DCA among them; the rows it would show had a skill of +2.6% with a lower bound
+of +1.7%, and +3.5% out of selection) and lead 2 (47 airports). For the cancel targets no airport
+met 50 events on 10 distinct days in strong wind, snow or ice, the six included, and thunder
+failed its skill bound (a skill of +0.6% with a lower bound of -0.2% for departures, -0.1% for
+arrivals). For late departures and arrivals in strong wind, RNO met that minimum and passed its
+guard, and the band failed because out of selection had no rows; in snow for late arrivals, ASE
+and DEN met it and the guard took them out. So the files show the usual rate wherever an
+airport's own gate fails, at EWR, JFK, LGA, PHL, BOS and DCA too, as before. The test year was
+not read for the fallback: nothing was published for it to score.
 
 ## Each airport's own record
 
