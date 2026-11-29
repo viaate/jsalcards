@@ -107,12 +107,14 @@ HEADLINES: Final[Mapping[tuple[str, str], tuple[str, ...]]] = {
     ),
     ("dev-log", "any"): (
         "Snow day model, not a guess",
-        "A real snow day model",
+        "Built on real past school days",
+        "The map is open to everyone",
     ),
 }
 """The card library's headlines (2 to 6 words) by post and picture kind ("any": every other
-kind), each words of a LIVE fact's text as the facts file has them (:func:`headline_for`
-checks each against the run's facts file and skips one that is no longer true), in plain
+kind), each words of a LIVE fact's text as the facts file or the facts at launch have them
+(:func:`headline_for` checks each against the run's facts file and skips one that is not
+true of it: "The map is open to everyone" goes out only once the site is open), in plain
 words a parent reads at a glance: no insider name for a part of Snowlight (:data:`INSIDER`).
 A card's headline says no number, time, place or count of the picture: those are its own
 slots."""

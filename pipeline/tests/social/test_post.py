@@ -6,6 +6,7 @@ the run was given or derived, and no secret-shaped value at all, may appear in i
 
 import io
 import json
+import shutil
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -2333,3 +2334,46 @@ def test_haiku_writes_no_waitlist_post_once_the_facts_have_no_waitlist(
     assert world.d1.row("SELECT style FROM social_posts WHERE kind = 'haiku'") == {
         "style": "dev_log"
     }
+
+
+# -- round 3: the real repo, opened by the unlock (B1) ------------------------------------------
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+@pytest.mark.parametrize("copied", [False, True], ids=["facts-not-copied", "facts-copied"])
+def test_the_real_repo_opened_by_the_unlock_loads_and_posts_the_launch_post(
+    tmp_path: Path, *, copied: bool
+) -> None:
+    """The real social/ folder on an open site (a SYNTHETIC page with no lock mark, as the
+    unlock leaves it): load() reads it, the waitlist card is left out and said, and the queue's
+    next post is the launch post, whether or not the unlock copied the facts at launch."""
+    from snowlight.social.post import _facts_fit, _queued  # noqa: PLC0415 - this check only
+
+    shutil.copytree(REPO / "social", tmp_path / "social")
+    _page(tmp_path, locked=False)
+    if copied:
+        shutil.copy(tmp_path / "social" / "facts-at-launch.md", tmp_path / "social" / "facts.md")
+    content = load(tmp_path)
+    assert content.facts_file == ("facts.md" if copied else "facts-at-launch.md")
+    assert content.retired == ("2026-10-27-northeast-corridor-waitlist",)
+    assert content.images, "the dev-log card stays"
+    said: list[str] = []
+    assert _facts_fit(content, "live", said.append)
+    assert any("is a waitlist card and the facts have no waitlist" in line for line in said)
+    taken = {item.slot for item in content.queue if item.when == "locked"}
+    pick, refused, waiting = _queued(content, taken, {}, said.append, "live")
+    first = min(item.id for item in content.queue if item.when == "live")
+    assert (first, refused, waiting) == ("0042", False, False)
+    assert pick is not None
+    assert pick.slot == "queue:0042", said
+    assert "snowlightmap.com" in pick.text
+
+
+def test_the_real_repo_while_locked_keeps_the_waitlist_card(tmp_path: Path) -> None:
+    shutil.copytree(REPO / "social", tmp_path / "social")
+    _page(tmp_path, locked=True)
+    content = load(tmp_path)
+    assert content.facts_file == "facts.md"
+    assert content.retired == ()
+    assert any(image.style == "waitlist" for image in content.images)

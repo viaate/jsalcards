@@ -159,6 +159,9 @@ class Content:
     queue: tuple[Queued, ...]
     facts_file: str = "facts.md"
     """The file under ``social/`` the facts were read from (:func:`load`)."""
+    retired: tuple[str, ...] = ()
+    """The library's waitlist cards left out since the facts have no waitlist (the launch
+    retired them; the unlock deletes them, docs/social.md "At the unlock")."""
 
     def image(self, image_id: str) -> Image | None:
         return next((image for image in self.images if image.id == image_id), None)
@@ -188,8 +191,9 @@ def _json(path: Path) -> object:
         raise ContentError(f"{path.name} is not readable JSON") from error
 
 
-def _library_image(path: Path, facts: Facts) -> Image:
-    """One library card from its JSON, still true per the facts file.
+def _library_image(path: Path, facts: Facts) -> Image | None:
+    """One library card from its JSON, still true per the facts file; ``None`` for a waitlist
+    card once the facts have no waitlist (the launch retired it, and the run says so).
 
     Raises:
         ContentError: the file is malformed, or its card no longer fits the facts file.
@@ -200,6 +204,8 @@ def _library_image(path: Path, facts: Facts) -> Image:
         raise ContentError(f"social/images/{path.name} is malformed") from error
     if path.stem != entry.id:
         raise ContentError(f"social/images/{path.name} names another id")
+    if entry.style == "waitlist" and facts.get("waitlist") is None:
+        return None
     if entry.tagline is not None and not still_true(entry.tagline, facts):
         raise ContentError(
             f"social/images/{path.name}: its card's line is no longer in the facts file;"
@@ -253,7 +259,13 @@ def load(root: Path) -> Content:
         except (OSError, ValueError) as error:
             raise ContentError(f"social/{FACTS_AT_LAUNCH}: {error}") from error
         facts_file = FACTS_AT_LAUNCH
-    images = [_library_image(path, facts) for path in sorted((social / "images").glob("*.json"))]
+    images: list[Image] = []
+    retired: list[str] = []
+    for path in sorted((social / "images").glob("*.json")):
+        if (image := _library_image(path, facts)) is None:
+            retired.append(path.stem)
+        else:
+            images.append(image)
     queue: list[Queued] = []
     for path in sorted((social / "queue").glob("*.json")):
         try:
@@ -290,7 +302,13 @@ def load(root: Path) -> Content:
                 when=item.when,
             )
         )
-    return Content(facts=facts, images=tuple(images), queue=tuple(queue), facts_file=facts_file)
+    return Content(
+        facts=facts,
+        images=tuple(images),
+        queue=tuple(queue),
+        facts_file=facts_file,
+        retired=tuple(retired),
+    )
 
 
 def site_of(root: Path) -> Site | None:

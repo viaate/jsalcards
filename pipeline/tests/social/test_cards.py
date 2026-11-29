@@ -988,6 +988,10 @@ def real_facts() -> Facts:
     return parse_facts((REPO / "social" / "facts.md").read_text(encoding="utf-8"))
 
 
+def launch_facts() -> Facts:
+    return parse_facts((REPO / "social" / "facts-at-launch.md").read_text(encoding="utf-8"))
+
+
 def test_every_headline_is_short_and_true_per_the_real_facts_file() -> None:
     facts = real_facts()
     for (post, kind), lines in HEADLINES.items():
@@ -995,7 +999,9 @@ def test_every_headline_is_short_and_true_per_the_real_facts_file() -> None:
         assert kind in {"any", "closings", "district", "national", "region"}
         for line in lines:
             assert 2 <= len(line.split()) <= 6, line
-            assert still_true(line, facts), f"{line!r} is not words of a LIVE fact"
+            assert still_true(line, facts) or still_true(line, launch_facts()), (
+                f"{line!r} is not words of a LIVE fact"
+            )
             assert not mentions_chance(line), line
             assert not re.search(r"\b(now|live|today|tonight)\b", line, re.IGNORECASE), line
             check_words(line, current=False, fallback=True)
@@ -1023,12 +1029,33 @@ def test_a_headline_rotates_by_run_slot_and_speaks_of_closings_only_over_them() 
         )
         for moment in runs
     ]
-    assert set(lines) == set(HEADLINES[("dev-log", "any")])
+    assert set(lines) == {line for line in HEADLINES[("dev-log", "any")] if still_true(line, facts)}
     assert all(one != other for one, other in itertools.pairwise(lines)), lines
     calm = {headline_for(taken("region", REGION), post, facts) for post in ("dev-log", "waitlist")}
     assert not any(mentions_closings(line or "") for line in calm)
     # A closings headline only while the facts file marks closings LIVE.
     assert headline_for(taken("closings", STORM), "dev-log", HELD_BACK) is None
+
+
+def test_the_open_site_s_headline_goes_out_only_once_it_is_open() -> None:
+    """S1 (round 3): a hook post's card never says "A real snow day model" on post after post;
+    "The map is open to everyone" is laid only under the facts at launch."""
+    assert "A real snow day model" not in HEADLINES[("dev-log", "any")]
+    moments = [datetime(2026, 12, 1, hour, 7, tzinfo=UTC) for hour in range(6)]
+    locked = {
+        headline_for(
+            taken("region", REGION).model_copy(update={"taken_at": m}), "dev-log", real_facts()
+        )
+        for m in moments
+    }
+    live = {
+        headline_for(
+            taken("region", REGION).model_copy(update={"taken_at": m}), "dev-log", launch_facts()
+        )
+        for m in moments
+    }
+    assert "The map is open to everyone" not in locked
+    assert "The map is open to everyone" in live
 
 
 def test_a_headline_that_left_the_facts_file_is_never_laid() -> None:

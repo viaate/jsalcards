@@ -1030,6 +1030,11 @@ def _facts_fit(content: Content, site: Site | None, say: Callable[[str], None]) 
             f" site's facts: the posts are checked against social/{content.facts_file}"
             " (copy it over social/facts.md)"
         )
+    for card in content.retired:
+        say(
+            f"::warning::social: social/images/{card} is a waitlist card and the facts have no"
+            " waitlist: it is not used (delete it)"
+        )
     if site == "locked" and launched(content.facts):
         say(
             "::error::social: the site is locked but social/facts.md says Snowlight is live"

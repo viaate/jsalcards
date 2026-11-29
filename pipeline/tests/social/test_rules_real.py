@@ -24,6 +24,7 @@ from snowlight.social.rules import (
     chances_shown,
     check,
     emoji_count,
+    launched,
     model_fact_for,
     numbers_in,
     parse_facts,
@@ -35,7 +36,9 @@ from social.test_picture import directory as picture_directory
 from social.test_picture import zone_closings, zone_directory, zone_file
 
 REPO = Path(__file__).resolve().parents[3]
-FACTS = load(REPO).facts
+FACTS = parse_facts((REPO / "social" / "facts.md").read_text(encoding="utf-8"))
+"""The facts file itself (S2, round 3): never load()'s pick, which reads the facts at launch
+on an open site whose facts.md was not copied."""
 FRESH = (
     "A picture of the Snowlight map taken at 9:47 AM Central time on Monday, October 26, 2026"
     " over the Great Lakes. (taken for this post)"
@@ -689,6 +692,11 @@ def test_once_the_site_is_open_the_facts_file_is_the_facts_at_launch() -> None:
     live posts are checked against what the run checks them against."""
     if SITE != "live":
         pytest.skip("the site is locked: the live posts are checked against facts-at-launch.md")
+    if not launched(FACTS):
+        # The unlock left the locked site's facts: the run reads the facts at launch, and says
+        # so on every run (test_post), until facts.md is copied.
+        assert load(REPO).facts_file == LAUNCH_FILE.name
+        return
     assert [(f.id, f.status, f.text, f.terms) for f in FACTS.facts] == [
         (f.id, f.status, f.text, f.terms) for f in LAUNCH.facts
     ]
