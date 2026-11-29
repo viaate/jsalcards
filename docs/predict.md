@@ -2894,7 +2894,7 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 
 | Command | What it does |
 |---|---|
-| `uv run snowlight predict labels` | The weather history (IEM season files) and the labels (archived closing lists, matched and read once) to `out/internal/predict/` (internal: never committed), with the wind record beside them (`weather-wind.parquet`, never counted; `--no-wind` leaves it out, see "Wind alerts: recorded, not counted"). Heavy: run it under the heavy lock. |
+| `uv run snowlight predict labels` | The weather history (IEM season files) and the labels (archived closing lists, matched and read once) to `out/internal/predict/` (internal: never committed), with the wind record beside them (`weather-wind.parquet`, never counted; `--no-wind` leaves it out, see "Wind alerts: recorded, not counted"); `--wind-probe` also writes the wind probe (`labels-wind-probe.parquet`, see "The wind probe"). Heavy: run it under the heavy lock. |
 | `uv run snowlight predict train` | Fit the strengths on every labeled season and write the committed model, `data/predict/model.json.gz` (derived counts by LEAID only). |
 | `uv run snowlight predict backtest` | The walk-forward backtest and its gates to `out/internal/predict/backtest/` (internal). |
 | `uv run snowlight predict once` | One serving pass. `--site-data DIR` reads a local `meta.json` and `points.bin` instead of the deployed site; `--write FILE` keeps a copy; `--host dir --host-dir DIR` publishes to a folder. |
@@ -5026,6 +5026,78 @@ builds no wind record: it keeps the earlier one only when its `weather_sha256` i
 wind step, a wind step, a failed one, and one whose book moves a class version, and
 `tests/predict/test_alerts.py` checks that a wind row never changes a school's class. Only the
 wind probe and the G-W1 screen read the file.
+
+## The wind probe (SCHOOLS-WIND W1c: data only)
+
+Nothing served changes with this piece, and no fit, backtest or learn step reads its file. It
+labels windy school days and calm school days the same way, for the G-W1 screen, which decides
+only whether a later spec on wind is written.
+
+**`predict labels --wind-probe`** writes `labels-wind-probe.parquet` and
+`labels-wind-probe-stats.json` (internal, beside `labels.parquet`; never committed) after every
+other output of the run, from `labels.parquet` and `weather-wind.parquet` as the run left them.
+Every run removes an earlier probe first, so no probe is left beside labels it was not made
+from; a run without the wind record (`--no-wind`) writes no probe and says so, and a probe that
+fails says why, writes no probe file and exits 1, with every other output as written.
+
+**The three sets**, all from the `none` rows of `labels.parquet`, of any outcome (`unknown`
+rows included), before the probe relabels them (`train.wind_probe_sets`):
+
+- *wind*: the district-days `weather-wind.parquet` marks (`wind_mark`);
+- *matched*: for each wind day, up to two days of the same district, school year and part of
+  year (fall August to November, winter December to February, spring March to July, as W1b's
+  `storms.part_of_year`) with the same `after`, and no wind row (`wind_any` false), nearest
+  first by (distance in days, the earlier date, the district id);
+- *placebo*: for each wind day with two matched days, one of them, drawn by a generator seeded 7
+  over the sorted list of those wind days. G-W1's noise null is its own draw.
+
+A matched or placebo row names its wind day (`wind_of`; the district is its own) and its rank
+among that day's matched days (`pick`, nearest first). A matched day that two wind days share is
+in the file once for each.
+
+**How it labels.** Every probe district-day is labeled by `label_day` with the stand-in class
+`advisory` (`labels.PROBE_CLASS`; only the probe file holds it), so all three sets get one
+positive rule: a lit status with no reason counts, and a power outage and severe storms stay
+unknown. Its read gates run as on a `none` day (`label_day(..., none_gates=...)`: no
+`small_capture` and no `empty_uncorroborated` for those districts); with no `none_gates`,
+`label_day` gives the rows it always has (a test pins them). Probe rows never reach
+`storm_absences`. The audiences and station gates are the whole archive's, as for
+`labels.parquet`.
+
+**What each row also holds** (numbers, codes and flags only): `strict` and `wind_any` from
+`weather-wind.parquet` (`strict` is empty where it has no row), `after` from `labels.parquet`,
+`power_outage` (the eligible schools lit closed, remote or delayed for a power outage),
+`outcome_power` (the outcome with those counted, under the same read gates), `groups` (the
+group of each station that read the row, from its registry counties' codes at the training
+snapshot: `hw_strict`, half or more under a High Wind Warning with no class code and no class
+code anywhere; `hw_alone`, the same with a class code somewhere; `partly_covered`, some county
+but under half; `wind_class`; `other`; `no_counties`), and `thin_empty`: the row has readers and
+every one is a thin station (under 5 populated captures in the archive). A thin station's
+populated lists do not count and its empty lists still do, so such a row can only be open;
+G-W1 leaves those rows out.
+
+**What it prints and keeps** (`labels-wind-probe-stats.json`, and one line each): per set, the
+rows, district-days, dates, the dates in each region (`REGION_OF` of the district's state,
+`other` when none), the labeled rows, the `thin_empty` ones, why each unknown row is unknown,
+the rows in the test seasons, the rows by station group, the strict and `after` rows and the
+power-outage counts; of the wind plan's asks (W1b, `config/sources/archive-wanted-wind.json`),
+those whose page became an archive read, those with a read that counts, and those whose station
+carried no district that day (the audience start); the `none` rows of `labels.parquet` that
+exist only because of those reads, by outcome and as a share of all its `none` rows (it does
+not count what their listings add to audiences on other days); and how many rows of
+`labels.parquet` would change if the wind-marked district-days were left out of the
+`storm_absences` peer counts, with its share of the storm-class rows (rebuilt from the rows the
+rule made `absent_in_storm`; `rebuild_mismatched` counts any row the rebuild does not give back
+as `labels.parquet` holds it, 0 when exact). It also keeps the `labels.parquet` sha256 it was
+made from and its own run time.
+
+**The gate.** `labels.parquet`, `weather.parquet` and the fold label files are byte-equal with
+and without `--wind-probe`: the probe runs after them and only reads them. Two runs under
+different `PYTHONHASHSEED` write a byte-equal probe file. The `config/predict.yaml` comment on
+`station_min_captures` now says what the code does (a thin station's empty lists still count);
+the parsed settings and every pinned hash are unchanged. The tests are
+`tests/predict/test_wind_probe.py`, `tests/predict/test_labels.py` (no `none_gates` gives
+today's rows) and `tests/predict/test_wind_config.py`.
 
 ## Inputs for the tuning candidates (calc-data lane: data and checks only)
 
