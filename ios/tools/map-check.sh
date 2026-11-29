@@ -13,6 +13,13 @@
 #   export-mask.mjs --check    the native mask archive (M3 part 1, step 2b): the site's kind
 #                              on every tile in reach, every stored tile byte for byte, the
 #                              header's bounds and zooms, the metadata's keys, the cap
+#   make-map-fonts.sh --check  the map's two fonts, their license and their advances (M3 part
+#                              1, step 3b1): made again from the site's font package (fetched
+#                              from the npm registry at the site's lock's integrity) with the
+#                              pinned fontTools and brotli from PyPI, and compared byte for
+#                              byte; the font-faces ranges are the package's own unicode.json's
+#                              (the export's home cut, measured with those advances, is part
+#                              of export-style.mjs --check)
 #
 # Bash 3.2 too: no associative arrays, no mapfile.
 set -euo pipefail
@@ -32,6 +39,13 @@ for zone in America/St_Johns Pacific/Kiritimati; do
     echo "The map's mask archive matches the site's mask ($zone, $(( $(date +%s) - started )) s)."
   else
     echo "::error::The map's mask archive differs from the site's mask, or fails its checks ($zone, $(( $(date +%s) - started )) s): see above."
+    failed=1
+  fi
+  started=$(date +%s)
+  if TZ="$zone" bash "$HERE/make-map-fonts.sh" --check; then
+    echo "The map's fonts match the site's font files ($zone, $(( $(date +%s) - started )) s)."
+  else
+    echo "::error::The map's fonts differ from the site's font files, or could not be made ($zone, $(( $(date +%s) - started )) s): see above."
     failed=1
   fi
 done

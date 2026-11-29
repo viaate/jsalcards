@@ -20,8 +20,9 @@ let package = Package(
                 .product(name: "MapLibre", package: "maplibre-gl-native-distribution"),
             ],
             // The map's style files (M3), copied as they are: exported from the site's own by
-            // tools/export-style.mjs, never edited by hand.
-            resources: [.process("Glyphs.xcassets"), .copy("Map/Styles")],
+            // tools/export-style.mjs, never edited by hand. The map's two fonts and their
+            // license, made from the site's own font files by tools/make-map-fonts.sh.
+            resources: [.process("Glyphs.xcassets"), .copy("Map/Styles"), .copy("Map/Fonts")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

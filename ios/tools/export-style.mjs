@@ -16,6 +16,12 @@
 //   us-state-names.json        its state names, each with a numeric id (its place in the site's
 //                              namedStates order) and the zooms it is named from, fromSmall
 //                              and from
+//   home-cut.json              for each window of ios/tools/map-windows.json, in its order, the
+//                              ids of the city and state names the site's own namesCutByEdges
+//                              and stateNamesCutByEdges leave out at that window's home view
+//                              (from step 3b1), measured with Geist Map Medium's advances from
+//                              ios/tools/map-font-advances.json (make-map-fonts.sh); each
+//                              window's home zoom is printed beside its table
 //
 // Every file is written compact, with no time stamp, so two runs give the same bytes on any
 // machine and in any zone. --check makes them again and compares bytes, so a change to the
@@ -24,7 +30,7 @@
 // for feature, less the fields the export adds, and that the state table is the site's
 // namedStates. From step 2b it also checks that every snowlight-resource:/ URL in either style
 // names a committed file under Map/ (the mask archive, us-mask-native.pmtiles, is made by
-// export-mask.mjs and checked there; this byte check covers only the five files above).
+// export-mask.mjs and checked there; this byte check covers only the six files above).
 //
 // The check against the engine: every layer type, layout and paint property (and its
 // data-driven use), root key, source key, layer filter and expression operator in both
@@ -78,6 +84,8 @@ const MAP = join(REPO, 'ios', 'SnowlightKit', 'Sources', 'SnowlightKit', 'Map');
 const STYLES = join(MAP, 'Styles');
 const CORRECTIONS = join(HERE, 'style-native.json');
 const WINDOWS = join(HERE, 'map-windows.json');
+/** Geist Map Medium's advances, made by make-map-fonts.sh (SPEC r6 2.3), for the home cut. */
+const FONT_ADVANCES = join(HERE, 'map-font-advances.json');
 const KIT_MANIFEST = join(REPO, 'ios', 'SnowlightKit', 'Package.swift');
 const LOCK = join(WEB, 'package-lock.json');
 const STYLE_SPEC_PACKAGE = '@maplibre/maplibre-gl-style-spec';
@@ -154,6 +162,8 @@ async function loadSite() {
     'map/basemap/ids.ts',
     'map/basemap/us-geo.ts',
     'map/basemap/state-names.ts',
+    'map/basemap/home-names.ts',
+    'map/basemap/limits.ts',
     'map/basemap/openfreemap.ts',
     'map/basemap/mask/format.ts',
     'theme/themes.ts',
@@ -485,6 +495,62 @@ function checkNames(geo) {
   });
   if (geo.files['us-state-names.json'].features.length !== geo.named.length) problems.push('the state table does not hold every state the site names');
   return { problems, count: ours.length };
+}
+
+// The home cut ----------------------------------------------------------------------------
+
+/**
+ * The names the screen's edges would cut at each window's home view (row 10, step 3b1), as
+ * the site works them out (index.ts cutAtHome): the site's viewLimits with the window's
+ * insets as its padding gives the home view, and the site's namesCutByEdges and, with the
+ * phone rules, stateNamesCutByEdges name what they leave out. Their measure sums each
+ * character's advance in Geist Map Medium, as the site's textMeasure sums the canvas's
+ * advances in Geist 500 (RD-M7). The site leaves a city name out by its name, so every city of
+ * that name is left out; the table holds the ids of all of them.
+ */
+function homeCut(site, geo, windows) {
+  const homeNames = site['map/basemap/home-names.ts'];
+  const limits = site['map/basemap/limits.ts'];
+  const font = readJson(FONT_ADVANCES);
+  const advance = new Map(font.advances);
+  const measure = (text, size) => {
+    let width = 0;
+    for (const character of text) {
+      const units = advance.get(character.codePointAt(0));
+      if (units === undefined) throw new Stop(EXIT_DIFFERS, `the home cut measures '${text}', and '${character}' has no advance in ${repoPath(FONT_ADVANCES)}`);
+      width += (units * size) / font.unitsPerEm;
+    }
+    return width;
+  };
+  const cities = homeNames.cityNamesOf(geo.usNames);
+  const cityIds = new Map();
+  for (const feature of geo.files['us-names.json'].features) {
+    const ids = cityIds.get(feature.properties.name) ?? [];
+    ids.push(feature.id);
+    cityIds.set(feature.properties.name, ids);
+  }
+  const stateIds = new Map(geo.named.map((state, index) => [state.name, [index]]));
+  const rows = [];
+  const lines = [];
+  for (const window of windows) {
+    const size = { width: window.width, height: window.height };
+    const insets = { top: window.top, right: window.trailing, bottom: window.bottom, left: window.leading };
+    if (size.width - insets.left - insets.right <= 0 || size.height - insets.top - insets.bottom <= 0) {
+      throw new Stop(EXIT_DIFFERS, `map window ${window.name} has no area between its insets`);
+    }
+    const home = limits.viewLimits(size, insets).home;
+    const cutCities = homeNames.namesCutByEdges(cities, home, size, measure);
+    const cutStates = homeNames.stateNamesCutByEdges(geo.named, home, size, measure);
+    const idsOf = (names, table, kind) => [...new Set(names)].flatMap((name) => {
+      const ids = table.get(name);
+      if (ids === undefined) throw new Stop(EXIT_DIFFERS, `the home cut of ${window.name} names the ${kind} '${name}', which has no id`);
+      return ids;
+    }).sort((a, b) => a - b);
+    const row = { name: window.name, cities: idsOf(cutCities, cityIds, 'city'), states: idsOf(cutStates, stateIds, 'state') };
+    rows.push(row);
+    lines.push(`home cut ${window.name}: home zoom ${Math.round(home.zoom * 1e7) / 1e7}; cities cut ${cutCities.length} [${row.cities.join(', ')}]; states cut ${cutStates.length} [${row.states.join(', ')}]`);
+  }
+  return { rows, lines, measured: `${font.font}, ${font.advances.length} advances, unitsPerEm ${font.unitsPerEm}` };
 }
 
 // The style spec's support table ---------------------------------------------------------
@@ -860,6 +926,10 @@ async function makeAll(specTarball) {
   for (const window of windows) {
     say(`map window ${window.name}: ${window.width} x ${window.height} pt; insets top ${window.top} leading ${window.leading} bottom ${window.bottom} trailing ${window.trailing}`);
   }
+  const cut = homeCut(site, geo, windows);
+  say(`the home cut, measured with ${repoPath(FONT_ADVANCES)} (${cut.measured}):`);
+  for (const line of cut.lines) say(`  ${line}`);
+  files['home-cut.json'] = cut.rows;
   return { files, problems, resources: resourceCheck(styles) };
 }
 
