@@ -100,6 +100,9 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     band.add_argument("--model", type=Path, default=artifact_module.MODEL_FILE)
     band.add_argument("--out", type=Path, required=True, help="fallback.md and the files")
     band.add_argument("--first-run", type=date.fromisoformat, default=date(2020, 6, 1))
+    band.add_argument(
+        "--coverage-to", default=None, help="the last month (YYYY-MM) the coverage check reads"
+    )
     band.set_defaults(handler=run_fallback)
 
     static = sub.add_parser("static", help="write the airports, usual flights and records")
@@ -474,9 +477,16 @@ def run_wind(args: argparse.Namespace) -> int:  # pragma: no cover - a year of d
 def run_fallback(args: argparse.Namespace) -> int:  # pragma: no cover - the history on disk
     """``snowlight flights fallback``."""
     from snowlight.flights import fallback  # noqa: PLC0415
+    from snowlight.flights.bts import Month  # noqa: PLC0415
 
+    last = None if args.coverage_to is None else Month.parse(args.coverage_to)
     return fallback.run(
-        args.raw, args.model, args.out, airports_module.load(), first_run=args.first_run
+        args.raw,
+        args.model,
+        args.out,
+        airports_module.load(),
+        first_run=args.first_run,
+        coverage_last=last,
     )
 
 

@@ -186,8 +186,10 @@ usual rate on such days
 cannot read the reports before its runs, it cannot know whether a storm came, so every value is
 the usual rate.
 
-Everywhere else the files give the usual rate with its `usual` bit set, and the site shows it
-as the usual rate, never as a forecast. The report (`snowlight flights train --out DIR`, then
+Where an airport's own gate fails, the rough-weather fallback (below) may still show the model's
+chance on a block whose own forecast is strong wind, snow, ice or thunder. Everywhere else the
+files give the usual rate with its `usual` bit set, and the site shows it as the usual rate,
+never as a forecast. The report (`snowlight flights train --out DIR`, then
 `DIR/heldout.md`) lists every airport and target, the pooled skill of the model, of what the
 files show (as published) and out of selection, the usual rates' own score on the test year, the
 same three with the non-weather spans put back, and the validation-year checks behind each input
@@ -203,6 +205,80 @@ times the cancels the usual rates said, and about 1.15 times the late departures
 
 Chances are published in tenths of a percent (0 to 1000), so a small chance is never shown
 as 0.
+
+## Rough-weather fallback
+
+Where an airport's own gate fails for a target and lead, the files may still show the model's
+chance on a block whose own forecast names rough weather, in one of four bands gated alone
+(`model.BANDS`, the thresholds of the page's reason lines, `live.WHY_RULES`): strong wind (a
+gust of 35 kt or more), snow (0.5 in or a 50% chance), ice (0.01 in or a 20% chance of freezing
+rain) and thunder (a 30% chance). The band gate (`train.band_gate`) runs inside every refit's
+`fit_and_gate`, after the airport gates, on the same validation year and the same gating fit,
+for the four block targets (never the rough day):
+
+1. The pool: the band's validation-year rows at the airports whose own gate failed, the days
+   after a storm left out unless the target and lead passed after a storm.
+2. The guard, airport by airport on its own band rows (`train.band_choice`): at least 50 events
+   on 10 distinct days or more (one big day is not a record; under it the airport keeps the
+   usual rate in that band), then calibrated (0.67 to 1.5), no bin said too low and no high bin
+   over said (`model.guard_ok`); an airport that fails keeps the usual rate in that band. Then,
+   pooled over those left, `drop_under_said` takes out the airports with the most events over
+   what they said in a bin said too low.
+3. The pooled checks on the rows the band would show (`model.band_ok`): the after-storm gate's
+   (50 events or more, a skill whose day-bootstrap lower 90% bound is above 0, calibrated, no
+   bin said too low, heavy block-days said far too low rare: the heavy check stays absolute) and
+   the airport gate's over-said checks (no high bin over said, the high pool not under half of
+   what it said).
+4. The same out of selection: the guard and the drop chosen on the even ISO weeks, scored on
+   the odd-week rows, and the reverse. Both must pass.
+5. Leads 2 and 3 are tried only for a band that passed at lead 1. The bands that passed for a
+   target and lead, together, must still have no bin said too low and heavy block-days said far
+   too low rare on the rows any of them shows; while not, the band with the most events over
+   what it said in the failing bins is dropped.
+
+The model file names the bands kept and the airports each shows at (`fits[].fallback`; empty in
+older files). `Model.shows` gives the model's chance where the airport passed, as before, or
+where it failed and a band of the block's own forecast (`model.block_bands`) is kept for that
+target and lead with the airport on its list (and after a storm only where the target and lead
+passed then). The live pass, `train.block_chances` and `snowlight flights wind` read the same
+bands, so every file and backtest shows what the live file shows. Such a block is a forecast:
+its `usual` bit is off, so the page reads it as one: no Usual mark beside it, the hero and the
+hub line say the cancel number is usual in part only, Best time to fly can rank it, and the
+map's dot takes its level when that level is some or high risk (a low forecast beside usual
+blocks keeps the dot hollow, as on any day the usual rate stands in part). An airport that passes its own gate shows the
+same values with or without the fallback. No replay shows a fallback (`replays.py` passes no
+bands). The track record lists the airports and leads each target's bands show at
+(`fallback`), so the record panel counts those chances as the record's, and says under each
+target how the chances the fallback showed did in the test year (`fallback_units`,
+`fallback_skill`, `fallback_skill_confirmed`).
+
+Each refit sets its own bands on its own validation year and never carries them over. The
+committed model's bands were set once by `snowlight flights fallback --raw RAW --model
+pipeline/data/flights/model.json.gz --out OUT` (`flights.fallback`), since its own history was
+lost: the history fetched again, the gating fit run again with the committed inputs and the
+3-year usual window pinned (a usual rate that differs by a tenth of a percent stops it), its
+airport gates set against the committed ones (flips over 5% of the bits passing in either stop
+it), and the band gate set on the validation year with the pool from the committed model's
+failed gates. Only `fits[].fallback` changes in the model file. `OUT/fallback.md` gives every
+band's lines, the flips, the airports left out and why each gate failed (`model.why_not`, plus
+the target out of selection and the pooled drop), the six East Coast hubs first.
+
+The run for the committed model (Nov 29 2026) read BTS 2015-01 to 2026-09 and the NBS runs from
+2020-06-01 fetched again, and the hourly reports of NOAA's ISD (FL-1b's reader, `isd.py`) to
+2025-08-26, where the open-data bucket's 2025 files end; the 5 weeks after it in the validation
+year, and the test year, come from NCEI's LCD (the same METAR text; the wind lane's flags). The
+committed fit read IEM's reports. The coverage check read the ISD months (2020-05 to 2025-07):
+59 airports with a month under 90% of its hours were left out and keep their committed gates.
+The pinned usual rates equal the committed model's for every airport, block and month. The
+refit's gates flip at 131 of the 419 bits passing in either fit (31%; 97 of them are arrivals
+late at lead 1, which the refit passes at 97 airports and the committed model at none, its skill
+out of selection having been under 1%), so the run stopped there and the model file is
+unchanged. On that validation year no band passed for any target at lead 1, so none was tried
+at leads 2 and 3: strong wind, snow and ice had no airport with 50 events on 10 distinct days
+(the six included), and thunder failed its skill bound (arrivals late: the rows it would show
+at 65 airports had a skill of +0.9% with a lower bound of -0.2%). So the files show the usual
+rate wherever an airport's own gate fails, at EWR, JFK, LGA, PHL, BOS and DCA too, as before.
+The test year was not read for the fallback: nothing was chosen for it to score.
 
 ## Each airport's own record
 
@@ -442,7 +518,9 @@ made on the validation year, which holds that winter: the usual rates' window le
 input groups the model uses; neither fits the model's weights, which never see the winter. Every
 replay shows
 what the files would have shown: where the airport's own gate fails (MCI's does), the usual
-rate with its bit set, never the model's number. Each is marked with how it was kept from the
+rate with its bit set, never the model's number. No replay shows the rough-weather fallback:
+MCI's replay fit leaves its winter out, but the validation year that would set a band gate
+holds that winter. Each is marked with how it was kept from the
 model.
 
 ## Windy days
@@ -452,7 +530,8 @@ Are the chances low on windy days (asked after the wind storm of November 26, 20
 test year (October 2025 to September 2026) with the published model, on the rows the live pass
 reads (the evening-before 00Z run, lead 1), and the values the files would have shown: the
 model's chance where the airport's own gate passed (and the after-storm gate on a day after a
-storm), else the usual rate. Each block is put in a band twice: by the run's strongest forecast
+storm) or where a rough-weather band kept for the airport covers the block, else the usual
+rate. Each block is put in a band twice: by the run's strongest forecast
 gust in it (the forecast path: what the page knew) and by the strongest gust or wind the hourly
 reports saw in it (the observed path: what came), so a forecast that missed the wind is told
 apart from a model that read it and still said too little. Per band and outcome: blocks, days,

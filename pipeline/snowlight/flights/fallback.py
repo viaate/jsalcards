@@ -332,9 +332,9 @@ def markdown(  # noqa: PLR0912, PLR0913 - the run's findings
         "## The checks before the gate",
         "",
         *[f"- {name}: {value}" for name, value in pinned.items()],
-        f"- Left out (a month under {100 * COVERAGE:.0f}% of its hours in the reports, 2020-05 "
-        f"to the newest month): {len(left_out)} airports: {' '.join(left_out) or 'none'}. They "
-        "keep their committed gates and get no fallback.",
+        f"- Left out (a month under {100 * COVERAGE:.0f}% of its hours in the reports, in the "
+        f"months the coverage check read): {len(left_out)} airports: "
+        f"{' '.join(left_out) or 'none'}. They keep their committed gates and get no fallback.",
         f"- Gate flips against the committed model: {len(found.flips)} of {found.either} bits "
         f"passing in either ({100 * found.share:.1f}%; the stop is over {100 * FLIP_LIMIT:.0f}%)"
         + (". STOPPED: the lead decides." if found.stop else "."),
@@ -391,11 +391,13 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
     airports: Sequence[Airport],
     *,
     first_run: date = date(2020, 6, 1),
+    coverage_last: Month | None = None,
     say: Callable[[str], None] = print,
 ) -> int:
     """``snowlight flights fallback``: 0 when the model file was written again, 2 when the
     pinned usual rates do not match, 3 when the gate flips stop the run, 1 when a month of
-    reports is missing."""
+    reports is missing. ``coverage_last``: the last month the coverage check reads (default the
+    newest BTS month); every month is still needed in the reports."""
     from snowlight.flights import build  # noqa: PLC0415 - the history readers
 
     out.mkdir(parents=True, exist_ok=True)
@@ -406,7 +408,8 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
     if gaps:
         say(f"flights fallback: the reports lack {len(gaps)} months ({', '.join(gaps[:6])})")
         return 1
-    table = coverage(raw / "obs", sorted({a.wx for a in airports}), first, kept_bts[-1])
+    last = kept_bts[-1] if coverage_last is None else coverage_last
+    table = coverage(raw / "obs", sorted({a.wx for a in airports}), first, last)
     table.write_csv(out / "coverage.csv")
     thin_stations = set(thin(table))
     left_out = sorted(a.code for a in airports if a.wx in thin_stations)
@@ -417,6 +420,7 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
     tables = train.assemble(raw / "bts", rows, kept_airports, flags, base_years=PINNED_YEARS)
     mismatch = usual_mismatch(committed, tables)
     pinned = {
+        "Coverage checked": f"{first.key} to {last.key} (coverage.csv holds every month)",
         "Inputs (pinned to the committed model's)": " ".join(committed.model.inputs),
         "Usual rates' window (pinned)": f"{PINNED_YEARS} years, {tables.usual_window}",
         "Usual rates against the committed model's, per mille": (
