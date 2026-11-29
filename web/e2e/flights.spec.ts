@@ -1207,6 +1207,31 @@ test('shows no track record count the live file contradicts, and a record that f
   );
   await expect(page.getByTestId('flights-track-months')).toHaveCount(1);
   await expect(page.getByTestId('flights-track-not-shown')).toHaveCount(0);
+  await expect(page.getByTestId('flights-track-fallback')).toHaveCount(0);
+
+  // The airports' own late gates failed, but a rough-weather band shows the model's late chance
+  // there: the record lists them, so it is for the map's chances, and says how those did.
+  await page.unrouteAll({ behavior: 'wait' });
+  const banded = track(0);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    track: {
+      ...banded,
+      tests: banded.tests.map((test) => ({
+        ...test,
+        fallback_units: 1200,
+        fallback_skill: 0.041,
+        fallback_skill_confirmed: 0.032,
+      })),
+      fallback: ['DEN', 'LAX', 'MCI'].map((code) => ({ code, passed: [0, 7, 0, 0, 0] })),
+    },
+  });
+  await page.goto('/?mode=flights&page=record');
+  await expect(page.getByTestId('flights-track-fallback')).toHaveText(
+    'In bad weather at airports that did not pass: beat the usual rate by 4%. We had looked at this year before.',
+    { timeout: 60_000 },
+  );
+  await expect(page.getByTestId('flights-track-not-shown')).toHaveCount(0);
 });
 
 test('draws Flights in the light theme in its own tokens', async ({ page, context }) => {
