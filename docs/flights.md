@@ -471,7 +471,8 @@ dispatches its successor (workflow_dispatch with the run's own token, naming the
   next loop.
 
 What starts a run: its predecessor; the `*/20` schedule (GitHub fires it late and seldom on this
-repository, so it is a backstop); every run of live-ingest.yml (workflow_run, requested); the
+repository, so it is a backstop); every run of live-ingest.yml (workflow_run, requested; for the runs the loops' watches
+dispatch, not yet seen: docs/live.md, "The reader", live-ingest without the timer); the
 owner (workflow_dispatch); a push that changes the workflow file; and the closings reader
 (below). The `check` job (a few
 seconds, no checkout, the Actions API) ends a run quietly when another run's `live` job is not
@@ -493,7 +494,8 @@ starts its own workflow there.
   stranded and not counted) and the run that ended last ended 10 minutes ago or more in
   failure, timed_out, startup_failure or success, or is a stranded run (none while 2 or more
   stranded runs are listed: GitHub is then stranding new runs). 100 runs, not fewer: the
-  owner's timer starts a run here every 5 minutes that the `check` job ends in seconds, so 20
+  live-ingest runs about every 5 minutes, and each run starts a run here (workflow_run, not
+  yet seen for the watches' runs, above) that the `check` job ends in seconds, so 20
   runs reach back only about 100 minutes of a 300-minute loop. The run that ended
   last, not the newest created: the `check` job ends a start in seconds while a loop runs, and
   that quick success must not stand for the loop. Then one dispatch with `ref` alone (for this
@@ -511,6 +513,13 @@ starts its own workflow there.
 - Each check is one log line of codes and counts; a failed list or dispatch is one notice, and
   the watch never fails a step or the job. Two watchers' starts at once can give two runs: the
   `check` job or the concurrency group still keeps one loop, so there is never a second writer.
+- The `live` job also starts live-ingest.yml (the closing notifications) when the closings
+  reader is not starting it: `.github/scripts/ingest-start.sh 540`, from a step before the
+  cross-start step, checks at once and every 5 minutes and dispatches it only when no run of
+  it is active and none was created in the last 9 minutes, which happens only while the
+  reader's own 5-minute watch is not running: the reader down, or seldom a hand-off between
+  a reader run and its successor (docs/live.md, "The reader", live-ingest without the
+  timer). The cross-stop step ends it with the closings watch.
 
 ## The monthly job
 

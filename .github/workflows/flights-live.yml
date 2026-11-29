@@ -11,14 +11,19 @@
 # that fails, one warning, and the next start below begins the next loop.
 #
 # What starts it: its predecessor, the 20-minute schedule (GitHub fires it late and seldom on
-# this repository: a backstop), every run of live-ingest.yml (workflow_run, as before), the
+# this repository: a backstop), every run of live-ingest.yml (workflow_run; whether GitHub
+# fires it for a live-ingest run dispatched with a job's token, as the watches now start
+# them, is not yet seen on this repository), the
 # owner (workflow_dispatch), a push that changes this file, and the closings reader
 # (live-read.yml's reader job) when this loop is dead: no run of it active (a run stranded in
 # queued for over 30 minutes is not counted) and the run that ended last (not a start the
 # `check` job ended in seconds while a loop ran, which almost always ended earlier) ended 10
 # minutes ago or more in success or failure of any kind, or is that stranded run (.github/
 # scripts/cross-start.sh, whose header has the full rule: a check every 10 minutes, no start
-# within 30 minutes of a dispatched run, no `after`). The `live` job watches live-read.yml the same way.
+# within 30 minutes of a dispatched run, no `after`). The `live` job watches live-read.yml the same way,
+# and it also dispatches live-ingest.yml when none was created in the last 9 minutes
+# (.github/scripts/ingest-start.sh: the fallback while the closings reader's own watch of it
+# is not running).
 # A run that ended last cancelled starts nothing there (a run cut by its job's timeout ends
 # cancelled too), and a disabled workflow is never started: disabling it is the way to stop
 # the loop for good. The `check`
@@ -127,8 +132,11 @@ jobs:
     # A check that failed (a lost runner, a timeout) starts the loop too: the group keeps one.
     if: ${{ !cancelled() && needs.check.result != 'skipped' && needs.check.outputs.start != 'false' }}
     runs-on: ubuntu-latest
-    # The set-up (20 at most), the loop step (320: its 300 minutes, its last pass of 9 and trip
-    # alerts of 4) and the successor.
+    # The set-up (20 at most), the two watch starts (1 each: the live-ingest and the closings
+    # watch, each first check cut at 40 s, about 1 s in practice), the loop step (320: its 300
+    # minutes, its last pass of 9 and trip alerts of 4) and the watches' stop (1): 343 at every
+    # bound, which leaves the successor (its tries take about 90 s at most) 2 minutes in the
+    # worst case and about 4 in practice.
     timeout-minutes: 345
     environment: live
     concurrency:
@@ -175,6 +183,31 @@ jobs:
         timeout-minutes: 10
         run: uv sync --locked --no-dev
 
+      # The fallback start of live-ingest.yml (the closing notifications) for when the closings
+      # reader's watch is not starting it (the reader down): .github/scripts/ingest-start.sh
+      # dispatches it only when no run of it is active (a run stranded in queued for over 30
+      # minutes is not counted) and none was created in the last 9 minutes, so it starts one
+      # only while the reader's 5-minute watch is not running (the reader down, or between a
+      # reader run and its successor). One check now, cut at 40 s, after the
+      # background watch (every 5 minutes) is started; the cross-stop step after the loop step
+      # stops it. A problem here is a notice, never a failure (docs/live.md, "live-ingest
+      # without the timer").
+      - if: steps.token.outputs.ready == 'true'
+        id: ingest-start
+        name: Start live-ingest
+        working-directory: .
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          temp="${RUNNER_TEMP:-/tmp}"
+          setsid bash .github/scripts/ingest-start.sh 540 300 19800 \
+            < /dev/null > "$temp/ingest-start.log" 2>&1 &
+          echo "$!" > "$temp/ingest-start.pgid"
+          timeout 40 bash .github/scripts/ingest-start.sh 540 \
+            || echo "::notice::ingest-start: live-ingest: the first check took over 40 s and was cut: the background watch goes on"
+
       # The Flights loop watches the closings reader while it runs and starts it when it is dead
       # (.github/scripts/cross-start.sh: no live run, the run that ended last ended 10 minutes
       # ago or more in success or failure of any kind, or a run stranded in queued for over 30
@@ -219,25 +252,27 @@ jobs:
           SNOWLIGHT_API_ROOT: ${{ vars.SNOWLIGHT_API_ROOT }}
         run: uv run snowlight flights loop --until +300m
 
-      # The watch ends with the loop (a cancel and a failed loop included), and its checks'
+      # The watches end with the loop (a cancel and a failed loop included), and their checks'
       # lines are printed here.
       - if: steps.token.outputs.ready == 'true' && always()
         id: cross-stop
-        name: Stop the closings watch
+        name: Stop the closings and live-ingest watches
         working-directory: .
         continue-on-error: true
         timeout-minutes: 1
         run: |
           temp="${RUNNER_TEMP:-/tmp}"
-          touch "$temp/cross-start.stop"
-          group=$(tr -d '[:space:]' 2>/dev/null < "$temp/cross-start.pgid" || true)
-          # only a group that still runs the watch (a number saved hours ago can be reused)
-          case "$group" in '' | *[!0-9]* | 0 | 1) group="" ;; esac
-          if [ -n "$group" ] && ps -eo pgid=,args= 2>/dev/null \
-            | awk -v g="$group" '$1 == g && /cross-start\.sh/ { found = 1 } END { exit !found }'; then
-            kill -TERM -- "-$group" 2>/dev/null || true
-          fi
-          if [ -f "$temp/cross-start.log" ]; then cat "$temp/cross-start.log"; fi
+          touch "$temp/cross-start.stop" # ends both watches at their next check
+          for watch in cross-start ingest-start; do
+            group=$(tr -d '[:space:]' 2>/dev/null < "$temp/$watch.pgid" || true)
+            # only a group that still runs the watch (a number saved hours ago can be reused)
+            case "$group" in '' | *[!0-9]* | 0 | 1) group="" ;; esac
+            if [ -n "$group" ] && ps -eo pgid=,args= 2>/dev/null \
+              | awk -v g="$group" -v s="$watch.sh" '$1 == g && index($0, s) { found = 1 } END { exit !found }'; then
+              kill -TERM -- "-$group" 2>/dev/null || true
+            fi
+            if [ -f "$temp/$watch.log" ]; then cat "$temp/$watch.log"; fi
+          done
           exit 0
 
       # Not on cancel: cancelling a run (or disabling the workflow) stops the chain. Not when the

@@ -20,8 +20,12 @@
 # through S8-D's publisher and gate (`snowlight live overrides`). In the S8-C merge the
 # admin's statuses outrank every list read (pipeline/snowlight/live/merge.py, with_overrides).
 #
-# The owner's Cloudflare timer dispatches this workflow (workflow_dispatch on the default
-# branch) every 5 minutes when no run is queued or running, so a run is quick and quiet:
+# It is dispatched (workflow_dispatch on the default branch) about every 5 minutes by the
+# closings reader's watch (live-read.yml's reader job, .github/scripts/ingest-start.sh: no run
+# active, a run stranded in queued for over 30 minutes not counted, and none created in the
+# last 4 minutes), by the Flights loop's watch when none was created in the last 9 minutes
+# (the reader down, or between a reader run and its successor), and by the owner's Cloudflare timer when no run is queued or running
+# (docs/live.md, "live-ingest without the timer"), so a run is quick and quiet:
 # - no API root (no repository variable SNOWLIGHT_API_ROOT, and no CLOUDFLARE_API_TOKEN and
 #   CLOUDFLARE_ACCOUNT_ID secrets to find the Worker's workers.dev address with; or the
 #   Cloudflare API gives no subdomain, or lists no snowlight-api Worker), or no API deployed
@@ -43,8 +47,11 @@ name: live-ingest
 on:
   workflow_dispatch:
 
+# Not `live-ingest`: run 45651601694 has been stranded in "queued" in that group since Nov 25
+# (it cannot be cancelled), and a new run must never wait behind it. With the watches and the
+# timer both starting runs, the group keeps at most one running and one pending.
 concurrency:
-  group: live-ingest
+  group: live-ingest-2
   cancel-in-progress: false
 
 permissions:

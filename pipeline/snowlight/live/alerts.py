@@ -565,7 +565,10 @@ class ReaderAlerts:
 
 
 def timer_late(latest: datetime | None, now: datetime) -> bool:
-    """Whether the owner's timer is late: no live-ingest run created in 15 minutes."""
+    """Whether no live-ingest run was created in 15 minutes, by the watches or the timer.
+
+    Not the owner's timer's own health: the reader's watch creates those runs too
+    (docs/live.md, "live-ingest without the timer")."""
     return latest is None or now - latest > TIMER_LATE
 
 

@@ -3201,7 +3201,7 @@ it, which never holds a file back. The last figure of a dark line is the row abo
 
 | Watch | When | What it reads |
 |---|---|---|
-| `chances-watch.yml`, job `chances` | Every 5 minutes: each `live-ingest` run the owner's timer starts also starts one watch run. No cron, no owner step. | The public file, with the runner's own tools: no checkout, no install, no secret. |
+| `chances-watch.yml`, job `chances` | Every 5 minutes: each `live-ingest` run (the loops' watches start one about every 5 minutes, docs/live.md, "The reader") also starts one watch run through `workflow_run` (for the runs the watches dispatch: not yet seen, docs/live.md). No cron, no owner step. | The public file, with the runner's own tools: no checkout, no install, no secret. |
 | The Watchdog step of `predict.yml` (`predict check --max-age 45m`) | After every `predict` run. | The public file, once. |
 
 The watch judges the file by its own `generated_at`, the time the page's 90-minute rule uses:
@@ -3217,8 +3217,12 @@ new one. It never cancels, reruns or starts anything.
 
 A dark stretch is reported at the latest 61 minutes after the public file was made (45, plus
 10 for the CDN's copy, 5 for the tick, 1 for the watch run), and about 53 as a rule. That
-holds while the owner's timer runs; a dead timer is reported on its own within 15 minutes
-(docs/live.md, "Alerts"), and the Watchdog step still checks after every run.
+holds while live-ingest runs every 5 minutes and GitHub starts the watch for its runs (for
+the runs the loops' watches dispatch: not yet seen, docs/live.md, "The reader"). The `timer`
+alert (docs/live.md, "Alerts") no longer tells that the owner's timer died, since the watches
+keep creating live-ingest runs: predict.yml then runs only on its own `*/20` schedule, the
+stale file shows only through the chances watch (not yet seen, as above), and the Watchdog
+step still checks after every run.
 
 The watch bounds itself by its own clock: every request waits 15 s at most, and it ends,
 saying so, once 135 s have passed, so it is over within 150 s whatever answers. It always

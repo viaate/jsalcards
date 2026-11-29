@@ -38,7 +38,7 @@ def jobs() -> dict[str, dict[str, object]]:
 def test_dispatched_only_one_run_at_a_time_on_the_default_branch() -> None:
     workflow = load()
     assert workflow[True] == {"workflow_dispatch": None}  # YAML reads "on" as true
-    assert workflow["concurrency"] == {"group": "live-ingest", "cancel-in-progress": False}
+    assert workflow["concurrency"] == {"group": "live-ingest-2", "cancel-in-progress": False}
     assert workflow["permissions"] == {"contents": "read"}
     check = jobs()["check"]
     assert "environment" not in check  # a quiet run makes no deployment of `live`

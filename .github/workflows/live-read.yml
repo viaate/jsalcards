@@ -9,13 +9,16 @@
 # one annotation each.
 #
 # Runs start from their predecessor (the successor step), from live-ingest.yml's `reader`
-# job on the owner's 5-minute timer, from the 20-minute schedule when the timer itself stops,
-# from a push that changes this file, or from the Flights loop (flights-live.yml's `live` job)
+# job on any live-ingest run (this job's own watch, the Flights loop's fallback or the owner's
+# timer starts those), from the 20-minute schedule, from a push that changes this file, or
+# from the Flights loop (flights-live.yml's `live` job)
 # when this loop is dead: no run of it active (a run stranded in queued for over 30 minutes
 # is not counted) and the run that ended last ended 10 minutes ago or more in success or
 # failure of any kind, or is that stranded run (.github/scripts/cross-start.sh, whose header
 # has the full rule: a check every 10 minutes, no start within 30 minutes of a dispatched
-# run). The reader job watches flights-live.yml the same way. A run that ended last cancelled
+# run). The reader job watches flights-live.yml the same way, and it also dispatches
+# live-ingest.yml about every 5 minutes while its loop runs (.github/scripts/ingest-start.sh:
+# no run of it active and none created in the last 4 minutes). A run that ended last cancelled
 # starts nothing there (a run cut by its job's timeout ends cancelled too), and a disabled
 # workflow is never started: disabling it is the way to stop the loop for good. The job-level
 # concurrency group keeps one reader job at a time, so there is one writer of the private
@@ -80,7 +83,8 @@ jobs:
         working-directory: pipeline
     # The tokens reach only the steps that use them: the live host's (SNOWLIGHT_LIVE_TOKEN) the
     # token check, loop, end push and closing report; GITHUB_TOKEN the directory, loop, end
-    # push and closing report (and the successor's dispatch); the Cloudflare secrets the
+    # push and closing report (and the successor's dispatch, the two watches and their
+    # stop); the Cloudflare secrets the
     # pull, loop and end push.
     env:
       LIVE_PUBLISH: ${{ inputs.mode || vars.LIVE_PUBLISH }}
@@ -181,6 +185,30 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: uv run snowlight live state pull --retry
 
+      # live-ingest.yml (the closing notifications, the served-file watch, the reader restarter,
+      # the admin's statuses) runs without the owner's timer: while the loop runs,
+      # .github/scripts/ingest-start.sh dispatches it about every 5 minutes, when no run of it
+      # is active (a run stranded in queued for over 30 minutes is not counted) and none was
+      # created in the last 4 minutes. One check now, cut at 40 s, after the background watch
+      # (every 5 minutes) is started; the cross-stop step after the loop step stops it. A
+      # problem here is a notice, never a failure (docs/live.md, "live-ingest without the
+      # timer").
+      - if: steps.token.outputs.ready == 'true' && steps.directory.outcome == 'success'
+        id: ingest-start
+        name: Start live-ingest
+        working-directory: .
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          temp="${RUNNER_TEMP:-/tmp}"
+          setsid bash .github/scripts/ingest-start.sh 240 300 19800 \
+            < /dev/null > "$temp/ingest-start.log" 2>&1 &
+          echo "$!" > "$temp/ingest-start.pgid"
+          timeout 40 bash .github/scripts/ingest-start.sh 240 \
+            || echo "::notice::ingest-start: live-ingest: the first check took over 40 s and was cut: the background watch goes on"
+
       # The closings reader watches the Flights loop while it runs and starts it when it is dead
       # (.github/scripts/cross-start.sh: no live run, the run that ended last ended 10 minutes
       # ago or more in success or failure of any kind, or a run stranded in queued for over 30
@@ -251,25 +279,27 @@ jobs:
           if [ "$status" = 3 ]; then exit 0; fi
           exit "$status"
 
-      # The watch ends with the loop (a cancel and a failed loop included), and its checks'
+      # The watches end with the loop (a cancel and a failed loop included), and their checks'
       # lines are printed here.
       - if: always() && steps.token.outputs.ready == 'true'
         id: cross-stop
-        name: Stop the Flights watch
+        name: Stop the Flights and live-ingest watches
         working-directory: .
         continue-on-error: true
         timeout-minutes: 1
         run: |
           temp="${RUNNER_TEMP:-/tmp}"
-          touch "$temp/cross-start.stop"
-          group=$(tr -d '[:space:]' 2>/dev/null < "$temp/cross-start.pgid" || true)
-          # only a group that still runs the watch (a number saved hours ago can be reused)
-          case "$group" in '' | *[!0-9]* | 0 | 1) group="" ;; esac
-          if [ -n "$group" ] && ps -eo pgid=,args= 2>/dev/null \
-            | awk -v g="$group" '$1 == g && /cross-start\.sh/ { found = 1 } END { exit !found }'; then
-            kill -TERM -- "-$group" 2>/dev/null || true
-          fi
-          if [ -f "$temp/cross-start.log" ]; then cat "$temp/cross-start.log"; fi
+          touch "$temp/cross-start.stop" # ends both watches at their next check
+          for watch in cross-start ingest-start; do
+            group=$(tr -d '[:space:]' 2>/dev/null < "$temp/$watch.pgid" || true)
+            # only a group that still runs the watch (a number saved hours ago can be reused)
+            case "$group" in '' | *[!0-9]* | 0 | 1) group="" ;; esac
+            if [ -n "$group" ] && ps -eo pgid=,args= 2>/dev/null \
+              | awk -v g="$group" -v s="$watch.sh" '$1 == g && index($0, s) { found = 1 } END { exit !found }'; then
+              kill -TERM -- "-$group" 2>/dev/null || true
+            fi
+            if [ -f "$temp/$watch.log" ]; then cat "$temp/$watch.log"; fi
+          done
           exit 0
 
       # Before anything packs the state: no reader (nor its watcher) is left alive, so the

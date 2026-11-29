@@ -143,8 +143,8 @@ Pages project for the page, a Worker that checks every 5 minutes, and a small D1
 database. Its day uses about 3,600 of the account's 100,000 free requests when
 1,000 people open the page, and about 2,300 of the database's 100,000 free row
 writes. That daily request limit is shared: the accounts (`snowlight-api`) and the
-timer that starts the live closings and the chance job (`snowlight-timer`, docs/live.md)
-count against the same 100,000. It would take about 33,000 loads of the status
+owner's timer (`snowlight-timer`, docs/live.md), which starts the chance job and may start
+the live closings beside the loops' watches, count against the same 100,000. It would take about 33,000 loads of the status
 page in one day to reach it; the page would then say it cannot load until midnight
 UTC, and accounts would stop answering until then too. Nothing is ever charged.
 
