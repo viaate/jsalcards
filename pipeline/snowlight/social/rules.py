@@ -2377,7 +2377,8 @@ LOCKED_NOW: Final = re.compile(
     r"\bwait\s*-?\s*list\b|\bbehind\s+(?:a|the)\s+lock\b|\b(?:still|is|stays?|staying)\s+locked\b"
     r"|\bcoming\s+soon\b|\b(?:launch(?:es|ing)?|goes\s+live|going\s+live|opens?|opening|unlocks?"
     r"|unlocking)\s+soon\b|\bnot\s+(?:yet\s+)?(?:live|open)\b|\bbefore\s+(?:the\s+)?launch\b"
-    r"|\bcount\s*down\b|\bsneak\s+peek\b|\balmost\s+(?:time|here|live|open)\b",
+    r"|\bcount\s*down\b|\bsneak\s+peek\b|\balmost\s+(?:time|here|live|open)\b"
+    r"|\b(?:get|got|getting)\s+on\s+the\s+list\b|\bjoin\s+the\s+list\b|\bearly\s+access\b",
     re.IGNORECASE,
 )
 """A claim the site is still locked (a waitlist, a countdown): refused once the launch is
@@ -2402,6 +2403,21 @@ NOT_FEATURES: Final = re.compile(
     re.IGNORECASE,
 )
 """Things Snowlight has only once the facts say so (the iPhone page, Flights)."""
+
+OVERCLAIM: Final = re.compile(
+    r"\bknows?\b[^.?!]{0,40}\b(?:close|closes|closing|cancel\w*|delay\w*)\b[^.?!]{0,20}"
+    r"\btomorrow\b|\bknows?\s+(?:it\s+)?before\b|\bbefore\s+(?:your|the)\s+(?:principal"
+    r"|superintendent|district|school)\s+(?:does|do|says|knows|calls)\b"
+    r"|\b(?:snow\s+day|school|closed|closing)\b[^.?!]{0,25}\?\s*(?:yes|no|nope|yep|yup)\b"
+    r"|\bemails?\s+(?:me\s+|you\s+)?(?:when|whenever|if|as\s+soon\s+as)\s+(?:your|my|a|the)"
+    r"\s+(?:school|district|kid)|\bno\s+ads\b|\bad-?free\b|\breal[\s-]?time\b"
+    r"|\binstant(?:ly)?\b|\bevery\s+(?:single\s+)?(?:minute|second)\b",
+    re.IGNORECASE,
+)
+"""More than the facts give, in words the closed vocabulary used to refuse: a closing
+foretold ("We know which schools close tomorrow", "Snow day tomorrow? Yes."), knowing before
+anyone, an email whenever a school closes, no ads, real-time or instant closings, a check every
+minute: the facts give "within minutes", "every 5 minutes" and one email at launch."""
 
 
 def _clause_of_match(text: str, start: int) -> str:
@@ -2507,6 +2523,8 @@ def _state_claims(  # noqa: PLR0912 - one rule a branch
         if " ".join(match.group().lower().split()) not in known:
             problems.append(f"it names {match.group()}, which the picture's description does not")
             break
+    if (said := OVERCLAIM.search(text)) and said.group().lower() not in facts.said.lower():
+        problems.append(f"it claims more than the facts give ('{said.group().lower()}')")
     if TITLE_NAME.search(text):
         problems.append("it names a person")
     for match in NOT_FEATURES.finditer(text):

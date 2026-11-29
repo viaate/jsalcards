@@ -1771,6 +1771,15 @@ MADE_UP = [
     "Delays are rolling in.",
     "A snow day chance nationwide.",
     "Get it on Android.",
+    # Round 2 probes the closed vocabulary also held.
+    "We know which schools close tomorrow.",
+    "Snow day tomorrow? Yes.",
+    "It knows before your principal does.",
+    "Get an email when your school closes.",
+    "No ads ever.",
+    "Real-time closings.",
+    "Instant closings.",
+    "Checks closing lists every minute.",
 ]
 
 
@@ -1809,6 +1818,7 @@ def test_a_locked_site_is_never_called_open(text: str) -> None:
         "Coming soon.",
         "Almost time.",
         "Launching soon.",
+        "Get on the list for launch.",
     ],
 )
 def test_an_open_site_is_never_called_locked_or_coming(text: str) -> None:

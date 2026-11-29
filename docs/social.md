@@ -98,12 +98,14 @@ facts could back:
   weather service's alert names and the facts' own storm words aside;
 - the site called open while the facts' launch is COMING ("It's live", "Out now", "Doors are
   open"), and a waitlist, a lock or a countdown once it is LIVE ("Coming soon", "Almost
-  time");
+  time", "Get on the list");
 - more than the US ("in the world") and a chance for all of it without "lower 48";
 - a region or city (`rules.PLACES`) the picture's description or the facts do not name, a
   title and a name ("Mr. Smith"), and in a hook post any capitalized name the facts and the
   picture's description do not hold ("Buffalo schools", "Jefferson County");
-- a feature no fact gives (iPhone, Android, Flights, an app store).
+- a feature no fact gives (iPhone, Android, Flights, an app store), and more than the facts
+  give in other words (`rules.OVERCLAIM`: a closing foretold, "knows before", an email
+  whenever a school closes, "no ads", "real-time", "instant", "every minute").
 
 A hook post may say "we" (Snowlight) and "tomorrow" in a general sense (`rules.HOOK_WE`,
 `rules.HOOK_DATES`), and an allowed hashtag next to the link. The lead's ruling: loud, yes;
