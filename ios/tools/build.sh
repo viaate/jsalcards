@@ -125,37 +125,63 @@ if [ ! -d "$RAPP" ]; then
   exit 1
 fi
 du -sh "$RAPP" || true
-if grep -r -a -l -F -e tour.screen -e tour.name -e tour.fixture -e tour.zone "$RAPP"; then
-  echo "::error::The Release app holds the picture tour's launch keys (the files above): debug code reached a release build."
+# The keys looked for (M3 5.1): every "tour. literal in the tour's own code, so a key the
+# tour adds is looked for with no edit here. The check fails if the list is empty or has
+# no tour.name, so it cannot pass by finding nothing.
+TOUR_CODE=ios/SnowlightKit/Sources/SnowlightKit/Tour
+KEYS=$(grep -rhoE '"tour\.[A-Za-z]+"' "$TOUR_CODE" | tr -d '"' | LC_ALL=C sort -u || true)
+KEY_COUNT=$(printf '%s\n' "$KEYS" | grep -c . || true)
+if [ "$KEY_COUNT" -eq 0 ] || ! printf '%s\n' "$KEYS" | grep -qxF tour.name; then
+  echo "::error::The tour's launch keys could not be read from $TOUR_CODE (found $KEY_COUNT, tour.name among them: no), so the Release app could not be looked at for them."
   exit 1
 fi
-# Nor any of the tour's fixtures. The app holds them only in the debug tour, each as the
-# base64 text of its source file on one line (Tour/TourFixtures.swift, which
-# sync-fixtures.mjs writes from Fixtures/tour/), never as a resource. Each fixture's whole
-# text is looked for, and its name. The Debug app is searched too, and only reported, so the
-# log shows the search finds a fixture where one is.
+echo "The tour's launch keys, from the \"tour. literals in $TOUR_CODE ($KEY_COUNT): $(printf '%s\n' "$KEYS" | tr '\n' ' ')"
+HELD=0
+while IFS= read -r KEY; do
+  if grep -r -a -l -F -e "$KEY" "$RAPP"; then
+    echo "::error::The Release app holds the picture tour's launch key $KEY (the files above): debug code reached a release build."
+    HELD=1
+  fi
+done <<< "$KEYS"
+if [ "$HELD" -ne 0 ]; then
+  exit 1
+fi
+echo "The Release app holds none of the $KEY_COUNT launch keys."
+# Nor any of the tour's fixtures: every file under Fixtures/tour/, at any depth and of every
+# kind (M3 5.1). The app holds them only in the debug tour, each as the base64 text of its
+# source file on one line (Tour/TourFixtures.swift, which sync-fixtures.mjs writes from
+# Fixtures/tour/), never as a resource. Each fixture's whole text is looked for; its name
+# (without its extension) too, but only when the file is named tour-*: other names, such as
+# a bare tile number, are in the Release app anyway, in the bundled lines and the styles.
+# The Debug app is searched too, and only reported, so the log shows the search finds a
+# fixture where one is.
 FIXTURES=ios/SnowlightCore/Tests/SnowlightCoreTests/Fixtures/tour
 COUNT=0
-HELD=0
-for FIXTURE in "$FIXTURES"/*.json; do
+while IFS= read -r FIXTURE; do
   [ -f "$FIXTURE" ] || continue
   COUNT=$((COUNT + 1))
-  NAME=$(basename "$FIXTURE" .json)
+  REL=${FIXTURE#"$FIXTURES"/}
+  BASE=$(basename "$FIXTURE")
+  NAME=${BASE%.*}
   TEXT=$(base64 < "$FIXTURE" | tr -d '\n')
   if grep -rqaF -e "$TEXT" "$RAPP"; then
-    echo "::error::The Release app holds the tour fixture $NAME (its whole base64 text): debug code reached a release build."
+    echo "::error::The Release app holds the tour fixture $REL (its whole base64 text): debug code reached a release build."
     HELD=1
   fi
-  if grep -rqaF -e "$NAME" "$RAPP"; then
-    echo "::error::The Release app holds the name of the tour fixture $NAME: debug code reached a release build."
-    HELD=1
-  fi
+  case "$BASE" in
+    tour-*)
+      if grep -rqaF -e "$NAME" "$RAPP"; then
+        echo "::error::The Release app holds the name of the tour fixture $REL ($NAME): debug code reached a release build."
+        HELD=1
+      fi
+      ;;
+  esac
   if grep -rqaF -e "$TEXT" "$APP"; then
-    echo "The Debug app holds the tour fixture $NAME (${#TEXT} base64 characters)."
+    echo "The Debug app holds the tour fixture $REL (${#TEXT} base64 characters)."
   else
-    echo "The Debug app does not hold the tour fixture $NAME's base64 text."
+    echo "The Debug app does not hold the tour fixture $REL's base64 text."
   fi
-done
+done < <(find "$FIXTURES" -type f | LC_ALL=C sort)
 if [ "$COUNT" -eq 0 ]; then
   echo "::error::No tour fixture was found in $FIXTURES, so the Release app could not be looked at for one."
   exit 1
@@ -163,7 +189,7 @@ fi
 if [ "$HELD" -ne 0 ]; then
   exit 1
 fi
-echo "The Release app holds no trace of the picture tour: no launch key and none of its $COUNT fixtures."
+echo "The Release app holds no trace of the picture tour: none of its $KEY_COUNT launch keys and none of its $COUNT fixtures."
 
 # On the macos-26 job: the Release app once more, for a generic iPhone rather than the
 # simulator, unsigned (no certificate, no team, no profile): so the code only a real phone

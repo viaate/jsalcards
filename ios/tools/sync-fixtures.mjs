@@ -10,11 +10,15 @@
 // same names they have under pipeline/tests/. They are never edited by hand. Every school
 // and district in them is made up.
 //
-// The tour's fixtures (M1 5.1) are the files in Fixtures/tour/, the source. The app holds no
-// resource of them: ios/SnowlightKit/Sources/SnowlightKit/Tour/TourFixtures.swift holds each
-// as the base64 text of its bytes, on one line in one literal, every line of code inside one
-// `#if DEBUG` block, so a release build holds none of them (ios/tools/build.sh looks).
-// That file is written here and never edited by hand.
+// The tour's fixtures (M1 5.1, M3 5.1) are the files under Fixtures/tour/, the source: every
+// file at any depth and of every kind (M1's three .json files; from M3 the map's school
+// archive, tiles/tour-map-schools.pmtiles). The app holds no resource of them:
+// ios/SnowlightKit/Sources/SnowlightKit/Tour/TourFixtures.swift holds each as the base64
+// text of its bytes, on one line in one literal, every line of code inside one `#if DEBUG`
+// block, so a release build holds none of them (ios/tools/build.sh looks). A fixture's name
+// there is its path under Fixtures/tour/, with `.json` dropped (so M1's names stay
+// "tour-closed" and the rest); any other file keeps its whole path, such as
+// "tiles/tour-map-schools.pmtiles". That file is written here and never edited by hand.
 //
 // Exit codes:
 //   0  every copy matches (or, when copying, every file was copied and the tour's written)
@@ -84,36 +88,54 @@ function present(folder = TARGET) {
   return names;
 }
 
-/** The tour's fixtures, by name (the file's name without .json), sorted. */
+/** Every file under a folder, at any depth, as paths under it with forward slashes, sorted. */
+function filesUnder(folder, base = folder) {
+  const names = [];
+  for (const name of readdirSync(folder).sort()) {
+    const path = join(folder, name);
+    if (statSync(path).isDirectory()) names.push(...filesUnder(path, base));
+    else names.push(relative(base, path).split(sep).join('/'));
+  }
+  return names.sort();
+}
+
+/**
+ * The tour's fixtures: every file under Fixtures/tour/, at any depth and of every kind, by
+ * name (its path there, `.json` dropped), sorted by path.
+ */
 function tourFixtures() {
   if (!existsSync(TOUR_SOURCE)) throw new Error('ios/SnowlightCore/Tests/SnowlightCoreTests/Fixtures/tour/ is missing');
-  const names = readdirSync(TOUR_SOURCE)
-    .filter((name) => name.endsWith('.json'))
-    .sort();
-  if (names.length === 0) throw new Error('no .json file in Fixtures/tour/');
-  return names.map((file) => {
-    const name = file.slice(0, -'.json'.length);
-    if (!/^[a-z0-9-]+$/.test(name)) throw new Error(`Fixtures/tour/${file}: a fixture's name is lower-case letters, digits and hyphens only`);
-    return { name, base64: readFileSync(join(TOUR_SOURCE, file)).toString('base64') };
+  const paths = filesUnder(TOUR_SOURCE);
+  if (paths.length === 0) throw new Error('no file under Fixtures/tour/');
+  return paths.map((path) => {
+    const name = path.endsWith('.json') ? path.slice(0, -'.json'.length) : path;
+    // Each part of the path: letters, digits and hyphens, the last with one extension.
+    if (!/^([A-Za-z0-9-]+\/)*[A-Za-z0-9-]+(\.[A-Za-z0-9]+)?$/.test(name)) {
+      throw new Error(`Fixtures/tour/${path}: a fixture's path is letters, digits and hyphens, folders and one extension only`);
+    }
+    return { name, base64: readFileSync(join(TOUR_SOURCE, ...path.split('/'))).toString('base64') };
   });
 }
 
 /** The text of Tour/TourFixtures.swift for these fixtures. */
 function tourFile(fixtures) {
   const lines = [
-    '// The picture tour\'s My School fixtures (M1 5.1). Debug builds only: nothing in this folder',
-    '// exists in a release build, and no package holds the fixtures as a resource.',
+    '// The picture tour\'s fixtures: My School\'s (M1 5.1) and the map\'s (M3 5.1). Debug builds',
+    '// only: nothing in this folder exists in a release build, and no package holds the fixtures',
+    '// as a resource.',
     '//',
-    '// Written by ios/tools/sync-fixtures.mjs from',
+    '// Written by ios/tools/sync-fixtures.mjs from every file under',
     '// ios/SnowlightCore/Tests/SnowlightCoreTests/Fixtures/tour/, the source: each fixture is the',
-    '// base64 text of that file\'s bytes, on one line. Never edited by hand;',
+    '// base64 text of that file\'s bytes, on one line, by its path there (`.json` dropped).',
+    '// Never edited by hand;',
     '// `node ios/tools/sync-fixtures.mjs --check` fails when this file differs from its fixtures.',
     '',
     '#if DEBUG',
     '',
     'import Foundation',
     '',
-    '/// The tour\'s fixtures, each by the name -tour.fixture gives it.',
+    '/// The tour\'s fixtures, each by its path under Fixtures/tour/ (`.json` dropped): M1\'s by the',
+    '/// name -tour.fixture gives it.',
     'enum TourFixtures {',
     '    /// The bytes of the fixture of this name, or nil when there is none.',
     '    static func bytes(named name: String) -> Data? {',
@@ -143,9 +165,14 @@ function main(argv) {
   const checking = argv[0] === '--check';
   let names;
   let tour;
+  let tourCount = 0;
+  let tourNames = [];
   try {
     names = wanted();
-    tour = tourFile(tourFixtures());
+    const fixtures = tourFixtures();
+    tourCount = fixtures.length;
+    tourNames = fixtures.map((fixture) => fixture.name);
+    tour = tourFile(fixtures);
   } catch (error) {
     say(`sync-fixtures: ${error instanceof Error ? error.message : String(error)}`);
     return 3;
@@ -185,7 +212,7 @@ function main(argv) {
       say(`The tour's fixtures and ${TOUR_FILE} differ. Write it again (node ios/tools/sync-fixtures.mjs); it is never edited by hand.`);
     }
     if (!same || !tourSame) return 1;
-    say(`fixtures: ${names.length} copies match the pipeline's files; ${TOUR_FILE} matches Fixtures/tour/`);
+    say(`fixtures: ${names.length} copies match the pipeline's files; ${TOUR_FILE} matches Fixtures/tour/ (${tourCount} files: ${tourNames.join(', ')})`);
     return 0;
   }
 
@@ -196,7 +223,7 @@ function main(argv) {
     writeFileSync(copy, readFileSync(join(SOURCE, ...name.split('/'))));
   }
   writeFileSync(join(REPO, ...TOUR_FILE.split('/')), tour);
-  say(`fixtures: copied ${names.length} files${extra.length > 0 ? `, removed ${extra.length}` : ''}; wrote ${TOUR_FILE}`);
+  say(`fixtures: copied ${names.length} files${extra.length > 0 ? `, removed ${extra.length}` : ''}; wrote ${TOUR_FILE} (${tourCount} files: ${tourNames.join(', ')})`);
   return 0;
 }
 
