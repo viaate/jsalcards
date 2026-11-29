@@ -134,6 +134,12 @@ HOOK_HYPE: Final = ("huge", "massive", "insane")
 """The words of :data:`HYPE` a hook post may say: loud, and no claim about anyone else. Every
 other one (a comparison, another product or person, "AI", "the only", "unique") it may not:
 the "No one else" rule holds every post."""
+HOOK_WE: Final = ("we", "we're", "we've")
+"""The words of :data:`PRODUCT` a hook post may say, meaning Snowlight (the lead's "We already
+know which schools")."""
+HOOK_DATES: Final = ("tomorrow",)
+"""The date words a hook post may say in a general sense ("Tomorrow could be a snow day"):
+:func:`_state_claims` still refuses a state claimed for it ("closed tomorrow")."""
 SITE_DOMAIN: Final = re.compile(r"(?<![\w@./:-])snowlightmap\.com(?![\w/@-]|\.\w)", re.IGNORECASE)
 """The one domain a hook post may name: the site's own, bare (no scheme, path or subdomain)."""
 LINK_WEIGHT: Final = 23
@@ -1294,6 +1300,13 @@ def still_true(line: str, facts: Facts) -> bool:
     )
 
 
+def launched(facts: Facts) -> bool:
+    """Whether the facts say Snowlight is live (their ``launch`` fact is LIVE): the facts of
+    the open site (``social/facts-at-launch.md``), never of the locked one."""
+    launch = facts.get("launch")
+    return launch is not None and launch.status == "LIVE"
+
+
 def closings_shown(facts: Facts) -> bool:
     """Whether pictures and cards may show closings: only while the facts file marks the
     ``closings`` fact LIVE. A file without it shows none."""
@@ -2096,8 +2109,10 @@ def _chance_given(text: str) -> list[str]:
     return problems
 
 
-def _numbers(text: str, facts: Facts, image_description: str) -> list[str]:
-    """Numbers in digits or words, and dates, the facts do not give as the post uses them."""
+def _numbers(text: str, facts: Facts, image_description: str, *, hook: bool = False) -> list[str]:
+    """Numbers in digits or words, and dates, the facts do not give as the post uses them; a
+    ``hook`` post may say "tomorrow" as a word of its own (:data:`HOOK_DATES`), since
+    :func:`_state_claims` refuses any state it would claim for it."""
     problems: list[str] = []
     said = facts.said
     for number in sorted(numbers_in(text)):
@@ -2113,6 +2128,8 @@ def _numbers(text: str, facts: Facts, image_description: str) -> list[str]:
     if match := NEXT.search(text):
         problems.append(f"it gives a date ('{match.group().lower()}') the facts do not")
     for word in sorted({match.group().lower() for match in DATE_WORDS.finditer(text)}):
+        if hook and word in HOOK_DATES:
+            continue
         sources = [said, image_description]
         if not any(_uses(source, word) for source in sources) or not used_as_in(
             text, word, sources
@@ -2154,7 +2171,10 @@ def _others_and_claims(  # noqa: PLR0912 - a rule a branch
     problems += [f"it says '{word.strip()}'" for word in BANNED if word in lowered]
     squashed = re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKC", text).lower())
     problems += [f"it names another product ('{name}')" for name in NAMES if name in squashed]
-    if match := SNOW_DAY_THING.search(text):
+    untagged = HASHTAG_WORD.sub(
+        lambda found: " " if found.group(1).lower() in HASHTAGS else found.group(), text
+    )
+    if match := SNOW_DAY_THING.search(untagged):
         problems.append(f"it speaks of other snow day products ('{match.group().lower()}')")
     if word := _hype(text, facts, HOOK_HYPE if hook else ()):
         problems.append(f"it says '{word}' (hype or a comparison)")
@@ -2172,7 +2192,7 @@ def _others_and_claims(  # noqa: PLR0912 - a rule a branch
     if (word := _has(text, ACCURACY)) or (call := ACCURACY_CALL.search(text)):
         said = word or (call.group().lower() if call else "")
         problems.append(f"it claims accuracy ('{said}'); no accuracy is ever posted")
-    if word := _has(text, PRODUCT):
+    if word := _has(text, [word for word in PRODUCT if not hook or word not in HOOK_WE]):
         problems.append(f"it says '{word}', which the facts do not say of Snowlight")
     if match := DISTRICT_NAME.search(text):
         problems.append(f"it names a school or district ('{match.group()}')")
@@ -2229,6 +2249,271 @@ def _forecasts(text: str, facts: Facts) -> list[str]:
                 " gives a forecast"
             ]
     return []
+
+
+PLACES: Final = re.compile(
+    r"\b(?:Midwest|Mid-?west|Northeast|North\s+East|Southeast|Southwest|Northwest|Pacific"
+    r"\s+Northwest|New\s+England|Great\s+Lakes|Great\s+Plains|Plains|Rockies|Rocky\s+Mountains"
+    r"|Appalachia|Gulf\s+Coast|East\s+Coast|West\s+Coast|Mid-?Atlantic|Upstate|Deep\s+South"
+    r"|Sun\s+Belt|Rust\s+Belt|Snow\s+Belt|Front\s+Range|Tri-?State|Dakotas|Carolinas"
+    r"|New\s+York\s+City|NYC|Buffalo|Rochester|Syracuse|Albany|Boston|Philadelphia|Philly"
+    r"|Pittsburgh|Chicago|Detroit|Cleveland|Columbus|Cincinnati|Indianapolis|Milwaukee"
+    r"|Minneapolis|St\.?\s+Paul|Duluth|Denver|Salt\s+Lake|Seattle|Portland|Spokane|Boise"
+    r"|Omaha|Des\s+Moines|Kansas\s+City|St\.?\s+Louis|Nashville|Atlanta|Dallas|Houston|Austin"
+    r"|Baltimore|Erie|Anchorage|Fairbanks|Burlington|Hartford|Providence|Newark"
+    r"|Grand\s+Rapids|Madison|Fargo|Billings|Cheyenne|Toledo|Akron|Louisville|Richmond"
+    r"|Charlotte|Raleigh|Memphis|Tulsa|Wichita|Lansing|Flint|Green\s+Bay|Ann\s+Arbor)\b",
+    re.IGNORECASE,
+)
+"""Regions and cities by name: a post names one only where the picture's description or the
+facts do (and a hook post no other capitalized name either, :func:`_names_in`)."""
+TITLE_NAME: Final = re.compile(
+    r"\b(?:Mr|Mrs|Ms|Mx|Dr|Miss|Principal|Superintendent|Coach|Officer|Sir|Madam|Professor"
+    r"|Prof|Dean|Mayor|Governor|Senator)\.?\s+[A-Z]"
+)
+""""Mr. Smith", "Principal Lee": the posts name no person."""
+HOOK_CAPS: Final = frozenset(
+    """
+    pov ok okay lol nope yep yes nah plot twist hot take fun fact real talk quick reminder
+    nobody everybody everyone someone somebody anyone anybody nothing everything something
+    tomorrow tonight today tell me name be honest imagine picture same raise hands hand
+    """.split()  # noqa: SIM905 - a word list reads best as text
+)
+"""Words a hook post may capitalize that the facts do not hold: none names a place, a person
+or a thing (:func:`_names_in`)."""
+NAME_NEXT: Final = frozenset(
+    [
+        "schools",
+        "school",
+        "county",
+        "district",
+        "districts",
+        "public",
+        "city",
+        "is",
+        "are",
+        "was",
+        "were",
+        "says",
+        "said",
+        "got",
+        "gets",
+        "closed",
+        "closes",
+        "canceled",
+        "cancelled",
+        "called",
+    ]
+)
+"""A word after a sentence's first word that makes that word read as a name ("Buffalo
+schools", "Detroit is", "Smith says")."""
+CLOSED_NOW: Final = re.compile(
+    r"\b(?:are|is|were|was|got|get|getting|gets|all)\s+(?:all\s+)?(?:closed|closing|shut"
+    r"(?:\s+down)?|canceled|cancelled|cancell?ing|delayed)\b|\bshut(?:s|ting)?\s+down\b"
+    r"|\bschools?(?:'s|\u2019s)?\s+(?:is\s+|are\s+)?(?:out|off)\b"
+    r"|\b(?:pouring|rolling|flooding|piling|stacking)\s+(?:in|up)\b"
+    r"|\bclosed\s+(?:today|tomorrow|tonight|this\s+week)\b"
+    r"|\b(?:it's|it\u2019s|it\s+is|its)\s+(?:a|officially\s+a)\s+snow\s+day\b"
+    r"|\bsnow\s+day\s+(?:across|in|for|all\s+over)\s+(?:the\s+)?(?-i:[A-Z])"
+    r"|\bno\s+school\s+(?:today|tomorrow|tonight)\b",
+    re.IGNORECASE,
+)
+"""A claim about schools' closings now ("Closings are pouring in", "Buffalo schools are
+closed", "It's a snow day across the Midwest"): only with a fresh card that shows closings
+(:func:`_state_claims`), and never in a clause that only says what happens when one does
+(:data:`GENERIC`)."""
+YOUR_STATE: Final = re.compile(
+    r"\byour\s+(?:kid'?s\s+|kids'\s+|child'?s\s+|own\s+)?(?:school|schools|district)"
+    r"(?:'s|\u2019s)?\s+(?:[\w']+\s+){0,4}?(?:is|are|was|went|goes|got|gets|will\s+be|just)\s+"
+    r"(?:\w+\s+)?(?:closed|closing|open|delayed|canceled|cancelled|out|off|up|down|high|low"
+    r"|higher|lower|rising|spiking|climbing|dropping|falling|done)\b",
+    re.IGNORECASE,
+)
+"""A reader's school's state or chance ("Your school's chance for tomorrow is up", "your
+school is closed tomorrow"): no card ever shows a reader's own school."""
+CHANCE_LEVEL: Final = re.compile(
+    r"\b(?:chances?|odds)\b(?:\s+[\w']+){0,4}?\s+(?:is|are|went|go|goes|just|look|looks|got"
+    r"|getting)\s+(?:way\s+|really\s+|so\s+|very\s+)?(?:up|down|high|low|higher|lower|rising"
+    r"|spiking|climbing|dropping|falling|good|great|huge|massive|insane)\b"
+    r"|\b(?:chances?|odds)\s+(?:rises?|rose|jumps?|jumped|drops?|dropped|spikes?|spiked"
+    r"|climbs?|climbed|soars?|soared|skyrockets?)\b",
+    re.IGNORECASE,
+)
+"""A chance's level now ("Snow day chances are high tonight"): only with a fresh card that
+gives one."""
+GENERIC: Final = re.compile(
+    r"\b(?:that|which|when|whenever|if|once|whose|every\s+time|the\s+moment|as\s+soon\s+as)\b",
+    re.IGNORECASE,
+)
+"""Words that make a clause say what happens when a school closes, not that one has."""
+WEATHER_SOON: Final = re.compile(
+    r"\b(?:snow(?!\s*days?\b)(?!light)|snowfall|snowstorms?|storms?|blizzards?|ice|sleet"
+    r"|freezing\s+rain|nor'?easters?|cold\s+snap|arctic\s+blast|polar\s+vortex|flakes|inches"
+    r"|lake\s+effect|whiteout)\b[^.?!;:,]{0,40}?\b(?:tonight|tomorrow|this\s+week(?:end)?"
+    r"|overnight|later\s+today|hitting|hits|slamming|slams|rolling\s+in|moving\s+in|on\s+the"
+    r"\s+way|incoming|headed|heading|coming|expected|arriving|arrives|dumping|will)\b"
+    r"|\b(?:tonight|tomorrow|this\s+week(?:end)?|overnight)\b[^.?!;:,]{0,30}?\b(?:snow(?!\s*days?"
+    r"\b)(?!light)|snowstorms?|storms?|blizzards?|ice|sleet|inches|flakes)\b",
+    re.IGNORECASE,
+)
+"""A forecast in other words ("Snowstorm hitting the Northeast tonight"): no fact gives one."""
+ALERT_NAMES: Final = re.compile(
+    r"\b(?:winter\s+storm|ice\s+storm|lake\s+effect\s+snow|blizzard|cold|hurricane|tropical"
+    r"\s+storm)\s+(?:warnings?|watch(?:es)?)\b|\bwinter\s+weather\s+advisor(?:y|ies)\b"
+    r"|\bstorm\s+(?:drills?|days?|nights?)\b|\bmade-up\s+storms?\b",
+    re.IGNORECASE,
+)
+"""The weather service's alert names and the facts' own storm words: not forecasts."""
+OPEN_NOW: Final = re.compile(
+    r"\b(?:it's|it\u2019s|it\s+is|we're|we\s+are|snowlight\s+is|snowlight's|the\s+site\s+is"
+    r"|the\s+map\s+is|doors\s+are|is|are|now)\s+(?:officially\s+)?(?:live|open|here|out)\b"
+    r"(?!\s+(?:soon|next|this\s+winter))|\bout\s+now\b|\bopen\s+now\b|\bnow\s+open\b"
+    r"|\bavailable\s+now\b|\bnow\s+available\b|\bdoors\s+(?:are\s+)?open\b|\bcome\s+on\s+in\b"
+    r"|\bgo\s+try\s+it\b|\btry\s+it\s+(?:now|today|out)\b|\bopen\s+to\s+everyone\b",
+    re.IGNORECASE,
+)
+"""A claim the site is open: refused while the facts' launch is not LIVE."""
+LOCKED_NOW: Final = re.compile(
+    r"\bwait\s*-?\s*list\b|\bbehind\s+(?:a|the)\s+lock\b|\b(?:still|is|stays?|staying)\s+locked\b"
+    r"|\bcoming\s+soon\b|\b(?:launch(?:es|ing)?|goes\s+live|going\s+live|opens?|opening|unlocks?"
+    r"|unlocking)\s+soon\b|\bnot\s+(?:yet\s+)?(?:live|open)\b|\bbefore\s+(?:the\s+)?launch\b"
+    r"|\bcount\s*down\b|\bsneak\s+peek\b|\balmost\s+(?:time|here|live|open)\b",
+    re.IGNORECASE,
+)
+"""A claim the site is still locked (a waitlist, a countdown): refused once the launch is
+LIVE."""
+WORLD: Final = re.compile(
+    r"\b(?:in|across)\s+the\s+world\b|\bworld\s*wide\b|\bglobal(?:ly)?\b|\bon\s+earth\b"
+    r"|\bevery\s+country\b|\binternational(?:ly)?\b|\bplanet\b|\bnorth\s+america\b",
+    re.IGNORECASE,
+)
+"""Coverage past the US: the directory holds US schools only."""
+ALL_US: Final = re.compile(
+    r"\bevery\s+(?:\w+\s+)?(?:school|district|state)s?\s+in\s+(?:the\s+)?(?:US|USA|U\.S\.?"
+    r"|country|nation|America)\b|\bnation\s*wide\b|\bcoast\s+to\s+coast\b|\ball\s+50\s+states\b"
+    r"|\bevery\s+(?:US|U\.S\.|American)\s+school\b|\bevery\s+state\b",
+    re.IGNORECASE,
+)
+"""All of the US: true of the map and the directory, but the chances cover the lower 48
+states only (:func:`_state_claims`)."""
+NOT_FEATURES: Final = re.compile(
+    r"\b(?:iphone|ipad|android|apple\s+watch|app\s+store|play\s+store|flights?|airports?"
+    r"|airlines?|widgets?|smartwatch|alexa|siri)\b",
+    re.IGNORECASE,
+)
+"""Things Snowlight has only once the facts say so (the iPhone page, Flights)."""
+
+
+def _clause_of_match(text: str, start: int) -> str:
+    """The clause holding ``start`` (between , ; : . ? ! or a line break)."""
+    begin = max(text.rfind(mark, 0, start) for mark in ",;:.?!\n") + 1
+    ends = [at for mark in ",;:.?!\n" if (at := text.find(mark, start)) != -1]
+    return text[begin : min(ends) if ends else len(text)]
+
+
+def _names_in(text: str, facts: Facts, image_description: str) -> list[str]:
+    """Capitalized names a hook post gives that neither the facts nor the picture's
+    description hold: any capitalized word inside a sentence, and a sentence's first word
+    when the next is capitalized too or reads as a name (:data:`NAME_NEXT`)."""
+    allowed = vocabulary(facts, image_description) | {
+        form for word in HOOK_CAPS for form in _forms(word)
+    }
+    plain = HASHTAG_WORD.sub(" ", text)
+    for sentence in re.split(r"(?<=[.!?:;])\s+|\n+|\s+[-\u2013]\s+", plain):
+        words = re.findall(r"[A-Za-z][A-Za-z'\u2019-]*", sentence)
+        for at, word in enumerate(words):
+            if not word[0].isupper():
+                continue
+            after = words[at + 1] if at + 1 < len(words) else ""
+            if at == 0 and not after[:1].isupper() and after.lower() not in NAME_NEXT:
+                continue
+            bare = re.sub(r"(?:'s|\u2019s|')$", "", word).lower()
+            if bare in FUNCTION_WORDS or _forms(bare) & allowed:
+                continue
+            return [f"it names '{word}', which the facts and the picture's description do not"]
+    return []
+
+
+def _state_claims(  # noqa: PLR0912 - one rule a branch
+    text: str, facts: Facts, image_description: str, *, image_is_today: bool
+) -> list[str]:
+    """Claims of a state now that only a run's own fresh card or the facts can back: closings
+    now, a chance's level, a reader's school, a forecast in other words, the site open while
+    the launch is coming or locked once it is live, coverage past the US or a chance for all
+    of it, a place, a person, and a feature the facts do not give."""
+    problems: list[str] = []
+    describe = " ".join(image_description.split())
+    shows_closings = image_is_today and LIT_PLACE.search(describe) is not None
+    shows_chance = image_is_today and mentions_chance(describe)
+    for match in CLOSED_NOW.finditer(text):
+        if GENERIC.search(_clause_of_match(text, match.start())):
+            continue
+        if not shows_closings:
+            problems.append(
+                f"it says schools are closed now ('{match.group().lower()}'), but the run's"
+                " fresh card shows no closings"
+            )
+            break
+    if (said := YOUR_STATE.search(text)) and not GENERIC.search(
+        _clause_of_match(text, said.start())
+    ):
+        problems.append(
+            f"it gives a reader's school's state ('{said.group().lower()}'); no card shows it"
+        )
+    for match in CHANCE_LEVEL.finditer(text):
+        if not shows_chance and not GENERIC.search(_clause_of_match(text, match.start())):
+            problems.append(
+                f"it gives a chance's level ('{match.group().lower()}'), but the run's fresh"
+                " card gives none"
+            )
+            break
+    plain = ALERT_NAMES.sub(" ", _without(text, NOT_FORECASTS))
+    launch = facts.get("launch")
+    for match in WEATHER_SOON.finditer(plain):
+        if launch is not None and _has(_clause_of_match(plain, match.start()), launch.terms):
+            continue
+        problems.append(
+            f"it forecasts the weather ('{match.group().lower()}'); no fact gives a forecast"
+        )
+        break
+    live = launched(facts)
+    if (
+        not live
+        and (said := OPEN_NOW.search(text))
+        and "waitlist" not in _clause_of_match(text, said.start()).lower()
+    ):
+        problems.append(
+            f"it says the site is open ('{said.group().lower()}') while the launch is coming"
+        )
+    if live and (said := LOCKED_NOW.search(text)):
+        problems.append(
+            f"it says the site is locked or coming ('{said.group().lower()}'), but it is live"
+        )
+    if said := WORLD.search(text):
+        problems.append(f"it claims more than the US ('{said.group().lower()}')")
+    for sentence in _sentences(text):
+        if (
+            (said := ALL_US.search(sentence))
+            and mentions_chance(sentence)
+            and "lower 48" not in sentence.lower()
+        ):
+            problems.append(
+                f"it gives a chance for all of the US ('{said.group()}'); the chances cover"
+                " the lower 48 states"
+            )
+            break
+    known = f"{describe} {facts.said}".lower()
+    for match in PLACES.finditer(text):
+        if " ".join(match.group().lower().split()) not in known:
+            problems.append(f"it names {match.group()}, which the picture's description does not")
+            break
+    if TITLE_NAME.search(text):
+        problems.append("it names a person")
+    for match in NOT_FEATURES.finditer(text):
+        if match.group().lower() not in facts.said.lower():
+            problems.append(f"it says '{match.group()}', which no fact says Snowlight has")
+            break
+    return problems
 
 
 def check(  # noqa: PLR0912, PLR0913, PLR0915 - one rule a branch; the post and its sources
@@ -2315,11 +2600,14 @@ def check(  # noqa: PLR0912, PLR0913, PLR0915 - one rule a branch; the post and 
             problems.append(f"it names {state}, which the picture's description does not")
     problems += _closings_places(text, image_description)
     problems += _forecasts(text, facts)
+    problems += _state_claims(text, facts, image_description, image_is_today=image_is_today)
+    if hook:
+        problems += _names_in(text, facts, image_description)
     if not chances_shown(facts):
         problems += _chance_given(text)
         if mentions_chance(image_description):
             problems.append("the picture's description gives a chance while chances are TESTING")
-    problems += _numbers(text, facts, image_description)
+    problems += _numbers(text, facts, image_description, hook=hook)
     if not image_is_today:
         if now_word := _has(text, NOW_WORDS):
             problems.append(f"it says '{now_word}' but the picture is an older one")

@@ -2,7 +2,7 @@
   "id": "0071",
   "style": "hook",
   "when": "live",
-  "text": "Several times a day the model labels finished school days from the closing lists, so it can learn from them. 📚 snowlightmap.com",
+  "text": "Last bell rings, the map flips. 🔔 In the afternoon, on each school's own clock, Snowlight shows that school's next day, with the model's chance.",
   "pictures": [
     "closings",
     "region"

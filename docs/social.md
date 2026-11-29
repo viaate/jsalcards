@@ -41,7 +41,10 @@ own account as the managing one.
   until the Haiku writer is switched on (the first nine, `0002` to `0010`, ran out on Oct 30;
   `0011` to `0031`, queued Nov 14, are seven days at three a day, and ran out on Nov 20;
   `0032` to `0041` are 10 locked posts to the launch and `0042` to `0092` are 51 live posts
-  from launch day on, queued Nov 29, about seventeen days at three a day). Posted files stay in the
+  from launch day on, queued Nov 29, about seventeen days at three a day; `0093` to `0104`
+  are 12 `"any"` posts true either way, after both, which fill a launch that slips past the
+  locked posts and the days after the live ones run out, about Dec 18 to 22: the lead
+  plans the next refill before Dec 15). Posted files stay in the
   queue as the voice reference: D1 records each as posted, so none goes twice, and one whose
   words a later change of the facts file no longer holds is listed in
   `POSTED_BEFORE_A_FACT_CHANGED` (`pipeline/tests/social/test_rules_real.py`) instead of being
@@ -79,10 +82,42 @@ or commit subjects, which only Haiku's drafts carry). For a hook post only:
 
 Every rule of what is true still holds a hook post: numbers only as the facts use them, no
 chance while chances are TESTING, no closings offered while they are private, nothing called
-live that is not, no launch date, no forecast, no accuracy claim, no school, district or
-person named, no other product, no @mention, no em dash, the 270 cap, and model first. The
-lead's ruling: loud, yes; false facts, no. "Tomorrow could be a snow day" is fine; "your school
-is closed tomorrow" is not. A countdown says "soon", never a date (a launch can slip).
+live that is not, no launch date, no accuracy claim, no other product, no @mention, no em
+dash, the 270 cap, and model first. In place of the closed vocabulary, `rules._state_claims`
+(every post) and `rules._names_in` (a hook post) refuse what only a run's own card or the
+facts could back:
+
+- a closing now ("Closings are pouring in", "schools are closed", "shut down", "no school
+  tomorrow", "It's a snow day across ...") unless the run's fresh card shows closings, and
+  never in a clause that only says what happens when a school closes ("when a school is
+  closed, it glows" is fine);
+- a reader's own school's state or chance ("your school is closed tomorrow", "your school's
+  chance is up"): no card shows it; and a chance's level ("chances are high", "odds jumped")
+  unless the fresh card gives one;
+- a forecast in any words ("snowstorm hitting ... tonight", "snow on the way tomorrow"), the
+  weather service's alert names and the facts' own storm words aside;
+- the site called open while the facts' launch is COMING ("It's live", "Out now", "Doors are
+  open"), and a waitlist, a lock or a countdown once it is LIVE ("Coming soon", "Almost
+  time");
+- more than the US ("in the world") and a chance for all of it without "lower 48";
+- a region or city (`rules.PLACES`) the picture's description or the facts do not name, a
+  title and a name ("Mr. Smith"), and in a hook post any capitalized name the facts and the
+  picture's description do not hold ("Buffalo schools", "Jefferson County");
+- a feature no fact gives (iPhone, Android, Flights, an app store).
+
+A hook post may say "we" (Snowlight) and "tomorrow" in a general sense (`rules.HOOK_WE`,
+`rules.HOOK_DATES`), and an allowed hashtag next to the link. The lead's ruling: loud, yes;
+false facts, no. "Tomorrow could be a snow day. We already know which schools." is fine;
+"your school is closed tomorrow" is not. A countdown says "soon", never a date (a launch can
+slip), and the locked posts escalate in queue order ("soon", "almost time", "final checks",
+"last call" last).
+
+The queue is checked for sameness too (`test_rules_real.py`): the "real model / real closing
+records / not a guess" line in at most 2 of any 6 hook posts and never twice in a row, so the
+model fact is the hook itself, in varied words, not a closing tag; no opening shape (a
+question, a POV, "Hot take", one first word) twice in a row; no claim twice within 15 posts on
+the open site (10 on the locked one); a '!' or a hashtag in at least a quarter; and the link
+in about half of the live posts, first only on launch day (`0042` to `0044`).
 
 ## At the unlock: the facts at launch
 
@@ -90,13 +125,24 @@ is closed tomorrow" is not. A countdown says "soon", never a date (a launch can 
 except that the waitlist fact is gone (the waitlist goes off at launch), `map`, `search`,
 `chances`, `closings` and `launch` are LIVE and open to everyone, the aim no longer owns the
 words "one map", the notifications stay TESTING, and `| private` is dropped from every fact.
-**The unlock commit copies it over `social/facts.md`** (the facts are then the open site's at
-the same moment the posts' `when` switches). Until then, `test_rules_real.py` checks every
-`"live"` post against it and checks that it changes nothing else of `facts.md` (a change to
-any other fact must be made in both); once `web/index.html` holds no lock, the same test
-checks that `facts.md` holds exactly these facts, so the run checks the live posts against
-what they were written for. Without that copy, a live post that calls the site live is refused
-at post time (the run goes on to the next post and ends red).
+**The unlock commit copies it over `social/facts.md`** (`cp social/facts-at-launch.md
+social/facts.md`; the notifications stay TESTING until they ship), so the facts are the open
+site's at the same moment the posts' `when` switches. Until then, `test_rules_real.py` checks
+every `"live"` post against it (and every `"any"` post against both files) and checks that it
+changes nothing else of `facts.md` (a change to any other fact must be made in both).
+
+- **A missed copy.** If `web/index.html` holds no lock but `facts.md`'s launch is not LIVE,
+  `content.load` reads `facts-at-launch.md` in its place and the run says so as a warning
+  ("copy it over social/facts.md"): the live posts still go on launch day.
+- **When to push.** The run reads the checked-out commit, not the deployed site: push the
+  unlock at least 30 minutes before the next scheduled run (13:07, 17:37 or 00:41 UTC), so the
+  page that says "Snowlight is live" is the page people get.
+- **A re-lock** reverts the unlock and the facts copy in the same commit, and the lead reads
+  the locked posts left in the queue first ("Last call", "Almost time" would be stale after a
+  launch). A run on a locked site whose facts say Snowlight is live posts nothing and ends
+  red until they agree.
+- **Haiku**, if it is ever switched on, writes no waitlist post once the facts have no
+  waitlist fact (`post.Run.haiku`).
 
 ## The Haiku writer's switch
 

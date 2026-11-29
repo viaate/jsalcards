@@ -2,7 +2,7 @@
   "id": "0043",
   "style": "hook",
   "when": "live",
-  "text": "The lock is off. Search your school by name, city or ZIP code. The snow day model behind it is built on real closing records. snowlightmap.com",
+  "text": "snowlightmap.com: type your school, city or ZIP code. 👀 Your snow day chance, from a model trained on 2,388 real past school days. #snowday",
   "pictures": [
     "closings",
     "region"

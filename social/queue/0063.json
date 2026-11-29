@@ -2,7 +2,7 @@
   "id": "0063",
   "style": "hook",
   "when": "live",
-  "text": "Hot take: a district that gets lots of advisories closes on a smaller share of them. The snow day model counts that in. snowlightmap.com",
+  "text": "Fun fact: the model is trained on 2,388 real past school days. 1,547 with no school, 109 with a delayed start and 732 open. 📚",
   "pictures": [
     "closings",
     "region"

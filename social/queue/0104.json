@@ -1,0 +1,10 @@
+{
+  "id": "0104",
+  "style": "hook",
+  "when": "any",
+  "text": "Not many recorded days in a district? 🏘️ My model leans on the records of its nearby districts, county and state. Neighbors help.",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

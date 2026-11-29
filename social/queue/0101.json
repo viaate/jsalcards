@@ -1,0 +1,10 @@
+{
+  "id": "0101",
+  "style": "hook",
+  "when": "any",
+  "text": "The closings reader runs 24/7. 👀 And the snow day model works out a new set of chances about every 30 minutes, sooner when winter alerts change.",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

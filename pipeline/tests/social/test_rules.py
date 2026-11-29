@@ -153,9 +153,12 @@ def test_the_repository_facts_and_queue_pass_their_own_checks() -> None:
             == []
         ), item.id
     for item in content.queue:
-        # The open site has no waitlist: a live post links the site itself.
-        link = "link in my bio" if item.when != "live" else "snowlightmap.com"
-        assert link in item.text.lower(), item.id
+        # A locked post asks to join the waitlist; the open site has none, and a live or an
+        # "any" post links the site itself or nothing (S4, round 2: the link in about half).
+        if item.when == "locked":
+            assert "link in my bio" in item.text.lower(), item.id
+        else:
+            assert "waitlist" not in item.text.lower(), item.id
     for fact in content.facts.facts:
         lowered = fact.text.lower()
         for word in ("formula", "sdc", "calculator", "snow-data", "snowlight-data", "private repo"):

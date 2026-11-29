@@ -1,0 +1,10 @@
+{
+  "id": "0093",
+  "style": "hook",
+  "when": "any",
+  "text": "What's your school's snow day tell? 🧦 Mine is a snow day model trained on 11 past winters of records.",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

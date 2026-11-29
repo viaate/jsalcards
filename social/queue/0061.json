@@ -2,7 +2,7 @@
   "id": "0061",
   "style": "hook",
   "when": "live",
-  "text": "Search by ZIP code. 📍 Your school, its chance, and a snow day model built on real closing records. snowlightmap.com",
+  "text": "Send this to the friend who checks the forecast all evening before a storm. 🌙 The model reads the weather service's forecast for the school morning.",
   "pictures": [
     "closings",
     "region"

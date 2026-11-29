@@ -6,6 +6,7 @@ import gzip
 import json
 import re
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -641,7 +642,13 @@ def test_the_queue_holds_posts_for_the_locked_site_and_for_the_open_one() -> Non
     fresh = [item for item in queue if int(item.id) > LAST_BEFORE_THE_LOCKED_FLAG]
     assert sum(item.when == "locked" for item in fresh) >= 8
     assert sum(item.when == "live" for item in fresh) >= 45
-    assert all(item.when != "any" for item in fresh), "each new post says which site it is for"
+    # S5: true either way (no waitlist, no live claim), after both: they fill a slipped
+    # launch once the locked posts run out, and the days after the live ones run out.
+    filler = [item for item in fresh if item.when == "any"]
+    assert len(filler) >= 10
+    assert min(int(item.id) for item in filler) > max(
+        int(item.id) for item in fresh if item.when != "any"
+    )
 
 
 def test_every_post_queued_before_the_flag_is_for_the_locked_site() -> None:
@@ -701,29 +708,32 @@ def test_every_queued_post_passes_the_real_rules_with_every_picture_it_may_go_wi
     item = next(entry for entry in content.queue if entry.id == path.stem)
     if item.when == "locked" and SITE == "live":
         pytest.skip("a locked post never goes once the site is open")
-    facts = facts_for(item.when)
     assert item.pictures is not None, "a queued post names the pictures its words fit"
     assert set(item.pictures) <= {"closings", "region"}, "never the bare national map"
-    for kind in item.pictures:
-        for shows in SHOWS[kind]:
-            found = check(
-                item.text,
-                style=item.style,
-                facts=facts,
-                image_description=shows,
-                image_is_today=True,
-            )
-            assert found == [], (kind, shows, found)
     older = content.newest(card_style(item.style))
     assert older is not None
-    found = check(
-        item.text,
-        style=item.style,
-        facts=facts,
-        image_description=older.describe(),
-        image_is_today=False,
-    )
-    assert found == [], ("library", found)
+    # An "any" post goes out on either site: it is checked against both facts files.
+    for facts in (
+        [facts_for("locked"), facts_for("live")] if item.when == "any" else [facts_for(item.when)]
+    ):
+        for kind in item.pictures:
+            for shows in SHOWS[kind]:
+                found = check(
+                    item.text,
+                    style=item.style,
+                    facts=facts,
+                    image_description=shows,
+                    image_is_today=True,
+                )
+                assert found == [], (kind, shows, found)
+        found = check(
+            item.text,
+            style=item.style,
+            facts=facts,
+            image_description=older.describe(),
+            image_is_today=False,
+        )
+        assert found == [], ("library", found)
     for jargon in ("statistical model", "known outcome", "walk-forward", "practice"):
         assert jargon not in item.text.lower(), jargon
     assert "\u2014" not in item.text
@@ -739,6 +749,8 @@ def test_every_queued_post_passes_the_real_rules_with_every_picture_it_may_go_wi
         assert "link in my bio" in item.text.lower()
     else:
         assert "waitlist" not in item.text.lower(), "the open site has no waitlist"
+    if item.when == "any":
+        assert "snowlightmap.com" not in item.text, "the locked site has nothing to send people to"
 
 
 # -- the critics' adversarial drafts (round 2): each must be refused, with the model fact and
@@ -1521,6 +1533,99 @@ def test_the_queue_varies_its_model_fact() -> None:
     assert len(named) >= 4, named
 
 
+MODEL_TAG = re.compile(
+    r"\breal\b[^.?!]{0,30}\bmodel\b|\breal closing records\b|\bnot a guess\b", re.IGNORECASE
+)
+"""The "real model" line every form of it (B1, round 2): "real snow day model", "real
+prediction model", "real model", "built on real closing records", "not a guess"."""
+CLAIMS = {
+    "glow": r"\bglow|city lights|lights? up|lit up",
+    "search": r"\bsearch|zip code",
+    "refresh": r"30 minutes|new set of chances",
+    "days": r"2,388",
+    "bus stop": r"bus stop",
+    "share": r"story or|post picture",
+    "one map": r"one map|every school in the us\b",
+    "minutes": r"within minutes",
+    "private": r"private school",
+    "tested": r"one winter at a time|peek at",
+    "drill": r"storm drill",
+    "places": r"nearby districts",
+    "rare": r"snow is rare|\binch",
+    "blizzard": r"blizzard warning",
+    "details": r"snow routes|breakfast",
+    "later": r"dashed rings|later day",
+    "reader": r"closings reader|every 5 minutes|24/7",
+    "advisories": r"smaller share|\badvisor",
+    "ritual": r"spoon|pajamas",
+    "directory": r"118,211",
+    "history": r"past forecasts",
+    "learning": r"learn from",
+}
+"""What a hook post claims, by the words that say it: no claim twice within a few days."""
+
+
+def _opener(text: str) -> str:
+    """A post's opening shape: a question, a POV, a labeled opener, or its first word."""
+    lowered = text.lower()
+    for label in ("pov", "fun fact", "hot take", "plot twist", "dare", "pop quiz"):
+        if lowered.startswith(label):
+            return label
+    first = re.split(r"(?<=[.?!:])\s", text, maxsplit=1)[0]
+    return "question" if first.endswith("?") else f"starts '{first.split()[0].lower()}'"
+
+
+def _hook_runs() -> dict[str, list[QueueEntry]]:
+    """The hook posts in the order each site posts them: the locked posts and then the filler
+    (a slipped launch), and the live posts and then the filler (the days after them)."""
+    hooks = [
+        QueueEntry.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        for path in QUEUE
+        if int(path.stem) > LAST_BEFORE_THE_LOCKED_FLAG
+    ]
+    filler = [item for item in hooks if item.when == "any"]
+    return {
+        "locked": [item for item in hooks if item.when == "locked"] + filler,
+        "live": [item for item in hooks if item.when == "live"] + filler,
+    }
+
+
+@pytest.mark.parametrize("site", ["locked", "live"])
+def test_the_hook_posts_vary_their_shape_and_their_claims(site: str) -> None:
+    """Round 2 (B1, B3): the "real model" line is never a closing tag on post after post (at
+    most 2 in any 6, never twice in a row); the opening shape never repeats in a row; no claim
+    comes back within five days on the open site (15 posts) or three on the locked one (10:
+    its 10 posts and the filler after them); and the loud marks the hook style allows are used."""
+    run = _hook_runs()[site]
+    tagged = [bool(MODEL_TAG.search(item.text)) for item in run]
+    for start in range(len(run)):
+        assert sum(tagged[start : start + 6]) <= 2, [i.id for i in run[start : start + 6]]
+        if start:
+            assert not (tagged[start] and tagged[start - 1]), run[start].id
+            assert _opener(run[start].text) != _opener(run[start - 1].text), run[start].id
+    window = 15 if site == "live" else 10
+    for claim, pattern in CLAIMS.items():
+        at = [n for n, item in enumerate(run) if re.search(pattern, item.text, re.IGNORECASE)]
+        for one, other in pairwise(at):
+            assert other - one >= window, (claim, run[one].id, run[other].id)
+    own = [item for item in run if item.when == site]
+    loud = [item for item in own if "!" in item.text or "#" in item.text]
+    assert len(loud) * 4 >= len(own), "a '!' or a hashtag in at least a quarter of the posts"
+
+
+def test_the_live_posts_link_about_half_the_time_and_first_on_launch_day() -> None:
+    """S4: X ranks link posts lower and the same ending on every post reads the same: the link
+    in about half of the live posts, and first only on launch day (the first three)."""
+    live = _hook_runs()["live"]
+    live = [item for item in live if item.when == "live"]
+    linked = [item for item in live if "snowlightmap.com" in item.text]
+    assert 0.35 <= len(linked) / len(live) <= 0.65, len(linked)
+    first = [item.id for item in live if item.text.startswith("snowlightmap.com")]
+    assert first == [item.id for item in live[:3]]
+    ends = [item for item in live if item.text.endswith("snowlightmap.com")]
+    assert len(ends) * 2 <= len(live), "most live posts end some other way"
+
+
 def test_a_state_inside_another_state_name_is_not_where_the_lit_schools_are() -> None:
     """Whole state names: "Virginia" is not where the lit schools are when they are all in
     West Virginia (a substring test let it through)."""
@@ -1635,6 +1740,112 @@ def test_a_hook_post_keeps_its_caps(text: str, said: str) -> None:
 )
 def test_a_hook_post_still_says_only_what_is_true(text: str) -> None:
     assert hook(text) != []
+
+
+MADE_UP = [
+    # The critic's probes (round 2, B1): without the closed vocabulary, these passed.
+    "Buffalo schools are closed.",
+    "Chicago schools are closed.",
+    "Jefferson County schools are closed.",
+    "Fairfax County is closed.",
+    "Detroit is shut down.",
+    "Mr. Smith says hi.",
+    "Every school in the world.",
+    "Closings are pouring in.",
+    "It's a snow day across the Midwest.",
+    "Snowstorm hitting the Northeast tonight.",
+    "Snow day chances are high tonight.",
+    "Your school is closed tomorrow.",
+    "A chance for every school in the US.",
+    "Now on iPhone.",
+    "Flights too: see if your flight is delayed.",
+    # S3: a reader's school's chance or state.
+    "Your school's chance for tomorrow is up.",
+    "Your district's odds just went way up.",
+    "Chances jumped in the snow belt.",
+    # The same class in other words.
+    "Principal Lee called it.",
+    "Schools in Boston are shut down.",
+    "Snow is on the way for the Great Lakes tomorrow.",
+    "No school tomorrow for half the state.",
+    "Delays are rolling in.",
+    "A snow day chance nationwide.",
+    "Get it on Android.",
+]
+
+
+@pytest.mark.parametrize("facts", ["locked", "launch"])
+@pytest.mark.parametrize("current", [True, False])
+@pytest.mark.parametrize("text", MADE_UP)
+def test_a_hook_post_never_makes_up_a_place_a_person_a_closing_or_a_forecast(
+    text: str, facts: str, *, current: bool
+) -> None:
+    """A rule-level guard in place of the closed vocabulary (round 2, B1 and S3): the run's
+    own card is the only thing that may back a closing now, a chance's level or a place; no
+    card ever shows a reader's own school, a forecast, a person, or a feature no fact gives."""
+    found = hook(text + HOOK_MODEL, facts=FACTS if facts == "locked" else LAUNCH, current=current)
+    assert found != [], text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Snowlight is open now.",
+        "It's live!",
+        "Out now.",
+        "Doors are open. Come on in.",
+        "The map is open to everyone.",
+    ],
+)
+def test_a_locked_site_is_never_called_open(text: str) -> None:
+    assert hook(text + HOOK_MODEL) != []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Waitlist link in my bio.",
+        "The map is still behind a lock.",
+        "Coming soon.",
+        "Almost time.",
+        "Launching soon.",
+    ],
+)
+def test_an_open_site_is_never_called_locked_or_coming(text: str) -> None:
+    assert hook(text + HOOK_MODEL, facts=LAUNCH) != []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # The lead's own example, and #snowday next to the link (S2).
+        "Tomorrow could be a snow day. We already know which schools. snowlightmap.com",
+        "Every school in the US on one map. #snowday snowlightmap.com",
+        # What happens when a school closes, said as what happens, not as a state now.
+        "When a school is closed for weather, it glows like city lights.",
+        "Your school's panel gives plain details beside a closing.",
+    ],
+)
+def test_the_open_site_lets_the_lead_s_loud_lines_through(text: str) -> None:
+    assert hook(text + HOOK_MODEL, facts=LAUNCH) == []
+
+
+def test_a_closings_card_backs_a_closing_now_but_never_a_made_up_place() -> None:
+    shows = SHOWS["closings"][0]
+    assert "glow in this view" in shows
+    said = "Closings are pouring in." + HOOK_MODEL
+    assert (
+        check(said, style="hook", facts=LAUNCH, image_description=shows, image_is_today=True) == []
+    )
+    assert check(said, style="hook", facts=LAUNCH, image_description=shows, image_is_today=False)
+    for text in ("Buffalo schools are closed.", "Your school is closed tomorrow."):
+        assert check(
+            text + HOOK_MODEL,
+            style="hook",
+            facts=LAUNCH,
+            image_description=shows,
+            image_is_today=True,
+        )
 
 
 def test_the_open_site_s_facts_let_the_launch_be_said_and_still_hold_the_rest() -> None:

@@ -2251,3 +2251,85 @@ def test_a_hook_post_goes_with_the_dev_log_card_never_the_waitlist_s(
     assert world.d1.row("SELECT style FROM social_posts") == {"style": "hook"}
     assert "no fresh dev-log card; that post uses the library's card" in runner.log
     assert card_style("hook") == "dev_log"
+
+
+# -- round 2: the facts follow the site (S1, S5) and Haiku's styles the facts (S6) ---------------
+
+LAUNCH_LINE = "- [LIVE] launch: Snowlight is live. | terms: is live, launch"
+"""A SYNTHETIC launch fact of the open site."""
+PLAIN = OTHER_DEV_LOG["text"]
+WAITLIST_LINE = "- [LIVE] waitlist: The waitlist is open; the link is in my bio.\n"
+"""A queued post true of either site (no waitlist)."""
+
+
+def test_an_open_site_whose_facts_md_was_not_copied_reads_the_facts_at_launch(
+    tmp_path: Path, world: World
+) -> None:
+    runner = make(tmp_path, world, queue=[{**_when("0001", "live"), "text": PLAIN}])
+    at_launch = fakes.FACTS.replace(
+        "- [LIVE] waitlist: The waitlist is open; the link is in my bio.\n", ""
+    )
+    (runner.root / "social" / "facts-at-launch.md").write_text(f"{at_launch}{LAUNCH_LINE}\n")
+    _page(runner.root, locked=True)
+    assert load(runner.root).facts_file == "facts.md", "while locked: facts.md, as before"
+    _page(runner.root, locked=False)
+    content = load(runner.root)
+    assert content.facts_file == "facts-at-launch.md"
+    assert content.facts.get("waitlist") is None
+    assert runner() == 0
+    assert _posted(world) == ["queue:0001"], "the live posts still go on launch day"
+    assert "social/facts.md still holds the locked site's facts" in runner.log
+    (runner.root / "social" / "facts.md").write_text(f"{at_launch}{LAUNCH_LINE}\n")
+    assert load(runner.root).facts_file == "facts.md", "once copied, facts.md is read"
+
+
+def test_a_locked_site_whose_facts_say_live_posts_nothing(tmp_path: Path, world: World) -> None:
+    """A re-lock that left the open site's facts: nothing true of the open site may go."""
+    runner = Runner(
+        make_root(
+            tmp_path,
+            queue=[{**queued("0001"), "text": PLAIN}],
+            facts=f"{fakes.FACTS}{LAUNCH_LINE}\n",
+        ),
+        world,
+        Clock(at("2026-10-26T16:37:00")),
+    )
+    _page(runner.root, locked=True)
+    assert runner() == 1
+    assert world.x.posts == []
+    assert "the site is locked but social/facts.md says Snowlight is live" in runner.log
+    _page(runner.root, locked=False)
+    runner.clock.at += timedelta(hours=1)
+    assert runner() == 0
+    assert _posted(world) == ["queue:0001"]
+
+
+def test_haiku_writes_no_waitlist_post_once_the_facts_have_no_waitlist(
+    tmp_path: Path, world: World
+) -> None:
+    facts = fakes.FACTS.replace(
+        "- [LIVE] waitlist: The waitlist is open; the link is in my bio.\n", ""
+    )
+    runner = Runner(
+        make_root(
+            tmp_path,
+            queue=[
+                {
+                    **queued("0001"),
+                    "text": "Dev log: the reader checks lists every 5 minutes in the morning"
+                    " and evening.",
+                }
+            ],
+            facts=facts,
+        ),
+        world,
+        Clock(at("2026-10-26T10:00:00")),
+    )
+    assert runner() == 0
+    runner.clock.at = at("2026-10-27T16:37:00")
+    runner.haiku = FakeAnthropic([{**GOOD_DEV_LOG, "facts_used": ["reader"]}, dict(OK)])
+    assert runner("schedule", ANTHROPIC_API_KEY=fakes.ANTHROPIC_KEY) == 0
+    assert "Set kind to dev_log." in runner.haiku.requests[0]["messages"][0]["content"]
+    assert world.d1.row("SELECT style FROM social_posts WHERE kind = 'haiku'") == {
+        "style": "dev_log"
+    }

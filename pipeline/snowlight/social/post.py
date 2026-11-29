@@ -67,6 +67,7 @@ from snowlight.social.rules import (
     chances_shown,
     check,
     closings_shown,
+    launched,
     mentions_chance,
     mentions_closings,
 )
@@ -447,8 +448,14 @@ class Run:
             hours = QUIET.total_seconds() / 3600
             self.say(f"social: something was posted in the last {hours:g} hours: no Haiku post")
             return None
+        # Haiku's two styles in turn, but no waitlist post once the facts have no waitlist
+        # (the open site's facts, S6 round 2).
         style: Style = (
-            "waitlist" if last is not None and last.get("style") == "dev_log" else "dev_log"
+            "waitlist"
+            if last is not None
+            and last.get("style") == "dev_log"
+            and self.content.facts.get("waitlist") is not None
+            else "dev_log"
         )
         image = picture_for(self.content, self.fresh, style, None, None, say=self.say)
         if image is None:
@@ -1012,6 +1019,27 @@ def _start(env: Env, root: Path, deps: Deps, picture: Path | None, begun: dateti
     return Run(env, deps, content, store, secrets, github, run_id, now, begun, fresh, switched_on)
 
 
+def _facts_fit(content: Content, site: Site | None, say: Callable[[str], None]) -> bool:
+    """Whether the facts are the site's: on an open site whose facts.md still holds the locked
+    site's facts the run reads the open site's (:func:`content.load`) and says so; on a locked
+    site whose facts say Snowlight is live (a re-lock that kept the launch facts) nothing posts,
+    since a post true of the open site would be false of the locked one."""
+    if content.facts_file != "facts.md":
+        say(
+            "::warning::social: the site is open but social/facts.md still holds the locked"
+            f" site's facts: the posts are checked against social/{content.facts_file}"
+            " (copy it over social/facts.md)"
+        )
+    if site == "locked" and launched(content.facts):
+        say(
+            "::error::social: the site is locked but social/facts.md says Snowlight is live"
+            " (a re-lock puts the locked site's facts back in the same commit): nothing posts"
+            " until they agree"
+        )
+        return False
+    return True
+
+
 def run(env: Env, root: Path, event: str, deps: Deps, picture: Path | None = None) -> int:
     """One run; its exit code (1 when the owner or the lead should look). ``picture`` is the
     Render step's folder (:mod:`snowlight.social.render`)."""
@@ -1037,6 +1065,8 @@ def run(env: Env, root: Path, event: str, deps: Deps, picture: Path | None = Non
                 site
             ]
         )
+        if not _facts_fit(one.content, site, one.say):
+            return 1
         pick, refused, waiting = _queued(one.content, taken, one.fresh, one.say, site)
         if waiting:
             refused = True  # red: the fresh card the queue waits for failed

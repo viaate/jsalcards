@@ -32,6 +32,7 @@ from snowlight.social.rules import (
     QueueStyle,
     chances_shown,
     closings_shown,
+    launched,
     mentions_chance,
     mentions_closings,
     parse_facts,
@@ -46,6 +47,11 @@ PAGE: Final = Path("web") / "index.html"
 """The site's page, whose lock the unlock commit takes out."""
 LOCK_MARK: Final = "lock-form"
 """What :func:`site_of` counts in :data:`PAGE`: 3 while the site is locked, 0 once it is open."""
+
+FACTS_AT_LAUNCH: Final = "facts-at-launch.md"
+"""The open site's facts (docs/social.md, "At the unlock"): the unlock commit copies them over
+``facts.md``; a run on an open site whose ``facts.md`` still holds the locked site's facts
+reads them from here (:func:`load`)."""
 
 type Site = Literal["locked", "live"]
 type When = Literal["locked", "live", "any"]
@@ -151,6 +157,8 @@ class Content:
     facts: Facts
     images: tuple[Image, ...]
     queue: tuple[Queued, ...]
+    facts_file: str = "facts.md"
+    """The file under ``social/`` the facts were read from (:func:`load`)."""
 
     def image(self, image_id: str) -> Image | None:
         return next((image for image in self.images if image.id == image_id), None)
@@ -235,6 +243,16 @@ def load(root: Path) -> Content:
         raise ContentError("social/facts.md is missing") from error
     except ValueError as error:
         raise ContentError(f"social/facts.md: {error}") from error
+    facts_file = "facts.md"
+    at_launch = social / FACTS_AT_LAUNCH
+    if site_of(root) == "live" and not launched(facts) and at_launch.is_file():
+        # The site is open but the unlock left the locked site's facts in place: the open
+        # site's facts are the true ones, so the live posts still go (S1, round 2).
+        try:
+            facts = parse_facts(at_launch.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ContentError(f"social/{FACTS_AT_LAUNCH}: {error}") from error
+        facts_file = FACTS_AT_LAUNCH
     images = [_library_image(path, facts) for path in sorted((social / "images").glob("*.json"))]
     queue: list[Queued] = []
     for path in sorted((social / "queue").glob("*.json")):
@@ -272,7 +290,7 @@ def load(root: Path) -> Content:
                 when=item.when,
             )
         )
-    return Content(facts=facts, images=tuple(images), queue=tuple(queue))
+    return Content(facts=facts, images=tuple(images), queue=tuple(queue), facts_file=facts_file)
 
 
 def site_of(root: Path) -> Site | None:
