@@ -22,12 +22,26 @@ own account as the managing one.
   `"fresh_only": true` (the first post, `0001`, posted Oct 27 and removed) goes only with a fresh card taken by the run
   that posts it, of a kind its `pictures` list allows; while no fresh card fits, it waits
   (the run ends red and says so) and holds the queue, and Haiku does not write in its place.
+- **Locked or open** (`"when"` in a queued post): `"locked"` for a post that is true only
+  while the site is locked (it asks to join the waitlist, or says the launch is coming),
+  `"live"` for one that is true only once it is open (it says Snowlight is live, or sends
+  people to snowlightmap.com), `"any"` (the default) for one true either way. Each run
+  reads which from the checked-out repository the way the unlock changes it: the count of
+  `lock-form` in `web/index.html` (3 while locked, 0 after the unlock commit;
+  `content.site_of`). It only counts: nothing of the page is printed, logged or kept, and
+  the log says only "the site is locked" or "the site is open". The run posts the oldest
+  post whose `when` fits; one that does not fit waits (it is never skipped or recorded), so
+  a launch that slips only delays the live posts, and the locked posts left over after the
+  unlock simply never go. With no `web/index.html`, only `"any"` posts go. A `fresh_only`
+  post whose `when` does not fit holds nothing. `0002` to `0031` are all `"locked"`.
 - **The scheduled posts**: three runs a day, at good times for US parents and students:
   13:07, 17:37 and 00:41 UTC (about 8 AM, 12:30 PM and 7:40 PM Central in daylight time, an
   hour earlier after Nov 1). Each posts the next queued post if one is waiting; the owner
   asked for at least one post a day and 2 to 3 is best, so the lead keeps the queue filled
   until the Haiku writer is switched on (the first nine, `0002` to `0010`, ran out on Oct 30;
-  `0011` to `0031`, queued Nov 14, are seven days at three a day). Posted files stay in the
+  `0011` to `0031`, queued Nov 14, are seven days at three a day, and ran out on Nov 20;
+  `0032` to `0041` are 10 locked posts to the launch and `0042` to `0092` are 51 live posts
+  from launch day on, queued Nov 29, about seventeen days at three a day). Posted files stay in the
   queue as the voice reference: D1 records each as posted, so none goes twice, and one whose
   words a later change of the facts file no longer holds is listed in
   `POSTED_BEFORE_A_FACT_CHANGED` (`pipeline/tests/social/test_rules_real.py`) instead of being
@@ -43,6 +57,46 @@ own account as the managing one.
   refuses the post, the run stops) still counts, and a fourth run that day asks Haiku
   nothing. The commit subjects Haiku sees leave out any with a digit, station
   call letters, a link or (while chances are TESTING) a word of a chance.
+
+## The hook style (queued posts only)
+
+A queued post may have `"style": "hook"`: the louder voice the owner asked for on Nov 29
+("way too boring and bland"), with hooks, questions, jokes, urgency and a picture every time.
+The lead writes and reviews each one; Haiku never writes it (its answer schema and styles
+hold only `dev_log` and `waitlist`, and `rules.check` refuses a hook draft given a model fact
+or commit subjects, which only Haiku's drafts carry). For a hook post only:
+
+- the closed vocabulary does not apply (any plain English word: "hot take", "pajamas"),
+  and of the hype words only "huge", "massive" and "insane" are allowed (`rules.HOOK_HYPE`):
+  every comparison, other product or person, "AI", "the only", "unique", "instead" or
+  "vibes" is still refused, since "No one else" holds every post;
+- up to **2 emoji**, **1 hashtag** from `rules.HASHTAGS` only, and **one `!`** (never `!!`);
+- the site's own domain, bare, may be written (`snowlightmap.com`, never a scheme, `www.`,
+  a path or any other domain); X counts it as a 23-character link
+  (`rules.LINK_WEIGHT`), and every other rule reads it as "the site", so while the site is
+  locked a post that sends people there must say it is in testing;
+- it goes out with the dev log's card (`post.card_style`), never the waitlist's.
+
+Every rule of what is true still holds a hook post: numbers only as the facts use them, no
+chance while chances are TESTING, no closings offered while they are private, nothing called
+live that is not, no launch date, no forecast, no accuracy claim, no school, district or
+person named, no other product, no @mention, no em dash, the 270 cap, and model first. The
+lead's ruling: loud, yes; false facts, no. "Tomorrow could be a snow day" is fine; "your school
+is closed tomorrow" is not. A countdown says "soon", never a date (a launch can slip).
+
+## At the unlock: the facts at launch
+
+`social/facts-at-launch.md` is the facts file for the open site: `facts.md` word for word,
+except that the waitlist fact is gone (the waitlist goes off at launch), `map`, `search`,
+`chances`, `closings` and `launch` are LIVE and open to everyone, the aim no longer owns the
+words "one map", the notifications stay TESTING, and `| private` is dropped from every fact.
+**The unlock commit copies it over `social/facts.md`** (the facts are then the open site's at
+the same moment the posts' `when` switches). Until then, `test_rules_real.py` checks every
+`"live"` post against it and checks that it changes nothing else of `facts.md` (a change to
+any other fact must be made in both); once `web/index.html` holds no lock, the same test
+checks that `facts.md` holds exactly these facts, so the run checks the live posts against
+what they were written for. Without that copy, a live post that calls the site live is refused
+at post time (the run goes on to the next post and ends red).
 
 ## The Haiku writer's switch
 
@@ -234,8 +288,9 @@ Marking `closings` LIVE brings the closings view and its counts back with no cod
   built, a question to the reader, what the map shows) and one ask toward the waitlist, about
   100 to 220 characters (Haiku is told so; the hard cap is below);
 - at most 270 characters as X counts them; no URL, domain or @mention (the link is in the
-  bio); at most one hashtag and one emoji; no `!!` and no em dash;
-- a closed vocabulary: every word is a word of the facts file (a fact's text, terms or
+  bio); at most one hashtag and one emoji; no `!!` and no em dash (a hook post: the site's
+  own domain, two emoji, one hashtag of the list and one `!`; above);
+- a closed vocabulary (not for a hook post): every word is a word of the facts file (a fact's text, terms or
   excepted phrases), of the picture's description, of the commit subjects Haiku was shown,
   a small word ("the", "and", "it") or one of the plain words of my voice in
   `rules.VOICE_WORDS` ("dev log", "built", "fixed", "spent", "night", "join", "link",

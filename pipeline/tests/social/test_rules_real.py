@@ -1568,7 +1568,7 @@ def hook(text: str, *, facts: Facts = FACTS, current: bool = True) -> list[str]:
         # Words outside the closed vocabulary, hype words, two emoji, one '!' and one hashtag.
         "Stop refreshing the weather app at midnight." + HOOK_MODEL,
         "Snow day hype is real \u2744\ufe0f\u2603\ufe0f" + HOOK_MODEL,
-        "Huge news for snow day people!" + HOOK_MODEL + " #snowday",
+        "Huge day for snow day people!" + HOOK_MODEL + " #snowday",
         "Pajamas inside out? Spoon under the pillow? Cute." + HOOK_MODEL,
     ],
 )
@@ -1624,6 +1624,12 @@ def test_a_hook_post_keeps_its_caps(text: str, said: str) -> None:
         "Notifications are on for everyone." + HOOK_MODEL,
         "Snowlight is live, search your school." + HOOK_MODEL,
         "Launching Dec 1, set a reminder." + HOOK_MODEL,
+        # The loud words a hook may say are a few; "No one else" still holds it.
+        "The only snow day map you need." + HOOK_MODEL,
+        "AI-powered snow day chances." + HOOK_MODEL,
+        "Unlike the weatherman, it reads the closing lists." + HOOK_MODEL,
+        "Forget vibes, use a real model instead." + HOOK_MODEL,
+        "The best snow day site, period." + HOOK_MODEL,
         "Stop refreshing the weather app at midnight.",
     ],
 )

@@ -14,6 +14,11 @@ for what it claims:
   a partner or a user ("iPhone", "hired", "partnered", "a bunch of you"), or give a level or a
   place the picture does not ("could close", "the Rockies"). The rules below still hold for
   the words the facts do give.
+* **The hook style** (:data:`HOOK`, a queued post the lead wrote only; Haiku never writes
+  it): no closed vocabulary, the loud words of :data:`HOOK_HYPE`, up to :data:`HOOK_EMOJI`
+  emoji, one '!', a hashtag only of :data:`HASHTAGS` and the site's own domain
+  (:data:`SITE_DOMAIN`, read as "the site" by every other rule); every rule of what is true
+  below still holds it.
 * **Model first.** When the facts file holds LIVE model facts (ids ``model`` and
   ``model-*``), every post names one of them by its terms, and a Haiku post the one it was
   given for the day (:func:`model_fact_for`, rotating): Snowlight's chances come from a real
@@ -120,10 +125,15 @@ type QueueStyle = Literal["dev_log", "waitlist", "hook"]
 
 HOOK: Final = "hook"
 """The louder style of a queued post only (docs/social.md, "The hook style"): the closed
-vocabulary and the hype words do not hold it, and it may have up to :data:`HOOK_EMOJI` emoji,
+vocabulary does not hold it, and it may have up to :data:`HOOK_EMOJI` emoji,
 one hashtag of :data:`HASHTAGS`, one '!' and the site's own domain (:data:`SITE_DOMAIN`);
-every rule of what is true still does. Haiku never writes it."""
+every rule of what is true still does, and no word of :data:`HYPE` but :data:`HOOK_HYPE`.
+Haiku never writes it."""
 HOOK_EMOJI: Final = 2
+HOOK_HYPE: Final = ("huge", "massive", "insane")
+"""The words of :data:`HYPE` a hook post may say: loud, and no claim about anyone else. Every
+other one (a comparison, another product or person, "AI", "the only", "unique") it may not:
+the "No one else" rule holds every post."""
 SITE_DOMAIN: Final = re.compile(r"(?<![\w@./:-])snowlightmap\.com(?![\w/@-]|\.\w)", re.IGNORECASE)
 """The one domain a hook post may name: the site's own, bare (no scheme, path or subdomain)."""
 LINK_WEIGHT: Final = 23
@@ -1447,14 +1457,14 @@ def _closed(text: str, allowed: frozenset[str]) -> list[str]:
     return unknown
 
 
-def _hype(text: str, facts: Facts) -> str | None:
+def _hype(text: str, facts: Facts, allowed: Iterable[str] = ()) -> str | None:
     """The first word of :data:`HYPE` in ``text`` that is not used as a fact's own words: a
     run of three words holding it that a fact's text also holds ("fit only to the winters
     before it" is the model-tested fact's; "the only prediction model" is hype)."""
     said = " ".join(_vocab_words(facts.said))
     words = _vocab_words(text)
     for word in HYPE:
-        if _has(text, [word]) is None:
+        if word in allowed or _has(text, [word]) is None:
             continue
         parts = word.split()
         own = False
@@ -2137,8 +2147,8 @@ def _others_and_claims(  # noqa: PLR0912 - a rule a branch
     text: str, facts: Facts, *, hook: bool = False
 ) -> list[str]:
     """Banned words, other products and people, accuracy and product claims, names and
-    run-together letters and digits (see the module's docstring); a ``hook`` post skips only
-    the hype words (:func:`_hype`)."""
+    run-together letters and digits (see the module's docstring); a ``hook`` post may say the
+    loud words of :data:`HOOK_HYPE`."""
     problems: list[str] = []
     lowered = text.lower()
     problems += [f"it says '{word.strip()}'" for word in BANNED if word in lowered]
@@ -2146,7 +2156,7 @@ def _others_and_claims(  # noqa: PLR0912 - a rule a branch
     problems += [f"it names another product ('{name}')" for name in NAMES if name in squashed]
     if match := SNOW_DAY_THING.search(text):
         problems.append(f"it speaks of other snow day products ('{match.group().lower()}')")
-    if not hook and (word := _hype(text, facts)):
+    if word := _hype(text, facts, HOOK_HYPE if hook else ()):
         problems.append(f"it says '{word}' (hype or a comparison)")
     if match := CALC.search(text):
         problems.append(f"it names another product ('{match.group().lower()}')")
