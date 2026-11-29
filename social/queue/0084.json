@@ -1,8 +1,8 @@
 {
   "id": "0084",
   "style": "hook",
-  "when": "live",
-  "text": "Huge winter ahead for snow day people. ❄️ The model's chances cover every public district in the lower 48 states. snowlightmap.com",
+  "when": "any",
+  "text": "Snow day superstitions, ranked:\nSpoon under the pillow.\nPajamas inside out.\nIce cubes down the toilet.\nA model built on real closing records.\nAdd yours. 👇",
   "pictures": [
     "closings",
     "region"

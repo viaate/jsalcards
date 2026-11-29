@@ -2,7 +2,7 @@
   "id": "0047",
   "style": "hook",
   "when": "live",
-  "text": "Is there school tomorrow? The eternal question. 🤔 Ask a snow day model that reads the weather service's winter alerts. snowlightmap.com",
+  "text": "Your district announced a closing for a later day?\nUp close, it shows as a quiet dashed ring. For that day, the model can rest. 👀 snowlightmap.com",
   "pictures": [
     "closings",
     "region"

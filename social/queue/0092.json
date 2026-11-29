@@ -1,8 +1,8 @@
 {
   "id": "0092",
   "style": "hook",
-  "when": "live",
-  "text": "The model sorts every school day by the weather service's winter alerts. ❄️ See the chance move when they change. snowlightmap.com #snowdays",
+  "when": "any",
+  "text": "Snow day soundtrack: the sound of a winter storm warning going up. 🎧\nWhat's on yours?",
   "pictures": [
     "closings",
     "region"

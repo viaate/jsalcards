@@ -1,8 +1,8 @@
 {
   "id": "0089",
   "style": "hook",
-  "when": "live",
-  "text": "Fun fact: an inch of snow is not the same everywhere. 🌴 Where snow is rare, the same inches count for more in the snow day model. #snowday",
+  "when": "any",
+  "text": "How many snow days did you get as a kid? 👇\nMy model goes by the records. You go by memory. Be honest.",
   "pictures": [
     "closings",
     "region"

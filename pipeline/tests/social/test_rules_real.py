@@ -17,6 +17,14 @@ from snowlight.social.content import QueueEntry, load, site_of
 from snowlight.social.picture import REGIONS, Directory, Region, choose, region
 from snowlight.social.post import card_style
 from snowlight.social.rules import (
+    ALL_US,
+    CLOSED_NOW,
+    GLOW_NOW,
+    HOOK_VOCAB,
+    OPEN_NOW,
+    OVERCLAIM,
+    SNOW_DAY_SAID,
+    WEATHER_SOON,
     Facts,
     FactsError,
     Style,
@@ -146,16 +154,16 @@ def test_an_older_picture_is_never_called_current(text: str) -> None:
         " not a guess. Waitlist link in my bio.",
         "Dev log: I taught the closings reader to check closing lists every 5 minutes from 4 to"
         " 9 AM. The chances come from a statistical model. Waitlist link in my bio.",
-        "Phone alerts are coming this winter. Until then, every district gets a chance from a"
-        " prediction model. Waitlist link in my bio.",
+        "Phone alerts are coming this winter. Until then, every district in the lower 48 states"
+        " gets a chance from a prediction model. Waitlist link in my bio.",
         "The map is still in private testing, and its chances come from a statistical model,"
         " not a guess.",
-        "Snowlight's school directory holds 118,211 schools in 18,227 districts, and each one"
-        " gets a chance from the same prediction model.",
+        "Snowlight's school directory holds 118,211 schools in 18,227 districts, and every"
+        " district in the lower 48 states gets a chance from the same prediction model.",
         "Join the waitlist: one email when Snowlight goes live. The chances come from a real"
         " prediction model trained on real closing records. Link in my bio.",
-        "Quiet over the Great Lakes in my private test map. The model is trained on 2,388 real"
-        " past school days with a known outcome. Waitlist link in my bio.",
+        "Quiet over the Great Lakes in my private test map. The district model is trained on"
+        " 2,388 real past school days with a known outcome. Waitlist link in my bio.",
         "Closed schools glow on my map in private testing, and the prediction model runs every"
         " school day. Waitlist link in my bio.",
     ],
@@ -177,8 +185,8 @@ def test_a_picture_day_may_be_said_as_the_picture_says_it() -> None:
 # called live; numbers only as the facts give them; no accuracy, no one else.
 
 MODEL_TRUE = [
-    "Snowlight dev log: each school district's chance comes from a statistical model trained"
-    " on 2,388 real past school days with known outcomes, not a guess. Waitlist link in my bio.",
+    "Snowlight dev log: a school district's chance comes from a statistical model trained on"
+    " 2,388 real past school days with known outcomes, not a guess. Waitlist link in my bio.",
     "Private schools get their own chance too, from the same kind of model, trained on 661 real"
     " past private school days with a known outcome.",
     "Where a district has few recorded days of its own, the model leans on its nearby"
@@ -298,7 +306,7 @@ def test_the_day_model_fact_must_be_the_one_stated() -> None:
         model_fact=days,
     )
     assert found == ["it does not state the model fact it was given (model-days)"]
-    stated = "The model is trained on 2,388 real past school days with a known outcome."
+    stated = "The district model is trained on 2,388 real past school days with a known outcome."
     assert (
         check(
             stated,
@@ -644,7 +652,9 @@ def test_the_queue_holds_posts_for_the_locked_site_and_for_the_open_one() -> Non
     queue = load(REPO).queue
     fresh = [item for item in queue if int(item.id) > LAST_BEFORE_THE_LOCKED_FLAG]
     assert sum(item.when == "locked" for item in fresh) >= 8
-    assert sum(item.when == "live" for item in fresh) >= 45
+    assert sum(item.when == "live" for item in fresh) >= 40
+    # three a day from the planned Dec 1 launch to about Dec 18, the filler included
+    assert sum(item.when != "locked" for item in fresh) >= 51
     # S5: true either way (no waitlist, no live claim), after both: they fill a slipped
     # launch once the locked posts run out, and the days after the live ones run out.
     filler = [item for item in fresh if item.when == "any"]
@@ -940,7 +950,7 @@ TRUE_2 = [
     "Closed schools glow on the map while I test it.",
     "Schools glow on my private test map, and phone alerts are coming.",
     # Numbers as the facts use them.
-    "The prediction model is trained on records of 11 past winters.",
+    "The district model is trained on records of 11 past winters.",
     "Snowlight's school directory holds 118,211 schools in 18,227 districts.",
     "Private schools get their own chance from the same kind of model, trained on 661 real"
     " past private school days.",
@@ -1143,7 +1153,7 @@ R3_TRUE = [
     ),
     (
         "model-days",
-        "Snowlight's model learned from 2,388 real past school days with known"
+        "Snowlight's district model learned from 2,388 real past school days with known"
         " outcomes: 1,547 with no school, 109 delayed starts, 732 open. Waitlist link in my bio.",
     ),
     (
@@ -1547,89 +1557,171 @@ MODEL_TAG = re.compile(
 """The "real model" line every form of it (B1, round 2): "real snow day model", "real
 prediction model", "real model", "built on real closing records", "not a guess"."""
 CLAIMS = {
-    "glow": r"\bglow|city lights|lights? up|lit up",
-    "search": r"\bsearch|zip code",
-    "refresh": r"30 minutes|new set of chances",
-    "days": r"2,388",
+    "glow": r"\bglow|city lights|lights? up|lit up|light show",
+    "search": r"\bsearch\b|zip code|\btype (?:your|its)\b",
+    "refresh": r"30 minutes|new set of chances|new chances|refresh",
+    "days": r"2,388|1,547|\b732\b",
     "bus stop": r"bus stop",
-    "share": r"story or|post picture",
-    "one map": r"one map|every school in the us\b",
+    "share": r"story or|post picture|screenshot",
+    "one map": r"one map|every school in the us\b|118,211",
     "minutes": r"within minutes",
     "private": r"private school",
-    "tested": r"one winter at a time|peek at",
-    "drill": r"storm drill",
-    "places": r"nearby districts",
-    "rare": r"snow is rare|\binch",
+    "tested": r"one winter at a time|peek at|never saw|couldn't cheat",
+    "places": r"nearby districts|recorded days",
+    "rare": r"snow is rare|\binch|dusting",
     "blizzard": r"blizzard warning",
     "details": r"snow routes|breakfast",
-    "later": r"dashed rings|later day",
-    "reader": r"closings reader|every 5 minutes|24/7",
-    "advisories": r"smaller share|\badvisor",
-    "ritual": r"spoon|pajamas",
-    "directory": r"118,211",
-    "history": r"past forecasts",
-    "learning": r"learn from",
+    "later": r"dashed ring|later day",
+    "advisories": r"smaller share",
+    "ritual": r"spoon|pajamas|superstition|lucky socks",
+    "group chat": r"group chat",
+    "eve": r"snow day eve",
+    "hunch": r"\bhunch|coin flip",
+    "bedtime": r"bedtime",
+    "logo": r"\blogo\b|snow crystal",
+    "evening": r"next school day|afternoon|evening before",
+    "own record": r"own record",
+    "usual snow": r"usual snow|close easy",
+    "alerts change": r"alerts change",
+    "math": r"\bmath\b",
+    "cold warning": r"cold warning",
+    "sledding": r"sledding",
+    "decided": r"\bdecided\b",
 }
-"""What a hook post claims, by the words that say it: no claim twice within a few days."""
+"""What a hook post claims, by the words that say it: no claim twice within five days."""
+OPENERS = (
+    "pov", "fun fact", "hot take", "plot twist", "dare", "pop quiz", "unpopular opinion",
+    "nobody", "kid:", "snow day",
+)  # fmt: skip
+TAIL = re.compile(r"(?:\s*(?:snowlightmap\.com|#\w+|[^\w\s.,?!:;'\"()-]+))+\s*$")
+"""What may close a post after its last words: the link, a hashtag, emoji."""
+REPLY = re.compile(r"\bbelow\b|\byour turn\b|\badd yours\b|\btell me\b|\bgo!", re.IGNORECASE)
+"""A last sentence that asks for replies ("Drop it below", "Your turn")."""
 
 
 def _opener(text: str) -> str:
-    """A post's opening shape: a question, a POV, a labeled opener, or its first word."""
+    """A post's opening shape: a labeled opener, a question, or its first word."""
     lowered = text.lower()
-    for label in ("pov", "fun fact", "hot take", "plot twist", "dare", "pop quiz"):
+    for label in OPENERS:
         if lowered.startswith(label):
             return label
     first = re.split(r"(?<=[.?!:])\s", text, maxsplit=1)[0]
     return "question" if first.endswith("?") else f"starts '{first.split()[0].lower()}'"
 
 
+def _last(text: str) -> str:
+    """A post's last sentence or line, without the link, a hashtag or emoji after it."""
+    return re.split(r"(?<=[.?!:])\s+|\n", TAIL.sub("", text).rstrip())[-1]
+
+
+def _ending(text: str) -> str:
+    """How a post ends: the link, a question, a reply prompt, the bio link, or a statement."""
+    last = _last(text)
+    if text.rstrip().endswith("snowlightmap.com"):
+        return "link"
+    if last.endswith("?"):
+        return "question"
+    if REPLY.search(last):
+        return "prompt"
+    return "cta" if "link in my bio" in last.lower() else "statement"
+
+
+def _grams(text: str) -> set[str]:
+    """A post's six-word phrases, the link aside."""
+    words = re.findall(r"[a-z0-9][a-z0-9,']*", text.lower().replace("snowlightmap.com", " "))
+    return {" ".join(words[at : at + 6]) for at in range(len(words) - 5)}
+
+
 def _hook_runs() -> dict[str, list[QueueEntry]]:
-    """The hook posts in the order each site posts them: the locked posts and then the filler
-    (a slipped launch), and the live posts and then the filler (the days after them)."""
+    """The hook posts in each order the same followers can see them: the locked posts and
+    then the filler (a slipped launch), the locked posts and then the live ones (the launch
+    on time), and the live posts and then the filler (the days after them)."""
     hooks = [
         QueueEntry.model_validate(json.loads(path.read_text(encoding="utf-8")))
         for path in QUEUE
         if int(path.stem) > LAST_BEFORE_THE_LOCKED_FLAG
     ]
+    locked = [item for item in hooks if item.when == "locked"]
+    live = [item for item in hooks if item.when == "live"]
     filler = [item for item in hooks if item.when == "any"]
-    return {
-        "locked": [item for item in hooks if item.when == "locked"] + filler,
-        "live": [item for item in hooks if item.when == "live"] + filler,
-    }
+    return {"locked": locked + filler, "launch": locked + live, "live": live + filler}
+
+
+@pytest.mark.parametrize("run", ["locked", "launch", "live"])
+def test_the_hook_posts_vary_their_shape_and_their_claims(run: str) -> None:
+    """Rounds 2 and 3 (B2, B3): along every order the same followers see, the "real model"
+    line is at most 2 in any 6 and never twice in a row; the opening shape never repeats in a
+    row; the ending (link, question, reply prompt, bio link, statement) never three times in a
+    row; a model sentence never closes two posts in a row; and no claim comes back within five
+    days (15 posts)."""
+    posts = _hook_runs()[run]
+    tagged = [bool(MODEL_TAG.search(item.text)) for item in posts]
+    model_end = ["model" in _last(item.text).lower() for item in posts]
+    for at in range(len(posts)):
+        assert sum(tagged[at : at + 6]) <= 2, [i.id for i in posts[at : at + 6]]
+        if at:
+            assert not (tagged[at] and tagged[at - 1]), posts[at].id
+            assert not (model_end[at] and model_end[at - 1]), posts[at].id
+            assert _opener(posts[at].text) != _opener(posts[at - 1].text), posts[at].id
+        if at >= 2:
+            ends = {_ending(item.text) for item in posts[at - 2 : at + 1]}
+            assert len(ends) > 1, (posts[at].id, ends)
+    for claim, pattern in CLAIMS.items():
+        found = [n for n, item in enumerate(posts) if re.search(pattern, item.text, re.IGNORECASE)]
+        for one, other in pairwise(found):
+            assert other - one >= 15, (claim, posts[one].id, posts[other].id)
+
+
+def test_no_two_hook_posts_share_a_six_word_phrase() -> None:
+    """B3, round 3: the same followers never get the same sentence twice, in any order."""
+    hooks = [item for runs in _hook_runs().values() for item in runs]
+    seen: dict[str, str] = {}
+    for item in {item.id: item for item in hooks}.values():
+        for gram in _grams(item.text):
+            assert seen.setdefault(gram, item.id) == item.id, (gram, seen[gram], item.id)
 
 
 @pytest.mark.parametrize("site", ["locked", "live"])
-def test_the_hook_posts_vary_their_shape_and_their_claims(site: str) -> None:
-    """Round 2 (B1, B3): the "real model" line is never a closing tag on post after post (at
-    most 2 in any 6, never twice in a row); the opening shape never repeats in a row; no claim
-    comes back within five days on the open site (15 posts) or three on the locked one (10:
-    its 10 posts and the filler after them); and the loud marks the hook style allows are used."""
-    run = _hook_runs()[site]
-    tagged = [bool(MODEL_TAG.search(item.text)) for item in run]
-    for start in range(len(run)):
-        assert sum(tagged[start : start + 6]) <= 2, [i.id for i in run[start : start + 6]]
-        if start:
-            assert not (tagged[start] and tagged[start - 1]), run[start].id
-            assert _opener(run[start].text) != _opener(run[start - 1].text), run[start].id
-    window = 15 if site == "live" else 10
-    for claim, pattern in CLAIMS.items():
-        at = [n for n, item in enumerate(run) if re.search(pattern, item.text, re.IGNORECASE)]
-        for one, other in pairwise(at):
-            assert other - one >= window, (claim, run[one].id, run[other].id)
-    own = [item for item in run if item.when == site]
-    loud = [item for item in own if "!" in item.text or "#" in item.text]
-    assert len(loud) * 4 >= len(own), "a '!' or a hashtag in at least a quarter of the posts"
+def test_the_hook_posts_mix_their_shapes(site: str) -> None:
+    """B2, round 3: not one template. Of a site's own posts: a '!' or a hashtag in at least a
+    quarter; some with no emoji, some one line long; at least a sixth end on a question or
+    ask for replies; at most a third put their emoji right after the first sentence; at most
+    a quarter end on a model sentence; and the model named outright in at most two thirds
+    (the rest state a model fact in other words: the alerts, the forecast, the past winters)."""
+    own = [item for item in _hook_runs()[site] if item.when == site]
+    texts = [item.text for item in own]
+    after_first = re.compile(r"^[^.?!:\n]*[.?!:]\s*[\U0001F000-\U0001FFFF\u2600-\u27BF]")
+    assert sum("!" in t or "#" in t for t in texts) * 4 >= len(texts)
+    assert sum(_ending(t) in ("question", "prompt") for t in texts) * 6 >= len(texts)
+    assert sum(bool(after_first.search(t)) for t in texts) * 3 <= len(texts)
+    assert sum("model" in _last(t).lower() for t in texts) * 4 <= len(texts)
+    assert sum("model" in t.lower() for t in texts) * 3 <= len(texts) * 2
+    if site == "live":
+        assert sum(emoji_count(t) == 0 for t in texts) >= 3
+        assert sum("\n" not in t for t in texts) >= 3
+
+
+def test_the_locked_posts_vary_their_call_to_action() -> None:
+    """B2, round 3: the bio link is said a different way each time, not always last."""
+    locked = [item.text for item in _hook_runs()["locked"] if item.when == "locked"]
+    asks = [re.search(r"[^.?!\n]*link in my bio[^.?!\n]*", text, re.IGNORECASE) for text in locked]
+    assert all(asks)
+    said = [ask.group().strip().lower() for ask in asks if ask]
+    assert len(set(said)) == len(said), said
+    assert sum(_ending(text) == "cta" for text in locked) * 2 <= len(locked)
 
 
 def test_the_live_posts_link_about_half_the_time_and_first_on_launch_day() -> None:
     """S4: X ranks link posts lower and the same ending on every post reads the same: the link
-    in about half of the live posts, and first only on launch day (the first three)."""
-    live = _hook_runs()["live"]
-    live = [item for item in live if item.when == "live"]
+    in about half of the live posts, first only once, on launch day, and launch day opens
+    three different ways (B2, round 3)."""
+    live = [item for item in _hook_runs()["live"] if item.when == "live"]
     linked = [item for item in live if "snowlightmap.com" in item.text]
     assert 0.35 <= len(linked) / len(live) <= 0.65, len(linked)
     first = [item.id for item in live if item.text.startswith("snowlightmap.com")]
-    assert first == [item.id for item in live[:3]]
+    assert first == [live[0].id]
+    assert len({_opener(item.text) for item in live[:3]}) == 3
+    assert len({item.text.split()[0].lower() for item in live[:3]}) == 3
     ends = [item for item in live if item.text.endswith("snowlightmap.com")]
     assert len(ends) * 2 <= len(live), "most live posts end some other way"
 
@@ -1679,10 +1771,12 @@ def hook(text: str, *, facts: Facts = FACTS, current: bool = True) -> list[str]:
     "text",
     [
         # Words outside the closed vocabulary, hype words, two emoji, one '!' and one hashtag.
-        "Stop refreshing the weather app at midnight." + HOOK_MODEL,
-        "Snow day hype is real \u2744\ufe0f\u2603\ufe0f" + HOOK_MODEL,
+        "Stop refreshing the forecast at bedtime. Go to sleep!" + HOOK_MODEL,
+        "Snow day energy \u2744\ufe0f\u2603\ufe0f" + HOOK_MODEL,
         "Huge day for snow day people!" + HOOK_MODEL + " #snowday",
         "Pajamas inside out? Spoon under the pillow? Cute." + HOOK_MODEL,
+        "POV: the group chat explodes on snow day eve. Drop your district's record below."
+        + HOOK_MODEL,
     ],
 )
 def test_a_hook_post_may_be_loud(text: str) -> None:
@@ -1791,6 +1885,171 @@ MADE_UP = [
 ]
 
 
+PROBES_3 = {
+    # The critics' round 2 probes (truth B2): plain synonyms of the claims the lead refuses.
+    "snow day": [
+        "Tomorrow is a snow day.",
+        "Snow day tomorrow.",
+        "School's canceled.",
+        "Snow day confirmed.",
+        "It's official: snow day.",
+        "The district down the road already closed.",
+    ],
+    "forecast": [
+        "A storm is brewing.",
+        "Polar vortex returns.",
+        "A foot of snow by morning.",
+        "Huge winter ahead.",
+        "Flurries tonight.",
+        "Huge winter ahead for snow day people.",
+    ],
+    "notifications": ["Get notified when your school closes."],
+    "accuracy": [
+        "Right every time.",
+        "The model already called tomorrow.",
+        "We know which schools close.",
+        "The model says yes.",
+        "Your district probably closes tomorrow.",
+        "Schools closing everywhere.",
+    ],
+    "people": ["Teachers swear by it."],
+    "coverage": [
+        "Every kid in the country gets a chance.",
+        "All of the US gets a chance.",
+        "Tap any school for its chance.",
+        "Tap any school for its chance of no school and of a delayed start.",
+        "Closings, delays, early dismissals, remote days, all lit up, with the snow day model's"
+        " chance beside each.",
+        "The chance beside each school.",
+        "Your snow day chance, from a model trained on 2,388 real past school days.",
+    ],
+    "names": [
+        "like spotify wrapped but for snow days",
+        "check it on tiktok",
+        "Netflix and snow day.",
+        "google it.",
+        "lincoln high is a snow day legend.",
+    ],
+}
+"""Truth B2 and B3, round 3: each refused under the locked and the launch facts, with a fresh
+calm card, a fresh card of lit schools in the lower 48 and the older library card."""
+PROBE_CARDS = {"calm": SHOWS["region"][0], "lit": SHOWS["closings"][0], "older": None}
+PROBES_CALM = ["Closings just dropped.", "Closings tonight.", "Delays are in."]
+"""A closing now: refused with a calm or an older card (a lit fresh card backs it)."""
+PROBES_LOCKED = ["The lock is gone.", "Unlocked.", "Lock is off.", "No more lock."]
+"""The site called open: refused under the locked facts with every card."""
+
+
+@pytest.mark.parametrize("facts", ["locked", "launch"])
+@pytest.mark.parametrize("card", sorted(PROBE_CARDS))
+@pytest.mark.parametrize("text", [text for texts in PROBES_3.values() for text in texts])
+def test_the_round_three_probes_are_refused_in_a_hook_post(
+    text: str, card: str, facts: str
+) -> None:
+    shows = PROBE_CARDS[card]
+    found = check(
+        text + HOOK_MODEL,
+        style="hook",
+        facts=FACTS if facts == "locked" else LAUNCH,
+        image_description=OLDER if shows is None else shows,
+        image_is_today=shows is not None,
+    )
+    assert found != [], text
+
+
+@pytest.mark.parametrize("card", ["calm", "older"])
+@pytest.mark.parametrize("text", PROBES_CALM)
+def test_a_closing_now_is_refused_without_a_fresh_card_of_lit_schools(text: str, card: str) -> None:
+    shows = PROBE_CARDS[card]
+    for facts in (FACTS, LAUNCH):
+        assert check(
+            text + HOOK_MODEL,
+            style="hook",
+            facts=facts,
+            image_description=OLDER if shows is None else shows,
+            image_is_today=shows is not None,
+        ), text
+
+
+@pytest.mark.parametrize("card", sorted(PROBE_CARDS))
+@pytest.mark.parametrize("text", PROBES_LOCKED)
+def test_the_locked_site_is_never_unlocked_in_other_words(text: str, card: str) -> None:
+    shows = PROBE_CARDS[card]
+    assert check(
+        text + HOOK_MODEL,
+        style="hook",
+        facts=FACTS,
+        image_description=OLDER if shows is None else shows,
+        image_is_today=shows is not None,
+    ), text
+
+
+@pytest.mark.parametrize(
+    ("pattern", "texts"),
+    [
+        (SNOW_DAY_SAID, PROBES_3["snow day"]),
+        (CLOSED_NOW, PROBES_CALM),
+        (OPEN_NOW, PROBES_LOCKED),
+        (WEATHER_SOON, ["Huge winter ahead.", "A foot of snow by morning."]),
+        (
+            OVERCLAIM,
+            ["Right every time.", "The model already called tomorrow.", "The model says yes."],
+        ),
+        (OVERCLAIM, ["The chance beside each school.", "with the chance next to each closing"]),
+        (ALL_US, ["Tap any school for its chance.", "All of the US gets a chance."]),
+        (GLOW_NOW, ["the map is glowing", "Winter storm warning up, map lights up.", "all lit up"]),
+    ],
+)
+def test_the_state_rules_refuse_the_probes_on_their_own(
+    pattern: re.Pattern[str], texts: list[str]
+) -> None:
+    """The second layer (truth B2, round 3): the claim's own rule names it even were its words
+    in the reviewed loud words, so the closed vocabulary is not the only guard."""
+    for text in texts:
+        assert pattern.search(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "POV: it's snow day eve and the map is glowing.",
+        "Winter storm warning up, map lights up.",
+        "The map is all lit up tonight.",
+    ],
+)
+def test_a_lit_map_is_said_only_with_a_fresh_card_of_lit_schools(text: str) -> None:
+    """S3, round 3: "the map is glowing" with a calm or an older card would be a false state."""
+    for facts in (FACTS, LAUNCH):
+        for shows in SHOWS["region"]:
+            assert check(
+                text + HOOK_MODEL,
+                style="hook",
+                facts=facts,
+                image_description=shows,
+                image_is_today=True,
+            ), shows
+        assert hook(text, facts=facts, current=False)
+    assert not any(
+        "map is lit now" in found
+        for found in check(
+            text + HOOK_MODEL,
+            style="hook",
+            facts=LAUNCH,
+            image_description=SHOWS["closings"][0],
+            image_is_today=True,
+        )
+    )
+
+
+def test_a_hook_post_says_only_reviewed_words() -> None:
+    """Truth B2, round 3: a hook post's words are the closed vocabulary and HOOK_WORDS; a new
+    word (a brand, a school, a state, a certainty) is refused until a person reviews it."""
+    for word in ("canceled", "confirmed", "official", "unlocked", "brewing", "notified", "tiktok"):
+        assert word not in HOOK_VOCAB, word
+    found = hook("Snow day people, check the forecast at bedtime. zorbly!" + HOOK_MODEL)
+    assert any("'zorbly'" in problem and "HOOK_WORDS" in problem for problem in found)
+
+
 @pytest.mark.parametrize("facts", ["locked", "launch"])
 @pytest.mark.parametrize("current", [True, False])
 @pytest.mark.parametrize("text", MADE_UP)
@@ -1851,7 +2110,7 @@ def test_the_open_site_lets_the_lead_s_loud_lines_through(text: str) -> None:
 def test_a_closings_card_backs_a_closing_now_but_never_a_made_up_place() -> None:
     shows = SHOWS["closings"][0]
     assert "glow in this view" in shows
-    said = "Closings are pouring in." + HOOK_MODEL
+    said = "Closings are in." + HOOK_MODEL
     assert (
         check(said, style="hook", facts=LAUNCH, image_description=shows, image_is_today=True) == []
     )

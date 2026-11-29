@@ -315,7 +315,7 @@ def test_every_haiku_post_states_the_days_model_fact(tmp_path: Path) -> None:
     assert [item.id for item in content.facts.model] == ["model", "model-days", "model-tested"]
     stated = {
         "model": "Dev log: the chances come from a prediction model, not a guess.",
-        "model-days": "Dev log: the model is trained on 2,388 real past school days.",
+        "model-days": "Dev log: the district model is trained on 2,388 real past school days.",
         "model-tested": "Dev log: I tested the model walk-forward on past winters.",
     }[fact.id]
     other = next(item for item in content.facts.model if item.id not in {fact.id, "model"})

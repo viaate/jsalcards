@@ -1,8 +1,8 @@
 {
   "id": "0085",
   "style": "hook",
-  "when": "live",
-  "text": "Lake effect snow warning? 🌨️ The forecast for the school morning moves the district's chance up or down from its alert's level. That's the model at work. #snowdays",
+  "when": "any",
+  "text": "Still refreshing the forecast at bedtime? 🔋\nYour battery called. It wants a break!",
   "pictures": [
     "closings",
     "region"

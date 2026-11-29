@@ -2,7 +2,7 @@
   "id": "0077",
   "style": "hook",
   "when": "live",
-  "text": "The forecast part of the model was fitted to the weather service's past forecasts for past winters' alert days. 📈 Homework, done. #snowdays",
+  "text": "Small district, not many recorded days?\nThe model leans on nearby districts, then the county, state, region and the whole country. 🏘️ snowlightmap.com",
   "pictures": [
     "closings",
     "region"

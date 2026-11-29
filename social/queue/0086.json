@@ -1,8 +1,8 @@
 {
   "id": "0086",
   "style": "hook",
-  "when": "live",
-  "text": "POV: it's snow day eve and the map is glowing. 🌃 Closings, delays, early dismissals, remote days, all lit up, with the snow day model's chance beside each. snowlightmap.com",
+  "when": "any",
+  "text": "Snow day energy, by alert:\nAdvisory: hope.\nWinter storm warning: boots by the door.\nBlizzard warning: nobody sleeps.",
   "pictures": [
     "closings",
     "region"

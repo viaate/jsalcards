@@ -1,8 +1,8 @@
 {
   "id": "0087",
   "style": "hook",
-  "when": "live",
-  "text": "Private schools don't get left out. 🏫 Each one gets its own chance from a model trained on 661 real past private school days.",
+  "when": "any",
+  "text": "Tell me about the wildest snow day your district ever had.\nMy district model has 11 past winters of records, but no stories. Go! 👇",
   "pictures": [
     "closings",
     "region"

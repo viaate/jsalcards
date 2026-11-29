@@ -1,8 +1,8 @@
 {
   "id": "0083",
   "style": "hook",
-  "when": "live",
-  "text": "Snow day model says what? 😳 Tap any school for its chance of no school and of a delayed start, then screenshot it for the group chat.",
+  "when": "any",
+  "text": "Describe your ideal snow day. Keep it short.\nMine starts with an advisory and ends with hot cocoa. Yours? 👇",
   "pictures": [
     "closings",
     "region"

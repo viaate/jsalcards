@@ -1,8 +1,8 @@
 {
   "id": "0088",
   "style": "hook",
-  "when": "live",
-  "text": "Search your school by name, city or ZIP code. 🔎 That's the whole setup. Then see its chance from a real snow day model. snowlightmap.com",
+  "when": "any",
+  "text": "Rate your district's snow day game: generous or stingy?\nMy model has its own read on it, from past winters. #snowday",
   "pictures": [
     "closings",
     "region"

@@ -1,8 +1,8 @@
 {
   "id": "0090",
   "style": "hook",
-  "when": "live",
-  "text": "Dare: send the map to the group chat before anyone asks. 🎯 The chance beside each school comes from a model built on 11 past winters of records. snowlightmap.com",
+  "when": "any",
+  "text": "Snow day breakfast: pancakes, waffles or cereal at noon? 🥞\nMy model is busy with the winter alerts, so vote below.",
   "pictures": [
     "closings",
     "region"
