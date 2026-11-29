@@ -96,6 +96,8 @@ def replay(  # noqa: PLR0913, PLR0917 - one day, its models and how it was kept 
         block = int(row["block"])
         departures[block] = int(row["n"])
         cancelled[block] = int(row["canc"])
+        # No bands, ever: no replay shows a rough-weather fallback (the MCI replay's fit leaves
+        # its winter out, but the validation year that would set a band gate holds it).
         if not gate.shows(code, "dep_canc", 1, stormy=bool(storm[index])):
             said[block] = per_mille(float(base[index]))
             mask |= 1 << block

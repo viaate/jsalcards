@@ -14,7 +14,7 @@ import pytest
 from snowlight.flights import artifact, records, train
 from snowlight.flights import model as fm
 from snowlight.flights.obs import Kind
-from snowlight.schemas.flights import FlightsModel
+from snowlight.schemas.flights import FlightsModel, FlightsWhy
 
 
 def test_the_fit_finds_a_known_rule() -> None:
@@ -52,6 +52,66 @@ def test_scores_and_the_gate() -> None:
     assert fm.Score(1, 0, 0, 0, 0).calibration == float("inf")
     table = fm.reliability(np.array([0.005, 0.3, 0.31]), events, trials)
     assert [row["units"] for row in table] == [100.0, 200.0]
+
+
+def test_why_not_names_each_check_and_is_empty_exactly_when_it_passes() -> None:
+    events = np.array([10.0, 0.0, 30.0])
+    trials = np.array([100.0, 100.0, 100.0])
+    base = np.full(3, 0.13)
+    sharp = fm.score(np.array([0.1, 0.01, 0.3]), base, events, trials)
+    assert fm.why_not("dep_canc", sharp) == ()
+    flat = fm.score(base, base, events, trials)
+    assert fm.why_not("dep_canc", flat) == (fm.WHY_SKILL,)
+    few = fm.score(np.array([0.1, 0.01, 0.3]), base, events / 10, trials)
+    assert fm.WHY_EVENTS in fm.why_not("dep_canc", few)
+    loud = fm.score(np.array([0.1, 0.01, 0.9]), np.full(3, 0.5), events, trials)
+    assert fm.WHY_HIGH_POOLED in fm.why_not("dep_canc", loud)
+    assert fm.WHY_CALIBRATION in fm.why_not("dep_canc", loud)
+    weak = fm.score(base, base, events, trials)
+    assert fm.why_not("dep_canc", sharp, (sharp, weak)) == (fm.WHY_HALF_SKILL,)
+    made = [
+        fm.Score(100, 10, 10, 0.05, 0.06, bad_bins=1),
+        fm.Score(100, 10, 10, 0.05, 0.06, under_bins=2),
+        fm.Score(100, 10, 10, 0.05, 0.06, heavy=4, under=3),
+    ]
+    assert [fm.why_not("dep_canc", one) for one in made] == [
+        (fm.WHY_HIGH_BINS,),
+        (fm.WHY_UNDER_BINS,),
+        (fm.WHY_HEAVY,),
+    ]
+    rng = np.random.default_rng(3)
+    for _ in range(300):
+        p = rng.uniform(0.0, 0.6, 6)
+        seen = rng.integers(0, 60, 6).astype(float)
+        test = fm.score(p, rng.uniform(0.0, 0.5, 6), seen, np.full(6, 100.0))
+        halves = (fm.score(p[:3], p[:3] * 1.1, seen[:3], np.full(3, 100.0)),)
+        assert fm.passes("dep_canc", test, halves) is (not fm.why_not("dep_canc", test, halves))
+
+
+def test_the_fallback_shows_the_model_only_in_a_passed_band_at_a_listed_airport() -> None:
+    model = fm.Model()
+    model.published[("AAA", "dep_canc", 1)] = True
+    model.fallback[("dep_canc", 1)] = {FlightsWhy.WIND: frozenset({"BBB"})}
+    wind = (FlightsWhy.WIND,)
+    # An airport that passed: as before, whatever the bands.
+    assert model.shows("AAA", "dep_canc", 1, stormy=False)
+    assert model.shows("AAA", "dep_canc", 1, stormy=False, bands=wind)
+    assert not model.by_fallback("AAA", "dep_canc", 1, stormy=False, bands=wind)
+    # A failed airport on the band's list: the model's chance in that band only.
+    assert model.shows("BBB", "dep_canc", 1, stormy=False, bands=wind)
+    assert model.by_fallback("BBB", "dep_canc", 1, stormy=False, bands=wind)
+    assert not model.shows("BBB", "dep_canc", 1, stormy=False)
+    assert not model.shows("BBB", "dep_canc", 1, stormy=False, bands=(FlightsWhy.SNOW,))
+    assert not model.shows("BBB", "dep_canc", 2, stormy=False, bands=wind)
+    assert not model.shows("BBB", "arr_canc", 1, stormy=False, bands=wind)
+    # Off the list (the guard took it out, or it never failed into the pool): the usual rate.
+    assert not model.shows("CCC", "dep_canc", 1, stormy=False, bands=wind)
+    # After a storm, only where the target and lead passed after a storm.
+    assert not model.shows("BBB", "dep_canc", 1, stormy=True, bands=wind)
+    assert not model.shows("AAA", "dep_canc", 1, stormy=True)
+    model.after[("dep_canc", 1)] = True
+    assert model.shows("BBB", "dep_canc", 1, stormy=True, bands=wind)
+    assert model.shows("AAA", "dep_canc", 1, stormy=True)
 
 
 def test_the_design_matrix() -> None:
@@ -146,6 +206,16 @@ def test_the_model_file_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "model.json.gz"
     artifact.write(made, path)
     again = artifact.read(path)
+    assert again.model.fallback == {}
+    model.fallback[("dep_canc", 1)] = {
+        FlightsWhy.WIND: frozenset({"BBB", "AAB"}),
+        FlightsWhy.SNOW: frozenset({"CCC"}),
+    }
+    artifact.write(made, path)
+    again = artifact.read(path)
+    assert again.model.fallback == model.fallback
+    bands = json.loads(gzip.decompress(path.read_bytes()))["fits"][0]["fallback"]
+    assert bands == [{"why": 0, "airports": ["CCC"]}, {"why": 3, "airports": ["AAB", "BBB"]}]
     assert again.model.is_published("AAA", "dep_canc", 1)
     assert not again.model.is_published("AAA", "dep_canc", 2)
     assert again.usual("dep", "canc", "AAA", 0, 1) == per["AAA"]["canc"][0][0]
@@ -171,6 +241,21 @@ def test_the_model_file_round_trips(tmp_path: Path) -> None:
     swapped["inputs"][0], swapped["inputs"][1] = swapped["inputs"][1], swapped["inputs"][0]
     with pytest.raises(ValueError, match="order"):
         artifact.Artifact.from_bytes(json.dumps(swapped).encode())
+    # An older file has no fallback and still reads; a band out of order, or one that is not
+    # rough weather, is refused.
+    older = json.loads(json.dumps(document))
+    for fit in older["fits"]:
+        del fit["fallback"]
+    assert artifact.Artifact.from_bytes(json.dumps(older).encode()).model.fallback == {}
+    for bad in (
+        [{"why": 3, "airports": ["AAA"]}, {"why": 0, "airports": ["AAA"]}],
+        [{"why": 5, "airports": ["AAA"]}],
+        [{"why": 3, "airports": ["BBB", "AAA"]}],
+    ):
+        wrong = json.loads(json.dumps(document))
+        wrong["fits"][0]["fallback"] = bad
+        with pytest.raises(ValueError, match=r"order|rough-weather|listed twice"):
+            artifact.Artifact.from_bytes(json.dumps(wrong).encode())
     document["fits"][0]["coef"] = [1.0]
     with pytest.raises(ValueError, match="coef, mean and scale"):
         artifact.Artifact.from_bytes(json.dumps(document).encode())

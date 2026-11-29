@@ -7,6 +7,7 @@ from snowlight.flights.model import (
     AFTER_DRAWS,
     AFTER_MIN_EVENTS,
     AFTER_STORM_HOURS,
+    BLOCK_TARGETS,
     HEAVY_FLIGHTS,
     HEAVY_SHARE,
     MIN_TARGET_SKILL,
@@ -82,6 +83,11 @@ def target_test(test: Tested, published: int) -> FlightsTargetTest:
                 seen=_permille(row["seen"]),
             )
             for row in test.reliability_published
+        ),
+        fallback_units=_count(test.fallback_shown.units),
+        fallback_skill=_skill(test.fallback_shown.skill) if test.fallback_shown.units else None,
+        fallback_skill_confirmed=(
+            _skill(test.fallback_out.skill) if test.fallback_out.units else None
         ),
     )
 
@@ -210,6 +216,31 @@ def markdown(tests: Sequence[Tested], gates: dict[str, list[int]], notes: Sequen
             f"{_bound(test.after_lower)} | {out.events:,.0f} | {100 * out.skill:+.1f}% | "
             f"{_bound(test.after_out_lower)} | {'yes' if shown else 'usual rate'}"
         )
+    fallback = [test for test in tests if test.target in BLOCK_TARGETS]
+    if fallback:
+        lines += [
+            "",
+            "## Rough-weather fallback",
+            "",
+            "Where an airport's own gate failed, a block whose own forecast is in a band that",
+            "passed on the validation year (strong wind, snow, ice or thunder, each gated alone,",
+            "with each airport held to its own band rows) shows the model's chance. Below, the",
+            "rows of the test year it showed, and the same out of selection (per band, the",
+            "airports its guard keeps on the even ISO weeks scored on the odd ones, and the",
+            "reverse): a second view only.",
+            "",
+            "target | lead | units | events | expected | Brier | Brier usual | skill | "
+            "out of selection: units | skill",
+            "--- | --- | --- | --- | --- | --- | --- | --- | --- | ---",
+        ]
+        for test in fallback:
+            band_shown, out = test.fallback_shown, test.fallback_out
+            lines.append(
+                f"{test.target} | {test.lead} | {_row(band_shown)} | {out.units:,.0f} | "
+                f"{100 * out.skill:+.1f}%"
+                if band_shown.units
+                else f"{test.target} | {test.lead} | none | | | | | | |"
+            )
     lines += [
         "",
         "## The usual rates on the test year",

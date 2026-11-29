@@ -424,6 +424,44 @@ def test_without_the_observed_reports_every_chance_is_the_usual_rate(
     assert aaa.rough[0] is not None
 
 
+def test_a_failed_airport_shows_the_model_in_a_passed_band_and_the_usual_rate_elsewhere(
+    trained: tuple[Path, Path],
+) -> None:
+    # FLIGHTS-STORM-A: at an airport whose own gate failed, a block whose own forecast is in a
+    # band that passed, with the airport on its list, shows the model's chance (its usual bit
+    # off); its calm blocks, and an airport off the list, keep the usual rate. An airport that
+    # passed shows the same values with or without the fallback.
+    made = artifact.read(trained[1])
+    for key in list(made.model.published):
+        made.model.published[key] = True
+    passing = _pass(made, _runs(snow=True), NOW).airports[0]
+    for key in list(made.model.published):
+        made.model.published[key] = key[0] != "AAA"
+    made.model.after = dict.fromkeys(made.model.fitted, True)
+    usual = _pass(made, _runs(snow=True), NOW).airports[0]
+    assert usual.usual[0][1] == 0b11111  # dep_canc tomorrow: every block usual
+    for lead in (1, 2, 3):
+        made.model.fallback[("dep_canc", lead)] = {FlightsWhy.SNOW: frozenset({"AAA", "BBB"})}
+    aaa, bbb = _pass(made, _runs(snow=True), NOW).airports
+    assert aaa.usual[0][1] == 0  # in forecast snow: the model's chance
+    assert aaa.dep_canc[1] == passing.dep_canc[1]
+    assert aaa.usual[1][1] == 0b11111  # dep_late has no band that passed
+    assert bbb.usual[0][1] == 0  # BBB passed: its own chance, as before
+    calm_day = _pass(made, _runs(snow=False), NOW).airports[0]
+    assert calm_day.usual[0][1] == 0b11111  # no snow in the forecast: the usual rate
+    for lead in (1, 2, 3):
+        made.model.fallback[("dep_canc", lead)] = {FlightsWhy.SNOW: frozenset({"BBB"})}
+    off_list = _pass(made, _runs(snow=True), NOW).airports[0]
+    assert off_list.usual[0][1] == 0b11111
+    assert off_list.dep_canc[1] == usual.dep_canc[1]
+    # An airport that passed shows the same values with and without any fallback.
+    for key in list(made.model.published):
+        made.model.published[key] = True
+    with_bands = _pass(made, _runs(snow=True), NOW).airports[0]
+    assert with_bands.dep_canc == passing.dep_canc
+    assert with_bands.usual == passing.usual
+
+
 def test_the_day_after_a_storm_shows_the_usual_rate_where_those_days_did_not_pass(
     trained: tuple[Path, Path],
 ) -> None:
@@ -1189,6 +1227,15 @@ def test_a_replay_shows_what_the_airports_gate_allows(tables: train.Tables) -> N
     assert apart is not None
     assert apart.said_usual == 31
     assert apart.rough_usual
+    # No replay ever shows a rough-weather fallback: the same with every band passed everywhere.
+    every = {band: frozenset({"AAA", "BBB"}) for band in fm.BANDS}
+    for target in fm.BLOCK_TARGETS:
+        for lead in fm.leads():
+            closed.fallback[(target, lead)] = every
+            model.fallback[(target, lead)] = every
+    assert replays.replay(tables, model, code, day, FlightsHeld.TEST_YEAR, now) == shown
+    assert replays.replay(tables, model, code, day, FlightsHeld.LEFT_OUT, now, gate=closed) == apart
+    model.fallback.clear()
     usual = (
         tables.blocks["dep"]
         .filter((pl.col("apt") == code) & (pl.col("day") == day) & (pl.col("run") == shown.run))
@@ -1385,6 +1432,15 @@ def test_the_gates_are_set_on_the_validation_year_and_never_read_the_test_year(r
     tables = train.assemble(raw / "bts", rows, AIRPORTS, flags)
     model, validated, tested = train.fit_and_gate(tables)
     window = train.validation_of(tables.split)
+    # S2: the reasons are empty exactly where the chance passed, and name what failed.
+    named = 0
+    for test in validated:
+        for code, why in test.reasons.items():
+            assert (not why) is model.published[(code, test.target, test.lead)]
+            named += bool(why)
+        assert set(test.reasons) == set(test.airports)
+        assert len(test.bands) == (4 if test.target in fm.BLOCK_TARGETS else 0)
+    assert named
     assert {t.split for t in validated} == {(window.test_first, window.test_last)}
     assert {t.split for t in tested} == {(tables.split.test_first, tables.split.test_last)}
     assert any(model.published.values())
@@ -1407,6 +1463,7 @@ def test_the_gates_are_set_on_the_validation_year_and_never_read_the_test_year(r
     again, _, retested = train.fit_and_gate(flipped)
     assert again.published == model.published
     assert again.after == model.after
+    assert again.fallback == model.fallback  # the band gate never reads the test year either
     # The test year itself is scored on what happened there.
     assert retested[0].pooled.events != tested[0].pooled.events
 
