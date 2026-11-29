@@ -4,9 +4,8 @@
 // arguments, which arrive in the app's defaults:
 //
 //     -tour.name <picture>        the picture's name; without it the app runs as usual
-//     -tour.screen <screen>       the screen to show: myschool, map, callit, settings, search,
-//                                 probe (the machine probe, MetalProbe.swift) or map-probe
-//                                 (the map engine's probe, MapProbe.swift; M3 step 1b)
+//     -tour.screen <screen>       the screen to show: myschool, map, callit, settings, search
+//                                 or probe (the machine probe, MetalProbe.swift)
 //     -tour.appearance <choice>   the look to start with: system, light or dark
 //     -tour.then <choice>         a look to switch to in code, after the first frame
 //     -tour.outside <layout>      the Outside screen layout to start with: beside or under
@@ -27,6 +26,16 @@
 //                                 picture, an IANA name, in place of the fixture's own; its
 //                                 UTF-8 bytes go to the decoder, which refuses a name off the
 //                                 app's list
+//     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
+//                                 Map/MapHost.swift) and show it at the site's home view,
+//                                 the whole country, as the Map tab opens (M3 2.5)
+//     -tour.thenTab map           make the map view behind the screen shown, then select the
+//                                 Map tab in code after the first frame, through the tab
+//                                 bar's own selection: the same one view moves with the tab
+//                                 (M3 2.4 item 2)
+//
+// Only a launch with -tour.camera or -tour.thenTab map makes the map view (M3 MC-B15): every
+// other launch shows the Map tab as M0a's plain tab, with no map behind it.
 //
 // On such a launch the app:
 //
@@ -54,10 +63,14 @@
 //
 // The probe is the one exception. It has no model and shows no word: it stands in place
 // of the shell, and its file holds two facts about the machine instead (MetalProbe.swift).
-// The map engine's probe stands in place of the shell too, and its words file is empty:
-// before it, the tour writes the picture's facts file, Documents/tour/<picture>.facts.txt,
-// which the script prints and checks and never compares with a committed file (M3 2.4
-// item 1; mapFactLines below).
+//
+// A launch that makes the map view writes its words only once the map is drawn (M3 2.4 item
+// 5): after the camera is set for the measured Map tab, the map has rendered in full and
+// then gone idle (and, with -tour.thenTab, the tab has been switched), or after the limit of
+// mapLimit seconds. Before its words file it writes the picture's facts file,
+// Documents/tour/<picture>.facts.txt, which the script prints and checks and never compares
+// with a committed file (M3 2.4 item 1; mapFactLines below). Its words are the tab bar's
+// names and the Map model's (the map's VoiceOver label), in that order.
 //
 // Only keys that begin with "tour." are ever passed. A launch argument shadows a stored
 // value for the whole run, so the app's own settings keys are never given this way: if
@@ -82,8 +95,12 @@ enum TourShow: Sendable {
     case shell(ScreenID)
     /// The machine probe, in place of the shell.
     case probe
-    /// The map engine's probe, in place of the shell (M3 step 1b).
-    case mapProbe
+}
+
+/// The camera a map picture asks for (-tour.camera).
+enum TourCamera: Sendable {
+    /// The site's home view: the whole country, as the Map tab opens (M3 2.5).
+    case national
 }
 
 /// What one launch of the tour asks for.
@@ -110,13 +127,23 @@ struct TourPlan: Sendable {
     let proofGround: Bool
     /// The My School fixture the launch reads, or nil when it names none.
     let fixture: TourFixture?
+    /// The camera the map picture asks for, or nil when it names none (-tour.camera).
+    let camera: TourCamera?
+    /// The tab to select in code after the first frame, or nil (-tour.thenTab).
+    let thenTab: ScreenID?
+
+    /// True when the launch makes the map view (M3 MC-B15): it names a camera, or asks to
+    /// switch to the Map tab.
+    var makesMap: Bool {
+        camera != nil || thenTab == ScreenID.map
+    }
 
     /// The screen of the shell to open on, or nil when the launch shows the probe.
     var screen: ScreenID? {
         switch show {
         case .shell(let id):
             return id
-        case .probe, .mapProbe:
+        case .probe:
             return nil
         }
     }
@@ -124,19 +151,9 @@ struct TourPlan: Sendable {
     /// True when the launch shows the machine probe in place of the shell.
     var showsProbe: Bool {
         switch show {
-        case .shell, .mapProbe:
+        case .shell:
             return false
         case .probe:
-            return true
-        }
-    }
-
-    /// True when the launch shows the map engine's probe in place of the shell.
-    var showsMapProbe: Bool {
-        switch show {
-        case .shell, .probe:
-            return false
-        case .mapProbe:
             return true
         }
     }
@@ -185,6 +202,38 @@ struct TourPlan: Sendable {
             Tour.note("tour.zone is read only with tour.fixture")
             return nil
         }
+        var camera: TourCamera?
+        if let cameraName = defaults.string(forKey: "tour.camera") {
+            guard screenName == "map" else {
+                Tour.note("tour.camera is read only with the screen map, not " + screenName)
+                return nil
+            }
+            guard cameraName == "national" else {
+                Tour.note("there is no tour camera named " + cameraName)
+                return nil
+            }
+            camera = TourCamera.national
+        }
+        var thenTab: ScreenID?
+        if let tabName = defaults.string(forKey: "tour.thenTab") {
+            guard case .shell = show else {
+                Tour.note("tour.thenTab is read only with a screen of the shell, not " + screenName)
+                return nil
+            }
+            guard tabName == "map" else {
+                Tour.note("tour.thenTab is read only as map, not " + tabName)
+                return nil
+            }
+            thenTab = ScreenID.map
+        }
+        if camera != nil || thenTab != nil {
+            // A map picture writes its words once the map is drawn; it makes no look or
+            // layout switch of its own (M3 part 1).
+            if defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil {
+                Tour.note("tour.then and tour.outsideThen are not read on a launch that makes the map view")
+                return nil
+            }
+        }
         let keepsOutside = defaults.string(forKey: "tour.outside") == "kept"
         return TourPlan(
             name: name,
@@ -197,7 +246,9 @@ struct TourPlan: Sendable {
             outsideThen: TourPlan.layout(under: "tour.outsideThen", in: defaults),
             forcesRow: TourPlan.forcesRow(in: defaults),
             proofGround: TourPlan.proofGround(in: defaults),
-            fixture: fixture
+            fixture: fixture,
+            camera: camera,
+            thenTab: thenTab
         )
     }
 
@@ -215,8 +266,6 @@ struct TourPlan: Sendable {
             return .shell(.search)
         case "probe":
             return .probe
-        case "map-probe":
-            return .mapProbe
         default:
             return nil
         }
@@ -318,22 +367,21 @@ struct TourFixture: Sendable {
 /// launch it turns animations off and, a little after the shell appears, makes the switch
 /// the launch asked for, if any, and has the words of the screen's model written; all the
 /// while, the window's measure goes to the log. On the one launch that asks for the probe,
-/// it shows the probe in place of the shell; on the one that asks for the map engine's
-/// probe, that probe.
+/// it shows the probe in place of the shell. On a launch that makes the map view, the words
+/// wait for the map (Tour.beginMap), and a switch to the Map tab is made through the tab
+/// bar's own selection.
 struct TourStage: ViewModifier {
     /// The app's appearance choice: the same object the Settings tiles change.
     let appearance: AppearanceStore
     /// The app's Outside screen choice: the same object its tiles change.
     let outside: OutsideScreenStore
+    /// The tab shown: the same selection the tab bar changes.
+    let selection: Binding<ScreenID>
 
     func body(content: Content) -> some View {
         if let plan = TourPlan.ofThisLaunch, plan.showsProbe {
             // None of the shell is shown on this launch, and the probe writes its own file.
             MetalProbeScreen(plan: plan)
-        } else if let plan = TourPlan.ofThisLaunch, plan.showsMapProbe {
-            // None of the shell is shown on this launch either; the map probe writes its
-            // facts file and its empty words file itself.
-            MapProbeScreen(plan: plan)
         } else {
             // Behind the shell, a view of no look that writes the window's size, safe area,
             // size classes and the places of the system's bars to the log whenever they
@@ -350,6 +398,10 @@ struct TourStage: ViewModifier {
                 Tour.note("showing " + plan.screenName + " for the picture " + plan.name)
                 let store = appearance
                 let layout = outside
+                if plan.makesMap {
+                    Tour.beginMap(for: plan, shownWith: store, layout: layout, selection: selection)
+                    return
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     if plan.switchTo == nil && plan.outsideThen == nil {
                         Tour.writeWords(for: plan, shownWith: store, layout: layout)
@@ -413,6 +465,10 @@ enum Tour {
         if let fixture = plan.fixture {
             Tour.note("read the My School fixture " + fixture.name + fixture.zoneNote + " for the picture " + plan.name)
         }
+        if plan.makesMap {
+            // The map's files the tour hands the style, written at launch, before the map.
+            _ = Tour.mapSources
+        }
         return true
     }()
 
@@ -436,6 +492,22 @@ enum Tour {
             return "beside"
         case .underTheControls:
             return "under"
+        }
+    }
+
+    /// A screen's name in the tour's own launch arguments, notes and facts.
+    static func name(of screen: ScreenID) -> String {
+        switch screen {
+        case .mySchool:
+            return "myschool"
+        case .map:
+            return "map"
+        case .callIt:
+            return "callit"
+        case .settings:
+            return "settings"
+        case .search:
+            return "search"
         }
     }
 
@@ -541,10 +613,64 @@ enum Tour {
         }
     }
 
-    // The map's facts (M3 2.4 item 1) ----------------------------------------------------
+    // The map (M3 2.4) ---------------------------------------------------------------------
 
-    /// The map views the tour has made on this launch.
+    /// True when this launch makes the map view (M3 MC-B15): read by the root view.
+    static var makesMap: Bool {
+        TourPlan.ofThisLaunch?.makesMap == true
+    }
+
+    /// The limit L (M3 2.4 item 5): how long a map picture waits, from the map view's making,
+    /// for the map to render in full and go idle before its facts are written anyway, and
+    /// then say "map: not idle after L s" and fail the picture. 20 s: the map engine's probe
+    /// went idle in 2.94 s on step 1b's run (iOS app run 46193488514), not above 10, so the
+    /// limit stays 20 (it would be twice the probe's seconds, at most 50, above 10).
+    static let mapLimit = 20
+
+    /// The addresses the style's placeholders are replaced with on a tour launch (M3 2.2 rows
+    /// 3 and 5, 5.1): the tour's school archive, written once from TourFixtures.swift into the
+    /// app's temporary folder, and its street-tile folder there (empty in M3 part 1, whose
+    /// cameras are all below the street tiles' zoom 7), both as file:// URLs.
+    static let mapSources: MapSources = {
+        let files = FileManager.default
+        let tiles = files.temporaryDirectory
+            .appendingPathComponent("tour", isDirectory: true)
+            .appendingPathComponent("tiles", isDirectory: true)
+        let archive = tiles.appendingPathComponent("tour-map-schools.pmtiles", isDirectory: false)
+        let streets = tiles.appendingPathComponent("ofm", isDirectory: true)
+        do {
+            try files.createDirectory(at: streets, withIntermediateDirectories: true, attributes: nil)
+            if let bytes = TourFixtures.bytes(named: "tiles/tour-map-schools.pmtiles") {
+                try bytes.write(to: archive)
+                Tour.note("wrote the tour's school archive, " + String(bytes.count) + " bytes, to " + archive.path)
+            } else {
+                Tour.note("there is no tour fixture tiles/tour-map-schools.pmtiles")
+            }
+        } catch {
+            Tour.note("the tour's map files could not be written: " + String(describing: error))
+        }
+        return MapSources(schools: archive.absoluteString, tiles: streets.absoluteString)
+    }()
+
+    /// The map views the tour has seen made on this launch.
     static var mapViewsMade = 0
+
+    /// What the map's facts are read from, as the map reports it (Map/MapHost.swift,
+    /// Map/MapScreen.swift, Shell/RootView.swift).
+    private static weak var mapView: MLNMapView?
+    private static var mapMadeAt: TimeInterval = 0
+    private static var mapModel: MapModel?
+    private static var mapCameraSet = false
+    private static var mapRenderedSinceCamera = false
+    private static var mapIdleAt: TimeInterval?
+    private static var mapTabReady = false
+    private static var mapWritten = false
+    private static var mapWindow: CGSize?
+    private static var mapInsets: EdgeInsets?
+    private static var tabShown: ScreenID?
+    private static var mapPlan: TourPlan?
+    private static var mapStore: AppearanceStore?
+    private static var mapLayoutStore: OutsideScreenStore?
 
     /// Before the first map view, once: the engine's log level set to verbose, with a handler
     /// that keeps every message for the facts file (MC-B20), and the network guard
@@ -566,6 +692,128 @@ enum Tour {
         TourNetwork.guardTheNetwork()
         return true
     }()
+
+    /// On a launch that makes the map view, once the shell has appeared: keeps what the words
+    /// are written from, switches to the Map tab after the first frame if the launch asks
+    /// (through the tab bar's own selection), and waits for the map. If no map view has been
+    /// made within the limit, the facts are written as they stand, and fail the picture.
+    static func beginMap(for plan: TourPlan, shownWith store: AppearanceStore, layout: OutsideScreenStore, selection: Binding<ScreenID>) {
+        mapPlan = plan
+        mapStore = store
+        mapLayoutStore = layout
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Tour.mapLimit + 5)) {
+            if Tour.mapViewsMade == 0 {
+                Tour.note("no map view was made within " + String(Tour.mapLimit + 5) + " s")
+                Tour.finishMap(idle: false)
+            }
+        }
+        guard let tab = plan.thenTab else {
+            Tour.mapTabReady = true
+            Tour.maybeFinishMap()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            selection.wrappedValue = tab
+            Tour.note("selected the tab " + Tour.name(of: tab) + " in code, through the tab bar's own selection")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                Tour.mapTabReady = true
+                Tour.maybeFinishMap()
+            }
+        }
+    }
+
+    /// The map view was made (Map/MapHost.swift): counted, its clock started, and the limit set.
+    static func noteMapMade(_ map: MLNMapView) {
+        mapViewsMade += 1
+        mapView = map
+        mapMadeAt = ProcessInfo.processInfo.systemUptime
+        map.prefetchesTiles = false
+        note("made the map view (" + String(mapViewsMade) + " made on this launch)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Tour.mapLimit)) {
+            if !Tour.mapWritten {
+                Tour.note("the map did not render in full and go idle within " + String(Tour.mapLimit) + " s")
+            }
+            Tour.finishMap(idle: false)
+        }
+    }
+
+    /// The map's style text could not be read from the kit's bundle: no map view is made.
+    static func noteMapStyleUnread(_ look: MapLook) {
+        note("the " + (look == MapLook.dark ? "dark" : "pale") + " map's style could not be read from the kit's bundle, so no map view was made")
+    }
+
+    /// The camera was set for a measured window (Map/MapHost.swift): the map is drawn for the
+    /// picture only once it has rendered in full and gone idle after this.
+    static func noteMapCamera(_ map: MLNMapView, model: MapModel) {
+        mapModel = model
+        mapCameraSet = true
+        mapRenderedSinceCamera = false
+        mapIdleAt = nil
+        note("set the map's camera: " + cameraLine(map))
+    }
+
+    static func noteMapRendered(fully: Bool) {
+        if fully && mapCameraSet {
+            mapRenderedSinceCamera = true
+        }
+    }
+
+    static func noteMapIdle() {
+        if mapCameraSet && mapRenderedSinceCamera && mapIdleAt == nil {
+            mapIdleAt = ProcessInfo.processInfo.systemUptime
+            maybeFinishMap()
+        }
+    }
+
+    static func noteMapFailed(_ error: Error) {
+        note("the map did not load: " + String(describing: error))
+    }
+
+    /// The Map tab's window and content insets (Map/MapScreen.swift).
+    static func noteMapWindow(window: CGSize, insets: EdgeInsets) {
+        mapWindow = window
+        mapInsets = insets
+    }
+
+    /// The tab the tab bar shows (Shell/RootView.swift).
+    static func noteTab(_ screen: ScreenID) {
+        tabShown = screen
+        if makesMap {
+            note("the tab shown: " + name(of: screen))
+        }
+    }
+
+    /// The facts and the words, once the map is drawn and the tab is the one asked for.
+    private static func maybeFinishMap() {
+        if mapTabReady && mapIdleAt != nil {
+            finishMap(idle: true)
+        }
+    }
+
+    /// Writes the facts, then the words file, once. What comes later changes nothing.
+    private static func finishMap(idle: Bool) {
+        guard !mapWritten, let plan = mapPlan else {
+            return
+        }
+        mapWritten = true
+        var seconds: TimeInterval?
+        if idle, let at = mapIdleAt {
+            seconds = at - mapMadeAt
+        }
+        writeMapFacts(mapFactLines(idle: idle, seconds: seconds), for: plan)
+        // The words: the tab bar's names, from the same shell model the root view draws, and
+        // the Map model's.
+        var lines: [String] = []
+        if let store = mapStore {
+            let outsideScreen: OutsideScreenChoice? = Tour.showsOutsideScreenRow ? mapLayoutStore?.choice : nil
+            let shell = ShellModel(appearance: store.choice, outsideScreen: outsideScreen)
+            lines += shownTexts(in: shell.tabs).map { $0.drawnString }
+        }
+        if let model = mapModel {
+            lines += shownTexts(in: model).map { $0.drawnString }
+        }
+        write(lines, for: plan)
+    }
 
     /// A log level's name in the facts file.
     private static func levelName(_ level: MLNLoggingLevel) -> String {
@@ -591,12 +839,41 @@ enum Tour {
         return "debug"
     }
 
-    /// The facts of a map picture, in this order (M3 2.4 item 1, as far as step 1b's probe
-    /// prints them): the map views made; the network requests; idle after a full render or
-    /// not within the limit, and the seconds from the view's creation to that idle; the
-    /// window's size; the map view's own content inset; the framework's version from its
-    /// own bundle; one line for every message the engine logged, or "engine: none".
-    static func mapFactLines(map: MLNMapView, idle: Bool, seconds: TimeInterval?, limit: Int) -> [String] {
+    /// The camera the map shows, as the facts print it.
+    private static func cameraLine(_ map: MLNMapView) -> String {
+        let center = map.centerCoordinate
+        return "lon " + String(format: "%.7f", center.longitude) + " lat " + String(format: "%.7f", center.latitude) + " zoom " + String(format: "%.7f", map.zoomLevel)
+    }
+
+    /// The names of the accessibility traits a view has, joined by "+"; "none" for none.
+    private static func traitNames(_ traits: UIAccessibilityTraits) -> String {
+        let known: [(UIAccessibilityTraits, String)] = [
+            (.button, "button"), (.link, "link"), (.header, "header"), (.searchField, "searchField"),
+            (.image, "image"), (.selected, "selected"), (.playsSound, "playsSound"), (.keyboardKey, "keyboardKey"),
+            (.staticText, "staticText"), (.summaryElement, "summaryElement"), (.notEnabled, "notEnabled"),
+            (.updatesFrequently, "updatesFrequently"), (.startsMediaSession, "startsMediaSession"),
+            (.adjustable, "adjustable"), (.allowsDirectInteraction, "allowsDirectInteraction"),
+            (.causesPageTurn, "causesPageTurn"), (.tabBar, "tabBar"),
+        ]
+        var names: [String] = []
+        var left = traits
+        for (trait, name) in known where traits.contains(trait) {
+            names.append(name)
+            left.remove(trait)
+        }
+        if !left.isEmpty {
+            names.append("other " + String(left.rawValue, radix: 16))
+        }
+        return names.isEmpty ? "none" : names.joined(separator: "+")
+    }
+
+    /// The facts of a map picture, in this order (M3 2.4 item 1): the map views made; the
+    /// network requests; idle after a full render or not within the limit, and the seconds
+    /// from the view's making to that idle; the tab shown; the Map tab's window and content
+    /// insets; the map view's own content inset; its accessibility (element, label, value,
+    /// children, traits); its camera; the framework's version from its own bundle; one line
+    /// for every message the engine logged, or "engine: none".
+    static func mapFactLines(idle: Bool, seconds: TimeInterval?) -> [String] {
         var lines = [
             "map views made: " + String(Tour.mapViewsMade),
             "network requests: " + String(TourNetwork.requests),
@@ -604,15 +881,29 @@ enum Tour {
         if idle {
             lines.append("map: idle")
         } else {
-            lines.append("map: not idle after " + String(limit) + " s")
+            lines.append("map: not idle after " + String(Tour.mapLimit) + " s")
         }
         if let seconds = seconds {
             lines.append("seconds to idle: " + String(format: "%.2f", seconds))
         }
-        let window = map.window?.bounds.size ?? map.bounds.size
-        lines.append("window: \(window.width) x \(window.height) pt")
-        let inset = map.contentInset
-        lines.append("content inset: top \(inset.top) leading \(inset.left) bottom \(inset.bottom) trailing \(inset.right)")
+        lines.append("tab shown: " + (tabShown.map { Tour.name(of: $0) } ?? "none"))
+        if let window = mapWindow, let insets = mapInsets {
+            lines.append("window: \(window.width) x \(window.height) pt; insets top \(insets.top) leading \(insets.leading) bottom \(insets.bottom) trailing \(insets.trailing)")
+        } else {
+            lines.append("window: not measured")
+        }
+        if let map = mapView {
+            let inset = map.contentInset
+            lines.append("content inset: top \(inset.top) leading \(inset.left) bottom \(inset.bottom) trailing \(inset.right)")
+            let element = map.isAccessibilityElement ? "true" : "false"
+            let label = map.accessibilityLabel ?? ""
+            let value = map.accessibilityValue ?? ""
+            let traits = traitNames(map.accessibilityTraits)
+            lines.append("accessibility: element " + element + "; label \"" + label + "\"; value \"" + value + "\"; elements " + String(map.accessibilityElementCount()) + "; traits " + traits)
+            lines.append("camera: " + cameraLine(map))
+        } else {
+            lines.append("map view: none")
+        }
         let version = Bundle(for: MLNMapView.self).object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         lines.append("framework version: " + (version ?? "none"))
         let logged = EngineLog.all

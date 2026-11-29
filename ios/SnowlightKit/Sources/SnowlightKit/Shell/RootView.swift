@@ -4,6 +4,15 @@
 // Only the four tab icons are ours: approved draft 3's glyphs (Shell/Names.swift). The My
 // School tab shows the school's panel over the map (MySchool/MySchoolScreen.swift) when it
 // is handed a model, and the plain tab otherwise.
+//
+// The one map view (M3 2.4, Map/MapHost.swift) lies behind the TabView, in a ZStack, held
+// here, so a tab switch never makes it again: the Map tab's page is clear over it
+// (Map/MapScreen.swift, which measures the tab's window and insets for it) and every other
+// tab covers it with its page color. In M3 the app has no data, so only a launch of the
+// debug tour that asks for a map makes it (-tour.camera, or -tour.thenTab map); on every
+// other launch, and always in a release build, there is no map view and the Map tab is the
+// plain one (rule map.host).
+//
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
 
@@ -15,6 +24,8 @@ public struct RootView: View {
     @StateObject private var appearance: AppearanceStore
     @StateObject private var outside: OutsideScreenStore
     @State private var selection: ScreenID
+    /// The Map tab's window and insets, once its page has measured them (Map/MapScreen.swift).
+    @State private var mapLayout: MapLayout?
 
     public init() {
         #if DEBUG
@@ -31,9 +42,10 @@ public struct RootView: View {
         // In debug builds the picture tour (Tour/) watches the shell appear, so that it
         // can write the words of the screen's model for the picture being taken; on the
         // one tour launch that asks for the machine probe, it shows the probe in place
-        // of the shell. A release build holds none of it.
+        // of the shell; on a launch that asks to switch to the Map tab, it makes the switch
+        // through the tab's own selection. A release build holds none of it.
         #if DEBUG
-        shell.modifier(TourStage(appearance: appearance, outside: outside))
+        shell.modifier(TourStage(appearance: appearance, outside: outside, selection: $selection))
         #else
         shell
         #endif
@@ -61,6 +73,16 @@ public struct RootView: View {
         return nil
     }
 
+    /// True when this launch makes the map view: in M3 only a launch of the debug tour that
+    /// asks for a map (Tour/Tour.swift); never in a release build.
+    private static var makesMap: Bool {
+        #if DEBUG
+        return Tour.makesMap
+        #else
+        return false
+        #endif
+    }
+
     /// What the shell shows, for the appearance now chosen and, on an iPhone Duo, the
     /// Outside screen layout now chosen.
     private var model: ShellModel {
@@ -84,6 +106,18 @@ public struct RootView: View {
     }
 
     private var shell: some View {
+        ZStack {
+            #if DEBUG
+            if RootView.makesMap {
+                MapHost(layout: mapLayout, sources: Tour.mapSources)
+                    .ignoresSafeArea()
+            }
+            #endif
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
                 if let school = RootView.school {
@@ -95,7 +129,13 @@ public struct RootView: View {
                 tabLabel(model.tabs.mySchool, ScreenID.mySchool, GlyphName.schoolFill, GlyphName.schoolLine)
             }
             Tab(value: ScreenID.map) {
-                EmptyTab(model: model.map)
+                if RootView.makesMap {
+                    MapScreen(measured: { layout in
+                        mapLayout = layout
+                    })
+                } else {
+                    EmptyTab(model: model.map)
+                }
             } label: {
                 tabLabel(model.tabs.map, ScreenID.map, GlyphName.mapFill, GlyphName.mapLine)
             }
@@ -130,6 +170,12 @@ public struct RootView: View {
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
+        #if DEBUG
+        // The tab shown, for a map picture's facts (Tour/Tour.swift).
+        .onChange(of: selection, initial: true) {
+            Tour.noteTab(selection)
+        }
+        #endif
     }
 
     /// A tab's label: its name from the model, and its glyph: the filled one while the

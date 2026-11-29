@@ -12,7 +12,7 @@
 // with x from the left and y from the top. It ends with status 1 if any judged line says
 // WRONG, if a picture cannot be read or has no named point, or if there is no picture at
 // all. Lines that are not judged end in yes or no and never fail the run: the Metal
-// probe's and the map engine's probe's (facts about the machine), and the tab bar's and the
+// probe's (facts about the machine), the tab bar's over the map, and the tab bar's and the
 // tiles' on a device other than the one their places were measured on.
 //
 // The points, by the screen a picture shows (its name is <look>-<screen>[-more]):
@@ -31,11 +31,18 @@
 //   - a map picture (M3, from step 1b), named <look>-map-<more> (three or more parts to its
 //     name; M0a's light-map and dark-map have two and keep the tab screens' points above):
 //     no page point, since the map is not the page; the four tab bar points printed only
-//     (over the map, the bar's glass shows the map, not the page); then the picture's own
-//     lines. The map engine's probe, dark-map-probe (M3 2.1), has no tab bar and only its
-//     own lines, printed: the probe teal its style's background is drawn in, within 8, at
-//     10%, 25% and at 90%, 75%, and the white of its middle circle, within 8, at 50%, 50%,
-//     the circle's center at the camera's center (the window's middle).
+//     (over the map, the bar's glass shows the map, not the page; which tab is shown is the
+//     facts' "tab shown" line, M3 2.4 item 1); then the picture's own lines (M3 2.5), each
+//     traced to the exported style (ios/SnowlightKit/Sources/SnowlightKit/Map/Styles/
+//     dark.json), at the site's home view for the iPhone 17 Pro's window with its insets,
+//     the camera at the window's middle, and judged on the device they were worked out for:
+//       - dark-map-national-quiet and dark-map-from-myschool: two points of the map's
+//         ground, #000000 exact: the Atlantic, and inside Kansas (the dark style's
+//         `background` and its land, which is the same black: `us-land` is hidden);
+//       - dark-map-national-quiet: the national outline (`us-outline-simple`, #8f8f8f, 1 pt)
+//         on the Rio Grande, in a box of 8 x 8 pt round it: its farthest shade at least 24
+//         from #000000 in some channel. Judged from M3 step 3a2 (lead ruling V-S1), so the
+//         picture shows the map was seen through the Map tab, not the system's black.
 //   - My School drawn from a tour fixture (<look>-myschool-closed, M1 5.4): the panel's
 //     ground in place of the page, at 50%, 75% (201, 655.5 pt: the empty panel below the
 //     season card, which ends at 547, and above the tab bar at 791), `sheet` within 8; the
@@ -167,8 +174,9 @@ enum Wanted {
     static let pageLight = Shade(red: 0xff, green: 0xff, blue: 0xff)
     static let pageDark = Shade(red: 0x13, green: 0x14, blue: 0x18)
     static let probeTeal = Shade(red: 0x12, green: 0xa5, blue: 0x94)
-    /// The map engine's probe's circles (Tour/MapProbe.swift).
-    static let probeWhite = Shade(red: 0xff, green: 0xff, blue: 0xff)
+    /// The dark map's ground (M3 2.5): the exported dark style's `background`, the site's
+    /// Midnight `bg`; its land is the same (`us-land` is hidden).
+    static let mapGroundDark = Shade(red: 0x00, green: 0x00, blue: 0x00)
 
     // My School's colors, the tokens of SnowlightCore's State/Tokens.swift (approved draft 3,
     // d3t/app.css), light and dark.
@@ -501,13 +509,6 @@ func duoPoints(for rest: String) -> [NamedPoint] {
 
 /// The points of a map picture, <look>-map-<more> (M3, from step 1b): see the list at the top.
 func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
-    if picture == "dark-map-probe" {
-        return [
-            NamedPoint(x: 10, y: 25, expect: .near(Wanted.probeTeal, 8), what: "the map's background, the probe teal " + Wanted.probeTeal.hex, judged: false),
-            NamedPoint(x: 90, y: 75, expect: .near(Wanted.probeTeal, 8), what: "the map's background, the probe teal " + Wanted.probeTeal.hex, judged: false),
-            NamedPoint(x: 50, y: 50, expect: .near(Wanted.probeWhite, 8), what: "the middle circle's center " + Wanted.probeWhite.hex, judged: false),
-        ]
-    }
     var points: [NamedPoint] = []
     for tab in tabs {
         if tab.screen == "map" {
@@ -518,7 +519,47 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
             points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(page, 10), what: what, judged: false))
         }
     }
+    if picture == "dark-map-national-quiet" || picture == "dark-map-from-myschool" {
+        let ground = Wanted.mapGroundDark
+        // The ground points of M3 2.5 (the spec's probe-points-r5.out): at the site's home
+        // view for 402 x 874 with 62 on top and 83 below (lon -95.858, lat 36.7941046, zoom
+        // 2.2911058), the camera at the window's middle.
+        // (91%, 52%) = 365.8, 454.5 pt: the Atlantic at lon -72.18, lat 34.757, 26 pt from the
+        // nearest drawn line: dark.json `background`, #000000.
+        points.append(NamedPoint(x: 91, y: 52, expect: .near(ground, 0), what: "the map's ground, the Atlantic: the dark style's background " + ground.hex + " exact", judged: placesMeasuredHere))
+        // (46%, 48%) = 184.9, 419.5 pt: inside Kansas at lon -98.168, lat 38.778, 11 pt from
+        // the nearest drawn line: the land, which is the background (us-land hidden), #000000.
+        points.append(NamedPoint(x: 46, y: 48, expect: .near(ground, 0), what: "the map's ground, inside Kansas: the dark style's land, its background " + ground.hex + " exact", judged: placesMeasuredHere))
+    }
     return points
+}
+
+/// A box of a picture, in points from the window's top leading corner, whose farthest shade
+/// from a color must be at least so far from it in some channel (M3 2.5): something is drawn
+/// in the box.
+struct ShadeBox {
+    let what: String
+    let top: Double
+    let bottom: Double
+    let left: Double
+    let right: Double
+    let from: Shade
+    let least: Int
+    var judged: Bool = true
+}
+
+/// The boxes of a picture: the national outline's on dark-map-national-quiet (M3 2.5).
+func shadeBoxes(for picture: String) -> [ShadeBox] {
+    if picture == "dark-map-national-quiet" {
+        // The spec's probe-coast-r6.out, from the bundled land-simple line at the same home
+        // view: 178, 522 pt (44.3%, 59.7%), on the national outline on the Rio Grande at lon
+        // -99.162, lat 26.419, 0.4 pt from the line's center; 45.2 pt from the nearest state
+        // line; one stretch of the outline within 12 pt and no other land line. The box is
+        // the 8 x 8 pt round it. Traced to dark.json `us-outline-simple`: #8f8f8f, 1 pt,
+        // opacity 1 below zoom 5.5, drawing only the land-simple features.
+        return [ShadeBox(what: "the national outline on the Rio Grande (us-outline-simple #8f8f8f, 1 pt): its farthest shade at least 24 from " + Wanted.mapGroundDark.hex, top: 518, bottom: 526, left: 174, right: 182, from: Wanted.mapGroundDark, least: 24)]
+    }
+    return []
 }
 
 /// The points to read in a picture, by the picture's name.
@@ -745,6 +786,33 @@ extension Bitmap {
     }
 }
 
+extension Bitmap {
+    /// The shade in a box, in points, farthest from the box's color in some channel; nil when
+    /// the box leaves the picture.
+    func farthestShade(in box: ShadeBox) -> Shade? {
+        let scale = Double(width) / windowPointsAcross
+        let top = Int((box.top * scale).rounded())
+        let bottom = Int((box.bottom * scale).rounded())
+        let left = Int((box.left * scale).rounded())
+        let right = Int((box.right * scale).rounded())
+        guard let memory = context.data, top >= 0, bottom <= height, top < bottom, left >= 0, right <= width, left < right else {
+            return nil
+        }
+        let bytes = memory.assumingMemoryBound(to: UInt8.self)
+        var farthest: Shade?
+        for row in top..<bottom {
+            for column in left..<right {
+                let offset = row * context.bytesPerRow + column * 4
+                let seen = Shade(red: Int(bytes[offset]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset + 2]))
+                if farthest.map({ seen.distance(to: box.from) > $0.distance(to: box.from) }) ?? true {
+                    farthest = seen
+                }
+            }
+        }
+        return farthest
+    }
+}
+
 /// Reads every picture under the folder. Returns the status to end with.
 func readPictures(under folder: String) -> Int32 {
     let found = (try? FileManager.default.subpathsOfDirectory(atPath: folder)) ?? []
@@ -830,6 +898,25 @@ func readPictures(under folder: String) -> Int32 {
             let seen = twoDecimals(found.first) + " to " + twoDecimals(found.last) + " (" + twoDecimals(found.last - found.first) + " wide)"
             let want = "draft " + twoDecimals(line.first) + " to " + twoDecimals(line.last) + " within " + twoDecimals(line.firstWithin) + " and " + twoDecimals(line.lastWithin)
             print([name, box, seen, line.what + ",", want, verdict].joined(separator: " "))
+        }
+        for box in shadeBoxes(for: name) {
+            let place = "box x " + twoDecimals(box.left) + "-" + twoDecimals(box.right) + " y " + twoDecimals(box.top) + "-" + twoDecimals(box.bottom) + " pt"
+            let judgedHere = placesMeasuredHere && box.judged
+            guard let farthest = bitmap.farthestShade(in: box) else {
+                print([name, place, "could not be read", box.what, judgedHere ? "WRONG" : "no"].joined(separator: " "))
+                if judgedHere {
+                    wrong += 1
+                }
+                continue
+            }
+            let holds = farthest.distance(to: box.from) >= box.least
+            var verdict = holds ? "ok" : "WRONG"
+            if !judgedHere {
+                verdict = holds ? "yes" : "no"
+            } else if !holds {
+                wrong += 1
+            }
+            print([name, place, farthest.hex, box.what, verdict].joined(separator: " "))
         }
     }
     return wrong == 0 ? 0 : 1

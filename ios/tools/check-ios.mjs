@@ -25,8 +25,14 @@
 //   (g) the map engine (M3 2.1, 2.4): MapLibre imported or an MLN name used outside the
 //       kit's Map/ and Tour/ folders; the kit's package line for it other than the pinned
 //       one; a map view made other than from style text (init(frame:styleJSON:)), or a
-//       style loaded by address (styleURL, reloadStyle); and the network named in tour
-//       code outside the tour's network guard.
+//       style loaded by address (styleURL, reloadStyle); the network named in tour code
+//       outside the tour's network guard; and, from M3 step 3a2: a literal of the map's
+//       names file (Map/MapNames.swift) that is not a source, layer or image of the
+//       committed styles, a placeholder export-style.mjs writes, or the path of a file
+//       committed under Map/Styles/ or Map/Fonts/ (map.names); the bundle, a URL or a file
+//       read as text in any kit file but Map/MapResources.swift, and there in one form only
+//       (map.resources); the map host or the map view made outside #if DEBUG (map.host);
+//       and a way to turn location on (map.location, until M4).
 //
 // It reads code, not comments. It skips itself and ios/README.md: both must be able to
 // name what is banned. Its lists of names are lists: what a list leaves out passes. The
@@ -97,6 +103,25 @@ const LOCAL_PACKAGE_LINE = /^\.package\(path: "[^"\\]*"\),?$/;
 const MAP_VIEW_FILE = `${MAP_DIR}SnowlightMapView.swift`;
 /** The two tour files that may name the network (rule tour.network): the guard, and part 2's live tour. */
 const TOUR_NETWORK_FILES = new Set([`${TOUR_DIR}TourNetwork.swift`, `${TOUR_DIR}LiveTour.swift`]);
+/** (g) The one kit file that may hold the map's names as string literals (rule map.names, M3 2.4). */
+const MAP_NAMES = `${MAP_DIR}MapNames.swift`;
+/** (g) The committed styles whose source, layer and image names map.names allows. */
+const MAP_STYLE_FILES = [`${MAP_DIR}Styles/dark.json`, `${MAP_DIR}Styles/light.json`];
+/** (g) The folders below Map/ whose committed files map.names allows by path. */
+const MAP_FILE_FOLDERS = [`${MAP_DIR}Styles/`, `${MAP_DIR}Fonts/`];
+/** (g) The style export, whose placeholders map.names allows: each written `const NAME = 'snowlight-...:/';`. */
+const EXPORT_STYLE = 'ios/tools/export-style.mjs';
+const PLACEHOLDER_CONST = /^const [A-Z_]+ = '(snowlight-[a-z-]+:\/)';/gm;
+/**
+ * (g) The one kit file that may name Bundle and URL and turn a file into text (rule
+ * map.resources, M3 2.4, MC-B21), in exactly one form: String(contentsOf: <url>, encoding: .utf8).
+ */
+const MAP_RESOURCES = `${MAP_DIR}MapResources.swift`;
+const RESOURCE_TEXT_FORM = /^String\s*\(\s*contentsOf\s*:\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*encoding\s*:\s*\.\s*utf8\s*\)/;
+/** (g) The map host and the map view, made only inside #if DEBUG in every kit file (rule map.host, V-S3). */
+const MAP_HOST_CALL = /(?<![A-Za-z0-9_])(?:MapHost|SnowlightMapView)\s*(?:\.\s*init\s*)?\(/;
+/** (g) The names that turn location on, refused in the whole kit until M4 (rule map.location, MC-B19). */
+const LOCATION_NAMES = /(?<![A-Za-z0-9_])(?:showsUserLocation|locationManager|userTrackingMode|setUserTrackingMode|showsUserHeadingIndicator)(?![A-Za-z0-9_])/;
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -496,6 +521,11 @@ const VIEW_DEVICE = [
   [/(?<![A-Za-z0-9_])(?:fontName|familyName|familyNames|fontNames|accessibilityName|persistentIdentifier|accessibilityIdentifier|_kvcKeyPathString)(?![A-Za-z0-9_])/, 'a name the system hands out as text', 'Button(UIFont.systemFont(ofSize: 1).fontName) { }'],
 ];
 const SETTINGS_STORE = 'the settings store (only Shell/WindowStyle.swift holds it)';
+/** The two of VIEW_DEVICE that Map/MapResources.swift may name (rule map.resources). */
+const BUNDLE_NAME = "the app's bundle";
+const URL_NAME = 'a URL, whose parts are text';
+/** The one of VIEW_SYSTEM_WORDS that Map/MapResources.swift may use in one form (rule map.resources). */
+const STRING_MAKER = 'String( turns a value into words';
 
 /**
  * What a view may not lay itself out by: the device's screen, its idiom, its orientation.
@@ -647,6 +677,7 @@ function checkTree(files, banned) {
   /** @type {Array<{ rule: string, path: string, line: number, what: string }>} */
   const hits = [];
   const hit = (rule, path, line, what) => hits.push({ rule, path, line, what });
+  const mapAllowed = mapNamesAllowed(files);
 
   for (const [path, text] of files) {
     const underIos = path.startsWith('ios/');
@@ -703,7 +734,19 @@ function checkTree(files, banned) {
       }
     }
     if (path === KIT_PACKAGE) checkMapPackage(path, swift, hit);
-    if (path.startsWith(KIT) || path.startsWith(APP)) checkMapView(path, swift, hit);
+    if (path.startsWith(KIT) || path.startsWith(APP)) {
+      checkMapView(path, swift, hit);
+      // (g) The map host and the map view are made only inside #if DEBUG (rule map.host):
+      // in M3 no release build makes a map (M5 lifts it, with its guard).
+      const debug = debugLines(swift.code);
+      for (const found of matches(swift.code, MAP_HOST_CALL)) {
+        if (!debug[found.line]) hit('map.host', path, found.line, `${found.text.replace(/\s+/g, '')}...) outside #if DEBUG: no release build makes a map in M3`);
+      }
+      // (g) No way to turn location on, until M4 (rule map.location).
+      for (const found of matches(swift.code, LOCATION_NAMES)) {
+        hit('map.location', path, found.line, `${found.text}: a way to turn location on (location is asked only after a tap, from M4)`);
+      }
+    }
     // (g) Tour code names the network only in its guard (and in part 2's live tour).
     if (isTourCode(path) && !TOUR_NETWORK_FILES.has(path)) {
       for (const [pattern, what] of NETWORK) {
@@ -715,6 +758,16 @@ function checkTree(files, banned) {
       // (b) No text in quotes in a view; in the names file, names only.
       for (const literal of swift.literals) {
         if (path === THIS_PHONE && !literal.interpolated && THIS_PHONE_NAMES.has(literal.value)) {
+          continue;
+        }
+        // (g) The map's names file: names of the committed styles, the export's
+        // placeholders and the paths of the map's committed files, and nothing put in.
+        if (path === MAP_NAMES) {
+          if (literal.interpolated) {
+            hit('map.names', path, literal.line, `"${literal.value}" puts a value in: the map's names are written whole`);
+          } else if (!mapAllowed.has(literal.value)) {
+            hit('map.names', path, literal.line, `"${literal.value}" is not a source, layer or image of ${MAP_STYLE_FILES.join(' or ')}, a placeholder of ${EXPORT_STYLE}, or the path below Map/ of a file committed under Map/Styles/ or Map/Fonts/`);
+          }
           continue;
         }
         if (path !== NAMES) {
@@ -738,7 +791,19 @@ function checkTree(files, banned) {
         }
       }
       for (const [pattern, what] of VIEW_SYSTEM_WORDS) {
-        for (const found of matches(swift.code, pattern)) hit('words.system', path, found.line, `${what}: ${found.text}`);
+        for (const found of matches(swift.code, pattern)) {
+          // (g) Map/MapResources.swift turns a file into text in one form, and no other file does.
+          if (what === STRING_MAKER) {
+            const oneForm = RESOURCE_TEXT_FORM.test(swift.code.slice(found.match.index));
+            if (path === MAP_RESOURCES && oneForm) continue;
+            if (path === MAP_RESOURCES) {
+              hit('map.resources', path, found.line, `${found.text}: Map/MapResources.swift turns a file into text only as String(contentsOf: <url>, encoding: .utf8)`);
+            } else if (oneForm && path.startsWith(MAP_DIR)) {
+              hit('map.resources', path, found.line, 'String(contentsOf:encoding:) outside Map/MapResources.swift');
+            }
+          }
+          hit('words.system', path, found.line, `${what}: ${found.text}`);
+        }
       }
       for (const [pattern, what] of VIEW_VALUE_WORDS) {
         for (const found of matches(swift.code, pattern)) hit('words.value', path, found.line, `${what} turns a value into words`);
@@ -753,7 +818,15 @@ function checkTree(files, banned) {
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
         if (path === WINDOW_STYLE && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
-        for (const found of matches(swift.code, pattern)) hit('view.device', path, found.line, `a view reads the device: ${what}`);
+        // (g) Map/MapResources.swift alone may name the bundle and a URL (rule map.resources).
+        const resource = what === BUNDLE_NAME || what === URL_NAME;
+        if (path === MAP_RESOURCES && resource) continue;
+        for (const found of matches(swift.code, pattern)) {
+          if (path.startsWith(MAP_DIR) && (resource || path === MAP_RESOURCES)) {
+            hit('map.resources', path, found.line, resource ? `${what} outside Map/MapResources.swift` : `Map/MapResources.swift names the bundle, URL and one file read, and nothing else of the device: ${what}`);
+          }
+          hit('view.device', path, found.line, `a view reads the device: ${what}`);
+        }
       }
       // (b) Laid out from the room the window gives, never from the device or for one phone.
       for (const [pattern, what] of VIEW_LAYOUT) {
@@ -906,6 +979,72 @@ function argumentsAt(code, open) {
     }
   }
   return code.slice(open + 1);
+}
+
+/**
+ * (g) For each line of Swift code (1-based), true when it sits inside the true branch of an
+ * `#if DEBUG` (at any depth); false outside one and in its #else or #elseif.
+ * @param {string} code Swift source with comments and the contents of strings blanked.
+ * @returns {boolean[]}
+ */
+function debugLines(code) {
+  const lines = code.split('\n');
+  const inDebug = new Array(lines.length + 1).fill(false);
+  const stack = [];
+  lines.forEach((raw, index) => {
+    const line = raw.trim();
+    if (/^#if(?![A-Za-z0-9_])/.test(line)) {
+      stack.push({ debug: /^#if\s+DEBUG$/.test(line), other: false });
+      return;
+    }
+    if (/^#elseif(?![A-Za-z0-9_])/.test(line) || /^#else(?![A-Za-z0-9_])/.test(line)) {
+      if (stack.length > 0) stack[stack.length - 1].other = true;
+      return;
+    }
+    if (/^#endif(?![A-Za-z0-9_])/.test(line)) {
+      stack.pop();
+      return;
+    }
+    inDebug[index + 1] = stack.some((frame) => frame.debug && !frame.other);
+  });
+  return inDebug;
+}
+
+/**
+ * (g) What a literal of Map/MapNames.swift may be (rule map.names, M3 2.4): a source id, a
+ * layer id or an image name of the committed dark.json or light.json; a placeholder that
+ * export-style.mjs writes into them (`const NAME = 'snowlight-...:/';`); or the path, below
+ * Map/, of a file committed under Map/Styles/ or Map/Fonts/.
+ * @param {Map<string, string | null>} files
+ * @returns {Set<string>}
+ */
+function mapNamesAllowed(files) {
+  const allowed = new Set();
+  for (const style of MAP_STYLE_FILES) {
+    const text = files.get(style);
+    if (typeof text !== 'string') continue;
+    let parsed = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+    if (parsed === null || typeof parsed !== 'object') continue;
+    for (const id of Object.keys(parsed.sources ?? {})) allowed.add(id);
+    for (const layer of Array.isArray(parsed.layers) ? parsed.layers : []) {
+      if (typeof layer?.id === 'string') allowed.add(layer.id);
+      const image = layer?.layout?.['icon-image'];
+      if (typeof image === 'string') allowed.add(image);
+    }
+  }
+  const exporter = files.get(EXPORT_STYLE);
+  if (typeof exporter === 'string') {
+    for (const found of exporter.matchAll(PLACEHOLDER_CONST)) allowed.add(found[1]);
+  }
+  for (const path of files.keys()) {
+    if (MAP_FILE_FOLDERS.some((folder) => path.startsWith(folder))) allowed.add(path.slice(MAP_DIR.length));
+  }
+  return allowed;
 }
 
 /**
@@ -1408,7 +1547,18 @@ const CLEAN = new Map([
   // the tour's guard.
   [KIT_PACKAGE, KIT_MANIFEST],
   [MAP_TOUR, '#if DEBUG\nimport MapLibre\nfunc probe(_ text: String) -> MLNMapView {\n    let map = MLNMapView(frame: .zero, styleJSON: text)\n    map.automaticallyAdjustsContentInset = false\n    MLNLoggingConfiguration.shared.loggingLevel = .verbose\n    return map\n}\n#endif\n'],
-  [MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    init(frame: CGRect, style text: String) {\n        super.init(frame: frame, styleJSON: text)\n    }\n}\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView.init(frame: .zero, styleJSON: text)\n}\n'],
+  [MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    init(frame: CGRect, style text: String) {\n        super.init(frame: frame, styleJSON: text)\n    }\n}\n#if DEBUG\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView.init(frame: .zero, styleJSON: text)\n}\n#endif\n'],
+  // (g) From M3 step 3a2: the map's names (a placeholder, a source, a layer, an image and a
+  // committed style's path), the committed styles and the export they are checked against;
+  // the one file that names the bundle and a URL and reads a style as text, in its one form;
+  // the map host made inside #if DEBUG only, in the root view and in its own file.
+  [MAP_NAMES, 'enum MapNames {\n    static let resource = "snowlight-resource:/"\n    static let schools = "schools"\n    static let ground = "background"\n    static let space = "snowlight-school-space"\n    static let darkStyle = "Styles/dark.json"\n}\n'],
+  [`${MAP_DIR}Styles/dark.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background"},{"id":"school-space","type":"symbol","source":"schools","layout":{"icon-image":"snowlight-school-space"}}]}\n'],
+  [`${MAP_DIR}Styles/light.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background"}]}\n'],
+  [EXPORT_STYLE, "const RESOURCE = 'snowlight-resource:/';\nconst TILES = 'snowlight-tiles:/';\n"],
+  [MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static func styleText(at path: String) -> String? {\n        guard let resources = Bundle.module.resourceURL else {\n            return nil\n        }\n        let folder = URL(fileURLWithPath: resources.path, isDirectory: true)\n        let file = folder.appendingPathComponent(path, isDirectory: false)\n        return try? String(contentsOf: file, encoding: .utf8)\n    }\n}\n'],
+  [ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(layout: layout, sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n    }\n}\n'],
+  [`${MAP_DIR}MapHost.swift`, '#if DEBUG\nimport MapLibre\nstruct MapHost {\n    func made(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n#endif\n'],
   [`${TOUR_DIR}TourNetwork.swift`, '#if DEBUG\nimport Foundation\nimport MapLibre\nfinal class TourNetwork: URLProtocol {\n    override class func canInit(with request: URLRequest) -> Bool {\n        true\n    }\n    static let session = URLSession(configuration: MLNNetworkConfiguration.sharedManager.sessionConfiguration)\n}\n#endif\n'],
 ]);
 
@@ -1725,6 +1875,32 @@ SAMPLES.push(
   { name: 'URLSessionConfiguration.ephemeral in Tour/TourFixtures.swift', rules: ['tour.network'], files: [[`${TOUR_DIR}TourFixtures.swift`, '#if DEBUG\nimport Foundation\nlet configuration = URLSessionConfiguration.ephemeral\n#endif\n']] },
 );
 
+// (g) The map's names, resources, host and location (M3 2.4), from step 3a2.
+const MAP_STYLES_FILE = `${MAP_DIR}MapStyles.swift`;
+const MAP_SCREEN = `${MAP_DIR}MapScreen.swift`;
+const MAP_HOST_FILE = `${MAP_DIR}MapHost.swift`;
+const mapNames = (...lines) => `enum MapNames {\n${lines.map((line) => `    ${line}`).join('\n')}\n}\n`;
+SAMPLES.push(
+  { name: 'a literal in MapNames.swift that is in neither style', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let glow = "school-glow"')]] },
+  { name: 'an interpolated literal in MapNames.swift', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static func style(_ look: String) -> String {', '    "Styles/\\(look).json"', '}')]] },
+  { name: '"Styles/dusk.json" in MapNames.swift: no committed file has that path', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let duskStyle = "Styles/dusk.json"')]] },
+  { name: '"MapHost.swift" in MapNames.swift: a committed file, but not under Map/Styles/ or Map/Fonts/', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let host = "MapHost.swift"')], [MAP_HOST_FILE, '#if DEBUG\nstruct MapHost {\n}\n#endif\n']] },
+  { name: 'Bundle.module in Map/MapStyles.swift', rules: ['map.resources', 'view.device'], files: [[MAP_STYLES_FILE, 'import Foundation\nenum MapStyles {\n    static let folder = Bundle.module.resourceURL\n}\n']] },
+  { name: 'FileManager.default in Map/MapResources.swift', rules: ['map.resources', 'view.device'], files: [[MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static let files = FileManager.default\n}\n']] },
+  { name: 'String(contentsOf: url, encoding: .utf8) in Map/MapStyles.swift (the one form, in the wrong file)', rules: ['map.resources', 'words.system'], files: [[MAP_STYLES_FILE, 'import Foundation\nenum MapStyles {\n    static func text(_ url: URL) -> String? {\n        try? String(contentsOf: url, encoding: .utf8)\n    }\n}\n']] },
+  { name: 'String(describing: text) in Map/MapResources.swift (another String( in the right file)', rules: ['map.resources', 'words.system'], files: [[MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static func said(_ text: Int) -> String {\n        String(describing: text)\n    }\n}\n']] },
+  { name: 'MapHost( in Shell/RootView.swift outside #if DEBUG', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            MapHost(layout: layout, sources: sources)\n        }\n    }\n}\n']] },
+  { name: 'MapHost( in the #else of an #if DEBUG in Shell/RootView.swift', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            Color.clear\n            #else\n            MapHost(layout: layout, sources: sources)\n            #endif\n        }\n    }\n}\n']] },
+  { name: 'MapHost( in Map/MapScreen.swift outside #if DEBUG', rules: ['map.host'], files: [[MAP_SCREEN, 'import SwiftUI\nstruct MapScreen: View {\n    var body: some View {\n        MapHost(layout: nil, sources: sources)\n    }\n}\n']] },
+  { name: 'SnowlightMapView( in Map/MapHost.swift outside #if DEBUG', rules: ['map.host'], files: [[MAP_HOST_FILE, 'import MapLibre\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n}\n']] },
+  { name: 'drawnString in Map/SnowlightMapView.swift', rules: ['words.drawn'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func name(_ text: ShownText) {\n        accessibilityLabel = text.drawnString\n    }\n}\n']] },
+  { name: 'map.showsUserLocation = true in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.showsUserLocation = true\n}\n#endif\n']] },
+  { name: 'map.locationManager = nil in Map/SnowlightMapView.swift', rules: ['map.location'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func set(_ map: SnowlightMapView) {\n        map.locationManager = nil\n    }\n}\n']] },
+  { name: 'map.userTrackingMode = .follow in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.userTrackingMode = .follow\n}\n#endif\n']] },
+  { name: 'map.setUserTrackingMode(.follow, animated: false, completionHandler: nil) in Map/SnowlightMapView.swift', rules: ['map.location'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func set(_ map: SnowlightMapView) {\n        map.setUserTrackingMode(.follow, animated: false, completionHandler: nil)\n    }\n}\n']] },
+  { name: 'map.showsUserHeadingIndicator = true in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.showsUserHeadingIndicator = true\n}\n#endif\n']] },
+);
+
 /** The rules, each of which at least one sample must hold. */
 const RULES = [
   'signing.file', 'signing.profile', 'signing.identity', 'signing.team',
@@ -1739,6 +1915,7 @@ const RULES = [
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
+  'map.names', 'map.resources', 'map.host', 'map.location',
 ];
 
 /**

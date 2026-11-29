@@ -22,8 +22,8 @@
 #
 # A map picture (M3 2.4 item 1) also has a facts file, Documents/tour/<picture>.facts.txt,
 # which the app writes before its words file: it is copied to ios/out/words/, printed,
-# uploaded with the small pictures and checked (one map view; no network request; the map
-# idle, but on the map engine's probe), and never compared with a committed file.
+# uploaded with the small pictures and checked (check_facts below), and never compared with
+# a committed file.
 #
 # Bash 3.2 on macOS: no associative arrays, no mapfile.
 set -euo pipefail
@@ -233,14 +233,23 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
   head -20 "$LOGS/$name.err" 2>/dev/null || true
 }
 
-# check_facts <picture> <map|probe>: a map picture's facts file (M3 2.4 item 1), printed and
-# checked: missing, a number of map views that is not 1, a number of network requests that
-# is not 0, or (but on the map engine's probe, whose drawing is the question it asks) a map
-# that did not go idle after a full render fails the tour. Its other lines (the seconds to
-# idle, the window, the content inset, the framework's version, the engine's messages) are
-# printed only.
+# check_facts <picture>: a map picture's facts file (M3 2.4 item 1), printed and checked.
+# It fails the tour when it is missing, or when:
+#   - the number of map views made is not 1;
+#   - the number of network requests is not 0;
+#   - the map did not go idle after a full render within the app's limit (Tour.mapLimit);
+#   - the tab shown is not map;
+#   - the map view's own content inset is not 0 on all four sides;
+#   - its accessibility line is not: element true, the label the last line of the picture's
+#     committed words file (the Map model's mapLabel, M3 5.3), value empty, 0 elements,
+#     and the one trait allowsDirectInteraction (MC-B18);
+#   - on the iPhone 17 Pro (SIM_DEVICE), the Map tab's window and insets are not the iPhone
+#     17 Pro row of ios/tools/map-windows.json within 0.5 pt (on any other device they are
+#     printed and not judged, MC-B14).
+# Its other lines (the seconds to idle, the camera, the framework's version, the engine's
+# messages) are printed only.
 check_facts() {
-  local name=$1 kind=$2 facts="$OUT/words/$1.facts.txt"
+  local name=$1 facts="$OUT/words/$1.facts.txt" label want line row seen
   if [ ! -f "$facts" ]; then
     echo "::error::The map picture '$name' has no facts file."
     FAILED=1
@@ -255,20 +264,54 @@ check_facts() {
     echo "::error::'$name': the facts do not say no network request was made."
     FAILED=1
   fi
-  if [ "$kind" != probe ] && ! grep -qxF "map: idle" "$facts"; then
+  if ! grep -qxF "map: idle" "$facts"; then
     echo "::error::'$name': the map did not go idle after a full render."
     FAILED=1
   fi
+  if ! grep -qxF "tab shown: map" "$facts"; then
+    echo "::error::'$name': the facts do not say the Map tab was shown."
+    FAILED=1
+  fi
+  line=$(grep '^content inset: ' "$facts" | head -1 || true)
+  if ! echo "$line" | awk '{ if ($0 !~ /^content inset: top [-0-9.e]+ leading [-0-9.e]+ bottom [-0-9.e]+ trailing [-0-9.e]+$/) exit 1; if ($4 != 0 || $6 != 0 || $8 != 0 || $10 != 0) exit 1 }'; then
+    echo "::error::'$name': the map view's content inset is not 0 on all four sides ('$line')."
+    FAILED=1
+  fi
+  label=$(grep -v '^[[:space:]]*$' "ios/tools/tour-words/$name.txt" | tail -1 || true)
+  want="accessibility: element true; label \"$label\"; value \"\"; elements 0; traits allowsDirectInteraction"
+  if ! grep -qxF "$want" "$facts"; then
+    echo "::error::'$name': the map view's accessibility is not one element with the map's label, no value, no children and direct interaction alone; expected: $want"
+    FAILED=1
+  fi
+  line=$(grep '^window: ' "$facts" | head -1 || true)
+  seen=$(echo "$line" | sed -nE 's/^window: ([-0-9.e]+) x ([-0-9.e]+) pt; insets top ([-0-9.e]+) leading ([-0-9.e]+) bottom ([-0-9.e]+) trailing ([-0-9.e]+)$/\1 \2 \3 \4 \5 \6/p')
+  row=$(jq -r --arg d "$SIM_DEVICE" '[.[] | select(.name == $d)] | first // empty | "\(.width) \(.height) \(.top) \(.leading) \(.bottom) \(.trailing)"' ios/tools/map-windows.json)
+  if [ "$SIM_DEVICE" != "iPhone 17 Pro" ]; then
+    echo "'$name': the window and insets on $SIM_DEVICE are printed, not judged ($line)"
+  elif [ -z "$row" ] || [ -z "$seen" ]; then
+    echo "::error::'$name': no window line to hold to the $SIM_DEVICE row of ios/tools/map-windows.json (seen '$line', row '$row')."
+    FAILED=1
+  elif ! awk -v a="$seen" -v b="$row" 'BEGIN { n = split(a, x, " "); m = split(b, y, " "); if (n != 6 || m != 6) exit 1; for (i = 1; i <= 6; i++) { d = x[i] - y[i]; if (d < 0) d = -d; if (d > 0.5) exit 1 } }'; then
+    echo "::error::'$name': the Map tab's window and insets ($seen) are not the $SIM_DEVICE row of ios/tools/map-windows.json ($row) within 0.5 pt."
+    FAILED=1
+  else
+    echo "'$name': the Map tab's window and insets ($seen) are the $SIM_DEVICE row of ios/tools/map-windows.json ($row) within 0.5 pt"
+  fi
 }
 
-# The map list (TOUR_SET=map, the map job): in M3 part 1, step 1b, the map engine's probe
-# alone (M3 2.1): one MapLibre view in place of the shell, a teal ground and three white
-# circles. Its words file is empty (nodiff). Whether the map drew is read by
-# ios/tools/pixels.swift and printed as yes or no; its facts are checked as above, idle
-# printed only.
+# The map list (TOUR_SET=map, the map job): M3 part 1's map pictures (M3 2.4, 2.5, 5.3),
+# both dark, on the iPhone 17 Pro, each with its facts checked as above:
+#   - dark-map-national-quiet: the Map tab as it opens, at the site's home view, the whole
+#     country (-tour.camera national);
+#   - dark-map-from-myschool: My School first, its page over the map, then the Map tab
+#     selected in code after the first frame (-tour.thenTab map): the same one map view,
+#     moved with the tab (its facts: one view made, the tab shown map).
+# Their words are the tab bar's names and the map's VoiceOver label, the Map model's.
 if [ "$TOUR_SET" = map ]; then
-  shoot dark dark-map-probe map-probe nodiff
-  check_facts dark-map-probe probe
+  shoot dark dark-map-national-quiet map diff -tour.camera national
+  check_facts dark-map-national-quiet
+  shoot dark dark-map-from-myschool myschool diff -tour.thenTab map
+  check_facts dark-map-from-myschool
   exit $FAILED
 fi
 
