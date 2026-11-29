@@ -1,0 +1,10 @@
+{
+  "id": "0085",
+  "style": "hook",
+  "when": "live",
+  "text": "New winter alert from the weather service? A new set of chances comes sooner, not after the usual 30 minutes. Real snow day model. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

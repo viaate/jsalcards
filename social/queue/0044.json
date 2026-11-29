@@ -1,0 +1,10 @@
+{
+  "id": "0044",
+  "style": "hook",
+  "when": "live",
+  "text": "Snowlight holds 118,211 US schools in 18,227 districts, public and private. One map. A snow day model trained on real past school days. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

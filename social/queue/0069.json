@@ -1,0 +1,10 @@
+{
+  "id": "0069",
+  "style": "hook",
+  "when": "live",
+  "text": "Winter storm warning, ice storm warning, blizzard warning, advisory: the snow day model sorts every school day by the weather service's winter alerts. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "0081",
+  "style": "hook",
+  "when": "live",
+  "text": "Remote day or snow day? If a school goes remote for weather, it glows on the map too. Real snow day model behind it. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

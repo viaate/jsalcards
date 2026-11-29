@@ -1,0 +1,10 @@
+{
+  "id": "0062",
+  "style": "hook",
+  "when": "live",
+  "text": "Not many recorded days for your district? The model leans on the records of its nearby districts, county, state, region and the whole country. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "0080",
+  "style": "hook",
+  "when": "live",
+  "text": "Checking at midnight or at dawn? Either way, a new set of chances comes about every 30 minutes. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

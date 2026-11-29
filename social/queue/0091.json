@@ -1,0 +1,10 @@
+{
+  "id": "0091",
+  "style": "hook",
+  "when": "live",
+  "text": "Built for snow day eve. A real snow day model, built on real closing records, for every school district and private school in the lower 48 states. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

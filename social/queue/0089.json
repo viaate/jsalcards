@@ -1,0 +1,10 @@
+{
+  "id": "0089",
+  "style": "hook",
+  "when": "live",
+  "text": "The model was trained on 2,388 real past school days: 1,547 with no school, 109 with a delayed start and 732 open. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

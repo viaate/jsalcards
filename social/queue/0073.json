@@ -1,0 +1,10 @@
+{
+  "id": "0073",
+  "style": "hook",
+  "when": "live",
+  "text": "The closings reader runs 24/7. From 4 to 9 AM it checks school closing lists every 5 minutes. Real model next to it, not a guess. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

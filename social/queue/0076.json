@@ -1,0 +1,10 @@
+{
+  "id": "0076",
+  "style": "hook",
+  "when": "live",
+  "text": "Above your district's usual snow for an advisory day? Its chance goes up. Below it? Down. That's the forecast part of the snow day model. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

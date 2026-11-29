@@ -1,0 +1,10 @@
+{
+  "id": "0090",
+  "style": "hook",
+  "when": "live",
+  "text": "Winter alert up where you live? Open the map. 👀 The chance moves with the weather service's winter alerts and the forecast. snowlightmap.com",
+  "pictures": [
+    "closings",
+    "region"
+  ]
+}

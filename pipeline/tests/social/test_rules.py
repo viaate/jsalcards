@@ -16,7 +16,7 @@ from snowlight.social.rules import (
     weight,
 )
 from social.fakes import FACTS
-from social.test_rules_real import POSTED_BEFORE_A_FACT_CHANGED
+from social.test_rules_real import POSTED_BEFORE_A_FACT_CHANGED, SITE, facts_for
 
 REPO = Path(__file__).resolve().parents[3]
 FACT_SET = parse_facts(FACTS)
@@ -138,7 +138,7 @@ def test_the_repository_facts_and_queue_pass_their_own_checks() -> None:
     newest = content.newest()
     assert newest is not None
     for item in content.queue:
-        if item.id in POSTED_BEFORE_A_FACT_CHANGED:
+        if item.id in POSTED_BEFORE_A_FACT_CHANGED or (item.when == "locked" and SITE == "live"):
             continue
         # The strictest case: no fresh picture fits, so it goes with an older image.
         image = item.image or newest
@@ -146,14 +146,16 @@ def test_the_repository_facts_and_queue_pass_their_own_checks() -> None:
             check(
                 item.text,
                 style=item.style,
-                facts=content.facts,
+                facts=facts_for(item.when),
                 image_description=image.describe(),
                 image_is_today=False,
             )
             == []
         ), item.id
     for item in content.queue:
-        assert "link in my bio" in item.text.lower(), item.id
+        # The open site has no waitlist: a live post links the site itself.
+        link = "link in my bio" if item.when != "live" else "snowlightmap.com"
+        assert link in item.text.lower(), item.id
     for fact in content.facts.facts:
         lowered = fact.text.lower()
         for word in ("formula", "sdc", "calculator", "snow-data", "snowlight-data", "private repo"):

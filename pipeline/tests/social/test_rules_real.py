@@ -1503,11 +1503,14 @@ def test_the_writer_s_examples_repeat_no_queued_post() -> None:
 
 
 def test_the_queue_varies_its_model_fact() -> None:
-    """Three posts a day for three days: the "real prediction model, not a guess" line in at
-    most three of them, and the others on the model's other LIVE facts in plain words."""
+    """In any three days of posts (nine in a row, three a day): the "real prediction model, not
+    a guess" line in at most three of them, and the others on the model's other LIVE facts in
+    plain words."""
     texts = [json.loads(path.read_text(encoding="utf-8"))["text"].lower() for path in QUEUE]
-    same = [text for text in texts if "not a guess" in text or "real prediction model" in text]
-    assert len(same) <= 3, same
+    for start in range(max(1, len(texts) - 8)):
+        window = texts[start : start + 9]
+        same = [text for text in window if "not a guess" in text or "real prediction model" in text]
+        assert len(same) <= 3, same
     named = {
         fact.id
         for text in texts
