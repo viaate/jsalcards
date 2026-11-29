@@ -40,8 +40,8 @@ own account as the managing one.
   asked for at least one post a day and 2 to 3 is best, so the lead keeps the queue filled
   until the Haiku writer is switched on (the first nine, `0002` to `0010`, ran out on Oct 30;
   `0011` to `0031`, queued Nov 14, are seven days at three a day, and ran out on Nov 20;
-  `0032` to `0041` are 10 locked posts to the launch and `0042` to `0082` are 41 live posts
-  from launch day on, queued Nov 29, about fourteen days at three a day; `0083` to `0094`
+  `0032` to `0041` are 10 locked posts to the launch and `0042` to `0083` are 42 live posts
+  from launch day on, queued Nov 29, fourteen days at three a day; `0084` to `0095`
   are 12 `"any"` posts true either way, after both, which fill a launch that slips past the
   locked posts and the days after the live ones run out, about Dec 15 to 18: the lead
   plans the next refill before Dec 12). Posted files stay in the
@@ -72,10 +72,14 @@ or commit subjects, which only Haiku's drafts carry). For a hook post only:
 - the closed vocabulary still applies, widened by a reviewed list of loud words
   (`rules.HOOK_WORDS` and `rules.HOOK_CAPS`: "pov", "hot take", "pajamas", "group chat",
   "bedtime", a reply prompt), none of which names a place, a person, a school, a company or
-  a feature or says a state, a forecast, a level or a certainty ("canceled", "confirmed",
-  "official", "unlocked", "brewing", "notified", "probably", "says", "safe" and "everywhere"
-  are not on it). Any other word is refused until a person reviews it and adds it, so a
-  lower-case brand, school or state word cannot slip in. Of the hype words only "huge",
+  a feature or says a state, a forecast, a level, a certainty, a quality or a crowd
+  ("canceled", "confirmed", "official", "unlocked", "brewing", "notified", "probably",
+  "says", "safe" and "everywhere" are not on it, and LR-X3 took out "decided", "already",
+  "know", "wins", "agree", "plenty", "big", "everybody", "lots" and "teachers"). Any other
+  word is refused until a person reviews it and adds it, so a lower-case brand, school or
+  state word cannot slip in. The list is a second layer, not the guard: every hook post is a
+  queued file a person reviews, because Haiku can never write the hook style, and the rules
+  of what is true below refuse a claim even in words that are on the list. Of the hype words only "huge",
   "massive" and "insane" are allowed (`rules.HOOK_HYPE`):
   every comparison, other product or person, "AI", "the only", "unique", "instead" or
   "vibes" is still refused, since "No one else" holds every post;
@@ -122,12 +126,33 @@ facts could back:
   picture's description do not hold ("Buffalo schools", "Jefferson County");
 - a feature no fact gives (iPhone, Android, Flights, an app store), and more than the facts
   give in other words (`rules.OVERCLAIM`: a closing foretold, "knows before", an email
-  whenever a school closes, "no ads", "real-time", "instant", "every minute").
+  whenever a school closes, "no ads", "real-time", "instant", "every minute", "the model
+  knows", "we know");
+- a state said as the predicate of a day, a place or a count, in any word order
+  (`rules._said_states`, LR-X3 T1): "Tomorrow: no school", "Decided: no school", "Your
+  county closed", "The whole country closes", "Every 30 minutes a school closes", "118,211
+  schools closed" (a count beside a closing only as the run's fresh card gives it), "Me: is
+  there school tomorrow? Model: no."; "no school" only as a chance or a count of it ("a
+  chance of no school", "1,547 with no school"), a closing or a delayed start never with
+  "tonight" or "tomorrow", and never in a clause that asks, says "could", or only says what
+  happens when;
+- an alert said as up now, as coming, or as a closing (`rules.ALERT_SAID`): "Blizzard warning
+  tonight", "A winter storm warning is up over ...", "Winter storm warning = no school",
+  "Blizzard warning means no school", "A blizzard warning day is a snow day"; the map lit
+  for a day to come ("The map lights up tomorrow"), and a chance's level without a verb
+  ("High chance tomorrow", "Chance of no school: huge");
+- while the aim is COMING, every closing (`rules.EVERY_CLOSING`, LR-X3 T2): "every
+  closing", "every school's closing", "closings from every school", and "Your district
+  posts a closing. Snowlight finds it.", since the facts give the closings on the reader's
+  closing lists ("A closing hits the lists. Snowlight's reader finds it, and within minutes
+  it's on the map.").
 
 A hook post may say "we" (Snowlight) and "tomorrow" in a general sense (`rules.HOOK_WE`,
 `rules.HOOK_DATES`), and an allowed hashtag next to the link. The lead's ruling: loud, yes;
-false facts, no. "Tomorrow could be a snow day. We already know which schools." is fine;
-"your school is closed tomorrow" is not. A locked post never counts down ("almost time",
+false facts, no. "Tomorrow could be a snow day. Find your school." is fine; "your school is
+closed tomorrow" is not (LR-X3 took "already" and "know" out of the loud words, so the
+ruling's first example, "We already know which schools", is refused now). No post promises
+a person's reply ("I'll answer", "I'll look it up"): a plain ask ("Drop it below") stays. A locked post never counts down ("almost time",
 "final checks", "last call"): a launch can slip, and every locked post must stay true however
 long the lock stays on, so they say "something's coming", "coming this winter" or "when it
 opens". A forecast only moves the chance on alert days, so a post that says the forecast
@@ -148,7 +173,18 @@ in other words (the winter alerts, the forecast on alert days, the past winters)
 model first allows. Live posts include a few with no emoji and a few one line long. The
 locked posts say the bio link a different way each time, and end on it at most half the
 time. The link is in about half of the live posts, first only once, in the launch post
-(`0042`), and launch day opens three different ways.
+(`0042`), and launch day opens three different ways. LR-X3 adds: in every order the picker can post
+them (each point a launch can slip to among the filler, and a launch before the locked posts
+run out), no two posts in a row both carry a "My model" aside or both a sentence on how the
+model works; at most one post on the forecast's role (the forecast beside an alert day or a
+blizzard warning, "gets a vote", "sits this one out"); the "what kind is your district"
+question at most three times; an explicit reply ask ("below", the pointing-down emoji,
+"your turn", "add yours", "drop it", "tell me") in at most one post in four of each site's
+own; the backtest in one locked post and one later post at most, and one superstition
+post; launch day opens on the reader's stake ("Is there school tomorrow? Find your
+school.") with "118,211 schools. One map." among its first posts. A filler post can carry
+no link (the locked site has nothing to send people to), so the posts with the link are
+live ones.
 
 ## At the unlock: the facts at launch
 
