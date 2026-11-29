@@ -1,7 +1,8 @@
 name: iOS words watch
 
-# A change to the site's code, its map's geography and packages, or the shared fixtures: do
-# the app's golden answers and its map files still match?
+# A change to the site's code, its map's geography and packages, the page's own rules the map
+# reads (web/index.html's --hairline), or the shared fixtures: do the app's golden answers and
+# its map files still match?
 # A warning only, until testers hold the app (PLAN section 9.2). Before then it never fails,
 # so a web lane is never held up by the app. It watches all of web/src, so its list cannot
 # fall behind what the generator loads; the generator refuses to load a site file from
@@ -12,6 +13,7 @@ on:
       - web/src/**
       - web/scripts/check-copy.mjs
       - web/public/geo/**
+      - web/index.html
       - web/package.json
       - web/package-lock.json
       - pipeline/tests/schemas/examples/**

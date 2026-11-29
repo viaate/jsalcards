@@ -6,7 +6,9 @@
 //
 // It builds the site's own style (web/src/map/basemap/style.ts) in plain Node, through the
 // app's hooks (node-register.mjs) and style-hooks.mjs, for each appearance with the site's own
-// theme: Midnight for dark, Daylight for light, with the phone rules. It applies the
+// theme: Midnight for dark, Daylight for light, with the phone rules and the page's own
+// --hairline at a 3x screen (web/index.html's min-resolution rules: 0.6 px, the width of the
+// coasts, borders, state lines and ink edges of both themes). It applies the
 // replacements of ios/tools/style-native.json (the rows of SPEC r6 2.2's table), each by its
 // own function below, and writes, under ios/SnowlightKit/Sources/SnowlightKit/Map/Styles/:
 //
@@ -247,14 +249,92 @@ function siteLookLines() {
 /**
  * The custom properties a theme's page holds on a phone: the theme's own (css.ts
  * themeProperties), then the phone rules (css.ts PHONE, and index.html's for Midnight): the
- * lines a step clearer, and --map-names: phone.
+ * lines a step clearer, and --map-names: phone; and the page's own --hairline at the phone's
+ * screen scale (pageHairline), which no theme sets, so the page's value is the one look()
+ * reads there.
  */
-function phoneProperties(theme, css) {
+function phoneProperties(theme, css, hairline) {
   const props = new Map(css.themeProperties(theme));
   props.set('--line-outline', theme.tokens.lineOutlinePhone);
   props.set('--line-state', theme.tokens.lineStatePhone);
   props.set('--map-names', 'phone');
+  if (!props.has('--hairline')) props.set('--hairline', hairline);
   return props;
+}
+
+/**
+ * The page whose own rules set --hairline: look() reads it from the page's computed style
+ * (index.ts), and index.html sets it on :root, then again for dense screens with
+ * min-resolution rules.
+ */
+const PAGE_FILE = 'web/index.html';
+/**
+ * The screen scale the styles are made for. One style serves every window of
+ * map-windows.json, and every one is a 3x screen: the iPhone 17 Pro, and the Duo closed and
+ * open (ios/README.md, "Its sizes"). At 3 dppx the site's own rules give its hairline
+ * (part 1's final panel, B1).
+ */
+const PAGE_SCALE = 3;
+
+/**
+ * The page's --hairline at PAGE_SCALE, by the cascade of index.html's own rules: each
+ * declaration in its style blocks, in document order, on :root alone or on :root inside one
+ * @media (min-resolution: Ndppx); a rule whose N is at most the scale applies, and the last
+ * one that applies wins. A --hairline anywhere else in the page, or in a shape this does not
+ * read, stops the export, so a change on the site is seen here and never read half.
+ */
+function pageHairline() {
+  const html = readFileSync(join(REPO, ...PAGE_FILE.split('/')), 'utf8');
+  const lineOf = (offset) => html.slice(0, offset).split('\n').length;
+  const stop = (why) => new Stop(EXIT_DIFFERS, `${PAGE_FILE}: ${why}; read the page's --hairline rules again in export-style.mjs pageHairline`);
+  const rules = [];
+  for (const block of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+    const start = block.index + block[0].indexOf('>') + 1;
+    // Comments blanked to spaces, so every offset is still the page's.
+    const css = block[1].replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+    const stack = [];
+    let from = 0;
+    const declaration = (to) => {
+      const text = css.slice(from, to).trim();
+      const found = /^--hairline\s*:\s*([\s\S]*)$/.exec(text);
+      if (found === null) return;
+      const line = lineOf(start + from + css.slice(from, to).indexOf('--hairline'));
+      const value = /^(\d+(?:\.\d+)?)px$/.exec(found[1].trim());
+      if (value === null) throw stop(`line ${line} sets --hairline to '${found[1].trim()}', not a number of px`);
+      const where = stack.map((prelude) => prelude.replace(/\s+/g, ' '));
+      let least = 0;
+      if (where.length === 2 && where[1] === ':root') {
+        const media = /^@media \(min-resolution: (\d+(?:\.\d+)?)dppx\)$/.exec(where[0]);
+        if (media === null) throw stop(`line ${line} sets --hairline under '${where.join(' { ')}'`);
+        least = Number(media[1]);
+      } else if (!(where.length === 1 && where[0] === ':root')) {
+        throw stop(`line ${line} sets --hairline under '${where.join(' { ')}'`);
+      }
+      rules.push({ line, least, value: `${value[1]}px` });
+    };
+    for (let i = 0; i < css.length; i += 1) {
+      const c = css[i];
+      if (c === '{') {
+        stack.push(css.slice(from, i).trim());
+        from = i + 1;
+      } else if (c === ';') {
+        declaration(i);
+        from = i + 1;
+      } else if (c === '}') {
+        declaration(i);
+        if (stack.pop() === undefined) throw stop(`a closing brace at line ${lineOf(start + i)} closes nothing`);
+        from = i + 1;
+      }
+    }
+    if (stack.length > 0) throw stop(`a style block from line ${lineOf(start)} leaves ${stack.length} braces open`);
+  }
+  const written = [...html.matchAll(/--hairline\s*:/g)].length;
+  if (written !== rules.length) throw stop(`${written} --hairline declarations in the page, ${rules.length} of them read in its style blocks`);
+  const applied = rules.filter((rule) => rule.least <= PAGE_SCALE);
+  if (applied.length === 0 || applied[0].least !== 0) throw stop('no :root rule sets --hairline for every screen');
+  const value = applied[applied.length - 1].value;
+  const read = rules.map((rule) => `:${rule.line} ${rule.least === 0 ? ':root' : `min-resolution ${rule.least}dppx`} ${rule.value}`);
+  return { value, line: `hairline: ${value} at ${PAGE_SCALE}x, the page's own rules (${PAGE_FILE} ${read.join('; ')}); the last that applies wins` };
 }
 
 function tokenReader(props) {
@@ -916,11 +996,14 @@ async function makeAll(specTarball) {
   const files = {};
   for (const [name, value] of Object.entries(geo.files)) files[name] = value;
 
+  const page = pageHairline();
+  say(page.line);
+
   const siteStyles = [];
   const styles = [];
   for (const appearance of APPEARANCES) {
     const theme = themes.themeOf(appearance.theme);
-    const token = tokenReader(phoneProperties(theme, css));
+    const token = tokenReader(phoneProperties(theme, css, page.value));
     const built = style.buildBasemapStyle({
       usLines: geo.usLinesData,
       schools: `${STAND_IN}schools.pmtiles`,

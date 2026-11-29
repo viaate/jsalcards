@@ -39,8 +39,9 @@
 //       - dark-map-national-quiet and dark-map-from-myschool: two points of the map's
 //         ground, #000000 exact: the Atlantic, and inside Kansas (the dark style's
 //         `background` and its land, which is the same black: `us-land` is hidden);
-//       - dark-map-national-quiet: the national outline (`us-outline-simple`, #8f8f8f, 1 pt)
-//         on the Rio Grande, in a box of 8 x 8 pt round it: its farthest shade at least 24
+//       - dark-map-national-quiet: the national outline (`us-outline-simple`, #8f8f8f,
+//         0.6 pt: the site's hairline at 3x, web/index.html's min-resolution 2.5dppx rule,
+//         export-style.mjs pageHairline) on the Rio Grande, in a box of 8 x 8 pt round it: its farthest shade at least 24
 //         from #000000 in some channel. Judged from M3 step 3a2 (lead ruling V-S1), so the
 //         picture shows the map was seen through the Map tab, not the system's black.
 //       - dark-map-state (M3 2.3, from step 3b2): zoom 6 with Kansas's own state-name point
@@ -593,9 +594,11 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
         // view: 178, 522 pt (44.3%, 59.7%), on the national outline on the Rio Grande at lon
         // -99.162, lat 26.419, 0.4 pt from the line's center; 45.2 pt from the nearest state
         // line; one stretch of the outline within 12 pt and no other land line. The box is
-        // the 8 x 8 pt round it. Traced to dark.json `us-outline-simple`: #8f8f8f, 1 pt,
-        // opacity 1 below zoom 5.5, drawing only the land-simple features.
-        return [ShadeBox(what: "the national outline on the Rio Grande (us-outline-simple #8f8f8f, 1 pt): its farthest shade at least 24 from " + Wanted.mapGroundDark.hex, top: 518, bottom: 526, left: 174, right: 182, from: Wanted.mapGroundDark, least: 24)]
+        // the 8 x 8 pt round it. Traced to dark.json `us-outline-simple`: #8f8f8f, 0.6 pt (the
+        // site's hairline on a 3x screen, web/index.html's min-resolution 2.5dppx rule, read by
+        // export-style.mjs pageHairline), opacity 1 below zoom 5.5, drawing only the
+        // land-simple features.
+        return [ShadeBox(what: "the national outline on the Rio Grande (us-outline-simple #8f8f8f, 0.6 pt): its farthest shade at least 24 from " + Wanted.mapGroundDark.hex, top: 518, bottom: 526, left: 174, right: 182, from: Wanted.mapGroundDark, least: 24)]
     }
     return []
 }
