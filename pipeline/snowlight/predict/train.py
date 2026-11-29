@@ -11,8 +11,8 @@ counted). The model itself is fit from those by :mod:`snowlight.predict.pool`.
 import bisect
 import json
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Final
@@ -45,16 +45,21 @@ from snowlight.predict.calendar import school_days, season_label
 from snowlight.predict.config import PIPELINE_ROOT, LabelSettings, PredictConfig
 from snowlight.predict.geography import REGION_OF, majority, neighbors
 from snowlight.predict.labels import (
+    LABEL_SCHEMA,
     DayLit,
     LabelChanges,
     LabelInputs,
     LitStatus,
     Outcome,
     ReadRecord,
+    audiences,
     carries,
     fold_label_days,
     label_changes,
     parse_reads,
+    plan_rows,
+    probe_day,
+    station_stats,
     storm_absences,
 )
 from snowlight.predict.situations import WeatherClass, Window
@@ -1040,6 +1045,22 @@ def run_labels(  # noqa: PLR0913, PLR0917 - the archive, the directory and the s
     training labels, :func:`snowlight.predict.labels.fold_label_days`; the label audit,
     :func:`label_audit`, and the fold label files, :func:`write_fold_labels`); the run's own
     markets are left as they are."""
+    inputs = label_inputs(run, schools, table, weather)
+    days = list(days) if days is not None else archive_days(run, config)
+    labels, markets = fold_label_days(
+        days, inputs, run.listings, run.lit_for, config.labels, before
+    )
+    if before is None:
+        run.markets = markets
+    states = dict(zip(table["district"], table["state"], strict=True))
+    return storm_absences(_clustered(labels, markets, states), config.labels.storm_absence_share)
+
+
+def label_inputs(
+    run: ArchiveRun, schools: pl.DataFrame, table: pl.DataFrame, weather: pl.DataFrame
+) -> LabelInputs:
+    """:func:`run_labels`' label inputs before the audiences and the station gates (which
+    :func:`~snowlight.predict.labels.fold_label_days` builds), with ``run.eligible`` set."""
     eligible = eligible_schools(schools)
     by_district: dict[str, list[str]] = {}
     for district, school in zip(
@@ -1052,7 +1073,7 @@ def run_labels(  # noqa: PLR0913, PLR0917 - the archive, the directory and the s
         if zone is not None
     }
     run.eligible = frozenset(eligible["id"].to_list())
-    inputs = LabelInputs(
+    return LabelInputs(
         eligible={district: tuple(ids) for district, ids in by_district.items()},
         zone_of=zone_of,
         audience={},
@@ -1064,14 +1085,307 @@ def run_labels(  # noqa: PLR0913, PLR0917 - the archive, the directory and the s
         },
         district_of={school: district for district, ids in by_district.items() for school in ids},
     )
-    days = list(days) if days is not None else archive_days(run, config)
-    labels, markets = fold_label_days(
-        days, inputs, run.listings, run.lit_for, config.labels, before
+
+
+# --- the wind probe (SCHOOLS-WIND W1c: data only; no fit or backtest reads it) -----------------
+
+PROBE_FILES: Final = ("labels-wind-probe.parquet", "labels-wind-probe-stats.json")
+"""The wind probe's file and its counts, in the labels folder (internal)."""
+PROBE_SEED: Final = 7
+"""The placebo draw's seed (G-W1's noise null is another draw with the same seed)."""
+MATCHED_PICKS: Final = 2
+"""Matched calm days picked for each wind day."""
+PROBE_SET_NAMES: Final = ("wind", "matched", "placebo")
+PROBE_GROUPS: Final = ("hw_strict", "hw_alone", "partly_covered", "wind_class", "other")
+"""The station groups of :func:`station_group` (``no_counties`` for a station without any)."""
+PROBE_SCHEMA: Final[dict[str, pl.DataType | type[pl.DataType]]] = {
+    "set": pl.String,
+    "district": pl.String,
+    "day": pl.Date,
+    "wind_of": pl.Date,
+    "season": pl.Int32,
+    "after": pl.Boolean,
+    "outcome": pl.String,
+    "did": pl.String,
+    "unknown_why": pl.String,
+    "readers": pl.Int32,
+    "no_school_share": pl.Float64,
+    "delayed_share": pl.Float64,
+    "lit_share": pl.Float64,
+    "weather": pl.Int8,
+    "strict": pl.Boolean,
+    "wind_any": pl.Boolean,
+    "power_outage": pl.Int32,
+    "outcome_power": pl.String,
+    "groups": pl.List(pl.String),
+    "thin_empty": pl.Boolean,
+}
+"""``labels-wind-probe.parquet``: one row per set and district-day (a matched day two wind days
+share is in it twice, with each one's ``wind_of``). Numbers, codes and flags only."""
+_PROBE_LABELED: Final = ("district", "day", *list(PROBE_SCHEMA)[6:14], *list(PROBE_SCHEMA)[16:])
+
+
+def wind_probe_sets(
+    labels: pl.DataFrame, wind: pl.DataFrame, *, seed: int = PROBE_SEED
+) -> pl.DataFrame:
+    """The wind probe's three sets (``set``, ``district``, ``day``, ``wind_of``), all from the
+    ``none`` rows of ``labels`` (``labels.parquet``, of any outcome, ``unknown`` included,
+    before the probe relabels them) and ``wind`` (``weather-wind.parquet``):
+
+    * ``wind``: the ``none`` rows whose district-day is wind-marked (``wind_of`` null);
+    * ``matched``: for each wind day, up to :data:`MATCHED_PICKS` ``none`` rows of the same
+      district, school year, part of year (fall August to November, winter December to
+      February, spring March to July) and ``after``, with no wind (``wind_any`` false: not in
+      ``wind``), nearest by (distance in days, the earlier date, the district id);
+    * ``placebo``: for each wind day with two matched days, one of them, drawn by a generator
+      seeded ``seed`` over the sorted list of those wind days (one draw each, in order).
+    """
+    from snowlight.sources.stations.storms import part_of_year  # noqa: PLC0415
+
+    key = ["district", "day"]
+    none = labels.filter(pl.col("weather") == 0).select(*key, "season", "after")
+    marked = wind.filter(pl.col("wind_mark")).select(key).unique()
+    windy = wind.filter(pl.col("wind_any")).select(key).unique()
+    wind_rows = none.join(marked, on=key, how="inner").sort(key)
+    calm = (
+        none.join(windy, on=key, how="anti")
+        .join(wind_rows.select("district").unique(), on="district", how="semi")
+        .sort(key)
     )
-    if before is None:
-        run.markets = markets
-    states = dict(zip(table["district"], table["state"], strict=True))
-    return storm_absences(_clustered(labels, markets, states), config.labels.storm_absence_share)
+    pools: dict[tuple[str, int, str, bool], list[date]] = {}
+    for district, day, season, after in calm.iter_rows():
+        pools.setdefault((district, season, part_of_year(day), bool(after)), []).append(day)
+    rows: list[tuple[str, str, date, date | None]] = []
+    pairs: list[tuple[str, date, list[date]]] = []
+    for district, day, season, after in wind_rows.iter_rows():
+        pool = pools.get((district, season, part_of_year(day), bool(after)), [])
+        picks = sorted(pool, key=lambda other: (abs((other - day).days), other, district))
+        picks = picks[:MATCHED_PICKS]
+        rows.append(("wind", district, day, None))
+        rows += [("matched", district, other, day) for other in picks]
+        if len(picks) == MATCHED_PICKS:
+            pairs.append((district, day, picks))
+    draws = np.random.default_rng(seed).integers(0, MATCHED_PICKS, size=len(pairs))
+    rows += [
+        ("placebo", district, picks[int(draw)], day)
+        for (district, day, picks), draw in zip(pairs, draws, strict=True)
+    ]
+    schema: dict[str, pl.DataType | type[pl.DataType]] = {
+        name: PROBE_SCHEMA[name] for name in ("set", "district", "day", "wind_of")
+    }
+    return pl.DataFrame(rows, schema=schema, orient="row").sort(
+        "set", "district", "day", "wind_of", nulls_last=False
+    )
+
+
+def probe_label_inputs(
+    run: ArchiveRun,
+    schools: pl.DataFrame,
+    table: pl.DataFrame,
+    weather: pl.DataFrame,
+    settings: LabelSettings,
+) -> LabelInputs:
+    """The label inputs ``labels.parquet`` was labeled from: :func:`label_inputs` with the
+    station audiences and the station gates of the whole archive, as
+    :func:`~snowlight.predict.labels.fold_label_days` builds them with no fold."""
+    captures, median_rows = station_stats(run.reads)
+    return replace(
+        label_inputs(run, schools, table, weather),
+        audience=audiences(run.listings, settings.audience_days),
+        captures=captures,
+        median_rows=median_rows,
+    )
+
+
+def wind_probe_labels(  # noqa: PLR0913, PLR0917 - the sets, the labels, the wind and the inputs
+    sets: pl.DataFrame,
+    labels: pl.DataFrame,
+    wind: pl.DataFrame,
+    inputs: LabelInputs,
+    lit_for: Callable[[date], DayLit],
+    settings: LabelSettings,
+    *,
+    group_of: Callable[[str, date], str],
+) -> pl.DataFrame:
+    """Label every district-day of ``sets`` once with :func:`~snowlight.predict.labels.probe_day`
+    (the stand-in class, ``none`` gates) and give each set row its label, ``labels``' ``after``
+    and ``wind``'s ``strict`` and ``wind_any`` (``strict`` null and ``wind_any`` false where
+    ``wind`` has no row). Raises ``ValueError`` when a set's district-day gets no label (the
+    inputs are not the ones ``labels`` was made from)."""
+    key = ["district", "day"]
+    wanted = sets.select(key).unique().sort(key)
+    by_day: dict[date, list[str]] = {}
+    for district, day in wanted.iter_rows():
+        by_day.setdefault(day, []).append(district)
+    found: list[dict[str, object]] = []
+    for day in sorted(by_day):
+        found += probe_day(
+            day, inputs, lit_for(day), settings, districts=by_day[day], group_of=group_of
+        )
+    schema: dict[str, pl.DataType | type[pl.DataType]] = {
+        name: PROBE_SCHEMA[name] if name in PROBE_SCHEMA else LABEL_SCHEMA[name]
+        for name in _PROBE_LABELED
+    }
+    labeled = pl.DataFrame(
+        [{name: row[name] for name in _PROBE_LABELED} for row in found], schema=schema
+    )
+    missing = wanted.join(labeled.select(key), on=key, how="anti")
+    if missing.height:
+        raise ValueError(f"the wind probe labeled {missing.height} set district-days no row")
+    return (
+        sets.join(labeled, on=key, how="left")
+        .join(labels.select(*key, "after"), on=key, how="left")
+        .join(wind.select(*key, "strict", "wind_any"), on=key, how="left")
+        .with_columns(pl.col("wind_any").fill_null(value=False))
+        .select(list(PROBE_SCHEMA))
+        .cast(pl.Schema(PROBE_SCHEMA))
+        .sort("set", "district", "day", "wind_of", nulls_last=False)
+    )
+
+
+def station_group(codes: Sequence[Collection[str]]) -> str:
+    """A reader station's group on a day, from each of its registry counties' codes at the
+    training snapshot (:func:`snowlight.sources.stations.storms.county_codes`), first that
+    holds: ``hw_strict`` (half or more of the counties under HW.W with no class code, and no
+    class code in any county), ``hw_alone`` (the same, with a class code somewhere),
+    ``partly_covered`` (some county, under half, under HW.W with no class code),
+    ``wind_class`` (half or more under a wind code and half or more under a class code) or
+    ``other``; ``no_counties`` when it has none."""
+    from snowlight.sources.stations.storms import (  # noqa: PLC0415
+        CLASS_CODES,
+        HIGH_WIND,
+        DayGroup,
+        day_group,
+    )
+
+    if not codes:
+        return "no_counties"
+    group = day_group(codes)
+    if group is DayGroup.HW_ALONE:
+        coded = any(CLASS_CODES & set(found) for found in codes)
+        return "hw_alone" if coded else "hw_strict"
+    if any(HIGH_WIND in found and not CLASS_CODES & set(found) for found in codes):
+        return "partly_covered"
+    return "wind_class" if group is DayGroup.WIND_CLASS else "other"
+
+
+def plan_read_keys(
+    lines: Iterable[str], asks: Sequence[Mapping[str, object]]
+) -> list[tuple[str, datetime, str] | None]:
+    """For each of the wind plan's asks (``archive-wanted-wind.json`` ``asks``: ``station``
+    and ``timestamp``), the archive read its page became (``reads.jsonl``: station, fetched
+    at, state), or ``None``. A read is the ask's when its station is the ask's and its capture
+    time, or that of a page on its ``via`` path (a page followed to its list), is the ask's
+    timestamp."""
+    wanted: dict[tuple[str, datetime], int] = {}
+    for number, ask in enumerate(asks):
+        moment = datetime.strptime(str(ask["timestamp"]), "%Y%m%d%H%M%S").replace(tzinfo=UTC)
+        wanted.setdefault((str(ask["station"]), moment), number)
+    found: list[tuple[str, datetime, str] | None] = [None] * len(asks)
+    for line in lines:
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        station = str(item["source_id"])
+        fetched = datetime.fromisoformat(str(item["fetched_at"])).astimezone(UTC)
+        times = [fetched] + [
+            datetime.fromisoformat(str(hop["fetched_at"])).astimezone(UTC)
+            for hop in item.get("via") or ()
+            if isinstance(hop, dict) and hop.get("fetched_at")
+        ]
+        for moment in times:
+            match = wanted.get((station, moment))
+            if match is not None and found[match] is None:
+                found[match] = (station, fetched, str(item["state"]))
+    return found
+
+
+def plan_gained(
+    labels: pl.DataFrame,
+    inputs: LabelInputs,
+    settings: LabelSettings,
+    plan: Collection[tuple[str, datetime]],
+) -> pl.DataFrame:
+    """The ``none`` rows of ``labels`` that exist only because of the wind plan's reads
+    (:func:`~snowlight.predict.labels.plan_rows`, on each day one of them falls on, by UTC
+    date: a morning read of a school day in a US time zone is fetched that UTC day)."""
+    key = ["district", "day"]
+    found: list[tuple[str, date]] = []
+    for day in sorted({moment.date() for _station, moment in plan}):
+        found += [(district, day) for district in sorted(plan_rows(day, inputs, settings, plan))]
+    gained = pl.DataFrame(found, schema={"district": pl.String, "day": pl.Date}, orient="row")
+    return labels.filter(pl.col("weather") == 0).join(gained, on=key, how="semi").sort(key)
+
+
+def _counts(frame: pl.DataFrame, column: str) -> dict[str, int]:
+    return {
+        str(name): int(count)
+        for name, count in frame.group_by(column).len().sort(column, nulls_last=True).iter_rows()
+    }
+
+
+def probe_set_counts(
+    rows: pl.DataFrame, states: Mapping[str, str], test_seasons: Collection[int]
+) -> dict[str, object]:
+    """One probe set's counts (``labels-wind-probe-stats.json``): rows, district-days, dates,
+    the dates of each region (:data:`REGION_OF` of the district's state, ``other`` when it has
+    none), the labeled rows (outcome known), the ``thin_empty`` ones, why each unlabeled row is
+    unknown, the rows in the test seasons, and the rows by station group (a row read by
+    stations of two groups counts in both; ``none``: no reader)."""
+    regions: dict[str, set[date]] = {}
+    for district, day in rows.select("district", "day").unique().iter_rows():
+        region = REGION_OF.get(states.get(district, "")) or "other"
+        regions.setdefault(region, set()).add(day)
+    groups: dict[str, int] = {}
+    for found in rows["groups"].to_list():
+        for name in found or ["none"]:
+            groups[name] = groups.get(name, 0) + 1
+    labeled = rows.filter(pl.col("outcome") != Outcome.UNKNOWN.value)
+    unknown = rows.filter(pl.col("outcome") == Outcome.UNKNOWN.value)
+    return {
+        "rows": rows.height,
+        "district_days": rows.select("district", "day").unique().height,
+        "dates": rows["day"].n_unique(),
+        "region_dates": {name: len(days) for name, days in sorted(regions.items())},
+        "labeled": labeled.height,
+        "labeled_not_thin_empty": int((~labeled["thin_empty"]).sum()),
+        "outcomes": _counts(rows, "outcome"),
+        "thin_empty": int(rows["thin_empty"].sum()),
+        "unknown_why": _counts(unknown, "unknown_why"),
+        "test_seasons": int(rows["season"].is_in(sorted(test_seasons)).sum()),
+        "groups": dict(sorted(groups.items())),
+        "strict": int(rows["strict"].fill_null(value=False).sum()),
+        "after": int(rows["after"].sum()),
+        "power_outage_rows": int((rows["power_outage"] > 0).sum()),
+        "outcome_power": _counts(rows, "outcome_power"),
+    }
+
+
+def gained_counts(gained: pl.DataFrame, labels: pl.DataFrame) -> dict[str, object]:
+    """The ``none`` rows of ``labels`` the wind plan's pages add (:func:`plan_gained`), by
+    outcome (unknown ones by why), and their share of all its ``none`` rows (Q-L4)."""
+    none = int((labels["weather"] == 0).sum())
+    unknown = gained.filter(pl.col("outcome") == Outcome.UNKNOWN.value)
+    return {
+        "rows": gained.height,
+        "outcomes": _counts(gained, "outcome"),
+        "unknown_why": _counts(unknown, "unknown_why"),
+        "none_rows": none,
+        "share_of_none": round(gained.height / none, 6) if none else 0.0,
+    }
+
+
+def probe_lines(stats: Mapping[str, object]) -> list[str]:
+    """The lines ``predict labels --wind-probe`` prints from its counts."""
+    lines: list[str] = []
+    sets = stats.get("sets")
+    if isinstance(sets, dict):
+        for name, found in sets.items():
+            lines.append(f"wind probe {name}: {json.dumps(found, sort_keys=True)}")
+    for name in ("plan", "gained", "peer_rule"):
+        if name in stats:
+            lines.append(f"wind probe {name}: {json.dumps(stats[name], sort_keys=True)}")
+    return lines
 
 
 @dataclass(frozen=True, slots=True)

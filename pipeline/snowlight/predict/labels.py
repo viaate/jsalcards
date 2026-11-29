@@ -67,7 +67,7 @@ gate display, not labels.
 import json
 import statistics
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -451,10 +451,10 @@ def _district_unread(  # noqa: PLR0913, PLR0917 - the district's readers and the
     storm: bool,
     inputs: LabelInputs,
     settings: LabelSettings,
-) -> tuple[int, Unread | None]:
-    """How many of ``stations`` read the district (see the module docstring), and why it is
-    unread when none did."""
-    return district_readers(
+) -> tuple[tuple[str, ...], Unread | None]:
+    """The stations of ``stations`` that read the district (see the module docstring), and why
+    it is unread when none did."""
+    return reader_names(
         stations,
         window,
         readers_of_market,
@@ -481,7 +481,33 @@ def district_readers(  # noqa: PLR0913 - the district's readers, the day's reads
     read it, after the station gates (``thin_station``, ``small_capture``) and, on a storm
     day, ``empty_uncorroborated``; and why it is unread when none did. The live labels use
     it too (:mod:`snowlight.predict.live_labels`), so both follow one rule."""
-    readers = 0
+    names, why = reader_names(
+        stations,
+        window,
+        readers_of_market,
+        storm,
+        market_of=market_of,
+        captures=captures,
+        median_rows=median_rows,
+        settings=settings,
+    )
+    return len(names), why
+
+
+def reader_names(  # noqa: PLR0913 - the district's readers, the day's reads and the gates
+    stations: Sequence[str],
+    window: Mapping[str, StationRead],
+    readers_of_market: Mapping[str, set[str]],
+    storm: bool,
+    *,
+    market_of: Mapping[str, str],
+    captures: Mapping[str, int] | None,
+    median_rows: Mapping[str, float] | None,
+    settings: LabelSettings,
+) -> tuple[tuple[str, ...], Unread | None]:
+    """The stations of ``stations`` that read the district (:func:`district_readers`' rule),
+    in ``stations``' order, and why it is unread when none did."""
+    readers: list[str] = []
     why: list[Unread] = []
     for station in stations:
         item = window.get(station)
@@ -499,10 +525,10 @@ def district_readers(  # noqa: PLR0913 - the district's readers, the day's reads
         if kind == "empty" and storm and not readers_of_market.get(market, set()) - {station}:
             why.append(Unread.EMPTY_UNCORROBORATED)
         elif kind is not None:
-            readers += 1
+            readers.append(station)
         elif reason is not None:
             why.append(reason)
-    return readers, None if readers else _first(why)
+    return tuple(readers), None if readers else _first(why)
 
 
 def label_day(
@@ -510,15 +536,36 @@ def label_day(
     inputs: LabelInputs,
     lit: Mapping[str, LitStatus] | DayLit,
     settings: LabelSettings,
+    *,
+    none_gates: Collection[str] = (),
 ) -> list[dict[str, object]]:
     """The labeled districts of one day: every district an audience station read that day
     (see the module docstring); one a station read whose reads cannot show it is unknown,
-    with why."""
+    with why.
+
+    ``none_gates``: districts whose read gates run as on a ``none`` day whatever their class
+    (no ``small_capture``, no ``empty_uncorroborated``): the wind probe's district-days
+    (SCHOOLS-WIND W1c). Their class still decides which statuses are weather. Empty, every
+    district's gates follow its class, as they always have."""
+    return [row for row, _readers in day_rows(day, inputs, lit, settings, none_gates=none_gates)]
+
+
+def day_rows(
+    day: date,
+    inputs: LabelInputs,
+    lit: Mapping[str, LitStatus] | DayLit,
+    settings: LabelSettings,
+    *,
+    none_gates: Collection[str] = (),
+) -> list[tuple[dict[str, object], tuple[str, ...]]]:
+    """:func:`label_day`'s rows, each with the stations that read the district (none when it
+    is unread)."""
     settled = lit if isinstance(lit, DayLit) else DayLit(lit)
     reads = _reads_near(inputs.reads, day)
     season = season_of(day)
     pause = likely_break(day)
-    rows: list[dict[str, object]] = []
+    calm_gates = frozenset(none_gates)
+    rows: list[tuple[dict[str, object], tuple[str, ...]]] = []
     for zone in sorted(set(inputs.zone_of.values())):
         window = window_reads(day, zone, reads, inputs.market_of, settings, kept=settled.kept)
         listened: dict[str, list[str]] = defaultdict(list)
@@ -534,16 +581,17 @@ def label_day(
             if not eligible:
                 continue
             weather = inputs.weather.get((district, day), WeatherClass.NONE)
-            readers, unread = _district_unread(
+            names, unread = _district_unread(
                 listened[district],
                 window,
                 readers_of_market,
-                weather is not WeatherClass.NONE,
+                weather is not WeatherClass.NONE and district not in calm_gates,
                 inputs,
                 settings,
             )
+            readers = len(names)
             if pause:
-                readers, unread = 0, Unread.BREAK
+                names, readers, unread = (), 0, Unread.BREAK
             found = shares(eligible, settled.lit, weather)
             outcome = (
                 Outcome.UNKNOWN
@@ -552,22 +600,21 @@ def label_day(
             )
             if outcome in (Outcome.OPEN, Outcome.DELAYED) and district in settled.listed:
                 outcome, unread = Outcome.UNKNOWN, Unread.LISTED_UNREAD
-            rows.append(
-                {
-                    "district": district,
-                    "day": day,
-                    "season": season,
-                    "outcome": outcome.value,
-                    "did": did_of(outcome, found),
-                    "unknown_why": unread.value if unread is not None else _unknown_why(outcome),
-                    "readers": readers,
-                    "no_school_share": round(found.no_school, 4),
-                    "delayed_share": round(found.delayed, 4),
-                    "lit_share": round(found.any_status, 4),
-                    "weather": int(weather),
-                }
-            )
-    rows.sort(key=lambda row: str(row["district"]))
+            row: dict[str, object] = {
+                "district": district,
+                "day": day,
+                "season": season,
+                "outcome": outcome.value,
+                "did": did_of(outcome, found),
+                "unknown_why": unread.value if unread is not None else _unknown_why(outcome),
+                "readers": readers,
+                "no_school_share": round(found.no_school, 4),
+                "delayed_share": round(found.delayed, 4),
+                "lit_share": round(found.any_status, 4),
+                "weather": int(weather),
+            }
+            rows.append((row, names))
+    rows.sort(key=lambda item: str(item[0]["district"]))
     return rows
 
 
@@ -616,11 +663,21 @@ def label_days(
     return with_day_after(frame).sort("district", "day")
 
 
-def storm_absences(labels: pl.DataFrame, share: float) -> pl.DataFrame:
+def storm_absences(
+    labels: pl.DataFrame, share: float, *, peers_left_out: pl.DataFrame | None = None
+) -> pl.DataFrame:
     """``labels`` (with ``cluster``, the district's market) with every storm-day ``open`` that
     rests on absence alone made unknown where at least ``share`` of the other known districts
-    of its market that day had no school (see the module docstring)."""
+    of its market that day had no school (see the module docstring).
+
+    ``peers_left_out`` (``district``, ``day``): rows that are no one's peer, for the wind
+    probe's count of what leaving the wind-marked district-days out would move
+    (:func:`peer_rule_changes`). ``None``, every known row is a peer, as always."""
     known = labels.filter(pl.col("outcome") != Outcome.UNKNOWN.value)
+    if peers_left_out is not None:
+        known = known.join(
+            peers_left_out.select("district", "day").unique(), on=["district", "day"], how="anti"
+        )
     groups = known.group_by("day", "cluster").agg(
         pl.len().alias("known"),
         (pl.col("outcome") == Outcome.NO_SCHOOL.value).sum().alias("closed"),
@@ -661,6 +718,183 @@ def district_markets(
         top = max(len(seen) for seen in markets.values())
         found[district] = min(market for market, seen in markets.items() if len(seen) == top)
     return found
+
+
+# --- the wind probe (SCHOOLS-WIND W1c: internal, no fit or backtest reads it) --------------------
+
+PROBE_CLASS: Final = WeatherClass.ADVISORY
+"""The wind probe's stand-in class: above ``none`` and not ``tropical``, so a lit status with no
+reason counts (rule A) while a power outage and severe storms stay unknown. Only the probe file
+holds it."""
+
+
+def power_positive(lit: LitStatus, weather: WeatherClass) -> bool:
+    """:func:`weather_positive`, with a closing, remote day or delay for a power outage counted
+    too (the probe's ``outcome_power``, reported beside its outcome)."""
+    if lit.status in (*NO_SCHOOL, Status.DELAYED) and lit.reason is Reason.POWER_OUTAGE:
+        return True
+    return weather_positive(lit, weather)
+
+
+def power_shares(
+    eligible: Sequence[str], lit: Mapping[str, LitStatus], weather: WeatherClass
+) -> Shares:
+    """:func:`shares` by :func:`power_positive`."""
+    if not eligible:
+        return Shares(0.0, 0.0, 0.0)
+    closed = delayed = shown = 0
+    for school in eligible:
+        found = lit.get(school)
+        if found is None:
+            continue
+        shown += 1
+        if power_positive(found, weather):
+            if found.status in NO_SCHOOL:
+                closed += 1
+            else:
+                delayed += 1
+    total = len(eligible)
+    return Shares(closed / total, delayed / total, shown / total)
+
+
+def power_count(eligible: Sequence[str], lit: Mapping[str, LitStatus]) -> int:
+    """The eligible schools lit closed, remote or delayed for a power outage."""
+    return sum(
+        1
+        for school in eligible
+        if (found := lit.get(school)) is not None
+        and found.status in (*NO_SCHOOL, Status.DELAYED)
+        and found.reason is Reason.POWER_OUTAGE
+    )
+
+
+def probe_day(  # noqa: PLR0913 - the day, its inputs, the probe's districts and the groups
+    day: date,
+    inputs: LabelInputs,
+    lit: Mapping[str, LitStatus] | DayLit,
+    settings: LabelSettings,
+    *,
+    districts: Collection[str],
+    group_of: Callable[[str, date], str],
+) -> list[dict[str, object]]:
+    """The wind probe's rows of ``districts`` on ``day`` (a district no audience station read
+    has none): :func:`label_day` with the stand-in class (:data:`PROBE_CLASS`) for each of them
+    and their read gates as on a ``none`` day (``none_gates``), so the wind, matched and placebo
+    days get one positive rule and one set of gates. Each row also holds:
+
+    * ``power_outage``: its eligible schools lit closed, remote or delayed for a power outage;
+    * ``outcome_power``: the outcome with those counted as weather (same read gates);
+    * ``groups``: the group of each station that read it (``group_of``), sorted, no repeats;
+    * ``thin_empty``: it has readers and every one is thin by the archive's count (fewer than
+      ``station_min_captures`` populated captures, ``inputs.captures``): a thin station's
+      populated lists never count and its empty lists can only say open, so such a row is
+      open by construction."""
+    wanted = frozenset(districts)
+    settled = lit if isinstance(lit, DayLit) else DayLit(lit)
+    stand_in = replace(
+        inputs,
+        weather={(district, day): PROBE_CLASS for district in sorted(wanted)},
+    )
+    found: list[dict[str, object]] = []
+    for row, names in day_rows(day, stand_in, settled, settings, none_gates=wanted):
+        district = str(row["district"])
+        if district not in wanted:
+            continue
+        eligible = inputs.eligible.get(district, ())
+        powered = power_shares(eligible, settled.lit, PROBE_CLASS)
+        why = row["unknown_why"]
+        gated = why not in (None, "partly_lit", Unread.LISTED_UNREAD.value)
+        outcome_power = (
+            Outcome.UNKNOWN if gated else outcome_of(powered, read=bool(names), settings=settings)
+        )
+        if outcome_power in (Outcome.OPEN, Outcome.DELAYED) and district in settled.listed:
+            outcome_power = Outcome.UNKNOWN
+        captures = inputs.captures
+        thin = captures is not None and all(
+            captures.get(name, 0) < settings.station_min_captures for name in names
+        )
+        found.append(
+            {
+                **row,
+                "power_outage": power_count(eligible, settled.lit),
+                "outcome_power": outcome_power.value,
+                "groups": sorted({group_of(name, day) for name in names}),
+                "thin_empty": bool(names) and thin,
+            }
+        )
+    return found
+
+
+def peer_rule_changes(
+    labels: pl.DataFrame, marked: pl.DataFrame, share: float
+) -> tuple[int, int, int]:
+    """How many rows of ``labels`` (``labels.parquet``: :func:`storm_absences` already applied)
+    would change if the ``marked`` district-days (the wind-marked ones) were left out of the
+    :func:`storm_absences` peer counts, before anything is scored (LR-SW6, for the W3 spec).
+
+    The rows the rule made unknown (``absent_in_storm``) were ``open`` before it, so the frame
+    before the rule is rebuilt from them. Returns the rows that change, the storm-class rows
+    (``weather > 0``) and the rows the rebuilt frame does not give back as ``labels`` holds them
+    under today's rule (0 when the rebuild is exact)."""
+    columns = ["district", "day", "outcome", "unknown_why", "lit_share", "weather", "cluster"]
+    absent = pl.col("unknown_why") == Unread.ABSENT_IN_STORM.value
+    before = (
+        labels.select(columns)
+        .with_columns(
+            pl.when(absent)
+            .then(pl.lit(Outcome.OPEN.value))
+            .otherwise(pl.col("outcome"))
+            .alias("outcome"),
+            pl.when(absent).then(None).otherwise(pl.col("unknown_why")).alias("unknown_why"),
+        )
+        .with_columns(pl.lit(None).alias("did"), pl.lit(0).cast(pl.Int32).alias("readers"))
+    )
+    today = storm_absences(before, share)
+    left_out = storm_absences(before, share, peers_left_out=marked)
+    key = ["district", "day"]
+    held = labels.select(*key, pl.col("outcome").alias("held"))
+    joined = held.join(
+        today.select(*key, pl.col("outcome").alias("today")), on=key, how="left"
+    ).join(left_out.select(*key, pl.col("outcome").alias("left_out")), on=key, how="left")
+    changed = int((joined["held"] != joined["left_out"]).sum())
+    mismatched = int((joined["held"] != joined["today"]).sum())
+    storm = int((labels["weather"] > 0).sum())
+    return changed, storm, mismatched
+
+
+def plan_rows(
+    day: date,
+    inputs: LabelInputs,
+    settings: LabelSettings,
+    plan: Collection[tuple[str, datetime]],
+) -> frozenset[str]:
+    """The districts that have a :func:`label_day` row on ``day`` only because of the reads in
+    ``plan`` (station, fetched at; the wind plan's pages, SCHOOLS-WIND W1b): every read in the
+    read window of every audience station that carries the district is one of them. Without
+    them no such station would have a read in the window, so the district would have no row.
+    (The plan's pages also add listings, which can widen an audience on other days; that is
+    not counted here.)"""
+    plan_set = frozenset(plan)
+    reads = [read for read in _reads_near(inputs.reads, day) if read.state in COUNTED_STATES]
+    found: set[str] = set()
+    for zone in sorted(set(inputs.zone_of.values())):
+        others: set[str] = set()
+        mine: set[str] = set()
+        for read in reads:
+            if not _in_read_window(read.fetched_at, day, zone, settings):
+                continue
+            key = (read.source_id, read.fetched_at)
+            (mine if key in plan_set else others).add(read.source_id)
+        only_plan = mine - others
+        if not only_plan:
+            continue
+        listened: dict[str, set[str]] = defaultdict(set)
+        for station in mine | others:
+            for district in carries(inputs.audience, station, day):
+                if inputs.zone_of.get(district) == zone and inputs.eligible.get(district):
+                    listened[district].add(station)
+        found.update(district for district, stations in listened.items() if stations <= only_plan)
+    return frozenset(found)
 
 
 # --- the label audit (calc-research plan T1) -----------------------------------------------------
