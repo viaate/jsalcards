@@ -666,16 +666,20 @@ def band_gate(  # noqa: PLR0913, PLR0917 - one target and lead's rows and gates
     return [replace(line, kept=line.band in kept) for line in lines], kept
 
 
-def fallback_rows(
+def fallback_rows(  # noqa: PLR0913 - one target and lead's rows and the gates they serve
     model: fm.Model,
     target: str,
     lead: int,
     frame: pl.DataFrame,
     storm: np.ndarray,
+    *,
+    gates: fm.Model | None = None,
 ) -> np.ndarray:
     """The rows the files show by the rough-weather fallback alone: an airport whose own gate
     failed, in a band kept for the target and lead with the airport on its list (after a storm
-    only where the target and lead passed then)."""
+    only where the target and lead passed then). ``gates``: the model whose airport and
+    after-storm gates the fallback serves (default ``model``'s own), as in :func:`evaluate`."""
+    gates = model if gates is None else gates
     out = np.zeros(len(frame), dtype=bool)
     passed = model.fallback.get((target, lead), {})
     if not passed or frame.is_empty():
@@ -684,9 +688,9 @@ def fallback_rows(
     masks = fm.band_masks(frame)
     for band, codes in passed.items():
         out |= masks[band] & np.isin(apts, sorted(codes))
-    own = np.isin(apts, sorted({str(c) for c in apts if model.is_published(str(c), target, lead)}))
+    own = np.isin(apts, sorted({str(c) for c in apts if gates.is_published(str(c), target, lead)}))
     out &= ~own
-    if not model.after.get((target, lead), False):
+    if not gates.after.get((target, lead), False):
         out &= ~storm
     return out
 
@@ -839,8 +843,8 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                 ) and fm.after_storm_ok(after, lower)
             arrays = (p, base, events, trials, days)
             band_lines: tuple[BandLine, ...] = ()
+            gates = model if reference is None else reference
             if set_gates and target in fm.BLOCK_TARGETS:
-                gates = model if reference is None else reference
                 own = {str(c) for c in by_airport if gates.is_published(str(c), target, lead)}
                 pool = ~np.isin(apts, sorted(own)) & (
                     ~storm | gates.after.get((target, lead), False)
@@ -854,7 +858,7 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                     model.fallback[(target, lead)] = kept
                 else:
                     model.fallback.pop((target, lead), None)
-            by_band = fallback_rows(model, target, lead, part, storm)
+            by_band = fallback_rows(model, target, lead, part, storm, gates=gates)
             shown_mask = passed & (~storm | model.after.get((target, lead), False)) | by_band
             shown = np.where(shown_mask, p, base)
             whole = every.filter(pl.col("lead_class") == lead)
@@ -870,7 +874,7 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                 storm_all = stormy(whole)
                 shown_all = passed_all & (
                     ~storm_all | model.after.get((target, lead), False)
-                ) | fallback_rows(model, target, lead, whole, storm_all)
+                ) | fallback_rows(model, target, lead, whole, storm_all, gates=gates)
                 put_back = back(np.ones(len(whole), dtype=bool))
                 published_back = back(np.ones(len(whole), dtype=bool), np.where(shown_all, pa, ba))
                 confirmed_back = back(
@@ -909,7 +913,9 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                     reasons=reasons,
                     bands=band_lines,
                     fallback_shown=scored(by_band),
-                    fallback_out=_fallback_out(model, target, lead, part, scored, arrays, storm),
+                    fallback_out=_fallback_out(
+                        model, target, lead, part, scored, arrays, storm, gates
+                    ),
                 )
             )
     return out
@@ -923,18 +929,20 @@ def _fallback_out(  # noqa: PLR0913, PLR0917 - one target and lead's rows
     scored: Callable[..., fm.Score],
     arrays: tuple[np.ndarray, ...],
     storm: np.ndarray,
+    gates: fm.Model,
 ) -> fm.Score:
     """:attr:`Tested.fallback_out`: per band the model keeps for the target and lead, the
     airports :func:`band_choice` keeps on the even weeks scored on their odd-week band rows,
-    and the reverse, pooled over the bands."""
+    and the reverse, pooled over the bands. ``gates``: the model whose airport and after-storm
+    gates set the pool (:func:`fallback_rows`)."""
     passed = model.fallback.get((target, lead), {})
     if not passed:
         return fm.combined(())
     p, _, events, trials, days = arrays
     apts = part.get_column("apt").to_numpy()
     half = _halves(part)
-    own = {str(c) for c in np.unique(apts) if model.is_published(str(c), target, lead)}
-    pool = ~np.isin(apts, sorted(own)) & (~storm | model.after.get((target, lead), False))
+    own = {str(c) for c in np.unique(apts) if gates.is_published(str(c), target, lead)}
+    pool = ~np.isin(apts, sorted(own)) & (~storm | gates.after.get((target, lead), False))
     masks = fm.band_masks(part)
     out = np.zeros(len(part), dtype=bool)
     for band in passed:

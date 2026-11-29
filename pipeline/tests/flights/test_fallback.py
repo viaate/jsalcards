@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from snowlight.flights import artifact, fallback, train
+from snowlight.flights import artifact, fallback, report, train
 from snowlight.flights import model as fm
 from snowlight.flights.bts import Month
 from snowlight.flights.obs import FLAGS
@@ -422,3 +422,46 @@ def test_the_report_says_what_changes_at_the_six() -> None:
         split=(date(2024, 10, 1), date(2025, 9, 30)),
     )
     assert "None: no band passed. Nothing shown changes; the usual rate stays." in none
+
+
+def test_the_six_lines_name_why_an_airport_is_not_in_a_band() -> None:
+    # Passed its own gate (not in the pool), failed it with no band rows, left out of the fit,
+    # and each place in the choice: one reason each, never two merged.
+    rows = fm.combined(())
+    choice = train.BandChoice(
+        kept=("EWR",),
+        few=("LGA",),
+        guarded=("JFK",),
+        dropped=(),
+        scores={"EWR": rows, "LGA": rows, "JFK": rows},
+        days={"LGA": 3},
+    )
+    line = train.BandLine(
+        target="dep_canc", lead=1, band=FlightsWhy.WIND, tried=True, choice=choice
+    )
+    gates = fm.Model()
+    gates.published[("PHL", "dep_canc", 1)] = True
+    text = "\n".join(report.band_lines(line, gates, left_out=["BOS"]))
+    assert "  - EWR (kept): no rows." in text
+    assert "  - JFK (taken out by the guard): no rows." in text
+    assert "  - LGA (under the minimum (3 days with an event)): no rows." in text
+    assert "  - PHL: passed its own gate, so it is not in the pool." in text
+    assert "  - BOS: left out of the gating fit (its hourly reports have holes)." in text
+    assert "  - DCA: its own gate failed; no rows in this band in the pool." in text
+    assert " or " not in text
+
+
+def test_the_fallback_rows_follow_the_gates_they_serve() -> None:
+    # With a reference model (the one-off), the rows shown are those of the airports whose
+    # reference gate failed, and after a storm only where the reference's after gate passed.
+    frame = pl.DataFrame({"apt": ["AAA", "AAA", "BBB"], "snow": [1.0, 0.0, 1.0]})
+    storm = np.array([False, False, True])
+    gating = fm.Model()
+    gating.published[("AAA", "dep_canc", 1)] = True
+    gating.fallback[("dep_canc", 1)] = {FlightsWhy.SNOW: frozenset({"AAA", "BBB"})}
+    reference = fm.Model()
+    reference.after[("dep_canc", 1)] = True
+    own = train.fallback_rows(gating, "dep_canc", 1, frame, storm)
+    assert own.tolist() == [False, False, False]
+    served = train.fallback_rows(gating, "dep_canc", 1, frame, storm, gates=reference)
+    assert served.tolist() == [True, False, True]

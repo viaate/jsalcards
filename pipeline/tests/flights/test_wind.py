@@ -228,6 +228,16 @@ def test_the_airports_left_out_by_the_data_are_named() -> None:
         "lead 1: dep_canc AAA; dep_late AAA; arr_canc AAA; arr_late AAA."
     )
     assert wind.left_out_note(["BBB"], wind.left_out(model, ["BBB"])).endswith(": none.")
+    # An airport whose own gate failed but whose windy blocks the fallback shows is named apart.
+    banded = fm.Model()
+    banded.fallback[("dep_late", 1)] = {FlightsWhy.WIND: frozenset({"BBB"})}
+    banded.fallback[("arr_late", 1)] = {FlightsWhy.SNOW: frozenset({"BBB"})}
+    by_band = wind.left_out_by_band(banded, ["AAA", "BBB"])
+    assert by_band == {target: (["BBB"] if target == "dep_late" else []) for target in wind.TARGETS}
+    assert wind.left_out_note(["AAA", "BBB"], wind.left_out(banded, ["AAA", "BBB"]), by_band) == (
+        "No hourly reports in this backtest's data for 2 airports, left out; of them, passed at "
+        "lead 1: none; own gate failed but shown in strong wind by the fallback: dep_late BBB."
+    )
 
 
 class _Model:

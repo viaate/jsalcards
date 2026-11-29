@@ -29,7 +29,7 @@ from snowlight.flights.bts import months as months_between
 from snowlight.flights.obs import FLAGS
 from snowlight.schemas.flights import FlightsWhy
 
-SIX: Final = ("EWR", "JFK", "LGA", "PHL", "BOS", "DCA")
+SIX: Final = report.SIX
 """The six airports the owner asked about: their lines come first in ``fallback.md``."""
 FLIP_LIMIT: Final = 0.05
 """Gate flips over this share of the bits passing in either fit stop the run (the data source
@@ -39,12 +39,7 @@ COVERAGE: Final = 0.90
 of the gating fit and of the fallback (it keeps its committed gates and gets no fallback)."""
 PINNED_YEARS: Final = 3
 """The committed model's usual rates' window (docs/flights.md "The model")."""
-BAND_NAMES: Final = {
-    FlightsWhy.WIND: "strong wind",
-    FlightsWhy.SNOW: "snow",
-    FlightsWhy.ICE: "ice",
-    FlightsWhy.THUNDER: "thunder",
-}
+BAND_NAMES: Final = report.BAND_NAMES
 
 
 # --- the hourly reports ---------------------------------------------------------------------
@@ -215,64 +210,6 @@ def flips(gating: fm.Model, committed: fm.Model, codes: Sequence[str]) -> Flips:
 # --- the report ---------------------------------------------------------------------------------
 
 
-def _score(test: fm.Score, lower: float | None = None) -> str:
-    if test.units <= 0:
-        return "no rows"
-    calib = f"{test.calibration:.2f}" if test.events > 0 else "none"
-    bound = "" if lower is None else f", lower bound {report._bound(lower)}"
-    return (
-        f"{test.units:,.0f} flights, {test.events:,.0f} events, said {test.expected:,.0f} "
-        f"(expected over happened {calib}), skill {100 * test.skill:+.1f}%{bound}, high bins "
-        f"over said {test.bad_bins}, bins said too low {test.under_bins}, heavy {test.heavy} "
-        f"of which said under a third {test.under}"
-    )
-
-
-def _band_lines(line: train.BandLine) -> list[str]:
-    head = f"### {line.target}, lead {line.lead}, {BAND_NAMES[line.band]}"
-    if not line.tried:
-        return [head, "", "Not tried: the band did not pass at lead 1.", ""]
-    choice = line.choice
-    verdict = (
-        "kept (shown)"
-        if line.kept
-        else "passed alone, dropped by the union check"
-        if line.passed
-        else "failed: the usual rate stays"
-    )
-    out = [
-        head,
-        "",
-        f"- Verdict: {verdict}.",
-        f"- Pooled, before the guard ({len(choice.scores)} airports whose own gate failed): "
-        f"{_score(line.pooled, line.pooled_lower)}.",
-        f"- Under {fm.GUARD_EVENTS} events on {fm.GUARD_DAYS} days (the usual rate): "
-        f"{len(choice.few)} airports.",
-        "- Taken out by the guard: " + (", ".join(choice.guarded) or "none") + ".",
-        "- Taken out by drop_under_said: " + (", ".join(choice.dropped) or "none") + ".",
-        f"- Kept ({len(choice.kept)}): " + (" ".join(choice.kept) or "none") + ".",
-        f"- After the guard, the rows it would show: {_score(line.shown, line.shown_lower)}.",
-        f"- Out of selection: {_score(line.out, line.out_lower)}.",
-        "- The six, each on its own band rows:",
-    ]
-    for code in SIX:
-        test = choice.scores.get(code)
-        if test is None:
-            out.append(f"  - {code}: not in the pool (passed its own gate) or no band rows.")
-            continue
-        where = (
-            "kept"
-            if code in choice.kept
-            else "guard"
-            if code in choice.guarded
-            else "dropped"
-            if code in choice.dropped
-            else f"under the minimum ({choice.days.get(code, 0)} days with an event)"
-        )
-        out.append(f"  - {code} ({where}): {_score(test)}.")
-    return [*out, ""]
-
-
 def markdown(  # noqa: PLR0912, PLR0913 - the run's findings
     validated: Sequence[train.Tested],
     *,
@@ -351,7 +288,7 @@ def markdown(  # noqa: PLR0912, PLR0913 - the run's findings
     lines += ["## Every band on the validation year", ""]
     for test in validated:
         for line in test.bands:
-            lines += _band_lines(line)
+            lines += report.band_lines(line, committed, left_out)
     lines += [
         "## Why each gate failed, on the validation year (the refit's own checks)",
         "",
@@ -476,7 +413,8 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
     tests = train.evaluate(tables, published, set_gates=False)
     second = [
         f"- {t.target} lead {t.lead}: the fallback showed {t.fallback_shown.units:,.0f} "
-        f"flights ({_score(t.fallback_shown)}); out of selection {_score(t.fallback_out)}."
+        f"flights ({report.score_line(t.fallback_shown)}); out of selection "
+        f"{report.score_line(t.fallback_out)}."
         for t in tests
         if t.target in fm.BLOCK_TARGETS
     ]

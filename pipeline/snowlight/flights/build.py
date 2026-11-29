@@ -271,7 +271,10 @@ def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:
     notes += _input_notes(checks, left, together, chosen, inputs)
     notes += gate_notes(validated, model)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "heldout.md").write_text(report.markdown(tests, gates, notes), encoding="utf-8")
+    (out / "heldout.md").write_text(
+        report.markdown(tests, gates, notes, report.band_section(validated, model)),
+        encoding="utf-8",
+    )
     now = _now()
     _write(
         out,

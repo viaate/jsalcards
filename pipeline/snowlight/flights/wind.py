@@ -38,6 +38,7 @@ from snowlight.flights.airports import Airport
 from snowlight.flights.artifact import Artifact
 from snowlight.flights.blocks import DAY_START_HOUR, STARTS, Block
 from snowlight.flights.spans import weather_days
+from snowlight.schemas.flights import FlightsWhy
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,13 +331,39 @@ def left_out(model: fm.Model, codes: Sequence[str]) -> dict[str, list[str]]:
     }
 
 
-def left_out_note(missing: Sequence[str], passed: dict[str, list[str]]) -> str:
-    """The sentence under the verdict naming what the backtest's data could not score."""
+def left_out_by_band(model: fm.Model, codes: Sequence[str]) -> dict[str, list[str]]:
+    """Per outcome, the airports of ``codes`` whose own gate failed at lead 1 but whose blocks
+    in strong wind show the model's chance by the rough-weather fallback (the band's list)."""
+    return {
+        target: sorted(
+            code
+            for code in codes
+            if code in model.fallback.get((target, 1), {}).get(FlightsWhy.WIND, frozenset())
+            and not model.is_published(code, target, 1)
+        )
+        for target in TARGETS
+    }
+
+
+def left_out_note(
+    missing: Sequence[str],
+    passed: dict[str, list[str]],
+    by_band: dict[str, list[str]] | None = None,
+) -> str:
+    """The sentence under the verdict naming what the backtest's data could not score: the
+    airports whose own gate passed, and apart from them those shown in strong wind by the
+    rough-weather fallback (``by_band``, :func:`left_out_by_band`)."""
     named = "; ".join(f"{target} {' '.join(codes)}" for target, codes in passed.items() if codes)
-    return (
+    note = (
         f"No hourly reports in this backtest's data for {len(missing)} airports, left out; "
-        f"of them, passed at lead 1: {named or 'none'}."
+        f"of them, passed at lead 1: {named or 'none'}"
     )
+    banded = "; ".join(
+        f"{target} {' '.join(codes)}" for target, codes in (by_band or {}).items() if codes
+    )
+    if banded:
+        note += f"; own gate failed but shown in strong wind by the fallback: {banded}"
+    return note + "."
 
 
 # --- the rows ----------------------------------------------------------------------------------
@@ -548,10 +575,11 @@ def run(
     too_low, why = verdict(found)
     missing = sorted(a.code for a in airports if a.wx not in seen)
     passed = left_out(artifact.model, missing)
+    by_band = left_out_by_band(artifact.model, missing)
     out.mkdir(parents=True, exist_ok=True)
     head = (
         f"Test year {artifact.test_first} to {artifact.test_last}, lead 1, as published. "
-        f"Verdict: {why}.\n\n{left_out_note(missing, passed)}\n\n"
+        f"Verdict: {why}.\n\n{left_out_note(missing, passed, by_band)}\n\n"
     )
     (out / "wind.md").write_text(head + markdown([*found, *split]))
     (out / "wind.json").write_text(
@@ -563,6 +591,7 @@ def run(
                 "split": [asdict(item) for item in split],
                 "left_out": missing,
                 "left_out_passed": passed,
+                "left_out_by_band": by_band,
             },
             indent=1,
         )

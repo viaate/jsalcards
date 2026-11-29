@@ -8,16 +8,19 @@ from snowlight.flights.model import (
     AFTER_MIN_EVENTS,
     AFTER_STORM_HOURS,
     BLOCK_TARGETS,
+    GUARD_DAYS,
+    GUARD_EVENTS,
     HEAVY_FLIGHTS,
     HEAVY_SHARE,
     MIN_TARGET_SKILL,
     TARGETS,
     UNDER_FACTOR,
     UNDER_RARE,
+    Model,
     Score,
     after_storm_ok,
 )
-from snowlight.flights.train import Tested
+from snowlight.flights.train import BandLine, Tested
 from snowlight.schemas.flights import (
     FlightsAirportGate,
     FlightsBin,
@@ -25,7 +28,18 @@ from snowlight.schemas.flights import (
     FlightsTarget,
     FlightsTargetTest,
     FlightsTrackRecord,
+    FlightsWhy,
 )
+
+SIX = ("EWR", "JFK", "LGA", "PHL", "BOS", "DCA")
+"""The six East Coast hubs whose cancel chances read low (FLIGHTS-STORM-FALLBACK): every band
+line names each."""
+BAND_NAMES = {
+    FlightsWhy.WIND: "strong wind",
+    FlightsWhy.SNOW: "snow",
+    FlightsWhy.ICE: "ice",
+    FlightsWhy.THUNDER: "thunder",
+}
 
 TARGET_WORDS = {
     "dep_canc": "a departure is cancelled",
@@ -144,9 +158,102 @@ def _row(score: Score) -> str:
     )
 
 
-def markdown(tests: Sequence[Tested], gates: dict[str, list[int]], notes: Sequence[str]) -> str:
+def score_line(test: Score, lower: float | None = None) -> str:
+    """One score in words: flights, events, said, calibration, skill (and its lower bound),
+    and the bin checks."""
+    if test.units <= 0:
+        return "no rows"
+    calib = f"{test.calibration:.2f}" if test.events > 0 else "none"
+    bound = "" if lower is None else f", lower bound {_bound(lower)}"
+    return (
+        f"{test.units:,.0f} flights, {test.events:,.0f} events, said {test.expected:,.0f} "
+        f"(expected over happened {calib}), skill {100 * test.skill:+.1f}%{bound}, high bins "
+        f"over said {test.bad_bins}, bins said too low {test.under_bins}, heavy {test.heavy} "
+        f"of which said under a third {test.under}"
+    )
+
+
+def _six_line(line: BandLine, code: str, gates: Model, left_out: frozenset[str]) -> str:
+    choice = line.choice
+    test = choice.scores.get(code)
+    if test is None:
+        if code in left_out:
+            return f"  - {code}: left out of the gating fit (its hourly reports have holes)."
+        if gates.is_published(code, line.target, line.lead):
+            return f"  - {code}: passed its own gate, so it is not in the pool."
+        return f"  - {code}: its own gate failed; no rows in this band in the pool."
+    where = (
+        "kept"
+        if code in choice.kept
+        else "taken out by the guard"
+        if code in choice.guarded
+        else "taken out by drop_under_said"
+        if code in choice.dropped
+        else f"under the minimum ({choice.days.get(code, 0)} days with an event)"
+    )
+    return f"  - {code} ({where}): {score_line(test)}."
+
+
+def band_lines(line: BandLine, gates: Model, left_out: Sequence[str] = ()) -> list[str]:
+    """One target, lead and band of the rough-weather gate on the validation year: its verdict,
+    the pooled, guard and out-of-selection lines, and the six on their own band rows.
+    ``gates``: the model whose airport gates the band serves (who is in the pool);
+    ``left_out``: the airports not in the fit at all."""
+    head = f"### {line.target}, lead {line.lead}, {BAND_NAMES[line.band]}"
+    if not line.tried:
+        return [head, "", "Not tried: the band did not pass at lead 1.", ""]
+    choice = line.choice
+    verdict = (
+        "kept (shown)"
+        if line.kept
+        else "passed alone, dropped by the union check"
+        if line.passed
+        else "failed: the usual rate stays"
+    )
+    out = [
+        head,
+        "",
+        f"- Verdict: {verdict}.",
+        f"- Pooled, before the guard ({len(choice.scores)} airports whose own gate failed): "
+        f"{score_line(line.pooled, line.pooled_lower)}.",
+        f"- Under {GUARD_EVENTS} events on {GUARD_DAYS} days (the usual rate): "
+        f"{len(choice.few)} airports.",
+        "- Taken out by the guard: " + (", ".join(choice.guarded) or "none") + ".",
+        "- Taken out by drop_under_said: " + (", ".join(choice.dropped) or "none") + ".",
+        f"- Kept ({len(choice.kept)}): " + (" ".join(choice.kept) or "none") + ".",
+        f"- After the guard, the rows it would show: {score_line(line.shown, line.shown_lower)}.",
+        f"- Out of selection: {score_line(line.out, line.out_lower)}.",
+        "- The six, each on its own band rows:",
+    ]
+    gone = frozenset(left_out)
+    out += [_six_line(line, code, gates, gone) for code in SIX]
+    return [*out, ""]
+
+
+def band_section(validated: Sequence[Tested], gates: Model) -> list[str]:
+    """The rough-weather band lines of a refit, on the validation year that set them, for the
+    held-out report: what the refit's band gate chose can be read before it goes live."""
+    lines = [
+        f"{target} lead {lead}, {BAND_NAMES[band]}: kept at {' '.join(sorted(codes))}."
+        for (target, lead), bands in sorted(gates.fallback.items())
+        for band, codes in sorted(bands.items())
+    ] or ["None kept: every block whose own gate failed keeps the usual rate."]
+    out = ["", "## Rough-weather bands on the validation year", "", *lines, ""]
+    for test in validated:
+        for line in test.bands:
+            out += band_lines(line, gates)
+    return out
+
+
+def markdown(
+    tests: Sequence[Tested],
+    gates: dict[str, list[int]],
+    notes: Sequence[str],
+    bands: Sequence[str] = (),
+) -> str:
     """The held-out report for people: pooled scores, reliability, where a chance is published
-    and where only the usual rate is."""
+    and where only the usual rate is. ``bands``: the refit's rough-weather band lines on the
+    validation year (:func:`band_section`)."""
     split = tests[0].split
     lines = [
         "# Flights: the held-out test",
@@ -249,6 +356,7 @@ def markdown(tests: Sequence[Tested], gates: dict[str, list[int]], notes: Sequen
                 if band_shown.units
                 else f"{test.target} | {test.lead} | none | | | | | | |"
             )
+    lines += bands
     lines += [
         "",
         "## The usual rates on the test year",

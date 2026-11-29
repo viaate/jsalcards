@@ -1448,8 +1448,19 @@ def test_the_gates_are_set_on_the_validation_year_and_never_read_the_test_year(r
     assert any(model.published.values())
     # The report's after-storm column is the gate the files follow, not the test year's own.
     assert all(t.after_shown == model.after.get((t.target, t.lead), False) for t in tested)
+    flipped = _all_cancels(tables)
+    again, _, retested = train.fit_and_gate(flipped)
+    assert again.published == model.published
+    assert again.after == model.after
+    assert again.fallback == model.fallback == {}  # this world keeps no band by itself
+    # The test year itself is scored on what happened there.
+    assert retested[0].pooled.events != tested[0].pooled.events
+
+
+def _all_cancels(tables: train.Tables) -> train.Tables:
+    """The same history with every test-year block cancelled and every test-year day rough."""
     inside = tables.split.inside()
-    flipped = dataclasses.replace(
+    return dataclasses.replace(
         tables,
         blocks={
             name: frame.with_columns(
@@ -1462,12 +1473,100 @@ def test_the_gates_are_set_on_the_validation_year_and_never_read_the_test_year(r
             pl.when(inside).then(True).otherwise(pl.col("rough")).alias("rough")
         ),
     )
-    again, _, retested = train.fit_and_gate(flipped)
+
+
+def test_a_refit_keeps_a_band_writes_it_and_the_live_pass_shows_it(  # noqa: PLR0915 - one path end to end
+    raw: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # FLIGHTS-STORM-A end to end: the made-up world keeps no band by itself (every airport whose
+    # own gate fails has too few band events), so here every airport's own dep_canc gate is
+    # failed by a skill reason. AAA's snow rows then pool to a passed band at lead 1, and the
+    # refit's own band gate (fit_and_gate, train_all) keeps it, writes it and the live pass
+    # shows it. No gate check is loosened: the guard and the band checks are the real ones.
+    real = fm.why_not
+
+    def failing(target: str, test: fm.Score, halves: Any = ()) -> tuple[str, ...]:
+        why = real(target, test, halves)
+        return why if why or target != "dep_canc" else (fm.WHY_SKILL,)
+
+    monkeypatch.setattr(fm, "why_not", failing)
+    rows = pl.scan_parquet(raw / "nbs" / "*.parquet").filter(pl.col("run").dt.date() >= FIRST_RUN)
+    flags = pl.scan_parquet(raw / "obs" / "*.parquet")
+    tables = train.assemble(raw / "bts", rows, AIRPORTS, flags)
+    model, validated, tested = train.fit_and_gate(tables)
+    assert model.fallback == {("dep_canc", 1): {FlightsWhy.SNOW: frozenset({"AAA"})}}
+    assert not any(
+        model.is_published(a.code, "dep_canc", lead) for a in AIRPORTS for lead in (1, 2, 3)
+    )
+    # Leads 2 and 3 are tried only for the band kept at lead 1.
+    for test in validated:
+        if test.target not in fm.BLOCK_TARGETS:
+            continue
+        kept_one = set(model.fallback.get((test.target, 1), {}))
+        for line in test.bands:
+            assert line.tried is (test.lead == 1 or line.band in kept_one)
+            assert line.kept is (line.band in model.fallback.get((test.target, test.lead), {}))
+    snow = next(
+        line
+        for test in validated
+        if (test.target, test.lead) == ("dep_canc", 1)
+        for line in test.bands
+        if line.band == FlightsWhy.SNOW
+    )
+    assert snow.passed
+    assert snow.choice.kept == ("AAA",)
+    assert snow.choice.days["AAA"] >= fm.GUARD_DAYS
+    assert snow.pooled.events >= fm.GUARD_EVENTS
+    # The test year scores what the fallback showed there, apart from the airports' own gates.
+    shown = next(t for t in tested if (t.target, t.lead) == ("dep_canc", 1))
+    assert shown.fallback_shown.units > 0
+    assert all(t.fallback_shown.units == 0 for t in tested if (t.target, t.lead) != ("dep_canc", 1))
+    # A test year of nothing but cancels sets the same bands: the band gate never reads it.
+    again, _, _ = train.fit_and_gate(_all_cancels(tables))
+    assert again.fallback == model.fallback
     assert again.published == model.published
-    assert again.after == model.after
-    assert again.fallback == model.fallback  # the band gate never reads the test year either
-    # The test year itself is scored on what happened there.
-    assert retested[0].pooled.events != tested[0].pooled.events
+    # train_all publishes the same fallback in a model file and track record that validate.
+    path = tmp_path / "model.json.gz"
+    assert build.train_all(raw, tmp_path, path, FIRST_RUN) == 0
+    body = gzip.decompress(path.read_bytes())
+    written = json.loads(body)
+    fits = {(f["target"], f["lead"]): f["fallback"] for f in written["fits"]}
+    assert fits[(0, 1)] == [{"why": int(FlightsWhy.SNOW), "airports": ["AAA"]}]
+    assert all(not bands for key, bands in fits.items() if key != (0, 1))
+    made = artifact.read(path)
+    assert made.model.fallback == model.fallback
+    track = FlightsTrackRecord.from_json_bytes(
+        (tmp_path / "files/flights/track-record.json").read_bytes()
+    )
+    assert {g.code: g.passed for g in track.fallback} == {"AAA": (1, 0, 0, 0, 0)}
+    lead1 = next(t for t in track.tests if int(t.target) == 0 and t.lead == 1)
+    assert lead1.fallback_units > 0
+    assert lead1.fallback_skill is not None
+    assert all(t.fallback_units == 0 for t in track.tests if (int(t.target), t.lead) != (0, 1))
+    assert "Rough-weather bands" in (tmp_path / "heldout.md").read_text()
+    # The live pass from that file: AAA's dep_canc blocks in forecast snow show the model's
+    # chance with the usual bit off; BBB (failed, not on the list) and calm days stay usual.
+    aaa, bbb = _pass(made, _runs(snow=True), NOW).airports
+    bare = dataclasses.replace(made, model=dataclasses.replace(made.model, fallback={}))
+    aaa_bare, bbb_bare = _pass(bare, _runs(snow=True), NOW).airports
+    changed = [day for day, bits in enumerate(aaa.usual[0]) if bits != aaa_bare.usual[0][day]]
+    assert changed
+    published = dict.fromkeys(made.model.published, True)
+    own = dataclasses.replace(made, model=dataclasses.replace(bare.model, published=published))
+    model_chance = _pass(own, _runs(snow=True), NOW).airports[0]
+    for day in changed:
+        assert aaa_bare.usual[0][day] != 0
+        assert aaa.usual[0][day] == 0  # every block of that snowy day: the model's chance
+        for block in range(5):
+            if aaa_bare.usual[0][day] >> block & 1:
+                assert aaa.dep_canc[day][block] == model_chance.dep_canc[day][block]
+    assert aaa.usual[1:] == aaa_bare.usual[1:]
+    assert bbb.usual == bbb_bare.usual
+    assert bbb.dep_canc == bbb_bare.dep_canc
+    calm_aaa = _pass(made, _runs(snow=False), NOW).airports[0]
+    calm_bare = _pass(bare, _runs(snow=False), NOW).airports[0]
+    assert calm_aaa.usual == calm_bare.usual
+    assert calm_aaa.dep_canc == calm_bare.dep_canc
 
 
 def test_a_candidate_is_judged_on_the_validation_year_alone(
