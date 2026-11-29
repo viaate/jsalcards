@@ -43,6 +43,12 @@
 //         on the Rio Grande, in a box of 8 x 8 pt round it: its farthest shade at least 24
 //         from #000000 in some channel. Judged from M3 step 3a2 (lead ruling V-S1), so the
 //         picture shows the map was seen through the Map tab, not the system's black.
+//       - dark-map-state (M3 2.3, from step 3b2): zoom 6 with Kansas's own state-name point
+//         at the middle of the area between the insets (201, 426.5 pt). Wichita's ink line:
+//         in the box 30 pt either side of Wichita's point (289.7, 483.3 pt) and 8 pt above
+//         and below, the ink found as the ink lines below find it, at least 20 pt wide, its
+//         two edges printed (so the map's fonts draw place names: U3). And one point of the
+//         map's ground beside it, at 62%, 55% (249.2, 480.7 pt), #000000 exact.
 //   - My School drawn from a tour fixture (<look>-myschool-closed, M1 5.4): the panel's
 //     ground in place of the page, at 50%, 75% (201, 655.5 pt: the empty panel below the
 //     season card, which ends at 547, and above the tab bar at 791), `sheet` within 8; the
@@ -282,6 +288,17 @@ struct InkLine {
     let lastWithin: Double
     /// False: printed as yes or no, never a failure (a line measured for the report only).
     var judged: Bool = true
+    /// When set, the line holds when there is ink at least this wide, in points, and its two
+    /// edges are printed; the draft's first and last are not read (a map's place name, M3 2.3).
+    var wide: Double? = nil
+}
+
+extension InkLine {
+    /// A line held only to its ink being at least so wide, in points (M3 2.3): no draft's ink.
+    init(what: String, top: Double, bottom: Double, left: Double, right: Double, atLeastWide: Double) {
+        self.init(what: what, top: top, bottom: bottom, left: left, right: right, first: left, firstWithin: 0, last: right, lastWithin: 0)
+        wide = atLeastWide
+    }
 }
 
 /// The window the My School places were measured in, in points across (iPhone 17 Pro).
@@ -333,8 +350,22 @@ func mySchoolInkLines(variant: String) -> [InkLine] {
     }
 }
 
-/// The ink lines of a picture: My School's drawn from a tour fixture only.
+/// The ink lines of a picture: My School's drawn from a tour fixture, and the map's place
+/// name on dark-map-state.
 func inkLines(for picture: String) -> [InkLine] {
+    if picture == "dark-map-state" {
+        // Wichita's name (M3 2.3; the spec's probe-cut-r5.out): at zoom 6 with Kansas's
+        // state-name point (lon -98.322, lat 38.181) at 201, 426.5 pt, Wichita (rank 73) is at
+        // 289.7, 483.3 pt. dark.json's us-label-city-4 (ranks 54 to 84, from zoom 4.8) draws
+        // its name centered on that point in Geist Map Medium, 12 pt at zoom 6, #878787 to
+        // #a3a3a3 by zoom, with a black halo. The box: 30 pt either side of the point and 8 pt
+        // above and below. Nothing else is drawn in it: Kansas's southern border (lat 37.0)
+        // lies about 79 pt below Wichita (lat 37.69), the other two cities named in the window
+        // are far, and no state name is drawn in part 1. It holds when there is ink at least
+        // 20 pt wide; its edges are printed, for the look beside the site on a Mac. No ink here
+        // is U3 "no": route B (M3 2.3).
+        return [InkLine(what: "Wichita's name (dark.json us-label-city-4, Geist Map Medium 12 pt)", top: 475.3, bottom: 491.3, left: 259.7, right: 319.7, atLeastWide: 20)]
+    }
     let parts = picture.split(separator: "-").map { String($0) }
     guard parts.count > 2, parts[0] == "light" || parts[0] == "dark", parts[1] == "myschool" else {
         return []
@@ -530,6 +561,13 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
         // (46%, 48%) = 184.9, 419.5 pt: inside Kansas at lon -98.168, lat 38.778, 11 pt from
         // the nearest drawn line: the land, which is the background (us-land hidden), #000000.
         points.append(NamedPoint(x: 46, y: 48, expect: .near(ground, 0), what: "the map's ground, inside Kansas: the dark style's land, its background " + ground.hex + " exact", judged: placesMeasuredHere))
+    }
+    if picture == "dark-map-state" {
+        let ground = Wanted.mapGroundDark
+        // M3 2.3: (62%, 55%) = 249.2, 480.7 pt, about 40 pt left of Wichita's point and clear of
+        // its name, inside Kansas at the "state" camera: the land, which is the dark style's
+        // background (us-land hidden), #000000.
+        points.append(NamedPoint(x: 62, y: 55, expect: .near(ground, 0), what: "the map's ground beside Wichita's name: the dark style's land, its background " + ground.hex + " exact", judged: placesMeasuredHere))
     }
     return points
 }
@@ -888,7 +926,12 @@ func readPictures(under folder: String) -> Int32 {
                 }
                 continue
             }
-            let holds = abs(found.first - line.first) <= line.firstWithin && abs(found.last - line.last) <= line.lastWithin
+            var holds = abs(found.first - line.first) <= line.firstWithin && abs(found.last - line.last) <= line.lastWithin
+            var want = "draft " + twoDecimals(line.first) + " to " + twoDecimals(line.last) + " within " + twoDecimals(line.firstWithin) + " and " + twoDecimals(line.lastWithin)
+            if let wide = line.wide {
+                holds = found.last - found.first >= wide
+                want = "ink at least " + twoDecimals(wide) + " pt wide"
+            }
             var verdict = holds ? "ok" : "WRONG"
             if !judgedHere {
                 verdict = holds ? "yes" : "no"
@@ -896,7 +939,6 @@ func readPictures(under folder: String) -> Int32 {
                 wrong += 1
             }
             let seen = twoDecimals(found.first) + " to " + twoDecimals(found.last) + " (" + twoDecimals(found.last - found.first) + " wide)"
-            let want = "draft " + twoDecimals(line.first) + " to " + twoDecimals(line.last) + " within " + twoDecimals(line.firstWithin) + " and " + twoDecimals(line.lastWithin)
             print([name, box, seen, line.what + ",", want, verdict].joined(separator: " "))
         }
         for box in shadeBoxes(for: name) {

@@ -10,7 +10,9 @@
 // replacements of ios/tools/style-native.json (the rows of SPEC r6 2.2's table), each by its
 // own function below, and writes, under ios/SnowlightKit/Sources/SnowlightKit/Map/Styles/:
 //
-//   dark.json, light.json      the two styles
+//   dark.json, light.json      the two styles; from step 3b2 each names the two bundled fonts
+//                              (Map/Fonts/, make-map-fonts.sh) in its font-faces, for the
+//                              site's two families, with map-font-advances.json's ranges
 //   us-lines.json              the site's bundled land and lines (splitUsLines' first half)
 //   us-names.json              its city names, each with a numeric id (its place in the file)
 //   us-state-names.json        its state names, each with a numeric id (its place in the site's
@@ -30,7 +32,8 @@
 // for feature, less the fields the export adds, and that the state table is the site's
 // namedStates. From step 2b it also checks that every snowlight-resource:/ URL in either style
 // names a committed file under Map/ (the mask archive, us-mask-native.pmtiles, is made by
-// export-mask.mjs and checked there; this byte check covers only the six files above).
+// export-mask.mjs and checked there; this byte check covers only the six files above), and
+// from step 3b2 that every snowlight-resource:/Fonts/ URL names a committed font there.
 //
 // The check against the engine: every layer type, layout and paint property (and its
 // data-driven use), root key, source key, layer filter and expression operator in both
@@ -103,6 +106,13 @@ const TILES = 'snowlight-tiles:/';
 const SCHOOLS = 'snowlight-schools:/';
 /** The style files' URLs, below the kit's resource folder (.copy("Map/Styles") keeps the name). */
 const STYLE_URL = (file) => `${RESOURCE}Styles/${file}`;
+/** The fonts' URLs, below the kit's resource folder (.copy("Map/Fonts") keeps the name). */
+const FONT_URL = (file) => `${RESOURCE}Fonts/${file}`;
+/**
+ * The bundled font of each of the site's map families (MAP_FONTS, fonts.ts), by MAP_FONTS' key:
+ * the files make-map-fonts.sh writes under Map/Fonts/ (SPEC r6 2.3), weight 400 and 500.
+ */
+const FONT_FILES = { regular: 'GeistMap-Regular.ttf', medium: 'GeistMap-Medium.ttf' };
 
 /** Each appearance and the site's theme it is drawn with (THEMES; O1, R8). */
 const APPEARANCES = [
@@ -165,6 +175,7 @@ async function loadSite() {
     'map/basemap/home-names.ts',
     'map/basemap/limits.ts',
     'map/basemap/openfreemap.ts',
+    'map/basemap/fonts.ts',
     'map/basemap/mask/format.ts',
     'theme/themes.ts',
     'theme/css.ts',
@@ -312,6 +323,38 @@ const REPLACE = {
       if (!changed) throw new Stop(EXIT_DIFFERS, `row 1: '${id}' reads no feature state`);
     }
   },
+  /**
+   * Row 2 (step 3b2): no glyphs key on the site, whose labels are drawn from the page's own Geist
+   * faces. The style's font-faces names, for each of the site's two families (MAP_FONTS), its
+   * bundled font by a snowlight-resource:/Fonts/ URL, with the ranges map-font-advances.json
+   * holds (make-map-fonts.sh: the font package's own unicode.json lists, latin-ext with U+0020
+   * before it and then latin, as fonts.ts adds them, each single code point made two-ended,
+   * since the engine's parser keeps only a range with a '-' in it). Each font joins the site's
+   * two files, so its one entry carries both lists. Every family a layer's text-font names
+   * must be one of the two.
+   */
+  2(style, row, site) {
+    const { MAP_FONTS } = site['map/basemap/fonts.ts'];
+    if (!sameJson(Object.keys(MAP_FONTS), Object.keys(FONT_FILES))) {
+      throw new Stop(EXIT_DIFFERS, `row 2: the site's map families are ${Object.keys(MAP_FONTS).join(', ')}, but the bundled fonts are for ${Object.keys(FONT_FILES).join(', ')}`);
+    }
+    const { ranges } = readJson(FONT_ADVANCES);
+    if (!Array.isArray(ranges) || ranges.length === 0 || ranges.some((range) => typeof range !== 'string' || !/^U\+[0-9A-F]{4,6}-[0-9A-F]{4,6}$/.test(range))) {
+      throw new Stop(EXIT_DIFFERS, `row 2: ${repoPath(FONT_ADVANCES)} holds no ranges, or one that is not two-ended (U+XXXX-YYYY)`);
+    }
+    if ('font-faces' in style || 'glyphs' in style) throw new Stop(EXIT_DIFFERS, "row 2: the site's style already has font-faces or a glyphs key");
+    const families = new Set(Object.values(MAP_FONTS));
+    for (const layer of style.layers) {
+      const font = layer.layout?.['text-font'];
+      if (font === undefined) continue;
+      if (!Array.isArray(font) || font.length !== 1 || !families.has(font[0])) {
+        throw new Stop(EXIT_DIFFERS, `row 2: '${layer.id}' names the fonts ${JSON.stringify(font)}, not one of the site's map families ${[...families].join(', ')}`);
+      }
+    }
+    style['font-faces'] = Object.fromEntries(
+      Object.entries(MAP_FONTS).map(([key, family]) => [family, [{ url: FONT_URL(FONT_FILES[key]), 'unicode-range': [...ranges] }]]),
+    );
+  },
   /** Row 3: the street tiles by a placeholder template, with the site's zooms and attribution. */
   3(style, row, site) {
     for (const id of row.sources) {
@@ -415,7 +458,7 @@ const REPLACE = {
 };
 
 /** The rows the export applies, in the order it applies them. */
-const APPLIED = ['1', '3', '4a', '4b', '5', '10', '14', '15'];
+const APPLIED = ['1', '2', '3', '4a', '4b', '5', '10', '14', '15'];
 
 // The bundled geography ------------------------------------------------------------------
 
@@ -792,6 +835,9 @@ function resourceCheck(styles) {
         // Not there: judged below.
       }
       if (!isFile) problems.push(`${styleName}: ${RESOURCE}${rest} names no committed file (${repoPath(path)})`);
+      else if (rest.startsWith('Fonts/') && !Object.values(FONT_FILES).includes(rest.slice('Fonts/'.length))) {
+        problems.push(`${styleName}: ${RESOURCE}${rest} names a file under Map/Fonts/ that is not one of the bundled fonts (${Object.values(FONT_FILES).join(', ')})`);
+      }
     }
   }
   return { problems, named: [...named].sort() };
@@ -896,6 +942,9 @@ async function makeAll(specTarball) {
     for (const key of ['glyphs', 'sprite']) if (key in native) problems.push(`${appearance.file}: the style has a ${key} key`);
     for (const [id, source] of Object.entries(native.sources)) if ('filter' in source) problems.push(`${appearance.file}: the source ${id} keeps a filter (row 14)`);
     say(`${appearance.file}: the site's ${theme.id} theme (${theme.scheme}), phone rules; ${native.layers.length} layers; sources ${Object.keys(native.sources).join(', ')}`);
+    for (const [family, faces] of Object.entries(native['font-faces'])) {
+      say(`  font-faces: ${family} -> ${faces.map((face) => `${face.url} (${face['unicode-range'].length} ranges)`).join(', ')}`);
+    }
     styles.push([appearance.file, native]);
     files[appearance.file] = native;
   }

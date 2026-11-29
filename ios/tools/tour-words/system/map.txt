@@ -1,10 +1,24 @@
 # The words iOS itself draws on the Map screen, kept by hand: one per line.
-# A line that starts with # is a note, not a word. Nothing compares this file yet: the
-# on-screen read that comes with the first real screen will, and it must find the model's
-# words (ios/tools/tour-words/<picture>.txt) plus the words listed here, no more and no fewer.
+# A line that starts with # is a note, not a word. The on-screen read (the UI test,
+# ios/UITests/MapTextTests.swift, M3 6.2 and 6.3) compares this file: every label and value it
+# reads must be a line of the picture's grouping file (ios/tools/tour-words/ui/<picture>.txt)
+# or a word listed here, and every grouping line must be read once. No word of the map engine
+# is ever listed here.
 #
-# Looked at: light-map and dark-map of iOS app run 42898061415
-# (iPhone 17 Pro on iOS 26.5, Xcode 26.6), on Nov 10, 2026.
+# The line `joiner<TAB>"<joiner>"` gives, in quotes so its spaces show, what the system puts
+# between the words of one element: the UI test joins each grouping line's words with it.
+# With it here the strict check is on (M3 step 3b2).
 #
-# None. The four names in the bar are the model's. The round search button beside the bar
-# is a magnifier with no word. The status bar above is the phone's, not the app's.
+# Read by the UI test on dark-map-national-quiet in iOS app run 46230019987 (ui job
+# 141243521052; iPhone 17 Pro on iOS 26.5, Xcode 26.6), on Nov 29, 2026, and the same in run
+# 46234361752 (ui job 141256988319): the four names in the bar are the model's, and the map's
+# one element carries the model's label; iOS's own words are the search tab's button "Search"
+# and the bar's own element "Tab Bar". No element on this screen groups words of its own, so
+# the joiner is the system's, as the same test read it on My School (tour-words/system/
+# myschool.txt). The status bar above is the phone's, not the app's, and is not read.
+#
+# Looked at before, with no map (M0a's light-map and dark-map, iOS app run 42898061415,
+# Nov 10, 2026): the same bar, and no word of iOS's own drawn on the page.
+joiner	", "
+Search
+Tab Bar

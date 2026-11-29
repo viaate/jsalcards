@@ -29,6 +29,10 @@
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
+//     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
+//                                 own state-name point at the middle of the area between
+//                                 the Map tab's insets (M3 2.3: the picture that proves the
+//                                 map's fonts draw place names)
 //     -tour.thenTab map           make the map's host with the screen shown, then select the
 //                                 Map tab in code after the first frame, through the tab
 //                                 bar's own selection: the one view the host makes is shown
@@ -95,6 +99,7 @@
 
 #if DEBUG
 
+import CoreLocation
 import Foundation
 import MapLibre
 import SnowlightCore
@@ -113,6 +118,9 @@ enum TourShow: Sendable {
 enum TourCamera: Sendable {
     /// The site's home view: the whole country, as the Map tab opens (M3 2.5).
     case national
+    /// Zoom 6 with Kansas's own state-name point at the middle of the area between the Map
+    /// tab's insets (M3 2.3, step 3b2): the bundled city names drawn in the map's fonts.
+    case state
 }
 
 /// What one launch of the tour asks for.
@@ -220,11 +228,15 @@ struct TourPlan: Sendable {
                 Tour.note("tour.camera is read only with the screen map, not " + screenName)
                 return nil
             }
-            guard cameraName == "national" else {
+            switch cameraName {
+            case "national":
+                camera = TourCamera.national
+            case "state":
+                camera = TourCamera.state
+            default:
                 Tour.note("there is no tour camera named " + cameraName)
                 return nil
             }
-            camera = TourCamera.national
         }
         var thenTab: ScreenID?
         if let tabName = defaults.string(forKey: "tour.thenTab") {
@@ -674,6 +686,8 @@ enum Tour {
     private static var mapMadeAt: TimeInterval = 0
     private static var mapModel: MapModel?
     private static var mapCameraSet = false
+    /// The tour's own camera (-tour.camera state), once set for the window measured last.
+    private static var tourCameraSet: MapView?
     private static var mapRenderedFully = false
     private static var mapIdleAt: TimeInterval?
     private static var mapTabReady = false
@@ -764,6 +778,59 @@ enum Tour {
         mapCameraSet = true
         mapIdleAt = nil
         note("set the map's camera: " + cameraLine(map))
+        // The host has just set its own camera: the tour's, if the launch names one, again.
+        tourCameraSet = nil
+        setTourCamera()
+    }
+
+    /// The zoom of the "state" camera (M3 2.3).
+    static let stateZoom = 6.0
+    /// Kansas's own state-name point, which the "state" camera puts at the middle of the area
+    /// between the Map tab's insets (M3 2.3): the site's (namedStates, state-names.ts:141,
+    /// probe-cut.out), as the export writes it into Map/Styles/us-state-names.json (feature 13).
+    static let kansasLon = -98.322
+    static let kansasLat = 38.181
+
+    /// The "state" camera for the Map tab's insets (M3 2.3): zoom 6, Kansas's point at the
+    /// middle of the area between the insets, as the site's own viewLimits places a near place
+    /// at the frame's center (limits.ts:248). The map view's content inset is held at zero
+    /// (Map/MapHost.swift), so the camera is the window's middle, and the point lies half the
+    /// difference of opposite insets from it: the camera is that far from the point, in a world
+    /// of 512 x 2^zoom points (the 512-point tiles the site's home view is worked out in, M3 2.5).
+    /// On the iPhone 17 Pro (top 62, bottom 83) the point is at 201, 426.5 pt.
+    static func stateCamera(insets: EdgeInsets) -> MapView {
+        let world = 512 * pow(2, stateZoom)
+        let latitude = kansasLat * Double.pi / 180
+        let x = (kansasLon + 180) / 360 * world
+        let y = (1 - log(tan(latitude) + 1 / cos(latitude)) / Double.pi) / 2 * world
+        let centerX = x + (Double(insets.trailing) - Double(insets.leading)) / 2
+        let centerY = y + (Double(insets.bottom) - Double(insets.top)) / 2
+        let lon = centerX / world * 360 - 180
+        let lat = atan(sinh(Double.pi * (1 - 2 * centerY / world))) * 180 / Double.pi
+        return MapView(lat: lat, lon: lon, zoom: stateZoom)
+    }
+
+    /// Sets the tour's own camera on a launch that names one (-tour.camera state), once the host
+    /// has set its camera and the Map tab's insets are measured, and again for a new window.
+    /// The idle that finishes the picture must come after it.
+    private static func setTourCamera() {
+        guard TourPlan.ofThisLaunch?.camera == TourCamera.state, mapCameraSet, let map = mapView, let insets = mapInsets else {
+            return
+        }
+        let camera = stateCamera(insets: insets)
+        if tourCameraSet == camera {
+            return
+        }
+        map.setCenter(CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon), zoomLevel: camera.zoom, animated: false)
+        tourCameraSet = camera
+        mapIdleAt = nil
+        note("set the tour's state camera: " + cameraLine(map))
+    }
+
+    /// True when the camera the launch asks for is set: the host's, and the tour's own if the
+    /// launch names one.
+    private static var cameraReady: Bool {
+        mapCameraSet && (TourPlan.ofThisLaunch?.camera != TourCamera.state || tourCameraSet != nil)
     }
 
     /// The map has rendered in full. On the frame that finishes the loading this comes just
@@ -777,7 +844,7 @@ enum Tour {
 
     /// The map has gone idle: the first time after the camera is set is kept.
     static func noteMapIdle() {
-        if mapCameraSet && mapIdleAt == nil {
+        if cameraReady && mapIdleAt == nil {
             mapIdleAt = ProcessInfo.processInfo.systemUptime
             maybeFinishMap()
         }
@@ -791,6 +858,7 @@ enum Tour {
     static func noteMapWindow(window: CGSize, insets: EdgeInsets) {
         mapWindow = window
         mapInsets = insets
+        setTourCamera()
     }
 
     /// The tab the tab bar shows (Shell/RootView.swift).
@@ -803,7 +871,7 @@ enum Tour {
 
     /// The facts and the words, once the map is drawn and the tab is the one asked for.
     private static func maybeFinishMap() {
-        if mapTabReady && mapRenderedFully && mapIdleAt != nil {
+        if mapTabReady && mapRenderedFully && cameraReady && mapIdleAt != nil {
             finishMap(idle: true)
         }
     }

@@ -300,18 +300,23 @@ check_facts() {
 }
 
 # The map list (TOUR_SET=map, the map job): M3 part 1's map pictures (M3 2.4, 2.5, 5.3),
-# both dark, on the iPhone 17 Pro, each with its facts checked as above:
+# all dark, on the iPhone 17 Pro, each with its facts checked as above:
 #   - dark-map-national-quiet: the Map tab as it opens, at the site's home view, the whole
 #     country (-tour.camera national);
 #   - dark-map-from-myschool: My School first, its page over the map, then the Map tab
 #     selected in code after the first frame (-tour.thenTab map): the same one map view,
-#     moved with the tab (its facts: one view made, the tab shown map).
+#     moved with the tab (its facts: one view made, the tab shown map);
+#   - dark-map-state: the Map tab at zoom 6 with Kansas's own state-name point at the middle
+#     of the area between the insets (-tour.camera state, M3 2.3): the bundled city names
+#     drawn in the map's own fonts (Wichita's ink line, pixels.swift).
 # Their words are the tab bar's names and the map's VoiceOver label, the Map model's.
 if [ "$TOUR_SET" = map ]; then
   shoot dark dark-map-national-quiet map diff -tour.camera national
   check_facts dark-map-national-quiet
   shoot dark dark-map-from-myschool myschool diff -tour.thenTab map
   check_facts dark-map-from-myschool
+  shoot dark dark-map-state map diff -tour.camera state
+  check_facts dark-map-state
   exit $FAILED
 fi
 
