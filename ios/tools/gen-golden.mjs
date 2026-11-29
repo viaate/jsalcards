@@ -6,7 +6,9 @@
 // It imports the site's modules (web/src) through node-hooks.mjs, runs each family's
 // cases, and writes ios/SnowlightCore/Tests/SnowlightCoreTests/Fixtures/golden/<family>.json,
 // the app's list of time zone names, ios/SnowlightCore/Sources/SnowlightCore/Files/
-// ZoneNames.swift, and the rules version, Fixtures/rules-version.json (outside golden/). The
+// ZoneNames.swift, the land block of the map's limits (the site's bounds and land map, between
+// two marked lines of Sources/SnowlightCore/Screens/MapView.swift, whose port around it is
+// written by hand), and the rules version, Fixtures/rules-version.json (outside golden/). The
 // Swift tests must give the same answers, character for character. The closings,
 // predictions and season cases read the copies of the pipeline's synthetic files in
 // Fixtures/site/ (sync-fixtures.mjs): run that first. The school panel's cases also read the
@@ -29,8 +31,8 @@
 //
 // --check compares answers, not files: `family`, `min_cases` and `cases`. A site file whose
 // bytes changed while every answer stayed the same (a comment, say) is printed as a note
-// and fails nothing. The zone list is compared whole, and the rules version's sha256 is
-// made again and compared.
+// and fails nothing. The zone list and the land block are compared whole, and the rules
+// version's sha256 is made again and compared.
 //
 // Exit codes:
 //   0  everything matches (or, when writing, everything was written)
@@ -69,6 +71,14 @@ const GOLDEN = join(FIXTURES, 'golden');
 const SITE_FIXTURES = join(FIXTURES, 'site');
 /** The app's list of time zone names (item 27), a Swift source written here and compared whole. */
 const ZONE_NAMES = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'Files', 'ZoneNames.swift');
+/**
+ * The port of the map's limits (M3 SPEC r6 2.5). Its block between LAND_BEGIN and LAND_END is
+ * the site's US_BOUNDS (map/basemap/us-geo.ts) and US_LAND (map/basemap/us-reach.ts), written
+ * here and compared whole; the rest of the file is the port, written by hand.
+ */
+const MAP_VIEW_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'Screens', 'MapView.swift');
+const LAND_BEGIN = '    // BEGIN: written by ios/tools/gen-golden.mjs. Generated: do not edit.';
+const LAND_END = '    // END: written by ios/tools/gen-golden.mjs.';
 /** The picture tour's fixtures (M1 5.1): whole files, each a school, its record and its two live files. */
 const TOUR_FIXTURES = join(FIXTURES, 'tour');
 /** The rules version (PLAN 5, lock 5): written beside the families, never inside golden/. */
@@ -341,6 +351,56 @@ const SYNTHETIC_DIRECTORY = Object.freeze({
   ],
   districts: { ids: ['0000001', '0000002'], names: ['Synthetic District One', 'Synthetic District Two'] },
 });
+
+/** The map-view family's rounding (see the family): degrees and zooms to 1e-7, world units to 1e-10. */
+const MAP_VIEW_DEGREES = 1e7;
+const MAP_VIEW_WORLD = 1e10;
+/** The map-view family's four zooms: below every window's widest, two between, and past the deepest (16). */
+const MAP_VIEW_ZOOMS = [1, 3, 7, 17];
+/**
+ * Its twenty centers, [lon, lat]: eight on land (inland, on coasts, a lake shore, the Rio
+ * Grande), four over water inside the bounds (the Atlantic, the Pacific, the Gulf, Lake
+ * Michigan), three off the US inside CENTER_BOUNDS (Canada, Mexico, its north-east corner),
+ * and five outside CENTER_BOUNDS.
+ */
+const MAP_VIEW_CENTERS = [
+  [-98.5, 39.5],
+  [-74, 40.7],
+  [-122.3, 47.6],
+  [-80.2, 25.8],
+  [-87.6, 41.9],
+  [-69.3, 43.9],
+  [-99.2, 26.4],
+  [-111.9, 40.8],
+  [-70, 35],
+  [-126, 40],
+  [-90, 26],
+  [-86.5, 44.5],
+  [-100, 51],
+  [-105, 23],
+  [-64, 47],
+  [-140, 30],
+  [-50, 40],
+  [-100, 60],
+  [-100, 10],
+  [-180, 85],
+];
+/** Three views no camera can be: no zoom, no latitude, an infinite longitude. */
+const MAP_VIEW_ODD = [
+  { zoom: NaN, lon: -98.5, lat: 39.5 },
+  { zoom: 7, lon: -98.5, lat: NaN },
+  { zoom: 7, lon: Infinity, lat: 39.5 },
+];
+/** The windows the app lays a map out in (ios/tools/map-windows.json, M3 SPEC r6 2.2), in its order. */
+const MAP_WINDOWS = join(REPO, 'ios', 'tools', 'map-windows.json');
+function mapWindows() {
+  const rows = JSON.parse(readFileSync(MAP_WINDOWS, 'utf8'));
+  const fields = ['width', 'height', 'top', 'leading', 'bottom', 'trailing'];
+  if (!Array.isArray(rows) || rows.length === 0 || !rows.every((row) => typeof row === 'object' && row !== null && fields.every((field) => Number.isFinite(row[field])))) {
+    throw new Stop(EXIT_USAGE, `${repoPath(MAP_WINDOWS)} is not a list of windows, each with a width, height, top, leading, bottom and trailing in points`);
+  }
+  return rows;
+}
 
 const FAMILIES = [
   {
@@ -1514,6 +1574,63 @@ const FAMILIES = [
       return cases;
     },
   },
+  {
+    // Where the map opens and how far it zooms and pans (M3 SPEC r6 2.5 and 4.3), for the
+    // windows the app lays a map out in: each row of ios/tools/map-windows.json, then the same
+    // windows with no insets.
+    // ["window", width, height, top, leading, bottom, trailing, limits]: viewLimits(size,
+    //   insets) with no place near (the site's default), its leading inset the site's left
+    //   and its trailing the site's right. limits is {fit, home: [zoom, lon, lat], minZoom,
+    //   maxZoom, area: [x0, y0, x1, y1] in world units, areaDegrees: [west, south, east, north]
+    //   (the area's corners by the site's own lngFromMercatorX and latFromMercatorY), frame:
+    //   [width, height, dx, dy]}.
+    // ["view", window, zoom, lon, lat, [zoom, lon, lat]]: constrainView(that window's limits,
+    //   the view), the window by its place among the "window" cases. MAP_VIEW_ZOOMS by
+    //   MAP_VIEW_CENTERS for each window, then three views no camera can be (MAP_VIEW_ODD).
+    // Every degree and zoom an answer holds is rounded to MAP_VIEW_DEGREES and every world
+    // unit to MAP_VIEW_WORLD, by Math.round, as the tests round the app's own: a hundredth of
+    // a point at the deepest zoom (16) or finer. The two machines' math libraries (V8's here,
+    // the C library's under Swift) may differ in a number's last bit, which never shows at
+    // that size. The inputs are short decimals, given to both exactly as written.
+    family: 'map-view',
+    minCases: 320,
+    maxBytes: 25_000,
+    modules: ['map/basemap/limits.ts', 'map/glow/mercator.ts'],
+    cases: (site) => {
+      const { viewLimits, constrainView } = site['map/basemap/limits.ts'];
+      const { lngFromMercatorX, latFromMercatorY } = site['map/glow/mercator.ts'];
+      const degrees = (value) => Math.round(value * MAP_VIEW_DEGREES) / MAP_VIEW_DEGREES;
+      const world = (value) => Math.round(value * MAP_VIEW_WORLD) / MAP_VIEW_WORLD;
+      const view = (camera) => [degrees(camera.zoom), degrees(camera.lon), degrees(camera.lat)];
+      const rows = mapWindows();
+      const windows = [...rows, ...rows.map((row) => ({ ...row, top: 0, leading: 0, bottom: 0, trailing: 0 }))];
+      const cases = [];
+      const limitsOf = [];
+      for (const w of windows) {
+        const limits = viewLimits({ width: w.width, height: w.height }, { top: w.top, right: w.trailing, bottom: w.bottom, left: w.leading });
+        limitsOf.push(limits);
+        const { area, frame } = limits;
+        cases.push(['window', w.width, w.height, w.top, w.leading, w.bottom, w.trailing, {
+          fit: view(limits.fit),
+          home: view(limits.home),
+          minZoom: degrees(limits.minZoom),
+          maxZoom: degrees(limits.maxZoom),
+          area: [world(area.x0), world(area.y0), world(area.x1), world(area.y1)],
+          areaDegrees: [degrees(lngFromMercatorX(area.x0)), degrees(latFromMercatorY(area.y1)), degrees(lngFromMercatorX(area.x1)), degrees(latFromMercatorY(area.y0))],
+          frame: [frame.width, frame.height, frame.dx, frame.dy],
+        }]);
+      }
+      limitsOf.forEach((limits, index) => {
+        const views = [];
+        for (const zoom of MAP_VIEW_ZOOMS) for (const [lon, lat] of MAP_VIEW_CENTERS) views.push({ zoom, lon, lat });
+        views.push(...MAP_VIEW_ODD);
+        for (const one of views) {
+          cases.push(['view', index, num(one.zoom), num(one.lon), num(one.lat), view(constrainView(limits, { lat: one.lat, lon: one.lon, zoom: one.zoom }))]);
+        }
+      });
+      return cases;
+    },
+  },
 ];
 
 class Stop extends Error {
@@ -1639,6 +1756,18 @@ async function makeAll() {
   }
   const context = { zoneNames, onList: new Set(zoneNames) };
 
+  // The bounds and the land map the map's limits read, written into MapView.swift.
+  const geoFile = join(siteRoot, 'map', 'basemap', 'us-geo.ts');
+  const reachFile = join(siteRoot, 'map', 'basemap', 'us-reach.ts');
+  let land;
+  try {
+    land = landBlock((await import(pathToFileURL(geoFile).href)).US_BOUNDS, (await import(pathToFileURL(reachFile).href)).US_LAND);
+  } catch (error) {
+    if (error instanceof Stop) throw error;
+    takeReports();
+    throw new Stop(EXIT_CANNOT_LOAD, `${repoPath(reachFile)}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
   const made = [];
   for (const spec of FAMILIES) {
     /** @type {Record<string, unknown>} */
@@ -1692,6 +1821,8 @@ async function makeAll() {
   // folder, counts where it points, since that is the file Node reads.
   const everyFile = new Set(loaded);
   everyFile.add(mapDayFile);
+  everyFile.add(geoFile);
+  everyFile.add(reachFile);
   for (const spec of FAMILIES) for (const name of spec.modules) everyFile.add(join(siteRoot, ...name.split('/')));
   for (const [from, targets] of imports) {
     everyFile.add(from);
@@ -1707,7 +1838,7 @@ async function makeAll() {
       `loaded from outside ${WATCHED_FOLDER} and ${WATCHED_FILES.join(', ')}, which the words watch does not cover:\n  ${outside.join('\n  ')}`,
     );
   }
-  return { made, zoneNames };
+  return { made, zoneNames, land };
 }
 
 /** The text of ZoneNames.swift. */
@@ -1728,6 +1859,50 @@ function zoneNamesText(names) {
     '}',
   ];
   return `${lines.join('\n')}\n`;
+}
+
+/** A number as a Swift literal of the land block: the shortest form that reads back as it, with no exponent. */
+function swiftNumber(value, where) {
+  const text = String(value);
+  if (!Number.isFinite(value) || !/^-?[0-9]+(?:\.[0-9]+)?$/.test(text)) {
+    throw new Stop(EXIT_CANNOT_LOAD, `${where} is ${text}, which the land block does not write`);
+  }
+  return text;
+}
+
+/**
+ * The block of MapView.swift between LAND_BEGIN and LAND_END: the site's US_BOUNDS and every
+ * run of US_LAND, as the site's own module holds them.
+ */
+function landBlock(bounds, usLand) {
+  if (!Array.isArray(bounds) || bounds.length !== 4) throw new Stop(EXIT_CANNOT_LOAD, 'US_BOUNDS is not west, south, east, north');
+  if (typeof usLand !== 'object' || usLand === null || !Array.isArray(usLand.runs)) throw new Stop(EXIT_CANNOT_LOAD, 'US_LAND has no runs');
+  const lines = [
+    LAND_BEGIN,
+    '    //',
+    "    // The site's US_BOUNDS (web/src/map/basemap/us-geo.ts): west, south, east, north of the",
+    '    // bundled continental US lines, in degrees.',
+    `    static let usBounds: [Double] = [${bounds.map((value, index) => swiftNumber(value, `US_BOUNDS[${index}]`)).join(', ')}]`,
+    '',
+    "    // The site's US_LAND.runs (web/src/map/basemap/us-reach.ts): band by band of latitude,",
+    '    // the pieces of land in it as west, east, south, north quadruples in degrees.',
+    '    static let usLandRuns: [[Double]] = [',
+    ...usLand.runs.map((run, index) => {
+      if (!Array.isArray(run) || run.length % 4 !== 0) throw new Stop(EXIT_CANNOT_LOAD, `US_LAND.runs[${index}] is not a list of quadruples`);
+      return `        [${run.map((value, k) => swiftNumber(value, `US_LAND.runs[${index}][${k}]`)).join(', ')}],`;
+    }),
+    '    ]',
+    LAND_END,
+  ];
+  return lines.join('\n');
+}
+
+/** The land block in MapView.swift's text: its start and end, or null where its two lines are not there once each. */
+function landBlockIn(text) {
+  const begin = text.indexOf(`${LAND_BEGIN}\n`);
+  const end = text.indexOf(`\n${LAND_END}\n`);
+  if (begin < 0 || end < begin || text.indexOf(`${LAND_BEGIN}\n`, begin + 1) >= 0 || text.indexOf(`\n${LAND_END}\n`, end + 1) >= 0) return null;
+  return { start: begin, stop: end + 1 + LAND_END.length };
 }
 
 /** The sha256 the rules version keeps: every family's name and case lines, in name order. */
@@ -1890,8 +2065,13 @@ async function main(argv) {
   const checking = argv[0] === '--check';
 
   const started = Date.now();
-  const { made, zoneNames } = await makeAll();
+  const { made, zoneNames, land } = await makeAll();
   const zoneText = zoneNamesText(zoneNames);
+  const mapViewText = existsSync(MAP_VIEW_SWIFT) ? readFileSync(MAP_VIEW_SWIFT, 'utf8') : '';
+  const landAt = landBlockIn(mapViewText);
+  if (landAt === null) {
+    throw new Stop(EXIT_USAGE, `${repoPath(MAP_VIEW_SWIFT)} has no land block: one line '${LAND_BEGIN.trim()}' and, below it, one line '${LAND_END.trim()}'`);
+  }
   say(`zones: ${zoneNames.length} names on the list`);
   for (const one of made) {
     say(`${one.family}: ${one.caseLines.length} cases`);
@@ -1918,13 +2098,15 @@ async function main(argv) {
     } else if (!rulesSame) {
       say(`differs: the rules version's sha256 is ${committedRules.sha256} in ${repoPath(RULES_VERSION)} and ${digest} over the families now: an answer changed, so make the files again and raise the rules version`);
     }
-    if (!check(made) || !zonesSame || !rulesSame) {
+    const landSame = mapViewText.slice(landAt.start, landAt.stop) === land;
+    if (!landSame) say(`differs: the land block of ${repoPath(MAP_VIEW_SWIFT)} is not the site's US_BOUNDS and US_LAND now`);
+    if (!check(made) || !zonesSame || !rulesSame || !landSame) {
       throw new Stop(
         EXIT_DIFFERS,
         "an answer of the site's code differs from the committed golden files. Make them again (node ios/tools/gen-golden.mjs) and update the Swift port",
       );
     }
-    say(`golden: ${made.length} ${made.length === 1 ? 'family matches' : 'families match'} the site's code, and the zone list, and rules version ${committedRules.number} (zone ${process.env.TZ}, ${Date.now() - started} ms)`);
+    say(`golden: ${made.length} ${made.length === 1 ? 'family matches' : 'families match'} the site's code, the zone list and the land block, and rules version ${committedRules.number} (zone ${process.env.TZ}, ${Date.now() - started} ms)`);
     return;
   }
 
@@ -1938,13 +2120,14 @@ async function main(argv) {
   for (const one of made) writeFileSync(join(GOLDEN, `${one.family}.json`), fileText(one));
   mkdirSync(dirname(ZONE_NAMES), { recursive: true });
   writeFileSync(ZONE_NAMES, zoneText);
+  writeFileSync(MAP_VIEW_SWIFT, mapViewText.slice(0, landAt.start) + land + mapViewText.slice(landAt.stop));
   const sameRules = committedRules !== null && committedRules.sha256 === digest;
   const number = sameRules ? committedRules.number : (committedRules?.number ?? 0) + 1;
   writeFileSync(RULES_VERSION, rulesVersionText(number, digest));
   if (!sameRules) {
     say(`rules version: ${committedRules === null ? 'none was committed' : `was ${committedRules.number}`}, now ${number}: set RulesVersion.number in ${repoPath(RULES_VERSION_SWIFT)} to ${number} in the same commit`);
   }
-  say(`golden: wrote ${made.length} ${made.length === 1 ? 'file' : 'files'}, the zone list and rules version ${number} (zone ${process.env.TZ}, ${Date.now() - started} ms)`);
+  say(`golden: wrote ${made.length} ${made.length === 1 ? 'file' : 'files'}, the zone list, the land block and rules version ${number} (zone ${process.env.TZ}, ${Date.now() - started} ms)`);
 }
 
 try {

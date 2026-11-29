@@ -21,6 +21,9 @@ enum SiteWords {
     /// `copy.search.placeholder`
     static let searchPlaceholder = ShownText("Search a school, city, or ZIP")
 
+    /// `copy.map.label`: the map view's VoiceOver label (M3 SPEC r6 4.2).
+    static let mapLabel = ShownText("Map of weather school closings")
+
     // Status names: `copy.status.*`.
 
     /// `copy.status.closed`

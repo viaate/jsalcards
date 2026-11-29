@@ -1,0 +1,63 @@
+import Foundation
+import XCTest
+@testable import SnowlightCore
+
+/// The Map model (Screens/MapModel.swift), its first part (M3 SPEC r6 4.4): its home view,
+/// zoom limits and area box are map-view's for each window of the family; its nearest allowed
+/// camera is map-view's for every view; its look is `mapLook(for:pairing:)`'s for each
+/// appearance and pairing; its label is the site's `copy.map.label`; and the label is the
+/// only word it offers.
+final class MapModelTests: XCTestCase {
+    private func model(_ layout: MapLayout, _ appearance: ResolvedAppearance = .dark, _ pairing: Pairing = Pairing.standard) -> MapModel {
+        return mapModel(MapInput(appearance: appearance, pairing: pairing, layout: layout))
+    }
+
+    func testHomeLimitsAndAreaAreTheSitesForEachWindow() throws {
+        let family = try MapViewFamily.read()
+        XCTAssertFalse(family.windows.isEmpty, "map-view holds no window.")
+        for (index, window) in family.windows.enumerated() {
+            let shown = model(window.layout)
+            XCTAssertEqual(MapViewFamily.golden(shown.home), window.limits.at(["home"]), "window \(index): the home view")
+            XCTAssertEqual(GoldenValue.number(MapViewFamily.rounded(shown.limits.minZoom, MapViewFamily.degreeScale)), window.limits.at(["minZoom"]), "window \(index): the widest zoom")
+            XCTAssertEqual(GoldenValue.number(MapViewFamily.rounded(shown.limits.maxZoom, MapViewFamily.degreeScale)), window.limits.at(["maxZoom"]), "window \(index): the deepest zoom")
+            XCTAssertEqual(MapViewFamily.golden(world: shown.area), window.limits.at(["area"]), "window \(index): the area box")
+            XCTAssertEqual(MapViewFamily.golden(degrees: shown.area), window.limits.at(["areaDegrees"]), "window \(index): the area box's edges")
+        }
+        let differences = Differences()
+        for one in family.views where one.window >= 0 && one.window < family.windows.count {
+            let answer = MapViewFamily.golden(model(family.windows[one.window].layout).constrained(one.view))
+            if answer != one.answer {
+                differences.note("window \(one.window), \(one.view): the site says \(one.answer), the model \(answer)")
+            }
+            differences.compared()
+        }
+        differences.report("the model's nearest allowed camera")
+    }
+
+    func testTheLookIsMapLooksForEachAppearanceAndPairing() throws {
+        let window = try XCTUnwrap(MapViewFamily.read().windows.first, "map-view holds no window.")
+        for appearance in ResolvedAppearance.allCases {
+            for pairing in Pairing.allCases {
+                XCTAssertEqual(model(window.layout, appearance, pairing).look, mapLook(for: appearance, pairing: pairing), "\(appearance), \(pairing)")
+            }
+        }
+    }
+
+    func testTheLabelIsTheSitesMapLabel() throws {
+        let file = try GoldenFile.family("copy")
+        let first = try XCTUnwrap(file.cases.first, "copy.json holds no case.")
+        let label = try XCTUnwrap(first.at(["copy", "map", "label"])?.text, "copy.json holds no copy.map.label.")
+        let window = try XCTUnwrap(MapViewFamily.read().windows.first, "map-view holds no window.")
+        XCTAssertEqual(model(window.layout).mapLabel.drawnString, label)
+    }
+
+    func testTheLabelIsTheOnlyWordTheModelOffers() throws {
+        for window in try MapViewFamily.read().windows {
+            for appearance in ResolvedAppearance.allCases {
+                let shown = model(window.layout, appearance)
+                XCTAssertEqual(shownTexts(in: shown), [shown.mapLabel])
+                XCTAssertEqual(shownTexts(in: shown), [SiteWords.mapLabel])
+            }
+        }
+    }
+}
