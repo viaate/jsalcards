@@ -239,46 +239,47 @@ for the four block targets (never the rough day):
    (under a third of what happened).
 
 The model file names the bands kept and the airports each shows at (`fits[].fallback`; empty in
-older files). `Model.shows` gives the model's chance where the airport passed, as before, or
-where it failed and a band of the block's own forecast (`model.block_bands`) is kept for that
-target and lead with the airport on its list (and after a storm only where the target and lead
-passed then). The live pass, `train.block_chances` and `snowlight flights wind` read the same
-bands, so every file and backtest shows what the live file shows. Such a block is a forecast:
-its `usual` bit is off, so the page reads it as one: no Usual mark beside it, the hero and the
-hub line say the cancel number is usual in part only, Best time to fly can rank it, and the
-map's dot takes its level when that level is some or high risk (a low forecast beside usual
-blocks keeps the dot hollow, as on any day the usual rate stands in part). An airport that
-passes its own gate shows the same values with or without the fallback. No replay shows a
-fallback (`replays.py` passes no bands). A trip alert reads the same bits: a leg gets a chance
-alert only where the cancel and late values at both ends are forecasts, so a fallback block
-whose late chance is still the usual rate gives "no forecast yet", as any usual value does. The
-track record lists the airports and leads each target's bands show at (`fallback`) and each
-target's bands kept (`tests[].fallback_bands`), so the record panel counts those chances as the
-record's, and says under each target, naming only those bands, how the chances the fallback
-showed did in the test year and out of selection (`fallback_units`, `fallback_skill`,
-`fallback_skill_confirmed`): "At other airports in thunder: beat the usual rate by 3% (2% out of
-selection), on a year we had already studied." The last words show only while the record's test
-year overlaps Oct 2024 to Sep 2026, the months already read band by band (`data.ts`
-`testYearReadBefore`); a later refit's test year past them was not, and its line ends at the
-brackets. Every refit's held-out report (`heldout.md`) prints the band lines it chose on the
-validation year (`report.band_section`), with that year's dates, a note when it overlaps those
-months (`report.READ_BEFORE`), and the airports its coverage guard kept off every band's list,
-so its choice can be read before it goes live.
+older files). `Model.shows` gives the model's chance where the airport passed, as before, or where
+it failed and a band of the block's own forecast (`model.block_bands`) is kept for that target and
+lead with the airport on its list (and after a storm only where the target and lead passed then).
+The live pass, `train.block_chances` and `snowlight flights wind` read the same bands, so every file
+and backtest shows what the live file shows. Such a block is a forecast: its `usual` bit is off, so
+the page reads it as one: no Usual mark beside it, the hero says the cancel number is usual in part
+where that number counts usual blocks too, a time named alone (the hub line names its riskiest time
+left today) carries that block's own flag, so a fallback block there reads as a forecast, Best time
+to fly can rank it, and the map's dot takes its level when that level is some or high risk (a low
+forecast beside usual blocks keeps the dot hollow, as on any day the usual rate stands in part). An
+airport that passes its own gate shows the same values with or without the fallback. No replay shows
+a fallback (`replays.py` passes no bands). A trip alert reads the same bits: a leg gets a chance
+alert only where the cancel and late values at both ends are forecasts, so a fallback block whose
+late chance is still the usual rate gives "no forecast yet", as any usual value does. The track
+record lists the airports and leads each target's bands show at (`fallback`) and each target's bands
+kept (`tests[].fallback_bands`), so the record panel counts those chances as the record's, and says
+under each target, naming only those bands, how the chances the fallback showed did in the test year
+and out of selection (`fallback_units`, `fallback_skill`, `fallback_skill_confirmed`): "At other
+airports in thunder: beat the usual rate by 3% (2% out of selection), on a year we had already
+studied." The last words show only while the record's test year overlaps Oct 2024 to Sep 2026, the
+months already read band by band (`data.ts` `testYearReadBefore`); a later refit's test year past
+them was not, and its line ends at the brackets. Every refit's held-out report (`heldout.md`) prints
+the band lines it chose on the validation year (`report.band_section`), with that year's dates, a
+note when it overlaps those months (`report.READ_BEFORE`), and the airports its coverage guard kept
+off every band's list, so its choice can be read before it goes live.
 
-Each refit sets its own bands on its own validation year and never carries them over. Its band
-gate has the one-off's coverage guard too (`build.thin_airports`): an airport whose weather
-station's hourly reports hold a month under 90% of its hours, from the month before the first
-run to the newest BTS month, never enters a band's pool, so it keeps the usual rate wherever its
-own gate fails. The refit has no flip stop: its own gates are the ones it publishes. The
-committed model's bands were set once by `snowlight flights fallback --raw RAW --model
-pipeline/data/flights/model.json.gz --out OUT` (`flights.fallback`), since its own history was
-lost: the history fetched again, the gating fit run again with the committed inputs and the
-3-year usual window pinned (a usual rate that differs by a tenth of a percent stops it), its
-airport gates set against the committed ones (flips over 5% of the bits passing in either stop
-it), and the band gate set on the validation year with the pool from the committed model's
-failed gates. Only `fits[].fallback` changes in the model file. `OUT/fallback.md` gives every
-band's lines, the flips, the airports left out and why each gate failed (`model.why_not`, plus
-the target out of selection and the pooled drop), the six East Coast hubs first.
+Each refit sets its own bands on its own validation year and never carries them over. Its band gate
+has the one-off's coverage guard too (`build.thin_airports`): an airport whose weather station's
+hourly reports hold a month under 90% of its hours, from the month before the first run to the
+newest BTS month, never enters a band's pool, so it keeps the usual rate wherever its own gate
+fails. The refit has no flip stop: its own gates are the ones it publishes. The committed model's
+bands would be set once by `snowlight flights fallback --raw RAW --model
+pipeline/data/flights/model.json.gz --out OUT` (`flights.fallback`), since its own history was lost
+(on Nov 29 2026 that run stopped at the flip check and set none; see below): the history fetched
+again, the gating fit run again with the committed inputs and the 3-year usual window pinned (a
+usual rate that differs by a tenth of a percent stops it), its airport gates set against the
+committed ones (flips over 5% of the bits passing in either stop it), and the band gate set on the
+validation year with the pool from the committed model's failed gates. Only `fits[].fallback`
+changes in the model file. `OUT/fallback.md` gives every band's lines, the flips, the airports left
+out and why each gate failed (`model.why_not`, plus the target out of selection and the pooled
+drop), the six East Coast hubs first.
 
 The run for the committed model (Nov 29 2026) read BTS 2015-01 to 2026-09 and the NBS runs from
 2020-06-01 fetched again. The hourly reports come from two sources, one per station-hour: NOAA's
@@ -294,17 +295,19 @@ lacks, in Alaska, Hawaii and the territories among them, have no reports after t
 The model's inputs from the reports are observed snow and freezing rain, which late summer does
 not bring to the airports kept. The committed fit read IEM's reports.
 
-The coverage check read every month from 2020-05 to 2026-09 (`coverage.csv`, per station and
-month). 147 of the 359 airports have a month under 90% of its hours and were left out of the
-gating fit and the pool; they keep their committed gates. By their first such month: 48 before
-the validation year (BRW STT STX PSE BQN YAK WRG ADK among them), 11 in it to 2025-07, 59 in Aug
-or Sep 2025, and 29 in the test year (stations LCD holds, with a month of its own reports under
-90%, from 28% to 89%). Of the 59, 23 are stations LCD lacks, which lose Aug 27 to 31 (ANC HNL
-SJU GUM JNU and the rest of Alaska and Hawaii, at 78% to 85% of Aug); the other 36 hold LCD and
-lose the gap (Aug 30 and 31 are 6% of August's hours, Sep 1 and most of Sep 2 about 6% of
-September's) and a few hours of their own besides. EWR is kept: 693 of 744 hours in Aug 2025
-(93%) and 663 of 720 in Sep (92%), and so are JFK, LGA, PHL, BOS and DCA. The pinned usual rates
-equal the committed model's for every airport, block and month.
+The coverage check read every month from 2020-05 to 2026-09 (`coverage.csv`, per station and month).
+147 of the 359 airports have a month under 90% of its hours and were left out of the gating fit and
+the pool; they keep their committed gates. By their first such month: 48 before the validation year
+(BRW STT STX PSE BQN YAK WRG ADK among them), 11 in it to 2025-07, 59 in Aug or Sep 2025, and 29 in
+the test year (stations LCD holds, with a month of its own reports under 90%, from 28% to just under
+90%). Of the 59, 23 are stations LCD lacks: Alaska, Hawaii and the territories (ANC HNL SJU GUM JNU
+among them) plus USA (Concord, NC), MQT and FCA, at 75% to 85% of Aug, losing every hour after their
+own ISD end (Aug 25 to 27; DLG KOA LIH FCA MQT and USA from Aug 25). The other 36 hold LCD and lose
+the gap (Aug 30 and 31 are 6% of August's hours, Sep 1 and most of Sep 2 about 6% of September's)
+plus 32 hours to a whole month of their own: BRO and RIW hold no reports in Sep 2025, and DIK none
+from Sep 12 to 23. EWR is kept: 693 of 744 hours in Aug 2025 (93%) and 663 of 720 in Sep (92%), and
+so are JFK, LGA, PHL, BOS and DCA. The pinned usual rates equal the committed model's for every
+airport, block and month.
 
 On the 212 airports kept, the refit's gates flip at 221 of the 416 bits passing in either fit
 (53%), so the run stopped there and the model file is unchanged: no band is published. The band

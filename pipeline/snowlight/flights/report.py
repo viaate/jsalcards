@@ -257,9 +257,9 @@ def band_section(
         if first <= READ_BEFORE[1] and last >= READ_BEFORE[0]:
             out.append(
                 f"Part of it ({READ_BEFORE[0].isoformat()} to {READ_BEFORE[1].isoformat()}) "
-                "was read band by band before this refit, by the one-off that set the bands "
-                "for the committed model and by the windy-days work, so its bands were not "
-                "chosen blind."
+                "was read band by band before this refit, by the one-off run for the committed "
+                "model (which stopped and set no band) and by the windy-days work, so its bands "
+                "were not chosen blind."
             )
         out.append("")
     if thin:

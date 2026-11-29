@@ -376,8 +376,8 @@ function leadBits(entry: FlightsAirportLive, day: number, zone: string | undefin
 
 /**
  * The months already read band by band before the rough-weather gate was set (the committed
- * model's validation and test years, read by the one-off that set its bands and by the windy-days
- * work): ISO dates, both inclusive.
+ * model's validation and test years, read by the one-off run for the committed model, which
+ * stopped and set no band, and by the windy-days work): ISO dates, both inclusive.
  */
 export const READ_BAND_BY_BAND = ['2024-10-01', '2026-09-30'] as const;
 
