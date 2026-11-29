@@ -827,6 +827,15 @@ class FlightsModel(PublishedModel):
         codes = [entry.code for entry in self.usual]
         if len(set(codes)) != len(codes):
             raise ValueError("an airport's usual rates are listed twice")
+        passed = {gate.code: gate.passed for gate in self.gates}
+        for fit in self.fits:
+            for band in fit.fallback:
+                for code in band.airports:
+                    if code in passed and passed[code][int(fit.target)] >> (fit.lead - 1) & 1:
+                        raise ValueError(
+                            f"{fit.target.name}/{fit.lead}: {code} passed its own gate, so it is"
+                            " not in a fallback"
+                        )
         if self.test_last < self.test_first:
             raise ValueError("the test year ends before it starts")
         return self

@@ -251,10 +251,11 @@ def test_the_model_file_round_trips(tmp_path: Path) -> None:
         [{"why": 3, "airports": ["AAA"]}, {"why": 0, "airports": ["AAA"]}],
         [{"why": 5, "airports": ["AAA"]}],
         [{"why": 3, "airports": ["BBB", "AAA"]}],
+        [{"why": 3, "airports": ["AAA"]}],  # AAA passed dep_canc at lead 1 itself
     ):
         wrong = json.loads(json.dumps(document))
         wrong["fits"][0]["fallback"] = bad
-        with pytest.raises(ValueError, match=r"order|rough-weather|listed twice"):
+        with pytest.raises(ValueError, match=r"order|rough-weather|listed twice|own gate"):
             artifact.Artifact.from_bytes(json.dumps(wrong).encode())
     document["fits"][0]["coef"] = [1.0]
     with pytest.raises(ValueError, match="coef, mean and scale"):

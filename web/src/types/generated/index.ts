@@ -976,6 +976,18 @@ export type FlightsBlockMonths = readonly FlightsMonthShares[];
 export type FlightsCoefficient = number;
 
 /**
+ * One rough-weather band that passed its gate for a target and lead on the validation
+ * year: at the airports listed (whose own gate failed, and that passed the band's guard), a
+ * block whose own forecast is in the band shows the model's chance.
+ */
+export interface FlightsFallback {
+  /** The band: WIND, SNOW, ICE or THUNDER. */
+  readonly why: FlightsWhy;
+  /** The airports it shows at, in code order. */
+  readonly airports: readonly FlightsAirportCode[];
+}
+
+/**
  * One regression: ``chance = 1 / (1 + exp(-(intercept + sum(coef * (x - mean) / scale))))``
  * over the inputs in :class:`FlightsInput` order.
  */
@@ -991,6 +1003,11 @@ export interface FlightsFit {
    * usual rate.
    */
   readonly after_storm: boolean;
+  /**
+   * The rough-weather bands that passed for this target and lead, in FlightsWhy order (empty in
+   * older files).
+   */
+  readonly fallback: readonly FlightsFallback[];
 }
 
 /**
@@ -1303,6 +1320,18 @@ export interface FlightsTargetTest {
    * passed, the usual rate elsewhere.
    */
   readonly bins: readonly FlightsBin[];
+  /**
+   * Departures (arrivals) the rough-weather fallback alone showed the model's chance for in the
+   * test year.
+   */
+  readonly fallback_units: Count;
+  /** The skill of the chances the fallback showed (none: it showed none). */
+  readonly fallback_skill: FlightsSkill | null;
+  /**
+   * Out of selection: per band, the airports its guard keeps on the even weeks of the test year
+   * scored on the odd ones, and the reverse.
+   */
+  readonly fallback_skill_confirmed: FlightsSkill | null;
 }
 
 // live-day -----------------------------------------------------------------------

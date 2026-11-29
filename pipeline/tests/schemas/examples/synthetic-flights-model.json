@@ -79,7 +79,15 @@
         1.0,
         1.0
       ],
-      "target": 0
+      "target": 0,
+      "fallback": [
+        {
+          "airports": [
+            "BBB"
+          ],
+          "why": 3
+        }
+      ]
     }
   ],
   "gates": [
