@@ -16,6 +16,10 @@
 # TOUR_SET=map (the map job, M3): the map's pictures alone, on the iPhone, with no Duo leg.
 # Unset: M0a's and M1's pictures, as below.
 #
+# DUO=0 (the xcode-27 job, M3 cut (3)): no Duo leg; the iPhone Duo's tour runs in the duo
+# job of its own (tools/duo.sh), and the iPhone's tour here keeps its own deadline of 1450 s.
+# Unset: the Duo's leg first on the iOS 27 leg, as below.
+#
 # A map picture (M3 2.4 item 1) also has a facts file, Documents/tour/<picture>.facts.txt,
 # which the app writes before its words file: it is copied to ios/out/words/, printed,
 # uploaded with the small pictures and checked (one map view; no network request; the map
@@ -27,6 +31,11 @@ TOUR_SET=${TOUR_SET:-}
 case "$TOUR_SET" in
   ''|map) ;;
   *) echo "::error::TOUR_SET must be unset or map, not '$TOUR_SET'."; exit 1 ;;
+esac
+DUO=${DUO:-}
+case "$DUO" in
+  ''|0) ;;
+  *) echo "::error::DUO must be unset or 0, not '$DUO'."; exit 1 ;;
 esac
 BUNDLE=com.snowlightmap.app
 APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
@@ -53,15 +62,21 @@ fi
 # be installed, fewer than all of the Duo's pictures (out of time included) or a check of
 # the Duo's that fails (a screen that never comes up, its words, its tab bar on the right)
 # fails the tour.
+# With DUO=0 (the xcode-27 job from M3's cut (3)) this leg is skipped: the duo job runs
+# tools/duo.sh alone with the same 1000 s, and the iPhone's tour here still stops at 1450 s.
 DUO_FAILED=0
 DEADLINE=""
 if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ "$TOUR_SET" != map ]; then
-  echo "[$SECONDS s] the iPhone Duo's tour (tools/duo.sh)"
-  if ! DUO_BUDGET=1000 bash ios/tools/duo.sh; then
-    echo "::error::A check of the iPhone Duo's tour failed (above)."
-    DUO_FAILED=1
+  if [ "$DUO" = 0 ]; then
+    echo "[$SECONDS s] DUO=0: no Duo leg here (the duo job takes it); the iPhone's tour has what is left of 1450 s"
+  else
+    echo "[$SECONDS s] the iPhone Duo's tour (tools/duo.sh)"
+    if ! DUO_BUDGET=1000 bash ios/tools/duo.sh; then
+      echo "::error::A check of the iPhone Duo's tour failed (above)."
+      DUO_FAILED=1
+    fi
+    echo "[$SECONDS s] the iPhone Duo's tour is done; the iPhone's tour has what is left of 1450 s"
   fi
-  echo "[$SECONDS s] the iPhone Duo's tour is done; the iPhone's tour has what is left of 1450 s"
   DEADLINE=1450
 fi
 if [ -n "$DEADLINE" ] && [ $((DEADLINE - SECONDS)) -lt 400 ]; then

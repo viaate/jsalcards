@@ -10,14 +10,16 @@ name: iOS app
 # Logic lives in the ios/tools scripts so this file changes rarely: every change to it
 # also runs the normal CI.
 #
-# There are four jobs. The first is the one that counts for the app's own screens: the
+# There are five jobs. The first is the one that counts for the app's own screens: the
 # Xcode pinned by its path, on the settled image. The map job takes the map's pictures
 # (M3), from a Debug build alone, and reads their colors; in M3 part 1 its list starts
 # with the map engine's probe. The ui job runs the UI tests, in two groups (My School,
 # then the map), on a simulator of its own for each. The three run side by side on the
-# settled image. The last does the app job's steps on the newer image with whatever Xcode
-# is its default, on an iOS 27 simulator; that image is still marked a preview, so that
-# job may fail without failing the run, and what it did is read from its log.
+# settled image. The fourth does the app job's steps on the newer image with whatever Xcode
+# is its default, on an iOS 27 simulator, without the iPhone Duo's leg; the last takes the
+# iPhone Duo's tour on that image, from a Debug build alone (M3 cut (3)). That image is
+# still marked a preview, so those two jobs may fail without failing the run, and what
+# they did is read from their logs.
 on:
   push:
     paths:
@@ -233,7 +235,8 @@ jobs:
     # the run stays green on the first job alone, and this job's result is recorded.
     # A workflow has no include, so the steps are written out again; the steps left out
     # are the test that the pinned Xcode exists, because nothing is pinned here. The UI
-    # tests and the map's pictures run on the settled image only (the ui and map jobs).
+    # tests and the map's pictures run on the settled image only (the ui and map jobs), and
+    # the iPhone Duo's tour in the duo job (DUO=0 here).
     runs-on: xcode-27
     continue-on-error: true
     timeout-minutes: 30
@@ -270,8 +273,9 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
       - name: Build for the simulator, unsigned
         run: bash ios/tools/build.sh
-      - name: Picture tour
-        run: bash ios/tools/tour.sh
+      - name: Picture tour, without the iPhone Duo's leg
+        run: |
+          DUO=0 bash ios/tools/tour.sh
       - name: Colors at named points in the pictures
         if: always()
         run: |
@@ -294,3 +298,45 @@ jobs:
           path: ios/out/full/
           if-no-files-found: ignore
           retention-days: 7
+
+  duo:
+    name: duo (xcode-27, may fail)
+    # The iPhone Duo's tour (tools/duo.sh), closed, on the newer image with its default
+    # Xcode and an iOS 27 runtime that makes the Duo, from a Debug build alone, given 1000
+    # seconds of its own (M3 cut (3): moved here out of the job above). Also a standard
+    # runner, free for this public repository, and allowed to fail as the job above is.
+    runs-on: xcode-27
+    continue-on-error: true
+    timeout-minutes: 30
+    env:
+      SIM_OS_PREFIX: "iOS 27."
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: XcodeGen, pinned and checked
+        run: bash ios/tools/get-xcodegen.sh
+      - name: Generate the project
+        run: |
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
+      - name: Build for the simulator, unsigned, Debug alone
+        run: |
+          BUILD_SET=debug bash ios/tools/build.sh
+      - name: The iPhone Duo's tour
+        run: |
+          DUO_BUDGET=1000 bash ios/tools/duo.sh
+      - name: Colors at named points in the pictures
+        if: always()
+        run: |
+          xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels"
+          "$RUNNER_TEMP/pixels" ios/out/full
+      - name: Small pictures
+        if: always()
+        run: bash ios/tools/shots.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-shots-duo
+          path: ios/out/small/
+          if-no-files-found: warn
+          retention-days: 14
