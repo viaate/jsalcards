@@ -10,6 +10,7 @@ import pytest
 
 from snowlight.cli import main
 from snowlight.predict import train, wind_screen
+from snowlight.predict.config import PredictConfig
 from snowlight.predict.wind_screen import SCREEN_SCHEMA, pair_rows, probe_rows, screen
 
 OPEN = "open"
@@ -408,31 +409,193 @@ def test_the_delay_lift_and_breakdowns() -> None:
     assert training["rows"] == 0
 
 
+def _command_files(tmp_path: Path, stats: dict[str, object] | None = None) -> tuple[Path, Path]:
+    """A probe and its counts in ``tmp_path/out/internal/predict`` (with the probe's sha256
+    unless ``stats`` says otherwise), and the report path beside them."""
+    folder = tmp_path / "out" / "internal" / "predict"
+    folder.mkdir(parents=True)
+    probe = folder / train.PROBE_FILES[0]
+    _probe(_case("3600001", date(2023, 1, 9), CLOSED, OPEN, OPEN)).write_parquet(probe)
+    found = stats if stats is not None else {"probe_sha256": train.file_sha256(probe)}
+    (folder / train.PROBE_FILES[1]).write_text(
+        json.dumps({"peer_rule": {"changed": 0}, "labels_sha256": "ab", **found}), encoding="utf-8"
+    )
+    return probe, folder / "wind-screen.json"
+
+
+def _command(probe: Path, report: Path) -> int:
+    return main(["predict", "wind-screen", "--probe", str(probe), "--report", str(report)])
+
+
 def test_wind_screen_command_writes_the_report(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    probe = tmp_path / "labels-wind-probe.parquet"
-    _probe(_case("3600001", date(2023, 1, 9), CLOSED, OPEN, OPEN)).write_parquet(probe)
-    (tmp_path / "labels-wind-probe-stats.json").write_text(
-        json.dumps({"peer_rule": {"changed": 0}, "labels_sha256": "ab"}), encoding="utf-8"
-    )
-    report = tmp_path / "internal" / "wind-screen.json"
-    assert main(["predict", "wind-screen", "--probe", str(probe), "--report", str(report)]) == 0
+    probe, report = _command_files(tmp_path)
+    assert _command(probe, report) == 0
     found = json.loads(report.read_text(encoding="utf-8"))
     assert found["verdict"] == "below_floor"
     assert found["peer_rule"] == {"changed": 0}
     assert found["probe_labels_sha256"] == "ab"
+    assert found["probe_sha256"] == train.file_sha256(probe)
     assert sorted(path.name for path in tmp_path.rglob("*")) == [
         "internal",
         "labels-wind-probe-stats.json",
         "labels-wind-probe.parquet",
+        "out",
+        "predict",
         "wind-screen.json",
     ]
-    assert "G-W1: below_floor" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "G-W1: below_floor" in out
+    assert "probe counts tied to the probe by probe_sha256" in out
 
 
 def test_wind_screen_command_without_a_probe_fails(tmp_path: Path) -> None:
-    missing = tmp_path / "labels-wind-probe.parquet"
-    report = tmp_path / "wind-screen.json"
-    assert main(["predict", "wind-screen", "--probe", str(missing), "--report", str(report)]) == 1
+    missing = tmp_path / "out" / "internal" / "labels-wind-probe.parquet"
+    report = tmp_path / "out" / "internal" / "wind-screen.json"
+    assert _command(missing, report) == 1
     assert not report.exists()
+
+
+def test_wind_screen_command_refuses_a_report_outside_out_internal(tmp_path: Path) -> None:
+    probe, _ = _command_files(tmp_path)
+    for report in (tmp_path / "wind-screen.json", tmp_path / "internal" / "wind-screen.json"):
+        assert _command(probe, report) == 1
+        assert not report.exists()
+
+
+def test_wind_screen_command_without_the_probe_counts_fails(tmp_path: Path) -> None:
+    probe, report = _command_files(tmp_path)
+    probe.with_name(train.PROBE_FILES[1]).unlink()
+    assert _command(probe, report) == 1
+    assert not report.exists()
+
+
+def test_wind_screen_command_refuses_counts_from_another_probe(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    probe, report = _command_files(tmp_path, {"probe_sha256": "0" * 64})
+    assert _command(probe, report) == 1
+    assert not report.exists()
+    assert "not " + str(probe) in capsys.readouterr().err
+
+
+def test_wind_screen_command_refuses_counts_of_other_labels(tmp_path: Path) -> None:
+    probe, report = _command_files(tmp_path)
+    pl.DataFrame({"district": ["3600001"]}).write_parquet(probe.with_name("labels.parquet"))
+    assert _command(probe, report) == 1  # the counts name labels "ab"
+    assert not report.exists()
+
+
+def test_counts_without_a_probe_sha256_are_tied_by_their_sets(tmp_path: Path) -> None:
+    sets = {
+        "wind": {"rows": 1, "district_days": 1},
+        "matched": {"rows": 2, "district_days": 2},
+        "placebo": {"rows": 1, "district_days": 1},
+    }
+    probe, report = _command_files(tmp_path, {"sets": sets})
+    frame = pl.read_parquet(probe)
+    problems, how = wind_screen.probe_tie(probe, frame, {"sets": sets})
+    assert problems == []
+    assert how.startswith("rows and district-days per set")
+    assert _command(probe, report) == 0
+    moved = {**sets, "matched": {"rows": 3, "district_days": 3}}
+    problems, _ = wind_screen.probe_tie(probe, frame, {"sets": moved})
+    assert len(problems) == 1
+    assert "matched" in problems[0]
+    labels = probe.with_name("labels.parquet")
+    pl.DataFrame({"district": ["3600001"]}).write_parquet(labels)
+    named = {"sets": sets, "labels_sha256": train.file_sha256(labels)}
+    assert wind_screen.probe_tie(probe, frame, named) == ([], how + ", and labels_sha256")
+
+
+def _summary(low: float | None, lift: float = 0.5) -> dict[str, object]:
+    return {"rows": 400, "dates": 40, "lift": lift, "low": low, "high": 1.0}
+
+
+FLOOR_MET: dict[str, object] = {"met": True}
+NO_DRIFT: dict[str, object] = {"void": False, "rows": 20}
+
+
+def test_a_lower_bound_that_ties_the_bar_or_zero_does_not_pass() -> None:
+    verdict = wind_screen.verdict
+    assert verdict(_summary(0.7), 2 / 3, _summary(0.1), FLOOR_MET, NO_DRIFT) == ("pass", [])
+    bar_tie = "the lift's lower 90% bound is not above the noise bar"
+    zero_tie = "the lift's lower 90% bound is not above 0"
+    assert verdict(_summary(2 / 3), 2 / 3, _summary(0.1), FLOOR_MET, NO_DRIFT) == (
+        "fail",
+        [bar_tie],
+    )
+    # The same tie reached by other arithmetic (a float a hair off) is still a tie.
+    assert verdict(_summary(0.1 + 0.2), 0.3, _summary(0.1), FLOOR_MET, NO_DRIFT) == (
+        "fail",
+        [bar_tie],
+    )
+    assert verdict(_summary(1e-12), None, _summary(0.1), FLOOR_MET, NO_DRIFT)[1] == [
+        zero_tie,
+        bar_tie,
+    ]
+    # The strict rule is "at least 0": a strict lift that ties 0 passes, one below it does not.
+    assert verdict(_summary(0.7), 0.1, _summary(0.1, -1e-12), FLOOR_MET, NO_DRIFT)[0] == "pass"
+    assert verdict(_summary(0.7), 0.1, _summary(0.1, -0.01), FLOOR_MET, NO_DRIFT)[0] == "fail"
+
+
+def test_the_verdict_reads_unrounded_numbers_and_the_report_rounds() -> None:
+    rows: list[dict[str, object]] = []
+    day = date(2023, 1, 9)
+    for index, wind in enumerate((CLOSED, OPEN, OPEN)):
+        rows += _case(f"36000{index:02d}", day, wind, OPEN, OPEN)
+    pairs = pair_rows(probe_rows(_probe(rows))).pairs
+    assert wind_screen.lift_summary(pairs)["lift"] == 1 / 3
+    lift = screen(_probe(rows))["lift"]
+    assert isinstance(lift, dict)
+    assert lift["lift"] == round(1 / 3, 6)
+
+
+def test_below_the_floor_and_void_names_both() -> None:
+    rows: list[dict[str, object]] = []
+    for number in range(5):
+        rows += _case(f"36{number:05d}", date(2023, 1, 9 + 2 * number), CLOSED, CLOSED, OPEN)
+    report = screen(_probe(rows))
+    assert report["verdict"] == "below_floor"
+    assert report["void"] is True
+    reasons = report["reasons"]
+    assert isinstance(reasons, list)
+    assert reasons[:2] == [
+        "below the supply floor",
+        "the matched days drift (the 99% interval leaves out 0)",
+    ]
+
+
+def test_every_set_names_every_unknown_reason_and_its_no_reader_count() -> None:
+    rows = _case("3600001", date(2023, 1, 9), CLOSED, OPEN, UNKNOWN)
+    rows[1] = {**rows[1], "readers": 0}
+    report = screen(_probe(rows))
+    sets = report["probe_sets"]
+    assert isinstance(sets, dict)
+    assert set(sets) == {"wind", "matched", "placebo"}
+    for found in sets.values():
+        assert list(found["unknown_why"]) == list(wind_screen.UNKNOWN_WHYS)
+        assert found["unknown_why"]["dropped_read"] == 0
+        assert found["unknown_why"]["voided_empty"] == 0
+        assert "thin_empty" in found
+    assert sets["matched"]["unknown_why"]["thin_station"] == 1
+    assert sets["matched"]["no_reader"] == 1
+    assert sets["placebo"]["no_reader"] == 0
+
+
+def test_the_season_split_follows_the_config() -> None:
+    backtest = PredictConfig.load().backtest
+    seasons = wind_screen.Seasons.of(backtest)
+    tested = set(backtest.test_seasons) - set(backtest.apart)
+    for season in range(2015, max(backtest.test_seasons) + 1):
+        assert seasons.kind(season) == ("test" if season in tested else "training_only")
+    assert seasons.kind(max(backtest.test_seasons) + 1) == "later"
+    moved = wind_screen.Seasons.of(backtest.model_copy(update={"apart": (2020, 2021)}))
+    assert moved.kind(2021) == "training_only"
+    rows = _case("3600001", date(2023, 1, 9), CLOSED, OPEN, OPEN)
+    assert screen(_probe(rows), seasons=moved)["training_only_seasons"]["rows"] == 0  # type: ignore[index]
+    only_2022 = wind_screen.Seasons(frozenset(), 2021)
+    report = screen(_probe(rows), seasons=only_2022)
+    assert report["later_seasons"]["rows"] == 1  # type: ignore[index]
+    assert report["test_seasons"]["rows"] == 0  # type: ignore[index]

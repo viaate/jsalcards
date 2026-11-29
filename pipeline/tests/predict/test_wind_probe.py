@@ -519,6 +519,7 @@ def test_the_probe_files_are_written_with_the_labels_they_were_made_from(tmp_pat
     train.write_wind_probe(tmp_path, frame, stats)
     written = json.loads((tmp_path / train.PROBE_FILES[1]).read_text(encoding="utf-8"))
     assert written["labels_sha256"] == train.file_sha256(tmp_path / "labels.parquet")
+    assert written["probe_sha256"] == train.file_sha256(tmp_path / train.PROBE_FILES[0])
     assert pl.read_parquet(tmp_path / train.PROBE_FILES[0]).equals(frame)
     lines = train.probe_lines(stats)
     assert [line.split(":")[0] for line in lines] == [

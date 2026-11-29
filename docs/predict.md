@@ -5110,7 +5110,12 @@ screen runs again each June with any new windy days.
 
 **`predict wind-screen`** (`pipeline/snowlight/predict/wind_screen.py`) reads
 `labels-wind-probe.parquet` and `labels-wind-probe-stats.json` and writes
-`out/internal/predict/wind-screen.json`. Every rule below was fixed before the probe was read:
+`out/internal/predict/wind-screen.json`. It refuses a `--report` path outside an
+`out/internal/` folder, a probe with no counts file beside it, and a counts file that is not
+the probe's: the probe step writes the probe's sha256 into its counts (`probe_sha256`) and the
+screen checks it (a counts file from before that is checked by its rows and district-days per
+set), and the `labels_sha256` it names must be the `labels.parquet` beside the probe. Every
+rule below was fixed before the probe was read:
 
 - **Rows.** One row per (district, day) across the sources. Today that is the probe alone: the
   live record (W2) is held, so there are no shadow rows. Once it lands, a district-day in both
@@ -5142,7 +5147,18 @@ screen runs again each June with any new windy days.
 - **Pass**: the lift's lower 90% bound is above 0 and above the noise bar, and the lift on
   strict rows alone (no class code at any of the district's schools) is at least 0. With no
   strict wind row it does not pass. Below the floor or void, it does not pass. No floor or
-  threshold is ever lowered to pass.
+  threshold is ever lowered to pass. The rule reads the unrounded numbers; the report rounds
+  to 6 places only afterwards. Two numbers within 1e-9 of each other are a tie, and a lower
+  bound that ties 0 or the bar is not above it.
+- **The verdict** is the first of `below_floor`, `void` and `fail` that holds. The reasons list
+  holds every reason, so a screen both below the floor and void names both there, and `void`
+  is also its own key.
+- **The seasons** are split by `config/predict.yaml` `backtest`: a test season is in
+  `test_seasons` and not `apart`; a training-only one is no fold's test season, up to the last
+  test season (2015-16 to 2018-19 and 2020-21 today); a later one is past the last test season.
+- **Each set's counts** (wind, matched, placebo) give its rows, labeled rows, `thin_empty`
+  rows, rows no audience station read (no reader), and every reason a row is unknown, zeros
+  included (`dropped_read` and `voided_empty` among them).
 
 The tests are `tests/predict/test_wind_screen.py`.
 
@@ -5151,13 +5167,21 @@ The tests are `tests/predict/test_wind_screen.py`.
 **Verdict: below the floor. The W3 spec is not written, and G-W1 runs again in June 2027.**
 Nothing served, no model, no why text and no learn file changed.
 
-What it ran on:
+What it ran on (the inputs, pinned): the archive pages of snowlight-data `wayback/` (the two
+runs below were added in its commit 679ca01; the clone is shallow at 91178d0, where `wayback/`
+is tree `c07e8f58`); the directory built with `directory build --zones --no-tiles --mirror`,
+without `--previous-edition` (the deployed edition needs a token); `labels.parquet` sha256
+`a23b25cc76e65bb2c0dc4b33c5a720e8574aea0e8141dc5fe50da2e8a23a55db`; and
+`labels-wind-probe.parquet` sha256
+`b9bbe63909b6d2e1c23c7bc05a764d3f9dbcf984f0e812ba2b576948dfbed85d` (the same under
+`PYTHONHASHSEED` 0 and 5). The screen's report is byte-equal under both seeds.
 
 - **The archive pages.** The wind plan's archive run (46201281973) asked for 286 snapshots and
   read and saved all 286 (0 not attempted, about 6.6 s a read). Parsed: 49 became a populated
   list (0.171 of saved, against the plan's 0.310), 107 an empty list (0.374, against 0.453),
-  128 a page that loads its list from a file not captured near it, 1 a count only, and 1 a page
-  shape no adapter knows. Of the plan's 265 asks, 263 became a read (2 matched no read by exact
+  88 a page whose list file was not captured near it, 1 a count only (its list file not
+  captured near it either), 40 a page with no list that names no list file, and 1 a page shape
+  no adapter knows. Of the plan's 265 asks, 263 became a read (2 matched no read by exact
   capture time), 135 a populated or empty list, and on 82 of those the station carried no
   district that day yet (the audience start). The 21 snapshots already waiting were all read
   as lists.
@@ -5172,10 +5196,13 @@ What it ran on:
   read it that morning), on 14 dates. None of the wind-marked labeled rows is above `none`,
   so the peer-count rule above leaves out no storm row (LR-SW24 e).
 - **The probe's sets.** Wind: 243 rows, 227 labeled (21 no school, 10 delayed, 196 open), 43
-  `thin_empty`, 16 unknown (8 `listed_unread`, 6 `thin_station`, 2 `partly_lit`); by station
-  group 204 `hw_strict`, 22 `hw_alone`, 11 `partly_covered`, 6 with no reader. Matched: 149 rows
-  on 17 dates, 143 labeled (all open or delayed), 96 `thin_empty`. Placebo: 69 rows, 48
-  `thin_empty`. No wind row is on a day after a closing (`after`).
+  `thin_empty`, 16 unknown (8 `listed_unread`, 6 `thin_station`, 2 `partly_lit`, 0
+  `dropped_read`, 0 `voided_empty`), 6 with no reader; by station group 204 `hw_strict`, 22
+  `hw_alone`, 11 `partly_covered`, 6 none. Matched: 149 rows on 17 dates, 143 labeled (all open
+  or delayed), 96 `thin_empty`, 6 unknown (5 `listed_unread`, 1 `thin_station`, 0
+  `dropped_read`, 0 `voided_empty`), 1 with no reader. Placebo: 69 rows on 12 dates, all 69
+  labeled, 48 `thin_empty`, 0 unknown (0 `dropped_read`, 0 `voided_empty`), 0 with no reader.
+  No wind row is on a day after a closing (`after`).
 
 What it found:
 
@@ -5194,19 +5221,26 @@ What it found:
 | Winter | 15 | 3 | +0.000 |
 | Training-only seasons (2015-16 to 2018-19, 2020-21) | 13 | 3 | +0.000 |
 | Test seasons | 14 | 3 | +0.071 [+0.000, +0.400] |
+| Later seasons (past the last test season) | 0 | 0 | none |
 | Station group `hw_strict` | 25 | 4 | +0.040 [+0.000, +0.200] |
 | Station group `hw_alone` | 1 | 1 | +0.000 |
 | Station group `partly_covered` | 1 | 1 | +0.000 |
 | Power-outage closings counted as closed (probe) | 27 | 6 | +0.037 [+0.000, +0.167] |
 
+- **The lift rests on 1 closing.** Of the 27 wind rows, 1 is a closing and none of their
+  matched days is; 20 of the 21 wind closings that are labeled and not `thin_empty` had no
+  counted matched day, so they are not in the lift. +0.037 is that one closing over 27 rows,
+  not a measured small effect.
 - **The floor**: 27 wind rows on 6 dates, and no region with 5 dates (northeast 3, southwest 2,
   northwest 1, other 1), against 300 rows, 30 dates and 3 regions. Not met.
 - **The noise bar**: +0.000 (every counted matched pair agreed). The lift's lower bound,
   +0.000, is not above 0 and not above the bar.
 - **The drift check**: +0.000 [+0.000, +0.000] (99%) on 20 rows: not void.
-- **What was left out**: of the 243 wind days, 0 in July, 43 `thin_empty`, 16 unknown, and 157
-  with no counted matched day (163 of the 243 have no matched day at all: the district had no
-  calm labeled day in the same school year, part of year and `after`).
+- **What was left out**: of the 243 wind days, 0 in July, 43 `thin_empty` and 16 unknown. Of
+  the other 184 (labeled, not `thin_empty`), 157 have no counted matched day: 154 have no
+  matched day at all (no calm, `none`, day of the district in `labels.parquet` in the same
+  school year, part of year and `after`, of any outcome), and 3 have only matched days that
+  are `thin_empty` or unknown.
 - **By source**: probe 27 pairs, shadow 0 (W2 is held), 0 shadow rows dropped, 0 mixed pairs.
 - 2 wind rows named a power outage; counting those closings as closed does not move the lift.
 

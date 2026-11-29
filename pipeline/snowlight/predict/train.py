@@ -1456,12 +1456,18 @@ def clear_wind_probe(out: Path) -> None:
 
 
 def write_wind_probe(out: Path, frame: pl.DataFrame, stats: Mapping[str, object]) -> None:
-    """Write ``labels-wind-probe.parquet`` and its counts, with the sha256 of the
-    ``labels.parquet`` beside it that the probe was made from (``labels_sha256``)."""
+    """Write ``labels-wind-probe.parquet`` and then its counts, with the sha256 of the
+    ``labels.parquet`` beside it that the probe was made from (``labels_sha256``) and of the
+    probe file just written (``probe_sha256``), so ``predict wind-screen`` can tell that the
+    two files come from one run."""
     from snowlight.output import write_json  # noqa: PLC0415
 
-    found = {**stats, "labels_sha256": file_sha256(out / "labels.parquet")}
     frame.write_parquet(out / PROBE_FILES[0])
+    found = {
+        **stats,
+        "labels_sha256": file_sha256(out / "labels.parquet"),
+        "probe_sha256": file_sha256(out / PROBE_FILES[0]),
+    }
     write_json(out / PROBE_FILES[1], json.loads(json.dumps(found, default=str)))
 
 

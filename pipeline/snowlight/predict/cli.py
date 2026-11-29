@@ -445,9 +445,16 @@ def _register_wind_screen(actions: "argparse._SubParsersAction[argparse.Argument
         "--report",
         type=Path,
         default=train.INTERNAL / "predict" / "wind-screen.json",
-        help="where the report goes (internal)",
+        help="where the report goes: under an out/internal/ folder, never anywhere else",
     )
     screen.set_defaults(handler=run_wind_screen)
+
+
+def _under_internal(path: Path) -> bool:
+    """Whether ``path`` is under an ``out/internal/`` folder (the repository's, or one in a
+    scratch root): never committed, never served."""
+    parts = path.resolve().parts
+    return any(parts[at : at + 2] == ("out", "internal") for at in range(len(parts) - 2))
 
 
 def _train_inputs(parser: argparse.ArgumentParser) -> None:
@@ -569,19 +576,30 @@ def run_headsup(args: argparse.Namespace) -> int:  # pragma: no cover - IEM
 def run_wind_screen(args: argparse.Namespace) -> int:
     """Run ``predict wind-screen`` (SCHOOLS-WIND G-W1): read the wind probe, write the report
     under ``out/internal/`` and print its lines. A result below the floor is a full result:
-    exit 0 whatever the verdict, 1 when the probe cannot be read."""
+    exit 0 whatever the verdict; 1 when the report path is outside ``out/internal/``, the
+    probe or its counts cannot be read, or the counts are not the probe's."""
     from snowlight.predict import wind_screen  # noqa: PLC0415 - only this command needs it
 
+    if not _under_internal(args.report):
+        _err(f"wind-screen: the report goes under an out/internal/ folder, not {args.report}")
+        return 1
     try:
         probe, stats = wind_screen.load_probe(args.probe)
     except (OSError, ValueError, pl.exceptions.PolarsError) as error:
         _err(f"wind-screen: cannot read the wind probe {args.probe}: {error}")
         return 1
-    report = wind_screen.screen(probe, None, stats)
+    problems, how = wind_screen.probe_tie(args.probe, probe, stats)
+    for problem in problems:
+        _err(f"wind-screen: {problem}")
+    if problems:
+        return 1
+    config = PredictConfig.load(args.config)
+    report = wind_screen.screen(probe, None, stats, wind_screen.Seasons.of(config.backtest))
     args.report.parent.mkdir(parents=True, exist_ok=True)
     write_json(args.report, json_safe(report))
     for line in wind_screen.report_lines(report):
         _out(line)
+    _out(f"probe counts tied to the probe by {how}")
     _out(f"report: {args.report}")
     return 0
 

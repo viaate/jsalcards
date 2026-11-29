@@ -33,7 +33,11 @@ Every rule here is fixed before the probe is read:
   in it counts toward rows and dates but is no region).
 * **Pass**: the lift's lower 90% bound is above 0 and above the null's bar, and the lift on
   strict rows alone (no class code at any of the district's schools) is at least 0 at the
-  point; with no strict wind row it does not pass.
+  point; with no strict wind row it does not pass. The rule reads the unrounded numbers, and
+  two numbers within :data:`TIE` of each other are a tie: a bound that ties 0 or the bar is not
+  above it (the report rounds to 6 places only after the verdict).
+* **Verdict order**: ``below_floor``, then ``void``, then ``fail``; the reasons list holds every
+  reason (a screen below the floor and void says both there, and ``void`` is its own key).
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -46,10 +50,11 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
+from snowlight.predict.config import BacktestSettings, PredictConfig
 from snowlight.predict.geography import REGION_OF
-from snowlight.predict.labels import Outcome
+from snowlight.predict.labels import Outcome, Unread
 from snowlight.predict.live_labels import district_state
-from snowlight.predict.train import DEFAULT_OUT, INTERNAL, MATCHED_PICKS, PROBE_FILES
+from snowlight.predict.train import DEFAULT_OUT, INTERNAL, MATCHED_PICKS, PROBE_FILES, file_sha256
 from snowlight.sources.stations.storms import part_of_year
 
 REPORT_PATH: Final = INTERNAL / "predict" / "wind-screen.json"
@@ -69,8 +74,10 @@ FLOOR_REGIONS: Final = 3
 FLOOR_REGION_DATES: Final = 5
 LEFT_OUT_MONTHS: Final = (7,)
 """Wind days in July are left out (LR-SW24 c: July pools with spring in the probe's rule)."""
-TRAINING_ONLY: Final = (2015, 2016, 2017, 2018, 2020)
-"""The school years no backtest fold tests (2015-16 to 2018-19, and 2020-21)."""
+TIE: Final = 1e-9
+"""Two numbers within this of each other are a tie (the pass rule's fixed tie rule)."""
+UNKNOWN_WHYS: Final = (*sorted(why.value for why in Unread), "partly_lit")
+"""Every reason a probe row can be unknown: each set's counts name all of them, zeros too."""
 NORTHERN_ROCKIES: Final = "northern_rockies"
 OTHER_REGION: Final = "other"
 SOURCES: Final = ("probe", "shadow")
@@ -133,6 +140,30 @@ class Pair:
         if delay:
             return self.wind.delayed - float(np.mean([m.delayed for m in self.matched]))
         return self.wind.no_school - float(np.mean([m.no_school for m in self.matched]))
+
+
+@dataclass(frozen=True, slots=True)
+class Seasons:
+    """The backtest's season split (``config/predict.yaml`` ``backtest``): a season a fold
+    tests (in ``test_seasons`` and not ``apart``), a training-only one (no fold tests it, up to
+    the last test season: 2015-16 to 2018-19 and 2020-21 today), or a later one (past the
+    last test season: no fold has seen it yet)."""
+
+    tested: frozenset[int]
+    last: int
+
+    @classmethod
+    def of(cls, backtest: BacktestSettings) -> "Seasons":
+        """The split of ``backtest``."""
+        return cls(
+            frozenset(backtest.test_seasons) - frozenset(backtest.apart), max(backtest.test_seasons)
+        )
+
+    def kind(self, season: int) -> Literal["test", "training_only", "later"]:
+        """Which part of the split ``season`` is in."""
+        if season in self.tested:
+            return "test"
+        return "later" if season > self.last else "training_only"
 
 
 def region_of(district: str) -> str:
@@ -330,9 +361,9 @@ def lift_summary(pairs: Sequence[Pair], *, delay: bool = False) -> dict[str, obj
     return {
         "rows": len(pairs),
         "dates": len({pair.day for pair in pairs}),
-        "lift": round(float(np.mean(values)), 6) if values else None,
-        "low": None if interval is None else round(interval[0], 6),
-        "high": None if interval is None else round(interval[1], 6),
+        "lift": float(np.mean(values)) if values else None,
+        "low": None if interval is None else interval[0],
+        "high": None if interval is None else interval[1],
     }
 
 
@@ -342,12 +373,12 @@ def drift_check(pairs: Sequence[Pair]) -> dict[str, object]:
     two = [pair for pair in pairs if len(pair.matched) == MATCHED_PICKS]
     values = [pair.matched[0].no_school - pair.matched[1].no_school for pair in two]
     interval = block_interval(values, [pair.day for pair in two], DRIFT_LEVEL)
-    void = interval is not None and (interval[0] > 0 or interval[1] < 0)
+    void = interval is not None and (interval[0] > TIE or interval[1] < -TIE)
     return {
         "rows": len(two),
-        "drift": round(float(np.mean(values)), 6) if values else None,
-        "low": None if interval is None else round(interval[0], 6),
-        "high": None if interval is None else round(interval[1], 6),
+        "drift": float(np.mean(values)) if values else None,
+        "low": None if interval is None else interval[0],
+        "high": None if interval is None else interval[1],
         "void": void,
     }
 
@@ -385,7 +416,11 @@ def verdict(
     floor: Mapping[str, object],
     drift: Mapping[str, object],
 ) -> tuple[Verdict, list[str]]:
-    """The screen's verdict, with every reason it does not pass (none on a pass)."""
+    """The screen's verdict, with every reason it does not pass (none on a pass). It reads the
+    unrounded summaries (:func:`lift_summary`, :func:`noise_bar`), and a tie within
+    :data:`TIE` is not above: a lower bound equal to 0 or to the bar does not pass. The
+    verdict is the first of ``below_floor``, ``void`` and ``fail`` that holds; the reasons name
+    every one."""
     reasons: list[str] = []
     if not floor["met"]:
         reasons.append("below the supply floor")
@@ -394,14 +429,14 @@ def verdict(
     elif drift["rows"] == 0:
         reasons.append("no wind row has two counted matched days: no drift check and no bar")
     low = overall["low"]
-    if not isinstance(low, float) or low <= 0:
+    if not isinstance(low, float) or low <= TIE:
         reasons.append("the lift's lower 90% bound is not above 0")
-    if bar is None or not isinstance(low, float) or low <= bar:
+    if bar is None or not isinstance(low, float) or low <= bar + TIE:
         reasons.append("the lift's lower 90% bound is not above the noise bar")
     strict_lift = strict["lift"]
     if not isinstance(strict_lift, float):
         reasons.append("no strict wind row")
-    elif strict_lift < 0:
+    elif strict_lift < -TIE:
         reasons.append("the strict rows' lift is below 0")
     if not reasons:
         return "pass", reasons
@@ -423,20 +458,24 @@ def _by(
 
 
 def _set_counts(rows: pl.DataFrame) -> dict[str, object]:
+    """A set's counts: ``no_reader`` is its rows no audience station read (the no-audience
+    count), and ``unknown_why`` names every reason in :data:`UNKNOWN_WHYS`, zeros too (a
+    reason no row has, such as ``dropped_read`` or ``voided_empty``, is written as 0)."""
     unknown = rows.filter(pl.col("outcome") == Outcome.UNKNOWN.value)
+    found = {
+        str(name): int(count)
+        for name, count in unknown.group_by("unknown_why")
+        .len()
+        .sort("unknown_why", nulls_last=True)
+        .iter_rows()
+    }
     return {
         "rows": rows.height,
         "dates": rows["day"].n_unique(),
         "labeled": int((rows["outcome"] != Outcome.UNKNOWN.value).sum()),
         "thin_empty": int(rows["thin_empty"].sum()),
         "no_reader": int((rows["readers"] == 0).sum()),
-        "unknown_why": {
-            str(name): int(count)
-            for name, count in unknown.group_by("unknown_why")
-            .len()
-            .sort("unknown_why", nulls_last=True)
-            .iter_rows()
-        },
+        "unknown_why": {**dict.fromkeys(UNKNOWN_WHYS, 0), **found},
         "power_outage_rows": int((rows["power_outage"] > 0).sum()),
     }
 
@@ -445,9 +484,13 @@ def screen(
     probe: pl.DataFrame,
     shadow: pl.DataFrame | None = None,
     probe_stats: Mapping[str, object] | None = None,
+    seasons: Seasons | None = None,
 ) -> dict[str, object]:
     """The G-W1 report from the probe frame (``labels-wind-probe.parquet``), the shadow's
-    screen rows (None while W2 is held) and the probe's counts."""
+    screen rows (None while W2 is held), the probe's counts and the backtest's season split
+    (``config/predict.yaml``'s when None). Every float is rounded to 6 places after the
+    verdict is reached on the unrounded numbers."""
+    split = seasons or Seasons.of(PredictConfig.load().backtest)
     rows, dropped = join_sources(probe_rows(probe), shadow)
     pairing = pair_rows(rows)
     pairs = pairing.pairs
@@ -474,49 +517,75 @@ def screen(
         found = probe.filter(pl.col("set") == name).unique(["district", "day"])
         sets[name] = _set_counts(found.with_columns(pl.col("readers").cast(pl.Int32)))
     stats = probe_stats or {}
-    return {
-        "verdict": result,
-        "reasons": reasons,
-        "lift": overall,
-        "noise_bar": None if bar is None else round(bar, 6),
-        "noise_rows": lift_summary(two),
-        "strict": strict,
-        "floor": floor,
-        "drift": drift,
-        "delay_lift": lift_summary(pairs, delay=True),
-        "pairs_with_two_matched": len(two),
-        "left_out": {
-            "wind_days": pairing.wind_days,
-            "july": pairing.left_out_july,
-            "thin_empty": pairing.wind_thin_empty,
-            "unlabeled": pairing.wind_unlabeled,
-            "no_counted_match": pairing.no_counted_match,
-        },
-        "by_region": _by(pairs, lambda pair: [pair.region]),
-        "without_northern_rockies": lift_summary(
-            [pair for pair in pairs if pair.region != NORTHERN_ROCKIES]
-        ),
-        "by_part_of_year": _by(pairs, lambda pair: [part_of_year(pair.day)]),
-        "after": lift_summary([pair for pair in pairs if pair.after]),
-        "training_only_seasons": lift_summary(
-            [pair for pair in pairs if pair.season in TRAINING_ONLY]
-        ),
-        "test_seasons": lift_summary([pair for pair in pairs if pair.season not in TRAINING_ONLY]),
-        "by_source": _by(pairs, lambda pair: [pair.source]),
-        "sources": source_counts,
-        "shadow_dropped": dropped,
-        "by_station_group": _by(pairs, lambda pair: pair.groups or ("none",)),
-        "probe_power": {
-            "power_outage_rows": int((probe["power_outage"] > 0).sum()),
-            "lift": lift_summary(power.pairs),
-            "lift_same_rows": lift_summary(probe_pairs),
-        },
-        "probe_sets": sets,
-        "peer_rule": stats.get("peer_rule"),
-        "plan": stats.get("plan"),
-        "probe_labels_sha256": stats.get("labels_sha256"),
-        "seeds": {"interval": INTERVAL_SEED, "null": NULL_SEED},
-    }
+    return _round_report(
+        {
+            "verdict": result,
+            "reasons": reasons,
+            "void": drift["void"],
+            "lift": overall,
+            "noise_bar": bar,
+            "noise_rows": lift_summary(two),
+            "strict": strict,
+            "floor": floor,
+            "drift": drift,
+            "delay_lift": lift_summary(pairs, delay=True),
+            "pairs_with_two_matched": len(two),
+            "left_out": {
+                "wind_days": pairing.wind_days,
+                "july": pairing.left_out_july,
+                "thin_empty": pairing.wind_thin_empty,
+                "unlabeled": pairing.wind_unlabeled,
+                "no_counted_match": pairing.no_counted_match,
+            },
+            "by_region": _by(pairs, lambda pair: [pair.region]),
+            "without_northern_rockies": lift_summary(
+                [pair for pair in pairs if pair.region != NORTHERN_ROCKIES]
+            ),
+            "by_part_of_year": _by(pairs, lambda pair: [part_of_year(pair.day)]),
+            "after": lift_summary([pair for pair in pairs if pair.after]),
+            "training_only_seasons": lift_summary(
+                [pair for pair in pairs if split.kind(pair.season) == "training_only"]
+            ),
+            "test_seasons": lift_summary(
+                [pair for pair in pairs if split.kind(pair.season) == "test"]
+            ),
+            "later_seasons": lift_summary(
+                [pair for pair in pairs if split.kind(pair.season) == "later"]
+            ),
+            "by_source": _by(pairs, lambda pair: [pair.source]),
+            "sources": source_counts,
+            "shadow_dropped": dropped,
+            "by_station_group": _by(pairs, lambda pair: pair.groups or ("none",)),
+            "probe_power": {
+                "power_outage_rows": int((probe["power_outage"] > 0).sum()),
+                "lift": lift_summary(power.pairs),
+                "lift_same_rows": lift_summary(probe_pairs),
+            },
+            "probe_sets": sets,
+            "peer_rule": stats.get("peer_rule"),
+            "plan": stats.get("plan"),
+            "probe_labels_sha256": stats.get("labels_sha256"),
+            "probe_sha256": stats.get("probe_sha256"),
+            "seeds": {"interval": INTERVAL_SEED, "null": NULL_SEED},
+        }
+    )
+
+
+def _round_report(report: Mapping[str, object]) -> dict[str, object]:
+    """The report with every float rounded to 6 places (:func:`_rounded`)."""
+    return {key: _rounded(value) for key, value in report.items()}
+
+
+def _rounded(value: object) -> object:
+    """``value`` with every float rounded to 6 places (the report only: never the verdict's
+    inputs)."""
+    if isinstance(value, float):
+        return round(value, 6)
+    if isinstance(value, Mapping):
+        return {key: _rounded(found) for key, found in value.items()}
+    if isinstance(value, list | tuple):
+        return [_rounded(found) for found in value]
+    return value
 
 
 def _fmt(summary: object) -> str:
@@ -577,13 +646,62 @@ def report_lines(report: Mapping[str, object]) -> list[str]:
             f"pairs, {found['mixed_pairs']} mixed"
         )
     lines.append(f"shadow rows dropped as duplicates: {report['shadow_dropped']}")
+    sets = report["probe_sets"]
+    assert isinstance(sets, Mapping)  # noqa: S101
+    for name, found in sets.items():
+        assert isinstance(found, Mapping)  # noqa: S101
+        why = found["unknown_why"]
+        assert isinstance(why, Mapping)  # noqa: S101
+        named = ", ".join(f"{key} {count}" for key, count in why.items())
+        lines.append(
+            f"probe {name}: {found['rows']} rows, {found['labeled']} labeled, "
+            f"{found['thin_empty']} thin_empty, {found['no_reader']} no reader; unknown: {named}"
+        )
     return lines
 
 
 def load_probe(path: Path) -> tuple[pl.DataFrame, dict[str, object]]:
-    """The probe frame and its counts (``labels-wind-probe-stats.json`` beside it)."""
+    """The probe frame and its counts (``labels-wind-probe-stats.json`` beside it). A missing
+    counts file is an error (``OSError``): the report would print no peer rule and no plan."""
     import json  # noqa: PLC0415
 
     stats_path = path.with_name(PROBE_FILES[1])
-    stats = json.loads(stats_path.read_text(encoding="utf-8")) if stats_path.is_file() else {}
+    if not stats_path.is_file():
+        raise FileNotFoundError(f"no probe counts beside the probe: {stats_path}")
+    stats = json.loads(stats_path.read_text(encoding="utf-8"))
+    if not isinstance(stats, dict):
+        raise ValueError(f"the probe counts are not an object: {stats_path}")
     return pl.read_parquet(path), stats
+
+
+def probe_tie(
+    path: Path, probe: pl.DataFrame, stats: Mapping[str, object]
+) -> tuple[list[str], str]:
+    """Whether the counts file belongs to the probe beside it: the problems (none when it
+    does) and how they were tied. The probe step writes the probe's sha256 (``probe_sha256``);
+    a counts file from before it is tied by its rows and district-days per set. Either way the
+    ``labels_sha256`` it names must be the ``labels.parquet`` beside the probe, when one is."""
+    problems: list[str] = []
+    labels = path.with_name("labels.parquet")
+    named = stats.get("labels_sha256")
+    if labels.is_file() and named != file_sha256(labels):
+        problems.append(f"the probe counts name labels {named}, not the {labels} beside them")
+    want = stats.get("probe_sha256")
+    if want is not None:
+        if want != file_sha256(path):
+            problems.append(f"the probe counts name probe {want}, not {path}")
+        how = "probe_sha256"
+    else:
+        sets = stats.get("sets")
+        for name in ("wind", "matched", "placebo"):
+            counted = sets.get(name) if isinstance(sets, Mapping) else None
+            found = probe.filter(pl.col("set") == name)
+            have = {"rows": found.height, "district_days": found.unique(["district", "day"]).height}
+            if not isinstance(counted, Mapping) or any(
+                counted.get(k) != v for k, v in have.items()
+            ):
+                problems.append(f"the probe counts' {name} set is not the probe's ({have})")
+        how = "rows and district-days per set (the counts file has no probe_sha256)"
+    if labels.is_file():
+        how += ", and labels_sha256"
+    return problems, how
