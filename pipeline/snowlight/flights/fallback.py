@@ -56,24 +56,45 @@ class DoubledHourError(ValueError):
 
 def month_files(
     sources: Sequence[tuple[Sequence[Path], datetime, datetime]], out: Path
-) -> list[str]:
+) -> tuple[list[str], int]:
     """Write the hourly flags as month files (``out/<year>_<month>.parquet``, the key unpadded
     as :attr:`snowlight.flights.bts.Month.key`), from per station-year files: each source is
     its files and the hours it supplies (``[start, end)``, UTC). A month is built from every
     file whose hours reach it, so a local-time calendar year that runs past 05Z on Jan 1 puts
-    those hours in January of the next year. Out: the months written.
+    those hours in January of the next year; where two year files of one source both hold an
+    hour (the same report), it is kept once, with a flag set where either file sets it.
+
+    Out: the months written, and how many station-hours were held twice within a source.
 
     Raises:
-        DoubledHourError: a station's hour comes twice.
+        DoubledHourError: a station's hour comes from two sources (their spans overlap), so
+            :func:`snowlight.flights.obs.before_runs`, which sums hours, would count it twice.
     """
     parts = []
-    for paths, start, end in sources:
+    merged = 0
+    for index, (paths, start, end) in enumerate(sources):
         if not paths:
             continue
-        frame = pl.scan_parquet(list(paths)).select("station", "hour", *FLAGS)
-        parts.append(frame.filter((pl.col("hour") >= start) & (pl.col("hour") < end)))
+        frame = (
+            pl.scan_parquet(list(paths))
+            .select("station", "hour", *FLAGS)
+            .filter((pl.col("hour") >= start) & (pl.col("hour") < end))
+        )
+        merged += int(
+            frame.group_by("station", "hour")
+            .len()
+            .filter(pl.col("len") > 1)
+            .select(pl.len())
+            .collect()
+            .item()
+        )
+        parts.append(
+            frame.group_by("station", "hour")
+            .agg(pl.col(*FLAGS).any())
+            .with_columns(pl.lit(index).alias("source"))
+        )
     if not parts:
-        return []
+        return [], merged
     hourly = pl.concat(parts).with_columns(
         pl.col("hour").dt.year().alias("y"), pl.col("hour").dt.month().alias("m")
     )
@@ -81,16 +102,17 @@ def month_files(
     if not doubled.is_empty():
         first = doubled.sort("station", "hour").row(0, named=True)
         raise DoubledHourError(
-            f"{len(doubled)} station-hours twice (first {first['station']} {first['hour']})"
+            f"{len(doubled)} station-hours from two sources (first {first['station']} "
+            f"{first['hour']})"
         )
     out.mkdir(parents=True, exist_ok=True)
     written = []
-    table = hourly.collect()
+    table = hourly.drop("source").collect()
     for (year, month), rows in sorted(table.partition_by(["y", "m"], as_dict=True).items()):
-        key = Month(int(year), int(month)).key
+        key = Month(int(str(year)), int(str(month))).key
         rows.drop("y", "m").sort("station", "hour").write_parquet(out / f"{key}.parquet")
         written.append(key)
-    return written
+    return written, merged
 
 
 def coverage(obs_root: Path, stations: Sequence[str], first: Month, last: Month) -> pl.DataFrame:

@@ -285,14 +285,23 @@ def test_month_files_put_the_new_years_hours_in_january_and_refuse_a_doubled_hou
     _hours("AAA", datetime(2025, 1, 1, 6, tzinfo=UTC), 5).write_parquet(nxt)
     out = tmp_path / "obs"
     every = (datetime(2020, 1, 1, tzinfo=UTC), datetime(2030, 1, 1, tzinfo=UTC))
-    assert fallback.month_files([([year, nxt], *every)], out) == ["2024_12", "2025_1"]
+    assert fallback.month_files([([year, nxt], *every)], out) == (["2024_12", "2025_1"], 0)
     january = pl.read_parquet(out / "2025_1.parquet")
     assert january.height == 6 + 5  # 00Z to 05Z from the 2024 file, then the 2025 file
+    # The next year's file holds 05Z too, with snow: kept once, with the snow.
+    snowy = _hours("AAA", datetime(2025, 1, 1, 5, tzinfo=UTC), 1).with_columns(snow=True)
+    both = tmp_path / "AAA_2025b.parquet"
+    pl.concat([snowy, pl.read_parquet(nxt)]).write_parquet(both)
+    again, merged = fallback.month_files([([year, both], *every)], tmp_path / "merged")
+    assert (again, merged) == (["2024_12", "2025_1"], 1)
+    january = pl.read_parquet(tmp_path / "merged" / "2025_1.parquet")
+    assert january.height == 11
+    assert january.filter(pl.col("hour") == datetime(2025, 1, 1, 5, tzinfo=UTC))["snow"].item()
     # Two sources, each for its own hours: the cut leaves none twice.
     cut = datetime(2025, 1, 1, 3, tzinfo=UTC)
     split = [([year], every[0], cut), ([nxt, year], cut, every[1])]
-    assert fallback.month_files(split, tmp_path / "split") == ["2024_12", "2025_1"]
-    with pytest.raises(fallback.DoubledHourError, match="twice"):
+    assert fallback.month_files(split, tmp_path / "split")[0] == ["2024_12", "2025_1"]
+    with pytest.raises(fallback.DoubledHourError, match="two sources"):
         fallback.month_files([([year], *every), ([year], *every)], tmp_path / "bad")
 
 
