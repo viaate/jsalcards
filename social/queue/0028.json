@@ -1,6 +1,7 @@
 {
   "id": "0028",
   "style": "dev_log",
+  "when": "locked",
   "text": "I added quiet dashed rings to my private test map for closings announced ahead. My model works out a new set of chances about every 30 minutes, and sooner when winter alerts change. Waitlist link in my bio.",
   "pictures": [
     "closings",

@@ -1,6 +1,7 @@
 {
   "id": "0018",
   "style": "dev_log",
+  "when": "locked",
   "text": "Where a district has few recorded days of its own, my snow day model leans on nearby districts, its county, state and region. The waitlist is open, link in my bio.",
   "pictures": [
     "closings",

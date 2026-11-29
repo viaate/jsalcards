@@ -1,6 +1,7 @@
 {
   "id": "0012",
   "style": "dev_log",
+  "when": "locked",
   "text": "Dev log: every change I push to the model runs a storm drill, one made-up storm played through it hour by hour, so I can check what it would show at each moment that matters. Waitlist link in my bio.",
   "pictures": [
     "closings",

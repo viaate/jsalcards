@@ -1,6 +1,7 @@
 {
   "id": "0004",
   "style": "dev_log",
+  "when": "locked",
   "text": "My favorite part of building this: when a school closes for weather, it glows on my private test map like city lights seen from space. Behind it is a real snow day model. Waitlist link in my bio.",
   "pictures": [
     "closings",

@@ -1,6 +1,7 @@
 {
   "id": "0003",
   "style": "waitlist",
+  "when": "locked",
   "text": "Quick poll: does your school usually call a snow day in the evening, or in the morning? I'm building Snowlight with a real snow day model behind it. Link in my bio to get on the waitlist.",
   "pictures": [
     "closings",

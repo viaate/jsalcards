@@ -1,6 +1,7 @@
 {
   "id": "0007",
   "style": "waitlist",
+  "when": "locked",
   "text": "I'm building Snowlight: every school in the US on my private test map, with a real snow day model built on real past school days. Link in my bio to get on the waitlist.",
   "pictures": [
     "closings",

@@ -54,13 +54,15 @@ from pydantic import ValidationError
 
 from snowlight.social import seal
 from snowlight.social.cards import Card, Post
-from snowlight.social.content import Content, ContentError, Image, check_image, load
+from snowlight.social.content import Content, ContentError, Image, Site, check_image, load, site_of
 from snowlight.social.issue import REFUSED, SKIPPED, TOKEN, UNCERTAIN, GitHub, Issue
 from snowlight.social.picture import NOTE, Taken
 from snowlight.social.rules import (
+    HOOK,
     MENTION,
     URL,
     Facts,
+    QueueStyle,
     Style,
     chances_shown,
     check,
@@ -172,7 +174,7 @@ class XSecrets:
 class Pick:
     slot: str
     kind: str
-    style: Style
+    style: QueueStyle
     text: str
     image: Image
 
@@ -218,6 +220,13 @@ def _when(value: object) -> datetime | None:
 
 CARD_OF: Final[Mapping[str, Post]] = {"dev_log": "dev-log", "waitlist": "waitlist"}
 """The card each post style goes out with."""
+
+
+def card_style(style: QueueStyle) -> Style:
+    """The style whose card a post goes out with: a hook post goes with the dev log's (never
+    the waitlist's, which would ask to join a waitlist the open site no longer has)."""
+    return "dev_log" if style == HOOK else style
+
 
 type Fresh = Mapping[str, Image]
 """The run's fresh cards by post style."""
@@ -325,23 +334,38 @@ def picture_for(  # noqa: PLR0913 - the post's parts
 
 
 def _queued(
-    content: Content, taken: set[str], fresh: Fresh, say: Callable[[str], None]
+    content: Content,
+    taken: set[str],
+    fresh: Fresh,
+    say: Callable[[str], None],
+    site: Site | None = None,
 ) -> tuple[Pick | None, bool, bool]:
-    """The oldest queued post that may go, whether one was refused by the checks, and
-    whether a ``fresh_only`` post waits for a fresh card (it holds the queue)."""
+    """The oldest queued post that may go while the site is ``site`` (one whose ``when`` does
+    not fit waits, and holds nothing), whether one was refused by the checks, and whether a
+    ``fresh_only`` post waits for a fresh card (it holds the queue)."""
     refused = False
+    waits = [item.id for item in content.queue if item.slot not in taken and not item.fits(site)]
+    if waits:
+        say(
+            f"social: {len(waits)} queued posts wait for "
+            + {"live": "the site to be locked", "locked": "the site to be open", None: "a page"}[
+                site
+            ]
+            + f" (from {waits[0]})"
+        )
     for item in content.queue:
-        if item.slot in taken:
+        if item.slot in taken or not item.fits(site):
             continue
+        look = card_style(item.style)
         if item.fresh_only:
-            card = fresh.get(item.style)
+            card = fresh.get(look)
             if card is None or (item.pictures is not None and card.fresh not in item.pictures):
                 say(
                     f"::warning::social: queued post {item.id} waits for a fresh card taken"
                     " for it (no fresh card fits): nothing posts this run"
                 )
                 return None, refused, True
-        image = picture_for(content, fresh, item.style, item.pictures, item.image, say=say)
+        image = picture_for(content, fresh, look, item.pictures, item.image, say=say)
         problems = (
             ["it has no picture: no fresh one fits and the library is empty"]
             if image is None
@@ -1006,7 +1030,14 @@ def run(env: Env, root: Path, event: str, deps: Deps, picture: Path | None = Non
                 " its social_posts row (docs/social.md)"
             )
         taken = one.store.taken_slots()
-        pick, refused, waiting = _queued(one.content, taken, one.fresh, one.say)
+        site = site_of(root)
+        one.say(
+            "social: the site is "
+            + {"locked": "locked", "live": "open", None: "not known: web/index.html is missing"}[
+                site
+            ]
+        )
+        pick, refused, waiting = _queued(one.content, taken, one.fresh, one.say, site)
         if waiting:
             refused = True  # red: the fresh card the queue waits for failed
         elif pick is None and one.store.posts_on(one.now.date().isoformat()) >= MAX_POSTS_PER_DAY:

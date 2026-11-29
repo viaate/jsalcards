@@ -113,7 +113,21 @@ from typing import Final, Literal
 
 type Status = Literal["LIVE", "TESTING", "COMING"]
 type Style = Literal["dev_log", "waitlist"]
+"""The styles Claude Haiku writes in turn (never :data:`HOOK`)."""
+type QueueStyle = Literal["dev_log", "waitlist", "hook"]
+"""The styles of a queued post the lead writes and reviews: Haiku's two, and the louder
+``hook`` (:data:`HOOK`)."""
 
+HOOK: Final = "hook"
+"""The louder style of a queued post only (docs/social.md, "The hook style"): the closed
+vocabulary and the hype words do not hold it, and it may have up to :data:`HOOK_EMOJI` emoji,
+one hashtag of :data:`HASHTAGS`, one '!' and the site's own domain (:data:`SITE_DOMAIN`);
+every rule of what is true still does. Haiku never writes it."""
+HOOK_EMOJI: Final = 2
+SITE_DOMAIN: Final = re.compile(r"(?<![\w@./:-])snowlightmap\.com(?![\w/@-]|\.\w)", re.IGNORECASE)
+"""The one domain a hook post may name: the site's own, bare (no scheme, path or subdomain)."""
+LINK_WEIGHT: Final = 23
+"""What X counts a link as, however long it is (t.co)."""
 MAX_WEIGHT: Final = 270
 """Weighted characters (X allows 280; 10 spare)."""
 LIGHT: Final = ((0, 4351), (8192, 8205), (8208, 8223), (8242, 8247))
@@ -2119,9 +2133,12 @@ def _a_facts_hours(before: str, facts: Facts) -> bool:
     return hours is not None and hours.group().lower() in facts.said.lower()
 
 
-def _others_and_claims(text: str, facts: Facts) -> list[str]:  # noqa: PLR0912 - a rule a branch
+def _others_and_claims(  # noqa: PLR0912 - a rule a branch
+    text: str, facts: Facts, *, hook: bool = False
+) -> list[str]:
     """Banned words, other products and people, accuracy and product claims, names and
-    run-together letters and digits (see the module's docstring)."""
+    run-together letters and digits (see the module's docstring); a ``hook`` post skips only
+    the hype words (:func:`_hype`)."""
     problems: list[str] = []
     lowered = text.lower()
     problems += [f"it says '{word.strip()}'" for word in BANNED if word in lowered]
@@ -2129,7 +2146,7 @@ def _others_and_claims(text: str, facts: Facts) -> list[str]:  # noqa: PLR0912 -
     problems += [f"it names another product ('{name}')" for name in NAMES if name in squashed]
     if match := SNOW_DAY_THING.search(text):
         problems.append(f"it speaks of other snow day products ('{match.group().lower()}')")
-    if word := _hype(text, facts):
+    if not hook and (word := _hype(text, facts)):
         problems.append(f"it says '{word}' (hype or a comparison)")
     if match := CALC.search(text):
         problems.append(f"it names another product ('{match.group().lower()}')")
@@ -2207,7 +2224,7 @@ def _forecasts(text: str, facts: Facts) -> list[str]:
 def check(  # noqa: PLR0912, PLR0913, PLR0915 - one rule a branch; the post and its sources
     text: str,
     *,
-    style: Style,
+    style: QueueStyle,
     facts: Facts,
     image_description: str,
     image_is_today: bool,
@@ -2216,35 +2233,58 @@ def check(  # noqa: PLR0912, PLR0913, PLR0915 - one rule a branch; the post and 
 ) -> list[str]:
     """The problems with a post; empty when it may be sent. ``model_fact`` is the model fact
     a Haiku post was given to state (:func:`model_fact_for`); ``commits`` the commit subjects
-    its writer was shown, whose words join the closed vocabulary (:func:`vocabulary`)."""
+    its writer was shown, whose words join the closed vocabulary (:func:`vocabulary`). A
+    ``hook`` post (:data:`HOOK`) is a queued one only: given with a ``model_fact`` or
+    ``commits`` (a Haiku draft), it is refused."""
     problems: list[str] = []
     lowered = text.lower()
+    hook = style == HOOK
+    commits = tuple(commits)
     if not text.strip():
         return ["the post is empty"]
-    if (size := weight(text)) > MAX_WEIGHT:
+    if hook and (model_fact is not None or commits):
+        return ["Haiku never writes the hook style: it is for the lead's queued posts only"]
+    if (size := weight(SITE_DOMAIN.sub("x" * LINK_WEIGHT, text))) > MAX_WEIGHT:
         problems.append(f"it is {size} characters by X's count; the most is {MAX_WEIGHT}")
     plain = DOTS.sub(".", unicodedata.normalize("NFKC", text))
+    if hook:
+        plain = SITE_DOMAIN.sub(" ", plain)
     if URL.search(plain) or SPOKEN_DOMAIN.search(plain):
-        problems.append("it holds a URL or a domain; the link is in the bio")
+        problems.append(
+            "it holds a URL or a domain other than snowlightmap.com"
+            if hook
+            else "it holds a URL or a domain; the link is in the bio"
+        )
+    if hook:
+        # The site's domain is read as "the site" by every rule of what is true: while the
+        # map is locked, a post that sends people to it says it is in testing.
+        text = SITE_DOMAIN.sub("the site", text)
+        lowered = text.lower()
     if MENTION.search(text):
         problems.append("it mentions an account (@)")
     if len(HASHTAG.findall(text)) > 1:
         problems.append("it has more than one hashtag")
-    if emoji_count(text) > 1:
-        problems.append("it has more than one emoji")
+    if hook:
+        odd_tags = [tag for tag in HASHTAG_WORD.findall(text) if tag.lower() not in HASHTAGS]
+        if odd_tags:
+            problems.append(f"its hashtag '#{odd_tags[0]}' is not one of the allowed ones")
+    if emoji_count(text) > (HOOK_EMOJI if hook else 1):
+        problems.append(f"it has more than {'two emoji' if hook else 'one emoji'}")
     if "!!" in text or "\u203c" in text:
         problems.append("it has '!!'")
+    elif hook and text.count("!") > 1:
+        problems.append("it has more than one '!'")
     if "\u2014" in text:
         problems.append("it has an em dash")
     if odd := _odd_letters(text):
         problems.append(f"it has a letter or mark that is not plain Latin text ({odd})")
-    if unknown := _closed(text, vocabulary(facts, image_description, commits)):
+    if not hook and (unknown := _closed(text, vocabulary(facts, image_description, commits))):
         shown = ", ".join(f"'{word}'" for word in unknown[:6])
         problems.append(
             f"it uses words the facts, the picture's description and the recent work do not"
             f" ({shown}); a post says only what they say, in their words"
         )
-    problems += _others_and_claims(text, facts)
+    problems += _others_and_claims(text, facts, hook=hook)
     if SDC.search(text):
         problems.append("it says 'SDC'")
     if match := OTHERS.search(text):

@@ -1,6 +1,7 @@
 {
   "id": "0027",
   "style": "waitlist",
+  "when": "locked",
   "text": "I'm privately testing notifications for when a saved school closes. On advisory and winter storm, ice storm or lake effect warning days, my model uses a district's evening-before forecast. Waitlist link in my bio.",
   "pictures": [
     "closings",

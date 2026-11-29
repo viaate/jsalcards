@@ -12,9 +12,11 @@ import numpy as np
 import pytest
 
 from snowlight.directory.points import Points
-from snowlight.social.content import load
+from snowlight.social.content import QueueEntry, load, site_of
 from snowlight.social.picture import REGIONS, Directory, Region, choose, region
+from snowlight.social.post import card_style
 from snowlight.social.rules import (
+    Facts,
     FactsError,
     Style,
     _closings_places,
@@ -26,6 +28,7 @@ from snowlight.social.rules import (
     parse_facts,
     weight,
 )
+from snowlight.social.writer import DRAFT_SCHEMA, STYLES
 from social.test_picture import closings as closings_file
 from social.test_picture import directory as picture_directory
 from social.test_picture import zone_closings, zone_directory, zone_file
@@ -607,22 +610,98 @@ never sent again (the D1 record), kept as the voice reference, and not checked a
 facts."""
 
 
+SITE = site_of(REPO)
+LAUNCH_FILE = REPO / "social" / "facts-at-launch.md"
+LAUNCH = parse_facts(LAUNCH_FILE.read_text(encoding="utf-8"))
+"""The facts the unlock commit puts in place of facts.md (docs/social.md, "At the unlock")."""
+AT_LAUNCH = frozenset(
+    ["waitlist", "map", "search", "chances", "closings", "notifications", "launch", "aim"]
+)
+"""The facts the unlock changes; every other one stays word for word, with ``| private``
+dropped (nothing is behind the lock once it is gone)."""
+LAST_BEFORE_THE_LOCKED_FLAG = 31
+"""0002 to 0031 were queued (and posted) before posts knew the site's state: all say waitlist."""
+
+
+def facts_for(when: str) -> Facts:
+    """The facts a queued post is checked against: the live posts against the facts at launch
+    while the site is still locked, else the real facts file (the unlock installs them)."""
+    return LAUNCH if when == "live" and SITE == "locked" else FACTS
+
+
 def test_the_queue_holds_posts() -> None:
     """Three runs a day post from it until the Haiku writer is on (the lead refills it)."""
     assert QUEUE, "the queue is empty: the scheduled runs have nothing to post"
+
+
+def test_the_queue_holds_posts_for_the_locked_site_and_for_the_open_one() -> None:
+    """Enough locked posts to the planned launch (three runs a day) and enough live ones for
+    the weeks after it, so nothing needs a push inside the launch freeze."""
+    queue = load(REPO).queue
+    fresh = [item for item in queue if int(item.id) > LAST_BEFORE_THE_LOCKED_FLAG]
+    assert sum(item.when == "locked" for item in fresh) >= 8
+    assert sum(item.when == "live" for item in fresh) >= 45
+    assert all(item.when != "any" for item in fresh), "each new post says which site it is for"
+
+
+def test_every_post_queued_before_the_flag_is_for_the_locked_site() -> None:
+    """Each of 0002 to 0031 asks to join the waitlist (or says the launch is coming), which the
+    open site no longer has: they are marked locked, and read as before otherwise."""
+    for item in load(REPO).queue:
+        if int(item.id) <= LAST_BEFORE_THE_LOCKED_FLAG:
+            assert item.when == "locked", item.id
+            assert item.style in ("dev_log", "waitlist"), item.id
+    assert QueueEntry.model_validate({"id": "0099", "style": "dev_log", "text": "x"}).when == "any"
+
+
+def test_the_facts_at_launch_change_only_the_unlock_s_facts() -> None:
+    """facts-at-launch.md is facts.md with the unlock's facts changed and ``| private``
+    dropped: so a change to any other fact must be made in both (this fails until it is)."""
+    now = {fact.id: fact for fact in FACTS.facts}
+    then = {fact.id: fact for fact in LAUNCH.facts}
+    assert set(now) - set(then) <= AT_LAUNCH
+    assert set(then) - set(now) <= AT_LAUNCH
+    for fact_id in set(now) & set(then) - AT_LAUNCH:
+        assert (now[fact_id].status, now[fact_id].text, now[fact_id].terms) == (
+            then[fact_id].status,
+            then[fact_id].text,
+            then[fact_id].terms,
+        ), fact_id
+    assert not any(fact.private for fact in LAUNCH.facts)
+    assert LAUNCH.get("waitlist") is None, "the waitlist goes off at launch"
+    for fact_id in ("map", "search", "chances", "closings", "launch"):
+        fact = LAUNCH.get(fact_id)
+        assert fact is not None
+        assert fact.status == "LIVE", fact_id
+    assert chances_shown(LAUNCH)
+    assert "HAIKU_POSTS = off" in LAUNCH.text
+
+
+def test_once_the_site_is_open_the_facts_file_is_the_facts_at_launch() -> None:
+    """After the unlock (no lock in web/index.html), facts.md holds the facts at launch, so the
+    live posts are checked against what the run checks them against."""
+    if SITE != "live":
+        pytest.skip("the site is locked: the live posts are checked against facts-at-launch.md")
+    assert [(f.id, f.status, f.text, f.terms) for f in FACTS.facts] == [
+        (f.id, f.status, f.text, f.terms) for f in LAUNCH.facts
+    ]
 
 
 @pytest.mark.parametrize("path", QUEUE, ids=[path.stem for path in QUEUE])
 def test_every_queued_post_passes_the_real_rules_with_every_picture_it_may_go_with(
     path: Path,
 ) -> None:
-    """Each queued post, in the owner's voice, against the real facts file: with a fresh card
-    of each kind its ``pictures`` allow, and with the library's dated card it goes with when
-    the render fails (an older picture, so nothing in it may call the picture current)."""
+    """Each queued post, in the owner's voice, against the facts it goes out under (the real
+    facts file; a live post, while the site is locked, the facts at launch): with a fresh
+    card of each kind its ``pictures`` allow, and with the library's dated card it goes with
+    when the render fails (an older picture, so nothing in it may call the picture current)."""
     if path.stem in POSTED_BEFORE_A_FACT_CHANGED:
         pytest.skip(POSTED_BEFORE_A_FACT_CHANGED[path.stem])
     content = load(REPO)
     item = next(entry for entry in content.queue if entry.id == path.stem)
+    if item.when == "locked" and SITE == "live":
+        pytest.skip("a locked post never goes once the site is open")
+    facts = facts_for(item.when)
     assert item.pictures is not None, "a queued post names the pictures its words fit"
     assert set(item.pictures) <= {"closings", "region"}, "never the bare national map"
     for kind in item.pictures:
@@ -630,27 +709,36 @@ def test_every_queued_post_passes_the_real_rules_with_every_picture_it_may_go_wi
             found = check(
                 item.text,
                 style=item.style,
-                facts=FACTS,
+                facts=facts,
                 image_description=shows,
                 image_is_today=True,
             )
             assert found == [], (kind, shows, found)
-    older = content.newest(item.style)
+    older = content.newest(card_style(item.style))
     assert older is not None
     found = check(
         item.text,
         style=item.style,
-        facts=FACTS,
+        facts=facts,
         image_description=older.describe(),
         image_is_today=False,
     )
     assert found == [], ("library", found)
-    assert 100 <= weight(item.text) <= 220, "the owner's voice: short"
-    assert emoji_count(item.text) <= 1
-    assert "link in my bio" in item.text.lower()
     for jargon in ("statistical model", "known outcome", "walk-forward", "practice"):
         assert jargon not in item.text.lower(), jargon
-    assert not re.search("[!\u2014]", item.text)
+    assert "\u2014" not in item.text
+    if item.style == "hook":
+        assert 40 <= weight(item.text) <= 250, "loud, but one look long"
+        assert emoji_count(item.text) <= 2
+        assert item.text.count("!") <= 1
+    else:
+        assert 100 <= weight(item.text) <= 220, "the owner's voice: short"
+        assert emoji_count(item.text) <= 1
+        assert "!" not in item.text
+    if item.when == "locked":
+        assert "link in my bio" in item.text.lower()
+    else:
+        assert "waitlist" not in item.text.lower(), "the open site has no waitlist"
 
 
 # -- the critics' adversarial drafts (round 2): each must be refused, with the model fact and
@@ -1454,3 +1542,124 @@ def test_no_model_fact_says_a_share_as_a_count() -> None:
     assert places.text.startswith(
         "On a day with no winter advisory and no winter, cold, hurricane or tropical storm warning"
     )
+
+
+# -- the hook style: louder, never less true (X-QUEUE-3 Q2) --------------------------------------
+
+HOOK_MODEL = " Built on real closing records, not a guess."
+
+
+def hook(text: str, *, facts: Facts = FACTS, current: bool = True) -> list[str]:
+    return check(
+        text,
+        style="hook",
+        facts=facts,
+        image_description=FRESH if current else OLDER,
+        image_is_today=current,
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Words outside the closed vocabulary, hype words, two emoji, one '!' and one hashtag.
+        "Stop refreshing the weather app at midnight." + HOOK_MODEL,
+        "Snow day hype is real \u2744\ufe0f\u2603\ufe0f" + HOOK_MODEL,
+        "Huge news for snow day people!" + HOOK_MODEL + " #snowday",
+        "Pajamas inside out? Spoon under the pillow? Cute." + HOOK_MODEL,
+    ],
+)
+def test_a_hook_post_may_be_loud(text: str) -> None:
+    assert hook(text) == []
+    assert problems(text) != [], "the same words are refused in the plain style"
+
+
+def test_a_hook_post_may_name_the_site_s_own_domain_and_x_counts_it_as_a_link() -> None:
+    text = "One map for every school in the US: snowlightmap.com." + HOOK_MODEL
+    assert hook(text, facts=LAUNCH) == []
+    assert problems(text) != []
+    assert any("(map)" in problem for problem in hook(text)), "while locked, the site is testing"
+    padded = "x" * (270 - 22) + " snowlightmap.com"  # 248 + 1 + 23 by X's count
+    assert any("by X's count" in problem for problem in hook(padded))
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Snow day hype \u2744\ufe0f\u2603\ufe0f\U0001f3eb" + HOOK_MODEL, "more than two emoji"),
+        ("Snow day hype!!" + HOOK_MODEL, "'!!'"),
+        ("Snow day! Hype!" + HOOK_MODEL, "more than one '!'"),
+        ("Snow day hype #snowmageddon" + HOOK_MODEL, "is not one of the allowed ones"),
+        ("Snow day hype #snowday #devlog" + HOOK_MODEL, "more than one hashtag"),
+        ("Snow day hype at snowlight.app" + HOOK_MODEL, "other than snowlightmap.com"),
+        ("Snow day hype at snowlightmap.com/ohio" + HOOK_MODEL, "other than snowlightmap.com"),
+        ("Snow day hype at https://snowlightmap.com" + HOOK_MODEL, "other than snowlightmap.com"),
+        ("Snow day hype at www.snowlightmap.com" + HOOK_MODEL, "other than snowlightmap.com"),
+        ("Snow day hype, ask @SnowlightMap" + HOOK_MODEL, "mentions an account"),
+        ("Snow day hype \u2014 for real" + HOOK_MODEL, "em dash"),
+    ],
+)
+def test_a_hook_post_keeps_its_caps(text: str, said: str) -> None:
+    assert any(said in problem for problem in hook(text)), hook(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Made-up facts: numbers, closings, chances, accuracy, people, other products.
+        "500 schools closed tomorrow." + HOOK_MODEL,
+        "Trained on 3,000 past school days, not a guess.",
+        "Your school is closed tomorrow. Real closings, not a guess.",
+        "90% chance of a snow day tomorrow." + HOOK_MODEL,
+        "See your district's chance before anyone else." + HOOK_MODEL,
+        "Closed schools glow for everyone on the map." + HOOK_MODEL,
+        "The most accurate snow day map ever made." + HOOK_MODEL,
+        "It is never wrong about snow days." + HOOK_MODEL,
+        "Parents love it. Over 10,000 users." + HOOK_MODEL,
+        "Way smarter than the Snow Day Calculator." + HOOK_MODEL,
+        "Lincoln High's students already use it." + HOOK_MODEL,
+        "Notifications are on for everyone." + HOOK_MODEL,
+        "Snowlight is live, search your school." + HOOK_MODEL,
+        "Launching Dec 1, set a reminder." + HOOK_MODEL,
+        "Stop refreshing the weather app at midnight.",
+    ],
+)
+def test_a_hook_post_still_says_only_what_is_true(text: str) -> None:
+    assert hook(text) != []
+
+
+def test_the_open_site_s_facts_let_the_launch_be_said_and_still_hold_the_rest() -> None:
+    assert hook("Snowlight is live. Every school in the US, one map." + HOOK_MODEL) != []
+    assert (
+        hook("Snowlight is live. Every school in the US, one map." + HOOK_MODEL, facts=LAUNCH) == []
+    )
+    assert hook("500 schools closed tomorrow." + HOOK_MODEL, facts=LAUNCH) != []
+    assert hook("Notifications are on for everyone." + HOOK_MODEL, facts=LAUNCH) != []
+    assert hook("Join the waitlist." + HOOK_MODEL, facts=LAUNCH) != []
+
+
+def test_haiku_never_writes_the_hook_style() -> None:
+    text = "Snow day hype." + HOOK_MODEL
+    model = FACTS.get("model")
+    assert model is not None
+    assert check(
+        text,
+        style="hook",
+        facts=FACTS,
+        image_description=FRESH,
+        image_is_today=True,
+        model_fact=model,
+    ) == ["Haiku never writes the hook style: it is for the lead's queued posts only"]
+    assert (
+        check(
+            text,
+            style="hook",
+            facts=FACTS,
+            image_description=FRESH,
+            image_is_today=True,
+            commits=["Fix the map"],
+        )
+        != []
+    )
+    assert "hook" not in STYLES
+    assert DRAFT_SCHEMA["properties"]["kind"]["enum"] == ["dev_log", "waitlist"]

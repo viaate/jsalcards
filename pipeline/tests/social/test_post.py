@@ -15,9 +15,9 @@ import pytest
 
 from snowlight.social import logscan, seal
 from snowlight.social.cli import Output
-from snowlight.social.content import ContentError, load
+from snowlight.social.content import ContentError, load, site_of
 from snowlight.social.issue import REFUSED_TITLE, TITLE, UNCERTAIN_TITLE
-from snowlight.social.post import MAX_HAIKU_PER_DAY, QUIET, Deps, draft_mark, run
+from snowlight.social.post import MAX_HAIKU_PER_DAY, QUIET, Deps, card_style, draft_mark, run
 from snowlight.social.store import MAX_POSTS_PER_DAY, TABLES
 from snowlight.social.xapi import RefusedError, XClient
 from social import fakes
@@ -2152,3 +2152,102 @@ def test_the_stored_chain_goes_on_from_one_exchange_across_runs(
     assert world.x.exchanges == 1
     assert world.x.refreshes == 2
     assert len(world.x.posts) == 3
+
+
+# -- posts that know whether the site is open (X-QUEUE-3 Q1) -----------------------------------
+
+
+def _page(root: Path, *, locked: bool) -> None:
+    """A SYNTHETIC page: the unlock takes every lock mark out of web/index.html."""
+    (root / "web").mkdir(exist_ok=True)
+    marks = '<div class="lock-form"></div>\n' * 3 if locked else ""
+    (root / "web" / "index.html").write_text(f"<!doctype html>\n<p>SYNTHETIC</p>\n{marks}")
+
+
+def _when(number: str, when: str) -> dict[str, Any]:
+    return {**queued(number), "when": when}
+
+
+def _posted(world: World) -> list[str]:
+    return [row["slot"] for row in world.d1.rows("SELECT slot FROM social_posts ORDER BY slot")]
+
+
+def test_a_locked_site_posts_a_locked_post_over_a_lower_live_one(
+    tmp_path: Path, world: World
+) -> None:
+    runner = make(tmp_path, world, queue=[_when("0001", "live"), _when("0002", "locked")])
+    _page(runner.root, locked=True)
+    assert runner() == 0
+    assert _posted(world) == ["queue:0002"]
+    assert "social: the site is locked" in runner.log
+    assert "1 queued posts wait for the site to be open (from 0001)" in runner.log
+    runner.clock.at += timedelta(hours=1)
+    assert runner() == 0
+    assert _posted(world) == ["queue:0002"], "the live post waits; it is not posted"
+
+
+def test_an_open_site_never_posts_a_locked_post(tmp_path: Path, world: World) -> None:
+    runner = make(tmp_path, world, queue=[_when("0001", "locked")])
+    _page(runner.root, locked=False)
+    assert runner() == 0
+    assert world.x.posts == []
+    assert world.x.refreshes == 0, "nothing to post spends no token"
+    assert "social: the site is open" in runner.log
+    assert "1 queued posts wait for the site to be locked (from 0001)" in runner.log
+
+
+def test_a_slipped_launch_only_delays_the_live_posts(tmp_path: Path, world: World) -> None:
+    queue = [_when("0001", "locked"), _when("0002", "live"), _when("0003", "locked")]
+    queue.append(_when("0004", "live"))
+    runner = make(tmp_path, world, queue=queue)
+    _page(runner.root, locked=True)
+    for _ in range(3):  # the launch slips: every run while locked posts only locked posts
+        assert runner() == 0
+        runner.clock.at += timedelta(hours=5)
+    assert _posted(world) == ["queue:0001", "queue:0003"]
+    _page(runner.root, locked=False)  # the unlock lands
+    for _ in range(3):
+        assert runner() == 0
+        runner.clock.at += timedelta(hours=5)
+    assert _posted(world) == ["queue:0001", "queue:0002", "queue:0003", "queue:0004"]
+
+
+def test_a_post_for_either_way_goes_locked_open_or_with_no_page(
+    tmp_path: Path, world: World
+) -> None:
+    runner = make(tmp_path, world, queue=[_when("0001", "live"), queued("0002")])
+    assert runner() == 0, "no page: neither a locked nor a live post may go"
+    assert _posted(world) == ["queue:0002"]
+    assert "social: the site is not known: web/index.html is missing" in runner.log
+    assert "1 queued posts wait for a page (from 0001)" in runner.log
+
+
+def test_a_fresh_only_post_for_the_other_site_holds_nothing(tmp_path: Path, world: World) -> None:
+    first = {**unpictured("0001", FIRST, ["national"]), "fresh_only": True, "when": "live"}
+    runner = make(tmp_path, world, queue=[first, _when("0002", "locked")])
+    _page(runner.root, locked=True)
+    assert runner() == 0
+    assert _posted(world) == ["queue:0002"]
+    assert "waits for a fresh card" not in runner.log
+
+
+def test_the_site_is_read_by_counting_only(tmp_path: Path) -> None:
+    _page(tmp_path, locked=True)
+    assert site_of(tmp_path) == "locked"
+    _page(tmp_path, locked=False)
+    assert site_of(tmp_path) == "live"
+    (tmp_path / "web" / "index.html").unlink()
+    assert site_of(tmp_path) is None
+
+
+def test_a_hook_post_goes_with_the_dev_log_card_never_the_waitlist_s(
+    tmp_path: Path, world: World
+) -> None:
+    hook = {**unpictured("0001", FIRST), "style": "hook"}
+    runner = make(tmp_path, world, queue=[hook])
+    runner.picture = make_picture(tmp_path, at("2026-10-26T16:35:00"), cards=("waitlist",))
+    assert runner() == 0
+    assert b"FRESH-PICTURE" not in world.x.uploaded[0]
+    assert world.d1.row("SELECT style FROM social_posts") == {"style": "hook"}
+    assert "no fresh dev-log card; that post uses the library's card" in runner.log
+    assert card_style("hook") == "dev_log"

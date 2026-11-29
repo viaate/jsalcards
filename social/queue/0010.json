@@ -1,6 +1,7 @@
 {
   "id": "0010",
   "style": "dev_log",
+  "when": "locked",
   "text": "Dev log: I tested the model on past winters one winter at a time, so it never got to peek at the answers. Waitlist link in my bio.",
   "pictures": [
     "closings",

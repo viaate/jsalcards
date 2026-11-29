@@ -1,6 +1,7 @@
 {
   "id": "0016",
   "style": "dev_log",
+  "when": "locked",
   "text": "I wired it so my snow day model works out a new set of chances about every 30 minutes. Waitlist link in my bio.",
   "pictures": [
     "closings",

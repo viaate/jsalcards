@@ -1,6 +1,7 @@
 {
   "id": "0024",
   "style": "dev_log",
+  "when": "locked",
   "text": "How often a district gets winter advisories counts in my snow day model: a district that gets many of them starts its advisory days from a lower level. Get on the waitlist, link in my bio.",
   "pictures": [
     "closings",

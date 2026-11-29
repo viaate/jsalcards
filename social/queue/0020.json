@@ -1,6 +1,7 @@
 {
   "id": "0020",
   "style": "dev_log",
+  "when": "locked",
   "text": "I keep a history of past forecasts so the forecast part of my snow day model can be fitted to the alert days of past winters. Join the waitlist, link in my bio.",
   "pictures": [
     "closings",

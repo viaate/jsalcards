@@ -10,7 +10,10 @@
   is of a kind its ``pictures`` list allows (any, without the list); else with its own image
   when it names one, else with the library's newest card for its style. A post marked
   ``fresh_only`` (the first post) goes only with a fresh card taken for it, and waits (holding
-  the queue) while none fits.
+  the queue) while none fits. A post's ``when`` says whether it is true while the site is
+  locked (``"locked"``), once it is open (``"live"``) or either way (``"any"``, the default):
+  the run reads which from the checked-out page (:func:`site_of`), and a post that does not
+  fit waits (it is never skipped for good), so a launch that slips only delays the live posts.
 
 Images are PNG or JPEG files under :data:`MAX_IMAGE_BYTES` (X's limit for a post image).
 """
@@ -26,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from snowlight.social.rules import (
     Facts,
-    Style,
+    QueueStyle,
     chances_shown,
     closings_shown,
     mentions_chance,
@@ -39,6 +42,13 @@ MAX_IMAGE_BYTES: Final = 5 * 1024 * 1024
 PNG: Final = b"\x89PNG\r\n\x1a\n"
 JPEG: Final = b"\xff\xd8\xff"
 ID: Final = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+PAGE: Final = Path("web") / "index.html"
+"""The site's page, whose lock the unlock commit takes out."""
+LOCK_MARK: Final = "lock-form"
+"""What :func:`site_of` counts in :data:`PAGE`: 3 while the site is locked, 0 once it is open."""
+
+type Site = Literal["locked", "live"]
+type When = Literal["locked", "live", "any"]
 
 
 class ContentError(ValueError):
@@ -66,8 +76,10 @@ class QueueEntry(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str = Field(pattern=r"^[0-9]{4}$")
-    style: Literal["dev_log", "waitlist"]
+    style: Literal["dev_log", "waitlist", "hook"]
     text: str = Field(min_length=1, max_length=600)
+    when: Literal["locked", "live", "any"] = "any"
+    """Whether the post is true while the site is locked, once it is open, or either way."""
     pictures: tuple[Literal["closings", "district", "national", "region"], ...] | None = Field(
         default=None, min_length=1
     )
@@ -117,11 +129,17 @@ class Image:
 @dataclass(frozen=True, slots=True)
 class Queued:
     id: str
-    style: Style
+    style: QueueStyle
     text: str
     image: Image | None
     pictures: tuple[str, ...] | None = None
     fresh_only: bool = False
+    when: When = "any"
+
+    def fits(self, site: Site | None) -> bool:
+        """Whether the post may go while the site is ``site`` (``None``: not known, so only
+        a post true either way may)."""
+        return self.when in ("any", site)
 
     @property
     def slot(self) -> str:
@@ -251,6 +269,19 @@ def load(root: Path) -> Content:
                 image=image,
                 pictures=item.pictures,
                 fresh_only=item.fresh_only,
+                when=item.when,
             )
         )
     return Content(facts=facts, images=tuple(images), queue=tuple(queue))
+
+
+def site_of(root: Path) -> Site | None:
+    """Whether the site is locked or open, from the checked-out page the way the unlock
+    changes it: ``"locked"`` while :data:`PAGE` holds :data:`LOCK_MARK`, ``"live"`` once it
+    holds none, ``None`` when the page is missing or unreadable. It counts only: nothing of
+    the page is ever kept, printed or logged."""
+    try:
+        count = (root / PAGE).read_text(encoding="utf-8").count(LOCK_MARK)
+    except (OSError, UnicodeDecodeError):
+        return None
+    return "locked" if count else "live"
