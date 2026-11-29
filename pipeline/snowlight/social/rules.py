@@ -134,30 +134,33 @@ Haiku never writes it."""
 HOOK_EMOJI: Final = 2
 HOOK_WORDS: Final = frozenset(
     """
-    across against agree disagree alarm ask asking answer battery below boss bragging calm
+    across against disagree alarm ask asking answer battery below boss bragging calm
     care chaotic chat group class closer collected cool courtesy crack dawn deserves
     different drink water drop drying dusting duty eve explodes gave head heads help hits
-    homework hunch inside judge lots math middle neighbors opinion unpopular pack starter
+    homework hunch inside judge math middle neighbors opinion unpopular pack starter
     pajamas spoon pillow cubes socks radiator superstitions ritual passed people pick
     pretending ranked rate receipts refresh refreshing reply screenshot secret secretly send
-    since skips sticks snowiest soundtrack spells sunrise surprise tabs teachers town towns
+    since skips sticks snowiest soundtrack spells sunrise surprise tabs town towns
     turn turns type view vote wait weirder worn coin flip welcome bad romance kid kids
-    stayed tiny everybody whose afternoon bedtime bookmark borrows couldn't dear future
+    stayed tiny whose afternoon bedtime bookmark borrows couldn't dear future
     glass place please project recipe sentence shrug shuts signed single standing thank
-    version wins big area crystal ball lucky cheat fix friend side lot
+    version area crystal ball lucky cheat fix friend side
     boots energy sleep sleeps noon cereal pancakes waffles cocoa hot busy sound short
     ideal sledding hill couch straight random weekday weekend game generous stingy easy
-    tough toilet rest rule tap grab suddenly sits puts decided job anyway sorry pop quiz
-    hint needed already know could looking look spend tradition watching break describe
-    ends read wildest story memory plenty cute
+    tough toilet rest rule tap grab suddenly sits puts job anyway sorry pop quiz
+    hint needed could looking look spend tradition watching break describe
+    ends read wildest story memory cute
     """.split()  # noqa: SIM905 - a word list reads best as text
 )
-"""The loud words a hook post may say besides the closed vocabulary (:func:`vocabulary`),
-each reviewed: jokes, rituals, the group chat, a dare or a reply prompt. None names a place,
-a person, a school, a company or a feature, and none says a state, a forecast, a level, a
-certainty or a quality ("canceled", "confirmed", "official", "unlocked", "brewing",
-"notified", "probably", "says", "best", "safe" and "everywhere" are not here), so any word
-outside the facts and this list is refused (B2, round 3)."""
+"""The loud words a hook post may say besides the closed vocabulary (:func:`vocabulary`):
+jokes, rituals, the group chat, a dare or a reply prompt. This list is a second layer, not the
+guard: every hook post is a queued file a person reviews, because Haiku can never write the
+hook style (:func:`check`), and the rules of what is true (:func:`_state_claims`) refuse a
+claim even in words that are here. None names a place, a person, a school, a company or a
+feature, and none says a state, a forecast, a level, a certainty, a quality or a crowd
+("canceled", "confirmed", "official", "unlocked", "brewing", "notified", "probably", "says",
+"best", "safe", "everywhere", and since LR-X3 "decided", "already", "know", "wins", "agree",
+"plenty", "big", "everybody", "lots" and "teachers", are not here)."""
 HOOK_HYPE: Final = ("huge", "massive", "insane")
 """The words of :data:`HYPE` a hook post may say: loud, and no claim about anyone else. Every
 other one (a comparison, another product or person, "AI", "the only", "unique") it may not:
@@ -2304,7 +2307,7 @@ TITLE_NAME: Final = re.compile(
 HOOK_CAPS: Final = frozenset(
     """
     pov ok okay lol nope yep yes nah plot twist hot take fun fact real talk quick reminder
-    nobody everybody everyone someone somebody anyone anybody nothing everything something
+    nobody everyone someone somebody anyone anybody nothing everything something
     tomorrow tonight today tell me name be honest imagine picture same raise hands hand
     """.split()  # noqa: SIM905 - a word list reads best as text
 )
@@ -2411,6 +2414,7 @@ WEATHER_SOON: Final = re.compile(
     r"|\b(?:tonight|tomorrow|this\s+week(?:end)?|overnight)\b[^.?!;:,]{0,30}?\b(?:snow(?!\s*days?"
     r"\b)(?!light)|snowstorms?|storms?|blizzards?|ice|sleet|inches|flakes)\b"
     r"|\b(?:winter|season|storm|snow|cold)\s+(?:is\s+)?(?:ahead|returns?|is\s+back)\b"
+    r"|\b(?:huge|massive|insane|big|snowy|wild|record)\s+(?:winter|season)\b"
     r"|\bby\s+(?:morning|tonight|tomorrow|the\s+weekend)\b",
     re.IGNORECASE,
 )
@@ -2487,13 +2491,187 @@ OVERCLAIM: Final = re.compile(
     r"|\bright\s+every\s+time\b|\b(?:never|rarely)\s+wrong\b|\balways\s+right\b"
     r"|\bcalled\s+(?:it|tomorrow|today|the\s+snow\s+day)\b|\bknows?\s+which\s+schools?\s+(?:will\s+)?"
     r"(?:close|closes|closing|get|are)\b|\b(?:says|said|answers?)\s+(?:yes|no|nope|yep)\b"
-    r"|\bchances?\s+(?:right\s+)?(?:beside|next\s+to|by)\s+(?:each|every|a|the|its)\b",
+    r"|\bchances?\s+(?:right\s+)?(?:beside|next\s+to|by)\s+(?:each|every|a|the|its)\b"
+    r"|\b(?:model|snowlight|map|site|app|phone)(?:'s|\u2019s)?\s+(?:already\s+|just\s+)?knows?\b"
+    r"|\bwe\s+(?:already\s+|just\s+)?know\b",
     re.IGNORECASE,
 )
 """More than the facts give, in words the closed vocabulary used to refuse: a closing
 foretold ("We know which schools close tomorrow", "Snow day tomorrow? Yes."), knowing before
 anyone, an email whenever a school closes, no ads, real-time or instant closings, a check every
 minute: the facts give "within minutes", "every 5 minutes" and one email at launch."""
+
+
+DAY_SOON: Final = (
+    r"(?:tonight|tomorrow|overnight|this\s+(?:week(?:end)?|evening|afternoon)|next\s+week)"
+)
+STATE_SAID: Final = re.compile(
+    r"\bno\s+(?:school|class(?:es)?)\b(?!\s+days?\b)|\b(?:closed|closes|closing|shut(?:s|ting)?"
+    r"(?:\s+down)?|close\s+down|cancell?ed|called\s+off|delayed(?:\s+start)?|late\s+start"
+    r"|snow\s+day|day\s+off)\b(?!\s+(?:chance|chances|odds|model|math|eve|people|energy"
+    r"|records?|lists?|reader|starter|superstitions?|soundtrack|breakfast|game|duty))",
+    re.IGNORECASE,
+)
+"""A school's state: no school, closed or closing, delayed, a snow day, a day off."""
+STATE_OF: Final = re.compile(
+    r"\b(?:(?:chances?|odds|share|kind|type)\s+of\s+(?:a\s+)?|with\s+(?:a\s+)?)$", re.IGNORECASE
+)
+"""Words before a state that make it a chance or a kind, not a state ("a chance of no school")."""
+FOR_A_DAY: Final = re.compile(rf"\b{DAY_SOON}\b", re.IGNORECASE)
+"""A day still to come: no card shows a school's state for it, so a state said with it is a
+closing foretold, whatever the card."""
+CLOSED_VERB: Final = re.compile(
+    r"\b(?:(?:is|are|was|were|got|gets|get|already|just|all|now|stays?)\s+)*(?:closed|closes"
+    r"|shut(?:s|ting)?(?:\s+down)?|close\s+down|cancell?ed|called\s+off)\b"
+    r"|\b(?:is|are)\s+closing\b",
+    re.IGNORECASE,
+)
+"""A closing said as a verb ("closed", "closes", "is closing", "shut down")."""
+HABIT_CLOSES: Final = re.compile(
+    r"\b(?:closes|shuts(?:\s+down)?|closes\s+down)\b(?!\s+(?:on|for)\s+(?:a\s+)?(?:smaller"
+    r"|larger|bigger))",
+    re.IGNORECASE,
+)
+"""A closing said in the present ("The whole country closes", "Every 30 minutes a school
+closes"): a claim of what does happen, which no card shows."""
+PLACE_SUBJECT: Final = re.compile(
+    r"\b(?:country|nation|states?|count(?:y|ies)|towns?|cit(?:y|ies)|regions?|areas?|hills?"
+    r"|world|america|us|usa|neighborhoods?|everyone|everything|everybody|nearby|your|my|our"
+    r"|every|each|all|whole|entire|lower\s+48)\b",
+    re.IGNORECASE,
+)
+"""A subject no card can show closed: a place, the reader's own, or all of them."""
+COUNT_SUBJECT: Final = re.compile(r"\d[\d,]*(?:\s+[\w'-]+){0,3}\s*$")
+"""A count right before a closing ("118,211 schools closed")."""
+ANSWERED: Final = re.compile(
+    r"\b(?:snow\s+day|school|closed|closing|close|closes|open)\b[^.?!]{0,30}\?\s*"
+    r"(?:[A-Za-z']+\s*:\s*)?(?:yes|no|nope|yep|yup|nah|yeah|sure)\b",
+    re.IGNORECASE,
+)
+"""A question of whether there is school answered ("Is there school tomorrow? Model: no.")."""
+ALERT_SAID: Final = re.compile(
+    r"\b(?:(?:winter\s+storm|ice\s+storm|lake\s+effect\s+snow|blizzard|cold|wind\s+chill"
+    r"|winter\s+weather)\s+(?:warnings?|watch(?:es)?|advisor(?:y|ies))|advisor(?:y|ies)"
+    r"|warnings?)\b\s*(?:(?:day|days)\s*)?(?:(?:is|are)\s+(?:now\s+)?(?:up|out|in\s+effect"
+    r"|issued|posted|active|here)\b|(?:up|out|in\s+effect|issued|posted)\s+(?:for|over|in|across)"
+    rf"\b|(?:is\s+|are\s+)?(?:for\s+|up\s+|out\s+)?{DAY_SOON}\b|today\b|=|means\b|equals\b"
+    r"|(?:is|are)\s+(?:always\s+)?(?:a\s+)?(?:snow\s+days?|no\s+school|closed|day\s+off)\b)",
+    re.IGNORECASE,
+)
+"""An alert said as now, as coming, or as a closing ("Blizzard warning tonight", "A winter
+storm warning is up over the Great Lakes", "Winter storm warning = no school"): no card shows
+an alert, and an alert never means a closing (LR-X3 T1)."""
+FUTURE_GLOW: Final = re.compile(
+    r"\b(?:glows?|glowing|lights?\s+up|lit(?:\s+up)?)\b[^.?!\n]{0,25}?\b"
+    rf"(?:{DAY_SOON}|right\s+now)\b|\b(?:{DAY_SOON}|right\s+now)\b[^.?!\n]{{0,25}}?\b(?:glows?"
+    r"|glowing|lights?\s+up|lit(?:\s+up)?)\b",
+    re.IGNORECASE,
+)
+"""The map lit for a day still to come ("The map lights up tomorrow"): no card shows it."""
+CHANCE_SAID_LEVEL: Final = re.compile(
+    r"\b(?:high|low|big|huge|massive|insane|good|great|strong|solid)\s+(?:snow\s+day\s+)?"
+    r"(?:chances?|odds)\b|\b(?:chances?|odds)\b[^.?!\n]{0,30}?(?::|=)\s*(?:\w+\s+)?(?:high|low"
+    r"|huge|massive|insane|big|good|great)\b",
+    re.IGNORECASE,
+)
+"""A chance's level said without a verb ("High chance tomorrow", "Chance of no school:
+huge"): only with a fresh card that gives one."""
+EVERY_CLOSING: Final = re.compile(
+    r"\bevery\s+(?:single\s+)?(?:school(?:'s|s'|\u2019s)?\s+)?(?:closings?|delays?)\b"
+    r"|\bclosings?\b[^.?!\n]{0,40}\b(?:every|each|all|any)\s+(?:single\s+)?(?:schools?|districts?)"
+    r"\b|\b(?:every|each|all|any)\s+(?:single\s+)?(?:schools?|districts?)\b[^.?!\n]{0,40}\b"
+    r"closings?\b|\b(?:district|school)s?\s+(?:posts?|announces?|calls?|lists?|puts?\s+(?:out"
+    r"|up))\s+(?:a\s+|its\s+|the\s+|their\s+)?(?:closing|delay|snow\s+day)s?\b[\s\S]{0,80}?"
+    r"\b(?:finds?|catch(?:es)?|picks?\s+it\s+up|on\s+the\s+map|shows?\s+it)\b",
+    re.IGNORECASE,
+)
+"""Every closing, or a closing from whichever district posts one ("Your district posts a
+closing. Snowlight finds it."): the aim while it is COMING; the facts give the reader's
+closing lists (LR-X3 T2)."""
+
+
+def _clause_span(text: str, start: int) -> tuple[int, int]:
+    """Where the clause holding ``start`` begins and ends (between , ; : . ? ! or a break)."""
+    begin = max(text.rfind(mark, 0, start) for mark in ",;:.?!\n") + 1
+    ends = [at for mark in ",;:.?!\n" if (at := text.find(mark, start)) != -1]
+    return begin, min(ends) if ends else len(text)
+
+
+def _sentence_of(text: str, start: int) -> str:
+    """The sentence or line holding ``start``."""
+    begin = max(text.rfind(mark, 0, start) for mark in ".?!\n") + 1
+    ends = [at for mark in ".?!\n" if (at := text.find(mark, start)) != -1]
+    return text[begin : min(ends) if ends else len(text)]
+
+
+def _kept_back(text: str, begin: int, end: int) -> bool:
+    """Whether the clause between ``begin`` and ``end`` only says what happens when (a
+    :data:`GENERIC` word), asks, or says what could be."""
+    clause = text[begin:end]
+    return (
+        GENERIC.search(clause) is not None
+        or text[end : end + 1] == "?"
+        or re.search(r"\b(?:could|might|may|would)\b", clause, re.IGNORECASE) is not None
+    )
+
+
+def _said_states(  # noqa: PLR0911 - one rule a return
+    text: str, facts: Facts, image_description: str, *, shows_closings: bool, shows_chance: bool
+) -> list[str]:
+    """A state said as the predicate of a day, a place or a count, in any order (LR-X3 T1):
+    "Tomorrow: no school", "Your county closed", "The whole country closes", "118,211 schools
+    closed", "Me: is there school tomorrow? Model: no."; an alert said as now, as coming or as
+    a closing; the map lit for a day to come; a chance's level without a verb; and, while the
+    aim is COMING, every closing (LR-X3 T2). Never in a clause that only says what happens
+    when one does (:data:`GENERIC`), asks, or says what could be."""
+    for match in STATE_SAID.finditer(text):
+        begin, end = _clause_span(text, match.start())
+        if _kept_back(text, begin, end) or STATE_OF.search(text[begin : match.start()]):
+            continue
+        said = match.group().lower()
+        if said.startswith("no "):
+            return [f"it says '{said}' as a day's or a place's state; no card shows one"]
+        if FOR_A_DAY.search(_sentence_of(text, match.start())):
+            return [f"it says '{said}' for a day still to come; no card shows that"]
+    for match in CLOSED_VERB.finditer(text):
+        begin, end = _clause_span(text, match.start())
+        if _kept_back(text, begin, end):
+            continue
+        before, said = text[begin : match.start()], match.group().lower()
+        if HABIT_CLOSES.search(said):
+            return [f"it says what closes ('{said}'); no card shows that"]
+        if PLACE_SUBJECT.search(before) or re.search(r"\ball\b", said):
+            return [f"it says a place or all of them closed ('{said}'); no card shows it"]
+        count = COUNT_SUBJECT.search(before)
+        number = re.match(r"\d[\d,]*", count.group()) if count else None
+        if number and not (shows_closings and number.group() in image_description):
+            return [f"it joins the count {number.group()} to a closing; the card shows none"]
+    if answered := ANSWERED.search(text):
+        return [f"it answers whether there is school ('{answered.group().lower()}')"]
+    return _said_alerts(text, facts, shows_chance=shows_chance)
+
+
+def _said_alerts(text: str, facts: Facts, *, shows_chance: bool) -> list[str]:
+    """The rest of :func:`_said_states`: an alert said as now, as coming or as a closing, the
+    map lit for a day to come, a chance's level without a verb, and every closing while the
+    aim is COMING."""
+    for match in ALERT_SAID.finditer(text):
+        begin, end = _clause_span(text, match.start())
+        loud = re.search(r"=|means|equals|snow\s+day|no\s+school|closed|day\s+off", match.group())
+        if loud or not GENERIC.search(text[begin:end]):
+            return [f"it says an alert is up, coming or a closing ('{match.group().lower()}')"]
+    for match in FUTURE_GLOW.finditer(text):
+        begin, end = _clause_span(text, match.start())
+        if not GENERIC.search(text[begin:end]):
+            return [f"it says the map is lit for a day to come ('{match.group().lower()}')"]
+    if not shows_chance and (said := CHANCE_SAID_LEVEL.search(text)):
+        return [f"it gives a chance's level ('{said.group().lower()}'), but no card gives one"]
+    aim = facts.get("aim")
+    for said in EVERY_CLOSING.finditer(text) if aim is not None and aim.status == "COMING" else []:
+        if _has(_sentence_of(text, said.start()), COMING_WORDS):
+            continue
+        return [f"it says every closing ('{said.group().lower()}'); that is the aim, still coming"]
+    return []
 
 
 def _clause_of_match(text: str, start: int) -> str:
@@ -2625,6 +2803,9 @@ def _state_claims(  # noqa: PLR0912 - one rule a branch
                 " the lower 48 states"
             )
             break
+    problems += _said_states(
+        text, facts, image_description, shows_closings=shows_closings, shows_chance=shows_chance
+    )
     problems += _district_days(text, facts)
     known = f"{describe} {facts.said}".lower()
     for match in PLACES.finditer(text):

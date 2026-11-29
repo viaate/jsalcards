@@ -1,8 +1,8 @@
 {
   "id": "0083",
   "style": "hook",
-  "when": "any",
-  "text": "Describe your ideal snow day. Keep it short.\nMine starts with an advisory and ends with hot cocoa. Yours? 👇",
+  "when": "live",
+  "text": "The closings reader never sleeps.\nDuring winter alerts it checks the closing lists every 5 minutes, and it runs 24/7. 🦉",
   "pictures": [
     "closings",
     "region"
