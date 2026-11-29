@@ -312,6 +312,8 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
     )
     labels.set_defaults(handler=run_labels)
 
+    _register_wind_screen(actions)
+
     fit = actions.add_parser("train", help="fit the model and write model.json.gz")
     fit.add_argument("--work", type=Path, default=train.DEFAULT_OUT, help="labels folder")
     fit.add_argument("--directory", type=Path, default=train.TrainPaths().directory)
@@ -425,6 +427,27 @@ def _register_evidence(actions: "argparse._SubParsersAction[argparse.ArgumentPar
         help="only say whether every finished snapshot is in both databases (no network)",
     )
     kept.set_defaults(handler=run_evidence)
+
+
+def _register_wind_screen(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Add ``predict wind-screen`` (SCHOOLS-WIND G-W1: internal report; nothing served)."""
+    screen = actions.add_parser(
+        "wind-screen",
+        help="the G-W1 wind screen from the wind probe (internal report; nothing served)",
+    )
+    screen.add_argument(
+        "--probe",
+        type=Path,
+        default=train.DEFAULT_OUT / train.PROBE_FILES[0],
+        help="labels-wind-probe.parquet (its counts are read from beside it)",
+    )
+    screen.add_argument(
+        "--report",
+        type=Path,
+        default=train.INTERNAL / "predict" / "wind-screen.json",
+        help="where the report goes (internal)",
+    )
+    screen.set_defaults(handler=run_wind_screen)
 
 
 def _train_inputs(parser: argparse.ArgumentParser) -> None:
@@ -541,6 +564,26 @@ def run_headsup(args: argparse.Namespace) -> int:  # pragma: no cover - IEM
 
 
 # --- training -----------------------------------------------------------------------------------
+
+
+def run_wind_screen(args: argparse.Namespace) -> int:
+    """Run ``predict wind-screen`` (SCHOOLS-WIND G-W1): read the wind probe, write the report
+    under ``out/internal/`` and print its lines. A result below the floor is a full result:
+    exit 0 whatever the verdict, 1 when the probe cannot be read."""
+    from snowlight.predict import wind_screen  # noqa: PLC0415 - only this command needs it
+
+    try:
+        probe, stats = wind_screen.load_probe(args.probe)
+    except (OSError, ValueError, pl.exceptions.PolarsError) as error:
+        _err(f"wind-screen: cannot read the wind probe {args.probe}: {error}")
+        return 1
+    report = wind_screen.screen(probe, None, stats)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    write_json(args.report, json_safe(report))
+    for line in wind_screen.report_lines(report):
+        _out(line)
+    _out(f"report: {args.report}")
+    return 0
 
 
 def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real archive
