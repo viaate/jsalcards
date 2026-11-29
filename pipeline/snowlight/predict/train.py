@@ -1105,6 +1105,7 @@ PROBE_SCHEMA: Final[dict[str, pl.DataType | type[pl.DataType]]] = {
     "district": pl.String,
     "day": pl.Date,
     "wind_of": pl.Date,
+    "pick": pl.Int8,
     "season": pl.Int32,
     "after": pl.Boolean,
     "outcome": pl.String,
@@ -1124,13 +1125,18 @@ PROBE_SCHEMA: Final[dict[str, pl.DataType | type[pl.DataType]]] = {
 }
 """``labels-wind-probe.parquet``: one row per set and district-day (a matched day two wind days
 share is in it twice, with each one's ``wind_of``). Numbers, codes and flags only."""
-_PROBE_LABELED: Final = ("district", "day", *list(PROBE_SCHEMA)[6:14], *list(PROBE_SCHEMA)[16:])
+_PROBE_LABELED: Final = (
+    "district", "day", "season", "outcome", "did", "unknown_why", "readers", "no_school_share",
+    "delayed_share", "lit_share", "weather", "power_outage", "outcome_power", "groups",
+    "thin_empty",
+)  # fmt: skip
+"""The columns a probe label gives (:func:`~snowlight.predict.labels.probe_day`)."""
 
 
 def wind_probe_sets(
     labels: pl.DataFrame, wind: pl.DataFrame, *, seed: int = PROBE_SEED
 ) -> pl.DataFrame:
-    """The wind probe's three sets (``set``, ``district``, ``day``, ``wind_of``), all from the
+    """The wind probe's three sets (``set``, ``district``, ``day``, ``wind_of``, ``pick``), from the
     ``none`` rows of ``labels`` (``labels.parquet``, of any outcome, ``unknown`` included,
     before the probe relabels them) and ``wind`` (``weather-wind.parquet``):
 
@@ -1141,6 +1147,9 @@ def wind_probe_sets(
       ``wind``), nearest by (distance in days, the earlier date, the district id);
     * ``placebo``: for each wind day with two matched days, one of them, drawn by a generator
       seeded ``seed`` over the sorted list of those wind days (one draw each, in order).
+
+    ``wind_of`` is a matched or placebo row's wind day (its district is the row's own), and
+    ``pick`` its rank among that wind day's matched days, nearest first (null on wind rows).
     """
     from snowlight.sources.stations.storms import part_of_year  # noqa: PLC0415
 
@@ -1157,23 +1166,23 @@ def wind_probe_sets(
     pools: dict[tuple[str, int, str, bool], list[date]] = {}
     for district, day, season, after in calm.iter_rows():
         pools.setdefault((district, season, part_of_year(day), bool(after)), []).append(day)
-    rows: list[tuple[str, str, date, date | None]] = []
+    rows: list[tuple[str, str, date, date | None, int | None]] = []
     pairs: list[tuple[str, date, list[date]]] = []
     for district, day, season, after in wind_rows.iter_rows():
         pool = pools.get((district, season, part_of_year(day), bool(after)), [])
         picks = sorted(pool, key=lambda other: (abs((other - day).days), other, district))
         picks = picks[:MATCHED_PICKS]
-        rows.append(("wind", district, day, None))
-        rows += [("matched", district, other, day) for other in picks]
+        rows.append(("wind", district, day, None, None))
+        rows += [("matched", district, other, day, rank) for rank, other in enumerate(picks, 1)]
         if len(picks) == MATCHED_PICKS:
             pairs.append((district, day, picks))
     draws = np.random.default_rng(seed).integers(0, MATCHED_PICKS, size=len(pairs))
     rows += [
-        ("placebo", district, picks[int(draw)], day)
+        ("placebo", district, picks[int(draw)], day, int(draw) + 1)
         for (district, day, picks), draw in zip(pairs, draws, strict=True)
     ]
     schema: dict[str, pl.DataType | type[pl.DataType]] = {
-        name: PROBE_SCHEMA[name] for name in ("set", "district", "day", "wind_of")
+        name: PROBE_SCHEMA[name] for name in ("set", "district", "day", "wind_of", "pick")
     }
     return pl.DataFrame(rows, schema=schema, orient="row").sort(
         "set", "district", "day", "wind_of", nulls_last=False

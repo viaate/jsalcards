@@ -592,3 +592,46 @@ def test_each_channel_moves_the_labels_the_way_its_later_season_would() -> None:
     (fold, _), _alone, (whole, _) = channel_builds(CHANNELS["median_rows"])
     assert ("d1", STORM_DAY, "open", None) in outcomes_of(fold)
     assert ("d1", STORM_DAY, "unknown", "small_capture") in outcomes_of(whole)
+
+
+def gate_scenarios(**options: Any) -> list[list[dict[str, object]]]:
+    """label_day's rows on a storm day and a calm day under every read gate (``options`` go to
+    label_day: the wind probe's ``none_gates=()`` must give today's rows)."""
+    empty = read("kaaa", "2025-01-06T13:00:00", state="empty", rows=0)
+    peer = read("kbbb", "2025-01-06T13:20:00", state="empty", rows=0)
+    busy = read("kbbb", "2025-01-06T13:20:00", rows=30)
+    found: list[list[dict[str, object]]] = []
+    for weather in ({("d1", DAY): WeatherClass.SNOW_WARNING}, {}):
+        for changes in (
+            {},
+            {"median_rows": {"kaaa": 40.0}},
+            {"captures": {"kaaa": 4, "kbbb": 9}},
+            {"reads": [empty]},
+            {"reads": [empty, peer]},
+            {"reads": [empty, busy]},
+        ):
+            mine = inputs(weather=weather, **changes)
+            for lit in (
+                {},
+                {"s1": CLOSED_SNOW, "s2": CLOSED_SNOW},
+                DayLit({}, kept=frozenset()),
+                DayLit({}, listed=frozenset({"d1"})),
+                {"s1": LitStatus(Status.CLOSED, None), "s5": LitStatus(Status.DELAYED, None)},
+            ):
+                found.append(label_day(DAY, mine, lit, SETTINGS, **options))
+    return found
+
+
+TODAYS_GATES = "6015e7b63c0c8d3bbe6210180fb526578298a5459902fac1b53252a71db62544"
+"""The digest of :func:`gate_scenarios` under the label code before the wind probe."""
+
+
+def test_no_none_gates_gives_todays_rows() -> None:
+    import hashlib  # noqa: PLC0415
+    import json  # noqa: PLC0415
+
+    found = gate_scenarios(none_gates=())
+    assert found == gate_scenarios()
+    digest = hashlib.sha256(json.dumps(found, sort_keys=True, default=str).encode()).hexdigest()
+    assert digest == TODAYS_GATES
+    assert len({json.dumps(rows, sort_keys=True, default=str) for rows in found}) > 10
