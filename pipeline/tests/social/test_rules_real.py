@@ -2416,6 +2416,7 @@ def test_launch_day_says_the_stake_and_the_one_map() -> None:
     assert "Is there school tomorrow? Find your school" in live[0].text
     assert any("118,211 schools. One map." in item.text for item in live[1:4])
 
+
 # -- LR-X5: no fine print, the hard noes stay ---------------------------------------------------
 
 LR_X5_PLAIN = [

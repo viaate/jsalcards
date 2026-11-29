@@ -69,20 +69,14 @@ The lead writes and reviews each one; Haiku never writes it (its answer schema a
 hold only `dev_log` and `waitlist`, and `rules.check` refuses a hook draft given a model fact
 or commit subjects, which only Haiku's drafts carry). For a hook post only:
 
-- the closed vocabulary still applies, widened by a reviewed list of loud words
-  (`rules.HOOK_WORDS` and `rules.HOOK_CAPS`: "pov", "hot take", "pajamas", "group chat",
-  "bedtime", a reply prompt), none of which names a place, a person, a school, a company or
-  a feature or says a state, a forecast, a level, a certainty, a quality or a crowd
-  ("canceled", "confirmed", "official", "unlocked", "brewing", "notified", "probably",
-  "says", "safe" and "everywhere" are not on it, and LR-X3 took out "decided", "already",
-  "know", "wins", "agree", "plenty", "big", "everybody", "lots" and "teachers"). Any other
-  word is refused until a person reviews it and adds it, so a lower-case brand, school or
-  state word cannot slip in. The list is a second layer, not the guard: every hook post is a
-  queued file a person reviews, because Haiku can never write the hook style, and the rules
-  of what is true below refuse a claim even in words that are on the list. Of the hype words only "huge",
-  "massive" and "insane" are allowed (`rules.HOOK_HYPE`):
-  every comparison, other product or person, "AI", "the only", "unique", "instead" or
-  "vibes" is still refused, since "No one else" holds every post;
+- no fine print (the owner's ruling LR-X5, Nov 29: "100% accuracy is not what you need to
+  strive for and it hurts the product"): any words, short, with no closed vocabulary and no
+  model fact needed (both stay for Haiku's posts). A claim true for nearly everyone is said
+  plainly ("Every district gets its own snow day chance"), with no clause for an edge case
+  (Alaska and Hawaii, weekends, the winter break, decided days, outages). Of the hype words
+  only "huge", "massive" and "insane" are allowed (`rules.HOOK_HYPE`): every comparison,
+  other product or person, "AI", "the only", "unique", "instead" or "vibes" is still
+  refused, since "No one else" holds every post;
 - up to **2 emoji**, **1 hashtag** from `rules.HASHTAGS` only, and **one `!`** (never `!!`);
 - the site's own domain, bare, may be written (`snowlightmap.com`, never a scheme, `www.`,
   a path or any other domain); X counts it as a 23-character link
@@ -90,10 +84,12 @@ or commit subjects, which only Haiku's drafts carry). For a hook post only:
   locked a post that sends people there must say it is in testing;
 - it goes out with the dev log's card (`post.card_style`), never the waitlist's.
 
-Every rule of what is true still holds a hook post: numbers only as the facts use them, no
-chance while chances are TESTING, no closings offered while they are private, nothing called
-live that is not, no launch date, no accuracy claim, no other product, no @mention, no em
-dash, the 270 cap, and model first. In place of the closed vocabulary, `rules._state_claims`
+The hard noes still hold a hook post: numbers only as the facts use them, no chance while
+chances are TESTING, no closings offered while they are private, nothing called live that is
+not, no launch date, no accuracy claim, no other product or company (`rules.BRANDS`: "Netflix
+and snow day"), no made-up crowd or review (`rules.CROWD`: "Teachers swear by it"), no school
+by name (`rules.SCHOOL_NAME_LOWER` too), no @mention, no em dash and the 270 cap. With no
+closed vocabulary for a hook post, `rules._state_claims`
 (every post) and `rules._names_in` (a hook post) refuse what only a run's own card or the
 facts could back:
 
@@ -109,10 +105,9 @@ facts could back:
 - the site called open while the facts' launch is COMING ("It's live", "Out now", "Doors are
   open"), and a waitlist, a lock or a countdown once it is LIVE ("Coming soon", "Almost
   time", "Get on the list");
-- more than the US ("in the world") and a chance for all of it, or for any or each school
-  or district ("Tap any school for its chance"), without "lower 48" in the sentence: Alaska
-  and Hawaii get none, and a school whose day is decided shows that instead of a chance, so
-  no post puts "the chance beside each" closing;
+- more than the US ("in the world"), and "the chance beside each" closing (a school whose
+  day is decided shows that instead of a chance); a chance for every school or district is
+  fine said plainly (LR-X5);
 - a snow day said for no named school, so for the reader's ("Tomorrow is a snow day",
   "School's canceled", "It's official", "the district down the road already closed";
   `rules.SNOW_DAY_SAID`), with every card;
@@ -155,8 +150,8 @@ writer can never use the hook style.
 A hook post may say "we" (Snowlight) and "tomorrow" in a general sense (`rules.HOOK_WE`,
 `rules.HOOK_DATES`), and an allowed hashtag next to the link. The lead's ruling: loud, yes;
 false facts, no. "Tomorrow could be a snow day. Find your school." is fine; "your school is
-closed tomorrow" is not (LR-X3 took "already" and "know" out of the loud words, so the
-ruling's first example, "We already know which schools", is refused now). No post promises
+closed tomorrow" is not, and "We already know which schools" is refused (`rules.OVERCLAIM`).
+No post promises
 a person's reply ("I'll answer", "I'll look it up"): a plain ask ("Drop it below") stays. A locked post never counts down ("almost time",
 "final checks", "last call"): a launch can slip, and every locked post must stay true however
 long the lock stays on, so they say "something's coming", "coming this winter" or "when it
@@ -174,8 +169,8 @@ in two hook posts at all. Of each site's own posts: a '!' or a hashtag in at lea
 quarter, at least a sixth ending on a question or a reply prompt ("Drop it below"), at most
 a third with the emoji right after the first sentence, at most a quarter ending on a model
 sentence, and the model named outright in at most two thirds: the rest state a model fact
-in other words (the winter alerts, the forecast on alert days, the past winters), which
-model first allows. Live posts include a few with no emoji and a few one line long. The
+in other words (the winter alerts, the forecast on alert days, the past winters) or not at
+all (LR-X5). Live posts include a few with no emoji and a few one line long. The
 locked posts say the bio link a different way each time, and end on it at most half the
 time. The link is in about half of the live posts, first only once, in the launch post
 (`0042`), and launch day opens three different ways. LR-X3 adds: in every order the picker can post
@@ -248,7 +243,8 @@ every cap below. Changing it back to `off` stops it the same way.
 
 ## Model first, and no one else
 
-Two rules hold for every post, Haiku's and the queued ones alike, and for every card:
+Two rules hold for every post, Haiku's and the queued ones alike, and for every card (model
+first for every post but a hook post, LR-X5):
 
 - **Model first.** Each post states one plain fact about the prediction model behind the
   chances, from the facts file's model section (the LIVE facts whose ids are `model` and

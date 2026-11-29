@@ -2,7 +2,7 @@
   "id": "0083",
   "style": "hook",
   "when": "live",
-  "text": "The closings reader never sleeps.\nDuring winter alerts it checks the closing lists every 5 minutes, and it runs 24/7. 🦉",
+  "text": "The closings reader never sleeps. 🦉\nIt checks the closing lists every 5 minutes during winter alerts.",
   "pictures": [
     "closings",
     "region"

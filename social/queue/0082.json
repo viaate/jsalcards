@@ -2,7 +2,7 @@
   "id": "0082",
   "style": "hook",
   "when": "live",
-  "text": "Send this to the friend who thinks snow days are random.\nThe district model on snowlightmap.com is trained on 11 past winters of records. Random?",
+  "text": "Send this to the friend who thinks snow days are random.\nThe district model is trained on 11 past winters of records. Random?",
   "pictures": [
     "closings",
     "region"

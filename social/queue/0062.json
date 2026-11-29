@@ -2,7 +2,7 @@
   "id": "0062",
   "style": "hook",
   "when": "live",
-  "text": "Advisory in a district that gets them all the time: shrug. 🤷\nAdvisory in a district where they're rare: hope.\nSame alert, different odds: a district that gets many advisories closes on a smaller share of them.",
+  "text": "Advisory where they're common: shrug. 🤷\nAdvisory where they're rare: hope.\nSame alert, different odds.",
   "pictures": [
     "closings",
     "region"

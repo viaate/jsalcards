@@ -2,7 +2,7 @@
   "id": "0049",
   "style": "hook",
   "when": "live",
-  "text": "Things that move a snow day chance:\nwinter alerts\nhow often your district gets them\nyour district's own record on days with no alerts\nNot on the list: how much you want it.",
+  "text": "Things that move a snow day chance:\nwinter alerts\nhow often your district gets them\nyour district's own record\nNot on the list: how much you want it.",
   "pictures": [
     "closings",
     "region"
