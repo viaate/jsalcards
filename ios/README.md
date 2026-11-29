@@ -901,3 +901,98 @@ started again by hand; each red run was read, fixed and pushed again.
 - **The xcode-27 job's Duo screenshots** now and then hang (`simctl io screenshot` on the outer
   display, steps 6b and 9a): that job is allowed to fail, and the tour then says which
   picture it skipped. No run was started again for it.
+
+### What M3 part 1's runs proved
+
+M3 part 1 put the map engine, MapLibre Native, into the app and drew the site's own map
+on the Map tab, in the debug tour only (Nov 28 and 29, 2026; all runs on
+`viaate/jsalcards`). Until M5 the map is made only on a tour launch that asks for one
+(`Map/MapHost.swift`, inside `#if DEBUG`); a Release build, and every ordinary launch,
+makes no map (rule `map.host`; the Release check). Part 2 adds the rest (the schools'
+lights and dust, the state names, the light map, the key, the credit, the town view with
+its roads and water, My School over the map) and writes M3's own section of this README.
+
+Each step was pushed alone and was green on iOS core and iOS app before the next:
+
+| Step | What it added | Green runs (iOS core, iOS app) |
+|---|---|---|
+| 1a | the `map` and `ui` jobs, before the engine | 46187995461, 46187995476 |
+| 1b | MapLibre 7.1.0 pinned, the probe picture | 46193488545, 46193488514 |
+| 2 | the site's style exported for dark and light, and checked | 46198939512, 46198939545 |
+| 2b | the US mask archive | 46203683267, 46203683308 |
+| cut (3) | the `duo` job apart from the xcode-27 job | 46209295451, 46209295470 |
+| 3a0 | the tour's empty school archive, the Release check of its files | 46213281912, 46213281887 |
+| 3a1 | the map's screen model and its golden family | 46217549830, 46217549852 |
+| 3a2 | the one map view in the Map tab's page | 46230019967, 46230019987 (its second fix) |
+| 3b1 | the two map fonts and the home cut | 46234361743, 46234361752 |
+| 3b2 | the fonts drawn, the state camera picture, the strict read | 46239555769, 46239555618 |
+| 3b2, fix | the site's 0.6 pt hairline on a 3x screen | 46245994991, 46245995093 |
+
+Minutes, job start to end, on each step's last green run (app / map / ui / xcode-27 /
+duo; iOS core took one to two minutes on every step):
+
+| Step | app | map | ui | xcode-27 | duo |
+|---|---|---|---|---|---|
+| 1a | 11.6 | 0.9 | 8.5 | 25.9 | |
+| 1b | 10.6 | 7.6 | 10.4 | 25.3 | |
+| 2 | 10.5 | 7.5 | 9.2 | 24.6 | |
+| 2b | 8.6 | 5.8 | 8.7 | 28.3 | |
+| cut (3) | 12.2 | 6.4 | 10.2 | 18.5 | 10.8 |
+| 3a0 | 15.1 | 7.9 | 9.8 | 12.5 | 12.5 (red, allowed) |
+| 3a1 | 9.2 | 6.4 | 8.9 | 15.0 | 15.6 |
+| 3a2 | 14.2 | 4.1 | 12.2 | 14.9 | 12.6 |
+| 3b1 | 13.1 | 6.3 | 11.7 | 16.8 | 16.8 (red, allowed) |
+| 3b2 | 12.0 | 5.7 | 14.6 | 21.4 | 17.4 (red, allowed) |
+| 3b2, fix | 13.1 | 6.1 | 16.1 | 12.5 | 11.8 |
+
+On step 2b the xcode-27 job passed the 27-minute line (a slow runner: the Duo's tour ran
+to its deadline), so the Duo's pictures moved to their own `duo` job (cut (3)); no job has
+passed 27 minutes since. The `duo` job may fail like the xcode-27 job: its three red runs
+were the simulator's (a screenshot that never came, twice, and once an install so slow
+that its 1000-second budget ran out after 9 of its 18 pictures, all 9 passing). No run was
+ever started again by hand.
+
+- **U1, does MapLibre draw in a hosted runner's simulator picture:** yes, on 7.1.0 (7.0.0
+  was not needed). The probe's three points were the exact teal and white (run
+  46193488514).
+- **U2, the package on both runner images:** yes. Resolving the 166.5 MB binary package
+  adds about 24 to 27 seconds to a job; linking it about 2 seconds to a build. The pin
+  check holds commit `51a47dd...` and the distribution's checksum on every Mac job.
+- **U3, place names drawn from the bundled fonts:** yes. `font-faces` with the two Geist
+  Map fonts draws in the distributed binary: Wichita's name is ink from 268.98 to 311.85
+  pt (42.87 wide) in `dark-map-state` (runs 46239555618 and 46245995093).
+- **U4, `pmtiles://` reading a local archive:** yes. The mask and the tour's school
+  archive both load from `file://` (no map goes idle without both headers), with no
+  network request on any map picture.
+- **U7, one accessibility element on the map:** no, as first built: the framework's
+  hidden logo was read as "Mapbox" under the map (run 46222366100). Yes by the spec's own
+  fallback: the map view and all under it are hidden from VoiceOver, and one clear view
+  over it carries the site's label "Map of weather school closings", no value, no
+  children and the one trait direct interaction (runs 46230019987 and since).
+- **U8, the fonts' bytes on Linux and on `ubuntu-24.04`:** the same bytes (fontTools
+  4.68.0 on Python 3.12.3, under both zones; run 46234361743).
+- **The app's size** (`du` of the unsigned app; before the engine, with it, now):
+
+  | Build | Step 1a | Step 1b | Now |
+  |---|---|---|---|
+  | Debug, simulator | 2.8M | 19M | 22M |
+  | Release, simulator | 1.3M | 17M | 20M |
+  | Release, iPhone (generic iOS) | 1.3M | 9.2M | 12M |
+
+  The engine is about 8 MB of an iPhone build; the styles (about 1.5 MB), the mask
+  (1.1 MB) and the two fonts (0.1 MB) the rest.
+- **Seconds to idle** on the last run (the limit L stays 20 s): the country 2.52, the
+  map from My School 0.39, the state camera 2.13; the probe's 1.70 to 2.94.
+- **The iPhone 17 Pro's insets**, as M1's geometry line printed them: top 62, bottom 83,
+  leading 0, trailing 0 (a first layout pass prints all zeros, then these).
+- **The system's tab view draws each tab's page on an opaque ground** (black in dark;
+  the facts' superview line shows the page's `HostingView` as `#000000ff`), and SwiftUI
+  on iOS has no public way to clear it. So the one map view is hosted inside the Map
+  tab's page, filling it under the tab bar, and is never made again on a tab switch.
+- **The engine's own events:** it says the map rendered in full only once per style,
+  while the style loads, and on the last frame it can say idle before it says rendered
+  in full; the tour waits for both, in either order, after its camera is set. On a view
+  made at no size the style's own camera did not hold, so the camera is set after the
+  first layout.
+- **The simulator's own banner** ("Ready for Apple Intelligence") can lie over the top of
+  a picture; it is the system's, not the app's (the state picture of run 46245995093).
