@@ -1402,9 +1402,9 @@ def wind_probe(  # noqa: PLR0913, PLR0917 - the archive, the directory, the labe
     """``predict labels --wind-probe`` (SCHOOLS-WIND W1c): ``labels-wind-probe.parquet``'s frame
     (:func:`wind_probe_sets`, :func:`wind_probe_labels`) and its counts: per set
     (:func:`probe_set_counts`); the wind plan's asks (``asks``) whose page became a read of
-    ``read_lines`` (``reads.jsonl``), those with a read that counts, and those whose station
-    carried no district that day (the audience start); the ``none`` rows those reads add
-    (:func:`gained_counts`); and the rows the peer rule would move
+    ``read_lines`` (``reads.jsonl``), those read as a populated or empty list, and of those the
+    ones whose station carried no district that day (the audience start); the ``none`` rows
+    those reads add (:func:`gained_counts`); and the rows the peer rule would move
     (:func:`~snowlight.predict.labels.peer_rule_changes`). It reads ``labels`` and writes
     nothing: no label file changes."""
     settings = config.labels
@@ -1433,8 +1433,8 @@ def wind_probe(  # noqa: PLR0913, PLR0917 - the archive, the directory, the labe
         "plan": {
             "asks": len(asks),
             "read": sum(1 for key in keys if key is not None),
-            "counted_read": len(counted),
-            "counted_read_no_audience": no_audience,
+            "read_list": len(counted),
+            "read_list_no_audience": no_audience,
         },
         "gained": gained_counts(plan_gained(labels, inputs, settings, plan), labels),
         "peer_rule": {

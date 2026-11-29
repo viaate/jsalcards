@@ -5081,8 +5081,8 @@ rows, district-days, dates, the dates in each region (`REGION_OF` of the distric
 `other` when none), the labeled rows, the `thin_empty` ones, why each unknown row is unknown,
 the rows in the test seasons, the rows by station group, the strict and `after` rows and the
 power-outage counts; of the wind plan's asks (W1b, `config/sources/archive-wanted-wind.json`),
-those whose page became an archive read, those with a read that counts, and those whose station
-carried no district that day (the audience start); the `none` rows of `labels.parquet` that
+those whose page became an archive read, those read as a populated or empty list, and of those
+the ones whose station carried no district that day (the audience start); the `none` rows of `labels.parquet` that
 exist only because of those reads, by outcome and as a share of all its `none` rows (it does
 not count what their listings add to audiences on other days); and how many rows of
 `labels.parquet` would change if the wind-marked district-days were left out of the

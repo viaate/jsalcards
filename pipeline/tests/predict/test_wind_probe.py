@@ -496,7 +496,7 @@ def test_the_none_rows_the_wind_plans_pages_add_equal_a_direct_recount() -> None
     assert gained["none_rows"] == none
     assert gained["share_of_none"] == round(1 / none, 6)
     plan = stats["plan"]
-    assert plan == {"asks": 4, "read": 3, "counted_read": 3, "counted_read_no_audience": 1}
+    assert plan == {"asks": 4, "read": 3, "read_list": 3, "read_list_no_audience": 1}
     inputs = train.probe_label_inputs(run, SCHOOLS, TABLE, WEATHER, SETTINGS)
     jan16 = {("kccc", at(LATE_WIND_DAY, 14))}  # kbbb also read d3 that morning
     assert plan_rows(LATE_WIND_DAY, inputs, SETTINGS, jan16) == frozenset()
