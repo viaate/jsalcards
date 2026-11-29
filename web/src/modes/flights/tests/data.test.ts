@@ -267,6 +267,7 @@ describe('the track record against the live file (LR-SF2)', () => {
     tests: [],
     airports,
     months: [],
+    fallback: [],
   });
   const ZONES = new Map([['JFK', 'America/New_York']]);
   // The run of Jan 5 00Z is the evening of Jan 4 in New York: days 0, 1, 2 (Jan 5 to 7) are
@@ -283,6 +284,34 @@ describe('the track record against the live file (LR-SF2)', () => {
     const live = liveFile([jfk], MADE);
     const gate = record([{ code: 'JFK', passed: [0, 7, 0, 7, 0] }]);
     expect(trackRecordFits(gate, live, ZONES)).toBe(true);
+  });
+
+  it("fits where a forecast is at an airport on the record's rough-weather list", () => {
+    // JFK's own late gate failed; strong wind shows the model's late chance there at all leads.
+    const live = liveFile([jfk], MADE);
+    const gate = record([{ code: 'JFK', passed: [0, 0, 0, 7, 0] }]);
+    expect(
+      trackRecordFits(
+        { ...gate, fallback: [{ code: 'JFK', passed: [0, 7, 0, 0, 0] }] },
+        live,
+        ZONES,
+      ),
+    ).toBe(true);
+    // A list for another target or lead does not cover it.
+    expect(
+      trackRecordFits(
+        { ...gate, fallback: [{ code: 'JFK', passed: [0, 6, 0, 0, 0] }] },
+        live,
+        ZONES,
+      ),
+    ).toBe(false);
+    expect(
+      trackRecordFits(
+        { ...gate, fallback: [{ code: 'JFK', passed: [7, 0, 0, 0, 0] }] },
+        live,
+        ZONES,
+      ),
+    ).toBe(false);
   });
 
   it('does not fit where the live file shows a forecast the record says passed nowhere', () => {

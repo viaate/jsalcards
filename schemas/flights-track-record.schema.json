@@ -319,6 +319,13 @@
       },
       "type": "array"
     },
+    "fallback": {
+      "description": "Per airport on a rough-weather band's list, per target in FlightsTarget order, the lead classes where a block in that band shows the model's chance though the airport's own gate failed (empty in older files).",
+      "items": {
+        "$ref": "#/$defs/FlightsAirportGate"
+      },
+      "type": "array"
+    },
     "generated_at": {
       "$ref": "#/$defs/UtcInstant"
     },
@@ -361,7 +368,8 @@
     "usual_last",
     "tests",
     "airports",
-    "months"
+    "months",
+    "fallback"
   ],
   "title": "FlightsTrackRecord",
   "type": "object",

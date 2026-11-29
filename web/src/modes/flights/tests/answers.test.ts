@@ -12,6 +12,7 @@ import {
   dayChance,
   faaFact,
   faaEndedFact,
+  fallbackLine,
   flightsCopy,
   notFoundAt,
   safestChance,
@@ -750,6 +751,16 @@ describe('the record beside a usual cancel chance (LR-SF1)', () => {
     expect(skillLine(-0.02, 3, 351)).toBe(
       'Did not beat the usual rate. Passed the test at 3 of 351 airports.',
     );
+  });
+
+  it('says the fallback’s skill plainly, and that the year was looked at before', () => {
+    expect(fallbackLine(0.041)).toBe(
+      'In bad weather at airports that did not pass: beat the usual rate by 4%. We had looked at this year before.',
+    );
+    expect(fallbackLine(0.004)).toBe(
+      'In bad weather at airports that did not pass: did not beat the usual rate. We had looked at this year before.',
+    );
+    expect(fallbackLine(-0.1)).toContain('did not beat the usual rate');
   });
 
   it('dates a track record whose scores are not for the map’s chances', () => {

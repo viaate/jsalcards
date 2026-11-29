@@ -949,3 +949,48 @@ describe('the day words', () => {
     expect(dayWords('2026-01-04', '2026-01-05')).toBe('on Sun, Jan 4');
   });
 });
+
+describe('best time beside a rough-weather fallback block (FLIGHTS-STORM-A)', () => {
+  it('ranks the fallback cells as forecast cells and never a usual one', () => {
+    // MCI's own cancel test failed: its departures are the usual rate but tomorrow's evening,
+    // where a band that passed gives the model's cancel and late chances; every other cell is
+    // usual at the same values.
+    const usualAll: [number, number, number] = [0b11111, 0b11111, 0b11111];
+    const from = airportLive('MCI', '2026-01-05', {
+      dep_canc: [
+        [10, 10, 10, 10, 10],
+        [10, 10, 10, 10, 10],
+        [10, 10, 10, 10, 10],
+      ],
+      usual: [[0b11111, 0b10111, 0b11111], [0b11111, 0b10111, 0b11111], usualAll, usualAll],
+    });
+    const to = airportLive('LAX', '2026-01-05', {
+      usual: [usualAll, usualAll, usualAll, usualAll],
+    });
+    const grid = routeGrid(
+      FLIGHTS,
+      { entry: from, zone: MCI },
+      { entry: to, zone: LAX },
+      '2026-01-05',
+      Date.parse('2026-01-05T10:00:00Z'),
+    );
+    const best = bestTime(grid);
+    // Both ends must be forecasts for a cell to be ranked; LAX is all usual, so none is.
+    expect(best.kind).toBe('usual');
+    const toForecast = airportLive('LAX', '2026-01-05');
+    const ranked = bestTime(
+      routeGrid(
+        FLIGHTS,
+        { entry: from, zone: MCI },
+        { entry: toForecast, zone: LAX },
+        '2026-01-05',
+        Date.parse('2026-01-05T10:00:00Z'),
+      ),
+    );
+    expect(ranked.kind).toBe('safest');
+    if (ranked.kind === 'safest') {
+      expect(ranked.pick.index).toBe(1);
+      expect(BLOCK_KEYS[ranked.pick.block]).toBe('evening');
+    }
+  });
+});

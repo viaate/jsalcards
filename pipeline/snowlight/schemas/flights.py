@@ -623,6 +623,14 @@ class FlightsTrackRecord(PublishedModel):
     tests: tuple[FlightsTargetTest, ...]
     airports: tuple[FlightsAirportGate, ...]
     months: tuple[FlightsMonthScore, ...]
+    fallback: tuple[FlightsAirportGate, ...] = Field(
+        default=(),
+        description=(
+            "Per airport on a rough-weather band's list, per target in FlightsTarget order, the"
+            " lead classes where a block in that band shows the model's chance though the"
+            " airport's own gate failed (empty in older files)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _usual_before_test(self) -> Self:

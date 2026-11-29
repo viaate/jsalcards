@@ -1249,6 +1249,12 @@ export interface FlightsTrackRecord {
   readonly tests: readonly FlightsTargetTest[];
   readonly airports: readonly FlightsAirportGate[];
   readonly months: readonly FlightsMonthScore[];
+  /**
+   * Per airport on a rough-weather band's list, per target in FlightsTarget order, the lead classes
+   * where a block in that band shows the model's chance though the airport's own gate failed (empty
+   * in older files).
+   */
+  readonly fallback: readonly FlightsAirportGate[];
 }
 
 /** One bin of the reliability table. */

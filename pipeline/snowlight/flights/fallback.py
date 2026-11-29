@@ -466,7 +466,9 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
             second_view=second,
         )
     )
-    record = report.track_record(tests, made.gates(), _now(), build._usual(tables))
+    record = report.track_record(
+        tests, made.gates(), _now(), build._usual(tables), fallback=made.fallback_gates()
+    )
     path = out / "files" / "flights" / "track-record.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(record.to_json_bytes())

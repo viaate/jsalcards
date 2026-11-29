@@ -1,6 +1,6 @@
 """The held-out report (Markdown, for people) and the track record file (for the site, D9)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 
 from snowlight.flights.model import (
@@ -92,15 +92,19 @@ def target_test(test: Tested, published: int) -> FlightsTargetTest:
     )
 
 
-def track_record(
+def track_record(  # noqa: PLR0913 - the record's parts
     tests: Sequence[Tested],
     gates: dict[str, list[int]],
     generated_at: datetime,
     usual: tuple[date, date],
     months: Sequence[FlightsMonthScore] = (),
+    *,
+    fallback: Mapping[str, Sequence[int]] | None = None,
 ) -> FlightsTrackRecord:
     """The track record file: the held-out year, the dated window of the usual rates, and
-    every month scored since."""
+    every month scored since. ``fallback``: per airport on a rough-weather band's list, the lead
+    classes it shows the model's chance at though its own gate failed
+    (:meth:`snowlight.flights.artifact.Artifact.fallback_gates`)."""
     first = tests[0]
     split = first.split
     return FlightsTrackRecord(
@@ -126,6 +130,10 @@ def track_record(
             for code, masks in sorted(gates.items())
         ),
         months=tuple(months),
+        fallback=tuple(
+            FlightsAirportGate(code=code, passed=(masks[0], masks[1], masks[2], masks[3], masks[4]))
+            for code, masks in sorted((fallback or {}).items())
+        ),
     )
 
 

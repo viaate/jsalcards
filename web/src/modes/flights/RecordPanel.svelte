@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    fallbackLine,
     flightsCopy,
     liveWait,
     monthLine,
@@ -8,7 +9,7 @@
     trackNotShown,
   } from '../../copy-flights';
   import PanelShell from '../../ui/PanelShell.svelte';
-  import type { FlightsTrackRecord } from '../../types/generated';
+  import type { FlightsTargetTest, FlightsTrackRecord } from '../../types/generated';
   import { trackRecordFits } from './data';
   import type { FlightsFiles, LiveRead } from './data';
 
@@ -43,6 +44,15 @@
       ? null
       : trackRecordFits(record, live.file, zones),
   );
+  /**
+   * The skill of the chances the rough-weather fallback showed in the test year, or null where
+   * it showed none (older records have neither field).
+   */
+  function fallbackSkill(test: FlightsTargetTest): number | null {
+    const units: unknown = test.fallback_units;
+    const skill: unknown = test.fallback_skill;
+    return typeof units === 'number' && units > 0 && typeof skill === 'number' ? skill : null;
+  }
   /** One line a target, at the shortest lead the test scored (the evening before). */
   const tests = $derived(
     record === null || record === undefined
@@ -51,7 +61,7 @@
           const test = record?.tests
             .filter((t) => t.target === target)
             .sort((a, b) => a.lead - b.lead)[0];
-          return test === undefined ? [] : [{ key, test }];
+          return test === undefined ? [] : [{ key, test, fallback: fallbackSkill(test) }];
         }),
   );
 </script>
@@ -83,6 +93,11 @@
             <p class="fl-small">
               {skillLine(row.test.skill_published, row.test.published, row.test.tested)}
             </p>
+            {#if row.fallback !== null}
+              <p class="fl-small" data-testid="flights-track-fallback">
+                {fallbackLine(row.fallback)}
+              </p>
+            {/if}
           </div>
         {/each}
       </div>

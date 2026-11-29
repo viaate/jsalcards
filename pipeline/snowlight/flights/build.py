@@ -276,7 +276,9 @@ def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:
     _write(
         out,
         "flights/track-record.json",
-        report.track_record(tests, gates, now, _usual(tables)).to_json_bytes(),
+        report.track_record(
+            tests, gates, now, _usual(tables), fallback=made.fallback_gates()
+        ).to_json_bytes(),
     )
     made_replays = []
     busy = [a.code for a in airports if a.per_day >= BUSY]

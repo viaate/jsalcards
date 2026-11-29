@@ -22,6 +22,7 @@ import {
 } from '../chance';
 import {
   blockChance,
+  hubChance,
   dayChance,
   heroNumber,
   lateFact,
@@ -545,5 +546,45 @@ describe('the cancel number’s own usual flags (LR-SF1)', () => {
     expect(chance.level).toBe('delay');
     expect(pillOf(chance)).toEqual({ usual: 'part', level: null });
     expect(chance.lateShare).toBe('part');
+  });
+});
+
+describe('a rough-weather fallback block (FLIGHTS-STORM-A)', () => {
+  // An airport whose own cancel test failed: every block is the usual rate but tomorrow's
+  // evening, in a band that passed, where the file gives the model's 18% with its bit off.
+  const entry = airportLive('MCI', '2026-01-05', {
+    dep_canc: [ROW_LOW, [10, 12, 15, 180, 18], ROW_LOW],
+    usual: [
+      [0b11111, 0b10111, 0b11111],
+      [0b11111, 0b11111, 0b11111],
+      [0b11111, 0b11111, 0b11111],
+      [0b11111, 0b11111, 0b11111],
+    ],
+    rough_usual: 0b111,
+  });
+
+  it('is a forecast block among usual ones: a level, and the rest still usual', () => {
+    const [today, tomorrow] = dayViews(entry, CHICAGO, BEFORE_DAWN);
+    expect(today?.answer).toBe('usual');
+    expect(tomorrow?.blocks.map((block) => block.cancelUsual)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      true,
+    ]);
+    // The forecast block's high risk sets the day's dot, filled by its level.
+    expect(tomorrow?.answer).toBe('level');
+    expect(tomorrow?.level).toBe('cancel');
+    // The hero and the hub line say the cancel number is usual in part only.
+    const hero = tomorrow === undefined ? null : dayHero(tomorrow, null);
+    expect(hero?.cancelUsual).not.toBe('all');
+    expect(hubChance(hero?.cancel ?? 0, hero?.cancelUsual ?? 'all')).not.toMatch(/^Usual chance/);
+  });
+
+  it('keeps the dot hollow where the forecast block says low risk beside usual ones', () => {
+    // The usual rate never makes a level: a low forecast beside it is no "Low risk".
+    expect(answerOf(20, 50, true)).toEqual({ level: null, answer: 'usual' });
+    expect(answerOf(180, 50, true)).toEqual({ level: 'cancel', answer: 'level' });
   });
 });

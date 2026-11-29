@@ -1205,6 +1205,19 @@ export function skillLine(skill: number, published: number, tested: number): str
   return `${beat}. Passed the test at ${String(published)} of ${String(tested)} airports.`;
 }
 
+/**
+ * Under a target's line, where the rough-weather fallback showed the model's chance in the test
+ * year at airports whose own test failed: "In bad weather at airports that did not pass: beat
+ * the usual rate by 4%. We had looked at this year before." The test year was read band by band
+ * before that gate was set, so the line says so.
+ */
+export function fallbackLine(skill: number): string {
+  const whole = Math.round(skill * 100);
+  const beat =
+    whole > 0 ? `beat the usual rate by ${String(whole)}%` : 'did not beat the usual rate';
+  return `In bad weather at airports that did not pass: ${beat}. We had looked at this year before.`;
+}
+
 /** A scored month: "Sep 2026: 30 of 30 days scored, 3 rough days, 2 caught." */
 export function monthLine(
   month: string,

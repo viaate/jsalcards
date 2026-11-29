@@ -72,6 +72,17 @@ class Artifact:
                 masks[TARGETS.index(target)] |= 1 << (lead - 1)
         return gates
 
+    def fallback_gates(self) -> dict[str, list[int]]:
+        """Per airport on a rough-weather band's list, per target in :data:`TARGETS` order, the
+        lead classes where some band shows the model's chance there (one bit per lead class)."""
+        gates: dict[str, list[int]] = {}
+        for (target, lead), bands in sorted(self.model.fallback.items()):
+            for codes in bands.values():
+                for code in sorted(codes):
+                    masks = gates.setdefault(code, [0] * len(TARGETS))
+                    masks[TARGETS.index(target)] |= 1 << (lead - 1)
+        return dict(sorted(gates.items()))
+
     def _rates(self, airport: str | None) -> FlightsUsualRates:
         def table(name: str, kind: str) -> tuple[tuple[float, ...], ...]:
             rows = self.base.get(name, {}).get(airport) if airport is not None else None

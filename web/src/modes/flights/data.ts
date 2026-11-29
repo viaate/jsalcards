@@ -382,7 +382,9 @@ function leadBits(entry: FlightsAirportLive, day: number, zone: string | undefin
  * a record is of other chances than the map's, and its counts would contradict the page, so none
  * is shown. `zones`: each airport's time zone, which places its run's date. A usual value where
  * the record passed is no contradiction: the files show the usual rate there too when the
- * airport's observations are not fresh or the day follows a storm (live.py _chance).
+ * airport's observations are not fresh or the day follows a storm (live.py _chance). A forecast
+ * at an airport on one of the record's rough-weather lists (`fallback`) for that target and lead
+ * is the record's model too.
  */
 export function trackRecordFits(
   record: FlightsTrackRecord,
@@ -393,6 +395,18 @@ export function trackRecordFits(
   if (!Array.isArray(airports)) return false;
   const passed = new Map<string, readonly number[]>();
   for (const gate of record.airports) passed.set(gate.code, gate.passed);
+  // A rough-weather band shows the model's chance at an airport whose own gate failed: the
+  // record lists where (older records have none), so such a forecast is the record's too.
+  const bands: unknown = record.fallback;
+  if (Array.isArray(bands)) {
+    for (const gate of record.fallback) {
+      const own = passed.get(gate.code) ?? [0, 0, 0, 0, 0];
+      passed.set(
+        gate.code,
+        own.map((mask, target) => mask | (gate.passed[target] ?? 0)),
+      );
+    }
+  }
   const rows = (entry: FlightsAirportLive): readonly FlightsDayRows[] => [
     entry.dep_canc,
     entry.dep_late,
