@@ -128,14 +128,14 @@ facts could back:
   give in other words (`rules.OVERCLAIM`: a closing foretold, "knows before", an email
   whenever a school closes, "no ads", "real-time", "instant", "every minute", "the model
   knows", "we know");
-- a state said as the predicate of a day, a place or a count, in any word order
-  (`rules._said_states`, LR-X3 T1): "Tomorrow: no school", "Decided: no school", "Your
-  county closed", "The whole country closes", "Every 30 minutes a school closes", "118,211
-  schools closed" (a count beside a closing only as the run's fresh card gives it), "Me: is
-  there school tomorrow? Model: no."; "no school" only as a chance or a count of it ("a
-  chance of no school", "1,547 with no school"), a closing or a delayed start never with
-  "tonight" or "tomorrow", and never in a clause that asks, says "could", or only says what
-  happens when;
+- a state said as the predicate of a day, a place or a count, with the subject before the state in
+  the same clause (`rules._said_states`, LR-X3 T1; a state put first, or split from its subject by a
+  colon or question mark, is not caught yet, and review catches it): "Tomorrow: no school",
+  "Decided: no school", "Your county closed", "The whole country closes", "Every 30 minutes a school
+  closes", "118,211 schools closed" (a count beside a closing only as the run's fresh card gives
+  it), "Me: is there school tomorrow? Model: no."; "no school" only as a chance or a count of it ("a
+  chance of no school", "1,547 with no school"), a closing or a delayed start never with "tonight"
+  or "tomorrow", and never in a clause that asks, says "could", or only says what happens when;
 - an alert said as up now, as coming, or as a closing (`rules.ALERT_SAID`): "Blizzard warning
   tonight", "A winter storm warning is up over ...", "Winter storm warning = no school",
   "Blizzard warning means no school", "A blizzard warning day is a snow day"; the map lit
@@ -146,6 +146,11 @@ facts could back:
   posts a closing. Snowlight finds it.", since the facts give the closings on the reader's
   closing lists ("A closing hits the lists. Snowlight's reader finds it, and within minutes
   it's on the map.").
+
+These guards are patterns, not a parser: they catch the shapes listed above, and a
+determined rewording can get past them. They are a second layer. The first is review: every
+hook post is a queued file a reviewer reads against the facts before it lands, and the Haiku
+writer can never use the hook style.
 
 A hook post may say "we" (Snowlight) and "tomorrow" in a general sense (`rules.HOOK_WE`,
 `rules.HOOK_DATES`), and an allowed hashtag next to the link. The lead's ruling: loud, yes;
