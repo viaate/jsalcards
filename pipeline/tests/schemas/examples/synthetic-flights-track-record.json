@@ -37,7 +37,10 @@
       "skill_confirmed": 0.097,
       "fallback_units": 1200,
       "fallback_skill": 0.041,
-      "fallback_skill_confirmed": 0.032
+      "fallback_skill_confirmed": 0.032,
+      "fallback_bands": [
+        3
+      ]
     }
   ],
   "airports": [

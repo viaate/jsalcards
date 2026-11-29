@@ -212,6 +212,13 @@
         "expected": {
           "$ref": "#/$defs/Count"
         },
+        "fallback_bands": {
+          "description": "The rough-weather bands kept for this target and lead (WIND, SNOW, ICE or THUNDER, in FlightsWhy order): the weather the fallback's chances were shown in (empty in older files and where none was kept).",
+          "items": {
+            "$ref": "#/$defs/FlightsWhy"
+          },
+          "type": "array"
+        },
         "fallback_skill": {
           "anyOf": [
             {
@@ -286,10 +293,36 @@
         "bins",
         "fallback_units",
         "fallback_skill",
-        "fallback_skill_confirmed"
+        "fallback_skill_confirmed",
+        "fallback_bands"
       ],
       "title": "FlightsTargetTest",
       "type": "object"
+    },
+    "FlightsWhy": {
+      "description": "A plain reason in the forecast for a day.",
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "title": "FlightsWhy",
+      "type": "integer",
+      "x-enum-names": [
+        "snow",
+        "ice",
+        "thunder",
+        "wind",
+        "fog",
+        "cold",
+        "hubs",
+        "before"
+      ]
     },
     "LocalDate": {
       "description": "A calendar day in the school's own time zone: YYYY-MM-DD.",

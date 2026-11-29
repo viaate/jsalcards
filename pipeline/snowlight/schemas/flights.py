@@ -564,6 +564,24 @@ class FlightsTargetTest(PublishedModel):
             " test year scored on the odd ones, and the reverse."
         ),
     )
+    fallback_bands: tuple[FlightsWhy, ...] = Field(
+        default=(),
+        description=(
+            "The rough-weather bands kept for this target and lead (WIND, SNOW, ICE or THUNDER,"
+            " in FlightsWhy order): the weather the fallback's chances were shown in (empty in"
+            " older files and where none was kept)."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _bands(self) -> Self:
+        whys = [int(band) for band in self.fallback_bands]
+        if whys != sorted(set(whys)):
+            raise ValueError("the fallback bands are not in order, or one is listed twice")
+        rough = {FlightsWhy.WIND, FlightsWhy.SNOW, FlightsWhy.ICE, FlightsWhy.THUNDER}
+        if not set(self.fallback_bands) <= rough:
+            raise ValueError("not a rough-weather band")
+        return self
 
 
 class FlightsAirportGate(PublishedModel):

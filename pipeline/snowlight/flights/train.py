@@ -485,6 +485,8 @@ class Tested:
     fallback_out: fm.Score = field(default_factory=lambda: fm.combined(()))
     """The same out of selection: per band, the guard and the drop chosen on the even ISO
     weeks scored on the odd-week rows, and the reverse (:func:`band_choice`)."""
+    fallback_bands: tuple[FlightsWhy, ...] = ()
+    """The bands the model keeps for this target and lead, in :class:`FlightsWhy` order."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -913,6 +915,7 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                     reasons=reasons,
                     bands=band_lines,
                     fallback_shown=scored(by_band),
+                    fallback_bands=tuple(sorted(model.fallback.get((target, lead), {}))),
                     fallback_out=_fallback_out(
                         model, target, lead, part, scored, arrays, storm, gates
                     ),

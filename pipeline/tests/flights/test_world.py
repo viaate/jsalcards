@@ -1542,6 +1542,7 @@ def test_a_refit_keeps_a_band_writes_it_and_the_live_pass_shows_it(  # noqa: PLR
     lead1 = next(t for t in track.tests if int(t.target) == 0 and t.lead == 1)
     assert lead1.fallback_units > 0
     assert lead1.fallback_skill is not None
+    assert lead1.fallback_bands == (FlightsWhy.SNOW,)
     assert all(t.fallback_units == 0 for t in track.tests if (int(t.target), t.lead) != (0, 1))
     assert "Rough-weather bands" in (tmp_path / "heldout.md").read_text()
     # The live pass from that file: AAA's dep_canc blocks in forecast snow show the model's

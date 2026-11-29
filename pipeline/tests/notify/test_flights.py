@@ -200,6 +200,21 @@ def test_a_chance_comes_from_forecast_values_only_and_never_from_an_old_file() -
     assert alerts_for(old, TRIP, Choices(), {}) == []
 
 
+def test_a_rough_weather_fallback_block_is_a_forecast_the_alerts_fire_on() -> None:
+    # FLIGHTS-STORM-A: at an airport whose own cancel gate failed, a block in a band that passed
+    # carries the model's chance with its usual bit off, the day's other blocks usual. The trip
+    # in that block gets its chance alert like any forecast block.
+    banded = [[0, 0b11100, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+    leg = trip_leg(world(START, mci(300, usual=banded)), TRIP)
+    assert leg is not None
+    assert (leg.cancel, leg.level) == (31, "cancel")
+    assert alerts_for(world(START, mci(300, usual=banded)), TRIP, Choices(), {})
+    # Where that block's late chance is still the usual rate, the end has no forecast yet: no
+    # chance is made from a usual value beside a forecast one.
+    late_usual = [[0, 0b11100, 0], [0, 0b11111, 0], [0, 0, 0], [0, 0, 0]]
+    assert trip_leg(world(START, mci(300, usual=late_usual)), TRIP) is None
+
+
 def test_backup_plans_keep_legal_layovers_and_the_deadline() -> None:
     plans = backup_plans(world(START, mci(300)), TRIP)
     keys = [plan.key() for plan in plans]

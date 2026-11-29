@@ -1205,17 +1205,44 @@ export function skillLine(skill: number, published: number, tested: number): str
   return `${beat}. Passed the test at ${String(published)} of ${String(tested)} airports.`;
 }
 
+/** The rough-weather bands by their FlightsWhy number, as the record line names them. */
+const BAND_WORDS: Readonly<Record<number, string>> = {
+  0: 'snow',
+  1: 'ice',
+  2: 'thunder',
+  3: 'strong wind',
+};
+
 /**
  * Under a target's line, where the rough-weather fallback showed the model's chance in the test
- * year at airports whose own test failed: "In bad weather at airports that did not pass: beat
- * the usual rate by 4%. We had looked at this year before." The test year was read band by band
- * before that gate was set, so the line says so.
+ * year at airports whose own test failed, naming only the bands kept (FlightsWhy numbers, in
+ * that order): "At other airports in strong wind: beat the usual rate by 4% (3% out of
+ * selection), on a year we had already studied." The test year was read band by band before
+ * that gate was set, so the line says so. Null when no band is named.
  */
-export function fallbackLine(skill: number): string {
+export function fallbackLine(
+  bands: readonly number[],
+  skill: number,
+  confirmed: number | null,
+): string | null {
+  const words = bands.flatMap((band) => {
+    const word = BAND_WORDS[band];
+    return word === undefined ? [] : [word];
+  });
+  const last = words.at(-1);
+  if (last === undefined) return null;
+  const named = words.length === 1 ? last : `${words.slice(0, -1).join(', ')} or ${last}`;
   const whole = Math.round(skill * 100);
   const beat =
     whole > 0 ? `beat the usual rate by ${String(whole)}%` : 'did not beat the usual rate';
-  return `In bad weather at airports that did not pass: ${beat}. We had looked at this year before.`;
+  const outWhole = confirmed === null ? null : Math.round(confirmed * 100);
+  const out =
+    outWhole === null
+      ? 'not scored out of selection'
+      : outWhole > 0
+        ? `${String(outWhole)}% out of selection`
+        : 'did not beat it out of selection';
+  return `At other airports in ${named}: ${beat} (${out}), on a year we had already studied.`;
 }
 
 /** A scored month: "Sep 2026: 30 of 30 days scored, 3 rough days, 2 caught." */

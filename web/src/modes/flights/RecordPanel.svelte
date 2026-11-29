@@ -45,13 +45,21 @@
       : trackRecordFits(record, live.file, zones),
   );
   /**
-   * The skill of the chances the rough-weather fallback showed in the test year, or null where
-   * it showed none (older records have neither field).
+   * The record line for the chances the rough-weather fallback showed in the test year, naming
+   * the bands kept, or null where it showed none (older records have none of these fields).
    */
-  function fallbackSkill(test: FlightsTargetTest): number | null {
+  function fallbackSaid(test: FlightsTargetTest): string | null {
     const units: unknown = test.fallback_units;
     const skill: unknown = test.fallback_skill;
-    return typeof units === 'number' && units > 0 && typeof skill === 'number' ? skill : null;
+    const confirmed: unknown = test.fallback_skill_confirmed;
+    const bands: unknown = test.fallback_bands;
+    if (typeof units !== 'number' || units <= 0 || typeof skill !== 'number') return null;
+    if (!Array.isArray(bands)) return null;
+    return fallbackLine(
+      test.fallback_bands,
+      skill,
+      typeof confirmed === 'number' ? confirmed : null,
+    );
   }
   /** One line a target, at the shortest lead the test scored (the evening before). */
   const tests = $derived(
@@ -61,7 +69,7 @@
           const test = record?.tests
             .filter((t) => t.target === target)
             .sort((a, b) => a.lead - b.lead)[0];
-          return test === undefined ? [] : [{ key, test, fallback: fallbackSkill(test) }];
+          return test === undefined ? [] : [{ key, test, fallback: fallbackSaid(test) }];
         }),
   );
 </script>
@@ -95,7 +103,7 @@
             </p>
             {#if row.fallback !== null}
               <p class="fl-small" data-testid="flights-track-fallback">
-                {fallbackLine(row.fallback)}
+                {row.fallback}
               </p>
             {/if}
           </div>

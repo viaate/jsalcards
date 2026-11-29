@@ -137,6 +137,16 @@ def coverage(obs_root: Path, stations: Sequence[str], first: Month, last: Month)
     )
 
 
+def first_thin_months(table: pl.DataFrame) -> dict[str, str]:
+    """Per station with a month under :data:`COVERAGE`: its first such month and the share of
+    its hours there (``2025_8 89%``)."""
+    out: dict[str, str] = {}
+    rows = table.filter(pl.col("share") < COVERAGE).iter_rows(named=True)
+    for row in sorted(rows, key=lambda r: tuple(int(x) for x in str(r["month"]).split("_"))):
+        out.setdefault(str(row["station"]), f"{row['month']} {100 * float(row['share']):.0f}%")
+    return out
+
+
 def thin(table: pl.DataFrame) -> list[str]:
     """The stations with any month under :data:`COVERAGE` of its hours."""
     return sorted(table.filter(pl.col("share") < COVERAGE).get_column("station").unique().to_list())
@@ -238,40 +248,68 @@ def markdown(  # noqa: PLR0912, PLR0913 - the run's findings
         "## What changes at EWR JFK LGA PHL BOS DCA",
         "",
     ]
-    for code in SIX:
-        shown = [
-            f"{target} lead {lead} in {BAND_NAMES[band]}"
-            for (target, lead), bands in sorted(kept.items())
-            for band, codes in sorted(bands.items())
-            if code in codes
-        ]
-        lines.append(
-            f"- {code}: "
-            + (
-                "the model's chance in " + "; ".join(shown) + ", the usual rate elsewhere"
-                if shown
-                else "nothing: the usual rate stays wherever its own gate failed"
-            )
-            + "."
-        )
-    lines += ["", "## Kept bands", ""]
-    if kept:
-        for (target, lead), bands in sorted(kept.items()):
-            for band, codes in sorted(bands.items()):
-                lines.append(
-                    f"- {target} lead {lead}, {BAND_NAMES[band]}: {len(codes)} airports "
-                    f"({' '.join(sorted(codes))})."
+    chosen: dict[tuple[str, int], dict[FlightsWhy, frozenset[str]]] = {}
+    for test in validated:
+        for line in test.bands:
+            if line.kept:
+                chosen.setdefault((line.target, line.lead), {})[line.band] = frozenset(
+                    line.choice.kept
                 )
-    else:
+    holes = {item.split(" ")[0]: item for item in left_out}
+
+    def where(
+        code: str, bands: Mapping[tuple[str, int], Mapping[FlightsWhy, frozenset[str]]]
+    ) -> str:
+        return "; ".join(
+            f"{target} lead {lead} in {BAND_NAMES[band]}"
+            for (target, lead), by_band in sorted(bands.items())
+            for band, codes in sorted(by_band.items())
+            if code in codes
+        )
+
+    for code in SIX:
+        if code in holes:
+            said = (
+                f"nothing: left out of the gating fit, its hourly reports have holes "
+                f"({holes[code].split(' ', 1)[1].strip('()')}); the usual rate stays wherever its "
+                "own gate failed"
+            )
+        elif found.stop:
+            would = where(code, chosen)
+            said = (
+                "nothing: the run stopped at its gate flips, so the usual rate stays wherever "
+                "its own gate failed"
+                + (f" (the band gate alone kept it in {would})" if would else "")
+            )
+        elif shown := where(code, kept):
+            said = f"the model's chance in {shown}, the usual rate elsewhere"
+        else:
+            said = "nothing: the usual rate stays wherever its own gate failed"
+        lines.append(f"- {code}: {said}.")
+    lines += ["", "## Kept bands", ""]
+    listed = chosen if found.stop else kept
+    if found.stop and listed:
+        lines += [
+            "Stopped at the gate flips (below): none of these is published and nothing shown",
+            "changes. The band gate on the validation year kept:",
+            "",
+        ]
+    for (target, lead), bands in sorted(listed.items()):
+        for band, codes in sorted(bands.items()):
+            lines.append(
+                f"- {target} lead {lead}, {BAND_NAMES[band]}: {len(codes)} airports "
+                f"({' '.join(sorted(codes))})."
+            )
+    if not listed:
         lines.append("None: no band passed. Nothing shown changes; the usual rate stays.")
     lines += [
         "",
         "## The checks before the gate",
         "",
         *[f"- {name}: {value}" for name, value in pinned.items()],
-        f"- Left out (a month under {100 * COVERAGE:.0f}% of its hours in the reports, in the "
-        f"months the coverage check read): {len(left_out)} airports: "
-        f"{' '.join(left_out) or 'none'}. They keep their committed gates and get no fallback.",
+        f"- Left out (a month under {100 * COVERAGE:.0f}% of its hours in the reports; in "
+        f"brackets the first such month and its share): {len(left_out)} airports: "
+        f"{', '.join(left_out) or 'none'}. They keep their committed gates and get no fallback.",
         f"- Gate flips against the committed model: {len(found.flips)} of {found.either} bits "
         f"passing in either ({100 * found.share:.1f}%; the stop is over {100 * FLIP_LIMIT:.0f}%)"
         + (". STOPPED: the lead decides." if found.stop else "."),
@@ -288,7 +326,7 @@ def markdown(  # noqa: PLR0912, PLR0913 - the run's findings
     lines += ["## Every band on the validation year", ""]
     for test in validated:
         for line in test.bands:
-            lines += report.band_lines(line, committed, left_out)
+            lines += report.band_lines(line, committed, [item.split(" ")[0] for item in left_out])
     lines += [
         "## Why each gate failed, on the validation year (the refit's own checks)",
         "",
@@ -349,7 +387,12 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
     table = coverage(raw / "obs", sorted({a.wx for a in airports}), first, last)
     table.write_csv(out / "coverage.csv")
     thin_stations = set(thin(table))
-    left_out = sorted(a.code for a in airports if a.wx in thin_stations)
+    first_thin = first_thin_months(table)
+    left_out = [
+        f"{a.code} ({first_thin[a.wx]})"
+        for a in sorted(airports, key=lambda a: a.code)
+        if a.wx in thin_stations
+    ]
     kept_airports = [a for a in airports if a.wx not in thin_stations]
     say(f"flights fallback: {len(kept_airports)} airports kept, {len(left_out)} left out")
     rows = build.nbs_rows(raw).filter(pl.col("run").dt.date() >= first_run)
@@ -357,7 +400,10 @@ def run(  # noqa: PLR0913, PLR0915 - the steps  # pragma: no cover - the history
     tables = train.assemble(raw / "bts", rows, kept_airports, flags, base_years=PINNED_YEARS)
     mismatch = usual_mismatch(committed, tables)
     pinned = {
-        "Coverage checked": f"{first.key} to {last.key} (coverage.csv holds every month)",
+        "Coverage checked": (
+            f"every month from {first.key} to {last.key}, per airport's station "
+            f"(coverage.csv); under {100 * COVERAGE:.0f}% of a month's hours leaves it out"
+        ),
         "Inputs (pinned to the committed model's)": " ".join(committed.model.inputs),
         "Usual rates' window (pinned)": f"{PINNED_YEARS} years, {tables.usual_window}",
         "Usual rates against the committed model's, per mille": (

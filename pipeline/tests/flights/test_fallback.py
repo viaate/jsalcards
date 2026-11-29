@@ -1,6 +1,7 @@
 """The rough-weather band gate (FLIGHTS-STORM-A): the guard, the pooled and out-of-selection
 checks, the leads tried and the union check, on rows made up here."""
 
+import dataclasses
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -322,6 +323,12 @@ def test_coverage_names_a_station_with_a_thin_month(tmp_path: Path) -> None:
     shares = {(r["station"], r["month"]): r["share"] for r in table.iter_rows(named=True)}
     assert shares[("AAA", "2025_2")] == 1.0
     assert shares[("BBB", "2025_1")] == 0.0
+    # Each station left out is named with its first thin month, by month order (not text).
+    assert fallback.first_thin_months(table) == {"BBB": "2025_1 0%"}
+    later = pl.DataFrame(
+        {"station": ["CCC", "CCC"], "month": ["2025_10", "2025_9"], "share": [0.5, 0.8]}
+    )
+    assert fallback.first_thin_months(later) == {"CCC": "2025_9 80%"}
 
 
 def test_gate_flips_over_five_percent_of_the_bits_passing_in_either_stop() -> None:
@@ -398,7 +405,7 @@ def test_the_report_says_what_changes_at_the_six() -> None:
     kept = {("dep_late", 1): {FlightsWhy.SNOW: frozenset({"DCA", "CLT"})}}
     text = fallback.markdown(
         [tested],
-        found=fallback.Flips(either=10, flips=(("ORD", "dep_canc", 1, True),)),
+        found=fallback.Flips(either=100, flips=(("ORD", "dep_canc", 1, True),)),
         left_out=["HNL"],
         pinned={"Inputs": "base"},
         committed=committed,
@@ -410,7 +417,7 @@ def test_the_report_says_what_changes_at_the_six() -> None:
     assert "- dep_late lead 1, snow: 2 airports (CLT DCA)." in text
     assert "JFK | dep_canc | 1 | no | no | heavy said too low" in text
     assert text.index("JFK | dep_canc") < text.index("ORD | dep_canc")
-    assert "1 of 10 bits" in text
+    assert "1 of 100 bits" in text
     assert "already read" in text
     none = fallback.markdown(
         [tested],
@@ -422,6 +429,38 @@ def test_the_report_says_what_changes_at_the_six() -> None:
         split=(date(2024, 10, 1), date(2025, 9, 30)),
     )
     assert "None: no band passed. Nothing shown changes; the usual rate stays." in none
+    # A run stopped at its flips publishes nothing, and says what the band gate alone kept.
+    thunder = train.BandLine(
+        target="arr_late",
+        lead=1,
+        band=FlightsWhy.THUNDER,
+        tried=True,
+        choice=train.BandChoice(kept=("DCA", "PHL"), few=(), guarded=(), dropped=()),
+        passed=True,
+        kept=True,
+    )
+    stopped = fallback.markdown(
+        [dataclasses.replace(tested, bands=(thunder,))],
+        found=fallback.Flips(
+            either=10, flips=tuple(("ORD", "dep_canc", 1, True) for _ in range(3))
+        ),
+        left_out=["EWR (2025_8 89%)"],
+        pinned={},
+        committed=committed,
+        kept={},
+        split=(date(2024, 10, 1), date(2025, 9, 30)),
+    )
+    assert (
+        "- DCA: nothing: the run stopped at its gate flips, so the usual rate stays wherever its "
+        "own gate failed (the band gate alone kept it in arr_late lead 1 in thunder)."
+    ) in stopped
+    assert (
+        "- EWR: nothing: left out of the gating fit, its hourly reports have holes (2025_8 89%); "
+        "the usual rate stays wherever its own gate failed."
+    ) in stopped
+    assert "none of these is published" in stopped
+    assert "- arr_late lead 1, thunder: 2 airports (DCA PHL)." in stopped
+    assert "no band passed" not in stopped
 
 
 def test_the_six_lines_name_why_an_airport_is_not_in_a_band() -> None:

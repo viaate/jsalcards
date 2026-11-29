@@ -103,6 +103,7 @@ def target_test(test: Tested, published: int) -> FlightsTargetTest:
         fallback_skill_confirmed=(
             _skill(test.fallback_out.skill) if test.fallback_out.units else None
         ),
+        fallback_bands=test.fallback_bands,
     )
 
 

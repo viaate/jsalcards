@@ -715,6 +715,80 @@ test('says a usual cancel chance as usual on a windy day, with what past windy d
   await expect(answer).not.toContainText('risk');
 });
 
+/**
+ * FLIGHTS-STORM-A: MCI's own cancel test failed, so its cancels are the usual rate, but today's
+ * evening block is in a rough-weather band that passed: the model's 18% with its usual bit off.
+ * Its late chances passed their own test (forecast everywhere).
+ */
+const FALLBACK_MCI = {
+  usual: [[0b10111, 0b11111, 0b11111], [0, 0, 0], ALL, ALL],
+  rough_usual: 0b111,
+  dep_canc: [[10, 12, 15, 180, 18], ROW(10), ROW(10)],
+  dep_late: [ROW(60), ROW(60), ROW(60)],
+  runs: ['2026-01-05T00:00:00Z', '2026-01-05T00:00:00Z', '2026-01-05T00:00:00Z'],
+};
+
+test('shows a rough-weather fallback block as a forecast among usual ones', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciWhy: [[3], [], []],
+    over: { MCI: FALLBACK_MCI },
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer.locator('.fl-hero-meaning')).toBeVisible({ timeout: 60_000 });
+  // The hero's number is no longer all usual: never said as the usual chance.
+  await expect(answer.locator('.fl-hero-meaning')).not.toHaveText(/^\S+ Usual chance/u);
+  // The block table: the fallback block shows its level and no Usual mark; the other blocks'
+  // cancels keep theirs.
+  const cells = await page
+    .getByTestId('flights-blocks')
+    .locator('.fl-value')
+    .evaluateAll((all) =>
+      all.map((cell) => ({
+        text: cell.textContent.trim(),
+        level: cell.getAttribute('data-level'),
+        usual: cell.querySelector('.fl-usual') !== null,
+        none: cell.classList.contains('is-none'),
+      })),
+    );
+  expect(cells).toHaveLength(10);
+  const cancels = cells.filter((_, index) => index % 2 === 0);
+  expect(cancels[3]).toMatchObject({ level: 'cancel', usual: false });
+  expect(cancels[3]?.text).toMatch(/^18%/u);
+  for (const [index, cell] of cancels.entries())
+    if (index !== 3 && !cell.none) expect(cell).toMatchObject({ level: null, usual: true });
+  // The usual rough day line hides once the day is no longer all usual.
+  await expect(page.locator('.fl-usual-note')).not.toContainText(['Usual rough day chance']);
+  await expect(page.locator('.fl-usual-note').first()).toHaveText(
+    'Usual means the usual rate for this time of year, in place of our forecast.',
+  );
+  // The map's dot is filled by the block's level, never hollow.
+  await expect.poll(() => shownTags(page), { timeout: 30_000 }).toContainEqual(['MCI', 'cancel']);
+});
+
+test('ranks a rough-weather fallback time on Best time to fly and never a usual one', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciWhy: [[3], [], []],
+    over: { MCI: FALLBACK_MCI, LAX: { runs: FALLBACK_MCI.runs } },
+  });
+  await page.goto('/?mode=flights&route=MCI-LAX');
+  const { levels, usual } = await routeCells(page);
+  // Every time is usual in part (MCI's cancels) but those in the fallback block (18:00).
+  expect(usual.some(Boolean)).toBe(true);
+  expect(usual.some((each) => !each)).toBe(true);
+  for (const [index, each] of usual.entries()) if (!each) expect(levels[index]).not.toBeNull();
+  const best = page.getByTestId('flights-best');
+  await expect(best.locator('.fl-hero-meaning')).not.toHaveText(
+    'The usual rate is in each chance here, so none of these times stands out.',
+  );
+});
+
 test('says no past days beside a forecast cancel chance, even where the late chance is usual', async ({
   page,
 }) => {
@@ -1222,13 +1296,14 @@ test('shows no track record count the live file contradicts, and a record that f
         fallback_units: 1200,
         fallback_skill: 0.041,
         fallback_skill_confirmed: 0.032,
+        fallback_bands: [3],
       })),
       fallback: ['DEN', 'LAX', 'MCI'].map((code) => ({ code, passed: [0, 7, 0, 0, 0] })),
     },
   });
   await page.goto('/?mode=flights&page=record');
   await expect(page.getByTestId('flights-track-fallback')).toHaveText(
-    'In bad weather at airports that did not pass: beat the usual rate by 4%. We had looked at this year before.',
+    'At other airports in strong wind: beat the usual rate by 4% (3% out of selection), on a year we had already studied.',
     { timeout: 60_000 },
   );
   await expect(page.getByTestId('flights-track-not-shown')).toHaveCount(0);

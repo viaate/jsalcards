@@ -1338,6 +1338,12 @@ export interface FlightsTargetTest {
    * scored on the odd ones, and the reverse.
    */
   readonly fallback_skill_confirmed: FlightsSkill | null;
+  /**
+   * The rough-weather bands kept for this target and lead (WIND, SNOW, ICE or THUNDER, in
+   * FlightsWhy order): the weather the fallback's chances were shown in (empty in older files and
+   * where none was kept).
+   */
+  readonly fallback_bands: readonly FlightsWhy[];
 }
 
 // live-day -----------------------------------------------------------------------
