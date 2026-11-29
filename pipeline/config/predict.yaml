@@ -10,7 +10,7 @@ labels:
   open_max_share: 0.10        # read on D and at most this share lit with any status
   audience_days: 2            # a station lists a district on at least this many days of the season
   market_rows_void: 5         # an empty read is void when a market peer holds this many rows
-  station_min_captures: 5     # a station with fewer populated captures in the archive never reads a district
+  station_min_captures: 5     # a station with fewer populated captures in the archive: its populated lists do not count; its empty lists still do (they can only say open)
   capture_min_share: 0.5      # on a storm day a populated read needs this share of its station's median rows
   storm_absence_share: 0.5    # on a storm day, absence is not open when this share of the market closed
   first_season: 2015          # 2015-16

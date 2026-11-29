@@ -45,6 +45,7 @@ from snowlight.predict.calendar import school_days, season_label
 from snowlight.predict.config import PIPELINE_ROOT, LabelSettings, PredictConfig
 from snowlight.predict.geography import REGION_OF, majority, neighbors
 from snowlight.predict.labels import (
+    COUNTED_STATES,
     LABEL_SCHEMA,
     DayLit,
     LabelChanges,
@@ -57,6 +58,7 @@ from snowlight.predict.labels import (
     fold_label_days,
     label_changes,
     parse_reads,
+    peer_rule_changes,
     plan_rows,
     probe_day,
     station_stats,
@@ -1373,6 +1375,85 @@ def gained_counts(gained: pl.DataFrame, labels: pl.DataFrame) -> dict[str, objec
         "none_rows": none,
         "share_of_none": round(gained.height / none, 6) if none else 0.0,
     }
+
+
+def wind_probe(  # noqa: PLR0913, PLR0917 - the archive, the directory, the labels and the plan
+    run: ArchiveRun,
+    schools: pl.DataFrame,
+    table: pl.DataFrame,
+    weather: pl.DataFrame,
+    labels: pl.DataFrame,
+    wind: pl.DataFrame,
+    config: PredictConfig,
+    *,
+    group_of: Callable[[str, date], str],
+    asks: Sequence[Mapping[str, object]] = (),
+    read_lines: Iterable[str] = (),
+) -> tuple[pl.DataFrame, dict[str, object]]:
+    """``predict labels --wind-probe`` (SCHOOLS-WIND W1c): ``labels-wind-probe.parquet``'s frame
+    (:func:`wind_probe_sets`, :func:`wind_probe_labels`) and its counts: per set
+    (:func:`probe_set_counts`); the wind plan's asks (``asks``) whose page became a read of
+    ``read_lines`` (``reads.jsonl``), those with a read that counts, and those whose station
+    carried no district that day (the audience start); the ``none`` rows those reads add
+    (:func:`gained_counts`); and the rows the peer rule would move
+    (:func:`~snowlight.predict.labels.peer_rule_changes`). It reads ``labels`` and writes
+    nothing: no label file changes."""
+    settings = config.labels
+    inputs = probe_label_inputs(run, schools, table, weather, settings)
+    sets = wind_probe_sets(labels, wind)
+    frame = wind_probe_labels(sets, labels, wind, inputs, run.lit_for, settings, group_of=group_of)
+    states = dict(zip(table["district"], table["state"], strict=True))
+    apart = set(config.backtest.apart)
+    test_seasons = [season for season in config.backtest.test_seasons if season not in apart]
+    keys = plan_read_keys(read_lines, asks)
+    counted = [key for key in keys if key is not None and key[2] in COUNTED_STATES]
+    no_audience = sum(
+        1
+        for station, moment, _state in counted
+        if not carries(inputs.audience, station, moment.date())
+    )
+    plan = {(station, moment) for station, moment, _state in counted}
+    changed, storm, mismatched = peer_rule_changes(
+        labels, wind.filter(pl.col("wind_mark")), settings.storm_absence_share
+    )
+    stats: dict[str, object] = {
+        "sets": {
+            name: probe_set_counts(frame.filter(pl.col("set") == name), states, test_seasons)
+            for name in PROBE_SET_NAMES
+        },
+        "plan": {
+            "asks": len(asks),
+            "read": sum(1 for key in keys if key is not None),
+            "counted_read": len(counted),
+            "counted_read_no_audience": no_audience,
+        },
+        "gained": gained_counts(plan_gained(labels, inputs, settings, plan), labels),
+        "peer_rule": {
+            "changed": changed,
+            "storm_rows": storm,
+            "storm_share": round(changed / storm, 6) if storm else 0.0,
+            "rebuild_mismatched": mismatched,
+        },
+        "test_seasons": test_seasons,
+        "seed": PROBE_SEED,
+    }
+    return frame, stats
+
+
+def clear_wind_probe(out: Path) -> None:
+    """Remove the wind probe's files, so none is left beside labels it was not made from."""
+    for name in PROBE_FILES:
+        (out / name).unlink(missing_ok=True)
+
+
+def write_wind_probe(out: Path, frame: pl.DataFrame, stats: Mapping[str, object]) -> None:
+    """Write ``labels-wind-probe.parquet`` and its counts, with the sha256 of the
+    ``labels.parquet`` beside it that the probe was made from (``labels_sha256``)."""
+    from snowlight.output import write_json  # noqa: PLC0415
+
+    found = {**stats, "labels_sha256": file_sha256(out / "labels.parquet")}
+    frame.write_parquet(out / PROBE_FILES[0])
+    write_json(out / PROBE_FILES[1], json.loads(json.dumps(found, default=str)))
 
 
 def probe_lines(stats: Mapping[str, object]) -> list[str]:

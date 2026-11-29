@@ -304,6 +304,12 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         action="store_true",
         help="fetch no wind file and write no weather-wind.parquet (the byte-equal gate's run)",
     )
+    labels.add_argument(
+        "--wind-probe",
+        action="store_true",
+        help="also write labels-wind-probe.parquet (SCHOOLS-WIND W1c: wind, matched and "
+        "placebo days labeled one way; no fit or backtest reads it)",
+    )
     labels.set_defaults(handler=run_labels)
 
     fit = actions.add_parser("train", help="fit the model and write model.json.gz")
@@ -552,6 +558,7 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
     )
     schools = pl.read_parquet(paths.directory / "schools.parquet")
     seasons = list(range(config.labels.first_season, season_of(date.today())))
+    train.clear_wind_probe(paths.out)
 
     def reused() -> _LabelsWeather:
         return _LabelsWeather(
@@ -585,7 +592,7 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
             found.weather,
         )  # fmt: skip
 
-    train.labels_sequence(
+    found = train.labels_sequence(
         paths.out,
         reuse=reused if args.reuse_weather else None,
         weather=made,
@@ -594,9 +601,10 @@ def run_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real 
         say=_out,
         warn=_err,
     )
+    code = labels_wind_probe(args, paths, schools, config, found) if args.wind_probe else 0
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     _out(f"labels: peak RSS {peak:,.0f} MB")
-    return 0
+    return code
 
 
 @dataclass(slots=True)
@@ -610,6 +618,10 @@ class _LabelsWeather:
     private_weather: pl.DataFrame
     places: train.HistoryPlaces | None = None
     classes: train.SchoolClasses | None = None
+    archive: train.ArchiveRun | None = None
+    """The matched archive the labels were made from (set by the labels step)."""
+    labels: pl.DataFrame | None = None
+    """``labels.parquet``'s frame (set by the labels step)."""
 
 
 def labels_outputs(  # pragma: no cover - the real archive
@@ -633,6 +645,7 @@ def labels_outputs(  # pragma: no cover - the real archive
     run = train.prepare_archive(paths, zone_of, args.workers, zone_of_private)
     labels = train.run_labels(run, schools, table, weather, config)
     labels.write_parquet(paths.out / "labels.parquet")
+    found.archive, found.labels = run, labels
     private_labels = train.run_private_labels(run, private, private_weather, labels, config)
     private_labels.write_parquet(paths.out / "labels-private.parquet")
     write_json(paths.out / "district-markets.json", dict(sorted(run.markets.items())))
@@ -714,6 +727,85 @@ def labels_wind(  # noqa: PLR0913, PLR0917 - the weather history's inputs and wh
         f"{fetched:.1f} s); wind zone book {stats['placement']} ({stats['seconds']} s)"
     )
     return frame, stats
+
+
+def labels_wind_probe(
+    args: argparse.Namespace,
+    paths: train.TrainPaths,
+    schools: pl.DataFrame,
+    config: PredictConfig,
+    found: _LabelsWeather,
+) -> int:  # pragma: no cover - the real archive, the cached NWS files and the registry
+    """``predict labels --wind-probe`` (SCHOOLS-WIND W1c), after every other output is written:
+    the probe file and its counts (:func:`train.wind_probe`), or, when it cannot be made, no
+    probe file, a line saying why and exit 1 (every other output stands)."""
+    from snowlight.sources.nws.http import HttpCache  # noqa: PLC0415
+    from snowlight.sources.stations.cli import WIND_WANTED  # noqa: PLC0415
+    from snowlight.sources.stations.registry import load_registry  # noqa: PLC0415
+    from snowlight.sources.stations.storms import load_county_codes  # noqa: PLC0415
+
+    record = paths.out / train.WIND_RECORD_FILES[0]
+    if found.archive is None or found.labels is None:
+        _err("wind probe: not made: the labels step left no archive run")
+        return 1
+    if not record.exists():
+        _err(
+            "wind probe: not made: no weather-wind.parquet beside this weather.parquet "
+            "(run without --no-wind); every other output stands"
+        )
+        return 1
+    started = time.monotonic()
+    try:
+        wind = pl.read_parquet(record)
+        registry = load_registry(paths.registry)
+        fips_of = {
+            station.id: tuple(station.counties.fips)
+            for station in registry.stations.values()
+            if station.counties is not None
+        }
+        window = Window(
+            config.weather.window_from, config.weather.window_until, config.weather.snapshot_hour
+        )
+        seasons = sorted({int(season) for season in found.labels["season"].unique().to_list()})
+        with HttpCache(inputs.client()) as http:
+            codes, _zones = load_county_codes(
+                seasons,
+                {fips for found_fips in fips_of.values() for fips in found_fips},
+                window,
+                http,
+                paths.weights_cache,
+                args.wind_cache,
+            )
+        groups: dict[tuple[str, date], str] = {}
+
+        def group_of(station: str, day: date) -> str:
+            key = (station, day)
+            if key not in groups:
+                groups[key] = train.station_group(
+                    [codes.get((fips, day), ()) for fips in fips_of.get(station, ())]
+                )
+            return groups[key]
+
+        wanted = json.loads(WIND_WANTED.read_text(encoding="utf-8"))
+        asks = list(wanted.get("asks") or []) if isinstance(wanted, dict) else []
+        with (paths.archive / "reads.jsonl").open(encoding="utf-8") as handle:
+            frame, stats = train.wind_probe(
+                found.archive, schools, found.table, found.weather, found.labels, wind, config,
+                group_of=group_of, asks=asks, read_lines=handle,
+            )  # fmt: skip
+        stats["seconds"] = round(time.monotonic() - started, 1)
+        train.write_wind_probe(paths.out, frame, stats)
+    except train.wind_failures() as error:
+        train.clear_wind_probe(paths.out)
+        _err(f"wind probe: not made ({type(error).__name__}: {error}); every other output stands")
+        return 1
+    for line in train.probe_lines(stats):
+        _out(line)
+    _out(
+        f"wind probe: {frame.height:,} rows in {train.PROBE_FILES[0]} "
+        f"({stats['seconds']} s); no fit or backtest reads it"
+    )
+    return 0
 
 
 def _tree_bytes(root: Path) -> int:  # pragma: no cover - the weights cache
