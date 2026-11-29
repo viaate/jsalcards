@@ -349,12 +349,45 @@ dispatches its successor (workflow_dispatch with the run's own token, naming the
 
 What starts a run: its predecessor; the `*/20` schedule (GitHub fires it late and seldom on this
 repository, so it is a backstop); every run of live-ingest.yml (workflow_run, requested); the
-owner (workflow_dispatch); and a push that changes the workflow file. The `check` job (a few
+owner (workflow_dispatch); a push that changes the workflow file; and the closings reader
+(below). The `check` job (a few
 seconds, no checkout, the Actions API) ends a run quietly when another run's `live` job is not
 completed, the predecessor named in `after` excepted; a push, or a check that failed, always
 goes on. The `live` job's concurrency group (`flights-live`, never cancelled) keeps one loop at a
 time whatever the check saw, so there is never a second writer, and the loop holds no group of
 live-ingest or live-read.
+
+The two loops watch each other (docs/live.md, "The reader", has the whole rule). While the
+`live` job's loop runs, `.github/scripts/cross-start.sh live-read.yml` checks the closings
+reader at once (cut at 40 s, after the background watch has started) and then every 10 minutes
+(in the background, from a step before the loop step; a step right after the loop step stops
+it, on a cancel too), and the reader job checks this
+workflow the same way. The loop step and the successor step are as before, and a loop never
+starts its own workflow there.
+
+- The other loop is dead only when none of its newest 100 runs on the default branch is active
+  (queued, in progress, waiting, requested or pending; a run queued for more than 30 minutes is
+  stranded and not counted) and the run that ended last ended 10 minutes ago or more in
+  failure, timed_out, startup_failure or success, or is a stranded run (none while 2 or more
+  stranded runs are listed: GitHub is then stranding new runs). 100 runs, not fewer: the
+  owner's timer starts a run here every 5 minutes that the `check` job ends in seconds, so 20
+  runs reach back only about 100 minutes of a 300-minute loop. The run that ended
+  last, not the newest created: the `check` job ends a start in seconds while a loop runs, and
+  that quick success must not stand for the loop. Then one dispatch with `ref` alone (for this
+  workflow: no `after`, so the `check` job runs in full and ends the run quietly if a loop
+  runs). None while a dispatched run of that workflow was created less than 30 minutes ago
+  (this holds across the watching loop's hand-offs), and none again for 30 minutes within one
+  run of the watching loop. A dead loop so starts again at most about 20 minutes after its run
+  ended (about 40 after its creation for a dispatched run that lasted under 20 minutes), while
+  the other loop runs.
+- A cancelled (or skipped) run that ended last starts nothing. A job cut by its
+  `timeout-minutes` (345 here) also ends cancelled, so the watch does not restart a loop that
+  hung that long; the schedule or live-ingest does. A disabled workflow is never dispatched:
+  the check reads its state first (one notice per watch). Disabling the workflow is the way to
+  stop the loop for good: after a cancel, the schedule or live-ingest begins the chain again.
+- Each check is one log line of codes and counts; a failed list or dispatch is one notice, and
+  the watch never fails a step or the job. Two watchers' starts at once can give two runs: the
+  `check` job or the concurrency group still keeps one loop, so there is never a second writer.
 
 ## The monthly job
 

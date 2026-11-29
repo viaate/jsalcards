@@ -157,11 +157,12 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   the loop and never takes the job past its timeout, which would cancel it before its
   successor and end push. A set-up step past its bound fails the job before the loop: no
   successor and no `chain` record, so the timer's `reader` job or the schedule starts the
-  next run 5-20 minutes on.
+  next run 5-20 minutes on, or the Flights loop's watch within about 40 minutes (below).
   Its successor step runs whether the loop succeeded or failed (never on a cancel, and never
   when the loop did not run because the directory step failed: the `reader` job or the
-  schedule starts the next run 5-20 minutes on, not a tight chain of cold runs), 3 tries; a
-  successor that cannot be dispatched is a warning and the `chain` alert.
+  schedule starts the next run 5-20 minutes on, or the Flights loop's watch within about 40
+  minutes, not a tight chain of cold runs), 3 tries; a successor that cannot be dispatched is
+  a warning and the `chain` alert.
 - **Restarters.** The successor step; live-ingest.yml's `reader` job on every tick (it starts
   one when no live-read run has a reader job that is not completed (the evidence job after it
   is not counted), and switches a run whose mode is
@@ -175,7 +176,77 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   the time and none for up to 5.9 hours at a stretch. A pending one starts as soon as a run
   ends with no successor, by the same group rule that starts every successor (11-30 s after
   its predecessor's job ends); with none pending, the schedule restarts the chain only at
-  GitHub's next scheduled run. The timer's `reader` job is the restarter to count on.
+  GitHub's next scheduled run. The Flights loop's watch (below) starts a dead reader about 20
+  minutes after its run ended (about 40 after its creation for a dispatched run that lasted
+  under 20 minutes), while the Flights loop runs. The timer's `reader` job is the
+  restarter to count on when the timer runs; while the timer is stopped, the Flights loop's
+  watch is.
+- **The two loops watch each other.** While the reader job's loop runs,
+  `.github/scripts/cross-start.sh flights-live.yml` checks the Flights loop at once and then
+  every 10 minutes (in the background, from a step before the loop step; a step right after
+  the loop step stops it, on a cancel too). The step starts the background watch first and
+  cuts the check at once at 40 s (one `::notice::`), so a slow API never holds the loop's
+  start or leaves the loop unwatched. The Flights loop's `live` job checks this
+  workflow the same way (docs/flights.md, "The live loop"). No job, runner, secret,
+  permission or input is added for it; the loop step and the successor step are as before.
+  - A check lists the other workflow's newest 100 runs on the default branch, in one call.
+    Not fewer: while the owner's timer runs, every tick starts a flights-live run that its
+    `check` job ends in seconds (about 12 an hour), so 20 runs reach back only about 100
+    minutes and the running Flights loop falls out of the list; 100 reach back about 8 hours
+    while the timer runs, past either loop job's 345-minute timeout (flights-live's `check`
+    job lists 100 for the same reason). In one rare case the window is too short: a
+    flights-live push run (its `check` job never ends a push) can wait hours in the
+    concurrency group before its loop starts, so the run can leave the list while it still
+    loops. A check then reads no active run and may start one extra flights-live run, which
+    that run's `check` job ends in seconds; there is never a second loop. A run queued, in
+    progress, waiting, requested or pending is active, except one queued for more than 30
+    minutes (GitHub can strand a run in "queued", as live-ingest 45651601694 shows). With no
+    run active, the run that ended last decides (a stranded run counts as ended when it was
+    created), not the newest created: flights-live's `check` job ends a start in about 8 s
+    while a loop runs, so the newest created run is often such a success that ended hours
+    before the loop did. The other loop is dead only when the run that ended last ended 10
+    minutes ago or more in failure, timed_out, startup_failure or success, or is a stranded
+    run; any other conclusion, or a run not completed, starts nothing. A handoff never looks
+    like that: the successor is dispatched before its predecessor ends. A stranded run that
+    ended last starts nothing when 2 or more stranded runs are listed (one `::notice::` per
+    watch): GitHub is then stranding new runs, and a dispatch would only queue one more, so a
+    queue fault adds at most one stuck run while an earlier stranded run is listed.
+  - On dead, the check dispatches that workflow once with `ref` alone (live-read gets no
+    `mode`, so `LIVE_PUBLISH` decides as for every start; flights-live gets no `after`, so
+    its `check` job runs in full). There is no dispatch while a run of that workflow
+    dispatched by anyone (a successor, a watch, the owner) was created less than 30 minutes
+    ago, read from the same list, so this holds across the watching loop's own hand-offs; and
+    within one run of the watching loop, none again for 30 minutes after its own dispatch,
+    even one that failed. So a loop whose runner is lost (live-read run 46216564068, Nov 29
+    07:42:56Z) starts again at most about 20 minutes after its run ended (10 minutes of quiet,
+    then the next check within 10 minutes), while the other loop runs; a dispatched run that
+    lasted under 20 minutes, at most about 40 minutes after it was created. A loop never
+    starts its own workflow here: its successor step stays its only self-start.
+  - A cancelled (or skipped) run that ended last is taken as a person's stop and starts
+    nothing. A job cut by its `timeout-minutes` also ends cancelled, so a loop that hangs to
+    its job's 345 minutes is not restarted by the watch either (the successor step does not
+    run then): the timer, the schedule or a push starts it. The loop step's own bounds (each
+    pass under a hard limit, the pulse watch) are what keep a loop from reaching that timeout.
+  - A disabled workflow is never dispatched: just before a dispatch the check reads the
+    workflow's state, and when it is not `active` that is one `::notice::` per watch (a plain
+    line at each later check) and no dispatch. Disabling the workflow is the way to stop a
+    loop for good: after a cancel, a later start (the schedule, the timer, a push) begins the
+    chain again.
+  - Every check is one log line of codes and counts (`cross-start: flights-live: active (1
+    in_progress)`, `cross-start: live-read: no active run, newest failure ended 14 min ago:
+    dispatched (HTTP 204)`): the first in the start step's log, the later ones printed by the
+    stop step. A list or a dispatch that fails is one `::notice::` line (a dispatch is tried
+    again at most every 30 minutes). The stop step ends the watch's process group only when
+    that group still runs the watch. The watch never fails
+    a step or the job, and it ends with the loop step (its own limit is 330 minutes, under
+    the job's 345).
+  - It never gives a second writer: the other workflow's concurrency group still keeps one
+    loop. Both watchers seeing a dead loop at the same moment can dispatch twice; the extra
+    run waits as the group's pending job, or ends at the Flights `check` job. Each watcher
+    makes at most 12 API calls an hour (a list every 10 minutes, and on a dead loop a read of
+    the workflow's state before each dispatch, a dispatch at most twice), far under the
+    token's limit. With both loops dead at once neither watcher runs, and the
+    restarters above start them.
 - **One at a time.** The job-level concurrency group `live-read` keeps one reader job, so
   there is one writer of the state and of the prefix.
 - **Stuck passes.** A pass is cut 30 s after its 240 s deadline whatever its workers do: the

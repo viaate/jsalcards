@@ -640,6 +640,7 @@ def test_live_read_gives_each_token_only_to_the_steps_that_use_it() -> None:
     }
     assert _env_holders(workflow, "read", "github.token") == {
         "directory",
+        "cross-start",
         "loop",
         "successor",
         "push",

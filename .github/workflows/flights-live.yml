@@ -12,11 +12,21 @@
 #
 # What starts it: its predecessor, the 20-minute schedule (GitHub fires it late and seldom on
 # this repository: a backstop), every run of live-ingest.yml (workflow_run, as before), the
-# owner (workflow_dispatch) and a push that changes this file. The `check` job (a few seconds,
-# no checkout) ends a run quietly when another run's `live` job is not completed (the run named
-# in `after` excepted, and never on a push); the job-level concurrency group keeps one `live`
-# job at a time anyway, so there is never a second writer. It holds no group of live-ingest or
-# live-read.
+# owner (workflow_dispatch), a push that changes this file, and the closings reader
+# (live-read.yml's reader job) when this loop is dead: no run of it active (a run stranded in
+# queued for over 30 minutes is not counted) and the run that ended last (not a start the
+# `check` job ended in seconds while a loop ran, which almost always ended earlier) ended 10
+# minutes ago or more in success or failure of any kind, or is that stranded run (.github/
+# scripts/cross-start.sh, whose header has the full rule: a check every 10 minutes, no start
+# within 30 minutes of a dispatched run, no `after`). The `live` job watches live-read.yml the same way.
+# A run that ended last cancelled starts nothing there (a run cut by its job's timeout ends
+# cancelled too), and a disabled workflow is never started: disabling it is the way to stop
+# the loop for good. The `check`
+# job (a few seconds, no checkout) ends a run quietly when another run's `live` job is not
+# completed (the run named in `after` excepted, and never on a push); the job-level concurrency
+# group keeps one `live` job at a time anyway, so there is never a second writer (two watchers'
+# starts at once included: the extra run waits or ends at the check). It holds no group of
+# live-ingest or live-read.
 #
 # The pass reads the newest 00Z forecast bulletins (the public NBM bucket), the FAA airport
 # status, the NWS alerts and the weather reports, and writes v1/flights/live/<slot>.json and
@@ -165,6 +175,31 @@ jobs:
         timeout-minutes: 10
         run: uv sync --locked --no-dev
 
+      # The Flights loop watches the closings reader while it runs and starts it when it is dead
+      # (.github/scripts/cross-start.sh: no live run, the run that ended last ended 10 minutes
+      # ago or more in success or failure of any kind, or a run stranded in queued for over 30
+      # minutes; never after a cancel or for a disabled workflow): one check every 10 minutes
+      # in the background, started first, then one check now, cut at 40 s so a slow API never
+      # holds the loop's start or meets the step's timeout; the background one is stopped right
+      # after the loop step. Never this
+      # workflow: the successor step stays its only self-start. A problem here is a notice,
+      # never a failure.
+      - if: steps.token.outputs.ready == 'true'
+        id: cross-start
+        name: Watch the closings reader
+        working-directory: .
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          temp="${RUNNER_TEMP:-/tmp}"
+          setsid bash .github/scripts/cross-start.sh live-read.yml 600 19800 \
+            < /dev/null > "$temp/cross-start.log" 2>&1 &
+          echo "$!" > "$temp/cross-start.pgid"
+          timeout 40 bash .github/scripts/cross-start.sh live-read.yml \
+            || echo "::notice::cross-start: live-read: the first check took over 40 s and was cut: the background watch goes on"
+
       # The trip alerts (docs/flights-trips.md, flights spec D12) follow each pass that wrote:
       # `snowlight notify flights` reads the saved trips from the accounts database (D1, over the
       # Cloudflare API with the API's own two secrets) and the files just published (through
@@ -183,6 +218,27 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           SNOWLIGHT_API_ROOT: ${{ vars.SNOWLIGHT_API_ROOT }}
         run: uv run snowlight flights loop --until +300m
+
+      # The watch ends with the loop (a cancel and a failed loop included), and its checks'
+      # lines are printed here.
+      - if: steps.token.outputs.ready == 'true' && always()
+        id: cross-stop
+        name: Stop the closings watch
+        working-directory: .
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          temp="${RUNNER_TEMP:-/tmp}"
+          touch "$temp/cross-start.stop"
+          group=$(tr -d '[:space:]' 2>/dev/null < "$temp/cross-start.pgid" || true)
+          # only a group that still runs the watch (a number saved hours ago can be reused)
+          case "$group" in '' | *[!0-9]* | 0 | 1) group="" ;; esac
+          if [ -n "$group" ] && ps -eo pgid=,args= 2>/dev/null \
+            | awk -v g="$group" '$1 == g && /cross-start\.sh/ { found = 1 } END { exit !found }'; then
+            kill -TERM -- "-$group" 2>/dev/null || true
+          fi
+          if [ -f "$temp/cross-start.log" ]; then cat "$temp/cross-start.log"; fi
+          exit 0
 
       # Not on cancel: cancelling a run (or disabling the workflow) stops the chain. Not when the
       # loop never ran (a set-up step failed): the schedule or live-ingest starts the next run,
