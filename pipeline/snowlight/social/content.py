@@ -236,6 +236,18 @@ def _library_image(path: Path, facts: Facts) -> Image | None:
     )
 
 
+def _library(social: Path, facts: Facts) -> tuple[list[Image], list[str]]:
+    """The library's cards, and the ids of the waitlist cards the launch retired."""
+    images: list[Image] = []
+    retired: list[str] = []
+    for path in sorted((social / "images").glob("*.json")):
+        if (image := _library_image(path, facts)) is None:
+            retired.append(path.stem)
+        else:
+            images.append(image)
+    return images, retired
+
+
 def load(root: Path) -> Content:
     """The ``social/`` folder under the repository root.
 
@@ -259,13 +271,7 @@ def load(root: Path) -> Content:
         except (OSError, ValueError) as error:
             raise ContentError(f"social/{FACTS_AT_LAUNCH}: {error}") from error
         facts_file = FACTS_AT_LAUNCH
-    images: list[Image] = []
-    retired: list[str] = []
-    for path in sorted((social / "images").glob("*.json")):
-        if (image := _library_image(path, facts)) is None:
-            retired.append(path.stem)
-        else:
-            images.append(image)
+    images, retired = _library(social, facts)
     queue: list[Queued] = []
     for path in sorted((social / "queue").glob("*.json")):
         try:
