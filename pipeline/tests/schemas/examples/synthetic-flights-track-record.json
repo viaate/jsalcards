@@ -74,5 +74,17 @@
       "days_in_month": 31,
       "days_scored": 29
     }
+  ],
+  "fallback": [
+    {
+      "code": "BBB",
+      "passed": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
   ]
 }

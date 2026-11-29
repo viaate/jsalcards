@@ -46,9 +46,15 @@ def test_documents_are_immutable(entry: PublishedFile) -> None:
         setattr(document, field, None)
 
 
-ADDED_LATER: frozenset[tuple[str, str]] = frozenset({("live-day", "details")})
+ADDED_LATER: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("live-day", "details"),
+        ("flights-track-record", "fallback"),
+    }
+)
 """Top-level fields added after files were published, with a default, so the files written before
-them (a day timeline the predictor's labels read back for weeks) still read: as none."""
+them (a day timeline the predictor's labels read back for weeks; the host's track record before
+the rough-weather fallback) still read: as none."""
 
 
 def test_every_field_is_required(entry: PublishedFile) -> None:
