@@ -373,6 +373,7 @@ class Repo:
         self.race: Callable[[], None] | None = None
         self.tokens: set[str] = set()
         self.messages: list[str] = []
+        self.authors: list[tuple[object, object]] = []
 
     @staticmethod
     def _sha(text: str) -> str:
@@ -399,6 +400,7 @@ class Repo:
             body = json.loads(request.read())
             sha = self._sha(f"{body['tree']}{body['parents']}")
             self.messages.append(str(body["message"]))
+            self.authors.append((body.get("author"), body.get("committer")))
             self.commits[sha] = body["tree"]
             self.parents[sha] = list(body["parents"])
             return httpx.Response(201, json={"sha": sha})
@@ -553,6 +555,23 @@ def test_github_malformed_answers_are_publish_errors() -> None:
 def test_github_refuses_bytes_that_are_not_text() -> None:
     with pytest.raises(PublishError, match="UTF-8"):
         _github(Repo()).write({"v1/live/closings.json": base64.b64decode("//79")})
+
+
+def test_every_commit_is_the_actions_bot_never_the_token_owner() -> None:
+    """Author and committer are the Actions bot on every write, so the live passes never count
+    on the token owner's contribution graph (docs/live.md)."""
+    from snowlight.live.publishers import BOT  # noqa: PLC0415
+
+    repo = Repo()
+    host = _github(repo)
+    host.write({"v1/live/closings.json": b"{}"})
+    host.write({"v1/live/alerts.json": b"[]"})
+    bot = {
+        "name": "github-actions[bot]",
+        "email": "41898282+github-actions[bot]@users.noreply.github.com",
+    }
+    assert dict(BOT) == bot
+    assert repo.authors == [(bot, bot), (bot, bot)]
 
 
 def test_a_commit_message_is_one_writes_and_never_sticks_to_the_next() -> None:

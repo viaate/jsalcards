@@ -69,6 +69,12 @@ switch drill's (E8)."""
 _KEY: Final = re.compile(r"(?:v1|v1-shadow|v1-rehearse)(?:/[a-z0-9][a-z0-9._-]*)+\.json")
 CONTENT_TYPE: Final = "application/json; charset=utf-8"
 DEFAULT_MESSAGE: Final = "Publish the live files"
+BOT: Final = {
+    "name": "github-actions[bot]",
+    "email": "41898282+github-actions[bot]@users.noreply.github.com",
+}
+"""The author and committer of every live commit: the Actions bot, not the token's owner, so the
+pass commits never count on the owner's GitHub contribution graph (docs/live.md)."""
 CACHE_CONTROL: Final = "public, max-age=15, stale-while-revalidate=15"
 """Spec 9.1: the edge and the browser keep a copy at most 15 s, then revalidate."""
 EMPTY_SHA256: Final = hashlib.sha256(b"").hexdigest()
@@ -1018,7 +1024,13 @@ class GitHubPublisher:
                 "POST",
                 "git/commits",
                 what="write commit",
-                body={"message": self.message, "tree": new_tree, "parents": [head]},
+                body={
+                    "message": self.message,
+                    "tree": new_tree,
+                    "parents": [head],
+                    "author": dict(BOT),
+                    "committer": dict(BOT),
+                },
             ),
             "write commit",
         )

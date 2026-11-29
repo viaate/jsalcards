@@ -458,7 +458,11 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   a blank) gets its own message, by default `Publish the live files (live-read run <id>)`, so
   a reader commit under `v1/` can always be told apart from the overrides job's. The
   overrides job (`live overrides`) keeps the message it always wrote, `Publish the live
-  files`. The owner's stop writes `live-blank <prefixes> hold|blank|release <time>`.
+  files`. The owner's stop writes `live-blank <prefixes> hold|blank|release <time>`. Every
+  commit's author and committer is the Actions bot (`github-actions[bot]`, its noreply address;
+  `publishers.BOT`), never the token's owner, so the passes (about 300 commits a day) do not
+  count on the owner's GitHub contribution graph. GitHub still shows the owner as the one who
+  pushed, since the token is theirs.
 - **Logs** are public for 90 days: `PYTHONWARNINGS=ignore`, the redacting formatter on the root
   logger (a library's or a warning's record prints no words), `httpx` and `httpcore` at
   WARNING, and an uncaught exception prints its type only, in the main thread, in any other
