@@ -18,6 +18,7 @@ import {
   readWaivers,
   airportWaivers,
   waiverState,
+  testYearReadBefore,
   trackRecordFits,
 } from '../data';
 import type { FlightsAirportLive, FlightsTrackRecord } from '../../../types/generated';
@@ -389,5 +390,14 @@ describe('the track record against the live file (LR-SF2)', () => {
       rough: [null, null, null],
     });
     expect(trackRecordFits(gate, liveFile([none], MADE), ZONES)).toBe(true);
+  });
+});
+
+describe('testYearReadBefore', () => {
+  it('is true only for a test year that overlaps the months read band by band', () => {
+    expect(testYearReadBefore('2025-10-01', '2026-09-30')).toBe(true);
+    expect(testYearReadBefore('2025-12-01', '2026-11-30')).toBe(true);
+    expect(testYearReadBefore('2026-10-01', '2027-09-30')).toBe(false);
+    expect(testYearReadBefore('2023-10-01', '2024-09-30')).toBe(false);
   });
 });

@@ -10,7 +10,7 @@
   } from '../../copy-flights';
   import PanelShell from '../../ui/PanelShell.svelte';
   import type { FlightsTargetTest, FlightsTrackRecord } from '../../types/generated';
-  import { trackRecordFits } from './data';
+  import { testYearReadBefore, trackRecordFits } from './data';
   import type { FlightsFiles, LiveRead } from './data';
 
   interface Props {
@@ -48,7 +48,7 @@
    * The record line for the chances the rough-weather fallback showed in the test year, naming
    * the bands kept, or null where it showed none (older records have none of these fields).
    */
-  function fallbackSaid(test: FlightsTargetTest): string | null {
+  function fallbackSaid(test: FlightsTargetTest, first: string, last: string): string | null {
     const units: unknown = test.fallback_units;
     const skill: unknown = test.fallback_skill;
     const confirmed: unknown = test.fallback_skill_confirmed;
@@ -59,19 +59,18 @@
       test.fallback_bands,
       skill,
       typeof confirmed === 'number' ? confirmed : null,
+      testYearReadBefore(first, last),
     );
   }
   /** One line a target, at the shortest lead the test scored (the evening before). */
-  const tests = $derived(
-    record === null || record === undefined
-      ? []
-      : TARGET_KEYS.flatMap((key, target) => {
-          const test = record?.tests
-            .filter((t) => t.target === target)
-            .sort((a, b) => a.lead - b.lead)[0];
-          return test === undefined ? [] : [{ key, test, fallback: fallbackSaid(test) }];
-        }),
-  );
+  function rows(read: FlightsTrackRecord) {
+    return TARGET_KEYS.flatMap((key, target) => {
+      const test = read.tests.filter((t) => t.target === target).sort((a, b) => a.lead - b.lead)[0];
+      if (test === undefined) return [];
+      return [{ key, test, fallback: fallbackSaid(test, read.test_first, read.test_last) }];
+    });
+  }
+  const tests = $derived(record === null || record === undefined ? [] : rows(record));
 </script>
 
 <!-- How our flight chances did (flights spec D9): the held-out test, then each month scored. -->

@@ -1217,13 +1217,15 @@ const BAND_WORDS: Readonly<Record<number, string>> = {
  * Under a target's line, where the rough-weather fallback showed the model's chance in the test
  * year at airports whose own test failed, naming only the bands kept (FlightsWhy numbers, in
  * that order): "At other airports in strong wind: beat the usual rate by 4% (3% out of
- * selection), on a year we had already studied." The test year was read band by band before
- * that gate was set, so the line says so. Null when no band is named.
+ * selection), on a year we had already studied." `readBefore`: whether the record's test year
+ * was read band by band before that gate was set (data.ts testYearReadBefore); only then does the
+ * line end so. Null when no band is named.
  */
 export function fallbackLine(
   bands: readonly number[],
   skill: number,
   confirmed: number | null,
+  readBefore: boolean,
 ): string | null {
   const words = bands.flatMap((band) => {
     const word = BAND_WORDS[band];
@@ -1242,7 +1244,8 @@ export function fallbackLine(
       : outWhole > 0
         ? `${String(outWhole)}% out of selection`
         : 'did not beat it out of selection';
-  return `At other airports in ${named}: ${beat} (${out}), on a year we had already studied.`;
+  const studied = readBefore ? ', on a year we had already studied' : '';
+  return `At other airports in ${named}: ${beat} (${out})${studied}.`;
 }
 
 /** A scored month: "Sep 2026: 30 of 30 days scored, 3 rough days, 2 caught." */

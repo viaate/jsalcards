@@ -754,19 +754,25 @@ describe('the record beside a usual cancel chance (LR-SF1)', () => {
   });
 
   it('says the fallback’s skill plainly, and that the year was looked at before', () => {
-    expect(fallbackLine([3], 0.041, 0.032)).toBe(
+    expect(fallbackLine([3], 0.041, 0.032, true)).toBe(
       'At other airports in strong wind: beat the usual rate by 4% (3% out of selection), on a year we had already studied.',
     );
-    expect(fallbackLine([0, 1, 3], 0.004, -0.02)).toBe(
+    expect(fallbackLine([0, 1, 3], 0.004, -0.02, true)).toBe(
       'At other airports in snow, ice or strong wind: did not beat the usual rate (did not beat it out of selection), on a year we had already studied.',
     );
-    expect(fallbackLine([2], 0.05, null)).toBe(
+    expect(fallbackLine([2], 0.05, null, true)).toBe(
       'At other airports in thunder: beat the usual rate by 5% (not scored out of selection), on a year we had already studied.',
     );
     // Only the bands kept are named, and with none the line is not said at all.
-    expect(fallbackLine([0, 3], -0.1, 0.02)).toContain('in snow or strong wind: did not beat');
-    expect(fallbackLine([], 0.1, 0.1)).toBeNull();
-    expect(fallbackLine([4], 0.1, 0.1)).toBeNull();
+    expect(fallbackLine([0, 3], -0.1, 0.02, true)).toContain(
+      'in snow or strong wind: did not beat',
+    );
+    expect(fallbackLine([], 0.1, 0.1, true)).toBeNull();
+    expect(fallbackLine([4], 0.1, 0.1, true)).toBeNull();
+    // A test year nobody read band by band before: the line does not say it was.
+    expect(fallbackLine([2], 0.05, 0.04, false)).toBe(
+      'At other airports in thunder: beat the usual rate by 5% (4% out of selection).',
+    );
   });
 
   it('dates a track record whose scores are not for the map’s chances', () => {

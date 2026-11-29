@@ -768,6 +768,39 @@ test('shows a rough-weather fallback block as a forecast among usual ones', asyn
   await expect.poll(() => shownTags(page), { timeout: 30_000 }).toContainEqual(['MCI', 'cancel']);
 });
 
+test('says a hub’s rough-weather fallback block as a forecast, never as the usual chance', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  // DEN to LAX has no nonstop flights: DEN flies to MCI, which flies on to LAX, so MCI is the hub.
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciWhy: [[3], [], []],
+    over: { MCI: FALLBACK_MCI },
+    routes: {
+      DEN: [
+        {
+          carrier: 'WN',
+          number: 77,
+          to_airport: 'MCI',
+          leaves: 600,
+          lands: 840,
+          weekdays: 127,
+          days: 30,
+          cancelled: 0,
+          late: 1,
+        },
+      ],
+    },
+  });
+  await page.goto('/?mode=flights&route=DEN-LAX');
+  const hub = page.getByTestId('flights-hubs').locator('li');
+  await expect(hub).toHaveCount(1, { timeout: 60_000 });
+  // The hub's number is its riskiest time left today, the evening's fallback block: a forecast,
+  // named as that time's and never said as the usual chance (the other blocks' cancels are usual).
+  await expect(hub).toHaveText('MCI, Kansas City: Chance of a cancel this evening: 18%');
+});
+
 test('ranks a rough-weather fallback time on Best time to fly and never a usual one', async ({
   page,
 }) => {

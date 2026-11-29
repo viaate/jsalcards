@@ -375,6 +375,21 @@ function leadBits(entry: FlightsAirportLive, day: number, zone: string | undefin
 }
 
 /**
+ * The months already read band by band before the rough-weather gate was set (the committed
+ * model's validation and test years, read by the one-off that set its bands and by the windy-days
+ * work): ISO dates, both inclusive.
+ */
+export const READ_BAND_BY_BAND = ['2024-10-01', '2026-09-30'] as const;
+
+/**
+ * Whether a track record's test year (`first` to `last`, ISO dates) overlaps the months already
+ * read band by band, so its fallback line says so. A later refit's test year past them was not.
+ */
+export function testYearReadBefore(first: string, last: string): boolean {
+  return first <= READ_BAND_BY_BAND[1] && last >= READ_BAND_BY_BAND[0];
+}
+
+/**
  * Whether the track record can be for the chances `live` shows (LR-SF2): false where the live
  * file shows a forecast value (its usual bit off) of a target on a day whose lead class the
  * record's gate for that airport and target did not pass, or at an airport the record does not
