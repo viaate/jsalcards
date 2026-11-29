@@ -546,6 +546,24 @@ class FlightsTargetTest(PublishedModel):
             " chance where it passed, the usual rate elsewhere."
         )
     )
+    fallback_units: Count = Field(
+        default=0,
+        description=(
+            "Departures (arrivals) the rough-weather fallback alone showed the model's chance"
+            " for in the test year."
+        ),
+    )
+    fallback_skill: FlightsSkill | None = Field(
+        default=None,
+        description="The skill of the chances the fallback showed (none: it showed none).",
+    )
+    fallback_skill_confirmed: FlightsSkill | None = Field(
+        default=None,
+        description=(
+            "Out of selection: per band, the airports its guard keeps on the even weeks of the"
+            " test year scored on the odd ones, and the reverse."
+        ),
+    )
 
 
 class FlightsAirportGate(PublishedModel):
@@ -707,6 +725,25 @@ def _shape(value: tuple[tuple[float, ...], ...] | tuple[float, ...], blocks: boo
             raise ValueError("a row of usual rates is not twelve months")
 
 
+class FlightsFallback(PublishedModel):
+    """One rough-weather band that passed its gate for a target and lead on the validation
+    year: at the airports listed (whose own gate failed, and that passed the band's guard), a
+    block whose own forecast is in the band shows the model's chance."""
+
+    why: FlightsWhy = Field(description="The band: WIND, SNOW, ICE or THUNDER.")
+    airports: tuple[FlightsAirportCode, ...] = Field(
+        description="The airports it shows at, in code order."
+    )
+
+    @model_validator(mode="after")
+    def _sorted(self) -> Self:
+        if list(self.airports) != sorted(set(self.airports)):
+            raise ValueError("the airports are not in code order, or one is listed twice")
+        if self.why not in {FlightsWhy.WIND, FlightsWhy.SNOW, FlightsWhy.ICE, FlightsWhy.THUNDER}:
+            raise ValueError("not a rough-weather band")
+        return self
+
+
 class FlightsFit(PublishedModel):
     """One regression: ``chance = 1 / (1 + exp(-(intercept + sum(coef * (x - mean) / scale))))``
     over the inputs in :class:`FlightsInput` order."""
@@ -723,11 +760,21 @@ class FlightsFit(PublishedModel):
             " days show the usual rate."
         )
     )
+    fallback: tuple[FlightsFallback, ...] = Field(
+        default=(),
+        description=(
+            "The rough-weather bands that passed for this target and lead, in FlightsWhy order"
+            " (empty in older files)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _lengths(self) -> Self:
         if not len(self.coef) == len(self.mean) == len(self.scale):
             raise ValueError("coef, mean and scale differ in length")
+        whys = [int(band.why) for band in self.fallback]
+        if whys != sorted(set(whys)):
+            raise ValueError("the fallback bands are not in order, or one is listed twice")
         return self
 
 

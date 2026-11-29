@@ -17,7 +17,7 @@ gates fixed, and the test year scores the published choice once.
 
 import itertools
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Final
@@ -31,6 +31,7 @@ from snowlight.flights.bts import Month, kept_months, scan
 from snowlight.flights.features import BLOCK_COLUMNS, block_features, with_hubs
 from snowlight.flights.obs import OBSERVED_COLUMNS, with_observed
 from snowlight.flights.spans import carrier_weather, weather_days
+from snowlight.schemas.flights import FlightsWhy
 
 DAY_COLUMNS: Final = BLOCK_COLUMNS
 
@@ -465,6 +466,222 @@ class Tested:
     confirmed_with_not_weather: fm.Score | None = None
     """:attr:`confirmed` with those spans put back in: the airports each half of the weather
     days chose, scored on every row of the other half, their non-weather days too."""
+    reasons: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    """Per airport tested, why its chance did not pass (:func:`snowlight.flights.model.why_not`,
+    the target out of selection, the pooled drop); empty exactly where it passed. Only where
+    this test set the gates."""
+    bands: tuple["BandLine", ...] = ()
+    """The rough-weather band gate's lines (:func:`band_gate`), where this test set it."""
+    fallback_shown: fm.Score = field(default_factory=lambda: fm.combined(()))
+    """The rows the files show by the rough-weather fallback alone (the model's chance at an
+    airport whose own gate failed, in a band that passed)."""
+    fallback_out: fm.Score = field(default_factory=lambda: fm.combined(()))
+    """The same out of selection: per band, the guard and the drop chosen on the even ISO
+    weeks scored on the odd-week rows, and the reverse (:func:`band_choice`)."""
+
+
+@dataclass(frozen=True, slots=True)
+class BandChoice:
+    """Which airports a band would show at, chosen on some rows (:func:`band_choice`)."""
+
+    kept: tuple[str, ...]
+    """The airports that met the guard's minimum, passed it and were not dropped."""
+    few: tuple[str, ...]
+    """Under :data:`snowlight.flights.model.GUARD_EVENTS` band events on
+    :data:`snowlight.flights.model.GUARD_DAYS` distinct days: they keep the usual rate."""
+    guarded: tuple[str, ...]
+    """Taken out by the guard (:func:`snowlight.flights.model.guard_ok`)."""
+    dropped: tuple[str, ...]
+    """Taken out by :func:`snowlight.flights.model.drop_under_said` over the band's rows."""
+    scores: dict[str, fm.Score] = field(default_factory=dict)
+    """Each airport's own band rows."""
+    days: dict[str, int] = field(default_factory=dict)
+    """Each airport's distinct days with a band event."""
+
+
+@dataclass(frozen=True, slots=True)
+class BandLine:
+    """One target, lead and band of the rough-weather gate, on the year that sets it."""
+
+    target: str
+    lead: int
+    band: FlightsWhy
+    tried: bool
+    """Leads 2 and 3 are tried only where the band passed at lead 1."""
+    pooled: fm.Score = field(default_factory=lambda: fm.combined(()))
+    """The band's rows at every airport whose own gate failed, before the guard."""
+    pooled_lower: float = float("-inf")
+    choice: BandChoice = field(default_factory=lambda: BandChoice((), (), (), ()))
+    shown: fm.Score = field(default_factory=lambda: fm.combined(()))
+    """The rows the band would show (the airports kept)."""
+    shown_lower: float = float("-inf")
+    out: fm.Score = field(default_factory=lambda: fm.combined(()))
+    """Out of selection: the choice made on the even weeks scored on the odd-week rows, and the
+    reverse."""
+    out_lower: float = float("-inf")
+    passed: bool = False
+    """Its checks passed, pooled and out of selection (before the union check)."""
+    kept: bool = False
+    """It passed and the union check kept it: the model file names it."""
+
+
+def band_choice(  # noqa: PLR0913, PLR0917 - one target and lead's rows
+    scored: Callable[..., fm.Score],
+    rows: np.ndarray,
+    apts: np.ndarray,
+    days: np.ndarray,
+    p: np.ndarray,
+    events: np.ndarray,
+    trials: np.ndarray,
+) -> BandChoice:
+    """The airports a band shows at, chosen on ``rows``: each airport needs
+    :data:`snowlight.flights.model.GUARD_EVENTS` band events on
+    :data:`snowlight.flights.model.GUARD_DAYS` distinct days or more and its own band rows
+    passing :func:`snowlight.flights.model.guard_ok`; then, pooled over those, the airports
+    :func:`snowlight.flights.model.drop_under_said` takes out."""
+    few: list[str] = []
+    guarded: list[str] = []
+    passing: list[str] = []
+    scores: dict[str, fm.Score] = {}
+    counted: dict[str, int] = {}
+    for code in sorted({str(c) for c in apts[rows]}):
+        mine = rows & (apts == code)
+        test = scored(mine)
+        scores[code] = test
+        counted[code] = len(np.unique(days[mine & (events > 0)]))
+        if test.events < fm.GUARD_EVENTS or counted[code] < fm.GUARD_DAYS:
+            few.append(code)
+        elif not fm.guard_ok(test):
+            guarded.append(code)
+        else:
+            passing.append(code)
+    dropped = fm.drop_under_said(p, events, trials, apts, rows & np.isin(apts, passing))
+    kept = tuple(code for code in passing if code not in dropped)
+    return BandChoice(
+        kept=kept,
+        few=tuple(few),
+        guarded=tuple(guarded),
+        dropped=tuple(dropped),
+        scores=scores,
+        days=counted,
+    )
+
+
+def _lower(rows: np.ndarray, arrays: tuple[np.ndarray, ...]) -> float:
+    p, base, events, trials, days = arrays
+    return fm.skill_lower(p[rows], base[rows], events[rows], trials[rows], days[rows])
+
+
+def band_gate(  # noqa: PLR0913, PLR0917 - one target and lead's rows and gates
+    target: str,
+    lead: int,
+    scored: Callable[..., fm.Score],
+    arrays: tuple[np.ndarray, ...],
+    apts: np.ndarray,
+    half: np.ndarray,
+    masks: dict[FlightsWhy, np.ndarray],
+    pool: np.ndarray,
+    lead_one: frozenset[FlightsWhy] | None,
+) -> tuple[list[BandLine], dict[FlightsWhy, frozenset[str]]]:
+    """The rough-weather gate of one block target and lead, on the year that sets it (the
+    validation year): per band of :data:`snowlight.flights.model.BANDS`, its rows in ``pool``
+    (the rows of airports whose own gate failed, after-storm rows left out unless the target
+    and lead passed after a storm), the airports :func:`band_choice` keeps, and the checks of
+    :func:`snowlight.flights.model.band_ok` on their rows and out of selection (the choice made
+    on the even ISO weeks scored on the odd-week rows, and the reverse); both must pass. Then
+    the bands that passed, together, keep no bin said too low and heavy block-days said far too
+    low rare on the rows any of them shows; while not, the band with the most events over what
+    it said in the failing bins (or, with none failing, the most heavy block-days said far too
+    low) is dropped. ``lead_one``: at leads 2 and 3, the bands kept at lead 1 (only those are
+    tried).
+
+    ``arrays``: the rows' chances, usual rates, events, trials and days.
+
+    Out: every band's line, and the bands kept with their airports."""
+    p, _, events, trials, days = arrays
+    lines: list[BandLine] = []
+    for band in fm.BANDS:
+        if lead_one is not None and band not in lead_one:
+            lines.append(BandLine(target=target, lead=lead, band=band, tried=False))
+            continue
+        rows = masks[band] & pool
+        choice = band_choice(scored, rows, apts, days, p, events, trials)
+        shown = rows & np.isin(apts, choice.kept)
+        even = band_choice(scored, rows & (half == 0), apts, days, p, events, trials)
+        odd = band_choice(scored, rows & (half == 1), apts, days, p, events, trials)
+        out_rows = rows & (
+            ((half == 1) & np.isin(apts, even.kept)) | ((half == 0) & np.isin(apts, odd.kept))
+        )
+        line = BandLine(
+            target=target,
+            lead=lead,
+            band=band,
+            tried=True,
+            pooled=scored(rows),
+            pooled_lower=_lower(rows, arrays),
+            choice=choice,
+            shown=scored(shown),
+            shown_lower=_lower(shown, arrays),
+            out=scored(out_rows),
+            out_lower=_lower(out_rows, arrays),
+        )
+        ok = (
+            bool(choice.kept)
+            and fm.band_ok(line.shown, line.shown_lower)
+            and fm.band_ok(line.out, line.out_lower)
+        )
+        lines.append(replace(line, passed=ok))
+    shows = {
+        line.band: masks[line.band] & pool & np.isin(apts, line.choice.kept)
+        for line in lines
+        if line.passed
+    }
+    seen = arrays[2] / np.where(trials > 0, trials, 1.0)
+    while shows:
+        union = np.logical_or.reduce(list(shows.values()))
+        bad = fm.under_said(p[union], events[union], trials[union])
+        if not bad and scored(union).under_ok:
+            break
+        excess: dict[FlightsWhy, float] = {}
+        for band, mask in shows.items():
+            if bad:
+                more = 0.0
+                for low, top in bad:
+                    inside = mask & (p >= low) & (p < top)
+                    more += float(events[inside].sum() - (p[inside] * trials[inside]).sum())
+            else:
+                heavy = (trials >= fm.HEAVY_FLIGHTS) & (seen >= fm.HEAVY_SHARE)
+                more = float((mask & heavy & (p < fm.UNDER_FACTOR * seen)).sum())
+            excess[band] = more
+        worst = max(sorted(excess), key=lambda band: excess[band])
+        del shows[worst]
+    kept = {line.band: frozenset(line.choice.kept) for line in lines if line.band in shows}
+    return [replace(line, kept=line.band in kept) for line in lines], kept
+
+
+def fallback_rows(
+    model: fm.Model,
+    target: str,
+    lead: int,
+    frame: pl.DataFrame,
+    storm: np.ndarray,
+) -> np.ndarray:
+    """The rows the files show by the rough-weather fallback alone: an airport whose own gate
+    failed, in a band kept for the target and lead with the airport on its list (after a storm
+    only where the target and lead passed then)."""
+    out = np.zeros(len(frame), dtype=bool)
+    passed = model.fallback.get((target, lead), {})
+    if not passed or frame.is_empty():
+        return out
+    apts = frame.get_column("apt").to_numpy()
+    masks = fm.band_masks(frame)
+    for band, codes in passed.items():
+        out |= masks[band] & np.isin(apts, sorted(codes))
+    own = np.isin(apts, sorted({str(c) for c in apts if model.is_published(str(c), target, lead)}))
+    out &= ~own
+    if not model.after.get((target, lead), False):
+        out &= ~storm
+    return out
 
 
 def _halves(frame: pl.DataFrame) -> np.ndarray:
@@ -504,12 +721,18 @@ def fit_and_gate(
     model = train(tables, inputs=inputs)
     model.published = dict(gating.published)
     model.after = dict(gating.after)
+    model.fallback = dict(gating.fallback)
     tested = evaluate(tables, model, set_gates=False)
     return model, validated, tested
 
 
 def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and views
-    tables: Tables, model: fm.Model, window: Split | None = None, *, set_gates: bool = True
+    tables: Tables,
+    model: fm.Model,
+    window: Split | None = None,
+    *,
+    set_gates: bool = True,
+    reference: fm.Model | None = None,
 ) -> list[Tested]:
     """Test every target and lead on ``window`` (the held-out year by default), and, with
     ``set_gates``, set the model's gate there: an airport's chance passes on the whole year and
@@ -517,7 +740,12 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
     selection is at least :data:`snowlight.flights.model.MIN_TARGET_SKILL`; the days after an
     observed storm show it only where those rows, pooled over the airports that passed, pass
     too. Without ``set_gates`` the model's gates are read as they are (fixed on the validation
-    year, :func:`fit_and_gate`) and only scored."""
+    year, :func:`fit_and_gate`) and only scored.
+
+    With ``set_gates``, the rough-weather band gate (:func:`band_gate`) is set too, after the
+    airport gates, on the rows of the airports whose own gate failed: in ``reference`` (the
+    published model whose failed gates and after-storm gates the fallback serves), or by
+    default in the gates just set."""
     span = tables.split if window is None else window
     out: list[Tested] = []
     for target in fm.TARGETS:
@@ -550,15 +778,21 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
             chose_odd_codes = {c for c, pair in halves.items() if fm.passes(target, pair[1])}
             target_ok = sure.units > 0 and sure.skill >= fm.MIN_TARGET_SKILL
             passed = np.zeros(len(part), dtype=bool)
+            reasons: dict[str, tuple[str, ...]] = {}
             if set_gates:
                 for code, test in by_airport.items():
-                    ok = target_ok and fm.passes(target, test, halves[code])
+                    why = fm.why_not(target, test, halves[code])
+                    if not target_ok:
+                        why = (*why, fm.WHY_TARGET)
+                    reasons[code] = why
+                    ok = not why
                     model.published[(code, target, lead)] = ok
                     if ok:
                         passed |= apts == code
                 # Pooled over the airports that passed, no bin of the chances shown says too low.
                 for code in fm.drop_under_said(p, events, trials, apts, passed & ~storm):
                     model.published[(code, target, lead)] = False
+                    reasons[code] = (*reasons[code], fm.WHY_DROPPED)
                     passed &= apts != code
             else:
                 for code in by_airport:
@@ -593,7 +827,25 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                 model.after[(target, lead)] = fm.after_storm_ok(
                     after_out, lower_out
                 ) and fm.after_storm_ok(after, lower)
-            shown_mask = passed & (~storm | model.after.get((target, lead), False))
+            arrays = (p, base, events, trials, days)
+            band_lines: tuple[BandLine, ...] = ()
+            if set_gates and target in fm.BLOCK_TARGETS:
+                gates = model if reference is None else reference
+                own = {str(c) for c in by_airport if gates.is_published(str(c), target, lead)}
+                pool = ~np.isin(apts, sorted(own)) & (
+                    ~storm | gates.after.get((target, lead), False)
+                )
+                lead_one = None if lead == 1 else frozenset(model.fallback.get((target, 1), {}))
+                lines, kept = band_gate(
+                    target, lead, scored, arrays, apts, half, fm.band_masks(part), pool, lead_one
+                )
+                band_lines = tuple(lines)
+                if kept:
+                    model.fallback[(target, lead)] = kept
+                else:
+                    model.fallback.pop((target, lead), None)
+            by_band = fallback_rows(model, target, lead, part, storm)
+            shown_mask = passed & (~storm | model.after.get((target, lead), False)) | by_band
             shown = np.where(shown_mask, p, base)
             whole = every.filter(pl.col("lead_class") == lead)
             put_back = published_back = confirmed_back = None
@@ -605,7 +857,10 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                 apts_all = whole.get_column("apt").to_numpy()
                 half_all = _halves(whole)
                 passed_all = np.isin(apts_all, sorted({str(c) for c in apts[passed]}))
-                shown_all = passed_all & (~stormy(whole) | model.after.get((target, lead), False))
+                storm_all = stormy(whole)
+                shown_all = passed_all & (
+                    ~storm_all | model.after.get((target, lead), False)
+                ) | fallback_rows(model, target, lead, whole, storm_all)
                 put_back = back(np.ones(len(whole), dtype=bool))
                 published_back = back(np.ones(len(whole), dtype=bool), np.where(shown_all, pa, ba))
                 confirmed_back = back(
@@ -641,9 +896,45 @@ def evaluate(  # noqa: PLR0912, PLR0915 - one target and lead's test, gate and v
                         p[passed & storm], events[passed & storm], trials[passed & storm]
                     ),
                     shown_by_month=_by_month(part, shown_mask, p, events, trials),
+                    reasons=reasons,
+                    bands=band_lines,
+                    fallback_shown=scored(by_band),
+                    fallback_out=_fallback_out(model, target, lead, part, scored, arrays, storm),
                 )
             )
     return out
+
+
+def _fallback_out(  # noqa: PLR0913, PLR0917 - one target and lead's rows
+    model: fm.Model,
+    target: str,
+    lead: int,
+    part: pl.DataFrame,
+    scored: Callable[..., fm.Score],
+    arrays: tuple[np.ndarray, ...],
+    storm: np.ndarray,
+) -> fm.Score:
+    """:attr:`Tested.fallback_out`: per band the model keeps for the target and lead, the
+    airports :func:`band_choice` keeps on the even weeks scored on their odd-week band rows,
+    and the reverse, pooled over the bands."""
+    passed = model.fallback.get((target, lead), {})
+    if not passed:
+        return fm.combined(())
+    p, _, events, trials, days = arrays
+    apts = part.get_column("apt").to_numpy()
+    half = _halves(part)
+    own = {str(c) for c in np.unique(apts) if model.is_published(str(c), target, lead)}
+    pool = ~np.isin(apts, sorted(own)) & (~storm | model.after.get((target, lead), False))
+    masks = fm.band_masks(part)
+    out = np.zeros(len(part), dtype=bool)
+    for band in passed:
+        rows = masks[band] & pool
+        even = band_choice(scored, rows & (half == 0), apts, days, p, events, trials)
+        odd = band_choice(scored, rows & (half == 1), apts, days, p, events, trials)
+        out |= rows & (
+            ((half == 1) & np.isin(apts, even.kept)) | ((half == 0) & np.isin(apts, odd.kept))
+        )
+    return scored(out)
 
 
 def _by_month(
@@ -711,8 +1002,12 @@ def block_chances(tables: Tables, model: fm.Model, table: str) -> pl.DataFrame:
     p = model.chance(target, 1, x)
     apts = rows.get_column("apt").to_list()
     storm = stormy(rows)
+    bands = fm.bands_of(rows)
     passed = np.asarray(
-        [model.shows(code, target, 1, stormy=bool(s)) for code, s in zip(apts, storm, strict=True)]
+        [
+            model.shows(code, target, 1, stormy=bool(s), bands=b)
+            for code, s, b in zip(apts, storm, bands, strict=True)
+        ]
     )
     return rows.select("apt", "day", "block").with_columns(
         pl.Series("p", p), pl.Series("usual", base), pl.Series("shown", np.where(passed, p, base))

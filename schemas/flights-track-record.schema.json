@@ -212,6 +212,32 @@
         "expected": {
           "$ref": "#/$defs/Count"
         },
+        "fallback_skill": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlightsSkill"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The skill of the chances the fallback showed (none: it showed none)."
+        },
+        "fallback_skill_confirmed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlightsSkill"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Out of selection: per band, the airports its guard keeps on the even weeks of the test year scored on the odd ones, and the reverse."
+        },
+        "fallback_units": {
+          "$ref": "#/$defs/Count",
+          "description": "Departures (arrivals) the rough-weather fallback alone showed the model's chance for in the test year."
+        },
         "lead": {
           "maximum": 3,
           "minimum": 1,
@@ -257,7 +283,10 @@
         "skill_confirmed",
         "published",
         "tested",
-        "bins"
+        "bins",
+        "fallback_units",
+        "fallback_skill",
+        "fallback_skill_confirmed"
       ],
       "title": "FlightsTargetTest",
       "type": "object"

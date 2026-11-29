@@ -486,7 +486,7 @@ class Pass:
         lead = int(str(row["lead_class"]))
         storm = fm.after_storm(*(_hours(row.get(name)) for name in OBSERVED_COLUMNS))
         if airport.wx not in self.fresh or not self.artifact.model.shows(
-            airport.code, target, lead, stormy=storm
+            airport.code, target, lead, stormy=storm, bands=fm.block_bands(row)
         ):
             return per_mille(base), True
         frame = pl.DataFrame([{**row, "base": base}])

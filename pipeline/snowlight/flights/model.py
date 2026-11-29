@@ -32,6 +32,7 @@ import numpy.typing as npt
 import polars as pl
 
 from snowlight.flights.features import LEADS
+from snowlight.schemas.flights import FlightsWhy
 
 type Floats = npt.NDArray[np.float64]
 
@@ -512,23 +513,57 @@ def drop_under_said(
     return out
 
 
+WHY_EVENTS: Final = "events"
+WHY_SKILL: Final = "skill"
+WHY_CALIBRATION: Final = "calibration"
+WHY_HIGH_BINS: Final = "high bins"
+WHY_UNDER_BINS: Final = "bins said too low"
+WHY_HEAVY: Final = "heavy said too low"
+WHY_HALF_SKILL: Final = "half skill"
+WHY_HIGH_POOLED: Final = "high pooled"
+WHY_TARGET: Final = "target out of selection"
+"""Added by :func:`snowlight.flights.train.evaluate`: the target and lead's skill out of
+selection is under :data:`MIN_TARGET_SKILL`."""
+WHY_DROPPED: Final = "taken out by drop_under_said"
+"""Added by :func:`snowlight.flights.train.evaluate`: taken out so the chances shown, pooled,
+have no bin said too low (:func:`drop_under_said`)."""
+WHY_NOT_ROWS: Final = "no rows"
+"""Added by :func:`snowlight.flights.train.evaluate`: no rows in the year that sets the gate."""
+
+
+def why_not(target: str, test: Score, halves: Sequence[Score] = ()) -> tuple[str, ...]:
+    """Every check of :func:`passes` that fails, by name, in the order they are listed there
+    (empty exactly when it passes)."""
+    out: list[str] = []
+    least = MIN_ROUGH_DAYS if target == "rough" else MIN_EVENTS
+    if test.events < least:
+        out.append(WHY_EVENTS)
+    if test.skill <= 0:
+        out.append(WHY_SKILL)
+    low, high = CALIBRATION
+    if not low <= test.calibration <= high:
+        out.append(WHY_CALIBRATION)
+    if test.bad_bins:
+        out.append(WHY_HIGH_BINS)
+    if test.under_bins:
+        out.append(WHY_UNDER_BINS)
+    if not test.under_ok:
+        out.append(WHY_HEAVY)
+    if any(half.skill <= 0 for half in halves):
+        out.append(WHY_HALF_SKILL)
+    if test.high_units > 0 and test.high_seen < HIGH_FLOOR * test.high_said:
+        out.append(WHY_HIGH_POOLED)
+    return tuple(out)
+
+
 def passes(target: str, test: Score, halves: Sequence[Score] = ()) -> bool:
     """Whether a chance may be published for an airport, target and lead (D6): enough events,
     skill above 0, calibrated, no high bin badly over said (pooled and per bin), no bin badly
     under said (:attr:`Score.under_bins`), and skill above
     0 in each half of the test year (``halves``: the even and the odd ISO weeks), and heavy
-    block-days said far too low kept rare (:attr:`Score.under_ok`)."""
-    least = MIN_ROUGH_DAYS if target == "rough" else MIN_EVENTS
-    if test.events < least or test.skill <= 0:
-        return False
-    low, high = CALIBRATION
-    if not low <= test.calibration <= high:
-        return False
-    if test.bad_bins or test.under_bins or not test.under_ok:
-        return False
-    if any(half.skill <= 0 for half in halves):
-        return False
-    return not (test.high_units > 0 and test.high_seen < HIGH_FLOOR * test.high_said)
+    block-days said far too low kept rare (:attr:`Score.under_ok`); the failing checks by name
+    are :func:`why_not`."""
+    return not why_not(target, test, halves)
 
 
 def combined(scores: Sequence[Score]) -> Score:
@@ -630,6 +665,90 @@ def reliability(p: Floats, events: Floats, trials: Floats) -> list[dict[str, flo
     return rows
 
 
+# --- the rough-weather fallback ----------------------------------------------------------------
+
+BANDS: Final = (FlightsWhy.WIND, FlightsWhy.SNOW, FlightsWhy.ICE, FlightsWhy.THUNDER)
+"""The rough-weather bands, each gated alone (:func:`snowlight.flights.train.band_gate`): where
+an airport's own gate fails, a block whose own forecast is in a band that passed shows the
+model's chance (:meth:`Model.shows`)."""
+BAND_GUST: Final = 35.0
+"""WIND: the block's strongest forecast gust, knots (the reason line of
+:data:`snowlight.flights.live.WHY_RULES`)."""
+BAND_SNOW: Final = 0.5
+"""SNOW: the block's snow, inches, or its chance of snow."""
+BAND_ICE: Final = 0.01
+"""ICE: the block's ice, inches."""
+BAND_ZR: Final = 0.2
+"""ICE: the block's chance of freezing rain."""
+BAND_THUNDER: Final = 0.3
+"""THUNDER: the block's chance of thunder."""
+GUARD_EVENTS: Final = 50
+"""An airport is shown in a band only with this many band events (LR-F6's own minimum) ...
+"""
+GUARD_DAYS: Final = 10
+"""... on this many distinct days or more (LR-SF4: one big day is not a record), and only when
+its own band rows pass :func:`guard_ok`; else it keeps the usual rate in that band."""
+
+
+def _number(value: object) -> float:
+    return float(value) if isinstance(value, int | float) else 0.0
+
+
+def block_bands(row: Mapping[str, object]) -> tuple[FlightsWhy, ...]:
+    """The bands a block's own forecast is in (``snow``, ``p_snow``, ``ice``, ``p_zr``,
+    ``thunder``, ``gust``; a missing value is none), in :data:`BANDS` order."""
+    out: list[FlightsWhy] = []
+    if _number(row.get("gust")) >= BAND_GUST:
+        out.append(FlightsWhy.WIND)
+    if _number(row.get("snow")) >= BAND_SNOW or _number(row.get("p_snow")) >= BAND_SNOW:
+        out.append(FlightsWhy.SNOW)
+    if _number(row.get("ice")) >= BAND_ICE or _number(row.get("p_zr")) >= BAND_ZR:
+        out.append(FlightsWhy.ICE)
+    if _number(row.get("thunder")) >= BAND_THUNDER:
+        out.append(FlightsWhy.THUNDER)
+    return tuple(out)
+
+
+def band_masks(frame: pl.DataFrame) -> dict[FlightsWhy, npt.NDArray[np.bool_]]:
+    """:func:`block_bands` over a frame of blocks: per band, which rows are in it."""
+
+    def col(name: str) -> Floats:
+        if name not in frame.columns:
+            return np.zeros(len(frame))
+        return frame.get_column(name).cast(pl.Float64).fill_null(0.0).to_numpy()
+
+    return {
+        FlightsWhy.WIND: col("gust") >= BAND_GUST,
+        FlightsWhy.SNOW: (col("snow") >= BAND_SNOW) | (col("p_snow") >= BAND_SNOW),
+        FlightsWhy.ICE: (col("ice") >= BAND_ICE) | (col("p_zr") >= BAND_ZR),
+        FlightsWhy.THUNDER: col("thunder") >= BAND_THUNDER,
+    }
+
+
+def bands_of(frame: pl.DataFrame) -> list[tuple[FlightsWhy, ...]]:
+    """Each row's bands (:func:`block_bands`), from :func:`band_masks`."""
+    masks = band_masks(frame)
+    return [
+        tuple(band for band in BANDS if bool(masks[band][index])) for index in range(len(frame))
+    ]
+
+
+def guard_ok(test: Score) -> bool:
+    """An airport's own rows in a band (LR-SF4, C1-B1): calibrated, no bin said too low and no
+    high bin over said. The pooled gate alone cannot see a big airport the model under says."""
+    low, high = CALIBRATION
+    return low <= test.calibration <= high and not test.under_bins and not test.bad_bins
+
+
+def band_ok(test: Score, lower: float) -> bool:
+    """A band's pooled rows (or its rows out of selection): LR-F6's checks
+    (:func:`after_storm_ok`) and :func:`passes`'s over-said checks (no high bin over said, and
+    the high pool not under half of what it said)."""
+    if not after_storm_ok(test, lower) or test.bad_bins:
+        return False
+    return not (test.high_units > 0 and test.high_seen < HIGH_FLOOR * test.high_said)
+
+
 @dataclass(slots=True)
 class Model:
     """The fitted chances: a regression per target and lead, the usual rates, and the gate."""
@@ -643,6 +762,10 @@ class Model:
     inputs: tuple[str, ...] = FEATURES
     """The inputs the regressions use, in :data:`FEATURES` order: the groups that passed the
     check on the validation year (:func:`snowlight.flights.train.choose_inputs`)."""
+    fallback: dict[tuple[str, int], dict[FlightsWhy, frozenset[str]]] = field(default_factory=dict)
+    """``(target, lead)``: the bands that passed the rough-weather gate on the validation year
+    (:func:`snowlight.flights.train.band_gate`), each with the airports it shows at (whose own
+    gate failed, and that passed the band's guard)."""
 
     def chance(self, target: str, lead: int, x: Floats) -> Floats:
         """The model's chances for a target and lead class, from a design matrix of every
@@ -653,12 +776,33 @@ class Model:
         """Whether this airport's chance for the target and lead passed."""
         return self.published.get((airport, target, lead), False)
 
-    def shows(self, airport: str, target: str, lead: int, *, stormy: bool) -> bool:
-        """Whether the files show this airport's chance (else its usual rate): it passed, and,
-        the day after a storm (``stormy``), the target and lead passed then too."""
-        if not self.is_published(airport, target, lead):
+    def shows(
+        self,
+        airport: str,
+        target: str,
+        lead: int,
+        *,
+        stormy: bool,
+        bands: Sequence[FlightsWhy] = (),
+    ) -> bool:
+        """Whether the files show this airport's chance (else its usual rate): it passed, or
+        its own gate failed and one of the block's ``bands`` (:func:`block_bands`) passed for
+        the target and lead with the airport on its list; and, the day after a storm
+        (``stormy``), the target and lead passed then too."""
+        if stormy and not self.after.get((target, lead), False):
             return False
-        return not stormy or self.after.get((target, lead), False)
+        if self.is_published(airport, target, lead):
+            return True
+        passed = self.fallback.get((target, lead), {})
+        return any(airport in passed.get(band, frozenset()) for band in bands)
+
+    def by_fallback(
+        self, airport: str, target: str, lead: int, *, stormy: bool, bands: Sequence[FlightsWhy]
+    ) -> bool:
+        """Whether the files show this chance only by the rough-weather fallback."""
+        return not self.is_published(airport, target, lead) and self.shows(
+            airport, target, lead, stormy=stormy, bands=bands
+        )
 
 
 def columns(inputs: Sequence[str]) -> list[int]:

@@ -1,5 +1,6 @@
 """The windy-days check (snowlight.flights.wind): band edges, the day bootstrap, the verdict."""
 
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import cast
 
@@ -9,6 +10,7 @@ import polars as pl
 from snowlight.flights import model as fm
 from snowlight.flights import wind
 from snowlight.flights.artifact import Artifact
+from snowlight.schemas.flights import FlightsWhy
 
 
 def _bands_of(gust: float | None) -> list[str]:
@@ -240,8 +242,21 @@ class _Model:
     def is_published(self, airport: str, target: str, lead: int) -> bool:  # noqa: ARG002 - the model's own arguments
         return airport == "AAA"
 
-    def shows(self, airport: str, target: str, lead: int, *, stormy: bool) -> bool:  # noqa: ARG002 - the model's own arguments
-        return airport == "AAA" and not stormy
+    wind_at: frozenset[str] = frozenset()
+    """Airports whose own gate failed shown by the rough-weather fallback in strong wind."""
+
+    def shows(
+        self,
+        airport: str,
+        target: str,  # noqa: ARG002 - the model's own arguments
+        lead: int,  # noqa: ARG002 - the model's own arguments
+        *,
+        stormy: bool,
+        bands: Sequence[FlightsWhy] = (),
+    ) -> bool:
+        if stormy:
+            return False
+        return airport == "AAA" or (airport in self.wind_at and FlightsWhy.WIND in bands)
 
 
 def _rows(
@@ -256,8 +271,8 @@ def _rows(
     )
 
 
-def test_scored_rows_show_what_the_files_would_have() -> None:
-    frame = pl.DataFrame(
+def _frame() -> pl.DataFrame:
+    return pl.DataFrame(
         {
             "apt": ["AAA", "AAA", "BBB", "AAA"],
             "day": [date(2026, 1, 1)] * 4,
@@ -273,6 +288,27 @@ def test_scored_rows_show_what_the_files_would_have() -> None:
             "storm": [False, True, False, False],
         }
     )
+
+
+def test_scored_rows_use_the_bands_of_the_fallback() -> None:
+    """A block in a band that passed, at an airport whose own gate failed, shows the model's
+    chance as the live file would; its ``passed`` stays the airport's own gate."""
+    frame = _frame()
+    fake = _Model()
+    fake.wind_at = frozenset({"BBB"})
+    scored = wind.scored_rows(
+        {"dep": frame, "arr": frame},
+        cast(fm.Model, fake),
+        _rows,
+        lambda f: f.get_column("storm").to_numpy(),
+    )
+    canc = scored.filter(pl.col("target") == "dep_canc").sort("apt", "block")
+    assert canc.get_column("p").to_list() == [0.3, 0.01, 0.3]  # BBB at 50 kt: the model's
+    assert canc.get_column("passed").to_list() == [True, True, False]
+
+
+def test_scored_rows_show_what_the_files_would_have() -> None:
+    frame = _frame()
     scored = wind.scored_rows(
         {"dep": frame, "arr": frame},
         cast(fm.Model, _Model()),

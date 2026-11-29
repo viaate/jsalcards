@@ -22,6 +22,7 @@ from snowlight.flights.model import FEATURES, TARGETS, Fitted, Model, columns
 from snowlight.schemas.flights import (
     FlightsAirportGate,
     FlightsAirportUsual,
+    FlightsFallback,
     FlightsFit,
     FlightsInput,
     FlightsModel,
@@ -105,6 +106,12 @@ class Artifact:
                     mean=tuple(round(m, 6) for m in fitted.mean),
                     scale=tuple(round(v, 6) for v in fitted.scale),
                     after_storm=self.model.after.get((target, lead), False),
+                    fallback=tuple(
+                        FlightsFallback(why=band, airports=tuple(sorted(codes)))
+                        for band, codes in sorted(
+                            self.model.fallback.get((target, lead), {}).items()
+                        )
+                    ),
                 )
                 for (target, lead), fitted in sorted(self.model.fitted.items())
             ),
@@ -152,6 +159,8 @@ class Artifact:
                 intercept=fit.intercept, coef=fit.coef, mean=fit.mean, scale=fit.scale
             )
             model.after[key] = fit.after_storm
+            if fit.fallback:
+                model.fallback[key] = {band.why: frozenset(band.airports) for band in fit.fallback}
         for gate in document.gates:
             for index, target in enumerate(TARGETS):
                 for lead in (1, 2, 3):

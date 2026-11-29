@@ -54,6 +54,29 @@
       "minimum": -1000000.0,
       "type": "number"
     },
+    "FlightsFallback": {
+      "additionalProperties": false,
+      "description": "One rough-weather band that passed its gate for a target and lead on the validation\nyear: at the airports listed (whose own gate failed, and that passed the band's guard), a\nblock whose own forecast is in the band shows the model's chance.",
+      "properties": {
+        "airports": {
+          "description": "The airports it shows at, in code order.",
+          "items": {
+            "$ref": "#/$defs/FlightsAirportCode"
+          },
+          "type": "array"
+        },
+        "why": {
+          "$ref": "#/$defs/FlightsWhy",
+          "description": "The band: WIND, SNOW, ICE or THUNDER."
+        }
+      },
+      "required": [
+        "why",
+        "airports"
+      ],
+      "title": "FlightsFallback",
+      "type": "object"
+    },
     "FlightsFit": {
       "additionalProperties": false,
       "description": "One regression: ``chance = 1 / (1 + exp(-(intercept + sum(coef * (x - mean) / scale))))``\nover the inputs in :class:`FlightsInput` order.",
@@ -65,6 +88,13 @@
         "coef": {
           "items": {
             "$ref": "#/$defs/FlightsCoefficient"
+          },
+          "type": "array"
+        },
+        "fallback": {
+          "description": "The rough-weather bands that passed for this target and lead, in FlightsWhy order (empty in older files).",
+          "items": {
+            "$ref": "#/$defs/FlightsFallback"
           },
           "type": "array"
         },
@@ -101,7 +131,8 @@
         "coef",
         "mean",
         "scale",
-        "after_storm"
+        "after_storm",
+        "fallback"
       ],
       "title": "FlightsFit",
       "type": "object"
@@ -254,6 +285,31 @@
       ],
       "title": "FlightsUsualRates",
       "type": "object"
+    },
+    "FlightsWhy": {
+      "description": "A plain reason in the forecast for a day.",
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "title": "FlightsWhy",
+      "type": "integer",
+      "x-enum-names": [
+        "snow",
+        "ice",
+        "thunder",
+        "wind",
+        "fog",
+        "cold",
+        "hubs",
+        "before"
+      ]
     },
     "LocalDate": {
       "description": "A calendar day in the school's own time zone: YYYY-MM-DD.",

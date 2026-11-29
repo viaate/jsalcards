@@ -378,7 +378,9 @@ def scored_rows(
     """Per outcome, every lead-1 block of ``blocks`` (``dep``, ``arr``: features joined to what
     happened and the usual rates, with ``gust_obs``) with the value the files would have shown:
     ``apt``, ``day``, ``block``, ``target``, ``p``, ``base``, ``events``, ``trials``, ``passed``
-    (the airport's gate), ``gust_fc``, ``gust_obs``."""
+    (the airport's gate), ``gust_fc``, ``gust_obs``. A block in a rough-weather band that passed
+    at an airport whose own gate failed shows the model's chance, as the live file does
+    (:meth:`snowlight.flights.model.Model.shows` with :func:`~snowlight.flights.model.bands_of`)."""
     parts = []
     for target in TARGETS:
         frame = blocks[target.split("_")[0]].filter(pl.col("lead_class") == 1)
@@ -388,8 +390,12 @@ def scored_rows(
         p = model.chance(target, 1, x)
         codes = frame.get_column("apt").to_list()
         storm = stormy(frame)
+        bands = fm.bands_of(frame)
         shown = np.asarray(
-            [model.shows(c, target, 1, stormy=bool(s)) for c, s in zip(codes, storm, strict=True)],
+            [
+                model.shows(c, target, 1, stormy=bool(s), bands=b)
+                for c, s, b in zip(codes, storm, bands, strict=True)
+            ],
             dtype=bool,
         )
         passed = np.asarray([model.is_published(c, target, 1) for c in codes], dtype=bool)
