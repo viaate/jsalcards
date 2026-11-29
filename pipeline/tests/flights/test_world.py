@@ -1148,6 +1148,8 @@ def test_the_commands_are_registered() -> None:
     assert parser.parse_args(["flights", "train", "--out", "x"]).handler is cli.run_train
     assert parser.parse_args(["flights", "static", "--out", "x"]).handler is cli.run_static
     assert parser.parse_args(["flights", "monthly", "--out", "x"]).handler is cli.run_monthly
+    fallback = parser.parse_args(["flights", "fallback", "--raw", "r", "--out", "x"])
+    assert fallback.handler is cli.run_fallback
 
 
 def test_a_newer_served_refit_is_used(trained: tuple[Path, Path]) -> None:

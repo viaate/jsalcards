@@ -2,11 +2,17 @@
 checks, the leads tried and the union check, on rows made up here."""
 
 from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
+import polars as pl
+import pytest
 
+from snowlight.flights import artifact, fallback, train
 from snowlight.flights import model as fm
-from snowlight.flights import train
+from snowlight.flights.bts import Month
+from snowlight.flights.obs import FLAGS
 from snowlight.schemas.flights import FlightsWhy
 
 
@@ -254,3 +260,156 @@ def test_the_frame_masks_match_the_row_bands() -> None:
         (FlightsWhy.SNOW,),
         (FlightsWhy.ICE,),
     ]
+
+
+# --- the one-off for the committed model ----------------------------------------------------
+
+
+def _hours(station: str, first: datetime, count: int) -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "station": [station] * count,
+            "hour": [first + timedelta(hours=h) for h in range(count)],
+            **{flag: [False] * count for flag in FLAGS},
+        }
+    ).with_columns(pl.col("hour").cast(pl.Datetime("us", "UTC")))
+
+
+def test_month_files_put_the_new_years_hours_in_january_and_refuse_a_doubled_hour(
+    tmp_path: Path,
+) -> None:
+    # An LCD calendar year in local standard time runs to about 05Z on Jan 1 of the next year.
+    year = tmp_path / "AAA_2024.parquet"
+    _hours("AAA", datetime(2024, 12, 31, 20, tzinfo=UTC), 10).write_parquet(year)
+    nxt = tmp_path / "AAA_2025.parquet"
+    _hours("AAA", datetime(2025, 1, 1, 6, tzinfo=UTC), 5).write_parquet(nxt)
+    out = tmp_path / "obs"
+    every = (datetime(2020, 1, 1, tzinfo=UTC), datetime(2030, 1, 1, tzinfo=UTC))
+    assert fallback.month_files([([year, nxt], *every)], out) == ["2024_12", "2025_1"]
+    january = pl.read_parquet(out / "2025_1.parquet")
+    assert january.height == 6 + 5  # 00Z to 05Z from the 2024 file, then the 2025 file
+    # Two sources, each for its own hours: the cut leaves none twice.
+    cut = datetime(2025, 1, 1, 3, tzinfo=UTC)
+    split = [([year], every[0], cut), ([nxt, year], cut, every[1])]
+    assert fallback.month_files(split, tmp_path / "split") == ["2024_12", "2025_1"]
+    with pytest.raises(fallback.DoubledHourError, match="twice"):
+        fallback.month_files([([year], *every), ([year], *every)], tmp_path / "bad")
+
+
+def test_coverage_names_a_station_with_a_thin_month(tmp_path: Path) -> None:
+    _hours("AAA", datetime(2025, 1, 1, tzinfo=UTC), 31 * 24).write_parquet(
+        tmp_path / "2025_1.parquet"
+    )
+    feb = pl.concat(
+        [
+            _hours("AAA", datetime(2025, 2, 1, tzinfo=UTC), 28 * 24),
+            _hours("BBB", datetime(2025, 2, 1, tzinfo=UTC), 20 * 24),
+        ]
+    )
+    feb.write_parquet(tmp_path / "2025_2.parquet")
+    table = fallback.coverage(tmp_path, ["AAA", "BBB"], Month(2025, 1), Month(2025, 2))
+    assert table.height == 4
+    assert fallback.thin(table) == ["BBB"]
+    shares = {(r["station"], r["month"]): r["share"] for r in table.iter_rows(named=True)}
+    assert shares[("AAA", "2025_2")] == 1.0
+    assert shares[("BBB", "2025_1")] == 0.0
+
+
+def test_gate_flips_over_five_percent_of_the_bits_passing_in_either_stop() -> None:
+    committed = fm.Model()
+    gating = fm.Model()
+    codes = [f"A{i:02d}" for i in range(40)]
+    for code in codes:
+        committed.published[(code, "dep_canc", 1)] = True
+        gating.published[(code, "dep_canc", 1)] = True
+    gating.published[("A00", "dep_canc", 1)] = False
+    gating.published[("A01", "dep_late", 2)] = True
+    found = fallback.flips(gating, committed, codes)
+    assert found.either == 41
+    assert found.flips == (("A00", "dep_canc", 1, False), ("A01", "dep_late", 2, True))
+    assert not found.stop  # 2 of 41
+    gating.published[("A02", "dep_canc", 1)] = False
+    assert fallback.flips(gating, committed, codes).stop  # 3 of 41 is over 5%
+    # An airport left out of the refit is not counted.
+    assert fallback.flips(gating, committed, codes[3:]).flips == ()
+
+
+def test_the_pinned_usual_rates_must_match_the_committed_model_per_mille() -> None:
+    rates = pl.DataFrame(
+        {
+            "apt": ["AAA"] * 2,
+            "block": [0, 1],
+            "moy": [1, 1],
+            "canc": [0.0124, 0.02],
+            "late": [0.1, 0.1],
+            "n": [100, 100],
+        }
+    )
+    per, whole = artifact.base_tables(rates)
+    committed = artifact.Artifact(
+        model=fm.Model(),
+        test_first=date(2025, 10, 1),
+        test_last=date(2026, 9, 30),
+        base={"dep": per, "arr": per},
+        national={"dep": whole, "arr": whole},
+        rough={},
+        national_rough=[0.0] * 12,
+    )
+
+    def tables(canc: float) -> train.Tables:
+        base = rates.with_columns(pl.Series("canc", [canc, 0.02]))
+        return train.Tables(
+            split=train.split(Month(2026, 9)),
+            base={"dep": base, "arr": rates},
+            rough=pl.DataFrame(),
+            blocks={},
+            days=pl.DataFrame(),
+        )
+
+    assert fallback.usual_mismatch(committed, tables(0.0122)) == []
+    assert fallback.usual_mismatch(committed, tables(0.0126)) == [
+        "dep AAA canc block 0 month 1: 12 against 13 per mille"
+    ]
+
+
+def test_the_report_says_what_changes_at_the_six() -> None:
+    line = train.BandLine(target="dep_canc", lead=1, band=FlightsWhy.WIND, tried=True)
+    tested = train.Tested(
+        target="dep_canc",
+        lead=1,
+        split=(date(2024, 10, 1), date(2025, 9, 30)),
+        pooled=fm.combined(()),
+        reliability=[],
+        airports={"JFK": fm.combined(()), "ORD": fm.combined(())},
+        reasons={"JFK": (fm.WHY_HEAVY,), "ORD": ()},
+        bands=(line,),
+    )
+    committed = fm.Model()
+    committed.published[("ORD", "dep_canc", 1)] = True
+    kept = {("dep_late", 1): {FlightsWhy.SNOW: frozenset({"DCA", "CLT"})}}
+    text = fallback.markdown(
+        [tested],
+        found=fallback.Flips(either=10, flips=(("ORD", "dep_canc", 1, True),)),
+        left_out=["HNL"],
+        pinned={"Inputs": "base"},
+        committed=committed,
+        kept=kept,
+        split=(date(2024, 10, 1), date(2025, 9, 30)),
+    )
+    assert "- DCA: the model's chance in dep_late lead 1 in snow, the usual rate elsewhere." in text
+    assert "- JFK: nothing: the usual rate stays wherever its own gate failed." in text
+    assert "- dep_late lead 1, snow: 2 airports (CLT DCA)." in text
+    assert "JFK | dep_canc | 1 | no | no | heavy said too low" in text
+    assert text.index("JFK | dep_canc") < text.index("ORD | dep_canc")
+    assert "1 of 10 bits" in text
+    assert "already read" in text
+    none = fallback.markdown(
+        [tested],
+        found=fallback.Flips(either=0, flips=()),
+        left_out=[],
+        pinned={},
+        committed=committed,
+        kept={},
+        split=(date(2024, 10, 1), date(2025, 9, 30)),
+    )
+    assert "None: no band passed. Nothing shown changes; the usual rate stays." in none

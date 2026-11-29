@@ -93,6 +93,15 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     )
     windy.set_defaults(handler=run_wind)
 
+    band = sub.add_parser(
+        "fallback", help="set the rough-weather fallback for the committed model, once"
+    )
+    band.add_argument("--raw", type=Path, required=True, help="the history fetched again")
+    band.add_argument("--model", type=Path, default=artifact_module.MODEL_FILE)
+    band.add_argument("--out", type=Path, required=True, help="fallback.md and the files")
+    band.add_argument("--first-run", type=date.fromisoformat, default=date(2020, 6, 1))
+    band.set_defaults(handler=run_fallback)
+
     static = sub.add_parser("static", help="write the airports, usual flights and records")
     static.add_argument("--raw", type=Path, default=RAW)
     static.add_argument("--out", type=Path, required=True)
@@ -460,6 +469,15 @@ def run_wind(args: argparse.Namespace) -> int:  # pragma: no cover - a year of d
     from snowlight.flights import wind  # noqa: PLC0415
 
     return wind.run(args.raw, args.model, args.out, args.gusts)
+
+
+def run_fallback(args: argparse.Namespace) -> int:  # pragma: no cover - the history on disk
+    """``snowlight flights fallback``."""
+    from snowlight.flights import fallback  # noqa: PLC0415
+
+    return fallback.run(
+        args.raw, args.model, args.out, airports_module.load(), first_run=args.first_run
+    )
 
 
 def run_static(args: argparse.Namespace) -> int:  # pragma: no cover - the data in RAM

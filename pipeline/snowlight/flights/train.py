@@ -20,7 +20,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 import numpy as np
 import polars as pl
@@ -292,14 +292,21 @@ def assemble(
     nbs_rows: pl.LazyFrame,
     airports: Sequence[Airport],
     flags: pl.LazyFrame | None = None,
+    base_years: int | Literal["choose"] | None = "choose",
 ) -> Tables:
     """Join the forecast features (and the weather observed before each run, from ``flags``) to
     what happened and to the usual rates: every row's usual rate from the years before its own
-    12-month period (:func:`periods`), the test year's from the years before the test year."""
+    12-month period (:func:`periods`), the test year's from the years before the test year.
+    ``base_years``: the usual rates' window, chosen on the validation year
+    (:func:`choose_base_years`) unless given (a refit pinned to a published model's window)."""
     newest = kept_months(bts_root)[-1]
     cut = split(newest)
     features = forecast_features(nbs_rows, airports, flags)
-    years = choose_base_years(features, outcomes(bts_root, "dep"), cut)
+    years = (
+        choose_base_years(features, outcomes(bts_root, "dep"), cut)
+        if base_years == "choose"
+        else base_years
+    )
     first = features.get_column("day").min() if len(features) else cut.test_first
     starts = periods(cut, first if isinstance(first, date) else cut.test_first)
     base: dict[str, pl.DataFrame] = {}
@@ -690,17 +697,20 @@ def _halves(frame: pl.DataFrame) -> np.ndarray:
 
 
 def gate_on_validation(
-    tables: Tables, inputs: Sequence[str] = fm.FEATURES
+    tables: Tables, inputs: Sequence[str] = fm.FEATURES, reference: fm.Model | None = None
 ) -> tuple[fm.Model, list[Tested]]:
     """Step 1 of :func:`fit_and_gate` alone: the fit on the years before the validation year,
     gated and scored there. A candidate (a span, an input, a winter tried) is judged on this,
     so choosing among candidates never scores the test year (H2: it is read once, for the
     model published).
 
+    ``reference``: the published model whose failed gates the rough-weather band gate serves
+    (default: the gates this fit sets, :func:`evaluate`).
+
     Out: the gating fit and the validation year's tests."""
     window = validation_of(tables.split)
     gating = train(tables, inputs=inputs, before=window.test_first)
-    return gating, evaluate(tables, gating, window=window)
+    return gating, evaluate(tables, gating, window=window, reference=reference)
 
 
 def fit_and_gate(
