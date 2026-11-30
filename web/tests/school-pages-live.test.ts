@@ -32,6 +32,8 @@ function inputs(overrides: Partial<RawInputs> = {}): RawInputs {
     detailsIndex: detailsIndex(),
     shard: () => shard(),
     fixes: NO_FIXES,
+    alike: [],
+    standing: null,
     closings: closings('2026-12-01T11:50:00Z', {
       '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
     }),
@@ -127,16 +129,30 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(chance).toContain('Updated Tue, Dec 1, 6:37 AM CST');
   });
 
-  it('leaves a section built from the same file as built, its reason and all', () => {
+  /** East's page with a reason under its chance, as a build with the panel's why writes it. */
+  function withReason(): Document {
     const doc = eastPage();
+    const chance = [...doc.querySelectorAll('section')].find(
+      (element) => element.querySelector('h2')?.textContent === 'Snow day chance',
+    );
+    const reason = doc.createElement('p');
+    reason.className = 'reason';
+    reason.textContent = 'A winter storm warning is out for Wednesday. That sets this chance.';
+    chance?.querySelector('p.at')?.before(reason);
+    return doc;
+  }
+
+  it('leaves a section built from the same file as built, its reason and all', () => {
+    const doc = withReason();
     const before = doc.body.innerHTML;
     const same = { closings: inputs().closings, predictions: inputs().predictions };
     expect(refresh(doc, same, new Date('2026-12-01T12:20:00Z'), STAMP)).toBe(true);
     expect(doc.body.innerHTML).toBe(before);
+    expect(doc.querySelector('p.reason')).not.toBeNull();
   });
 
   it('keeps the sentence under the chance, and leaves out a reason the newer file may not give', () => {
-    const doc = eastPage();
+    const doc = withReason();
     const sentence = doc.querySelector('section p.for')?.textContent ?? '';
     expect(sentence).toMatch(/^This forecast is for Shawnee Mission East High /u);
     expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
