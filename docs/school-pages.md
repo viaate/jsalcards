@@ -32,7 +32,68 @@ source or license line: the credit request is in `/llms.txt` alone (the owner's 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
 `web/scripts/fetch-live.mjs` fetched into `web/.live/` just before (the preview's build step).
-They are rebuilt with every deploy, and only then.
+They are rebuilt with every deploy, and the site is deployed about every 5 minutes (below), so
+the raw HTML that crawlers and AI tools read is at most about 10 minutes behind the live files.
+
+## When the pages are built
+
+PAGES-REFRESH (Dec 1). GitHub's schedule fires hours late or not at all on this repository, so
+the site is redeployed by the live loops' own watch: `.github/scripts/ingest-start.sh` (in
+`live-read.yml` and `flights-live.yml`) dispatches `preview.yml` with `ref` alone right after
+each live-ingest dispatch it made answered 204, after the chances watch and flights-monthly
+(docs/live.md, "live-ingest without the timer"). The preview's dispatch has its own state files
+in `RUNNER_TEMP` (`ingest-start.preview.refused`, `.off`), its own 422 hold (one `::notice::`
+per watch, none again for 30 minutes), its own time cap (`INGEST_START_PAGES`, 10 s, inside the
+check's 36 s) and its own notices, and never changes live-ingest's or the chances watch's state
+or the script's exit status. The log line is `ingest-start: preview: dispatched (HTTP 204)`.
+
+- **How often.** One dispatch per live-ingest run the watches start: about 12 an hour, at most
+  15 in any hour. A run takes about 4.7 minutes (3.5 build, 1.2 deploy: runs 46499938773 and
+  46509347155), so runs follow each other about every 5 minutes.
+- **Never a pile.** `preview.yml`'s concurrency group (`pages`, `cancel-in-progress: false`)
+  keeps one run going and one waiting; a newer dispatch replaces the waiting one, which GitHub
+  cancels before it starts (it built nothing and deployed nothing). A running deploy is never
+  cancelled. A push's run and a dispatch's share the group, and each builds the branch's head.
+- **Default branch only.** `workflow_dispatch` takes `ref` alone (its one input,
+  `date_past_mismatch`, stays false), and the build job runs only on the default branch.
+- **GitHub's limits.** "GitHub Pages sites have a soft limit of 10 builds per hour. This limit
+  does not apply if you build and publish your site with a custom GitHub Actions workflow"
+  ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
+  read Nov 30), and this site is published by one. The same page: a deployment times out after
+  10 minutes (ours take about 80 s), a published site may be at most 1 GB (545 MB today), and
+  the bandwidth soft limit is 100 GB a month (a deploy uploads but serves nothing). So the
+  shortest interval is the one the trigger already has, about 5 minutes: none is faster without
+  a second trigger, and runs could not follow faster than one run's 4.7 minutes anyway.
+- **Cost.** Nothing: standard GitHub-hosted runners in a public repository, and their artifact
+  and cache storage, are free ("GitHub Actions billing": storage is billed for private
+  repositories). Each run keeps two artifacts for a day: the site's (98,406,475 B,
+  `size_in_bytes` of run 46499938773's) and `pages-directory` (below).
+- **The deployed edition.** Each run uploads `pages-directory` beside the site's artifact:
+  `index.html`, `data/schools/edition.json` and the meta and points it names, taken from the
+  very tar the Pages upload sent. Every deployed-edition reader (the preview's own, the live
+  reader's start and its 60-s checks, the serving passes) reads that, about 4 MB, instead of
+  the whole site, and the whole site's artifact only when it cannot. The whole artifact read
+  measured 5.2-5.5 s of unzipping and 230 MB of memory on a synthetic site of the same shape
+  (137,217 files, 557 MB); the directory artifact 0.04 s and 54 MB. The readers that run once
+  (the `deployed-edition` command and the serving passes) wait up to 4 minutes for a deploy in
+  progress to end (about 80 s of each); the live loop keeps its last verdict meanwhile, as
+  before. docs/live.md, "When the deployed directory changes", says why none of this can darken
+  the live map.
+
+## The live refresh
+
+On the open site built with a live root (as deployed), each school page also names
+`/pages/live.<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
+roots and the directory's stamp; about 41 kB, 14 kB gzipped). The map's scripts are untouched,
+its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
+and `predictions/latest.json` from the live root the map reads (its second root when the first
+cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
+status and chance lines out again with the build's own rules (`web/src/pages/lines.ts`) at the
+visitor's time, each with its `Updated` time. Until both files are read, and while either is for
+another directory than the page's, the page stays as built. A line that cannot be said then (a
+file more than 90 minutes old) gives way to the words pointing to the live map, as at the
+build. The `<main>` of a school page carries `data-school` and `data-district` (the school's and
+its district's positions in the directory) for it. District pages carry no script.
 
 ## The lock
 

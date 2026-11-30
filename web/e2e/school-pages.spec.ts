@@ -2,8 +2,9 @@
  * The school pages (tools/school-pages.ts): a build of the open site of its own, with the small
  * directory of tests/fixtures/school-pages.ts staged and live files made here at the time the
  * test runs (their statuses and chances are made up for it, and live only in its temporary
- * folder), read through SNOWLIGHT_PAGES_LIVE. And the locked site the suite already serves (the
- * waitlist build): no page at all, and robots.txt as it was.
+ * folder), read through SNOWLIGHT_PAGES_LIVE, with a live root of its own (LIVE, answered by
+ * page.route) for the pages' live refresh (src/pages/live.ts). And the locked site the suite
+ * already serves (the waitlist build): no page at all, and robots.txt as it was.
  *
  * Runs once, under the desktop project; tests set their own viewports.
  */
@@ -32,6 +33,8 @@ import { WAITLIST_URL } from './waitlist-server';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const EAST = '/schools/ks/shawnee-mission-east-high-201164001574/';
+/** The live root this build names: never a real host, every read answered by page.route. */
+const LIVE = 'https://live.snow.test/v1/';
 const STAR = '/schools/mo/border-star-montessori-291640000557/';
 
 test.beforeEach(() => {
@@ -124,6 +127,8 @@ test.describe('the open site', () => {
     );
     const outDir = path.join(root, 'site');
     process.env.SNOWLIGHT_PAGES_LIVE = live;
+    const before = process.env.VITE_SNOWLIGHT_LIVE_ROOT;
+    process.env.VITE_SNOWLIGHT_LIVE_ROOT = LIVE;
     try {
       await build({
         root: WEB,
@@ -134,6 +139,8 @@ test.describe('the open site', () => {
       });
     } finally {
       delete process.env.SNOWLIGHT_PAGES_LIVE;
+      if (before === undefined) delete process.env.VITE_SNOWLIGHT_LIVE_ROOT;
+      else process.env.VITE_SNOWLIGHT_LIVE_ROOT = before;
     }
     const port = await freePort();
     server = await preview({
@@ -192,6 +199,78 @@ test.describe('the open site', () => {
       'The chance of a snow day is on the live map.',
     );
     await expect(page.locator('main')).toContainText(`No closing, delay or remote day posted for`);
+    await context.close();
+  });
+
+  test('with a script, the status and chance are worked out again from the live files', async ({
+    browser,
+    request,
+  }) => {
+    const html = await (await request.get(`${site}${EAST}`)).text();
+    const script = /<script src="(\/pages\/live\.[0-9a-f]{10}\.js)" defer><\/script>/u.exec(
+      html,
+    )?.[1];
+    expect(script).toBeDefined();
+    expect(html).toMatch(/<main data-school="\d+" data-district="\d+">/u);
+    // The live files of now: East delayed two hours today, its chance as before.
+    const now = Date.now();
+    const days = kansasDays(new Date(now));
+    const iso = (at: number): string => new Date(at).toISOString().replace(/\.\d+Z$/u, 'Z');
+    const fresh = closings(iso(now - 60_000), {
+      [days[0]]: [{ school: SHAWNEE_MISSION_EAST, status: 1, shift: 120, reason: 0, ago: 3 }],
+    });
+    const chances = predictions(iso(now - 60_000), days, [0.62, 0.2, 0.3, 0.1]);
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const asked: string[] = [];
+    await page.route(`${LIVE}**`, async (route) => {
+      const url = route.request().url();
+      asked.push(url.slice(LIVE.length));
+      await route.fulfill({
+        json: url.endsWith('live/closings.json') ? fresh : chances,
+        headers: { 'access-control-allow-origin': '*' },
+      });
+    });
+    await page.goto(`${site}${EAST}`);
+    const status = page.locator('section', { hasText: 'Latest status' });
+    await expect(status).toContainText(`Delayed start ${format.day(today)} · 2-hour delay`);
+    await expect(status).not.toContainText('Closed');
+    await expect(status.locator('time')).toHaveAttribute('datetime', iso(now - 60_000));
+    await expect(page.locator('main')).toContainText(
+      /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,
+    );
+    expect(asked.sort()).toEqual(['live/closings.json', 'predictions/latest.json']);
+    await context.close();
+  });
+
+  test('with a script, a page whose live files cannot be read stays as built', async ({
+    browser,
+  }) => {
+    const closed = `Closed ${format.day(today)} · Winter storm`;
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    let failed = 0;
+    await page.route(`${LIVE}**`, async (route) => {
+      failed++;
+      await route.abort('connectionrefused');
+    });
+    await page.goto(`${site}${EAST}`);
+    await expect.poll(() => failed).toBe(2);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('section', { hasText: 'Latest status' })).toContainText(closed);
+    await expect(page.locator('main')).toContainText(/Chance of no school on /u);
+    // A file for another directory changes nothing either.
+    await page.unroute(`${LIVE}**`);
+    const elsewhere = { generated_on: '2026-01-01', schools: 1, districts: 1 };
+    await page.route(`${LIVE}**`, async (route) => {
+      await route.fulfill({
+        json: closings(new Date().toISOString().replace(/\.\d+Z$/u, 'Z'), {}, elsewhere),
+        headers: { 'access-control-allow-origin': '*' },
+      });
+    });
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('section', { hasText: 'Latest status' })).toContainText(closed);
     await context.close();
   });
 

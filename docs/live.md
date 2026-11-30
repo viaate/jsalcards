@@ -320,7 +320,12 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     `chances-watch.yml` once and `flights-monthly.yml` at most once a UTC day per watch (the
     day is kept in `RUNNER_TEMP` once it answered 204), each with `ref` alone: the two
     workflows `workflow_run` started for each of the timer's runs, which GitHub does not start
-    for the watches' runs (below). So each live-ingest run a watch started has one chances
+    for the watches' runs (below). Then, last, it dispatches `preview.yml` once (PAGES-REFRESH:
+    the site and its school pages built again with the live files of the moment, about every 5
+    minutes; docs/school-pages.md, "When the pages are built"), with its own state files
+    (`ingest-start.preview.*`), its own 422 hold and notices, and its own time cap
+    (`INGEST_START_PAGES`, 10 s); the preview's concurrency group keeps one run going and the
+    newest one waiting. So each live-ingest run a watch started has one chances
     watch run, as each of the timer's had, and flights-monthly is started about 5 times a day
     (once by each reader run and by each Flights fallback that dispatches) and goes on once
     a day as before. chances-watch takes a `workflow_dispatch` on the default branch only.
@@ -333,18 +338,26 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     waits 10 s at most and never past 36 s from the check's start (one `::notice::` when under
     1 s is left), so a check never takes longer than the 40 s the list and the live-ingest
     dispatch could already take (20 s each), and the first check fits the step's 40 s cut
-    whenever it did. The log line is `ingest-start: chances-watch: dispatched (HTTP 204)`.
+    whenever it did. The log line is `ingest-start: chances-watch: dispatched (HTTP 204)`. The
+    preview's dispatch is bound the same way, last, so it never delays the other two; a check
+    that ran short of time skips it (one `::notice::`) and the next live-ingest 204 sends it.
   - About 12 dispatches an hour from the watches, and never two within 4 minutes as the
     list shows them: each check holds on any run created in the last 4 minutes and on its
     own watch's dispatch in that time, so at most 15 in any hour (a fallback dispatch at a
     hand-off can fall between two of the reader's). With the timer back, more (below). API
     calls an hour: the reader's watch 12 lists and
-    at most 12 live-ingest and 12 chances-watch dispatches (at most 15 each in any hour), the
-    Flights loop's watch 12 lists (and at most 6 of each dispatch, only while the reader is
-    down), and about 5 flights-monthly dispatches a day: at most about 51 an hour with both,
-    beside cross-start's 12 each and each live-ingest run's own calls (its `reader` job's, as
-    under the timer), far under the job token's limit (the reader job's notice read 73 of
-    5,000 on Nov 25, the loops' 148 of 5,000 on Nov 30).
+    at most 12 live-ingest, 12 chances-watch and 12 preview dispatches (at most 15 each in any
+    hour), the Flights loop's watch 12 lists (and at most 6 of each dispatch, only while the
+    reader is down), and about 5 flights-monthly dispatches a day: at most about 63 an hour
+    with both (51 before PAGES-REFRESH's 12 preview dispatches), beside cross-start's 12 each
+    and each live-ingest run's own calls (its `reader` job's, as under the timer), far under
+    the job token's limit (the reader job's notice read 73 of 5,000 on Nov 25, the loops' 148
+    of 5,000 on Nov 30). Each preview run then makes its own calls with its own job token:
+    about 5 for the deployed edition (the deployments, their statuses, the run's artifacts and
+    the 4 MB download), Pages' configure and deploy steps (the deploy polls its status every
+    5 s for about 80 s: some 20), so about 25-30 a run, 300-360 an hour. And the live reader's
+    60-s checks read the new deployment once each: 3 more calls (the run's artifacts, the
+    directory artifact and its redirect) about 12 times an hour.
   - If the timer comes back (the stranded run gone), it and the watches may both start a
     run: the concurrency group keeps at most one running and one pending (a newer pending
     run replaces the older one, which ends cancelled). The one exception is the stranded run
@@ -2052,7 +2065,8 @@ The check compares the deployed edition with this build's own. It runs at start,
 - **Other content:** each public file of the mode's own prefix that carries the deployed stamp is blanked with its day timelines (a shadow reader never touches `v1/`). The stamps checked are read back from the host, so this works after the private state is lost. When a public file cannot be read back, the blank runs under the deployed stamp anyway (it skips a file under another stamp). The pass is refused (`edition`), the alert is set, and the run stops so its successor can build the new directory. If the blank fails, or is refused because it would be stamped ahead of the host's clock, the run tries it again at every check, with no passes, for up to 10 min, then stops with exit `1`. After a blank the state is pushed at once, so the successor pulls the dark lines.
 - **Code ahead of the deploy:** the deployed content is the one the last upload was made against, and this build's is new: nothing is blanked; passes are refused until the deploy matches, then one runs at once ([The reader](#the-reader)).
 - **The same content under a new stamp:** one pass runs at once, so the new stamp is up within about a minute.
-- **A new deployment in progress:** the deployment before it is still the one served, so the last good verdict stands and nothing goes dark. Every push to the site deploys, and a deploy is in progress for tens of seconds. Once it settles, the next check reads it.
+- **A new deployment in progress:** the deployment before it is still the one served, so the last good verdict stands and nothing goes dark. The site is deployed about every 5 minutes (PAGES-REFRESH, docs/school-pages.md), and a deploy is in progress for about 80 s of each (74 and 81 s on Nov 30). Once it settles, the next check reads it: one read per deployment, of the run's 4 MB `pages-directory` artifact (`snowlight/directory/deployed.py`, the directory files of the very tar the deploy sent), not the whole site's 98 MB. The run's `deployed-edition` step (`live-read.yml`, "Build the directory") and the serving passes wait up to 4 minutes for a deploy in progress to end instead of failing (the reader's start) or going dark (a predict pass).
+- **A redeploy of the same directory:** the directory build keeps the deployed edition's date while its content is unchanged, so a redeploy every 5 minutes serves the same stamp and content: each check's verdict is `equal` (`kept` while the deploy is in progress), nothing is blanked, no pass is started for a new stamp, and no `edition` alert opens, nor "code ahead of the deploy" (`tests/live/test_pages_refresh.py` runs two hours of 60-s checks against 24 redeploys). A directory that does change (a push, or a supplement entry that goes stale on a date) is deployed within about 5 minutes and handled as above.
 - **The edition cannot be read:** the last good verdict stands for 30 min, then passes are refused and the alert is set. A new deployment that has settled and cannot be read gets no grace, because its content may have changed: every public file is blanked under its own stamp, the alert is set, and passes are refused until it reads.
 
 The ingest reacts within one 60 s check of a deploy going live. The host's cache adds its own delay before visitors see the blank: GitHub Pages serves the live files with `max-age=600` (S8-A), so up to 10 more minutes there.

@@ -1,0 +1,243 @@
+/**
+ * The school pages' live refresh (src/pages/live.ts, docs/school-pages.md): the script's address
+ * and what <main> tells it on every school page of a build with a live root, the page's lines
+ * worked out again from newer live files, left as built when they cannot be, and the reads.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { buildPages, PAGE_CSS } from '../src/pages/build';
+import type { RawInputs } from '../src/pages/build';
+import { REFRESH_MS, readLive, refresh, start } from '../src/pages/live';
+import { cssPath, liveRoots, stampOf } from '../tools/school-pages';
+import {
+  NO_FIXES,
+  NORTH,
+  SHAWNEE_MISSION_EAST,
+  STAMP,
+  closings,
+  detailsIndex,
+  meta,
+  predictions,
+  shard,
+} from './fixtures/school-pages';
+
+const SCRIPT = '/pages/live.0123456789.js';
+const LIVE = 'https://live.snow.test/v1/';
+const SECOND = 'https://status.snow.test/api/live/v1/';
+const DAYS: [string, string] = ['2026-12-01', '2026-12-02'];
+
+function inputs(overrides: Partial<RawInputs> = {}): RawInputs {
+  return {
+    meta: meta(),
+    detailsIndex: detailsIndex(),
+    shard: () => shard(),
+    fixes: NO_FIXES,
+    closings: closings('2026-12-01T11:50:00Z', {
+      '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
+    }),
+    predictions: predictions('2026-12-01T11:30:00Z', DAYS, [0.62, 0.2, 0.3, 0.1]),
+    builtAt: new Date('2026-12-01T12:00:00Z'),
+    css: cssPath(PAGE_CSS),
+    ...overrides,
+  };
+}
+
+function pages(overrides: Partial<RawInputs> = {}): Map<string, string> {
+  const files = new Map<string, string>();
+  buildPages(inputs(overrides), (file, text) => files.set(file, text));
+  return files;
+}
+
+/** East's page, as a document. */
+function eastPage(): Document {
+  const html = [...pages({ live: SCRIPT }).entries()].find(
+    ([file, text]) =>
+      file.startsWith('schools/') && text.includes('Shawnee Mission East High</h1>'),
+  )?.[1];
+  if (html === undefined) throw new Error('no page for East');
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+function section(doc: Document, heading: string): string {
+  const found = [...doc.querySelectorAll('section')].find(
+    (element) => element.querySelector('h2')?.textContent === heading,
+  );
+  return found?.textContent ?? '';
+}
+
+/** Newer live files: East delayed two hours on its Tuesday, read at 6:40 AM in Kansas City. */
+const NEWER = {
+  closings: closings('2026-12-01T12:38:00Z', {
+    '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 1, shift: 120, reason: 0, ago: 2 }],
+  }),
+  predictions: predictions('2026-12-01T12:37:00Z', DAYS, [0.7, 0.2, 0.4, 0.1]),
+};
+const AT = new Date('2026-12-01T12:40:00Z');
+
+describe('the page names the script (tools/school-pages.ts, src/pages/render.ts)', () => {
+  it('on every school page of a build with a live root, and on no other page', () => {
+    const files = pages({ live: SCRIPT });
+    const schools = [...files].filter(([file]) =>
+      /^schools\/[a-z]{2}\/[^/]+\/index\.html$/u.test(file),
+    );
+    expect(schools.length).toBeGreaterThan(0);
+    for (const [file, html] of files) {
+      if (!file.endsWith('.html')) continue;
+      const school = schools.some(([name]) => name === file) && !file.includes('/private/');
+      expect(html.includes(`<script src="${SCRIPT}" defer></script>`), file).toBe(school);
+      expect(/<main data-school="\d+" data-district="-?\d+">/u.test(html), file).toBe(school);
+    }
+  });
+
+  it('nowhere in a build without one, whose pages are as before', () => {
+    for (const [file, html] of pages()) {
+      expect(html, file).not.toContain('<script src=');
+      expect(html, file).not.toContain('data-school');
+    }
+  });
+
+  it('gives the script the directory stamp and the live roots, first one first', () => {
+    expect(stampOf(meta())).toEqual(STAMP);
+    expect(stampOf({ generated_on: 1 })).toBeNull();
+    expect(stampOf(null)).toBeNull();
+    expect(liveRoots(undefined)).toEqual([]);
+    expect(liveRoots({ VITE_SNOWLIGHT_LIVE_ROOT: LIVE })).toEqual([LIVE]);
+    expect(
+      liveRoots({ VITE_SNOWLIGHT_LIVE_ROOT: LIVE, VITE_SNOWLIGHT_LIVE_FALLBACK: SECOND }),
+    ).toEqual([LIVE, SECOND]);
+    expect(() => liveRoots({ VITE_SNOWLIGHT_LIVE_ROOT: 'http://live.snow.test/v1/' })).toThrow();
+  });
+});
+
+describe('the refresh (src/pages/live.ts)', () => {
+  it('works the status and chance out again from newer files, each with its Updated time', () => {
+    const doc = eastPage();
+    expect(section(doc, 'Latest status')).toContain('Closed Tue, Dec 1 · Winter storm');
+    expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
+    const status = section(doc, 'Latest status');
+    expect(status).toContain('Delayed start Tue, Dec 1 · 2-hour delay · Winter storm');
+    expect(status).not.toContain('Closed');
+    expect(status).toContain('Updated Tue, Dec 1, 6:38 AM CST');
+    expect(doc.querySelector('section time')?.getAttribute('datetime')).toBe(
+      '2026-12-01T12:38:00Z',
+    );
+    // Its Tuesday is decided: the chance is Wednesday's, from the newer file.
+    const chance = section(doc, 'Snow day chance');
+    expect(chance).toContain('Chance of no school on Wed, Dec 2: 40% · Delayed start: 10%');
+    expect(chance).toContain('Updated Tue, Dec 1, 6:37 AM CST');
+  });
+
+  it('gives way to the live map when the files are more than 90 minutes old', () => {
+    const doc = eastPage();
+    expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);
+    expect(section(doc, 'Latest status')).not.toContain('Delayed');
+    expect(section(doc, 'Latest status')).not.toContain('Closed');
+    expect(section(doc, 'Snow day chance')).toContain('on the live map');
+  });
+
+  it('leaves the page as built while a file is unread or for another directory', () => {
+    const other = { ...STAMP, generated_on: '2026-10-15' };
+    for (const files of [
+      { ...NEWER, closings: null },
+      { ...NEWER, predictions: null },
+      { ...NEWER, predictions: { schema_version: 2 } },
+      { ...NEWER, closings: closings('2026-12-01T12:38:00Z', {}, other) },
+      {
+        ...NEWER,
+        predictions: { ...(NEWER.predictions as Record<string, unknown>), directory: other },
+      },
+    ]) {
+      const doc = eastPage();
+      const before = doc.body.innerHTML;
+      expect(refresh(doc, files, AT, STAMP)).toBe(false);
+      expect(doc.body.innerHTML).toBe(before);
+    }
+    // A page without the script's attributes (a district's) is never touched.
+    const plain = new DOMParser().parseFromString(
+      '<main><section><h2>x</h2></section></main>',
+      'text/html',
+    );
+    expect(refresh(plain, NEWER, AT, STAMP)).toBe(false);
+  });
+
+  it('reads the school’s own district: North’s Wednesday delay', () => {
+    const files = pages({ live: SCRIPT });
+    const html = [...files.values()].find((text) =>
+      text.includes(`data-school="${String(NORTH)}"`),
+    );
+    expect(html).toBeDefined();
+    const doc = new DOMParser().parseFromString(html ?? '', 'text/html');
+    const newer = {
+      ...NEWER,
+      closings: closings('2026-12-01T12:38:00Z', {
+        '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
+      }),
+    };
+    expect(refresh(doc, newer, AT, STAMP)).toBe(true);
+    expect(section(doc, 'Latest status')).toContain('Delayed start Wed, Dec 2 · 2-hour delay');
+  });
+});
+
+describe('the reads', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const answer = (body: unknown, status = 200): Promise<Response> =>
+    Promise.resolve(
+      new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }),
+    );
+  /** A fetch that answers each address with `reply` (the test's own stand-in). */
+  const fetcher = (reply: (url: string) => Promise<Response>): typeof fetch =>
+    vi.fn((input: string | URL | Request) =>
+      reply(input instanceof Request ? input.url : input.toString()),
+    );
+  const unreachable = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
+
+  it('asks the second root only when the first cannot be reached', async () => {
+    const asked: string[] = [];
+    const reach = fetcher((url) => {
+      asked.push(url);
+      return url.startsWith(LIVE) ? unreachable() : answer({ ok: 1 });
+    });
+    expect(await readLive([LIVE, SECOND], 'live/closings.json', reach)).toEqual({ ok: 1 });
+    expect(asked).toEqual([`${LIVE}live/closings.json`, `${SECOND}live/closings.json`]);
+    const notFound = fetcher(() => answer('', 404));
+    expect(await readLive([LIVE, SECOND], 'x.json', notFound)).toBeNull();
+    expect(notFound).toHaveBeenCalledTimes(1);
+    expect(
+      await readLive(
+        [LIVE],
+        'x.json',
+        fetcher(() => answer('<html>')),
+      ),
+    ).toBeNull();
+    expect(await readLive([LIVE, SECOND], 'x.json', fetcher(unreachable))).toBeNull();
+  });
+
+  it('reads both files when the page is shown, then every 5 minutes, and never with no root', async () => {
+    vi.useFakeTimers({ now: AT });
+    const doc = eastPage();
+    const files: Record<string, unknown> = {
+      'live/closings.json': NEWER.closings,
+      'predictions/latest.json': NEWER.predictions,
+    };
+    const asked: string[] = [];
+    const reach = fetcher((url) => {
+      const file = url.slice(LIVE.length);
+      asked.push(file);
+      return answer(files[file]);
+    });
+    start({ roots: [], stamp: STAMP }, doc, reach);
+    expect(reach).not.toHaveBeenCalled();
+    start({ roots: [LIVE], stamp: STAMP }, doc, reach);
+    await vi.waitFor(() => {
+      expect(section(doc, 'Latest status')).toContain('Delayed start');
+    });
+    expect(asked.sort()).toEqual(['live/closings.json', 'predictions/latest.json']);
+    await vi.advanceTimersByTimeAsync(REFRESH_MS - 60_000);
+    expect(asked).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked).toHaveLength(4);
+  });
+});

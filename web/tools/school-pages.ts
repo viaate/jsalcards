@@ -18,6 +18,12 @@
  * The pages are made with the school panel's own modules (src/data/school-day.ts and the rest),
  * which are typed for the browser: they are loaded here when the pages are written, by Node from
  * their source, so this file's types (tsconfig.node.json) stay Node's.
+ *
+ * In a build that names a live root (VITE_SNOWLIGHT_LIVE_ROOT, and its second root), each school
+ * page also names the live refresh (src/pages/live.ts): one small script, bundled here on its own
+ * into pages/live.<hash>.js with the roots and the directory's stamp, which works the page's
+ * status and chance out again from the live files for a visitor with JavaScript on. The map's
+ * scripts, its first script among them, are untouched.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,9 +31,11 @@ import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { build } from 'vite';
 import type { Plugin, ResolvedConfig } from 'vite';
 
 import { plainPath } from '../src/data/paths.ts';
+import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
 import { listDataFiles } from './data-files.ts';
 import { stagedNaming } from './school-names.ts';
 import type { NameFixes } from '../src/text/school-names.ts';
@@ -96,6 +104,7 @@ export interface PagesInputs {
   readonly standing: unknown;
   readonly builtAt: Date;
   readonly css: string;
+  readonly live?: string;
 }
 
 export interface PagesBuilder {
@@ -152,6 +161,68 @@ export function pagesInputs(
 export function standingStamp(predictions: unknown): string | null {
   const stamp = (predictions as { standing?: unknown } | null)?.standing;
   return typeof stamp === 'string' && /^[0-9a-f]{12}$/u.test(stamp) ? stamp : null;
+}
+
+/** The directory's stamp, as staged meta.json gives it (src/pages/build.ts reads the same). */
+export interface PageStamp {
+  readonly generated_on: string;
+  readonly schools: number;
+  readonly districts: number;
+}
+
+export function stampOf(meta: unknown): PageStamp | null {
+  if (typeof meta !== 'object' || meta === null) return null;
+  const { generated_on: day, count, districts } = meta as Record<string, unknown>;
+  const ids = (districts as { ids?: unknown } | null)?.ids;
+  if (typeof day !== 'string' || typeof count !== 'number' || !Array.isArray(ids)) return null;
+  return { generated_on: day, schools: count, districts: ids.length };
+}
+
+/** The live roots a build names, first one first (src/pwa/config.ts checks them). */
+export function liveRoots(env: Readonly<Record<string, unknown>> | undefined): string[] {
+  return [checkedLiveRoot(env), checkedLiveFallback(env)].filter(
+    (root): root is string => root !== null,
+  );
+}
+
+/** The live refresh's entry (src/pages/live-entry.ts), under the web root. */
+const LIVE_ENTRY = path.join('src', 'pages', 'live-entry.ts');
+
+/** The live refresh, bundled on its own with its settings: its address and its text. */
+export async function liveScript(
+  root: string,
+  settings: { readonly roots: readonly string[]; readonly stamp: PageStamp },
+): Promise<{ readonly path: string; readonly code: string }> {
+  const result = await build({
+    configFile: false,
+    root,
+    logLevel: 'silent',
+    publicDir: false,
+    define: { __PAGES_LIVE__: JSON.stringify(settings) },
+    build: {
+      write: false,
+      emptyOutDir: false,
+      minify: true,
+      sourcemap: false,
+      target: 'es2022',
+      // The page's modules are pure: what the script does not use is left out whole, which
+      // takes it from 28 kB gzipped to about half (the e2e runs the script built so).
+      rollupOptions: { treeshake: { moduleSideEffects: false } },
+      lib: { entry: path.join(root, LIVE_ENTRY), formats: ['iife'], name: 'snowlightPage' },
+    },
+  });
+  const outputs = (Array.isArray(result) ? result : [result]) as { output?: unknown[] }[];
+  for (const out of outputs) {
+    for (const item of out.output ?? []) {
+      const chunk = item as { type?: string; code?: string };
+      if (chunk.type === 'chunk' && typeof chunk.code === 'string') {
+        const code = `${chunk.code.trim()}\n`;
+        const hash = createHash('sha256').update(code).digest('hex').slice(0, 10);
+        return { path: `/pages/live.${hash}.js`, code };
+      }
+    }
+  }
+  throw new Error('school pages: bundling src/pages/live-entry.ts gave no script');
 }
 
 /** A writer of files under `outDir`, each folder made once. */
@@ -240,8 +311,17 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
         if (!open || staged === null) return;
         const builder = await loadBuilder(options.root);
         const liveDir = options.liveDir ?? path.join(options.root, '.live');
-        const inputs = pagesInputs(dataDir, staged, liveDir, new Date(), builder.PAGE_CSS);
+        const read = pagesInputs(dataDir, staged, liveDir, new Date(), builder.PAGE_CSS);
         const write = pagesWriter(path.resolve(config.root, config.build.outDir));
+        // The live refresh, in a build that names a live root.
+        const roots = liveRoots(config.env as Readonly<Record<string, unknown>> | undefined);
+        const stamp = stampOf(read.meta);
+        let inputs = read;
+        if (roots.length > 0 && stamp !== null) {
+          const script = await liveScript(options.root, { roots, stamp });
+          write(script.path.slice(1), script.code);
+          inputs = { ...read, live: script.path };
+        }
         const summary = builder.buildPages(inputs, write);
         write(inputs.css.slice(1), builder.PAGE_CSS);
         config.logger.info(`school pages: ${JSON.stringify(summary)}`);

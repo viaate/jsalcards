@@ -67,6 +67,8 @@ export interface RawInputs {
   readonly builtAt: Date;
   /** The pages' style sheet's address ("/pages/page.<hash>.css"). */
   readonly css: string;
+  /** The live refresh's script's address ("/pages/live.<hash>.js", live.ts), when built. */
+  readonly live?: string;
 }
 
 /** What the build wrote, for its log and the tests. */
@@ -387,6 +389,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         statePath: statePath(school.state),
         privatePath: privatePath(school.state),
         css,
+        ...(raw.live === undefined
+          ? {}
+          : {
+              live: { script: raw.live, district: records[school.index]?.district?.index ?? -1 },
+            }),
       }),
     );
     schoolPages.push({ path: school.path, modified: newestOf([school.status, school.chance]) });

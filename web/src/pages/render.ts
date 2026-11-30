@@ -202,6 +202,8 @@ interface Frame {
   readonly here: string;
   readonly jsonLd: unknown;
   readonly body: string;
+  /** The live refresh (live.ts): its script's address and what <main> tells it, when built. */
+  readonly live?: { readonly script: string; readonly attributes: string };
 }
 
 /** A JSON-LD block as a script element holds it, with no "</" to end it early. */
@@ -253,11 +255,14 @@ function page(frame: Frame, css: string): string {
     `<link rel="canonical" href="${url}">`,
     '<link rel="icon" href="/favicon-32.v2.png" sizes="32x32" type="image/png">',
     `<link rel="stylesheet" href="${escapeHtml(css)}">`,
+    frame.live === undefined
+      ? ''
+      : `<script src="${escapeHtml(frame.live.script)}" defer></script>`,
     jsonLdScript(frame.jsonLd),
     '</head><body>',
     `<header>${link('/', copy.appName)}</header>`,
     `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
-    `<main>${frame.body}</main>`,
+    `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
     `<footer>${[
       link(INDEX_PATH, pagesCopy.schoolsByState),
       link('/', pagesCopy.liveMap),
@@ -276,9 +281,10 @@ function updatedLine(block: Block): string {
 
 /**
  * A section of dated lines, the chance's one plain reason where it has one, and their time, or
- * the words pointing to the live map; then `after`, a sentence that holds either way.
+ * the words pointing to the live map; then `after`, a sentence that holds either way (also
+ * live.ts, which keeps the page's `after`).
  */
-function blockSection(
+export function blockSection(
   heading: string,
   block: Block | null,
   missing: string,
@@ -365,6 +371,8 @@ export interface SchoolPaths {
   readonly statePath: string;
   readonly privatePath: string;
   readonly css: string;
+  /** The live refresh's script (live.ts) and the school's district position (-1 for none). */
+  readonly live?: { readonly script: string; readonly district: number };
 }
 
 export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
@@ -431,6 +439,14 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
         schoolLd(school),
       ),
       body,
+      ...(paths.live === undefined
+        ? {}
+        : {
+            live: {
+              script: paths.live.script,
+              attributes: ` data-school="${String(school.index)}" data-district="${String(paths.live.district)}"`,
+            },
+          }),
     },
     paths.css,
   );
