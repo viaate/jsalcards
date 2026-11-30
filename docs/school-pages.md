@@ -60,14 +60,14 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   does not apply if you build and publish your site with a custom GitHub Actions workflow"
   ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
   read Nov 30), and this site is published by one. The same page: a deployment times out after
-  10 minutes (ours take about 80 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1), and
+  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1), and
   the bandwidth soft limit is 100 GB a month (a deploy uploads but serves nothing). So the
   shortest interval is the one the trigger already has, about 5 minutes: none is faster without
   a second trigger, and runs could not follow faster than one run's 4.7 minutes anyway.
 - **Cost.** Nothing: standard GitHub-hosted runners in a public repository, and their artifact
   and cache storage, are free ("GitHub Actions billing": storage is billed for private
-  repositories). Each run keeps two artifacts for a day: the site's (98,406,475 B,
-  `size_in_bytes` of run 46499938773's) and `pages-directory` (below). Each run also reads the
+  repositories). Each run keeps two artifacts for a day: the site's (103,796,918 B,
+  `size_in_bytes` of run 46531018600's, the 642.6 MB site) and `pages-directory` (below). Each run also reads the
   two live files from the live host, 672,685 B gzipped (nearly all `predictions/latest.json`,
   Nov 30): about 6 GB a month of that site's 100 GB soft bandwidth.
 - **The deployed edition.** Each run uploads `pages-directory` beside the site's artifact:
@@ -78,7 +78,7 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   measured 5.2-5.4 s of unzipping and 254 MB of memory on a synthetic site of the same shape
   (147,583 files, 639 MB, a 141 MB artifact); the directory artifact 0.04 s and 54 MB. The readers that run once
   (the `deployed-edition` command and the serving passes) wait up to 4 minutes for a deploy in
-  progress to end (about 80 s of each); the live loop keeps its last verdict meanwhile, as
+  progress to end (33 to 81 s of each, Nov 30); the live loop keeps its last verdict meanwhile, as
   before. docs/live.md, "When the deployed directory changes", says why none of this can darken
   the live map.
 

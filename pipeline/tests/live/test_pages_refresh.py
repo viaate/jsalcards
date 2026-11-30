@@ -3,7 +3,7 @@
 The live loop's directory handshake (:class:`snowlight.live.edition.EditionWatch` over
 :class:`~snowlight.live.edition.PagesDeployed` and the real deployed-edition reader, as
 ``snowlight.live.cli.make_deployed`` builds them) against a SYNTHETIC GitHub that deploys the
-same directory every 5 minutes, each deploy in progress for 80 s as measured on Nov 30, checked
+same directory every 5 minutes, each deploy in progress for 80 s (33 to 81 s on Nov 30), checked
 every 60 s as the reader checks it: no blank, no edition alert, no "code ahead of the deploy",
 and the stamp never moves. The serving pass's read of the deployed directory
 (:func:`snowlight.predict.inputs.read_deployed_meta`) waits for a deploy in progress instead of
@@ -33,7 +33,7 @@ REPO = "viaate/synthetic"
 SITE = "https://snowlight.example"
 START = datetime(2026, 12, 1, 12, 0, 30, tzinfo=UTC)
 EVERY = timedelta(minutes=5)
-IN_PROGRESS = timedelta(seconds=80)  # 74 and 81 s on Nov 30 (deployments 8176699678, 8177930453)
+IN_PROGRESS = timedelta(seconds=80)  # 33 to 81 s on Nov 30 (deployments 8180690771, 8177930453)
 # A synthetic directory (test data only): four schools, two districts.
 NEW_META = dumps_json(
     {

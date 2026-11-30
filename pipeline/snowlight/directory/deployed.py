@@ -62,7 +62,7 @@ its last change, and as in progress before that. A deploy in progress is an
 error at once by default (the live ingest keeps its last verdict meanwhile);
 a reader given ``deploy_wait`` (the ``deployed-edition`` command, the serving
 passes) asks again every :data:`DEPLOY_POLL` until it has ended, for that long
-at most: a deploy is in progress for about 80 s of each one (Nov 30), and the
+at most: a deploy is in progress for up to about 80 s (Nov 30), and the
 site is deployed about every 5 minutes.
 
 Anything else (a deploy in progress, an API error or an answer of the wrong
@@ -144,8 +144,8 @@ MAX_WAIT = timedelta(minutes=15)
 POLL = timedelta(seconds=30)
 # How often a reader given a deploy_wait asks again whether a deploy in progress has ended, and
 # the wait the deployed-edition command and the serving passes give: a deploy was in progress
-# for 74 and 81 s on Nov 30 (deployments 8176699678 and 8177930453), and its job's timeout is 10
-# minutes.
+# for 33 to 81 s on Nov 30 (deployments 8180690771, 8176699678 and 8177930453), and its job's
+# timeout is 10 minutes.
 DEPLOY_POLL = timedelta(seconds=15)
 DEPLOY_WAIT = timedelta(minutes=4)
 # Tries for a CDN or API answer that is neither a 200 nor a 404 (a 5xx, a timeout).

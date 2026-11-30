@@ -143,7 +143,7 @@ def read_deployed_meta(
             verify=verify(),
         ) as api,
     ):
-        # A deploy in progress (about 80 s of every 5 minutes since the site is deployed with
+        # A deploy in progress (up to about 80 s of every 5 minutes since the site is deployed with
         # the live files, docs/school-pages.md) is waited for, not a dark pass.
         reader = Reader(
             site_url=site,
