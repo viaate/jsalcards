@@ -868,7 +868,7 @@ describe('configured', () => {
     const subject = /Subject: =\?UTF-8\?B\?([^?]+)\?=/.exec(raw)?.[1] ?? '';
     assert.equal(
       Buffer.from(subject, 'base64').toString('utf8'),
-      'WN 1234 · MCI to LAX: 35% chance of a cancel.',
+      'WN 1234, MCI to LAX: 35% chance of a cancel.',
     );
     const parts = raw.split(/\r\n\r\n/);
     const text = Buffer.from(
