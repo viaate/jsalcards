@@ -7,9 +7,11 @@
  *   /schools/<st>/private/             a state's private schools
  *   /schools/<st>/<slug>-<id>/         a school, by its NCES id (12 digits public, 8 private)
  *   /districts/<st>/<slug>-<leaid>/    a district, by its NCES id (7 digits)
+ *   /schools/<st>/names/<ab>.txt       a state's schools whose names start with <ab>, as text
  *
  * The id makes each address unique and stable; the slug is the shown name made plain. "private"
- * can never be a school's folder: a school's always ends in "-<id>".
+ * and "names" can never be a school's folder: a school's always ends in
+ * "-<id>".
  */
 
 /** A slug's most characters. */
@@ -59,4 +61,30 @@ export function schoolPath(state: string, name: string, id: string): string {
 /** "/districts/ca/los-angeles-unified-0622710/". */
 export function districtPath(state: string, name: string, id: string): string {
   return `/districts/${stateFolder(state)}/${slugOf(name, 'district')}-${id}/`;
+}
+
+/** How many of a name's first letters and digits name its list, before a long one is split. */
+export const NAME_KEY = 2;
+
+/**
+ * A name's letters and digits, accents dropped and in lower case, spaces and punctuation left
+ * out ("hollywoodseniorhigh", "amconsolidated" for "A&M Consolidated"); "0" for a name with none.
+ */
+export function plainName(name: string): string {
+  const plain = name
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '');
+  return plain === '' ? '0' : plain;
+}
+
+/** The list a name is in: its plain name's first `length` characters ("ho"). */
+export function nameKey(name: string, length = NAME_KEY): string {
+  return plainName(name).slice(0, length);
+}
+
+/** "/schools/ca/names/ho.txt". */
+export function namesPath(state: string, key: string): string {
+  return `${statePath(state)}names/${key}.txt`;
 }

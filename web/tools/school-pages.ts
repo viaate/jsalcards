@@ -4,7 +4,8 @@
  * at /schools/, with the sitemaps, robots.txt and /llms.txt (src/pages/build.ts makes them). They
  * are written in the same build as the site, after it, from the directory staged in public/data/
  * (npm run stage) and the live files fetched just before it (scripts/fetch-live.mjs, into
- * .live/, or the folder SNOWLIGHT_PAGES_LIVE names).
+ * .live/, or the folder SNOWLIGHT_PAGES_LIVE names): closings, predictions and the standing file
+ * the predictions file names, which the school panel reads for its why.
  *
  * Nothing is written while the site is locked (siteOpen): with the waitlist on, with the code
  * screen in index.html, under any base path but "/", or in a build that ships no directory. The
@@ -28,7 +29,7 @@ import type { Plugin, ResolvedConfig } from 'vite';
 
 import { plainPath } from '../src/data/paths.ts';
 import { listDataFiles } from './data-files.ts';
-import { stagedNameFixes } from './school-names.ts';
+import { stagedNaming } from './school-names.ts';
 import type { NameFixes } from '../src/text/school-names.ts';
 
 /** What decides whether the site is open, and so whether the pages are built. */
@@ -89,8 +90,10 @@ export interface PagesInputs {
   readonly detailsIndex: unknown;
   readonly shard: (name: string) => unknown;
   readonly fixes: NameFixes;
+  readonly alike: readonly string[];
   readonly closings: unknown;
   readonly predictions: unknown;
+  readonly standing: unknown;
   readonly builtAt: Date;
   readonly css: string;
 }
@@ -128,16 +131,27 @@ export function pagesInputs(
   css: string,
 ): PagesInputs {
   const folder = path.join(dataDir, path.dirname(staged.detailsIndex));
+  const { fixes, alike } = stagedNaming(dataDir);
+  const predictions = liveJson(liveDir, 'predictions/latest.json');
+  const stamp = standingStamp(predictions);
   return {
     meta: readJson(path.join(dataDir, staged.meta)),
     detailsIndex: readJson(path.join(dataDir, staged.detailsIndex)),
     shard: (name) => readJson(path.join(folder, name)),
-    fixes: stagedNameFixes(dataDir),
+    fixes,
+    alike,
     closings: liveJson(liveDir, 'live/closings.json'),
-    predictions: liveJson(liveDir, 'predictions/latest.json'),
+    predictions,
+    standing: stamp === null ? null : liveJson(liveDir, `predictions/standing/${stamp}.json`),
     builtAt,
     css: cssPath(css),
   };
+}
+
+/** The standing file's stamp a predictions file names (data/standing.ts), or null. */
+export function standingStamp(predictions: unknown): string | null {
+  const stamp = (predictions as { standing?: unknown } | null)?.standing;
+  return typeof stamp === 'string' && /^[0-9a-f]{12}$/u.test(stamp) ? stamp : null;
 }
 
 /** A writer of files under `outDir`, each folder made once. */

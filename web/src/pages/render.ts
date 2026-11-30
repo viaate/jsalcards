@@ -274,13 +274,25 @@ function updatedLine(block: Block): string {
   return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
 }
 
-/** A section of dated lines and their time, or the words pointing to the live map. */
-function blockSection(heading: string, block: Block | null, missing: string): string {
+/**
+ * A section of dated lines, the chance's one plain reason where it has one, and their time, or
+ * the words pointing to the live map; then `after`, a sentence that holds either way.
+ */
+function blockSection(
+  heading: string,
+  block: Block | null,
+  missing: string,
+  after: string | null = null,
+): string {
+  const reason = block?.reason ?? null;
   const inner =
     block === null
       ? `<p>${escapeHtml(missing)}</p>`
-      : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${updatedLine(block)}`;
-  return `<section><h2>${escapeHtml(heading)}</h2>${inner}</section>`;
+      : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${
+          reason === null ? '' : `<p class="reason">${escapeHtml(reason)}</p>`
+        }${updatedLine(block)}`;
+  const tail = after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`;
+  return `<section><h2>${escapeHtml(heading)}</h2>${inner}${tail}</section>`;
 }
 
 function listItem(path: string, name: string, after: readonly (string | null)[]): string {
@@ -384,7 +396,16 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     `<h1>${escapeHtml(school.name)}</h1>`,
     `<p class="kind">${kind}</p>`,
     blockSection(pagesCopy.latestStatus, school.status, pagesCopy.statusMissing),
-    blockSection(pagesCopy.chance, school.chance, pagesCopy.chanceMissing),
+    blockSection(
+      pagesCopy.chance,
+      school.chance,
+      pagesCopy.chanceMissing,
+      pagesFormat.forecastFor(
+        school.name,
+        grades,
+        address.length === 0 ? null : address.join(', '),
+      ),
+    ),
     `<p class="map">${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
     facts.length === 0
       ? ''
@@ -517,8 +538,9 @@ nav li+li::before{content:"\\203A";margin-right:.5em}
 nav a{color:#bbb}
 h1{font-size:28px;line-height:1.2;margin:0 0 4px}
 h2{font-size:18px;margin:24px 0 8px}
-.kind,.at{color:#bbb}
+.kind,.at,.for{color:#bbb}
 .at{font-size:14px;margin-top:4px}
+.for{font-size:14px}
 ul{padding-left:20px}
 li{margin:4px 0}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}

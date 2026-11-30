@@ -17,6 +17,7 @@ import { expect, test } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
+import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import {
   SHAWNEE_MISSION_EAST,
@@ -113,6 +114,11 @@ test.describe('the open site', () => {
           new Date(now - 10 * 60_000).toISOString().replace(/\.\d+Z$/u, 'Z'),
           days,
           [0.62, 0.2, 0.3, 0.1],
+          // Each day's why as the file gives it: a calm day's, counted over the region's days.
+          [
+            { base: { kind: 'pooled', points: 62, scope: 'region' } },
+            { base: { kind: 'pooled', points: 30, scope: 'region' } },
+          ],
         ),
       ),
     );
@@ -158,6 +164,10 @@ test.describe('the open site', () => {
       closed,
       'Updated <time datetime="',
       'Chance of no school on ',
+      // The one plain reason the panel shows under the chance (its Wednesday's: Tuesday is closed).
+      `<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`,
+      // What the forecast is for, by the directory's one entry.
+      'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
       'href="/?school=201164001574"',
     ]) {
       expect(html).toContain(text);
@@ -195,7 +205,15 @@ test.describe('the open site', () => {
     expect(robots).toContain('Sitemap: https://snowlightmap.com/sitemap.xml\n');
     const llms = await (await request.get(`${site}/llms.txt`)).text();
     expect(llms).toContain('## Credit');
+    expect(llms).toContain('/schools/<state>/names/<first two letters of the name>.txt');
     expect((await request.get(`${site}/schools/`)).status()).toBe(200);
+    // A school found by its name: its state's list for its first two letters, as plain text.
+    const list = await request.get(`${site}/schools/ks/names/sh.txt`);
+    expect(list.status()).toBe(200);
+    expect(list.headers()['content-type']).toMatch(/^text\/plain/u);
+    expect(await list.text()).toContain(
+      `Shawnee Mission East High | Prairie Village | 9–12 | Public | https://snowlightmap.com${EAST}\n`,
+    );
   });
 
   test("the map link opens the map with the school's panel", async ({ browser }) => {
@@ -263,6 +281,7 @@ test('the locked site serves no school page, sitemap or llms.txt, and robots.txt
     '/sitemap.xml',
     '/sitemaps/schools-1.xml',
     '/llms.txt',
+    '/schools/ks/names/sh.txt',
   ]) {
     expect((await request.get(`${WAITLIST_URL}${address}`)).status(), address).toBe(404);
   }

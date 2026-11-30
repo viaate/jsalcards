@@ -2,10 +2,13 @@
 // @ts-check
 /**
  * Fetches the live files the school pages are built with (tools/school-pages.ts), just before
- * the site's build: live/closings.json and predictions/latest.json from the live root, into a
- * folder laid out as the live host serves them (default .live/, which git ignores and the build
- * never ships). Each must parse as JSON; one that cannot be had is a ::warning:: and is left out,
- * and the pages then say the status or chance is on the live map. It never fails the build.
+ * the site's build: live/closings.json and predictions/latest.json from the live root, and the
+ * standing file the predictions file names (predictions/standing/<stamp>.json, which the school
+ * panel reads for its why), into a folder laid out as the live host serves them (default .live/,
+ * which git ignores and the build never ships). Each must parse as JSON; one that cannot be had
+ * is a ::warning:: and is left out, and the pages then say the status or chance is on the live
+ * map (without the standing file, a chance's reason is the panel's own without it). It never
+ * fails the build.
  *
  *   node scripts/fetch-live.mjs --root <live root, ending in /> [--out <dir>]
  */
@@ -40,6 +43,20 @@ function warn(message) {
 }
 
 /**
+ * The standing file a predictions file names, by its stamp (src/data/standing.ts), or null.
+ * @param {unknown} predictions
+ */
+export function standingFile(predictions) {
+  const stamp =
+    typeof predictions === 'object' && predictions !== null
+      ? /** @type {{ standing?: unknown }} */ (predictions).standing
+      : undefined;
+  return typeof stamp === 'string' && /^[0-9a-f]{12}$/u.test(stamp)
+    ? `predictions/standing/${stamp}.json`
+    : null;
+}
+
+/**
  * Fetches each file under `root` into `out`; returns how many were written.
  * @param {string} root @param {string} out @param {typeof fetch} [fetchImpl]
  */
@@ -50,7 +67,9 @@ export async function fetchLive(root, out, fetchImpl = fetch) {
     return 0;
   }
   let written = 0;
-  for (const file of LIVE_FILES) {
+  // The standing file joins the list once the predictions file names it.
+  const files = [...LIVE_FILES];
+  for (const file of files) {
     const url = new URL(file, root).href;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -61,7 +80,10 @@ export async function fetchLive(root, out, fetchImpl = fetch) {
       });
       if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
       const text = await response.text();
-      JSON.parse(text);
+      const parsed = /** @type {unknown} */ (JSON.parse(text));
+      // The standing file the predictions file names, read after it.
+      const standing = file === 'predictions/latest.json' ? standingFile(parsed) : null;
+      if (standing !== null) files.push(standing);
       const target = join(out, file);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, text);
@@ -81,7 +103,5 @@ const invoked = process.argv[1];
 if (invoked !== undefined && resolve(invoked) === fileURLToPath(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2));
   const written = await fetchLive(args.root, resolve(args.out));
-  process.stdout.write(
-    `fetch-live: ${String(written)} of ${String(LIVE_FILES.length)} files in ${args.out}\n`,
-  );
+  process.stdout.write(`fetch-live: ${String(written)} files in ${args.out}\n`);
 }

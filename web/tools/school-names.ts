@@ -100,6 +100,13 @@ export function stagedNameFixes(dir: string): NameFixes {
   return names === null ? NONE : nameFixes(names);
 }
 
+/** The fixes and the alike districts for the directory staged in `dir`, as the page gets them. */
+export function stagedNaming(dir: string): { fixes: NameFixes; alike: string[] } {
+  const names = stagedNames(dir);
+  const fixes = names === null ? NONE : nameFixes(names);
+  return { fixes, alike: names === null ? [] : alikeDistrictIds(names, fixes) };
+}
+
 export interface SchoolNamesOptions {
   /** False to ship no data, whatever is staged. Default true. */
   readonly ship?: boolean;
@@ -112,9 +119,7 @@ export function schoolNames(dataDir: string, options: SchoolNamesOptions = {}): 
   let staged: { fixes: NameFixes; alike: string[] } | null = null;
   const read = (): { fixes: NameFixes; alike: string[] } => {
     if (staged !== null) return staged;
-    const names = dir === '' || !ship ? null : stagedNames(dir);
-    const fixes = names === null ? NONE : nameFixes(names);
-    staged = { fixes, alike: names === null ? [] : alikeDistrictIds(names, fixes) };
+    staged = dir === '' || !ship ? { fixes: NONE, alike: [] } : stagedNaming(dir);
     return staged;
   };
   return {

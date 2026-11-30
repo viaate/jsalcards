@@ -9,9 +9,14 @@
  * - one per district, listing every school of it; one per state, listing every district (and the
  *   public schools outside one), with its private schools on a list of their own; /schools/,
  *   listing every state: so every school page is linked from another page;
+ * - one plain-text list of names per state and the first two letters of a name
+ *   (/schools/<st>/names/<ab>.txt, site-files.ts nameLists), so a tool finds a school's page by
+ *   its name;
  * - the sitemaps, robots.txt and llms.txt (site-files.ts).
  */
 
+import { shortDistrictName } from '../app/chance.ts';
+import type { DistrictNaming, Names } from '../app/chance.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
@@ -23,8 +28,8 @@ import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
-import { chanceBlock, liveContext, statusBlock } from './lines.ts';
-import type { LiveInputs } from './lines.ts';
+import { chanceBlock, liveContext, standingFor, statusBlock } from './lines.ts';
+import type { ChanceUnit, LiveInputs } from './lines.ts';
 import {
   districtPage,
   gradesOf,
@@ -38,7 +43,7 @@ import {
 } from './render.ts';
 import type { DistrictEntry, NearbyEntry, SchoolEntry, StateEntry } from './render.ts';
 import { districtPath, INDEX_PATH, privatePath, schoolPath, statePath } from './slug.ts';
-import { llmsText, openRobots, sitemapFiles, sitemapIndex } from './site-files.ts';
+import { llmsText, nameLists, openRobots, sitemapFiles, sitemapIndex } from './site-files.ts';
 import type { SitemapPage } from './site-files.ts';
 
 export { PAGE_CSS } from './render.ts';
@@ -51,9 +56,13 @@ export interface RawInputs {
   readonly shard: (name: string) => unknown;
   /** The directory's name fixes (tools/school-names.ts stagedNameFixes). */
   readonly fixes: NameFixes;
+  /** The districts whose names another of their state shares (tools/school-names.ts). */
+  readonly alike: readonly string[];
   /** live/closings.json and predictions/latest.json, or null when either could not be read. */
   readonly closings: unknown;
   readonly predictions: unknown;
+  /** The standing file predictions/latest.json names, or null when it could not be read. */
+  readonly standing: unknown;
   /** When the build ran. */
   readonly builtAt: Date;
   /** The pages' style sheet's address ("/pages/page.<hash>.css"). */
@@ -69,15 +78,21 @@ export interface PagesSummary {
   readonly sitemaps: number;
   readonly withStatus: number;
   readonly withChance: number;
+  readonly withReason: number;
+  /** The name lists, the most bytes one holds, and their bytes together. */
+  readonly nameLists: number;
+  readonly nameListMost: number;
+  readonly nameListBytes: number;
 }
 
 /** Takes each file as it is made, so the build never holds every page at once. */
 export type WriteFile = (file: string, text: string) => void;
 
-/** The directory as the pages need it: each school's record, and the directory's stamp. */
+/** The directory as the pages need it: each school's record, the stamp, its districts' names. */
 interface DirectoryInput {
   readonly stamp: DirectoryStamp;
   readonly records: readonly SchoolRecord[];
+  readonly districts: { readonly ids: readonly string[]; readonly names: readonly string[] };
 }
 
 /** The staged directory, read: meta.json and every details shard, checked against each other. */
@@ -104,7 +119,56 @@ function readDirectory(raw: RawInputs): DirectoryInput {
   if (records.length !== meta.count || records.some((record, i) => record.id !== meta.ids[i])) {
     throw new Error('school pages: the details do not list the directory’s schools in order');
   }
-  return { stamp, records };
+  return { stamp, records, districts: meta.districts };
+}
+
+/** Where a shown name's campus starts, as the panel cuts it (app/school.ts splitName). */
+const CAMPUS_MARK = ' - ';
+
+/**
+ * A private school's own name in its chance section, as the panel says it (app/school.ts
+ * splitName and ownSchool, whose module the build cannot load): the shown name up to a campus
+ * after a spaced dash, without a leading "The".
+ */
+export function ownName(shown: string): string {
+  const cut = shown.indexOf(CAMPUS_MARK);
+  const name =
+    cut > 0 && shown.slice(cut + CAMPUS_MARK.length).trim() !== '' ? shown.slice(0, cut) : shown;
+  return name.replace(/^The\s+/u, '');
+}
+
+/** The directory's district names as the panel reads them (app/school.ts namesOf). */
+function namesOf(directory: DirectoryInput, fixes: NameFixes, alike: ReadonlySet<string>): Names {
+  const { ids, names } = directory.districts;
+  const sizes = new Uint32Array(ids.length);
+  for (const record of directory.records) {
+    const d = record.district?.index ?? -1;
+    if (d >= 0 && d < ids.length) sizes[d] = (sizes[d] ?? 0) + 1;
+  }
+  const named = new Map<number, DistrictNaming | null>();
+  return {
+    stamp: directory.stamp,
+    districtOf: (school) => directory.records[school]?.district?.index ?? -1,
+    schools: (district) => sizes[district] ?? 0,
+    naming: (district) => {
+      if (!named.has(district)) {
+        const id = ids[district];
+        const name = names[district];
+        const state = stateOfId(id);
+        named.set(
+          district,
+          id === undefined || name === undefined
+            ? null
+            : {
+                shown: displayName(name, { state, district: true }, fixes.districts[id] ?? {}),
+                state,
+                alike: alike.has(id),
+              },
+        );
+      }
+      return named.get(district) ?? null;
+    },
+  };
 }
 
 const STATE_NAMES: ReadonlyMap<string, string> = new Map(
@@ -137,14 +201,18 @@ interface DistrictRef {
 
 /** Every page and file of the school pages, each handed to `write` as it is made. */
 export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
-  const { stamp, records } = readDirectory(raw);
+  const directory = readDirectory(raw);
+  const { stamp, records } = directory;
   const { fixes, css } = raw;
+  const alike = new Set(raw.alike);
+  const predictions = raw.predictions === null ? null : parsePredictions(raw.predictions);
   const live: LiveInputs = {
     closings: raw.closings === null ? null : parseClosings(raw.closings),
-    predictions: raw.predictions === null ? null : parsePredictions(raw.predictions),
+    predictions,
+    standing: standingFor(raw.standing, predictions?.standing),
     builtAt: raw.builtAt,
   };
-  const context = liveContext(live, stamp);
+  const context = liveContext(live, stamp, namesOf(directory, fixes, alike));
 
   // Names and places first, so a school's neighbors can be linked by them.
   const shown = records.map((record) =>
@@ -193,6 +261,16 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       });
     }
     const districtIndex = record.district?.index ?? -1;
+    // Who the chance section names, as the panel does: the district's short name, or the private
+    // school's own (app/school.ts ownDistrict, ownSchool).
+    const districtState = ref === undefined ? null : stateOfId(ref.id);
+    const unit: ChanceUnit =
+      ref === undefined
+        ? { name: ownName(shown[i] ?? record.name), state: record.state }
+        : {
+            name: shortDistrictName(ref.name, alike.has(ref.id), districtState),
+            state: districtState,
+          };
     return {
       index: i,
       id: record.id,
@@ -213,7 +291,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       path: paths[i] ?? '',
       nearby,
       status: statusBlock(context, i, districtIndex),
-      chance: chanceBlock(context, i, districtIndex),
+      chance: chanceBlock(context, i, districtIndex, unit),
     };
   });
 
@@ -334,6 +412,21 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     }
   }
 
+  // Each state's schools by the first letters of their names, one plain line a school.
+  const byStateName = new Map<string, SchoolEntry[]>();
+  for (const school of schools) {
+    const list = byStateName.get(school.state);
+    if (list === undefined) byStateName.set(school.state, [school]);
+    else list.push(school);
+  }
+  const names = { files: 0, most: 0, bytes: 0 };
+  for (const list of byStateName.values()) {
+    const found = nameLists(list.sort(byName), write);
+    names.files += found.files;
+    names.bytes += found.bytes;
+    names.most = Math.max(names.most, found.most);
+  }
+
   const sitemaps = [
     ...sitemapFiles('schools', schoolPages),
     ...sitemapFiles('districts', districtPages),
@@ -352,5 +445,9 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     sitemaps: sitemaps.length,
     withStatus: schools.filter((school) => school.status !== null).length,
     withChance: schools.filter((school) => school.chance !== null).length,
+    withReason: schools.filter((school) => (school.chance?.reason ?? null) !== null).length,
+    nameLists: names.files,
+    nameListMost: names.most,
+    nameListBytes: names.bytes,
   };
 }

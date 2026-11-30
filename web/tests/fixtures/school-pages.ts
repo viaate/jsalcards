@@ -240,21 +240,29 @@ export function closings(
   };
 }
 
-/** A day's forecast in a predictions file. */
-function forecast(noSchool: number | null, delay = 0): unknown {
+/** A day's forecast in a predictions file, with the why the file gives for it, if any. */
+function forecast(noSchool: number | null, delay = 0, why: unknown = null): unknown {
   return noSchool === null
     ? { state: 'no_threat' }
-    : { state: 'forecast', p_no_school: noSchool, p_delay: delay, reasons: [] };
+    : {
+        state: 'forecast',
+        p_no_school: noSchool,
+        p_delay: delay,
+        reasons: [],
+        ...(why === null ? {} : { why }),
+      };
 }
 
 /**
  * A predictions file made at `at` for `days` (two consecutive days): Shawnee Mission's chances
- * as given, Kansas City 33 with no storm on either day; both on Central time.
+ * as given, with the why given for each day (none by default), Kansas City 33 with no storm on
+ * either day; both on Central time.
  */
 export function predictions(
   at: string,
   days: readonly [string, string],
   shawneeMission: readonly [number, number, number, number],
+  whys: readonly [unknown, unknown] = [null, null],
 ): unknown {
   const [a, b, c, d] = shawneeMission;
   return {
@@ -263,7 +271,11 @@ export function predictions(
     directory: STAMP,
     days,
     districts: [
-      { district: 0, time_zone: 'America/Chicago', days: [forecast(a, b), forecast(c, d)] },
+      {
+        district: 0,
+        time_zone: 'America/Chicago',
+        days: [forecast(a, b, whys[0]), forecast(c, d, whys[1])],
+      },
       { district: 1, time_zone: 'America/Chicago', days: [forecast(null), forecast(null)] },
     ],
     schools: [],

@@ -52,6 +52,11 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
     virtual: 'Virtual school',
     private: 'Private school',
   },
+  /** A name list's word for a school's kind: public (charter and virtual too) or private. */
+  listKind: {
+    public: 'Public',
+    private: 'Private',
+  },
 });
 
 export type PagesCopy = typeof pagesCopy;
@@ -101,6 +106,29 @@ function nothingPosted(day: string): string {
 /** "Chance of no school on Tue, Dec 1: 4% · Delayed start: 2%". */
 function chanceLine(day: string, noSchool: number, delay: number): string {
   return `Chance of no school on ${format.day(day)}: ${format.chance(noSchool)}${DOT}Delayed start: ${format.chance(delay)}`;
+}
+
+/**
+ * What a school's forecast is for, by the one directory entry the page is for, in the facts the
+ * page shows: "This forecast is for Hollywood Senior High as the federal school directory lists
+ * it: one entry, grades 9–12, at 1521 N Highland Ave, Los Angeles, CA 90028." Each part only where
+ * the directory gives it.
+ */
+function forecastFor(name: string, grades: string | null, address: string | null): string {
+  const parts = ['one entry'];
+  if (grades !== null) parts.push(`${grades.includes('–') ? 'grades' : 'grade'} ${grades}`);
+  if (address !== null) parts.push(`at ${address}`);
+  return `This forecast is for ${name} as the federal school directory lists it: ${parts.join(', ')}.`;
+}
+
+/** A name list's first line: "Schools in California whose names start with HO. Each line: ...". */
+function namesHeader(state: string, key: string): string {
+  return `Schools in ${state} whose names start with ${key.toUpperCase()}. Each line: name | city | grades | Public or Private | page`;
+}
+
+/** A long name list's first line, before the longer lists it is split into. */
+function namesSplit(state: string, key: string): string {
+  return `Schools in ${state} whose names start with ${key.toUpperCase()}, by their next letter or digit. Each line: a list and its address, or name | city | grades | Public or Private | page`;
 }
 
 /** "Open Hollywood Senior High on the live map". */
@@ -191,6 +219,9 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   posted,
   nothingPosted,
   chanceLine,
+  forecastFor,
+  namesHeader,
+  namesSplit,
   openOnMap,
   kindIn,
   districtIn,

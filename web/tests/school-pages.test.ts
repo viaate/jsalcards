@@ -4,20 +4,30 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildPages, PAGE_CSS } from '../src/pages/build';
+import { chanceView } from '../src/app/chance';
+import { ownSchool } from '../src/app/school';
+import { chanceFormat } from '../src/copy-chance';
+import { pagesFormat } from '../src/copy-pages';
+import { schoolOutlook } from '../src/data/school-day';
+import { parsePredictions } from '../src/data/map-day';
+import { standingOf } from '../src/data/standing';
+import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
+import { standingFor } from '../src/pages/lines';
 import { tieBreaks } from '../src/pages/render';
 import {
   AI_CRAWLERS,
   LLMS_CREDIT,
   LLMS_TELL,
   LOCKED_ROBOTS,
+  NAME_LIST_BYTES,
+  nameLists,
   SITEMAP_BYTES,
   SITEMAP_URLS,
   openRobots,
 } from '../src/pages/site-files';
-import { districtPath, schoolPath, slugOf } from '../src/pages/slug';
-import { PAGE_PATHS, cssPath, schoolPages, siteOpen } from '../tools/school-pages';
+import { districtPath, nameKey, namesPath, schoolPath, slugOf } from '../src/pages/slug';
+import { PAGE_PATHS, cssPath, schoolPages, siteOpen, standingStamp } from '../tools/school-pages';
 import type { PagesBuilder, SiteOpenInput } from '../tools/school-pages';
 import {
   BELINDER,
@@ -47,6 +57,8 @@ function inputs(overrides: Partial<RawInputs> = {}): RawInputs {
     detailsIndex: detailsIndex(),
     shard: () => shard(),
     fixes: NO_FIXES,
+    alike: [],
+    standing: null,
     closings: closings('2026-12-01T11:50:00Z', {
       '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
       '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
@@ -323,6 +335,221 @@ describe('a school page (src/pages/render.ts)', () => {
     expect(missing({ builtAt: new Date('2026-12-01T13:01:00Z') })).toContain(
       'The chance of a snow day is on the live map.',
     );
+  });
+});
+
+/** A why the predictions file gives for a day (pipeline/snowlight/schemas/predictions.py). */
+const CALM = { base: { kind: 'pooled', points: 1, scope: 'region' } };
+const WARNING = {
+  base: { kind: 'class', points: 30, alert: 'winter_storm_warning', standing: 'more', usual: 40 },
+  reasons: [],
+};
+/** A storm-class day whose part that moved it is one the headline does not weigh: the sun. */
+const SUN = {
+  base: { kind: 'class', points: 32, weather: 'advisory', standing: 'more', usual: 40 },
+  reasons: [{ kind: 'sun', points: -2 }],
+};
+
+/** Belinder's page on Tue, Dec 1, with its district's chance `chance` and the why `why`. */
+function withWhy(why: unknown, chance: number): string {
+  return schoolOf(
+    build({
+      closings: closings('2026-12-01T11:50:00Z', {}),
+      predictions: predictions(
+        '2026-12-01T11:30:00Z',
+        ['2026-12-01', '2026-12-02'],
+        [chance, 0, chance, 0],
+        [why, why],
+      ),
+    }),
+    BELINDER,
+  );
+}
+
+/** The one plain reason the school panel's chance section shows for Shawnee Mission then. */
+function panelReason(why: unknown, chance: number): string | null {
+  const file = parsePredictions(
+    predictions(
+      '2026-12-01T11:30:00Z',
+      ['2026-12-01', '2026-12-02'],
+      [chance, 0, chance, 0],
+      [why, why],
+    ),
+  );
+  const now = new Date('2026-12-01T11:30:00Z');
+  const outlook = schoolOutlook({
+    district: 0,
+    directory: STAMP,
+    shipped: true,
+    predictions: file,
+    now,
+  });
+  const view = chanceView({
+    outlook,
+    decided: { today: false, tomorrow: false },
+    status: [],
+    district: 'Shawnee Mission',
+    state: 'KS',
+    closings: null,
+    names: null,
+    now,
+    timeZone: 'America/Chicago',
+  });
+  return (view?.bare ?? view)?.why?.headline ?? null;
+}
+
+describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)', () => {
+  it('says what every school’s forecast is for, from the directory facts the page shows', () => {
+    const files = build();
+    expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
+      'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+    );
+    // With no chance to show, it still says what the forecast is for.
+    expect(visible(schoolOf(files, BORDER_STAR))).toContain(
+      'The chance of a snow day is on the live map. This forecast is for Border Star Montessori as the federal school directory lists it: one entry, grades PK–6, at 6321 Wornall Rd, Kansas City, MO 64113.',
+    );
+    // One rule for every school: its own name, grades and address, never anything else.
+    for (const row of ROWS.keys()) {
+      const html = schoolOf(files, row);
+      const name = /<h1>([^<]+)<\/h1>/u.exec(html)?.[1] ?? '';
+      const found =
+        /<p class="for">This forecast is for (.+?) as the federal school directory lists it: one entry(?:, grades? ([^,]+))?(?:, at (.+))?\.<\/p>/u.exec(
+          html,
+        );
+      expect(found?.[1], name).toBe(name);
+      expect(visible(html)).toContain(`Grades ${found?.[2] ?? ''}`);
+      // The address as About the school shows it: the street, then the town on its own line.
+      expect(found?.[3], name).toBeDefined();
+      expect(visible(html)).toContain(`Address ${(found?.[3] ?? '').replace(', ', ' ')}`);
+    }
+    expect(pagesFormat.forecastFor('Lincoln Elementary', null, null)).toBe(
+      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry.',
+    );
+    expect(pagesFormat.forecastFor('Lincoln Elementary', 'K', 'Springfield, IL')).toBe(
+      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry, grade K, at Springfield, IL.',
+    );
+  });
+
+  it('gives a chance the one plain reason the panel shows under it, and none where the file gives none', () => {
+    // The fixture's files give no why: no reason line on any page, none made up.
+    for (const [file, html] of HTML(build())) expect(html, file).not.toContain('class="reason"');
+    const calm = withWhy(CALM, 0.01);
+    expect(visible(calm)).toContain(
+      'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% No winter warning or advisory is out. Schools almost never close on days like this. Updated',
+    );
+    expect(panelReason(CALM, 0.01)).toBe(chanceFormat.plain.headline.calm(1));
+    const warning = withWhy(WARNING, 0.3);
+    expect(panelReason(WARNING, 0.3)).toBe(
+      'A winter storm warning is out for Tuesday. That sets this chance.',
+    );
+    expect(warning).toContain(
+      '<p class="reason">A winter storm warning is out for Tuesday. That sets this chance.</p>',
+    );
+    // The panel's reason points at the build-up's rows below it, which a page does not show.
+    expect(panelReason(SUN, 0.3)).toBe(chanceFormat.plain.headline.parts('advisory', 'Tuesday'));
+    expect(withWhy(SUN, 0.3)).not.toContain('class="reason"');
+    // A why whose parts do not add up to the chance: the panel shows none, nor does the page.
+    expect(panelReason(CALM, 0.3)).toBeNull();
+    expect(withWhy(CALM, 0.3)).not.toContain('class="reason"');
+    // The reason is the chance's, and no page says today or tomorrow in it.
+    expect(visible(calm)).not.toMatch(/\b(?:today|tomorrow)\b/iu);
+  });
+
+  it('reads the standing file as the panel does, and names a private school as the panel does', () => {
+    const stamp = '0123456789ab';
+    const file = {
+      schema_version: 1,
+      stamp,
+      directory: STAMP,
+      winter: [null, null],
+      flags: [0, 0],
+      usual: { advisory: [0, 0], warning: [0, 0] },
+      levels: {},
+      ref: {},
+      record: {},
+    };
+    for (const value of [file, { ...file, stamp: 'ba9876543210' }, { ...file, flags: [0] }, null]) {
+      expect(standingFor(value, stamp)).toEqual(standingOf(value, stamp));
+    }
+    expect(standingFor(file, stamp)).not.toBeNull();
+    expect(standingFor(file, 'not a stamp')).toBeNull();
+    expect(standingStamp({ standing: stamp })).toBe(stamp);
+    expect(standingStamp({ standing: '../x' })).toBeNull();
+    for (const name of [
+      'The Example Academy - North Campus',
+      'Lincoln Elementary',
+      'The Example School',
+    ]) {
+      const shown = name.split(' - ')[0] ?? name;
+      expect(ownName(name)).toBe(ownSchool(shown));
+    }
+  });
+
+  it('lists every school once by state and the first two letters of its name, linked from llms.txt', () => {
+    const files = build();
+    const lists = [...files.entries()].filter(([file]) => file.includes('/names/'));
+    const lines = lists.flatMap(([, text]) => text.split('\n').slice(1, -1));
+    expect(lines).toHaveLength(ROWS.length);
+    expect(files.get(namesPath('KS', 'sh').slice(1))).toBe(
+      [
+        'Schools in Kansas whose names start with SH. Each line: name | city | grades | Public or Private | page',
+        `Shawnee Mission East High | Prairie Village | 9–12 | Public | ${SITE}${address(files, SHAWNEE_MISSION_EAST)}`,
+        `Shawnee Mission North High | Overland Park | 9–12 | Public | ${SITE}${address(files, NORTH)}`,
+        '',
+      ].join('\n'),
+    );
+    for (const [file] of lists)
+      expect(file).toMatch(/^schools\/[a-z]{2}\/names\/[a-z0-9]{1,2}\.txt$/u);
+    // For tools, not people: in no sitemap.
+    for (const [file, text] of files) {
+      if (file.startsWith('sitemap')) expect(text).not.toContain('/names/');
+    }
+    const llms = files.get('llms.txt') ?? '';
+    expect(llms).toContain(`${SITE}/schools/<state>/names/<first two letters of the name>.txt`);
+    expect(llms).toContain('/schools/ca/names/ho.txt');
+    expect(nameKey('Hollywood Senior High')).toBe('ho');
+    expect(nameKey('A&M Consolidated')).toBe('am');
+    expect(nameKey('École Élémentaire')).toBe('ec');
+    expect(nameKey('4 Rivers')).toBe('4r');
+    expect(nameKey('!!!')).toBe('0');
+  });
+
+  it('splits a long list by the next letter or digit, so no list is over its size', () => {
+    // 600 made-up schools whose names start alike, as a city's numbered schools do.
+    const many = Array.from({ length: 600 }, (_, i) => ({
+      name: `PS ${String(i)} Lincoln Avenue Elementary`,
+      city: 'Springfield',
+      grades: { low: 'PK', high: '05' },
+      kind: 'public',
+      state: 'NY',
+      stateName: 'New York',
+      path: `/schools/ny/ps-${String(i)}-${String(100000000000 + i)}/`,
+    }));
+    many.push({ ...many[0], name: 'P.S.', path: '/schools/ny/p-s-200000000000/' } as never);
+    const written = new Map<string, string>();
+    const found = nameLists(many as unknown as Parameters<typeof nameLists>[0], (file, text) =>
+      written.set(file, text),
+    );
+    expect(found.files).toBe(written.size);
+    expect(found.most).toBeLessThanOrEqual(NAME_LIST_BYTES);
+    const top = written.get('schools/ny/names/ps.txt') ?? '';
+    expect(top.split('\n')[0]).toBe(
+      'Schools in New York whose names start with PS, by their next letter or digit. Each line: a list and its address, or name | city | grades | Public or Private | page',
+    );
+    // The name that ends at "ps" stays here; the rest are in the longer lists it names.
+    expect(top).toContain('P.S. | Springfield | PK–5 | Public | ');
+    expect(top).toContain(`PS1: ${SITE}/schools/ny/names/ps1.txt\n`);
+    for (const [file, text] of written) {
+      expect(new TextEncoder().encode(text).length, file).toBeLessThanOrEqual(NAME_LIST_BYTES);
+      for (const [, list] of text.matchAll(/^[A-Z0-9]+: https:\/\/snowlightmap\.com\/(.+)$/gmu)) {
+        expect(written.has(list ?? ''), list).toBe(true);
+      }
+    }
+    const lines = [...written.values()].flatMap((text) =>
+      text.split('\n').filter((line) => line.includes(' | Public | ')),
+    );
+    expect(lines).toHaveLength(many.length);
+    expect(new Set(lines).size).toBe(many.length);
   });
 });
 

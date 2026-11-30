@@ -13,6 +13,7 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/schools/<st>/private/` | a state's private schools |
 | `/schools/<st>/<name>-<NCES id>/` | a school |
 | `/districts/<st>/<name>-<NCES id>/` | a district: every school of it |
+| `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, and the credit request |
@@ -21,8 +22,12 @@ A school's page says its latest status and its chance of a snow day as Snowlight
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
 in the school's own time zone). Where the live files could not be read, are for another
 directory, are more than 90 minutes old, or the school has no time zone, the page says the status
-or the chance is on the live map instead. No page carries a credit, source or license line: the
-credit request is in `/llms.txt` alone (the owner's ruling of Nov 30).
+or the chance is on the live map instead. Under the chance is the one plain reason the school
+panel shows for it (`chanceView`'s why headline, from the same predictions file and the standing
+file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none or its
+reason points at the panel's rows; then one sentence on what the forecast is for: the school as
+the federal directory lists it, one entry, with its grades and address. No page carries a credit,
+source or license line: the credit request is in `/llms.txt` alone (the owner's ruling of Nov 30).
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files

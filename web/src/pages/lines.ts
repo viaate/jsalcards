@@ -9,10 +9,20 @@
  * not read, is for another directory, is more than PREDICTIONS_FRESH_MS older than the build
  * (or stamped ahead of it), or the school has no time zone in the predictions file; the chance
  * also where the panel would show none (no entry, a day with no forecast, a day under way).
+ *
+ * A school's chance carries the one plain reason the panel shows under its chance (app/chance.ts
+ * chanceView, its why's headline), worked out by the panel's own code from the same files (the
+ * standing file the predictions file names, and the directory's district names) at the
+ * predictions file's time, with no chart drawn, as a page draws none. Where the panel would show
+ * no reason, or its reason points at the rows of its build-up below it, which a page does not
+ * show, there is none.
  */
 
-import { headlineDay } from '../app/chance.ts';
+import { chanceView, headlineDay } from '../app/chance.ts';
+import type { Names } from '../app/chance.ts';
+import type { StepsSource } from '../app/steps.ts';
 import { REASON_KEYS, STATUS_KEYS, copy } from '../copy.ts';
+import { chanceFormat } from '../copy-chance.ts';
 import { format } from '../copy-format.ts';
 import { pagesFormat } from '../copy-pages.ts';
 import type { StatusKey } from '../copy.ts';
@@ -35,6 +45,7 @@ import type {
   DirectoryStamp,
   LocalDate,
   PredictionsFile,
+  StandingFile,
 } from '../types/generated/index.ts';
 
 const DOT = ' · ';
@@ -43,6 +54,8 @@ const DOT = ' · ';
 export interface LiveInputs {
   readonly closings: ClosingsFile | null;
   readonly predictions: PredictionsFile | null;
+  /** The standing file the predictions file names (data/standing.ts), checked, or null. */
+  readonly standing?: StandingFile | null;
   /** When the build ran: a file older than this by more than PREDICTIONS_FRESH_MS is not used. */
   readonly builtAt: Date;
 }
@@ -55,6 +68,8 @@ export interface Block {
   readonly generatedAt: string;
   /** The clock the lines and the time are told by. */
   readonly timeZone: string;
+  /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
+  readonly reason?: string | null;
 }
 
 /** The live inputs with the zones read from the predictions file, for one directory. */
@@ -67,10 +82,20 @@ export interface LiveContext {
   readonly listed: ReadonlySet<number>;
   /** Each district's outlook, worked out once for all its schools. */
   readonly outlooks: Map<number, Outlook>;
+  /** The directory's district names, as the panel reads them for the districts next door. */
+  readonly names: Names | null;
+  /** Each district's reason, by the days its school's status decides, worked out once. */
+  readonly reasons: Map<string, string | null>;
+  /** Each private school's place in the predictions file's schools, for its standing. */
+  readonly privates: Map<number, number>;
 }
 
 /** The context for a directory: the zones of a predictions file written for it. */
-export function liveContext(live: LiveInputs, stamp: DirectoryStamp): LiveContext {
+export function liveContext(
+  live: LiveInputs,
+  stamp: DirectoryStamp,
+  names: Names | null = null,
+): LiveContext {
   const { predictions, closings } = live;
   const zones =
     predictions !== null && sameStamp(predictions.directory, stamp) ? zonesOf(predictions) : null;
@@ -79,7 +104,110 @@ export function liveContext(live: LiveInputs, stamp: DirectoryStamp): LiveContex
     for (const group of closings.days)
       for (const school of decodeDay(group).schools) listed.add(school);
   }
-  return { live, stamp, zones, listed, outlooks: new Map() };
+  const privates = new Map<number, number>();
+  if (predictions !== null && sameStamp(predictions.directory, stamp)) {
+    (predictions.schools ?? []).forEach((entry, i) => privates.set(entry.school, i));
+  }
+  return { live, stamp, zones, listed, outlooks: new Map(), names, reasons: new Map(), privates };
+}
+
+/**
+ * The standing file as the panel reads it (data/standing.ts standingOf, whose module reads the
+ * page's live roots as it loads, so it cannot load here): the stamp's, with the columns its rows
+ * read, or null.
+ */
+export function standingFor(value: unknown, stamp: string | null | undefined): StandingFile | null {
+  if (typeof stamp !== 'string' || !/^[0-9a-f]{12}$/u.test(stamp)) return null;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const file = value as Partial<StandingFile>;
+  if (file.schema_version !== 1 || file.stamp !== stamp) return null;
+  const count = file.directory?.districts;
+  if (typeof count !== 'number') return null;
+  const columns = [file.winter, file.flags, file.usual?.advisory, file.usual?.warning];
+  if (!columns.every((column) => Array.isArray(column) && column.length === count)) return null;
+  if (file.levels === undefined || file.ref === undefined || file.record === undefined) return null;
+  return file as StandingFile;
+}
+
+/**
+ * Whose steps the standing file gives, as the panel finds them (app/school.ts stepsSource): the
+ * school's district, or the private school by its place in the predictions file's schools; null
+ * without the file, or with one for another directory.
+ */
+function stepsOf(context: LiveContext, school: number, district: number): StepsSource | null {
+  const { predictions, standing } = context.live;
+  if (predictions === null || standing === undefined || standing === null) return null;
+  if (!sameStamp(standing.directory, predictions.directory)) return null;
+  const forecastCheck = predictions.forecast_check ?? [];
+  if (district >= 0)
+    return { file: standing, unit: { kind: 'district', index: district }, forecastCheck };
+  const index = context.privates.get(school);
+  return index === undefined
+    ? null
+    : { file: standing, unit: { kind: 'school', index }, forecastCheck };
+}
+
+/** Who a school's chance section names: its district's short name, or a private school's own. */
+export interface ChanceUnit {
+  readonly name: string;
+  readonly state: string | null;
+}
+
+/**
+ * The one plain reason the panel shows under a school's chance (its why's headline), from the
+ * panel's own chanceView at the predictions file's time, with no chart drawn; null where it shows
+ * none, or where its reason sends the reader to the build-up's rows ("The parts below add up to
+ * this chance"), which the page does not show.
+ */
+function reasonOf(
+  context: LiveContext,
+  input: {
+    readonly outlook: NonNullable<Outlook>;
+    readonly decided: { readonly today: boolean; readonly tomorrow: boolean };
+    readonly school: number;
+    readonly district: number;
+    readonly unit: ChanceUnit;
+    readonly at: Date;
+    /** What the panel heads at `at` (headlineDay): its why's base says the day's alert. */
+    readonly base:
+      | { readonly kind: string; readonly alert?: string | null; readonly weather?: string | null }
+      | undefined;
+  },
+): string | null {
+  const { outlook, decided, school, district, unit, at, base } = input;
+  const key =
+    district >= 0
+      ? `${String(district)}:${String(decided.today)}:${String(decided.tomorrow)}`
+      : null;
+  if (key !== null && context.reasons.has(key)) return context.reasons.get(key) ?? null;
+  const { closings } = context.live;
+  let reason: string | null;
+  try {
+    const view = chanceView({
+      outlook,
+      decided,
+      status: [],
+      district: unit.name,
+      state: unit.state,
+      closings: closings !== null && sameStamp(closings.directory, context.stamp) ? closings : null,
+      names: context.names,
+      now: at,
+      timeZone: outlook.timeZone,
+      steps: stepsOf(context, school, district),
+    });
+    const headline = (view?.bare ?? view)?.why?.headline ?? null;
+    const named = base?.kind === 'class' ? (base.alert ?? base.weather ?? null) : null;
+    const below =
+      view !== null &&
+      named !== null &&
+      headline === chanceFormat.plain.headline.parts(named, chanceFormat.weekday(view.day));
+    reason = below ? null : headline;
+  } catch {
+    // A value the panel's words refuse: no reason rather than a wrong one.
+    reason = null;
+  }
+  if (key !== null) context.reasons.set(key, reason);
+  return reason;
 }
 
 /** A file's time, when it is fresh enough at the build to be written into a page. */
@@ -189,12 +317,14 @@ function nextDay(day: LocalDate): LocalDate {
  * The chance block: "Chance of no school on Tue, Dec 1: 4% · Delayed start: 2%", for the day the
  * panel would head at the predictions file's time (headlineDay), its decided days told by the
  * closings file. `school` is the school's position, or null for a district's page; `district`
- * its district's, or -1 for a private school.
+ * its district's, or -1 for a private school; `unit`, who its chance section names, for a
+ * school's reason (reasonOf).
  */
 export function chanceBlock(
   context: LiveContext,
   school: number | null,
   district: number,
+  unit: ChanceUnit | null = null,
 ): Block | null {
   const { predictions, builtAt } = context.live;
   if (predictions === null || !sameStamp(predictions.directory, context.stamp)) return null;
@@ -225,11 +355,24 @@ export function chanceBlock(
     };
     const forecast = headlineDay(outlook, decided, at);
     if (forecast === null) return null;
+    const reason =
+      school === null || unit === null
+        ? null
+        : reasonOf(context, {
+            outlook,
+            decided,
+            school,
+            district,
+            unit,
+            at,
+            base: forecast.detail?.why?.base,
+          });
     return {
       lines: [pagesFormat.chanceLine(forecast.day, forecast.noSchool, forecast.delay)],
       at,
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
+      reason,
     };
   } catch {
     return null;
