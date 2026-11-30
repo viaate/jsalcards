@@ -1,10 +1,14 @@
 # The watch on the served snow-day chances (docs/predict.md, "Staying on air").
 #
-# What starts it: every run of live-ingest.yml. The owner's Cloudflare timer dispatches that
-# workflow every 5 minutes on the dot, and each of its runs, as it is requested, also starts one
-# run of this workflow (workflow_run). There is no cron here (GitHub's schedule on this
-# repository is hours late), no workflow_dispatch and no owner step. A watch run still waiting
-# for a runner at the next tick is replaced by that tick's.
+# What starts it: one run for each run of live-ingest.yml. The loops' watches
+# (.github/scripts/ingest-start.sh, in live-read.yml's reader job and flights-live.yml's `live`
+# job) dispatch live-ingest about every 5 minutes, and right after each dispatch that answered
+# 204 they dispatch this workflow once (workflow_dispatch, no input, accepted on the default
+# branch only): GitHub does not fire workflow_run for a run dispatched with a job's token
+# (docs/live.md, "live-ingest without the timer"). A run the owner's timer dispatches, if the
+# timer comes back, starts one through workflow_run as it is requested. There is no cron here
+# (GitHub's schedule on this repository is hours late) and no owner step. A watch run still
+# waiting for a runner when the next one starts is replaced by it.
 #
 # What it reads: the public file families get, v1/predictions/latest.json on the live host's
 # Pages, with the runner's own curl, jq and date. No checkout, no setup, no install, no secret:
@@ -21,18 +25,19 @@
 # script ends, saying so, once 135 s have passed, so it is over within 150 s whatever answers.
 # timeout-minutes is a backstop it never leans on. It always ends green.
 #
-# NEVER make this a job of live-ingest.yml. A job inside that workflow can hold the timer's
-# 5-minute tick: on Nov 2 2026 one job there was given a runner, ran no step and ended
-# cancelled 31 minutes later, its timeout-minutes notwithstanding, and six ticks had no run,
-# the reader's keeper and the manual statuses included. As a workflow of its own, in a
+# NEVER make this a job of live-ingest.yml. A job inside that workflow can hold its next run:
+# on Nov 2 2026 one job there was given a runner, ran no step and ended cancelled 31 minutes
+# later, its timeout-minutes notwithstanding, and six of the timer's 5-minute ticks had no
+# run, the reader's keeper and the manual statuses included. As a workflow of its own, in a
 # concurrency group of its own, this watch cannot change a live-ingest run's result or keep
-# the timer from starting the next one, whatever happens to its runner.
+# the next one from starting, whatever happens to its runner.
 name: chances-watch
 
 on:
   workflow_run:
     workflows: [live-ingest]
     types: [requested]
+  workflow_dispatch:
 
 concurrency:
   group: chances-watch
@@ -44,7 +49,9 @@ permissions:
 
 jobs:
   chances:
-    if: github.event.workflow_run.head_branch == github.event.repository.default_branch
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == github.event.repository.default_branch)
+      || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -27,6 +27,21 @@
 # respected: one ::notice:: per watch, and no dispatch for 30 minutes. Every outcome is one
 # line of codes and counts; an HTTP error or an unreadable answer is one ::notice:: line. It
 # always exits 0. GITHUB_TOKEN is the job's token (actions: write).
+#
+# GitHub does not fire workflow_run for a run dispatched with a job's token, so right after a
+# live-ingest dispatch answered 204 (and only then) the check dispatches the two workflows that
+# workflow_run started for each of the owner's timer's runs (docs/live.md, "live-ingest without
+# the timer"): chances-watch.yml once (one watch run for each live-ingest run this watch
+# started), and flights-monthly.yml at most once a UTC day per watch (the day is kept in
+# RUNNER_TEMP once it answered 204; flights-monthly itself goes on once a day). Each takes `ref`
+# alone and has state files of its own: a 422 is one ::notice:: per watch and no dispatch of
+# that workflow for 30 minutes; any other answer is one ::notice:: and the next live-ingest
+# dispatch tries again. They never change live-ingest's stamp, its 422 hold, its stranded count
+# or the exit status. Each waits 10 s at most and never past 36 s from the check's start, so
+# they never make a check longer than the 40 s the list and the live-ingest dispatch could
+# already take (20 s each), and the first check fits live-read.yml's 40 s cut whenever it did.
+# A follow-up with under 1 s left is not sent (one ::notice::). INGEST_START_WAIT,
+# INGEST_START_ALSO and INGEST_START_BUDGET (seconds: 20, 10, 36) scale these for the tests.
 set -u
 
 usage() {
@@ -44,11 +59,18 @@ off="$temp/ingest-start.off"       # the 422 notice was given
 pile="$temp/ingest-start.pile"     # the stranded-runs notice was given
 long="$temp/ingest-start.long"     # the long-active notice was given
 answer="$temp/ingest-start.json"
-api="${GITHUB_API_URL:-https://api.github.com}/repos/${GITHUB_REPOSITORY:-}/actions/workflows/$name.yml"
+workflows="${GITHUB_API_URL:-https://api.github.com}/repos/${GITHUB_REPOSITORY:-}/actions/workflows"
+api="$workflows/$name.yml"
 branch="${GITHUB_REF_NAME:-}"
 stranded=1800 # a run queued this long has never started
 overdue=1800  # a run active this long is given a notice
 respect=1800  # no dispatch this long after a 422
+wait="${INGEST_START_WAIT:-20}"     # the list's and the live-ingest dispatch's time limit
+also="${INGEST_START_ALSO:-10}"     # a follow-up dispatch's time limit
+budget="${INGEST_START_BUDGET:-36}" # no follow-up past this long after the check's start
+case "$wait" in '' | *[!0-9]*) wait=20 ;; esac
+case "$also" in '' | *[!0-9]*) also=10 ;; esac
+case "$budget" in '' | *[!0-9]*) budget=36 ;; esac
 
 since() { # FILE NOW: seconds from the time FILE holds to NOW (all of NOW with no file)
   local when
@@ -57,10 +79,56 @@ since() { # FILE NOW: seconds from the time FILE holds to NOW (all of NOW with n
   echo "$(($2 - when))"
 }
 
+ms() { date -u +%s%3N; }
+
+follow() { # WORKFLOW NOW BEGUN [daily]: one dispatch of WORKFLOW after live-ingest's 204
+  local flow="$1" now="$2" begun="$3" daily="${4:-}"
+  local refused="$temp/ingest-start.$flow.refused" # the time of its 422
+  local told="$temp/ingest-start.$flow.off"        # its 422 notice was given
+  local day="$temp/ingest-start.$flow.day"         # the UTC day it answered 204
+  local today="" ago left code body
+  if [ -n "$daily" ]; then
+    today=$(date -u -d "@$now" +%F)
+    if [ "$(tr -d '[:space:]' 2>/dev/null < "$day" || true)" = "$today" ]; then return 0; fi
+  fi
+  ago=$(since "$refused" "$now")
+  if [ "$ago" -lt "$respect" ]; then
+    echo "ingest-start: $flow: the dispatch was refused (HTTP 422) $((ago / 60)) min ago, not again before $((respect / 60)) min"
+    return 0
+  fi
+  left=$((budget * 1000 - ($(ms) - begun)))
+  if [ "$left" -gt "$((also * 1000))" ]; then left=$((also * 1000)); fi
+  if [ "$left" -lt 1000 ]; then
+    echo "::notice::ingest-start: $flow: the check had under 1 s of its $budget s left: not dispatched"
+    return 0
+  fi
+  body=$(jq -cn --arg ref "$branch" '{ref: $ref}')
+  code=$(curl -sS --max-time "$((left / 1000)).$(printf '%03d' "$((left % 1000))")" -o /dev/null \
+    -w '%{http_code}' -X POST \
+    -H "Authorization: Bearer ${GITHUB_TOKEN:-}" -H "Accept: application/vnd.github+json" \
+    -d "$body" "$workflows/$flow.yml/dispatches" 2>/dev/null) || code=000
+  if [ "$code" = 204 ]; then
+    if [ -n "$daily" ]; then echo "$today" > "$day"; fi
+    echo "ingest-start: $flow: dispatched (HTTP 204)"
+  elif [ "$code" = 422 ]; then
+    echo "$now" > "$refused"
+    if [ -e "$told" ]; then
+      echo "ingest-start: $flow: the dispatch was refused (HTTP 422): not again before $((respect / 60)) min"
+    else
+      : > "$told"
+      echo "::notice::ingest-start: $flow: the dispatch was refused (HTTP 422): not again before $((respect / 60)) min"
+    fi
+  else
+    echo "::notice::ingest-start: $flow: the dispatch answered HTTP $code: the next live-ingest dispatch tries again"
+  fi
+  return 0
+}
+
 check() {
-  local now code verdict
+  local now code verdict begun
+  begun=$(ms)
   now=$(date -u +%s)
-  code=$(curl -sS --max-time 20 -o "$answer" -w '%{http_code}' -G \
+  code=$(curl -sS --max-time "$wait" -o "$answer" -w '%{http_code}' -G \
     -H "Authorization: Bearer ${GITHUB_TOKEN:-}" -H "Accept: application/vnd.github+json" \
     --data-urlencode "branch=$branch" --data-urlencode "per_page=50" \
     "$api/runs" 2>/dev/null) || code=000
@@ -148,11 +216,13 @@ check() {
   echo "$now" > "$stamp"
   local body
   body=$(jq -cn --arg ref "$branch" '{ref: $ref}')
-  code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST \
+  code=$(curl -sS --max-time "$wait" -o /dev/null -w '%{http_code}' -X POST \
     -H "Authorization: Bearer ${GITHUB_TOKEN:-}" -H "Accept: application/vnd.github+json" \
     -d "$body" "$api/dispatches" 2>/dev/null) || code=000
   if [ "$code" = 204 ]; then
     echo "ingest-start: $name: $seen: dispatched (HTTP 204)"
+    follow chances-watch "$now" "$begun"
+    follow flights-monthly "$now" "$begun" daily
   elif [ "$code" = 422 ]; then
     echo "$now" > "$held"
     if [ -e "$off" ]; then

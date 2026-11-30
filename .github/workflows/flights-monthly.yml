@@ -11,11 +11,15 @@
 # is saved) is saved only when a run kept something new (a history file or a copy of a day's
 # archive snapshot, which it holds for scoring).
 #
-# What starts it: every run of live-ingest.yml (the owner's 5-minute timer, workflow_run, as
-# flights-live.yml is started), since GitHub's own schedule on this repository fires hours late
-# or not at all; the daily cron stays as a backstop. A run goes on only once a UTC day: the first
-# run of the day keeps a small marker in the Actions cache (flights-monthly-day-<date>) before
-# its work, and every later run that day finds it and ends at once.
+# What starts it: the loops' watches (.github/scripts/ingest-start.sh, in live-read.yml's
+# reader job and flights-live.yml's `live` job) dispatch it right after a live-ingest dispatch
+# that answered 204, at most once a UTC day per watch (GitHub does not fire workflow_run for
+# the runs they dispatch with a job's token: docs/live.md, "live-ingest without the timer"); a
+# live-ingest run the owner's timer dispatches, if the timer comes back, starts it through
+# workflow_run. GitHub's own schedule on this repository fires hours late or not at all; the
+# daily cron stays as a backstop. A run goes on only once a UTC day: the first run of the day
+# keeps a small marker in the Actions cache (flights-monthly-day-<date>) before its work, and
+# every later run that day finds it and ends at once.
 #
 # Its own workflow and concurrency group, so it never holds the live pass (flights-live.yml).
 # Publishing needs the secret SNOWLIGHT_LIVE_TOKEN in the environment `live`; until it exists
