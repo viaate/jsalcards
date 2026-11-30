@@ -60,7 +60,7 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   does not apply if you build and publish your site with a custom GitHub Actions workflow"
   ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
   read Nov 30), and this site is published by one. The same page: a deployment times out after
-  10 minutes (ours take about 80 s), a published site may be at most 1 GB (545 MB today), and
+  10 minutes (ours take about 80 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1), and
   the bandwidth soft limit is 100 GB a month (a deploy uploads but serves nothing). So the
   shortest interval is the one the trigger already has, about 5 minutes: none is faster without
   a second trigger, and runs could not follow faster than one run's 4.7 minutes anyway.
@@ -75,8 +75,8 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   very tar the Pages upload sent. Every deployed-edition reader (the preview's own, the live
   reader's start and its 60-s checks, the serving passes) reads that, about 4 MB, instead of
   the whole site, and the whole site's artifact only when it cannot. The whole artifact read
-  measured 5.2-5.5 s of unzipping and 230 MB of memory on a synthetic site of the same shape
-  (137,217 files, 557 MB); the directory artifact 0.04 s and 54 MB. The readers that run once
+  measured 5.2-5.4 s of unzipping and 254 MB of memory on a synthetic site of the same shape
+  (147,583 files, 639 MB, a 141 MB artifact); the directory artifact 0.04 s and 54 MB. The readers that run once
   (the `deployed-edition` command and the serving passes) wait up to 4 minutes for a deploy in
   progress to end (about 80 s of each); the live loop keeps its last verdict meanwhile, as
   before. docs/live.md, "When the deployed directory changes", says why none of this can darken
@@ -86,15 +86,19 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/live.<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 41 kB, 14 kB gzipped). The map's scripts are untouched,
+roots and the directory's stamp; about 43 kB, 15 kB gzipped). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
 status and chance lines out again with the build's own rules (`web/src/pages/lines.ts`) at the
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
-another directory than the page's, the page stays as built. A line that cannot be said then (a
-file more than 90 minutes old) gives way to the words pointing to the live map, as at the
-build. The `<main>` of a school page carries `data-school` and `data-district` (the school's and
+another directory than the page's, the page stays as built, and so does a section whose file is
+the one it was built from (its reason under the chance too). A section from a newer file says
+its lines, its time and the sentence of what the forecast is for, but not the chance's plain
+reason: that needs the panel's whole why and the standing file, so the script leaves it to the
+live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
+of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
+words pointing to the live map, as at the build. The `<main>` of a school page carries `data-school` and `data-district` (the school's and
 its district's positions in the directory) for it. District pages carry no script. Each refresh
 asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed chances file
 is about 673 kB gzipped, as the map's own read of it.

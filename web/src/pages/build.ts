@@ -28,7 +28,7 @@ import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
-import { chanceBlock, liveContext, standingFor, statusBlock } from './lines.ts';
+import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
 import {
   districtPage,
@@ -293,7 +293,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       path: paths[i] ?? '',
       nearby,
       status: statusBlock(context, i, districtIndex),
-      chance: chanceBlock(context, i, districtIndex, unit),
+      chance: chanceBlock(context, i, districtIndex, unit, reasonOf),
     };
   });
 

@@ -159,7 +159,7 @@ export interface ChanceUnit {
  * none, or where its reason sends the reader to the build-up's rows ("The parts below add up to
  * this chance"), which the page does not show.
  */
-function reasonOf(
+export function reasonOf(
   context: LiveContext,
   input: {
     readonly outlook: NonNullable<Outlook>;
@@ -318,13 +318,15 @@ function nextDay(day: LocalDate): LocalDate {
  * panel would head at the predictions file's time (headlineDay), its decided days told by the
  * closings file. `school` is the school's position, or null for a district's page; `district`
  * its district's, or -1 for a private school; `unit`, who its chance section names, for a
- * school's reason (reasonOf).
+ * school's reason, and `explain`, what finds it (reasonOf): the build gives it, the page's live
+ * refresh (live.ts) does not, so its script carries none of the panel's why.
  */
 export function chanceBlock(
   context: LiveContext,
   school: number | null,
   district: number,
   unit: ChanceUnit | null = null,
+  explain: typeof reasonOf | null = null,
 ): Block | null {
   const { predictions, builtAt } = context.live;
   if (predictions === null || !sameStamp(predictions.directory, context.stamp)) return null;
@@ -356,9 +358,9 @@ export function chanceBlock(
     const forecast = headlineDay(outlook, decided, at);
     if (forecast === null) return null;
     const reason =
-      school === null || unit === null
+      school === null || unit === null || explain === null
         ? null
-        : reasonOf(context, {
+        : explain(context, {
             outlook,
             decided,
             school,

@@ -127,6 +127,24 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(chance).toContain('Updated Tue, Dec 1, 6:37 AM CST');
   });
 
+  it('leaves a section built from the same file as built, its reason and all', () => {
+    const doc = eastPage();
+    const before = doc.body.innerHTML;
+    const same = { closings: inputs().closings, predictions: inputs().predictions };
+    expect(refresh(doc, same, new Date('2026-12-01T12:20:00Z'), STAMP)).toBe(true);
+    expect(doc.body.innerHTML).toBe(before);
+  });
+
+  it('keeps the sentence under the chance, and leaves out a reason the newer file may not give', () => {
+    const doc = eastPage();
+    const sentence = doc.querySelector('section p.for')?.textContent ?? '';
+    expect(sentence).toMatch(/^This forecast is for Shawnee Mission East High /u);
+    expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
+    expect(doc.querySelector('section p.for')?.textContent).toBe(sentence);
+    expect(doc.querySelectorAll('p.for')).toHaveLength(1);
+    expect(doc.querySelector('p.reason')).toBeNull();
+  });
+
   it('gives way to the live map when the files are more than 90 minutes old', () => {
     const doc = eastPage();
     expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);
