@@ -186,6 +186,9 @@ class Directory:
     school_ids: tuple[str, ...]
     district_ids: tuple[str, ...]
     points: Points
+    district_names: tuple[str, ...] = ()
+    """``meta.json`` ``districts.names``, as the directory writes them (storm reports name
+    public school districts by these)."""
 
     def stamp(self) -> dict[str, object]:
         return {
@@ -604,6 +607,8 @@ def _rows(group: Mapping[str, object], count: int) -> tuple[list[int], list[int]
     for gap, status in zip(gaps, statuses, strict=True):
         if not isinstance(gap, int) or not isinstance(status, int) or not 0 <= status <= 3:  # noqa: PLR2004
             raise PictureError("closings.json: a row is malformed")
+        if gap < 0:  # a school once, in index order (closings.schema.json: gaps are >= 0)
+            raise PictureError("closings.json: a row's gap is negative")
         previous += 1 + gap
         if previous >= count:
             raise PictureError("closings.json: a school index is past the directory")
@@ -801,14 +806,47 @@ def _status_counts(counts: Counts) -> str:
     return ", ".join(f"{values[code]} {STATUS_WORDS[code]}" for code in range(4) if values[code])
 
 
-def _closings_picture(lit: Lit, directory: Directory, now: datetime) -> Picture:
+def story_picture(
+    frame: npt.NDArray[np.int64], aim: str, lit: Lit, directory: Directory, now: datetime
+) -> Picture:
+    """A storm report's picture: a closings view framed on the story's counted schools only
+    (``frame``; :func:`busiest_view` and :func:`_fit` as for the closings view, given only
+    them), so a metro report shows that metro, a state report the busiest part of that state
+    and a district report that district. Every lit school inside the view is counted and
+    spotted, as in the closings view; ``aim`` says what it is zoomed to ("the closed and
+    delayed schools of the Fort Wayne area").
+
+    Raises:
+        PictureError: the story has no counted school the map lights.
+    """
+    if not len(frame) or not np.isin(frame, lit.schools).all():
+        raise PictureError("the story's schools are not all lit on the map")
+    return _closings_picture(lit, directory, now.astimezone(UTC), frame=frame, aim=aim)
+
+
+def _closings_picture(
+    lit: Lit,
+    directory: Directory,
+    now: datetime,
+    *,
+    frame: npt.NDArray[np.int64] | None = None,
+    aim: str = "the area with the most schools lit up",
+) -> Picture:
     points = directory.points
-    lon = points.lon_e6[lit.schools].astype(np.float64) / 1e6
-    lat = points.lat_e6[lit.schools].astype(np.float64) / 1e6
+    framed = lit.schools if frame is None else frame
+    lon = points.lon_e6[framed].astype(np.float64) / 1e6
+    lat = points.lat_e6[framed].astype(np.float64) / 1e6
     (center_lon, center_lat), held = busiest_view(lon, lat)
     zoom: float = ZOOM
     if (closer := _fit(lon[held], lat[held], points)) is not None:
         (center_lon, center_lat), zoom = closer
+    if frame is not None:
+        # Every lit school the framed view holds, whether the story counts it or not.
+        lon = points.lon_e6[lit.schools].astype(np.float64) / 1e6
+        lat = points.lat_e6[lit.schools].astype(np.float64) / 1e6
+        x_all, y_all = project(lon, lat, zoom)
+        cx_all, cy_all = project(np.array([center_lon]), np.array([center_lat]), zoom)
+        held = (np.abs(x_all - cx_all[0]) <= WIDTH / 2) & (np.abs(y_all - cy_all[0]) <= HEIGHT / 2)
     in_view = lit.schools[held]
     x, y = project(lon[held], lat[held], zoom)
     cx, cy = project(np.array([center_lon]), np.array([center_lat]), zoom)
@@ -843,8 +881,8 @@ def _closings_picture(lit: Lit, directory: Directory, now: datetime) -> Picture:
         else ""
     )
     shows = (
-        f"A picture of the Snowlight map taken at {_clock(now)} on {_day(now)}, zoomed to the "
-        f"area with the most schools lit up: {_schools(len(in_view))} "
+        f"A picture of the Snowlight map taken at {_clock(now)} on {_day(now)}, zoomed to "
+        f"{aim}: {_schools(len(in_view))} "
         f"{'glows' if len(in_view) == 1 else 'glow'} in this view ({_status_counts(counts)})"
         f"{place}. Across the country the map shows {_schools(total)} closed, delayed, remote or"
         f" dismissing early for {_days_of(lit.days)}. {updated}"
@@ -1431,3 +1469,6 @@ class Taken(BaseModel):
     lit: int = Field(ge=0)
     seen: Seen
     file: str = Field(pattern=r"^picture\.png$")
+    slot: str | None = Field(default=None, max_length=120)
+    """A storm render's story slot (:class:`snowlight.social.storm.Story`); ``None`` for any
+    other picture (and in notes written before storm reports)."""

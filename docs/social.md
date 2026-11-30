@@ -60,6 +60,11 @@ own account as the managing one.
   refuses the post, the run stops) still counts, and a fourth run that day asks Haiku
   nothing. The commit subjects Haiku sees leave out any with a digit, station
   call letters, a link or (while chances are TESTING) a word of a chance.
+- **Storm reports** (after the unlock, below): when schools close for weather, a run the
+  closings reader starts posts the day's biggest closings story with its real share and its
+  public districts named, up to 4 a UTC day on top of the queue's 3. The same watch starts a
+  queue run at each of the three schedule times when no run started in the hour before, so
+  the queue posts on time while the schedule's own runs come hours late.
 
 ## The hook style (queued posts only)
 
@@ -361,10 +366,138 @@ lead ever to mark `closings` not LIVE again:
 
 Marking `closings` LIVE brings the closings view and its counts back with no code change.
 
+## Storm reports (after the unlock)
+
+What: a short report on the day's biggest closings story, in the plain voice of a weather
+office account (the owner's ruling LR-SR15: the main point first, measured words, no hype),
+never passing as one. Three lines: a plain headline of 8 words or fewer ("Fort Wayne area:
+212 schools closed", "[6:40 AM Update] Ohio closings", "Fort Wayne area: closings set for
+tomorrow"; every headline names the place, and mid-sentence a metro is "the Fort Wayne
+area"; a headline over 8 words for a long place takes its shorter twin, "[6:40 AM] Fort
+Wayne area delays" or "Over half of Fort Wayne area schools closed"; only the Washington
+point inside the District of Columbia is "the D.C. area"); the lead status's count and its real share (the ones that met the story's floor);
+the share is "of the area's schools" (a state's: "of all public schools in Ohio";
+"statewide" only for a story of 20% of a state, "across Ohio" at 8%), the other statuses
+when they fit ("Also 31 delayed."), the public school
+districts whose every school in the area has one status ("Closed include East Allen County
+Schools."; when a report is long, names go down to one before the action goes), one plain
+action ("Check your district before heading out.") and one state tag
+(`#INwx`; two when the story spans two states); then `Map: snowlightmap.com`. A count of 1
+says its noun in the singular ("1 closing"). A time says its zone ("6:40 AM ET") when the
+story's schools keep two clocks. Its picture
+is the map framed on the story's schools. It never @-tags anyone (X's automation rules
+forbid automated mentions), never names a private school or any single school (private
+schools are counted in a metro, never named), never says a cause, a forecast ("likely",
+amounts, roads, "more closings") or the weather service's words ("NWS", an office id,
+warning wording, "BREAKING"), and has no emoji, no exclamation mark and no all-caps word.
+District names are the directory's own words: a trailing state id dropped ("Cave Creek
+Unified District"), every word of an all-caps name in title case but the district kinds'
+letters, roman numerals and the state codes that are no English word ("MCALLEN ISD" is
+"McAllen ISD", "ADRIAN R-III" stays; only letter case changes, and "CO." is "County"), a
+short capital run of a name that is not all caps kept as written ("MFL MarMac", "AHSTW"),
+short forms spelled out ("Com Sch Corp" is "Community School Corporation", "Ctl" is
+"Central", "Schs" is "Schools"), a bare zero-padded number read as the district's only in
+South Carolina when no word of the name, spelled out or not, says what it is ("Spartanburg
+02" is "Spartanburg District 2"; "RSU 05" is "RSU 5"), and a name with no word that says
+it is a school system's written as its schools ("Boston" is "Boston schools": "Boston
+schools are closed today", never "Boston is closed today"); a name of 58 characters or more (the directory may have
+cut it), a name with a "/" (an agency's list of places) or with three or more abbreviations
+without a vowel is never named. Every word comes from fixed templates filled by code
+(`pipeline/snowlight/social/report.py`), never from a model. On a quiet day nothing posts.
+
+When and how it starts: the closings reader's job (live-read.yml) runs a storm watch,
+`.github/scripts/storm-start.sh`, in the background beside the Flights watch (docs/live.md
+"The reader"): its first check a minute in, then one every 10 minutes. While any US clock
+(the five lower-48 zones, Anchorage and Honolulu) is in the morning window (05:30 up to
+09:30) or the evening window (19:00 up to 21:30), it reads the lock count of
+`web/index.html` on the default branch (never printing the page; any count, an error, an
+empty page or an answer without the page's own marker, its theme list `id="sl-themes"`,
+counts as locked) and the live closings
+file, and with 10 rows or more closed, delayed or remote it dispatches social-post with
+`kind=storm`, at most every 40 minutes, never while a social-post run is active and only
+while the workflow reads as active. At 13:07, 17:37 and 00:41 UTC it also dispatches
+`kind=queue` when no push or dispatched run that may post the queue was created in the hour
+before (a storm dispatch's run is named "social-post storm" and does not count) and no
+scheduled run since the slot itself (a scheduled run created before the slot is another
+slot's late run and holds nothing). That queue run keeps its claim as the watch's for the
+slot (`social_watch_slots`) only when its actor is `github-actions[bot]` (a person's
+dispatch from the Actions tab, or a rerun, is never the watch's). A scheduled run of the
+same slot that comes later posts nothing only while the site is open and only when the
+watch's own queue run claimed a post for that same slot (its log: "the 17:37 UTC slot was
+posted by the watch's run claimed at 17:39 UTC", or "was claimed by the watch's run at 17:39
+UTC (that post may or may not be on X)" while that claim is not yet posted), so the late
+schedule never takes the day's cap from the next slot; a push or scheduled run's claim,
+another slot's, or a locked site changes nothing. While the
+site is locked it starts nothing. A storm run's render (`social render --storm`) finds the
+story (`pipeline/snowlight/social/storm.py`) from the bytes the page read and writes
+`story.json` and the storm card (`storm.png`, `storm.json`: the C stamp with the place as
+its headline and no count) beside the picture; its post step posts that report or nothing.
+With no story the render exits 0; when every try failed it exits 1 with a warning, so a
+broken storm render shows on the run.
+
+The story: the closings file the page read, current by the page's own rule (at most 20
+minutes old), counted on each school's own map day by the predictions file's clocks (no
+clocks, no story; a school the clocks leave out counts on the day the page lights it);
+statewide (the lead status alone at 20% or more of a state's public schools and at least
+150), then a metro (every
+school within 25 miles of a city point with no bigger city that close, at least 100
+schools; its lead status alone at least 25 and 10%), then a state (the lead status at 8%
+and 150), then a district (every
+school with one status: 10 or more all closed, or 25 or more all delayed or all remote, a
+name of 5 words or fewer). A "today" story only from 05:30 to 09:30 on the area's clock, a
+"tomorrow" story (the closings already in for tomorrow) from 19:00 to 21:30. Shares are
+floors.
+
+The follow-up: a morning report of the place our report named the evening before, with the
+same lead status, posts only when the count grew, and then says the evening's count and
+time, never a bare time ("Now 212 schools closed, up from 150 at 8:05 PM yesterday.",
+"Over half of the Toledo area's schools closed" when it crossed half). The store keeps each claimed report's lead status,
+count, total and closings time for this (`social_storms`); a slot claimed again keeps the
+new claim's numbers, and a released claim (nothing was sent) drops its numbers, so a
+follow-up only ever compares with a report the slot's claim sent.
+
+The checks (`report.check`, in the post job before the claim): the text is one the story
+gives (a swapped number or name, an extra line, another hashtag, another domain, an @ is
+refused); every number one of the story's and every % one of its shares; status and day
+words only where the story has them, "mostly" and "half" only where true; the headline 8
+words or fewer, `Map: snowlightmap.com` last, the state tags alone; no emoji, no
+exclamation mark, no all-caps word in the whole text (names included; only the district
+kinds' letters, roman numerals, state codes, AM, PM, a zone's mark and a short capital run
+of the story's own names), "statewide" only at 20%, the
+place in the headline, no cause, forecast or weather-service word; at most 230
+characters as X counts them. A refused text is a bug: nothing is sent, the run ends red and
+its slot is kept `skipped`. The post job also checks the site is open, `STORM_POSTS` is on,
+closings are LIVE, the card's picture names the story's slot, the area's clock is still in
+its window and the closings are still current.
+
+Parts and caps: a story's slot is `storm-<day>-<part>-<kind><code>-<FIPS>`, posted once
+ever. A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports, and a
+second shares no state with the first or outranks it (district, metro, state, statewide):
+a metro can be followed by its state, never a state by one of its metros. 30 minutes
+between two, 4 a UTC day.
+
+Duplicates: before the claim the report's mark is checked against every earlier post's
+mark (queued, Haiku or storm, any age) and every queued post; on a match the next wording
+of its turn is tried (2 to 4 a story, two turns in a row never the same); all matching,
+nothing posts and the run is green. X answers a storm report it refuses with a 403: that
+slot is skipped for good (when the store cannot mark it, its claim stays and is never
+dropped, so no run sends it again) and the owner's issue says so once, and posting is not held (a 403 of
+the token itself holds the queue at its own next post). After a storm report is skipped
+(X refused it, or the check refused its text), no storm report is sent for the rest of that
+UTC day.
+
+The switch: `STORM_POSTS = on` in `social/facts.md` and `social/facts-at-launch.md`. To stop
+the reports alone, set it to `off` (one commit); to stop all posting, disable social-post.
+Each report is billed on the owner's prepaid X credits like every post: a storm day can add
+up to 4.
+
 ## Caps (in code, tested)
 
-- At most **1 post a run**, **3 posts a UTC day** of every kind (the D1 claim that starts a
-  post holds the cap, so two runs cannot both pass it; `store.MAX_POSTS_PER_DAY`), and
+- At most **1 post a run**, **3 queued or Haiku posts a UTC day** (the D1 claim that starts
+  a post holds the cap, so two runs cannot both pass it; `store.MAX_POSTS_PER_DAY`), and
+  apart from them **4 storm reports a UTC day**, **2 a part** (the evening before, or the
+  morning) and **30 minutes** between two (`store.MAX_STORM_PER_DAY`,
+  `store.MAX_STORM_PER_PART`, `post.STORM_GAP`; the claim counts each family on its own), and
   **3 Haiku tries a UTC day**, at least **3 hours** after the last post
   (`post.MAX_HAIKU_PER_DAY`, `post.QUIET`; each try's record and its post's slot are named
   `<day>#<n>`, so a post goes at most once). The spacing is 3 hours, not the 4 the first
@@ -772,9 +905,10 @@ with D1 edit rights only, add it as `CLOUDFLARE_API_TOKEN` (with `CLOUDFLARE_ACC
 The poster sends the Cloudflare token to `https://api.cloudflare.com` only: no setting, in
 the environment or anywhere else, points it at another host.
 
-The workflow has no trigger a
-fork or pull request can fire (no `pull_request`, `pull_request_target` or
-`workflow_dispatch`), checks the branch again in its first step, gives the secrets to the
+Nothing a fork or a pull request can start runs the workflow: it has no `pull_request` or
+`pull_request_target` trigger, and its `workflow_dispatch` (people with write access, and
+the storm watch in live-read.yml) posts a storm report or one queued post, never a Haiku
+post. It checks the branch again in its first step, gives the secrets to the
 post step alone, masks every token it derives, prints every line as one plain line that
 no outside text (Haiku's answers, an error) can turn into a workflow command, writes nothing
 to files, artifacts, caches or the step summary, pins its two actions by full commit SHA

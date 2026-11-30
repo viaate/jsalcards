@@ -19,6 +19,7 @@ from typing import Final, TextIO
 import httpx
 
 from snowlight.social import logscan
+from snowlight.social.content import site_of
 from snowlight.social.post import Deps, run
 from snowlight.social.rules import FactsError, chances_shown, closings_shown, parse_facts
 from snowlight.social.xapi import XClient
@@ -93,12 +94,14 @@ def _post(args: argparse.Namespace) -> int:
             mask=output.mask,
             commits=lambda since: commits(root, since),
         )
-        return run(env, root, args.event, deps, Path(args.picture) if args.picture else None)
+        picture = Path(args.picture) if args.picture else None
+        return run(env, root, args.event, deps, picture, getattr(args, "kind", ""))
 
 
 def _render(args: argparse.Namespace) -> int:
     # Imported here: the post and scan commands need no browser library.
-    from snowlight.social.render import SITE, View, render  # noqa: PLC0415
+    from snowlight.social.render import SITE, StormInputs, View, render  # noqa: PLC0415
+    from snowlight.social.storm import cities_of, state_shapes  # noqa: PLC0415
 
     output = Output(dict(os.environ))
     if bool(args.view) != bool(args.place):
@@ -114,6 +117,15 @@ def _render(args: argparse.Namespace) -> int:
         output.say("social: chances are TESTING in social/facts.md: no picture gives a chance")
     if not closings_shown(facts):
         output.say("social: closings are not LIVE in social/facts.md: no picture shows closings")
+    storm = None
+    if getattr(args, "storm", False):
+        site = site_of(root)
+        storm = StormInputs(site, cities_of(root), state_shapes(root))
+        output.say(
+            f"social: a storm render (the site is {site or 'not known'};"
+            f" {len(storm.cities)} city points, {len(storm.shapes)} state outlines)"
+        )
+    quiet: list[bool] = []
     taken = render(
         Path(args.out),
         facts=facts,
@@ -123,7 +135,17 @@ def _render(args: argparse.Namespace) -> int:
         view=View(args.view, args.place) if args.view else None,
         fallback=args.fallback,
         sandbox=args.sandbox,
+        storm=storm,
+        no_story=lambda: quiet.append(True),
     )
+    if taken is None and storm is not None and quiet:
+        output.say("social: no storm picture this run: the post job posts nothing")
+        return 0
+    if taken is None and storm is not None:
+        output.say(
+            "::warning::social: the storm render failed every try: the post job posts nothing"
+        )
+        return 1
     if taken is None:
         output.say("::warning::social: no fresh picture; the post uses the library's newest one")
         return 1
@@ -183,6 +205,11 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     post.add_argument(
         "--picture", default="", help="The fresh picture's folder (picture.json, picture.png)."
     )
+    post.add_argument(
+        "--kind",
+        default="",
+        help="A dispatched run's kind: 'storm' (a storm report or nothing) or 'queue'.",
+    )
     post.set_defaults(handler=_post)
     shot = sub.add_parser("render", help="Take the post's fresh picture of the live site.")
     shot.add_argument(
@@ -206,6 +233,11 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
         "--sandbox",
         action="store_true",
         help="Run the browser in Chromium's sandbox (the workflow's render job; not as root).",
+    )
+    shot.add_argument(
+        "--storm",
+        action="store_true",
+        help="A storm run's render: the day's biggest closings story, or no picture at all.",
     )
     shot.set_defaults(handler=_render)
     out = sub.add_parser("relay-out", help="Print the render job's cards for the post job.")

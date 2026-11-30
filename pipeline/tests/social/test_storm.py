@@ -1,0 +1,698 @@
+"""The storm finder (snowlight.social.storm) on a SYNTHETIC storm world (tests/social/
+storm_world.py) and, for place words, on the real map files (web/public/geo)."""
+
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from snowlight.social import storm
+from snowlight.social.picture import PictureError, lit_schools, school_zones
+from snowlight.social.storm import Story, cities_of, find, state_shapes, watch_window, window_at
+from social.storm_world import (
+    FAR,
+    STATE,
+    TOWN,
+    ZONE,
+    Storm,
+    World,
+    closings,
+    forecast,
+    ring,
+    storm_world,
+)
+
+ROOT = Path(__file__).resolve().parents[3]
+DAY = date(2026, 12, 2)
+NEXT = date(2026, 12, 3)
+NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+"""07:00 Eastern standard time: inside the morning window."""
+STAMP = "2026-12-02T11:55:00Z"
+
+
+def told(  # noqa: PLR0913 - the files and the time of one find
+    w: Storm | World,
+    rows: dict[int, int],
+    *,
+    now: datetime = NOW,
+    day: date = DAY,
+    generated_at: str = STAMP,
+    entries: dict[int, list[dict[str, object]]] | None = None,
+    reasons: dict[int, int] | None = None,
+    predictions_at: str | None = None,
+) -> Story | None:
+    world = w.world if isinstance(w, Storm) else w
+    return find(
+        closings=closings(world, {day: rows}, generated_at, reasons=reasons),
+        predictions=world.predictions(
+            (day, day + timedelta(days=1)), predictions_at or generated_at, entries
+        ),
+        directory=world.directory(),
+        areas=world.areas(),
+        now=now,
+    )
+
+
+def test_the_world_has_one_metro_and_one_state() -> None:
+    s = storm_world()
+    found = s.world.areas()
+    assert [(a.kind, a.where, a.tags, a.fips, len(a.members)) for a in found] == [
+        ("m", "the Testville area", ("#INwx",), ("18",), 220),
+        ("s", "Indiana", ("#INwx",), ("18",), 400),
+    ]
+
+
+def test_a_metro_needs_100_schools_and_no_bigger_city_within_25_miles() -> None:
+    world = World()
+    index = world.district("<District> Schools")
+    world.schools(ring(TOWN.lat, TOWN.lon, 99, 5.0), index)
+    assert [a.kind for a in world.areas()] == ["s"]
+    world.schools(ring(TOWN.lat, TOWN.lon, 1, 2.0), index)
+    assert [a.kind for a in world.areas()] == ["m", "s"]
+    bigger = storm.City(1, "Bigtown", TOWN.lat + 0.2, TOWN.lon)  # 14 miles north
+    found = world.areas((bigger, TOWN))
+    assert [(a.kind, a.where) for a in found] == [("m", "the Bigtown area"), ("s", "Indiana")]
+
+
+def test_real_places_take_the_state_whose_outline_holds_the_city() -> None:
+    cities, shapes = cities_of(ROOT), state_shapes(ROOT)
+    assert len(cities) > 200
+    assert len(shapes) == 48
+    for name, state, where, tags in (
+        ("Kenosha", "55", "the Kenosha area", ("#WIwx",)),
+        ("Wilmington", "10", "the Wilmington, Delaware area", ("#DEwx",)),
+        ("Washington", "11", "the D.C. area", ("#DCwx",)),
+    ):
+        city = next(c for c in cities if c.name == name and (name != "Wilmington" or c.lon > -77))
+        world = World()
+        index = world.district("<District> Schools", state=state)
+        world.schools(ring(city.lat, city.lon, 120, 3.0), index, state=state)
+        metro = next(a for a in storm.areas(world.directory(), cities, shapes) if a.kind == "m")
+        assert (metro.where, metro.tags) == (where, tags)
+
+
+def test_only_the_washington_inside_dc_is_the_dc_area() -> None:
+    """SF3: a Washington point outside the District of Columbia is a city like any other
+    ("the Washington area" in its own state), never "the D.C. area"."""
+    cities, shapes = cities_of(ROOT), state_shapes(ROOT)
+    pittsburgh = next(c for c in cities if c.name == "Pittsburgh")
+    elsewhere = storm.City(1, "Washington", pittsburgh.lat - 0.25, pittsburgh.lon - 0.0)
+    world = World()
+    index = world.district("<District> Schools", state="42")
+    world.schools(ring(elsewhere.lat, elsewhere.lon, 120, 3.0), index, state="42")
+    found = storm.areas(world.directory(), (elsewhere,), shapes)
+    metro = next(a for a in found if a.kind == "m")
+    assert metro.where == "the Washington area"
+    assert metro.tags == ("#PAwx",)
+
+
+def test_a_quiet_day_gives_no_story() -> None:
+    s = storm_world()
+    assert told(s, {}) is None
+    assert told(s, dict.fromkeys(s.metro[1:25], 0)) is None
+
+
+def test_metro_thresholds_at_and_just_under() -> None:
+    s = storm_world()
+    # 25 counted and 10% of 220 (22): a metro story; 24 counted: none (not 25).
+    story = told(s, dict.fromkeys(s.metro[21:46], 1))
+    assert story is not None
+    assert (story.kind, story.where, story.lit, story.total) == ("m", "the Testville area", 25, 220)
+    assert told(s, dict.fromkeys(s.metro[21:45], 1)) is None
+
+
+def test_metro_share_floor_counts_private_schools_in_the_denominator() -> None:
+    world = World()
+    index = world.district("<District> Schools")
+    world.schools(ring(TOWN.lat, TOWN.lon, 300, 5.0), index)
+    # 29 of 300 is under 10%: none; 30 is 10%: a story.
+    assert told(world, dict.fromkeys(range(29), 0)) is None
+    story = told(world, dict.fromkeys(range(30), 0))
+    assert story is not None
+    assert (story.kind, story.share) == ("m", 10)
+
+
+def test_state_thresholds_and_statewide() -> None:
+    world = World()
+    for n in range(20):
+        index = world.district(f"<District S{n}> Schools")
+        world.schools(ring(FAR[0], FAR[1], 100, 2.0 + n, turn=n), index)
+    # 2,000 public schools: 150 is 7.5% (none), 160 is 8% (a state story), 400 is 20%.
+    assert told(world, dict.fromkeys(range(1, 300, 2), 1)) is None
+    state = told(world, dict.fromkeys(range(0, 320, 2), 1))
+    assert state is not None
+    assert (state.kind, state.where, state.lit, state.total) == ("s", "Indiana", 160, 2000)
+    wide = told(world, dict.fromkeys(range(399), 0))
+    assert wide is not None
+    assert wide.kind == "s"
+    wide = told(world, dict.fromkeys(range(400), 0))
+    assert wide is not None
+    assert (wide.kind, wide.slot) == ("w", "storm-2026-12-02-m-w18-18")
+
+
+def test_statewide_beats_metro_beats_state_beats_district() -> None:
+    s = storm_world()
+    metro_and_district = dict.fromkeys(s.metro[:60], 0) | dict.fromkeys(s.rest[:20], 1)
+    story = told(s, metro_and_district)
+    assert story is not None
+    assert story.kind == "m"
+    wide = told(s, dict.fromkeys(s.metro[:60], 0) | dict.fromkeys(s.rest[:100], 0))
+    assert wide is not None
+    assert wide.kind == "w"
+    district = told(s, dict.fromkeys(s.rest[:20], 0))
+    assert district is not None
+    assert (district.kind, district.where, district.lit, district.total) == (
+        "d",
+        "<District R0> Schools",
+        20,
+        20,
+    )
+    assert district.tags == ("#INwx",)
+    assert district.slot == f"storm-2026-12-02-m-d10-{STATE}"
+
+
+def test_metro_ties_go_to_the_higher_share_then_the_lower_rank() -> None:
+    world = World()
+    a, b = storm.City(7, "Alphaton", 39.5, -86.0), storm.City(3, "Betaburg", 40.6, -86.9)
+    one, two = world.district("<A> Schools"), world.district("<B> Schools")
+    first = world.schools(ring(a.lat, a.lon, 200, 5.0), one)
+    second = world.schools(ring(b.lat, b.lon, 100, 5.0), two)
+    rows = dict.fromkeys(first[:30], 1) | dict.fromkeys(second[:30], 1)
+    story = find(
+        closings=closings(world, {DAY: rows}, STAMP),
+        predictions=world.predictions((DAY, NEXT), STAMP),
+        directory=world.directory(),
+        areas=world.areas((a, b)),
+        now=NOW,
+    )
+    assert story is not None
+    assert story.where == "the Betaburg area"  # 30 of 100 over 30 of 200
+    world2 = World()
+    one, two = world2.district("<A> Schools"), world2.district("<B> Schools")
+    first = world2.schools(ring(a.lat, a.lon, 100, 5.0), one)
+    second = world2.schools(ring(b.lat, b.lon, 100, 5.0), two)
+    rows = dict.fromkeys(first[:30], 1) | dict.fromkeys(second[:30], 1)
+    story = find(
+        closings=closings(world2, {DAY: rows}, STAMP),
+        predictions=world2.predictions((DAY, NEXT), STAMP),
+        directory=world2.directory(),
+        areas=world2.areas((a, b)),
+        now=NOW,
+    )
+    assert story is not None
+    assert story.where == "the Betaburg area"  # the same share: rank 3 over rank 7
+
+
+def test_the_lead_status_ties_go_closed_delayed_remote_and_most_is_over_half() -> None:
+    s = storm_world()
+    story = told(s, dict.fromkeys(s.metro[:30], 1) | dict.fromkeys(s.metro[30:60], 0))
+    assert story is not None
+    assert (story.lead_word, story.closed, story.delayed) == ("closed", 30, 30)
+    half = told(s, dict.fromkeys(s.metro[:110], 2))
+    assert half is not None
+    assert (half.lit, half.total, half.most) == (110, 220, False)
+    over = told(s, dict.fromkeys(s.metro[:111], 2))
+    assert over is not None
+    assert over.most
+
+
+def test_manual_rows_count_and_early_dismissals_do_not() -> None:
+    s = storm_world()
+    file = closings(s.world, {DAY: dict.fromkeys(s.metro[:25], 0)}, STAMP, manual=set(s.metro[:25]))
+    story = find(
+        closings=file,
+        predictions=s.world.predictions((DAY, NEXT), STAMP),
+        directory=s.world.directory(),
+        areas=s.world.areas(),
+        now=NOW,
+    )
+    assert story is not None
+    assert story.lit == 25
+    assert told(s, dict.fromkeys(s.metro[1:25], 0) | {s.metro[30]: 3}) is None
+
+
+def test_the_closings_file_must_be_current_and_of_the_directory() -> None:
+    s = storm_world()
+    rows = dict.fromkeys(s.metro[:30], 0)
+    assert told(s, rows, now=datetime(2026, 12, 2, 12, 15, tzinfo=UTC)) is not None  # 20 min
+    assert told(s, rows, now=datetime(2026, 12, 2, 12, 16, tzinfo=UTC)) is None  # 21 min
+    assert told(s, rows, now=datetime(2026, 12, 2, 11, 52, tzinfo=UTC)) is None  # 3 ahead
+    other = closings(s.world, {DAY: rows}, STAMP) | {"directory": {"generated_on": "x"}}
+    assert (
+        find(
+            closings=other,
+            predictions=s.world.predictions((DAY, NEXT), STAMP),
+            directory=s.world.directory(),
+            areas=s.world.areas(),
+            now=NOW,
+        )
+        is None
+    )
+
+
+def test_no_zones_no_story() -> None:
+    s = storm_world()
+    story = find(
+        closings=closings(s.world, {DAY: dict.fromkeys(s.metro[:30], 0)}, STAMP),
+        predictions=None,
+        directory=s.world.directory(),
+        areas=s.world.areas(),
+        now=NOW,
+    )
+    assert story is None
+
+
+@pytest.mark.parametrize(
+    ("clock", "part"),
+    [
+        ("05:29", None),
+        ("05:30", "m"),
+        ("09:29", "m"),
+        ("09:30", None),
+        ("18:59", None),
+        ("19:00", "e"),
+        ("21:29", "e"),
+        ("21:30", None),
+    ],
+)
+def test_the_windows_on_the_areas_clock(clock: str, part: str | None) -> None:
+    hour, minute = (int(x) for x in clock.split(":"))
+    now = datetime(2026, 12, 2, hour, minute, tzinfo=UTC) + timedelta(hours=5)  # Eastern
+    window = window_at(now, ZONE)
+    assert (window[0] if window else None) == part
+    s = storm_world()
+    day = DAY if hour < 12 else NEXT
+    stamp = (now - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    story = told(s, dict.fromkeys(s.metro[:30], 0), now=now, day=day, generated_at=stamp)
+    assert (story.part if story else None) == part
+    if story is not None:
+        assert story.day == day
+        assert story.day_word == ("today" if part == "m" else "tomorrow")
+
+
+def test_a_two_day_file_counts_only_the_day_the_story_names() -> None:
+    s = storm_world()
+    file = closings(
+        s.world,
+        {DAY: dict.fromkeys(s.metro[1:21], 0), NEXT: dict.fromkeys(s.metro[21:61], 0)},
+        STAMP,
+    )
+    story = find(
+        closings=file,
+        predictions=s.world.predictions((DAY, NEXT), STAMP),
+        directory=s.world.directory(),
+        areas=s.world.areas(),
+        now=NOW,
+    )
+    assert story is None  # 20 today (under 25): tomorrow's 40 are not today's
+    evening = datetime(2026, 12, 3, 0, 30, tzinfo=UTC)  # 19:30 Eastern on Dec 2
+    file["generated_at"] = "2026-12-03T00:25:00Z"
+    story = find(
+        closings=file,
+        predictions=s.world.predictions((DAY, NEXT), "2026-12-03T00:25:00Z"),
+        directory=s.world.directory(),
+        areas=s.world.areas(),
+        now=evening,
+    )
+    assert story is not None
+    assert (story.day, story.day_word, story.lit, story.slot[:22]) == (
+        NEXT,
+        "tomorrow",
+        40,
+        "storm-2026-12-03-e-m5-",
+    )
+
+
+def test_named_districts_follow_the_name_rules() -> None:
+    world = World()
+    whole = world.district("<Whole> Schools")
+    split = world.district("<Split> Schools")
+    small = world.district("<Small> Schools")
+    charter = world.district("<Charter> Academies")
+    odd = world.district("<Odd> #Schools")
+    edge = world.district("<Edge> Schools")
+    filler = world.district("<Filler> Schools")
+    places = ring(TOWN.lat, TOWN.lon, 200, 5.0)
+    a = world.schools(places[:10], whole)
+    b = world.schools(places[10:20], split)
+    c = world.schools(places[20:22], small)
+    d = world.schools(places[22:27], charter, kind=2)
+    e = world.schools(places[27:32], odd)
+    f = world.schools(places[32:36], edge) + world.schools(ring(FAR[0], FAR[1], 1, 1.0), edge)
+    world.schools(places[36:], filler)
+    private = world.schools(ring(TOWN.lat, TOWN.lon, 10, 3.0), None)
+    rows = (
+        dict.fromkeys(a, 0)
+        | dict.fromkeys(b[:5], 0)
+        | dict.fromkeys(b[5:], 1)
+        | dict.fromkeys(c, 0)
+        | dict.fromkeys(d, 0)
+        | dict.fromkeys(e, 0)
+        | dict.fromkeys(f[:4], 0)
+        | dict.fromkeys(private, 0)
+    )
+    story = told(world, rows)
+    assert story is not None
+    assert story.kind == "m"
+    assert [n.name for n in story.named] == ["<Whole> Schools"]
+    assert story.lit == len(rows) - 0  # the private schools are counted
+    assert all("<" in n.name for n in story.named)
+
+
+def test_the_cause_comes_from_alerts_weather_and_reason_codes() -> None:
+    s = storm_world()
+    rows = dict.fromkeys(s.metro[:40], 0)
+    snowy = {index: [forecast("winter_storm_warning"), forecast()] for index in range(10)}
+    assert (story := told(s, rows, entries=snowy)) is not None
+    assert story.cause == "snow"
+    lake = {index: [forecast(None, "lake_snow"), forecast()] for index in range(10)}
+    assert (story := told(s, rows, entries=lake)) is not None
+    assert story.cause == "snow"
+    cold = {index: [forecast("extreme_cold_warning"), forecast()] for index in range(10)}
+    assert (story := told(s, rows, entries=cold)) is not None
+    assert story.cause == "cold"
+    both = {index: [forecast("winter_storm_warning", "cold"), forecast()] for index in range(10)}
+    assert (story := told(s, rows, entries=both)) is not None
+    assert story.cause == "snow"
+    assert (story := told(s, rows, reasons=dict.fromkeys(s.metro[:40], 2))) is not None
+    assert story.cause == "cold"
+    assert (story := told(s, rows, reasons=dict.fromkeys(s.metro[:40], 3))) is not None
+    assert story.cause is None
+    # A stale predictions file (over 90 minutes) and a malformed entry give none.
+    stale = told(s, rows, entries=snowy, predictions_at="2026-12-02T09:00:00Z")
+    assert stale is not None
+    assert stale.cause is None
+    broken = {index: [{"state": "forecast", "why": "x"}, forecast()] for index in range(10)}
+    assert (story := told(s, rows, entries=broken)) is None or story.cause is None
+
+
+def test_no_cause_without_a_public_school_that_has_one() -> None:
+    s = storm_world()
+    private_rows = dict.fromkeys(s.private, 0) | dict.fromkeys(s.metro[20:30], 0)
+    snowy = {index: [forecast("winter_storm_warning"), forecast()] for index in range(1, 10)}
+    # 30 counted: 20 private (no reason) and 10 public of district 1 (snow): under half.
+    assert (story := told(s, private_rows, entries=snowy)) is not None
+    assert (story.lit, story.cause) == (30, None)
+    # 25 private with a snow reason and no public school with a source: none.
+    world = World()
+    index = world.district("<District> Schools")
+    world.schools(ring(TOWN.lat, TOWN.lon, 80, 5.0), index)
+    private = world.schools(ring(TOWN.lat, TOWN.lon, 40, 3.0), None)
+    story = told(world, dict.fromkeys(private[:30], 0), reasons=dict.fromkeys(private[:30], 0))
+    assert story is not None
+    assert story.cause is None
+    # One public school of 30 with a source decides nothing for 29 private rows.
+    story = told(
+        world,
+        dict.fromkeys(private[:29], 0) | {0: 0},
+        entries={index: [forecast("winter_storm_warning"), forecast()]},
+    )
+    assert story is not None
+    assert story.cause is None
+
+
+def test_a_district_story_needs_every_school_one_status_and_a_short_name() -> None:
+    world = World()
+    index = world.district("<District> Schools")
+    schools = world.schools(ring(FAR[0], FAR[1], 12, 3.0), index)
+    world.schools(ring(FAR[0], FAR[1], 300, 9.0), world.district("<Other> Schools"))
+    assert told(world, dict.fromkeys(schools[:11], 0)) is None
+    assert told(world, dict.fromkeys(schools, 0) | {schools[0]: 1}) is None
+    story = told(world, dict.fromkeys(schools, 0))
+    assert story is not None
+    assert (story.kind, story.where, story.most, story.named[0].name) == (
+        "d",
+        "<District> Schools",
+        True,
+        "<District> Schools",
+    )
+    for name, fits in (
+        ("<A> <B> <C> <D> Schools", True),
+        ("<A> <B> <C> <D> <E> Schools", False),
+        ("<A> <B> <C> <D>", True),  # "<A> <B> <C> <D> schools" (SF-1)
+        ("<A> <B> <C> <D> <E>", False),
+    ):
+        wordy = World()
+        index = wordy.district(name)
+        schools = wordy.schools(ring(FAR[0], FAR[1], 12, 3.0), index)
+        wordy.schools(ring(FAR[0], FAR[1], 300, 9.0), wordy.district("<Other> Schools"))
+        assert (told(wordy, dict.fromkeys(schools, 0)) is not None) is fits, name
+
+
+def _districts(*sizes: int, name: str = "<D{}> Schools") -> tuple[World, list[list[int]]]:
+    """Districts of ``sizes`` schools far from the metro, and 400 more schools of another."""
+    world = World()
+    made = [
+        world.schools(ring(FAR[0], FAR[1], size, 3.0 + n, turn=n), world.district(name.format(n)))
+        for n, size in enumerate(sizes)
+    ]
+    world.schools(ring(FAR[0], FAR[1], 400, 15.0), world.district("<Other> Schools"))
+    return world, made
+
+
+@pytest.mark.parametrize(
+    ("size", "status", "story"),
+    [(9, 0, False), (10, 0, True), (24, 1, False), (25, 1, True), (24, 2, False), (25, 2, True)],
+)
+def test_a_district_story_needs_10_closed_or_25_delayed_or_remote_schools(
+    size: int, status: int, story: bool
+) -> None:
+    assert storm.DISTRICT_MIN_SCHOOLS == 10
+    assert storm.DISTRICT_MIN_UNCLOSED == 25
+    world, (schools,) = _districts(size)
+    found = told(world, dict.fromkeys(schools, status))
+    assert (found is not None) is story
+    if found is not None:
+        assert (found.kind, found.lit, found.lead) == ("d", size, status)
+
+
+def test_the_district_group_ties_go_to_size_then_closed_then_the_lower_index() -> None:
+    world, (a, b) = _districts(25, 25)
+    found = told(world, dict.fromkeys(a, 1) | dict.fromkeys(b, 0))
+    assert found is not None
+    assert found.where == "<D1> Schools"  # the same size: closed before delayed
+    world, (a, b) = _districts(12, 12)
+    found = told(world, dict.fromkeys(a, 0) | dict.fromkeys(b, 0))
+    assert found is not None
+    assert found.where == "<D0> Schools"  # the same size and status: the lower index
+    world, (a, b) = _districts(25, 26)
+    found = told(world, dict.fromkeys(a, 0) | dict.fromkeys(b, 2))
+    assert found is not None
+    assert found.where == "<D1> Schools"  # most schools first, whatever its status
+
+
+@pytest.mark.parametrize(("count", "story"), [(149, False), (150, True)])
+def test_a_state_story_needs_150_counted_at_8_percent_or_more(count: int, story: bool) -> None:
+    world, _ = _districts(*([100] * 10))  # 1,400 public schools: 150 is 10%
+    rows = dict.fromkeys(range(0, 2 * count, 2), 1)
+    found = told(world, rows)
+    if story:
+        assert found is not None
+        assert (found.kind, found.lit, found.total, found.share) == ("s", 150, 1400, 10)
+    else:
+        assert found is None or found.kind == "d"
+
+
+def _two_states(indiana: int, ohio: int, ohio_total: int, status: int = 0) -> Story | None:
+    world = World()
+    ins = world.schools(ring(FAR[0], FAR[1], 1000, 6.0), world.district("<IN> Schools"))
+    district = world.district("<OH> Schools", state="39")
+    ohs = world.schools(ring(FAR[0], FAR[1], ohio_total, 8.0), district, state="39")
+    return told(world, dict.fromkeys(ins[:indiana], status) | dict.fromkeys(ohs[:ohio], status))
+
+
+@pytest.mark.parametrize(
+    ("indiana", "ohio", "ohio_total", "where", "kind"),
+    [
+        (160, 160, 1000, "Indiana", "s"),  # the same count and share: the lower FIPS
+        (160, 161, 1000, "Ohio", "s"),  # most counted first
+        (160, 160, 900, "Ohio", "s"),  # the same count: the higher exact share
+        (250, 250, 1000, "Indiana", "w"),
+        (250, 251, 1000, "Ohio", "w"),
+        (250, 250, 999, "Ohio", "w"),
+    ],
+)
+def test_the_state_and_statewide_ties(
+    indiana: int, ohio: int, ohio_total: int, where: str, kind: str
+) -> None:
+    found = _two_states(indiana, ohio, ohio_total, status=1)
+    assert found is not None
+    assert (found.kind, found.where) == (kind, where)
+
+
+def test_named_districts_go_by_status_then_most_schools_then_index() -> None:
+    world = World()
+    statuses = {0: 1, 1: 0, 2: 0, 3: 0, 4: 2}
+    sizes = [3, 10, 8, 10, 10]
+    rows: dict[int, int] = {}
+    for k, size in enumerate(sizes):
+        made = world.schools(
+            ring(TOWN.lat, TOWN.lon, size, 2.0 + k), world.district(f"<N{k}> Schools")
+        )
+        rows |= dict.fromkeys(made, statuses[k])
+    world.schools(ring(TOWN.lat, TOWN.lon, 120, 10.0), world.district("<F> Schools"))
+    found = told(world, rows)
+    assert found is not None
+    assert found.kind == "m"
+    assert [(n.name, n.status, n.schools) for n in found.named] == [
+        ("<N1> Schools", 0, 10),
+        ("<N3> Schools", 0, 10),
+        ("<N2> Schools", 0, 8),
+        ("<N0> Schools", 1, 3),
+        ("<N4> Schools", 2, 10),
+    ]
+
+
+@pytest.mark.parametrize(("size", "named"), [(2, False), (3, True)])
+def test_a_named_district_needs_3_schools(size: int, named: bool) -> None:
+    world = World()
+    small = world.schools(ring(TOWN.lat, TOWN.lon, size, 2.0), world.district("<Small> Schools"))
+    world.schools(ring(TOWN.lat, TOWN.lon, 120, 10.0), world.district("<F> Schools"))
+    found = told(world, dict.fromkeys(small, 0) | dict.fromkeys(range(size, size + 30), 0))
+    assert found is not None
+    assert found.kind == "m"
+    assert ("<Small> Schools" in [n.name for n in found.named]) is named
+
+
+def test_a_metros_clock_tie_goes_to_the_zone_that_sorts_first() -> None:
+    world = World()
+    east = world.schools(ring(TOWN.lat, TOWN.lon, 60, 3.0), world.district("<E> Schools"))
+    west = world.schools(
+        ring(TOWN.lat, TOWN.lon, 60, 6.0), world.district("<W> Schools", zone="America/Chicago")
+    )
+    found = told(world, dict.fromkeys(east[:20], 0) | dict.fromkeys(west[:20], 0))
+    assert found is not None
+    assert (found.kind, found.zone) == ("m", "America/Chicago")
+    found = told(world, dict.fromkeys(east[:21], 0) | dict.fromkeys(west[:20], 0))
+    assert found is not None
+    assert found.zone == "America/New_York"
+
+
+def test_a_school_with_no_zone_is_counted_as_the_page_lights_it() -> None:
+    world = World()
+    public = world.schools(ring(TOWN.lat, TOWN.lon, 150, 5.0), world.district("<M> Schools"))
+    private = world.schools(ring(TOWN.lat, TOWN.lon, 50, 3.0), None)
+    predictions = world.predictions((DAY, NEXT), STAMP)
+    predictions["schools"] = []  # the private schools have no zone
+    rows = dict.fromkeys(public[:10] + private[:30], 0)
+    files = closings(world, {DAY: rows}, STAMP)
+    directory = world.directory()
+    found = find(
+        closings=files, predictions=predictions, directory=directory, areas=world.areas(), now=NOW
+    )
+    lit = lit_schools(files, directory, NOW, school_zones(predictions, directory))
+    assert lit is not None
+    assert found is not None
+    assert (found.lit, found.total, found.zone) == (len(lit.schools), 200, ZONE)
+
+
+def test_ice_and_freezing_rain_are_no_snow_cause() -> None:
+    assert 1 not in storm.SNOW_REASONS
+    assert "ice_storm_warning" not in storm.SNOW_ALERTS
+    assert "winter_weather_advisory" not in storm.SNOW_ALERTS
+    assert "advisory" not in storm.SNOW_WEATHER
+
+
+def test_watch_window_in_both_seasons() -> None:
+    assert watch_window(datetime(2026, 12, 1, 10, 29, tzinfo=UTC)) is None
+    assert watch_window(datetime(2026, 12, 1, 10, 30, tzinfo=UTC)) == "morning"
+    assert watch_window(datetime(2026, 12, 1, 19, 29, tzinfo=UTC)) == "morning"
+    assert watch_window(datetime(2026, 12, 1, 19, 30, tzinfo=UTC)) is None
+    assert watch_window(datetime(2026, 12, 2, 0, 0, tzinfo=UTC)) == "evening"
+    assert watch_window(datetime(2026, 12, 2, 7, 29, tzinfo=UTC)) == "evening"
+    assert watch_window(datetime(2026, 12, 2, 7, 30, tzinfo=UTC)) is None
+    assert watch_window(datetime(2027, 3, 15, 9, 30, tzinfo=UTC)) == "morning"
+    assert watch_window(datetime(2027, 3, 15, 23, 0, tzinfo=UTC)) == "evening"
+
+
+def test_slots_parse_and_a_metro_lists_its_states() -> None:
+    assert storm.parse_slot("storm-2026-12-02-m-m5-18.26") == ("2026-12-02", "m", "m", ("18", "26"))
+    assert storm.parse_slot("storm-2026-12-02-x-m5-18") is None
+    world = World()
+    one = world.district("<One> Schools")
+    two = world.district("<Two> Schools", state="26")
+    world.schools(ring(TOWN.lat, TOWN.lon, 90, 4.0), one)
+    world.schools(ring(TOWN.lat, TOWN.lon, 10, 5.0), two, state="26")
+    world.schools(ring(TOWN.lat, TOWN.lon, 5, 6.0), None)
+    metro = next(a for a in world.areas() if a.kind == "m")
+    assert metro.fips == ("18", "26")  # 10 of 100 public schools is 10%
+
+
+def test_the_storm_path_never_reads_the_alerts_file() -> None:
+    for name in ("storm.py", "report.py"):
+        text = (ROOT / "pipeline" / "snowlight" / "social" / name).read_text(encoding="utf-8")
+        assert "alerts.json" not in text
+        assert "live/alerts" not in text
+
+
+def test_story_numbers_and_share_are_floors() -> None:
+    s = storm_world()
+    story = told(s, dict.fromkeys(s.metro[:29], 0) | dict.fromkeys(s.metro[29:33], 1))
+    assert story is not None
+    assert (story.lead_count, story.total, story.share) == (29, 220, 13)  # 13.18%
+    assert story.numbers() == frozenset({29, 4, 33, 220, 13})
+    assert np.all(np.asarray(story.counts) >= 0)
+
+
+@pytest.mark.parametrize(("length", "nameable"), [(57, True), (58, False)])
+def test_a_name_the_directory_may_have_cut_is_never_named(length: int, nameable: bool) -> None:
+    world = World()
+    name = ("<Long> " + "N" * 80)[:length]
+    small = world.schools(ring(TOWN.lat, TOWN.lon, 5, 2.0), world.district(name))
+    assert (world.district_names.index(name) in storm.nameable(world.directory())) is nameable
+    assert small
+
+
+def test_a_negative_gap_is_a_malformed_file() -> None:
+    world, (schools,) = _districts(12)
+    files = closings(world, {DAY: dict.fromkeys(schools, 0)}, STAMP)
+    day = files["days"][0]
+    day["gaps"][1] = -1
+    with pytest.raises(PictureError, match="negative"):
+        told_files(world, files)
+
+
+def told_files(world: World, files: dict[str, object]) -> Story | None:
+    return find(
+        closings=files,
+        predictions=world.predictions((DAY, NEXT), STAMP),
+        directory=world.directory(),
+        areas=world.areas(),
+        now=NOW,
+    )
+
+
+def test_the_lead_status_alone_meets_the_floors() -> None:
+    """S-a: a metro of 20 closed and 20 delayed (40 counted) is no metro story: no status
+    alone has 25 schools (the one district all closed is told instead); at 25 closed it is,
+    and the report's count and share are the closed ones."""
+    s = storm_world()
+    mixed = told(s, dict.fromkeys(s.metro[:20], 0) | dict.fromkeys(s.metro[20:40], 1))
+    assert mixed is not None
+    assert mixed.kind == "d"
+    story = told(s, dict.fromkeys(s.metro[:25], 0) | dict.fromkeys(s.metro[25:45], 1))
+    assert story is not None
+    assert (story.kind, story.lead_count, story.share) == ("m", 25, 11)  # 25 of 220
+    # 140 closed and 100 delayed of the state's 400 public schools: 60% counted, but no
+    # status alone has 150, so no state story; the metro's 100 delays are the story
+    state = told(s, dict.fromkeys(s.rest[:140], 0) | dict.fromkeys(s.metro[:100], 1))
+    assert state is not None
+    assert (state.kind, state.lead_word, state.lead_count) == ("m", "delayed", 100)
+    wide = told(s, dict.fromkeys(s.rest[:150], 0) | dict.fromkeys(s.metro[:100], 1))
+    assert wide is not None
+    assert (wide.kind, wide.lead_word, wide.lead_count) == ("w", "closed", 150)
+
+
+def test_a_story_counts_the_clocks_its_schools_keep() -> None:
+    """S-d: a metro whose schools keep Eastern and Central time says its times with the
+    zone; Eastern and Indiana's Eastern are one clock."""
+    for other, clocks in (("America/Chicago", 2), ("America/Indiana/Indianapolis", 1)):
+        world = World()
+        east = world.district("<East> Schools", zone="America/New_York")
+        west = world.district("<West> Schools", zone=other)
+        a = world.schools(ring(TOWN.lat, TOWN.lon, 60, 3.0), east)
+        b = world.schools(ring(TOWN.lat, TOWN.lon, 60, 6.0), west)
+        found = told(world, dict.fromkeys(a[:30] + b[:30], 0))
+        assert found is not None
+        assert (found.kind, found.zones) == ("m", clocks)

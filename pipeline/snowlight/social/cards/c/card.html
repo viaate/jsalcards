@@ -126,7 +126,7 @@
       };
       // picture.STATES names that do not read as a headline.
       const DISPLAY = { 'the District of Columbia': 'DC' };
-      const DEFAULT_LABEL = { 'dev-log': 'Dev log', waitlist: 'Join the waitlist' };
+      const DEFAULT_LABEL = { 'dev-log': 'Dev log', waitlist: 'Join the waitlist', storm: 'Snowlight map' };
       const MONTH = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
       const TIME_RE = /^(1[0-2]|[1-9]):[0-5]\d (AM|PM) [A-Z]{2,4}$/;
       const DATE_RE = new RegExp(`^${MONTH} ([1-9]|[12]\\d|3[01])(, 20\\d\\d)?$`);
@@ -333,7 +333,14 @@
 
         // Where: the closings view says "mostly in" its top states, as the description does.
         let place;
-        if (view === 'closings') {
+        if (kind === 'storm') {
+          // A storm report's card: the story's place as its headline, and no count, so the
+          // card never shows a number the post does not.
+          if (view !== 'closings') fail('a storm card is a closings view');
+          if (!slots.place) fail('place: a storm card names the story\'s place');
+          if (slots.states?.length || slots.over) fail('a storm card takes its place, not states');
+          place = display(slots.place);
+        } else if (view === 'closings') {
           const states = slots.states;
           if (!Array.isArray(states) || states.length > 2) {
             fail('states: picture._states, none, one or two names');
@@ -396,8 +403,7 @@
         const lit = values ? values.reduce((a, b) => a + b, 0) : 0;
         if (values && view !== 'closings' && lit > 0) fail('counts: only the closings view lights schools');
         if (kind === 'storm') {
-          if (view !== 'closings' || lit === 0) fail('a storm card needs lit schools from the closings view');
-          statusBadge(values, slots.total);
+          if (values || slots.total != null) fail('a storm card shows no count');
         } else if (kind === 'chance') {
           chanceBadge(slots.chance, slots.chanceDay, slots.chanceScope, slots.chanceDistricts, slots.chanceLeftOut);
         } else if (kind === 'waitlist') {

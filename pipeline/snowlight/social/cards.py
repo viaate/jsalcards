@@ -57,6 +57,7 @@ from snowlight.social.picture import (
     slot_of,
     still_giving,
 )
+from snowlight.social.report import check_alt
 from snowlight.social.rules import (
     Facts,
     chances_shown,
@@ -66,6 +67,8 @@ from snowlight.social.rules import (
     still_true,
 )
 from snowlight.social.shot import screenshot
+from snowlight.social.storm import STATUS_WORDS as STORM_STATUSES
+from snowlight.social.storm import Story
 
 HERE: Final = Path(__file__).parent / "cards"
 
@@ -97,7 +100,11 @@ MAX_BYTES: Final = 5 * 1024 * 1024
 TIMEOUT_MS: Final = 30_000
 ALT_MAX: Final = 1000
 """X's longest alt text (docs.x.com, POST /2/media/metadata)."""
-CAPTION: Final[Mapping[str, str]] = {"dev-log": "Dev log", "waitlist": "Join the waitlist"}
+CAPTION: Final[Mapping[str, str]] = {
+    "dev-log": "Dev log",
+    "waitlist": "Join the waitlist",
+    "storm": "Snowlight map",
+}
 HEADLINES: Final[Mapping[tuple[str, str], tuple[str, ...]]] = {
     ("waitlist", "any"): ("The Snowlight waitlist is open",),
     ("dev-log", "closings"): (
@@ -124,7 +131,7 @@ or "closing records" are."""
 HEADLINE_WORDS: Final = (2, 6)
 SPOKEN: Final = (("<1%", "under 1%"), (">99%", "over 99%"))
 
-type Post = Literal["dev-log", "waitlist"]
+type Post = Literal["dev-log", "waitlist", "storm"]
 type Candidate = Literal["c-left", "c-right", "a", "b"]
 POSTS: Final[tuple[Post, ...]] = ("dev-log", "waitlist")
 
@@ -175,7 +182,7 @@ class Card(BaseModel):
     style: Literal["a", "b", "c"]
     why: str = Field(max_length=600)
     alt: str = Field(min_length=20, max_length=ALT_MAX)
-    file: str = Field(pattern=r"^(dev-log|waitlist)\.png$")
+    file: str = Field(pattern=r"^(dev-log|waitlist|storm)\.png$")
     fallback: bool
 
 
@@ -188,6 +195,8 @@ def groups(taken: Taken) -> tuple[tuple[Candidate, ...], ...]:
             "c-right" if focus is None or (focus.x0 + focus.x1) / 2 < WIDTH / 2 else "c-left"
         )
         return ((away,), ("a",), ("b",))
+    if taken.slot is not None:
+        return (("c-left", "c-right"),)  # a storm card is the C stamp alone
     if taken.kind == "closings":
         return (("c-left", "c-right"), ("a",), ("b",))
     return (("c-left",), ("a",), ("b",))
@@ -432,6 +441,46 @@ def rings(taken: Taken, map_rgb: npt.NDArray[np.uint8]) -> list[tuple[int, int]]
     return ringed[:12]
 
 
+def storm_place(story: Story) -> str:
+    """A storm card's headline: the story's place ("Fort Wayne area", "Ohio", a district's
+    name as the directory writes it)."""
+    return story.where.removeprefix("the ")
+
+
+def storm_slots(
+    taken: Taken, story: Story, anchor: str, ringed: Sequence[tuple[int, int]] = ()
+) -> dict[str, object]:
+    """Template C's slots for a storm card: the place as its headline, the time line, and no
+    count (the card never shows a number the post does not)."""
+    slots: dict[str, object] = {
+        "kind": "storm",
+        "view": "closings",
+        "current": taken.current,
+        "anchor": anchor,
+        "date": _month_day(taken.taken_at),
+        "isFallback": False,
+        "place": storm_place(story),
+        "time": clock(taken.taken_at),
+        "states": [],
+    }
+    if ringed:
+        slots["rings"] = [[x, y] for x, y in ringed]
+    return slots
+
+
+def storm_alt(story: Story) -> str:
+    """A storm card's alt text: the place, the story's own day word and only the statuses
+    with a count, in the order closed, delayed, remote."""
+    lit = [STORM_STATUSES[status] for status, count in enumerate(story.counts) if count]
+    its = "their" if story.where.endswith(" schools") else "its"  # "Boston schools" (SF-1)
+    text = f"Snowlight map of {story.where} {story.day_word}: {its} {_and(lit)} schools lit."
+    check_words(text, current=True, fallback=False)
+    problems = check_alt(text, story)
+    if problems:
+        raise CardError("; ".join(problems))
+    return text
+
+
 def c_slots(  # noqa: PLR0913 - the facts and the card's own choices
     taken: Taken,
     post: Post,
@@ -669,9 +718,11 @@ def lay(  # noqa: PLR0913 - one layout's parts
     say: Callable[[str], None],
     headline: str | None = None,
     ringed: Sequence[tuple[int, int]] = (),
+    story: Story | None = None,
 ) -> tuple[bytes, str]:
     """Lay out one candidate on ``page`` and screenshot it; its PNG and its words. ``say``
-    gets a warning for each time the shot is taken again (snowlight.social.shot).
+    gets a warning for each time the shot is taken again (snowlight.social.shot). A storm
+    card (``post`` "storm", with its ``story``) is the C stamp alone.
 
     Raises:
         CardError: the template refused the facts, or a word left the margin.
@@ -682,10 +733,16 @@ def lay(  # noqa: PLR0913 - one layout's parts
     try:
         if style == "c":
             anchor = candidate.removeprefix("c-")
-            slots = c_slots(
-                taken, post, anchor, fallback=fallback, headline=headline, ringed=ringed
+            slots = (
+                storm_slots(taken, story, anchor, ringed)
+                if post == "storm" and story is not None
+                else c_slots(
+                    taken, post, anchor, fallback=fallback, headline=headline, ringed=ringed
+                )
             )
             page.evaluate("([s, u]) => window.fill(s, u)", [slots, map_url])
+        elif post == "storm":
+            raise CardError("a storm card is the C stamp alone")
         elif style == "a":
             page.evaluate(
                 "([f, u]) => window.renderCard(f, u)",
@@ -736,9 +793,11 @@ def compose(  # noqa: PLR0913 - the card's parts
     fallback: bool = False,
     facts: Facts,
     say: Callable[[str], None],
+    story: Story | None = None,
 ) -> Card:
     """The card for ``post`` over the map picture, written to ``out/<post>.png`` and
-    ``out/<post>.json``; the style chosen by :func:`pick`. While ``facts`` marks chances not
+    ``out/<post>.json``; the style chosen by :func:`pick` (a storm card, with its ``story``,
+    :func:`storm_card`). While ``facts`` marks chances not
     LIVE (:func:`snowlight.social.rules.chances_shown`) the card, its alt text and the
     picture's description give no chance (:func:`without_chances`), and while it marks
     closings not LIVE they say nothing of closings (:func:`without_closings`).
@@ -753,6 +812,8 @@ def compose(  # noqa: PLR0913 - the card's parts
         taken = without_chances(taken)
     if not closings:
         without_closings(taken)
+    if (post == "storm") != (story is not None) or (story is not None and fallback):
+        raise CardError("a storm card goes with its story, fresh, and only with it")
     context = browser.new_context(
         viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1, color_scheme="dark"
     )
@@ -766,7 +827,7 @@ def compose(  # noqa: PLR0913 - the card's parts
         if map_rgb.shape[:2] != (HEIGHT, WIDTH):
             raise CardError("the map picture is not 1600 x 900")
         laid: dict[Candidate, Laid] = {}
-        headline = headline_for(taken, post, facts)
+        headline = None if story is not None else headline_for(taken, post, facts)
         ringed = rings(taken, map_rgb)
 
         def measure(candidate: Candidate) -> Measure:
@@ -781,6 +842,7 @@ def compose(  # noqa: PLR0913 - the card's parts
                     say=say,
                     headline=headline,
                     ringed=ringed,
+                    story=story,
                 )
             except CardError as error:
                 return Measure(glow=0, covered=0, refused=str(error))
@@ -802,8 +864,15 @@ def compose(  # noqa: PLR0913 - the card's parts
         png = laid[chosen].png
         if len(png) > MAX_BYTES:
             raise CardError("the card is over 5 MB")
-        alt = alt_text(
-            taken, post, fallback=fallback, headline=headline if chosen.startswith("c") else None
+        alt = (
+            storm_alt(story)
+            if story is not None
+            else alt_text(
+                taken,
+                post,
+                fallback=fallback,
+                headline=headline if chosen.startswith("c") else None,
+            )
         )
         if not chances and (mentions_chance(laid[chosen].words) or mentions_chance(alt)):
             raise CardError("the card would give a chance while chances are TESTING")
@@ -880,3 +949,25 @@ def load_card(folder: Path, post: Post) -> tuple[Card, Path] | None:
 def day_of(taken: Taken) -> date:
     """The picture's day in the shown zone (a fallback card's date)."""
     return taken.taken_at.astimezone(SHOWN_ZONE).date()
+
+
+def storm_card(  # noqa: PLR0913 - the card's parts
+    browser: "Browser",
+    taken: Taken,
+    story: Story,
+    map_png: Path,
+    out: Path,
+    *,
+    facts: Facts,
+    say: Callable[[str], None],
+) -> Card:
+    """The storm report's card over the story's picture (``storm.png``, ``storm.json``): the
+    C stamp with the story's place as its headline, the time line, and no count; its alt text
+    :func:`storm_alt`.
+
+    Raises:
+        CardError: no corner of the stamp fits, or the picture is not the story's.
+    """
+    if taken.slot != story.slot or taken.kind != "closings":
+        raise CardError("the picture is not the story's")
+    return compose(browser, taken, map_png, "storm", out, facts=facts, say=say, story=story)

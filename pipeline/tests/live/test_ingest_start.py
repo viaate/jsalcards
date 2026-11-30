@@ -46,11 +46,11 @@ MONTH = "ingest-start: flights-monthly"
 # the lines after a live-ingest 204: the chances watch, and flights-monthly the first time a day
 THEN = f"\n{WATCH}: dispatched (HTTP 204)\n{MONTH}: dispatched (HTTP 204)"
 THEN_WATCH = f"\n{WATCH}: dispatched (HTTP 204)"
-# sha256 of live-read.yml and flights-live.yml as CHANCES-WATCH-START found them (822410b):
-# the script change is enough, both already run it. A lane that changes either on purpose
-# (STORM-REPORT edits live-read.yml) puts the new digest here.
+# sha256 of live-read.yml as STORM-REPORT left it (its storm watch) and flights-live.yml as
+# CHANCES-WATCH-START found it (822410b): the script change is enough, both already run it. A
+# lane that changes either on purpose puts the new digest here.
 LOOP_FILES = {
-    "live-read.yml": "37608838de71d1cc92329bd9d7747c4e19005bc2165244f8dc13a6d5873a5847",
+    "live-read.yml": "2fea2737f535232f115e9d66279922ff871d6936520e369895935bb0d2e2d380",
     "flights-live.yml": "931294a8a7539c35b73ec02c09adb8ac0193062d737e369a6d3dc8e5d22cad48",
 }
 LOOPS = {"live-read.yml": "read", "flights-live.yml": "live"}
@@ -1000,12 +1000,14 @@ def test_each_loop_job_starts_live_ingest_before_its_loop_step(name: str) -> Non
 
 
 @pytest.mark.parametrize("name", sorted(LOOPS))
-def test_the_stop_step_runs_on_always_and_ends_both_watches(name: str) -> None:
+def test_the_stop_step_runs_on_always_and_ends_every_watch(name: str) -> None:
     stop = step(load(name), LOOPS[name], "cross-stop")
     assert "always()" in str(stop["if"])
     run = str(stop["run"])
     assert 'touch "$temp/cross-start.stop"' in run
-    assert "for watch in cross-start ingest-start; do" in run
+    # the closings reader's loop also runs the storm watch (STORM-REPORT)
+    watches = {"live-read.yml": "cross-start ingest-start storm-start"}
+    assert f"for watch in {watches.get(name, 'cross-start ingest-start')}; do" in run
     assert "env" not in stop
 
 

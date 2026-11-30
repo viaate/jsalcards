@@ -56,7 +56,9 @@ from snowlight.social import seal
 from snowlight.social.cards import Card, Post
 from snowlight.social.content import Content, ContentError, Image, Site, check_image, load, site_of
 from snowlight.social.issue import REFUSED, SKIPPED, TOKEN, UNCERTAIN, GitHub, Issue
-from snowlight.social.picture import NOTE, Taken
+from snowlight.social.picture import FRESH, LEAD, NOTE, Taken
+from snowlight.social.report import NoFitError, Prev, check_alt, turns, write
+from snowlight.social.report import check as check_report
 from snowlight.social.rules import (
     HOOK,
     MENTION,
@@ -74,7 +76,10 @@ from snowlight.social.rules import (
 from snowlight.social.store import (
     D1,
     MAX_POSTS_PER_DAY,
+    MAX_STORM_PER_DAY,
+    MAX_STORM_PER_PART,
     REFUSALS_TO_SKIP,
+    STORM,
     Chain,
     ChainBusyError,
     CloudflareSecrets,
@@ -82,6 +87,7 @@ from snowlight.social.store import (
     Store,
     StoreError,
 )
+from snowlight.social.storm import KIND_RANK, Story, parse_slot, window_at
 from snowlight.social.writer import (
     ATTEMPTS,
     MAX_TOKENS,
@@ -123,6 +129,24 @@ HAIKU_SWITCH: Final = re.compile(r"^HAIKU_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MU
 """The switch for the posts Haiku writes: a line of ``social/facts.md`` (docs/social.md,
 "The Haiku writer's switch"). Only one such line, saying ``on``, switches it on; no line, a
 line saying anything else, or two lines leave it off, and then no run calls Anthropic."""
+STORM_SWITCH: Final = re.compile(r"^STORM_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MULTILINE)
+"""The switch for storm reports: a line of ``social/facts.md`` (docs/social.md, "Storm
+reports"). Only one such line, saying ``on``, switches them on."""
+WATCH_SLOTS: Final = ((13, 7), (17, 37), (0, 41))
+"""The schedule's queue slots, (hour, minute) UTC: social-post.yml's crons and the storm
+watch's slots (storm-start.sh)."""
+WATCH_LATE: Final = timedelta(minutes=90)
+"""How long after its slot a watch-dispatched queue run still serves it (the watch dispatches
+within 30 minutes of the slot; a run can wait 30 more to start)."""
+STORM_GAP: Final = timedelta(minutes=30)
+"""The least time between two storm reports."""
+STORM_TURNS: Final = 32
+"""The most wordings a storm run tries against the duplicate guard."""
+STORY: Final = "story.json"
+"""The render job's story beside its picture (:class:`snowlight.social.storm.Story`)."""
+EPOCH: Final = datetime(2000, 1, 1, tzinfo=UTC)
+SCHEDULE: Final = re.compile(r"^(\d{1,2}) (\d{1,2}) \* \* \*$")
+"""A daily cron of social-post.yml's schedule (minute, hour, UTC)."""
 ACCOUNT: Final = "SnowlightMap"
 MAX_COMMITS: Final = 30
 
@@ -210,6 +234,37 @@ def haiku_on(facts: Facts) -> bool:
     return [value.lower() for value in HAIKU_SWITCH.findall(facts.text)] == ["on"]
 
 
+def storm_on(facts: Facts) -> bool:
+    """Whether the facts file switches storm reports on (:data:`STORM_SWITCH`)."""
+    return [value.lower() for value in STORM_SWITCH.findall(facts.text)] == ["on"]
+
+
+def part_rule(story: Story, posted: Sequence[str]) -> str | None:
+    """Why the part's storm reports (``posted``, their slots) hold ``story`` back, or
+    ``None``: at most :data:`snowlight.social.store.MAX_STORM_PER_PART` a part, and a second
+    one shares no state with the part's reports or outranks every one it shares a state with
+    (district < metro < state < statewide)."""
+    found = [parsed for slot in posted if (parsed := parse_slot(slot)) is not None]
+    if len(found) >= MAX_STORM_PER_PART:
+        return f"the part already has {MAX_STORM_PER_PART} storm reports"
+    over = [kind for _, _, kind, fips in found if set(fips) & set(story.fips)]
+    if any(KIND_RANK[story.kind] <= KIND_RANK[kind] for kind in over):
+        return "a report of the part shares a state and is not outranked"
+    return None
+
+
+def fresh_story(folder: Path | None, say: Callable[[str], None]) -> Story | None:
+    """The render job's story (``story.json``), or ``None`` (the reason said)."""
+    if folder is None or not (folder / STORY).is_file():
+        say("social: the Render step told no storm story: nothing posts")
+        return None
+    try:
+        return Story.model_validate_json((folder / STORY).read_text(encoding="utf-8"))
+    except (OSError, ValidationError):
+        say("::warning::social: the storm story is malformed: nothing posts")
+        return None
+
+
 def _when(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -219,8 +274,13 @@ def _when(value: object) -> datetime | None:
         return None
 
 
-CARD_OF: Final[Mapping[str, Post]] = {"dev_log": "dev-log", "waitlist": "waitlist"}
-"""The card each post style goes out with."""
+CARD_OF: Final[Mapping[str, Post]] = {
+    "dev_log": "dev-log",
+    "waitlist": "waitlist",
+    STORM: "storm",
+}
+"""The card each post style goes out with: a storm report with the storm card of a storm
+render (whose picture names the story's slot), which makes no other card."""
 
 
 def card_style(style: QueueStyle) -> Style:
@@ -233,7 +293,7 @@ type Fresh = Mapping[str, Image]
 """The run's fresh cards by post style."""
 
 
-def fresh_picture(  # noqa: PLR0911 - one reason a return
+def fresh_picture(  # noqa: PLR0911, PLR0912 - one reason a return
     folder: Path | None,
     now: datetime,
     say: Callable[[str], None],
@@ -278,6 +338,8 @@ def fresh_picture(  # noqa: PLR0911 - one reason a return
         return {}
     cards: dict[str, Image] = {}
     for style, post in CARD_OF.items():
+        if (style == STORM) != (taken.slot is not None):
+            continue  # a storm render makes the storm card alone; any other render, none
         try:
             card = Card.model_validate_json((folder / f"{post}.json").read_text(encoding="utf-8"))
             check_image(folder / card.file)
@@ -305,6 +367,7 @@ def fresh_picture(  # noqa: PLR0911 - one reason a return
             current=taken.current,
             alt=card.alt,
             style=style,
+            slot=taken.slot,
         )
     return cards
 
@@ -413,6 +476,11 @@ class Run:
     go; any 2xx without the post's id, a 5xx, no answer or an error keeps it ``uncertain``."""
     version: int = 0
     """The stored chain's version after this run's refresh."""
+    told: Story | None = None
+    """The storm story this run picked (its numbers are kept once it is claimed)."""
+    refused_storms: set[str] = field(default_factory=set)
+    """The storm slots X refused with 403 in this run: their claims are never dropped and
+    the owner's issue is updated once a slot (LR-SR16 S-j)."""
 
     def say(self, line: str) -> None:
         self.deps.say(line)
@@ -513,6 +581,205 @@ class Run:
             return None
         return Pick(slot, "haiku", style, written.text, written.image)
 
+    def storm(self, site: Site | None, story: Story | None) -> Pick | None:  # noqa: PLR0911, PLR0912 - one reason a return
+        """The storm report of a dispatched ``kind=storm`` run, when every check holds
+        (docs/social.md, "Storm reports"): the site open, the switch on, closings LIVE, a
+        story and the storm card whose picture names its slot from this run's render, the
+        area's clock still in its window, the closings it counts still current, the part
+        rules, the caps and the gap, and a wording whose mark no earlier post has. A text the
+        check refuses (a bug) sends nothing, keeps the slot ``skipped`` and ends the run red."""
+        facts = self.content.facts
+        if site != "live":
+            self.say("social: the site is not open: no storm report (dormant until the unlock)")
+            return None
+        if not storm_on(facts):
+            self.say("social: storm reports are off (STORM_POSTS in social/facts.md)")
+            return None
+        if not closings_shown(facts):
+            self.say("social: closings are not LIVE in the facts: no storm report")
+            return None
+        if story is None:
+            return None
+        image = self.fresh.get(STORM)
+        if image is None or image.slot != story.slot:
+            self.say("::warning::social: no fresh storm card of this story: nothing posts")
+            return None
+        alt = check_alt(image.alt or "", story)
+        if alt:
+            self.say("::warning::social: the storm card's alt text: " + "; ".join(alt))
+            return None
+        now = self.now
+        if window_at(now, story.zone) != (story.part, story.day):
+            self.say(f"social: {story.slot}: the area's clock is out of its window: no post")
+            return None
+        if not -LEAD <= now - story.closings_at <= FRESH:
+            self.say(f"social: {story.slot}: its closings are no longer current: no post")
+            return None
+        why = self.storm_blocked(story)
+        if why is not None:
+            self.say(f"social: {story.slot}: {why}: nothing posts")
+            return None
+        prev = self.storm_prev(story)
+        if prev is not None and prev.lead == story.lead and story.lead_count <= prev.count:
+            self.say(
+                f"social: {story.slot}: the evening's report of this place said"
+                f" {prev.count} {story.lead_word}, and the count has not grown: nothing posts"
+            )
+            return None
+        marks = (
+            self.store.every_mark()
+            | self.store.haiku_marks(EPOCH, "")
+            | {draft_mark(item.text) for item in self.content.queue}
+        )
+        start = self.store.storm_turn()
+        for step in range(min(STORM_TURNS, turns(story, prev))):
+            try:
+                text = write(story, start + step, prev)
+            except NoFitError as error:
+                self.say(f"::warning::social: a wording of {story.slot} does not fit ({error})")
+                continue
+            problems = check_report(text, story, prev)
+            if problems:
+                self.say(
+                    f"::error::social: the storm report {story.slot} is refused: "
+                    + "; ".join(problems)
+                )
+                self.store.skip_storm(story.slot, self.run_id, now)
+                self.red = True
+                return None
+            if draft_mark(text) not in marks:
+                self.told = story
+                return Pick(story.slot, STORM, "dev_log", text, image)
+        self.say(
+            f"social: no wording of {story.slot} both fits and says what no earlier post said"
+            " (X refuses a duplicate): nothing posts"
+        )
+        return None
+
+    def storm_prev(self, story: Story) -> Prev | None:
+        """Our report of the same place the evening before (a morning story only), or
+        ``None``; one the store cannot give back whole is ``None`` too."""
+        if story.part != "m":
+            return None
+        evening = story.slot.replace(
+            f"storm-{story.day.isoformat()}-m-", f"storm-{story.day.isoformat()}-e-", 1
+        )
+        row = self.store.storm_kept(evening)
+        if row is None:
+            return None
+        try:
+            return Prev.model_validate(
+                {
+                    "lead": row.get("lead"),
+                    "count": row.get("count"),
+                    "total": row.get("total"),
+                    "at": row.get("closings_at"),
+                }
+            )
+        except ValidationError:
+            return None
+
+    def keep_told(self, pick: Pick) -> None:
+        """Keep the claimed storm report's numbers for the next part (a failure is a
+        warning: the next part then posts as if this one had not)."""
+        story = self.told
+        if pick.kind != STORM or story is None or story.slot != pick.slot:
+            return
+        try:
+            self.store.keep_storm(
+                story.slot,
+                lead=story.lead,
+                count=story.lead_count,
+                total=story.total,
+                closings_at=story.closings_at,
+            )
+        except StoreError:
+            self.say(f"::warning::social: the numbers of {pick.slot} could not be kept")
+
+    def slot_served(self, env: Env, event: str, site: Site | None) -> bool:
+        """Whether a scheduled run comes after its slot was served: only while the site is
+        open, and only when the storm watch's own queue run (``kind=queue``, kept as
+        ``by: watch`` in ``social_watch_slots``) claimed a post for this same slot (the
+        watch starts the queue on time, and the schedule's own run comes hours late). A
+        claim of a scheduled or push run, an old claim, another slot's claim, an unknown
+        schedule or a locked site never serves it (LR-SR16 F4)."""
+        if event != "schedule" or site != "live":
+            return False
+        found = SCHEDULE.match(str(env.get("SOCIAL_SCHEDULE") or "").strip())
+        if found is None:
+            return False
+        minute, hour = int(found.group(1)), int(found.group(2))
+        if minute > 59 or hour > 23:  # noqa: PLR2004 - a cron's minute and hour
+            return False
+        slot = self.now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if slot > self.now:
+            slot -= timedelta(days=1)
+        served = self.store.watch_served(slot)
+        at = _when(served.get("at")) if served is not None else None
+        if served is None or at is None:
+            return False
+        if served.get("state") == "posted":
+            how = f"was posted by the watch's run claimed at {at:%H:%M} UTC"
+        else:
+            how = (
+                f"was claimed by the watch's run at {at:%H:%M} UTC (that post may or may not"
+                " be on X)"
+            )
+        self.say(f"social: the {slot:%H:%M} UTC slot {how}: this late scheduled run posts nothing")
+        return True
+
+    def watch_slot(self) -> datetime | None:
+        """The schedule's slot a watch-dispatched queue run serves: the newest of
+        :data:`WATCH_SLOTS` at or before now, no more than :data:`WATCH_LATE` ago."""
+        for days in (0, 1):
+            for hour, minute in WATCH_SLOTS:
+                slot = self.now.replace(
+                    hour=hour, minute=minute, second=0, microsecond=0
+                ) - timedelta(days=days)
+                if timedelta(0) <= self.now - slot <= WATCH_LATE:
+                    return slot
+        return None
+
+    def keep_watch(self, pick: Pick, env: Env) -> None:
+        """Keep that this watch-dispatched queue run claimed ``pick`` for its slot (a failure
+        is a warning: a late scheduled run of the slot then posts as it did before). A queue
+        run a person dispatched (:func:`by_watch`) is never kept as the watch's (LR-SR16 S1)."""
+        if not by_watch(env):
+            self.say(
+                "social: this queue run was not started by the storm watch: it serves no"
+                " schedule slot"
+            )
+            return
+        slot = self.watch_slot()
+        if slot is None:
+            self.say("social: this queue run serves no schedule slot (started over 90 min late)")
+            return
+        try:
+            self.store.watch_claimed(slot, pick.slot, self.run_id, self.now)
+        except StoreError:
+            self.say(
+                f"::warning::social: the watch's claim of the {slot:%H:%M} UTC slot was not kept"
+            )
+
+    def storm_blocked(self, story: Story) -> str | None:
+        """Why the part rules, the caps or the gap hold the story back, or ``None``."""
+        if story.slot in self.store.taken_slots():
+            return "its slot is taken"
+        why = part_rule(story, self.store.storm_part(story.day.isoformat(), story.part))
+        if why is not None:
+            return why
+        if story.slot in self.refused_storms or self.store.storm_refused_on(
+            self.now.date().isoformat()
+        ):
+            return "a storm report was refused earlier this UTC day: none posts until the next"
+        if self.store.storm_today(self.now.date().isoformat()) >= MAX_STORM_PER_DAY:
+            return f"the day's cap of {MAX_STORM_PER_DAY} storm reports is reached"
+        last = self.store.last_storm()
+        claimed = _when(last.get("claimed_at")) if last is not None else None
+        if claimed is not None and self.now - claimed < STORM_GAP:
+            return f"a storm report went out under {STORM_GAP.seconds // 60} minutes ago"
+        return None
+
     def new_mark(self, text: str, key: str) -> str | None:
         """The draft's mark (:func:`draft_mark`), or ``None`` when it says the same as a post
         of any kind claimed in the last :data:`RECENT` (queued or Haiku), or a post still in
@@ -569,6 +836,8 @@ class Run:
         self.red = True
 
     def drop(self, pick: Pick) -> None:
+        if pick.slot in self.refused_storms:
+            return  # X refused it: the claim stays, never sent again (LR-SR16 S-j)
         try:
             self.store.release(pick.slot, self.run_id)
         except StoreError:
@@ -900,6 +1169,23 @@ class Run:
             SKIPPED,
         )
 
+    def storm_refused(self, pick: Pick, error: RefusedError) -> None:
+        """X answered a storm report 403 (its duplicate answer, or a refusal of what it
+        says): the slot is skipped for good and the owner's issue says so, and posting is
+        not held (a 403 of the token itself holds the queue at its own next post)."""
+        first = pick.slot not in self.refused_storms
+        self.refused_storms.add(pick.slot)
+        try:
+            self.store.skip(pick.slot, self.run_id)
+        except StoreError:
+            self.say(
+                f"::warning::social: {pick.slot} could not be marked skipped: its claim stays"
+                " (never sent again)"
+            )
+        self.say(f"::error::social: X refused the storm report {pick.slot} (HTTP 403): skipped")
+        if first:
+            self.issue(f"X refused the storm report {pick.slot} ({str(error).strip()})", SKIPPED)
+
     def send(self, pick: Pick) -> int:  # noqa: PLR0912 - one answer of X's a branch
         """Refresh, upload and post a claimed pick; the exit code."""
         tokens = self.refresh()
@@ -926,7 +1212,9 @@ class Run:
                 self.uncertain(pick, str(error))
                 return 1
             self.say(f"::error::social: {error}: nothing was posted")
-            if error.for_good:
+            if error.for_good and pick.kind == STORM and status == httpx.codes.FORBIDDEN:
+                self.storm_refused(pick, error)
+            elif error.for_good:
                 self.drop(pick)
                 self.held(f"X refused a post of the posting workflow ({str(error).strip()})")
             elif status is not None and 400 <= status < 500 and status != 429:  # noqa: PLR2004
@@ -1045,9 +1333,13 @@ def _facts_fit(content: Content, site: Site | None, say: Callable[[str], None]) 
     return True
 
 
-def run(env: Env, root: Path, event: str, deps: Deps, picture: Path | None = None) -> int:
+def run(  # noqa: PLR0913, PLR0917, PLR0912 - the run's parts, one way a run goes a branch
+    env: Env, root: Path, event: str, deps: Deps, picture: Path | None = None, kind: str = ""
+) -> int:
     """One run; its exit code (1 when the owner or the lead should look). ``picture`` is the
-    Render step's folder (:mod:`snowlight.social.render`)."""
+    Render step's folder (:mod:`snowlight.social.render`). A ``workflow_dispatch`` run (the
+    storm watch in live-read.yml) posts by its ``kind`` alone: ``storm`` a storm report or
+    nothing, ``queue`` the oldest queued post or nothing; never a Haiku post."""
     started = _start(env, root, deps, picture, deps.now())
     if isinstance(started, int):
         return started
@@ -1072,9 +1364,21 @@ def run(env: Env, root: Path, event: str, deps: Deps, picture: Path | None = Non
         )
         if not _facts_fit(one.content, site, one.say):
             return 1
-        pick, refused, waiting = _queued(one.content, taken, one.fresh, one.say, site)
+        dispatched = event == "workflow_dispatch"
+        if one.slot_served(env, event, site):
+            pick, refused, waiting = None, False, False
+            dispatched = True  # nothing else posts: not a Haiku post either
+        elif dispatched and kind == STORM:
+            pick, refused, waiting = _storm_pick(one, site, picture), False, False
+        elif dispatched and kind != "queue":
+            one.say(f"social: a dispatched run of kind {kind or '(none)'} posts nothing")
+            pick, refused, waiting = None, False, False
+        else:
+            pick, refused, waiting = _queued(one.content, taken, one.fresh, one.say, site)
         if waiting:
             refused = True  # red: the fresh card the queue waits for failed
+        elif dispatched:
+            pass  # a dispatched run never asks Haiku
         elif pick is None and one.store.posts_on(one.now.date().isoformat()) >= MAX_POSTS_PER_DAY:
             one.say(f"social: the day's cap of {MAX_POSTS_PER_DAY} posts is reached")
         elif pick is None:
@@ -1093,6 +1397,10 @@ def run(env: Env, root: Path, event: str, deps: Deps, picture: Path | None = Non
         ):
             one.say(f"social: {pick.slot} is taken or the day's cap is reached: nothing posts")
             pick = None
+        if pick is not None:
+            one.keep_told(pick)
+            if dispatched and kind == "queue" and pick.kind == "queue":
+                one.keep_watch(pick, env)
     except StoreError as error:
         one.say(f"::warning::social: the D1 store failed ({error}): nothing posts")
         return 1
@@ -1105,6 +1413,29 @@ def run(env: Env, root: Path, event: str, deps: Deps, picture: Path | None = Non
         return 1 if refused or one.red else recovered
     one.say(f"social: claimed {pick.slot} ({pick.style}, image {pick.image.id})")
     return _send(one, pick) or (1 if refused or one.red else 0)
+
+
+WATCH_ACTOR: Final = "github-actions[bot]"
+"""The actor of a run the storm watch dispatches (it dispatches with the reader's
+``GITHUB_TOKEN``); a person's dispatch from the Actions tab has the person's login."""
+
+
+def by_watch(env: Env) -> bool:
+    """Whether the storm watch started this run: its triggering actor (the actor when no
+    triggering actor is given) is :data:`WATCH_ACTOR`, and so is its actor."""
+    actor = str(env.get("GITHUB_ACTOR") or "")
+    triggering = str(env.get("GITHUB_TRIGGERING_ACTOR") or actor)
+    return actor == WATCH_ACTOR and triggering == WATCH_ACTOR
+
+
+def _storm_pick(one: Run, site: Site | None, picture: Path | None) -> Pick | None:
+    """The storm report, or ``None``; a fault before the claim (a bad file, a bug) is one
+    line and no post, never a red run every dispatch (a store failure is the caller's)."""
+    try:
+        return one.storm(site, fresh_story(picture, one.say))
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        one.say(f"::warning::social: the storm report stopped ({type(error).__name__}): no post")
+        return None
 
 
 def _send(one: Run, pick: Pick) -> int:

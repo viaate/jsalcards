@@ -1,0 +1,1127 @@
+"""Storm reports: the day's biggest closings story on the live map, found from the bytes the
+page read (docs/social.md, "Storm reports (after the unlock)").
+
+A dispatched social-post run with ``kind=storm`` renders with ``--storm``: :func:`find` reads
+the closings file the page read (fresh by the page's own rule, :data:`picture.FRESH`), the
+directory the page read and the predictions file the page was served (each school's clock,
+and the cause), and gives at most one :class:`Story`: a whole state ("statewide" at 20% or
+more, a state at 8%), a metro area (every school within 25 miles of a city point), or one
+public school district whose every school has one status. Every count is of schools the map
+lights on the day the post names (statuses closed, delayed and remote; early dismissals are
+not counted), on each school's own clock: "today" between 05:30 and 09:30 on the area's
+clock, "tomorrow" (the closings already in) between 19:00 and 21:30. Private schools count in
+a metro and are never named; the only names are public school districts' names as the
+directory writes them (no school of any kind is named).
+
+The post job rebuilds and checks every line from the story (:mod:`snowlight.social.report`)
+and keeps the part rules, the caps and the duplicate guard (:mod:`snowlight.social.post`).
+"""
+
+import json
+import math
+import re
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from fractions import Fraction
+from pathlib import Path
+from typing import Final, Literal
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import numpy.typing as npt
+from pydantic import BaseModel, ConfigDict, Field
+from shapely.geometry import Point, Polygon
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
+
+from snowlight.directory.points import NO_DISTRICT
+from snowlight.social.picture import (
+    FRESH,
+    LEAD,
+    STATES,
+    Directory,
+    PictureError,
+    Zones,
+    _rows,
+    closings_read,
+    map_day,
+    predictions_fresh,
+    school_zones,
+)
+from snowlight.social.rules import URL
+
+RADIUS_MILES: Final = 25.0
+EARTH_MILES: Final = 3958.8
+"""The great-circle (haversine) radius a metro's schools lie within, and the Earth's."""
+METRO_MIN_SCHOOLS: Final = 100
+METRO_MIN_LIT: Final = 25
+METRO_MIN_SHARE: Final = 10
+"""A metro story: its lead status alone at 25 schools or more and 10% of the area's schools or
+more (LR-SR16 S-a: the count and share a report prints are the ones that met the floor)."""
+STATE_MIN_LIT: Final = 150
+STATE_MIN_SHARE: Final = 8
+STATE_WIDE_SHARE: Final = 20
+"""A state story: its lead status alone at 150 public schools or more and 8% of them or more;
+statewide (kind ``w``) at 20%."""
+DISTRICT_MIN_SCHOOLS: Final = 10
+DISTRICT_MIN_UNCLOSED: Final = 25
+"""A district story: at least 10 schools all closed, or at least 25 all delayed or all remote
+(a small district's late start alone is no storm)."""
+NAME_MIN_SCHOOLS: Final = 3
+NAME_CUT: Final = 58
+"""A directory name this long or longer may be cut short (the directory keeps 60 characters):
+it is never named."""
+NAMED_MAX: Final = 6
+HOOK_WORDS: Final = 8
+"""A headline's most words (LR-SR12, LR-SR15): a district story's is its name and three."""
+DISTRICT_NAME_WORDS: Final = HOOK_WORDS - 3
+MORNING: Final = (time(5, 30), time(9, 30))
+EVENING: Final = (time(19, 0), time(21, 30))
+"""The windows on the area's clock, half-open: a "today" story from 05:30 up to 09:30, a
+"tomorrow" story from 19:00 up to 21:30."""
+EVENING_CLOSINGS: Final = True
+"""Whether the evening gives "tomorrow" stories of the closings already in (LR-SR10)."""
+WATCH_ZONES: Final = (
+    "America/New_York",
+    "America/Chicago",
+    "America/Denver",
+    "America/Phoenix",
+    "America/Los_Angeles",
+    "America/Anchorage",
+    "Pacific/Honolulu",
+)
+"""The clocks the storm watch (.github/scripts/storm-start.sh) reads its windows on."""
+KIND_RANK: Final[Mapping[str, int]] = {"d": 1, "m": 2, "s": 3, "w": 4}
+"""A second post in a part that shares a state with an earlier one must outrank it."""
+SNOW_ALERTS: Final = frozenset({"winter_storm_warning", "blizzard_warning"})
+SNOW_WEATHER: Final = frozenset({"lake_snow"})
+"""Only sources that say snow: an ice storm warning, a winter weather advisory and the
+"advisory" weather (which also covers freezing rain) say no cause (no report says a cause in
+words: LR-SR15; the story keeps it as data)."""
+COLD_ALERTS: Final = frozenset({"extreme_cold_warning"})
+COLD_WEATHER: Final = frozenset({"cold"})
+SNOW_REASONS: Final = frozenset({0})
+"""A row's reason codes that are snow (0 winter storm) and cold (2 extreme cold); 1 (ice)
+is neither."""
+COLD_REASONS: Final = frozenset({2})
+BAD_NAME: Final = re.compile("[@#|+\uff20\uff03]")
+STATUS_WORDS: Final = ("closed", "delayed", "remote")
+"""The one status order everywhere: closed, delayed, remote."""
+SLOT: Final = re.compile(r"^storm-(\d{4}-\d{2}-\d{2})-([em])-([dmsw])(\d+)-(\d{2}(?:\.\d{2})*)$")
+
+type Kind = Literal["d", "m", "s", "w"]
+type Part = Literal["e", "m"]
+type Cause = Literal["snow", "cold"]
+type Window = Literal["morning", "evening"]
+
+
+def words(text: str) -> int:
+    """How many words a line holds: its spaced tokens with a letter or digit (an emoji is no
+    word)."""
+    return sum(1 for token in text.split() if re.search(r"[A-Za-z0-9]", token))
+
+
+POSTAL: Final[Mapping[str, str]] = {
+    "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA", "08": "CO", "09": "CT",
+    "10": "DE", "11": "DC", "12": "FL", "13": "GA", "15": "HI", "16": "ID", "17": "IL",
+    "18": "IN", "19": "IA", "20": "KS", "21": "KY", "22": "LA", "23": "ME", "24": "MD",
+    "25": "MA", "26": "MI", "27": "MN", "28": "MS", "29": "MO", "30": "MT", "31": "NE",
+    "32": "NV", "33": "NH", "34": "NJ", "35": "NM", "36": "NY", "37": "NC", "38": "ND",
+    "39": "OH", "40": "OK", "41": "OR", "42": "PA", "44": "RI", "45": "SC", "46": "SD",
+    "47": "TN", "48": "TX", "49": "UT", "50": "VT", "51": "VA", "53": "WA", "54": "WV",
+    "55": "WI", "56": "WY",
+}  # fmt: skip
+"""Each state's postal code by FIPS code (:data:`picture.STATES`' states)."""
+FIPS_OF: Final[Mapping[str, str]] = {name: code for code, name in STATES.items()}
+MAX_TAGS: Final = 2
+
+
+def tag(fips: str) -> str:
+    """A state's weather tag, as weather accounts write it (``#MIwx``, ``#DCwx``)."""
+    return f"#{POSTAL[fips]}wx"
+
+
+def tags_of(fips: Sequence[str], first: str | None = None) -> tuple[str, ...]:
+    """The story's tags: one state tag, two when it spans two states (``first`` first, then
+    the order given), never more than :data:`MAX_TAGS`."""
+    ordered = [first] if first is not None and first in fips else []
+    ordered += [code for code in fips if code != first]
+    return tuple(tag(code) for code in ordered[:MAX_TAGS])
+
+
+ID_TAIL: Final = re.compile(r"\s*\(\s*\d+\s*\)\s*$")
+NUMBER_TAIL: Final = re.compile(r"^(?P<place>[A-Za-z][A-Za-z .'-]*?) 0(?P<n>[1-9])$")
+ZERO_TAIL: Final = re.compile(r"(?<= )0(?P<n>[1-9])$")
+SC_FIPS: Final = "45"
+NUMBERED: Final = re.compile(r"\b(District|Unit|RSU|SAU|MSAD|ESU|Region)\b", re.IGNORECASE)
+"""The words that already say a number is a district's ("RSU 05", "Educational Service
+Unit 07"): a name holding one keeps its number as the directory writes it."""
+ROMAN: Final = frozenset({"II", "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII"})
+KEPT_POSTAL: Final = frozenset(
+    {
+        "AK", "AZ", "AR", "CA", "CT", "FL", "IA", "IL", "KS", "KY", "MD", "MI", "MN", "MS",
+        "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "RI", "SC", "TN", "TX", "UT",
+        "VA", "VT", "WA", "WI", "WV", "WY",
+    }
+)  # fmt: skip
+ACRONYMS: Final = frozenset(
+    {
+        "ISD", "CISD", "SD", "USD", "CUSD", "CCSD", "UFSD", "CSD", "RSU", "MSAD", "SAU",
+        "SAD", "BOCES", "ROE", "ESU", "HSD", "ESD", "CHSD", "MSD", "CUD", "UHSD", "UD", "PSD",
+        "GSD", "JVSD", "RE", "RESA", "JTED", "ESC", "JVS",
+    }
+) | ROMAN | KEPT_POSTAL  # fmt: skip
+"""The capital words a district's name keeps upper: the district kinds' letters, the roman
+numerals II-XII (so "Adrian R-III" stays) and the state postal codes that are no English
+word or short form the name spells out (never IN, OR, ME, OK, HI, DE, LA, MA, PA, OH, ID,
+AL, GA, MO or CO, the short form of County); every other word of an all-caps name is
+recased (LR-SR16 F3). In a name that is not all caps, a capital run of up to
+:data:`KEPT_RUN` letters is the directory's own acronym and stays as written ("MFL MarMac",
+"AHSTW")."""
+KEPT_RUN: Final = 5
+MINOR: Final = frozenset({"of", "the", "and", "in", "at", "for", "on"})
+UPPER_RUN: Final = re.compile(r"[A-Z]{2,}")
+LETTER_RUN: Final = re.compile(r"[A-Za-z]+")
+SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
+    (re.compile(r"\bComm?\b(?= Sch\b| School\b)", re.IGNORECASE), "Community"),
+    (re.compile(r"\bSch\b", re.IGNORECASE), "School"),
+    (re.compile(r"\bCorp\b", re.IGNORECASE), "Corporation"),
+    (re.compile(r"\bDist\b", re.IGNORECASE), "District"),
+    (re.compile(r"\bCo\b(?= )"), "County"),
+    (re.compile(r"\bCo\.(?= |$)", re.IGNORECASE), "County"),
+    (re.compile(r"\b(?:Ctl|Cnt)\b", re.IGNORECASE), "Central"),
+    (re.compile(r"\bSchs\b", re.IGNORECASE), "Schools"),
+)
+"""The directory's short forms a reader would not type, spelled out (whole words only, in
+any case: a name that is not all caps keeps its short capital runs, so "DIST" is spelled
+out too; a bare "CO" may be Colorado's code and stays)."""
+
+
+def _recased_run(run: str, *, alone: bool, first: bool, after: str, kept: bool = False) -> str:
+    """One run of letters: an all-caps run of two or more in title case ("MCALLEN" is
+    "McAllen"), a minor word ``alone`` in its word lower but first, the "S" of an all-caps
+    "MARY'S" lower; a run :data:`ACRONYMS` holds, a ``kept`` one (a short capital run of a
+    name that is not all caps), or any other, as it is."""
+    if len(run) == 1:
+        shouted_s = run == "S" and after in {"'", "\u2019"} and alone is False
+        return run.lower() if shouted_s else run
+    if run in ACRONYMS or not run.isupper() or (kept and len(run) <= KEPT_RUN):
+        return run
+    lower = run.lower()
+    if alone and lower in MINOR and not first:
+        return lower
+    if lower.startswith("mc") and len(run) > 2:  # noqa: PLR2004 - "Mc" and a letter
+        return "Mc" + run[2].upper() + lower[3:]
+    return lower[:1].upper() + lower[1:]
+
+
+def recased(name: str) -> str:
+    """``name`` with every all-caps run of letters in title case, word by word, but
+    :data:`ACRONYMS` ("MCALLEN ISD" is "McAllen ISD", "SCHOOL DISTRICT OF THE CHATHAMS" is
+    "School District of the Chathams", "ACE-Charter" is "Ace-Charter"); only letter case
+    changes."""
+    out: list[str] = []
+    mixed = not "".join(LETTER_RUN.findall(name)).isupper()
+    for index, word in enumerate(name.split(" ")):
+        runs = list(LETTER_RUN.finditer(word))
+        shouted = "".join(found.group() for found in runs).isupper()
+        pieces: list[str] = []
+        last = 0
+        for found in runs:
+            before = word[last : found.start()]
+            pieces.append(before)
+            run = found.group()
+            if len(run) == 1 and not shouted:
+                pieces.append(run)
+            else:
+                alone = len(runs) == 1
+                pieces.append(
+                    _recased_run(run, alone=alone, first=index == 0, after=before[-1:], kept=mixed)
+                )
+            last = found.end()
+        pieces.append(word[last:])
+        out.append("".join(pieces))
+    return " ".join(out)
+
+
+def district_name(raw: str, fips: str = "") -> str:
+    """A district's name as a report writes it, from the directory's own words: a trailing
+    state id dropped ("Cave Creek Unified District (4244)" is "Cave Creek Unified
+    District"), every all-caps word recased (:func:`recased`), the short forms of
+    :data:`SPELLED` spelled out ("Garrett-Keyser-Butler Com Sch Corp" is
+    "Garrett-Keyser-Butler Community School Corporation"), and a trailing zero-padded number
+    read as the district's only in South Carolina (``fips`` 45) when no word of
+    :data:`NUMBERED` and no capital acronym says what it is ("Spartanburg 02" is "Spartanburg
+    District 2"); anywhere else the number stays, its leading zero dropped ("RSU 05" is
+    "RSU 5")."""
+    plain = " ".join(ID_TAIL.sub("", raw).split())
+    runs = LETTER_RUN.findall(plain)
+    shouted = "".join(runs).isupper()
+    acronym = any(
+        run in ACRONYMS if shouted else UPPER_RUN.fullmatch(run) is not None for run in runs
+    )
+    name = recased(plain)
+    for short, spelled in SPELLED:
+        name = short.sub(spelled, name)
+    found = NUMBER_TAIL.match(name)
+    said = NUMBERED.search(plain) or NUMBERED.search(name)
+    if found is not None and fips == SC_FIPS and not acronym and not said:
+        name = f"{found.group('place')} District {found.group('n')}"
+    name = ZERO_TAIL.sub(lambda tail: tail.group("n"), name)
+    return name if school_worded(name) else f"{name} schools"
+
+
+SCHOOL_WORDS: Final = frozenset(
+    {
+        "school", "schools", "district", "districts", "corporation", "academy", "academies",
+        "charter", "unified", "boces", "unit", "region", "education", "educational",
+        "learning", "prep", "preparatory", "institute", "elementary", "high", "middle",
+        "collegiate", "college", "consolidated", "parish", "cs", "pcs", "hs", "uhs", "rop",
+        "elem", "montessori", "kipp", "basis", "stem", "steam",
+    }
+) | {word.lower() for word in ACRONYMS - ROMAN - KEPT_POSTAL} | {"sd"}  # fmt: skip
+"""The words that say a name is a school system's ("Boston" alone reads as the city)."""
+HS: Final = re.compile(r"\bH\.? ?S\.?(?= |$)")
+"""A high school's short form ("Valier H S")."""
+DESIGNATION: Final = re.compile(r"^[A-Za-z]{1,2}-?\d+[A-Za-z]?$|^[A-Za-z]{1,2}-[IVX]+$")
+"""A district's designation ("R-III", "RE-6J", "C-4", "Re1J"): the name is a district's."""
+
+
+def school_worded(name: str) -> bool:
+    """Whether ``name`` says it is a school system's (:data:`SCHOOL_WORDS`, or a district
+    designation such as "R-III"); one that does not is written "<Name> schools" (LR-SR16
+    round 3 SF-1: "Boston schools are closed today", never "Boston is closed today")."""
+    words_of = name.replace(",", " ").split()
+    if HS.search(name):
+        return True
+    return any(
+        word.lower().strip(".'") in SCHOOL_WORDS or DESIGNATION.fullmatch(word) for word in words_of
+    )
+
+
+VOWELLESS: Final = re.compile(r"\b[B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]{2,}\b")
+"""A word of two or more letters and no vowel ("Ctl", "Sch", "CCSD"): an abbreviation."""
+UNNAMEABLE_ABBREVIATIONS: Final = 3
+
+
+def name_ok(raw: str) -> bool:
+    """Whether a directory name may be named at all: shorter than :data:`NAME_CUT`, none of
+    ``@ # | + /`` (a "/" joins an agency's list of places: the Illinois ROE entries) and
+    fewer than :data:`UNNAMEABLE_ABBREVIATIONS` abbreviations without a vowel, nothing X
+    would take for a link."""
+    return (
+        bool(district_name(raw))
+        and len(raw) < NAME_CUT
+        and not BAD_NAME.search(raw)
+        and "/" not in raw
+        and len(VOWELLESS.findall(raw)) < UNNAMEABLE_ABBREVIATIONS
+        and not URL.search(raw)
+    )
+
+
+def district_state(directory: "Directory", index: int) -> str:
+    """A district's state FIPS code, from its directory id ("" when it names none)."""
+    ids = directory.district_ids
+    code = ids[index][:2] if index < len(ids) else ""
+    return code if code in STATES else ""
+
+
+def zone_short(moment: datetime, zone: str) -> str:
+    """``zone``'s mark at ``moment`` as a reader writes it, daylight or not ("ET", "CT",
+    "MT", "PT", "AKT", "HT"), or "" for a zone outside the US clocks."""
+    name = moment.astimezone(ZoneInfo(zone)).tzname() or ""
+    if name in {"EST", "EDT", "CST", "CDT", "MST", "MDT", "PST", "PDT"}:
+        return name[0] + "T"
+    if name in {"AKST", "AKDT"}:
+        return "AKT"
+    if name in {"HST", "HDT"}:
+        return "HT"
+    return ""
+
+
+@dataclass(frozen=True, slots=True)
+class City:
+    """A city point of the map's names file (``web/public/geo/us-names.*.json``)."""
+
+    rank: int
+    name: str
+    lat: float
+    lon: float
+
+
+def _one(root: Path, pattern: str) -> Path | None:
+    found = sorted((root / "web" / "public" / "geo").glob(pattern))
+    return found[0] if len(found) == 1 else None
+
+
+def cities_of(root: Path) -> tuple[City, ...]:
+    """The map's city points, from the one ``us-names.*.json`` (none, two or a malformed one:
+    none, so there are no metro stories)."""
+    path = _one(root, "us-names.*.json")
+    if path is None:
+        return ()
+    try:
+        features = json.loads(path.read_text(encoding="utf-8"))["features"]
+        return tuple(
+            City(
+                int(feature["properties"]["rank"]),
+                str(feature["properties"]["name"]),
+                float(feature["geometry"]["coordinates"][1]),
+                float(feature["geometry"]["coordinates"][0]),
+            )
+            for feature in features
+            if feature["properties"].get("kind") == "city"
+        )
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return ()
+
+
+def state_shapes(root: Path) -> tuple[tuple[str, BaseGeometry], ...]:
+    """The state outlines (name, shape) of the one ``us-states.*.json`` (none, two or a
+    malformed one: none)."""
+    path = _one(root, "us-states.*.json")
+    if path is None:
+        return ()
+    try:
+        states = json.loads(path.read_text(encoding="utf-8"))["states"]
+        shapes: list[tuple[str, BaseGeometry]] = []
+        for state in states:
+            rings = [ring for ring in state["rings"] if len(ring) >= 6]  # noqa: PLR2004 - 3 points
+            polygons = [
+                Polygon(list(zip(ring[0::2], ring[1::2], strict=True))).buffer(0) for ring in rings
+            ]
+            shapes.append((str(state["name"]), unary_union(polygons)))
+        return tuple(shapes)
+    except (OSError, ValueError, KeyError, TypeError):
+        return ()
+
+
+def miles(
+    lat: npt.NDArray[np.float64], lon: npt.NDArray[np.float64], lat0: float, lon0: float
+) -> npt.NDArray[np.float64]:
+    """Great-circle miles (haversine, :data:`EARTH_MILES`) from one point to many."""
+    p1, p2 = np.radians(lat), math.radians(lat0)
+    a = (
+        np.sin((p2 - p1) / 2) ** 2
+        + np.cos(p1) * math.cos(p2) * np.sin(np.radians(lon0 - lon) / 2) ** 2
+    )
+    out: npt.NDArray[np.float64] = 2 * EARTH_MILES * np.arcsin(np.sqrt(a))
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class Area:
+    """A place a story can be about: a metro (``m``) or a state (``s``)."""
+
+    kind: Literal["m", "s"]
+    code: str
+    """The city's rank or the state's FIPS code."""
+    rank: int
+    where: str
+    tags: tuple[str, ...]
+    fips: tuple[str, ...]
+    members: npt.NDArray[np.int64]
+    """The directory's schools it holds (its denominator)."""
+
+
+def state_codes(directory: Directory) -> npt.NDArray[np.str_]:
+    """Each school's state FIPS code, or "" (a private school's id names no state)."""
+    return np.array(
+        [
+            school[:2] if len(school) == 12 and school[:2] in STATES else ""  # noqa: PLR2004
+            for school in directory.school_ids
+        ]
+    )
+
+
+def areas(
+    directory: Directory,
+    cities: Sequence[City],
+    shapes: Sequence[tuple[str, BaseGeometry]],
+) -> tuple[Area, ...]:
+    """Every metro and state a story can be about. A metro is a city with no bigger city (a
+    lower rank) within :data:`RADIUS_MILES` and at least :data:`METRO_MIN_SCHOOLS` schools in
+    that circle; its state is the outline holding its point; a city name the file repeats
+    adds that state ("the Wilmington, Delaware area"); Washington is "the D.C. area". Its tags
+    are its states' (:func:`tags_of`, its own state first). A state holds its public
+    schools."""
+    points = directory.points
+    lat = points.lat_e6.astype(np.float64) / 1e6
+    lon = points.lon_e6.astype(np.float64) / 1e6
+    codes = state_codes(directory)
+    names = Counter(city.name for city in cities)
+    ordered = sorted(cities, key=lambda city: (city.rank, city.name, city.lat, city.lon))
+    out: list[Area] = []
+    for i, city in enumerate(ordered):
+        if any(
+            float(miles(np.array([other.lat]), np.array([other.lon]), city.lat, city.lon)[0])
+            <= RADIUS_MILES
+            for other in ordered[:i]
+        ):
+            continue
+        members = np.flatnonzero(miles(lat, lon, city.lat, city.lon) <= RADIUS_MILES).astype(
+            np.int64
+        )
+        if len(members) < METRO_MIN_SCHOOLS:
+            continue
+        here = Point(city.lon, city.lat)
+        home = next((name for name, shape in shapes if shape.contains(here)), None)
+        if city.name == "Washington" and _in_dc(city):
+            where, home = "the D.C. area", "the District of Columbia"
+        elif home is None:
+            continue
+        else:
+            where = (
+                f"the {city.name} area"
+                if names[city.name] == 1
+                else f"the {city.name}, {home} area"
+            )
+        public = Counter(str(code) for code in codes[members] if code)
+        held = sum(public.values())
+        fips = tuple(sorted(code for code, n in public.items() if 10 * n >= held))
+        if not fips:
+            continue
+        by_size = sorted(fips, key=lambda code: (-public[code], code))
+        tags = tags_of(by_size, FIPS_OF.get(home))
+        out.append(Area("m", str(city.rank), city.rank, where, tags, fips, members))
+    for code, state in STATES.items():
+        members = np.flatnonzero(codes == code).astype(np.int64)
+        if len(members):
+            out.append(Area("s", code, 0, state, (tag(code),), (code,), members))
+    return tuple(out)
+
+
+DC_BOX: Final = (38.79, 39.0, -77.12, -76.9)
+"""The District of Columbia's bounds (south, north, west, east): only the Washington point
+inside them is "the D.C. area"; a Washington anywhere else is a city like any other."""
+
+
+def _in_dc(city: City) -> bool:
+    south, north, west, east = DC_BOX
+    return south <= city.lat <= north and west <= city.lon <= east
+
+
+def nameable(directory: Directory) -> frozenset[int]:
+    """The districts a report may name: at least :data:`NAME_MIN_SCHOOLS` schools, not all
+    charter and not all virtual, and a name shorter than :data:`NAME_CUT` (never one the
+    directory may have cut) with none of ``@ # | +`` and nothing X would take for a link."""
+    points = directory.points
+    names = directory.district_names
+    district = points.district.astype(np.int64)
+    public = district != NO_DISTRICT
+    size = np.bincount(district[public], minlength=points.district_count)
+    charter = np.bincount(
+        district[public & ((points.kind & 2) != 0)], minlength=points.district_count
+    )
+    virtual = np.bincount(
+        district[public & ((points.kind & 4) != 0)], minlength=points.district_count
+    )
+    return frozenset(
+        index
+        for index in range(min(points.district_count, len(names)))
+        if size[index] >= NAME_MIN_SCHOOLS
+        and charter[index] < size[index]
+        and virtual[index] < size[index]
+        and name_ok(names[index])
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Counted:
+    """The rows the page lights at ``now`` with status closed, delayed or remote, each on its
+    school's own map day (by the zones of the predictions file it was served), and each row's
+    reason code (-1 for none)."""
+
+    schools: npt.NDArray[np.int64]
+    statuses: npt.NDArray[np.int64]
+    days: tuple[date, ...]
+    zones: tuple[str, ...]
+    reasons: npt.NDArray[np.int64]
+    generated_at: datetime
+    """``zones`` holds ``""`` for a school with no zone (counted as the page lights it)."""
+
+
+def _generated(closings: Mapping[str, object]) -> datetime:
+    value = closings.get("generated_at")
+    if not isinstance(value, str):
+        raise PictureError("closings.json: generated_at is missing")
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise PictureError("closings.json: generated_at does not parse") from None
+    if moment.tzinfo is None:
+        raise PictureError("closings.json: generated_at has no zone")
+    return moment.astimezone(UTC)
+
+
+def counted(
+    closings: Mapping[str, object] | None,
+    directory: Directory,
+    now: datetime,
+    zones: Zones | None,
+) -> Counted | None:
+    """The counted rows (:class:`Counted`), or ``None``: no file, a file of another
+    directory, one the page would not call current (older than :data:`picture.FRESH` or more
+    than :data:`picture.LEAD` ahead), no zones (no story is told on a clock the page does not
+    know), or no counted row. A school the zones leave out is counted on the day the page
+    lights it (:func:`picture.map_day` with no zone: the day that is today everywhere), its
+    zone ``""`` (no clock: a story's clock is the zone most of its schools keep).
+
+    Raises:
+        PictureError: the file is malformed.
+    """
+    if closings is None or zones is None or not closings_read(closings, directory):
+        return None
+    generated_at = _generated(closings)
+    if not -LEAD <= now - generated_at <= FRESH:
+        return None
+    days = closings.get("days")
+    if not isinstance(days, list):
+        raise PictureError("closings.json: days is missing")
+    points = directory.points
+    shown: dict[str, date | None] = {}
+    rows: list[tuple[int, int, date, str, int]] = []
+    for group in days:
+        if not isinstance(group, dict):
+            raise PictureError("closings.json: a day is malformed")
+        schools, statuses = _rows(group, len(directory.school_ids))
+        reasons = group.get("reasons")
+        if reasons is None:
+            reasons = [None] * len(statuses)
+        if not isinstance(reasons, list) or len(reasons) != len(statuses):
+            raise PictureError("closings.json: a day's reasons differ from its rows")
+        for school, status, reason in zip(schools, statuses, reasons, strict=True):
+            if status > 2:  # noqa: PLR2004 - an early dismissal is not counted
+                continue
+            owner = int(points.district[school])
+            known = zones.of(school, -1 if owner == NO_DISTRICT else owner)
+            zone = known or ""
+            if zone not in shown:
+                shown[zone] = map_day(now, known)  # no zone: today everywhere, as the page
+            day = shown[zone]
+            if day is None or group.get("day") != day.isoformat():
+                continue
+            code = reason if isinstance(reason, int) and not isinstance(reason, bool) else -1
+            rows.append((school, status, day, zone, code))
+    if not rows:
+        return None
+    rows.sort(key=lambda row: row[0])
+    return Counted(
+        schools=np.asarray([row[0] for row in rows], dtype=np.int64),
+        statuses=np.asarray([row[1] for row in rows], dtype=np.int64),
+        days=tuple(row[2] for row in rows),
+        zones=tuple(row[3] for row in rows),
+        reasons=np.asarray([row[4] for row in rows], dtype=np.int64),
+        generated_at=generated_at,
+    )
+
+
+def window_at(now: datetime, zone: str) -> tuple[Part, date] | None:
+    """The part and story day on ``zone``'s clock at ``now``: ``("m", today)`` in
+    :data:`MORNING`, ``("e", tomorrow)`` in :data:`EVENING` (while :data:`EVENING_CLOSINGS`),
+    else ``None``."""
+    try:
+        local = now.astimezone(ZoneInfo(zone))
+    except (ValueError, KeyError):
+        return None
+    clock = local.time().replace(tzinfo=None)
+    if MORNING[0] <= clock < MORNING[1]:
+        return "m", local.date()
+    if EVENING_CLOSINGS and EVENING[0] <= clock < EVENING[1]:
+        return "e", local.date() + timedelta(days=1)
+    return None
+
+
+def watch_window(now: datetime) -> Window | None:
+    """The storm watch's window at ``now`` (the Python twin of storm-start.sh ``window``):
+    morning while any of :data:`WATCH_ZONES` is in [05:30, 09:30), evening while any is in
+    [19:00, 21:30), else ``None``."""
+    clocks = [now.astimezone(ZoneInfo(zone)).time().replace(tzinfo=None) for zone in WATCH_ZONES]
+    if any(MORNING[0] <= clock < MORNING[1] for clock in clocks):
+        return "morning"
+    if any(EVENING[0] <= clock < EVENING[1] for clock in clocks):
+        return "evening"
+    return None
+
+
+class Named(BaseModel):
+    """A public school district a report names: every school of it inside the area, counted,
+    all with one status."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    index: int = Field(ge=0)
+    name: str = Field(min_length=1, max_length=120)
+    status: Literal[0, 1, 2]
+    schools: int = Field(ge=1)
+
+
+class Story(BaseModel):
+    """``story.json``: the one story a storm run tells, every number from the bytes the page
+    read (the render job writes it beside the picture)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Kind
+    slot: str = Field(pattern=SLOT.pattern)
+    part: Part
+    day: date
+    day_word: Literal["today", "tomorrow"]
+    zone: str = Field(min_length=1, max_length=64)
+    where: str = Field(min_length=1, max_length=120)
+    tags: tuple[str, ...] = Field(min_length=1, max_length=2)
+    fips: tuple[str, ...] = Field(min_length=1, max_length=8)
+    closed: int = Field(ge=0)
+    delayed: int = Field(ge=0)
+    remote: int = Field(ge=0)
+    total: int = Field(ge=1)
+    named: tuple[Named, ...] = Field(default=(), max_length=NAMED_MAX)
+    cause: Cause | None = None
+    closings_at: datetime
+    predictions_at: datetime | None = None
+    zones: int = Field(default=1, ge=1, le=8)
+    """How many clocks (``ET``, ``CT`` ...) the counted schools keep at the closings' time: a
+    report's times carry the zone's mark at two or more (LR-SR16 S-d)."""
+
+    @property
+    def counts(self) -> tuple[int, int, int]:
+        return (self.closed, self.delayed, self.remote)
+
+    @property
+    def lit(self) -> int:
+        """Every counted school."""
+        return sum(self.counts)
+
+    @property
+    def lead(self) -> int:
+        """The status with the most counted schools (ties: closed, delayed, remote)."""
+        counts = self.counts
+        return max(range(3), key=lambda status: (counts[status], -status))
+
+    @property
+    def lead_word(self) -> str:
+        return STATUS_WORDS[self.lead]
+
+    @property
+    def lead_count(self) -> int:
+        return self.counts[self.lead]
+
+    @property
+    def share(self) -> int:
+        """The lead status's share of the area's schools, a floor (never more than the count
+        gives)."""
+        return 100 * self.lead_count // self.total
+
+    @property
+    def lit_share(self) -> int:
+        """Every counted school's share of the area's schools, a floor."""
+        return 100 * self.lit // self.total
+
+    @property
+    def most(self) -> bool:
+        """Whether the lead status alone holds more than half the area's schools."""
+        return 2 * self.lead_count > self.total
+
+    def numbers(self) -> frozenset[int]:
+        """Every number a report may say."""
+        return frozenset(
+            {self.total, self.lead_count, self.share, self.lit, *(n for n in self.counts if n)}
+        )
+
+
+def slot_of(kind: Kind, code: str, day: date, part: Part, fips: Sequence[str]) -> str:
+    return f"storm-{day.isoformat()}-{part}-{kind}{code}-{'.'.join(fips)}"
+
+
+def parse_slot(slot: str) -> tuple[str, Part, Kind, tuple[str, ...]] | None:
+    """A storm slot's day, part, kind and states, or ``None``."""
+    found = SLOT.match(slot)
+    if found is None:
+        return None
+    part: Part = "e" if found.group(2) == "e" else "m"
+    kind: Kind = found.group(3)  # type: ignore[assignment]
+    return found.group(1), part, kind, tuple(found.group(5).split("."))
+
+
+@dataclass(slots=True)
+class _Lit:
+    """The counted rows laid over the whole directory."""
+
+    status: npt.NDArray[np.int64]
+    day: npt.NDArray[np.int64]
+    zone: list[str | None]
+    reason: npt.NDArray[np.int64]
+
+
+def _spread(rows: Counted, size: int) -> _Lit:
+    status = np.full(size, -1, dtype=np.int64)
+    day = np.full(size, -1, dtype=np.int64)
+    reason = np.full(size, -1, dtype=np.int64)
+    zone: list[str | None] = [None] * size
+    status[rows.schools] = rows.statuses
+    day[rows.schools] = [moment.toordinal() for moment in rows.days]
+    reason[rows.schools] = rows.reasons
+    for school, name in zip(rows.schools.tolist(), rows.zones, strict=True):
+        zone[school] = name
+    return _Lit(status, day, zone, reason)
+
+
+def _clock_of(schools: npt.NDArray[np.int64], lit: _Lit) -> str | None:
+    """The zone most of the counted ``schools`` keep (ties: the name that sorts first)."""
+    counts = Counter(lit.zone[school] for school in schools.tolist() if lit.zone[school])
+    if not counts:
+        return None
+    most = max(counts.values())
+    return min(str(name) for name, n in counts.items() if n == most)
+
+
+def _entry_cause(entry: object) -> Cause | None:
+    if not isinstance(entry, dict) or entry.get("state") != "forecast":
+        return None
+    why = entry.get("why")
+    base = why.get("base") if isinstance(why, dict) else None
+    if not isinstance(base, dict):
+        return None
+    alert, weather = base.get("alert"), base.get("weather")
+    if alert in SNOW_ALERTS or weather in SNOW_WEATHER:
+        return "snow"
+    if alert in COLD_ALERTS or weather in COLD_WEATHER:
+        return "cold"
+    return None
+
+
+def cause_of(  # noqa: PLR0913, PLR0917 - the files, the day, the rows and the time
+    predictions: Mapping[str, object] | None,
+    day: date,
+    schools: npt.NDArray[np.int64],
+    reasons: npt.NDArray[np.int64],
+    directory: Directory,
+    now: datetime,
+) -> Cause | None:
+    """The story's cause, or ``None`` (the normal case). Each counted school's cause is its
+    row's reason code when it has one (0 winter storm is snow, 2 extreme cold is cold, any
+    other, 1 ice among them, is neither), else, for a public school, its district's entry
+    for ``day`` in the predictions file the page read, fresh
+    (:func:`picture.predictions_fresh`): snow from a snow alert or snow weather, cold from the
+    cold ones; a private school without a
+    reason has none. The story's cause is snow when at least one counted public school has
+    one and at least half of all its counted schools are snow; else cold the same way; else
+    none. No file, a stale or malformed one, gives no cause and never raises."""
+    entries: dict[int, object] = {}
+    try:
+        if predictions is not None and predictions_fresh(predictions, now):
+            days = predictions.get("days")
+            column = days.index(day.isoformat()) if isinstance(days, list) else -1
+            for row in predictions.get("districts") or []:  # type: ignore[attr-defined]
+                if isinstance(row, dict) and isinstance(row.get("district"), int):
+                    forecasts = row.get("days")
+                    if isinstance(forecasts, list) and 0 <= column < len(forecasts):
+                        entries[int(row["district"])] = forecasts[column]
+    except (PictureError, ValueError, TypeError, AttributeError):
+        entries = {}
+    district = directory.points.district
+    snow = cold = sourced = 0
+    for school, code in zip(schools.tolist(), reasons.tolist(), strict=True):
+        owner = int(district[school])
+        public = owner != NO_DISTRICT
+        cause: Cause | None
+        if code >= 0:
+            cause = "snow" if code in SNOW_REASONS else "cold" if code in COLD_REASONS else None
+        elif public:
+            cause = _entry_cause(entries.get(owner))
+        else:
+            cause = None
+        snow += cause == "snow"
+        cold += cause == "cold"
+        sourced += public and cause is not None
+    total = len(schools)
+    if not sourced or not total:
+        return None
+    if 2 * snow >= total:
+        return "snow"
+    if 2 * cold >= total:
+        return "cold"
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Found:
+    kind: Kind
+    code: str
+    rank: int
+    where: str
+    tags: tuple[str, ...]
+    fips: tuple[str, ...]
+    counted: npt.NDArray[np.int64]
+    statuses: npt.NDArray[np.int64]
+    total: int
+    zone: str
+    part: Part
+    day: date
+
+    @property
+    def lit(self) -> int:
+        return len(self.counted)
+
+    def key(self) -> tuple[int, Fraction, int, str]:
+        return (-self.lit, -Fraction(self.lit, self.total), self.rank, self.code)
+
+
+def _by_district(directory: Directory) -> dict[int, npt.NDArray[np.int64]]:
+    district = directory.points.district.astype(np.int64)
+    public = np.flatnonzero(district != NO_DISTRICT)
+    order = public[np.argsort(district[public], kind="stable")]
+    groups = np.split(order, np.flatnonzero(np.diff(district[order])) + 1) if len(order) else []
+    return {int(district[group[0]]): group.astype(np.int64) for group in groups if len(group)}
+
+
+def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
+    found: _Found,
+    lit: _Lit,
+    directory: Directory,
+    names_ok: frozenset[int],
+    schools_of: Mapping[int, npt.NDArray[np.int64]],
+    inside: npt.NDArray[np.bool_],
+) -> tuple[Named, ...]:
+    """The districts a metro or state story names: every school of the district inside the
+    area and counted on the story day, all with one status, nameable; by status, then most
+    schools, then index; at most :data:`NAMED_MAX`."""
+    district = directory.points.district
+    owners = {int(district[school]) for school in found.counted.tolist()} - {NO_DISTRICT}
+    day = found.day.toordinal()
+    picked: list[tuple[int, int, int]] = []
+    for owner in owners:
+        if owner not in names_ok:
+            continue
+        schools = schools_of.get(owner)
+        if schools is None or not bool(inside[schools].all()):
+            continue
+        statuses = lit.status[schools]
+        if bool((lit.day[schools] != day).any()) or len(set(statuses.tolist())) != 1:
+            continue
+        status = int(statuses[0])
+        if status < 0:
+            continue
+        picked.append((status, -len(schools), owner))
+    picked.sort()
+    return tuple(
+        Named(
+            index=owner,
+            name=district_name(directory.district_names[owner], district_state(directory, owner)),
+            status=status,  # type: ignore[arg-type]
+            schools=-size,
+        )
+        for status, size, owner in picked[:NAMED_MAX]
+    )
+
+
+def _story(  # noqa: PLR0913, PLR0917 - the story's parts
+    found: _Found,
+    lit: _Lit,
+    named: tuple[Named, ...],
+    cause: Cause | None,
+    closings_at: datetime,
+    predictions_at: datetime | None,
+) -> Story:
+    counts = [int((found.statuses == status).sum()) for status in range(3)]
+    clocks = {
+        zone_short(closings_at, name) or name
+        for name in {lit.zone[school] for school in found.counted.tolist()}
+        if name
+    }
+    return Story(
+        kind=found.kind,
+        slot=slot_of(found.kind, found.code, found.day, found.part, found.fips),
+        part=found.part,
+        day=found.day,
+        day_word="today" if found.part == "m" else "tomorrow",
+        zone=found.zone,
+        where=found.where,
+        tags=found.tags,
+        fips=found.fips,
+        closed=counts[0],
+        delayed=counts[1],
+        remote=counts[2],
+        total=found.total,
+        named=named,
+        cause=cause,
+        closings_at=closings_at,
+        predictions_at=predictions_at,
+        zones=max(1, min(len(clocks), 8)),
+    )
+
+
+def _area_found(area: Area, lit: _Lit, now: datetime) -> _Found | None:
+    members = area.members
+    held = members[lit.status[members] >= 0]
+    zone = _clock_of(held, lit)
+    window = window_at(now, zone) if zone is not None else None
+    if zone is None or window is None:
+        return None
+    part, day = window
+    counted_here = held[lit.day[held] == day.toordinal()]
+    counts = [int((lit.status[counted_here] == status).sum()) for status in range(3)]
+    n, total = max(counts), len(members)  # the lead status's count (LR-SR16 S-a)
+    if area.kind == "m":
+        if n < METRO_MIN_LIT or 100 * n < METRO_MIN_SHARE * total:
+            return None
+        kind: Kind = "m"
+    else:
+        if n < STATE_MIN_LIT or 100 * n < STATE_MIN_SHARE * total:
+            return None
+        kind = "w" if 100 * n >= STATE_WIDE_SHARE * total else "s"
+    return _Found(
+        kind,
+        area.code,
+        area.rank,
+        area.where,
+        area.tags,
+        area.fips,
+        counted_here,
+        lit.status[counted_here],
+        total,
+        zone,
+        part,
+        day,
+    )
+
+
+def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
+    owner: int,
+    schools: npt.NDArray[np.int64],
+    lit: _Lit,
+    directory: Directory,
+    zones: Zones,
+    now: datetime,
+) -> _Found | None:
+    if len(schools) < DISTRICT_MIN_SCHOOLS:
+        return None
+    statuses = lit.status[schools]
+    if bool((statuses < 0).any()) or len(set(statuses.tolist())) != 1:
+        return None
+    if int(statuses[0]) != 0 and len(schools) < DISTRICT_MIN_UNCLOSED:
+        return None
+    name = district_name(directory.district_names[owner], district_state(directory, owner))
+    if words(name) > DISTRICT_NAME_WORDS:
+        return None
+    code = directory.school_ids[int(schools[0])][:2]
+    state = STATES.get(code)
+    zone = zones.district.get(owner)
+    if state is None or zone is None:
+        return None
+    window = window_at(now, zone)
+    if window is None:
+        return None
+    part, day = window
+    if bool((lit.day[schools] != day.toordinal()).any()):
+        return None
+    return _Found(
+        "d", str(owner), 0, name, (tag(code),), (code,), schools, statuses, len(schools),
+        zone, part, day,
+    )  # fmt: skip
+
+
+def find(
+    *,
+    closings: Mapping[str, object] | None,
+    predictions: Mapping[str, object] | None,
+    directory: Directory,
+    areas: Sequence[Area],
+    now: datetime,
+) -> Story | None:
+    """The run's one story, or ``None`` (a quiet day: nothing posts). Groups in order:
+    statewide, metro, state at 8%, district; the first group with a member gives it. Inside a
+    group: most counted, then the higher exact share, then the lower city rank, then the lower
+    code; districts (:data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED`
+    all delayed or all remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most
+    schools, then closed before delayed before remote, then the lower index. ``predictions``
+    is the file the page was served: each school's clock, and the cause.
+
+    Raises:
+        PictureError: a live file is malformed.
+    """
+    told = framed(
+        closings=closings, predictions=predictions, directory=directory, areas=areas, now=now
+    )
+    return None if told is None else told[0]
+
+
+def framed(
+    *,
+    closings: Mapping[str, object] | None,
+    predictions: Mapping[str, object] | None,
+    directory: Directory,
+    areas: Sequence[Area],
+    now: datetime,
+) -> tuple[Story, npt.NDArray[np.int64]] | None:
+    """:func:`find`'s story and its counted schools (the picture frames them).
+
+    Raises:
+        PictureError: a live file is malformed.
+    """
+    now = now.astimezone(UTC)
+    zones = school_zones(predictions, directory)
+    rows = counted(closings, directory, now, zones)
+    if rows is None or zones is None:
+        return None
+    size = len(directory.school_ids)
+    lit = _spread(rows, size)
+    groups: dict[str, list[tuple[_Found, Area]]] = {"w": [], "m": [], "s": []}
+    for area in areas:
+        found = _area_found(area, lit, now)
+        if found is not None:
+            groups[found.kind].append((found, area))
+    names_ok = nameable(directory)
+    schools_of = _by_district(directory)
+    predictions_at = _predictions_at(predictions)
+    for kind in ("w", "m", "s"):
+        if groups[kind]:
+            pick, area = min(groups[kind], key=lambda pair: pair[0].key())
+            inside = np.zeros(size, dtype=np.bool_)
+            inside[area.members] = True
+            named = _named(pick, lit, directory, names_ok, schools_of, inside)
+            cause = _cause(pick, predictions, lit, directory, now)
+            return _story(pick, lit, named, cause, rows.generated_at, predictions_at), pick.counted
+    owners = {int(directory.points.district[school]) for school in rows.schools.tolist()}
+    whole: list[tuple[int, int, int, _Found]] = []
+    for owner in owners - {NO_DISTRICT}:
+        if owner not in names_ok or owner not in schools_of:
+            continue
+        found = _district_found(owner, schools_of[owner], lit, directory, zones, now)
+        if found is not None:
+            whole.append((-found.lit, int(found.statuses[0]), owner, found))
+    if not whole:
+        return None
+    pick = min(whole, key=lambda item: item[:3])[3]
+    status: Literal[0, 1, 2] = 0 if pick.statuses[0] == 0 else 1 if pick.statuses[0] == 1 else 2
+    named = (Named(index=int(pick.code), name=pick.where, status=status, schools=pick.lit),)
+    cause = _cause(pick, predictions, lit, directory, now)
+    return _story(pick, lit, named, cause, rows.generated_at, predictions_at), pick.counted
+
+
+def _cause(
+    found: _Found,
+    predictions: Mapping[str, object] | None,
+    lit: _Lit,
+    directory: Directory,
+    now: datetime,
+) -> Cause | None:
+    """The cause, for a story whose lead status is closed only."""
+    counts = [int((found.statuses == status).sum()) for status in range(3)]
+    if max(range(3), key=lambda status: (counts[status], -status)) != 0:
+        return None
+    return cause_of(
+        predictions, found.day, found.counted, lit.reason[found.counted], directory, now
+    )
+
+
+def _predictions_at(predictions: Mapping[str, object] | None) -> datetime | None:
+    value = predictions.get("generated_at") if predictions is not None else None
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
+    except ValueError:
+        return None

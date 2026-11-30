@@ -36,15 +36,30 @@
 # are environment secrets of x-posting, which only the default branch may use (the owner
 # sets that deployment branch rule: docs/social.md); the Cloudflare ones are repository
 # secrets. Only the post step gets them, and nothing a fork or a pull request can start runs
-# this workflow: it has no pull_request, pull_request_target or workflow_dispatch trigger.
+# this workflow: it has no pull_request or pull_request_target trigger, and its
+# workflow_dispatch (people with write access, and the storm watch in live-read.yml) posts a
+# storm report or one queued post, never a Haiku post.
 # Both jobs check the branch before anything else. Every token the run derives is masked,
 # every line the post step prints is one plain line no outside text can make a workflow
 # command, nothing is written to a file, artifact, cache or summary, and the log-check job
 # reads the post job's own log and fails on any secret-shaped value.
 #
+# Storm reports (docs/social.md "Storm reports (after the unlock)"): the closings reader's
+# storm watch (.github/scripts/storm-start.sh, in live-read.yml) dispatches this workflow
+# with kind=storm while a US morning or evening window is open and the live map holds
+# closings, and with kind=queue at the three schedule times when no run of it started in the
+# hour before (the schedule's own runs come hours late). A storm run's render takes the
+# day's biggest closings story (--storm) and its picture, or nothing; its post step posts
+# that report or nothing (at most 4 a UTC day, apart from the queue's 3). While
+# web/index.html holds the site's lock the watch starts nothing, a --storm render tells no
+# story and a storm run posts nothing. STORM_POSTS in social/facts.md switches them alone.
+#
 # To stop it: disable this workflow (Actions > social-post > Disable workflow), or delete it,
 # or remove the X secrets from the x-posting environment.
 name: social-post
+# A storm watch's own dispatches are named apart, so its on-time queue start (storm-start.sh)
+# counts only the runs that may post the queue.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm' && 'social-post storm' || 'social-post' }}
 
 on:
   schedule:
@@ -57,6 +72,16 @@ on:
     paths:
       - social/queue/**
       - .github/workflows/social-post.yml
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "storm: the day's storm report or nothing; queue: the oldest queued post or nothing"
+        type: choice
+        options:
+          - storm
+          - queue
+        default: queue
+        required: true
 
 permissions: {}
 
@@ -134,7 +159,7 @@ jobs:
         if: steps.browser.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 15 # two tries of up to four map views (the files, up to two regions, the national map), then the cards (about 2 minutes)
-        run: uv run --no-sync snowlight social render --sandbox --out "$RUNNER_TEMP/picture"
+        run: uv run --no-sync snowlight social render --sandbox --out "$RUNNER_TEMP/picture" ${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm' && '--storm' || '' }}
 
       # The cards, as base64 lines of this job's log, and their digest as the job's output.
       - name: Hand the cards to the post job
@@ -226,7 +251,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-        run: uv run --no-sync snowlight social post --root .. --event "$EVENT" --picture "$RUNNER_TEMP/picture"
+          SOCIAL_SCHEDULE: ${{ github.event.schedule }}
+          KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.kind || '' }}
+        run: uv run --no-sync snowlight social post --root .. --event "$EVENT" --kind "$KIND" --picture "$RUNNER_TEMP/picture"
 
   log-check:
     needs: post

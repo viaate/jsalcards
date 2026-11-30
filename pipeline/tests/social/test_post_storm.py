@@ -1,0 +1,746 @@
+"""Storm runs of ``snowlight social post`` (a ``workflow_dispatch`` run of kind ``storm`` or
+``queue``) against the fakes (mocked HTTP only). Stories, numbers and names are SYNTHETIC."""
+
+import io
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from snowlight.social import post as post_module
+from snowlight.social.cards import storm_alt
+from snowlight.social.cli import Output
+from snowlight.social.post import Deps, draft_mark, run
+from snowlight.social.report import Prev, write
+from snowlight.social.store import TABLES, Store, StoreError
+from snowlight.social.storm import Named, Story
+from snowlight.social.xapi import XClient
+from social import fakes
+from social.fakes import PNG, World, make_root, queued
+
+NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+"""07:00 Eastern: inside the morning window."""
+FACTS = fakes.FACTS.replace("HAIKU_POSTS = on\n", "HAIKU_POSTS = on\n\nSTORM_POSTS = on\n").replace(
+    "- [COMING] closings: Live closings on the map at launch. | terms: closings on the map, glow",
+    "- [LIVE] closings: Real school closings and delays go into Snowlight within minutes, and"
+    " the map shows them to everyone. | terms: closings, closing, closed, delays, delayed",
+)
+
+
+def story(  # noqa: PLR0913 - a story's parts
+    *,
+    kind: str = "m",
+    code: str = "5",
+    fips: tuple[str, ...] = ("18",),
+    counts: tuple[int, int, int] = (60, 10, 0),
+    total: int = 220,
+    closings_at: datetime = NOW - timedelta(minutes=5),
+    part: str = "m",
+    day_word: str = "today",
+) -> Story:
+    where = {"m": "the <City> area", "d": "<District A> Schools"}.get(kind, "Indiana")
+    return Story.model_validate(
+        {
+            "kind": kind,
+            "slot": f"storm-2026-12-02-{part}-{kind}{code}-{'.'.join(fips)}",
+            "part": part,
+            "day": "2026-12-02",
+            "day_word": day_word,
+            "zone": "America/New_York",
+            "where": where,
+            "tags": ("#INwx",),
+            "fips": fips,
+            "closed": counts[0],
+            "delayed": counts[1],
+            "remote": counts[2],
+            "total": total,
+            "named": [Named(index=3, name="<District B> Schools", status=0, schools=12)]
+            if kind != "d"
+            else [Named(index=3, name=where, status=0, schools=total)],
+            "closings_at": closings_at.isoformat(),
+        }
+    )
+
+
+def picture(tmp: Path, one: Story, *, slot: str | None = None, taken_at: datetime = NOW) -> Path:
+    """A storm render's folder: the picture naming the story's slot, the storm card, the story."""
+    folder = tmp / "picture"
+    folder.mkdir(exist_ok=True)
+    for stale in folder.iterdir():
+        stale.unlink()
+    (folder / "picture.png").write_bytes(PNG + b"MAP")
+    (folder / "storm.png").write_bytes(PNG + b"STORM")
+    card = {
+        "post": "storm",
+        "style": "c",
+        "why": "SYNTHETIC: c-left is the first style that fits",
+        "alt": storm_alt(one),
+        "file": "storm.png",
+        "fallback": False,
+    }
+    (folder / "storm.json").write_text(json.dumps(card))
+    note = {
+        "kind": "closings",
+        "query": "?at=41.0000,-85.0000,8.5",
+        "shows": "SYNTHETIC storm picture of the closed and delayed schools of the <City> area",
+        "taken_at": taken_at.isoformat(),
+        "current": True,
+        "lit": one.lit,
+        "seen": {"lit": one.lit, "closings_read": True},
+        "file": "picture.png",
+        "slot": slot or one.slot,
+    }
+    (folder / "picture.json").write_text(json.dumps(note))
+    (folder / "story.json").write_text(one.model_dump_json())
+    return folder
+
+
+class Storm:
+    def __init__(
+        self,
+        tmp: Path,
+        world: World,
+        *,
+        locked: bool = False,
+        facts: str = FACTS,
+        queue: tuple[str, ...] = ("0001",),
+    ) -> None:
+        self.root = make_root(tmp, queue=[queued(name) for name in queue], facts=facts)
+        (self.root / "web").mkdir()
+        (self.root / "web" / "index.html").write_text(
+            "<form class='lock-form'></form>" if locked else "<html></html>"
+        )
+        self.tmp = tmp
+        self.world = world
+        self.now = NOW
+        self.picture: Path | None = None
+        self.logs: list[str] = []
+
+    def __call__(
+        self,
+        kind: str = "storm",
+        event: str = "workflow_dispatch",
+        schedule: str = "",
+        actor: str = "github-actions[bot]",
+    ) -> int:
+        environment = fakes.env(
+            GITHUB_ACTIONS="true",
+            GITHUB_RUN_ID=str(2001 + len(self.logs)),
+            SOCIAL_SCHEDULE=schedule,
+            GITHUB_ACTOR=actor,
+            GITHUB_TRIGGERING_ACTOR=actor,
+        )
+        stream = io.StringIO()
+        output = Output(environment, stream)
+        client = self.world.client()
+        deps = Deps(
+            http=client,
+            x=XClient(client, mask=output.mask, sleep=lambda _s: None),
+            say=output.say,
+            mask=output.mask,
+            now=lambda: self.now,
+            db_pause=0.0,
+        )
+        code = run(environment, self.root, event, deps, self.picture, kind)
+        self.logs.append(stream.getvalue())
+        return code
+
+    @property
+    def log(self) -> str:
+        return self.logs[-1]
+
+    def rows(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        return self.world.d1.rows(sql, params)
+
+    def keep(self, slot: str, lead: int, count: int, total: int, at: datetime) -> None:
+        """The numbers a claimed storm report kept (store.keep_storm)."""
+        self.world.d1.db.execute(
+            "INSERT INTO social_storms (slot, lead, count, total, closings_at) VALUES"
+            " (?, ?, ?, ?, ?)",
+            (slot, lead, count, total, at.isoformat()),
+        )
+
+    def seed(self, slot: str, *, kind: str = "storm", claimed: datetime | None = None) -> None:
+        for table in TABLES:
+            self.world.d1.db.execute(table)
+        at = (claimed or NOW - timedelta(hours=2)).isoformat()
+        self.world.d1.db.execute(
+            "INSERT INTO social_posts (slot, kind, style, day, state, image, claimed_at, run)"
+            " VALUES (?, ?, 'dev_log', ?, 'posted', 'x', ?, 'old')",
+            (slot, kind, (claimed or NOW).date().isoformat(), at),
+        )
+
+
+@pytest.fixture
+def world() -> World:
+    return World()
+
+
+def go(tmp: Path, world: World, one: Story | None = None, **options: Any) -> Storm:
+    runner = Storm(tmp, world, **options)
+    one = one or story()
+    runner.picture = picture(tmp, one)
+    return runner
+
+
+def test_a_dispatched_storm_run_posts_the_storm_report_alone(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    assert runner() == 0
+    assert len(world.x.posts) == 1
+    assert world.x.posts[0]["text"] == write(story(), 0)
+    (row,) = runner.rows("SELECT * FROM social_posts")
+    assert (row["slot"], row["kind"], row["state"]) == (story().slot, "storm", "posted")
+    assert runner.rows("SELECT * FROM social_haiku_days") == []
+    assert (runner.root / "social" / "queue" / "0001.json").is_file()  # the queue waits
+
+
+def test_a_dispatched_queue_run_posts_the_queue_alone(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    runner.picture = None
+    assert runner("queue") == 0
+    assert len(world.x.posts) == 1
+    assert world.x.posts[0]["text"] == queued("0001")["text"]
+    assert runner.rows("SELECT slot FROM social_posts") == [{"slot": "queue:0001"}]
+    assert runner("other") == 0
+    assert "posts nothing" in runner.log
+
+
+@pytest.mark.parametrize(
+    ("options", "why"),
+    [
+        ({"locked": True}, "the site is not open"),
+        (
+            {"facts": FACTS.replace("STORM_POSTS = on", "STORM_POSTS = off")},
+            "storm reports are off",
+        ),
+        ({"facts": FACTS.replace("[LIVE] closings", "[COMING] closings")}, "closings are not LIVE"),
+    ],
+)
+def test_nothing_storm_posts_while_dormant(
+    tmp_path: Path, world: World, options: dict[str, Any], why: str
+) -> None:
+    runner = go(tmp_path, world, **options)
+    assert runner() == 0
+    assert world.x.posts == []
+    assert world.x.refreshes == 0
+    assert why in runner.log
+
+
+def test_no_story_or_another_slots_card_posts_nothing(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    assert runner.picture is not None
+    (runner.picture / "story.json").unlink()
+    assert runner() == 0
+    assert "told no storm story" in runner.log
+    runner.picture = picture(tmp_path, story(), slot="storm-2026-12-02-m-m9-18")
+    assert runner() == 0
+    assert "no fresh storm card of this story" in runner.log
+    assert world.x.posts == []
+
+
+def test_the_closings_must_still_be_current_and_the_clock_in_its_window(
+    tmp_path: Path, world: World
+) -> None:
+    runner = go(tmp_path, world, story(closings_at=NOW - timedelta(minutes=21)))
+    assert runner() == 0
+    assert "no longer current" in runner.log
+    assert world.x.posts == []
+    late = NOW.replace(hour=15)  # 10:00 Eastern: out of the window
+    runner.picture = picture(
+        tmp_path, story(closings_at=late - timedelta(minutes=5)), taken_at=late
+    )
+    runner.now = late
+    assert runner() == 0
+    assert "out of its window" in runner.log
+    runner.now = NOW
+    runner.picture = picture(tmp_path, story(closings_at=NOW - timedelta(minutes=19)))
+    assert runner() == 0
+    assert len(world.x.posts) == 1
+
+
+def test_a_taken_slot_a_full_part_and_a_state_not_outranked_hold_it(
+    tmp_path: Path, world: World
+) -> None:
+    runner = go(tmp_path, world)
+    runner.seed(story().slot)
+    assert runner() == 0
+    assert "its slot is taken" in runner.log
+    world2 = World()
+    runner = go(tmp_path / "b", world2)
+    runner.seed("storm-2026-12-02-m-w18-18")  # the statewide story of the same state
+    assert runner() == 0
+    assert "shares a state and is not outranked" in runner.log
+    world3 = World()
+    runner = go(tmp_path / "c", world3)
+    runner.seed("storm-2026-12-02-m-d1-26")
+    runner.seed("storm-2026-12-02-m-d2-27")
+    assert runner() == 0
+    assert "the part already has 2 storm reports" in runner.log
+    assert world.x.posts == world2.x.posts == world3.x.posts == []
+
+
+def test_a_metro_then_its_state_posts_and_an_other_states_story_posts(
+    tmp_path: Path, world: World
+) -> None:
+    state = story(kind="w", code="18", counts=(900, 0, 0), total=2000)
+    runner = go(tmp_path, world, state)
+    runner.seed(story().slot)  # the metro of the same state, two hours ago
+    assert runner() == 0
+    assert len(world.x.posts) == 1
+    assert "Indiana" in world.x.posts[0]["text"].split("\n")[0]
+
+
+def test_the_gap_and_the_days_cap(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    runner.seed("storm-2026-12-01-e-m7-26", claimed=NOW - timedelta(minutes=29))
+    assert runner() == 0
+    assert "under 30 minutes ago" in runner.log
+    world2 = World()
+    runner = go(tmp_path / "b", world2)
+    for n in range(4):
+        runner.seed(f"storm-2026-12-01-e-m{n}-3{n}", claimed=NOW - timedelta(hours=1 + n))
+    assert runner() == 0
+    assert "the day's cap of 4 storm reports" in runner.log
+    assert world.x.posts == world2.x.posts == []
+
+
+def test_a_storm_report_exactly_30_minutes_after_the_last_posts(
+    tmp_path: Path, world: World
+) -> None:
+    runner = go(tmp_path, world)
+    runner.seed("storm-2026-12-01-e-m7-26", claimed=NOW - timedelta(minutes=30))
+    assert runner() == 0
+    assert len(world.x.posts) == 1
+
+
+EVENING = "storm-2026-12-02-e-m5-18"
+"""The metro's report of the evening before (8:05 PM Eastern)."""
+
+
+def test_the_morning_after_the_evening_report_posts_only_a_grown_count(
+    tmp_path: Path, world: World
+) -> None:
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    runner = go(tmp_path, world)  # 60 closed this morning
+    runner.seed(EVENING, claimed=at)
+    runner.keep(EVENING, 0, 60, 220, at)
+    assert runner() == 0
+    assert "said 60 closed, and the count has not grown" in runner.log
+    assert world.x.posts == []
+    world2 = World()
+    grown = story(counts=(90, 10, 0))
+    runner = go(tmp_path / "b", world2, grown)
+    runner.seed(EVENING, claimed=at)
+    runner.keep(EVENING, 0, 60, 220, at)
+    assert runner() == 0
+    before = Prev(lead=0, count=60, total=220, at=at)
+    assert world2.x.posts[0]["text"] == write(grown, 1, before)
+    assert (
+        "up from 60" in world2.x.posts[0]["text"]
+        or "30 more since 8:05 PM" in (world2.x.posts[0]["text"])
+    )
+    kept = runner.rows("SELECT slot, lead, count, total FROM social_storms ORDER BY slot")
+    assert kept == [
+        {"slot": EVENING, "lead": 0, "count": 60, "total": 220},
+        {"slot": grown.slot, "lead": 0, "count": 90, "total": 220},
+    ]
+    # another status the evening before: a report of its own, no follow-up
+    world3 = World()
+    runner = go(tmp_path / "c", world3)
+    runner.seed(EVENING, claimed=at)
+    runner.keep(EVENING, 1, 80, 220, at)
+    assert runner() == 0
+    assert world3.x.posts[0]["text"] == write(story(), 1)
+
+
+def test_a_storm_403_skips_its_slot_and_never_holds_the_queue(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    world.x.post_status = 403
+    assert runner() == 1
+    assert "X refused the storm report" in runner.log
+    (row,) = runner.rows("SELECT slot, state FROM social_posts")
+    assert row == {"slot": story().slot, "state": "skipped"}
+    assert runner.rows("SELECT held FROM social_token") in ([], [{"held": None}])
+    world.x.post_status = 201
+    runner.picture = None
+    assert runner("queue") == 0
+    assert [post["text"] for post in world.x.posts] == [queued("0001")["text"]]
+
+
+def test_a_storm_403_keeps_its_claim_when_the_skip_fails(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S-j: the store cannot mark the slot skipped: the claim is never dropped (the slot
+    stays taken, so no later run sends it again) and the owner's issue is told once."""
+
+    def fails(*_args: object) -> None:
+        raise StoreError("synthetic")
+
+    monkeypatch.setattr(Store, "skip", fails)
+    runner = go(tmp_path, world)
+    world.x.post_status = 403
+    assert runner() == 1
+    assert "its claim stays (never sent again)" in runner.log
+    (row,) = runner.rows("SELECT slot, state FROM social_posts")
+    assert row == {"slot": story().slot, "state": "claimed"}
+    assert runner.log.count("tells the owner what to do") == 1
+    assert runner() == 0
+    assert "its slot is taken" in runner.log
+    assert "tells the owner what to do" not in runner.log
+    assert world.x.posts == []
+
+
+def test_after_a_storm_403_no_storm_report_posts_that_utc_day(tmp_path: Path, world: World) -> None:
+    """S4: X refuses a storm report (403): another story's slot later the same UTC day is
+    not sent to X (no new issue either); the next UTC day's storm posts again."""
+    runner = go(tmp_path, world)
+    world.x.post_status = 403
+    assert runner() == 1
+    uploads = world.x.uploads
+    world.x.post_status = 201
+    runner.now = NOW + timedelta(minutes=45)
+    other = story(code="7", fips=("39",), closings_at=runner.now - timedelta(minutes=5))
+    runner.picture = picture(tmp_path, other, taken_at=runner.now)
+    assert runner() == 0
+    assert "a storm report was refused earlier this UTC day" in runner.log
+    assert "tells the owner what to do" not in runner.log
+    assert world.x.posts == []
+    assert world.x.uploads == uploads
+    # the skip of a refused text (check_report) holds the day the same way
+    assert runner.rows("SELECT state FROM social_posts") == [{"state": "skipped"}]
+
+
+def test_a_released_claim_keeps_no_numbers_and_a_reclaim_keeps_its_own(
+    tmp_path: Path, world: World
+) -> None:
+    """B1: an evening claim X answers 429 is released with the numbers it kept; the same slot
+    claimed again with 90 closed keeps 90, and the next morning's 75 closed is held as not
+    grown (it never says "up from 60")."""
+    evening_at = datetime(2026, 12, 2, 0, 10, tzinfo=UTC)  # 7:10 PM Eastern, Dec 1
+    first = story(
+        part="e",
+        counts=(60, 10, 0),
+        closings_at=evening_at - timedelta(minutes=5),
+        day_word="tomorrow",
+    )
+    runner = go(tmp_path, world, first)
+    runner.now = evening_at
+    runner.picture = picture(tmp_path, first, taken_at=evening_at)
+    world.x.post_status = 429
+    assert runner() == 1
+    assert runner.rows("SELECT * FROM social_posts") == []
+    assert runner.rows("SELECT * FROM social_storms") == []
+    world.x.post_status = 201
+    runner.now = evening_at + timedelta(minutes=40)
+    second = story(
+        part="e",
+        counts=(90, 10, 0),
+        closings_at=runner.now - timedelta(minutes=5),
+        day_word="tomorrow",
+    )
+    runner.picture = picture(tmp_path, second, taken_at=runner.now)
+    assert runner() == 0
+    assert len(world.x.posts) == 1
+    assert runner.rows("SELECT slot, count FROM social_storms") == [
+        {"slot": second.slot, "count": 90}
+    ]
+    runner.now = NOW
+    morning = story(counts=(75, 10, 0))
+    runner.picture = picture(tmp_path, morning)
+    assert morning.slot.replace("-m-m", "-e-m") == second.slot
+    assert runner() == 0
+    assert "said 90 closed, and the count has not grown" in runner.log
+    assert len(world.x.posts) == 1
+
+
+def test_keep_storm_follows_the_claim(world: World) -> None:
+    """B1, the store: keeping a slot's numbers again replaces them, and a release drops them
+    with the claim."""
+    store = _store(world)
+    at = datetime(2026, 12, 2, 0, 10, tzinfo=UTC)
+    assert store.claim("storm-x", kind="storm", style="dev_log", image="i", run="r", now=at)
+    store.keep_storm("storm-x", lead=0, count=60, total=220, closings_at=at)
+    store.keep_storm("storm-x", lead=0, count=90, total=230, closings_at=at)
+    kept = store.storm_kept("storm-x")
+    assert kept is not None
+    assert (kept.get("count"), kept.get("total")) == (90, 230)
+    store.release("storm-x", "r")
+    assert world.d1.rows("SELECT * FROM social_storms") == []
+    # a release by another run, or of a posted slot, keeps both rows
+    assert store.claim("storm-y", kind="storm", style="dev_log", image="i", run="r", now=at)
+    store.keep_storm("storm-y", lead=0, count=60, total=220, closings_at=at)
+    store.release("storm-y", "other")
+    assert store.storm_kept("storm-y") is not None
+
+
+def test_a_dispatched_run_never_asks_haiku(tmp_path: Path, world: World) -> None:
+    runner = Storm(tmp_path, world, queue=())
+    for kind in ("queue", "storm"):
+        assert runner(kind) == 0
+        assert "Haiku" not in runner.log
+        assert "Anthropic" not in runner.log
+    assert runner.rows("SELECT * FROM social_haiku_days") == []
+    assert world.x.posts == []
+
+
+SLOT_A = datetime(2026, 12, 2, 13, 7, tzinfo=UTC)
+LATE = datetime(2026, 12, 2, 21, 14, tzinfo=UTC)
+"""The 13:07 slot, 8 hours late."""
+
+
+def test_a_late_scheduled_run_posts_nothing_once_the_watch_posted_its_slot(
+    tmp_path: Path, world: World
+) -> None:
+    """F4: the watch's own queue run claims the 13:07 slot at 13:09 and keeps it as the
+    watch's; the schedule's own run of 13:07, eight hours late, posts nothing and says so;
+    the 17:37 slot (another slot) is not served by it."""
+    runner = Storm(tmp_path, world, queue=("0001", "0002", "0003"))
+    runner.now = datetime(2026, 12, 2, 13, 9, tzinfo=UTC)
+    assert runner("queue") == 0
+    assert len(world.x.posts) == 1
+    assert runner.rows("SELECT slot, post FROM social_watch_slots") == [
+        {"slot": "2026-12-02T13:07:00Z", "post": "queue:0001"}
+    ]
+    runner.now = LATE
+    assert runner("", "schedule", "7 13 * * *") == 0
+    assert "the 13:07 UTC slot was posted by the watch's run claimed at 13:09 UTC" in runner.log
+    assert len(world.x.posts) == 1
+    assert runner.rows("SELECT * FROM social_haiku_days") == []
+    # a watch claim of slot A never serves slot B, nor a schedule this run cannot read
+    assert runner("", "schedule", "37 17 * * *") == 0
+    assert len(world.x.posts) == 2
+    assert runner("", "schedule", "*/5 * * * *") == 0
+    assert len(world.x.posts) == 3
+
+
+def test_a_watch_claim_not_yet_posted_is_said_as_claimed(tmp_path: Path) -> None:
+    """S2: a watch claim still claimed or uncertain serves the slot, and the line says it was
+    claimed (it may or may not be on X), never that it was posted."""
+    for state in ("claimed", "uncertain"):
+        runner = Storm(tmp_path / state, World())
+        runner.now = LATE
+        _watch_claim(runner, "queue:0900", datetime(2026, 12, 2, 13, 9, tzinfo=UTC))
+        runner.world.d1.db.execute("UPDATE social_posts SET state = ?", (state,))
+        assert runner("", "schedule", "7 13 * * *") == 0
+        assert (
+            "the 13:07 UTC slot was claimed by the watch's run at 13:09 UTC (that post may or"
+            " may not be on X)" in runner.log
+        )
+        assert "posted by the watch" not in runner.log
+        assert runner.world.x.posts == []
+
+
+def test_a_persons_queue_dispatch_keeps_no_watch_claim(tmp_path: Path, world: World) -> None:
+    """S1: a queue run a person dispatches (from the Actions tab, or a rerun of the watch's
+    run) posts the queue but is never kept as the watch's claim, so the slot's scheduled
+    run still posts."""
+    runner = Storm(tmp_path, world, queue=("0001", "0002", "0003"))
+    runner.now = datetime(2026, 12, 2, 13, 9, tzinfo=UTC)
+    assert runner("queue", actor="someone") == 0
+    assert len(world.x.posts) == 1
+    assert "was not started by the storm watch" in runner.log
+    assert runner.rows("SELECT * FROM social_watch_slots") == []
+    runner.now = LATE
+    assert runner("", "schedule", "7 13 * * *") == 0
+    assert len(world.x.posts) == 2
+    assert post_module.by_watch({"GITHUB_ACTOR": "github-actions[bot]"})
+    assert not post_module.by_watch({})
+    rerun = {"GITHUB_ACTOR": "github-actions[bot]", "GITHUB_TRIGGERING_ACTOR": "someone"}
+    assert not post_module.by_watch(rerun)
+
+
+def _watch_claim(runner: Storm, post: str, at: datetime) -> None:
+    runner.seed(post, kind="queue", claimed=at)
+    runner.world.d1.db.execute(
+        "INSERT INTO social_watch_slots (slot, post, run, at) VALUES (?, ?, 'w', ?)",
+        ("2026-12-02T13:07:00Z", post, at.isoformat()),
+    )
+
+
+def test_while_locked_every_late_scheduled_run_posts_as_before(
+    tmp_path: Path, world: World
+) -> None:
+    """F4: with the site locked a watch claim (there is none while locked: the watch starts
+    nothing) changes nothing: two late scheduled runs of the slot both post."""
+    runner = Storm(tmp_path, world, locked=True, queue=("0001", "0002"))
+    runner.now = LATE
+    _watch_claim(runner, "queue:0900", datetime(2026, 12, 2, 13, 9, tzinfo=UTC))
+    assert runner("", "schedule", "7 13 * * *") == 0
+    assert runner("", "schedule", "7 13 * * *") == 0
+    assert len(world.x.posts) == 2
+    assert "posted by the watch" not in "".join(runner.logs)
+
+
+def test_a_push_or_scheduled_claim_never_serves_a_late_run(tmp_path: Path, world: World) -> None:
+    """F4: a queue claim after the slot by a push run (or an old claim with no watch record)
+    never suppresses the slot's late scheduled run."""
+    runner = Storm(tmp_path, world, queue=("0001", "0002"))
+    runner.now = datetime(2026, 12, 2, 13, 30, tzinfo=UTC)
+    assert runner("", "push") == 0
+    assert len(world.x.posts) == 1
+    runner.seed("queue:0900", kind="queue", claimed=datetime(2026, 12, 2, 13, 8, tzinfo=UTC))
+    assert runner.rows("SELECT * FROM social_watch_slots") == []
+    runner.now = LATE
+    assert runner("", "schedule", "7 13 * * *") == 0
+    assert len(world.x.posts) == 2
+    # a watch claim the store later skipped (X refused it) does not serve the slot either
+    world2 = World()
+    runner = Storm(tmp_path / "b", world2)
+    runner.now = LATE
+    _watch_claim(runner, "queue:0900", datetime(2026, 12, 2, 13, 9, tzinfo=UTC))
+    runner.world.d1.db.execute("UPDATE social_posts SET state = 'skipped'")
+    assert runner("", "schedule", "7 13 * * *") == 0
+    assert len(world2.x.posts) == 1
+
+
+def test_a_queue_run_too_late_for_its_slot_keeps_no_watch_claim(
+    tmp_path: Path, world: World
+) -> None:
+    runner = Storm(tmp_path, world)
+    runner.now = datetime(2026, 12, 2, 15, 0, tzinfo=UTC)  # 113 min after 13:07
+    assert runner("queue") == 0
+    assert len(world.x.posts) == 1
+    assert runner.rows("SELECT * FROM social_watch_slots") == []
+    assert "serves no schedule slot" in runner.log
+    runner2 = Storm(tmp_path / "b", World())
+    runner2.now = datetime(2026, 12, 3, 1, 30, tzinfo=UTC)  # 00:41, 49 min on
+    assert runner2("queue") == 0
+    assert runner2.rows("SELECT slot FROM social_watch_slots") == [{"slot": "2026-12-03T00:41:00Z"}]
+
+
+def test_the_queue_and_the_storm_caps_count_apart(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    for n in range(3):
+        runner.seed(f"queue:01{n}", kind="queue", claimed=NOW - timedelta(hours=3 + n))
+    assert runner() == 0
+    assert len(world.x.posts) == 1
+    world2 = World()
+    runner = go(tmp_path / "b", world2)
+    for n in range(4):
+        runner.seed(f"storm-2026-12-01-e-m{n}-3{n}", claimed=NOW - timedelta(hours=1 + n))
+    runner.picture = None
+    assert runner("queue") == 0
+    assert len(world2.x.posts) == 1
+
+
+def test_a_refused_text_is_red_sends_nothing_and_skips_the_slot(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = go(tmp_path, world)
+    monkeypatch.setattr(
+        post_module, "write", lambda one, turn, prev: write(one, turn, prev) + "\n@someone"
+    )
+    assert runner() == 1
+    assert world.x.posts == []
+    assert "is refused" in runner.log
+    (row,) = runner.rows("SELECT slot, state FROM social_posts")
+    assert row == {"slot": story().slot, "state": "skipped"}
+    monkeypatch.undo()
+    assert runner() == 0
+    assert "its slot is taken" in runner.log
+    assert world.x.posts == []
+
+
+def test_the_duplicate_guard_takes_the_next_wording_or_posts_nothing(
+    tmp_path: Path, world: World
+) -> None:
+    runner = go(tmp_path, world)
+    runner.seed("queue:0900", kind="queue")
+    runner.world.d1.db.execute(
+        "INSERT INTO social_marks (slot, mark, at) VALUES ('queue:0900', ?, ?)",
+        (draft_mark(write(story(), 0)), NOW.isoformat()),
+    )
+    assert runner() == 0
+    assert world.x.posts[0]["text"] == write(story(), 1)
+    world2 = World()
+    runner = go(tmp_path / "b", world2)
+    runner.seed("queue:0900", kind="queue")
+    for turn in range(32):
+        runner.world.d1.db.execute(
+            "INSERT INTO social_marks (slot, mark, at) VALUES (?, ?, ?)",
+            (
+                "queue:0900" if turn == 0 else f"queue:09{turn:02d}",
+                draft_mark(write(story(), turn)),
+                NOW.isoformat(),
+            ),
+        )
+        if turn:
+            runner.seed(f"queue:09{turn:02d}", kind="queue", claimed=NOW - timedelta(days=30))
+    assert runner() == 0
+    assert world2.x.posts == []
+    assert "says what no earlier post said" in runner.log
+
+
+def test_a_story_of_the_lock_never_reaches_x(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world, locked=True)
+    for kind in ("storm", "queue"):
+        runner(kind)
+    assert all("lock" not in post["text"] for post in world.x.posts)
+    assert not any(post["text"] == write(story(), 0) for post in world.x.posts)
+
+
+def _store(world: World) -> Any:
+    from snowlight.social.store import D1, CloudflareSecrets, Store  # noqa: PLC0415
+
+    secrets = CloudflareSecrets.from_env(fakes.env())
+    assert secrets is not None
+    store = Store(D1.find(world.client(), secrets, pause=0.0))
+    store.prepare()
+    return store
+
+
+def test_claim_caps_each_family_apart_and_the_storm_queries(world: World) -> None:
+    store = _store(world)
+    for n in range(3):
+        assert store.claim(
+            f"queue:00{n}", kind="queue", style="dev_log", image="i", run="r", now=NOW
+        )
+    assert not store.claim("queue:009", kind="queue", style="dev_log", image="i", run="r", now=NOW)
+    for n in range(4):
+        slot = f"storm-2026-12-02-m-m{n}-18"
+        assert store.claim(slot, kind="storm", style="dev_log", image="i", run="r", now=NOW)
+    assert not store.claim(
+        "storm-2026-12-02-e-m9-18", kind="storm", style="dev_log", image="i", run="r", now=NOW
+    )
+    assert store.posts_on("2026-12-02") == 3
+    assert store.storm_today("2026-12-02") == 4
+    assert store.storm_part("2026-12-02", "m") == [f"storm-2026-12-02-m-m{n}-18" for n in range(4)]
+    assert store.storm_part("2026-12-02", "e") == []
+    assert store.storm_turn() == 4
+    last = store.last_storm()
+    assert last is not None
+    assert last["slot"].startswith("storm-2026-12-02-m-")
+    store.skip_storm("storm-2026-12-03-m-m1-18", "r", NOW)
+    store.skip_storm("storm-2026-12-02-m-m0-18", "r", NOW)  # a claimed slot stays claimed
+    assert store.storm_today("2026-12-02") == 4
+    assert store.storm_turn() == 5
+    assert "storm-2026-12-03-m-m1-18" in store.taken_slots()
+
+
+def test_the_storm_alt_text_says_the_storys_day_and_only_its_statuses() -> None:
+    from snowlight.social.picture import Taken  # noqa: PLC0415
+    from snowlight.social.report import check_alt  # noqa: PLC0415
+
+    evening = story(part="e", counts=(40, 0, 0))
+    evening = evening.model_copy(update={"day_word": "tomorrow"})
+    alt = storm_alt(evening)
+    assert alt == "Snowlight map of the <City> area tomorrow: its closed schools lit."
+    assert "today" not in alt
+    assert check_alt(alt.replace("tomorrow", "today"), evening)
+    assert check_alt(alt.replace("closed", "closed and delayed"), evening)
+    both = storm_alt(story(counts=(40, 3, 0)))
+    assert both == "Snowlight map of the <City> area today: its closed and delayed schools lit."
+    # A picture note written before storm reports (no slot) still loads.
+    old = {
+        "kind": "closings",
+        "query": "?at=41.0000,-85.0000,8.5",
+        "shows": "SYNTHETIC picture of the busiest area with schools lit up",
+        "taken_at": NOW.isoformat(),
+        "current": True,
+        "lit": 3,
+        "seen": {},
+        "file": "picture.png",
+    }
+    assert Taken.model_validate(old).slot is None

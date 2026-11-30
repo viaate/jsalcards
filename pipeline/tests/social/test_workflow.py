@@ -26,11 +26,17 @@ def workflow() -> dict[Any, Any]:
     return loaded
 
 
-def test_only_the_schedule_and_pushes_to_the_default_branch_start_it(
+def test_only_the_schedule_pushes_and_the_storm_dispatch_start_it(
     workflow: dict[Any, Any],
 ) -> None:
     triggers = workflow[True]  # YAML 1.1 reads the key "on" as true
-    assert set(triggers) == {"schedule", "push"}
+    assert set(triggers) == {"schedule", "push", "workflow_dispatch"}
+    # The storm watch's dispatch (live-read.yml): one input, a choice of storm or queue.
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"kind"}
+    assert inputs["kind"]["type"] == "choice"
+    assert inputs["kind"]["options"] == ["storm", "queue"]
+    assert inputs["kind"]["required"] is True
     # Three runs a day at good times for US parents and students (the owner: at least one
     # post a day, 2 to 3 is best): about 8 AM, 12:30 PM and 7:40 PM Central in daylight time.
     assert triggers["schedule"] == [
@@ -43,13 +49,7 @@ def test_only_the_schedule_and_pushes_to_the_default_branch_start_it(
         "paths": ["social/queue/**", ".github/workflows/social-post.yml"],
     }
     text = PATH.read_text()
-    for word in (
-        "pull_request",
-        "pull_request_target",
-        "workflow_dispatch",
-        "workflow_run",
-        "issue_comment",
-    ):
+    for word in ("pull_request", "pull_request_target", "workflow_run", "issue_comment"):
         assert not re.search(rf"^\s*{word}:", text, re.MULTILINE), word
 
 
@@ -138,9 +138,13 @@ def test_the_browser_runs_in_its_own_job_with_no_secret_and_no_environment(
     assert installs, browser["run"]
     assert all("--with-deps" not in line for line in installs), "no apt step: it stalled"
     render_step = steps[names.index("Render")]
+    # --storm only on a storm dispatch (a fixed word, never the input's text).
     assert render_step["run"] == (
         'uv run --no-sync snowlight social render --sandbox --out "$RUNNER_TEMP/picture"'
+        " ${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm'"
+        " && '--storm' || '' }}"
     )
+    assert yaml.safe_dump(workflow["jobs"]).count("--storm") == 1
     sandbox = steps[names.index("Let the picture's browser use its sandbox")]
     assert names.index("Let the picture's browser use its sandbox") < names.index("Render")
     assert sandbox["continue-on-error"] is True
@@ -163,8 +167,24 @@ def test_the_browser_runs_in_its_own_job_with_no_secret_and_no_environment(
     assert "secrets." not in yaml.safe_dump(take)
     assert names.index("Take the cards") < names.index("Post")
     assert post_steps[names.index("Post")]["timeout-minutes"] == 10
-    assert post_steps[names.index("Post")]["run"].endswith('--picture "$RUNNER_TEMP/picture"')
+    posting = post_steps[names.index("Post")]
+    assert posting["run"].endswith('--kind "$KIND" --picture "$RUNNER_TEMP/picture"')
+    assert posting["env"]["KIND"] == (
+        "${{ github.event_name == 'workflow_dispatch' && inputs.kind || '' }}"
+    )
+    # a late scheduled run knows its slot (post.Run.slot_served)
+    assert posting["env"]["SOCIAL_SCHEDULE"] == "${{ github.event.schedule }}"
     assert post["if"].startswith("${{ !cancelled()")
+
+
+def test_a_storm_dispatch_is_named_apart(workflow: dict[Any, Any]) -> None:
+    # storm-start.sh counts only the runs that may post the queue: any but "social-post storm"
+    assert workflow["run-name"] == (
+        "${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm'"
+        " && 'social-post storm' || 'social-post' }}"
+    )
+    script = (REPO / ".github" / "scripts" / "storm-start.sh").read_text()
+    assert 'select(.title != "social-post storm" and .event != "schedule")' in script
 
 
 def test_uv_is_pinned_to_one_version(workflow: dict[Any, Any]) -> None:

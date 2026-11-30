@@ -82,7 +82,13 @@ STALE_CLAIM: Final = timedelta(minutes=30)
 """A claim older than this belongs to a run that stopped mid-send (the Post step's timeout is
 10 minutes)."""
 MAX_POSTS_PER_DAY: Final = 3
-"""Posts of every kind in one UTC day, claimed or posted."""
+"""Queued and Haiku posts in one UTC day, claimed or posted (storm reports count apart)."""
+STORM: Final = "storm"
+"""The kind of a storm report's row (``storm-<day>-<part>-<kind><code>-<FIPS>``)."""
+MAX_STORM_PER_DAY: Final = 4
+"""Storm reports in one UTC day, claimed or posted, on top of the queue's (LR-SR9)."""
+MAX_STORM_PER_PART: Final = 2
+"""Storm reports in one part (the evening before, or the morning) of one story day."""
 STORE_TRIES: Final = 3
 
 TABLES: Final = (
@@ -99,7 +105,21 @@ TABLES: Final = (
     " status INTEGER NOT NULL, at TEXT NOT NULL, run TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS social_marks (slot TEXT PRIMARY KEY, mark TEXT NOT NULL,"
     " at TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS social_storms (slot TEXT PRIMARY KEY, lead INTEGER NOT NULL,"
+    " count INTEGER NOT NULL, total INTEGER NOT NULL, closings_at TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS social_watch_slots (slot TEXT PRIMARY KEY, post TEXT NOT NULL,"
+    " run TEXT NOT NULL, at TEXT NOT NULL)",
 )
+CLAIM: Final = (
+    "INSERT INTO social_posts (slot, kind, style, day, state, image, claimed_at, run)"
+    " SELECT ?, ?, ?, ?, 'claimed', ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM social_posts"
+    " WHERE slot = ?) AND (SELECT COUNT(*) FROM social_posts WHERE day = ?"
+    " AND state != 'skipped' AND kind != ?) < ?"
+)
+"""The claim of a queued or Haiku post: the slot is free and the day holds fewer than the
+cap of posts that are not storm reports."""
+CLAIM_STORM: Final = CLAIM.replace("AND kind != ?", "AND kind = ?")
+"""The claim of a storm report: the day holds fewer than the cap of storm reports."""
 REFUSALS_TO_SKIP: Final = 2
 """How many times X may refuse one slot with the same kind of answer (a 4xx other than 429
 and :data:`snowlight.social.xapi.FOR_GOOD`) before the slot is skipped for good."""
@@ -465,11 +485,126 @@ class Store:
         return {str(row["slot"]) for row in self.db.run("SELECT slot FROM social_posts").rows}
 
     def posts_on(self, day: str) -> int:
+        """Queued and Haiku posts claimed or posted on ``day`` (storm reports count apart)."""
         rows = self.db.run(
-            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state != 'skipped'", (day,)
+            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state != 'skipped'"
+            " AND kind != ?",
+            (day, STORM),
         ).rows
         n = rows[0].get("n") if rows else 0
         return n if isinstance(n, int) else 0
+
+    # -- the storm reports ---------------------------------------------------------------
+
+    def storm_today(self, day: str) -> int:
+        """Storm reports claimed or posted on ``day`` (a UTC date)."""
+        rows = self.db.run(
+            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state != 'skipped'"
+            " AND kind = ?",
+            (day, STORM),
+        ).rows
+        n = rows[0].get("n") if rows else 0
+        return n if isinstance(n, int) else 0
+
+    def storm_refused_on(self, day: str) -> bool:
+        """Whether a storm report claimed on ``day`` (a UTC date) was skipped: X refused it
+        (403, or one refusal too many) or the check refused its text."""
+        rows = self.db.run(
+            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state = 'skipped'"
+            " AND kind = ?",
+            (day, STORM),
+        ).rows
+        n = rows[0].get("n") if rows else 0
+        return not isinstance(n, int) or n > 0
+
+    def storm_part(self, day: str, part: str) -> list[str]:
+        """The slots of the storm reports claimed or posted in one part (``e`` the evening
+        before, ``m`` the morning) of the story day ``day``."""
+        rows = self.db.run(
+            "SELECT slot FROM social_posts WHERE kind = ? AND state != 'skipped'"
+            " AND slot LIKE ? ORDER BY claimed_at",
+            (STORM, f"storm-{day}-{part}-%"),
+        ).rows
+        return [str(row["slot"]) for row in rows]
+
+    def last_storm(self) -> Row | None:
+        """The newest storm report claimed, posted or uncertain, or ``None``."""
+        rows = self.db.run(
+            "SELECT slot, claimed_at FROM social_posts WHERE kind = ? AND state != 'skipped'"
+            " ORDER BY claimed_at DESC LIMIT 1",
+            (STORM,),
+        ).rows
+        return rows[0] if rows else None
+
+    def storm_turn(self) -> int:
+        """How many storm rows there are (any state): the next report's turn of wording."""
+        rows = self.db.run("SELECT COUNT(*) AS n FROM social_posts WHERE kind = ?", (STORM,)).rows
+        n = rows[0].get("n") if rows else 0
+        return n if isinstance(n, int) else 0
+
+    def skip_storm(self, slot: str, run: str, now: datetime) -> None:
+        """Keep a storm slot whose text the check refused as ``skipped``: never tried again,
+        counted toward no cap (a slot already claimed or posted is left as it is)."""
+        self.db.run(
+            "INSERT INTO social_posts (slot, kind, style, day, state, image, claimed_at, run)"
+            " VALUES (?, ?, 'dev_log', ?, 'skipped', '-', ?, ?) ON CONFLICT (slot) DO NOTHING",
+            (slot, STORM, now.date().isoformat(), _iso(now), run),
+        )
+
+    def keep_storm(
+        self, slot: str, *, lead: int, count: int, total: int, closings_at: datetime
+    ) -> None:
+        """Keep a claimed storm report's lead status, its count, the area's schools and its
+        closings' time, so the next part's report of the same place can say what grew. A
+        slot claimed again (its first claim was released) keeps the new claim's numbers:
+        the kept numbers are always those of the report this slot's claim sends."""
+        self.db.run(
+            "INSERT INTO social_storms (slot, lead, count, total, closings_at)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (slot) DO UPDATE SET lead = excluded.lead,"
+            " count = excluded.count, total = excluded.total,"
+            " closings_at = excluded.closings_at",
+            (slot, lead, count, total, _iso(closings_at)),
+        )
+
+    def storm_kept(self, slot: str) -> Row | None:
+        """What :meth:`keep_storm` kept of ``slot`` while its post is claimed, posted or
+        uncertain (a skipped one went to no one), or ``None``."""
+        rows = self.db.run(
+            "SELECT s.lead AS lead, s.count AS count, s.total AS total,"
+            " s.closings_at AS closings_at FROM social_storms AS s JOIN social_posts AS p"
+            " ON p.slot = s.slot WHERE s.slot = ? AND p.state != 'skipped'",
+            (slot,),
+        ).rows
+        return rows[0] if rows else None
+
+    def watch_claimed(self, slot: datetime, post: str, run: str, now: datetime) -> None:
+        """Keep that the storm watch's queue run (``by: watch``) claimed ``post`` for the
+        schedule's ``slot`` (13:07, 17:37 or 00:41 UTC on its day)."""
+        self.db.run(
+            "INSERT INTO social_watch_slots (slot, post, run, at) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT (slot) DO NOTHING",
+            (_iso(slot), post, run, _iso(now)),
+        )
+
+    def watch_served(self, slot: datetime) -> Row | None:
+        """The claim the storm watch's queue run made for the schedule's ``slot`` while it is
+        claimed, posted or uncertain (``at``, ``post``, ``state``), or ``None``: a claim of
+        any other run, or one made before the watch kept its slot, never counts."""
+        rows = self.db.run(
+            "SELECT w.at AS at, w.post AS post, p.state AS state"
+            " FROM social_watch_slots AS w JOIN social_posts AS p ON p.slot = w.post"
+            " WHERE w.slot = ? AND p.state != 'skipped'",
+            (_iso(slot),),
+        ).rows
+        return rows[0] if rows else None
+
+    def every_mark(self) -> set[str]:
+        """The marks of every post X may have been sent, of every kind and age (none is ever
+        deleted), so a storm report never repeats any earlier post's words."""
+        rows = self.db.run(
+            "SELECT m.mark AS mark FROM social_marks AS m JOIN social_posts AS p ON p.slot = m.slot"
+        ).rows
+        return {str(row.get("mark")) for row in rows}
 
     def last_post(self) -> Row | None:
         """The newest claimed row (claimed, posted or uncertain), or ``None``."""
@@ -508,7 +643,9 @@ class Store:
     def claim(  # noqa: PLR0913 - one row's columns
         self, slot: str, *, kind: str, style: str, image: str, run: str, now: datetime
     ) -> bool:
-        """Claim a slot before sending it: false when it is taken or the day is full.
+        """Claim a slot before sending it: false when it is taken or the day is full (storm
+        reports, :data:`MAX_STORM_PER_DAY`, and every other kind, :data:`MAX_POSTS_PER_DAY`,
+        each against its own family's rows).
 
         When the claim's answer is lost, the row is read back: a row this run holds counts
         as claimed, so a claim that was made is never left stranded.
@@ -517,13 +654,12 @@ class Store:
             StoreError: the claim failed and its row could not be read back.
         """
         day = now.date().isoformat()
+        storm = kind == STORM
+        cap = MAX_STORM_PER_DAY if storm else MAX_POSTS_PER_DAY
         try:
             made = self.db.run(
-                "INSERT INTO social_posts (slot, kind, style, day, state, image, claimed_at,"
-                " run) SELECT ?, ?, ?, ?, 'claimed', ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM"
-                " social_posts WHERE slot = ?) AND (SELECT COUNT(*) FROM social_posts WHERE"
-                " day = ? AND state != 'skipped') < ?",
-                (slot, kind, style, day, image, _iso(now), run, slot, day, MAX_POSTS_PER_DAY),
+                CLAIM_STORM if storm else CLAIM,
+                (slot, kind, style, day, image, _iso(now), run, slot, day, STORM, cap),
                 retry=False,
             )
         except StoreError:
@@ -649,8 +785,14 @@ class Store:
         )
 
     def release(self, slot: str, run: str) -> None:
-        """Drop this run's claim on a slot nothing was posted for."""
+        """Drop this run's claim on a slot nothing was posted for, and the storm numbers
+        it kept (a report never sent is never what a later report follows)."""
         self.db.run(
             "DELETE FROM social_posts WHERE slot = ? AND run = ? AND state = 'claimed'",
             (slot, run),
+        )
+        self.db.run(
+            "DELETE FROM social_storms WHERE slot = ? AND NOT EXISTS"
+            " (SELECT 1 FROM social_posts AS p WHERE p.slot = social_storms.slot)",
+            (slot,),
         )

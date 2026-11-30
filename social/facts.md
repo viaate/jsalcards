@@ -7,8 +7,17 @@ The line above switches the posts Claude Haiku writes, up to three a day (docs/s
 out, and no run calls Anthropic, even with ANTHROPIC_API_KEY set. The lead sets it to `on`
 once the checks on Haiku's drafts have passed one more review round.
 
-The only things a post may state (docs/social.md). Public facts only: nothing private, no
-names of people, schools, districts or stations. Each line is one fact:
+STORM_POSTS = on
+
+The line above switches the storm reports (docs/social.md, "Storm reports (after the unlock)"):
+while the site is open, a run the closings reader starts posts the day's biggest closings
+story, its numbers from the live files. They stay dormant while the site is locked, whatever
+this line says. Set it to `off` to stop them alone.
+
+The only things a queued or Haiku post may state (docs/social.md). Public facts only:
+nothing private, no names of people, schools, districts or stations. A storm report is not
+written from this list: its fixed templates name public school districts as the directory
+writes them, and never a school or a person. Each line is one fact:
 `- [STATUS] id: text | terms: words that name it in a post`, optionally
 `| except: phrases`: phrases that hold a term but name another fact.
 

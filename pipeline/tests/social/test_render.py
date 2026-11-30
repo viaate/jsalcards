@@ -91,7 +91,7 @@ const NOW = Date.parse('__NOW__');
 const day = (offset) => new Date(NOW + offset * 3600000).toISOString().slice(0, 10);
 const today = day(-4) === day(-8) ? day(-4) : null;
 // The site's map day (web/src/data/map-day.ts mapDay), for this fixture's four schools.
-const DISTRICT = [0, 0, 0, 1];
+const DISTRICT = __DISTRICT__;
 const STAMP = __STAMP__;
 const CONTIGUOUS = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix',
   'America/Los_Angeles'];
@@ -168,6 +168,8 @@ class Site:
     now: datetime
     closings: dict[str, Any] | None = None
     predictions: dict[str, Any] | None = None
+    alerts: dict[str, Any] | None = None
+    """The ops-shaped alerts file (a storm render must never ask for it)."""
     lock: bool = True
     glow_offset: int = 0
     zoom_offset: float = 0.0
@@ -179,6 +181,11 @@ class Site:
     requests: list[str] = field(default_factory=list)
     late_zones_ms: int = 0
     """When over 0, the page first lights with no zones and relights by them this long after."""
+    meta: bytes = META
+    points: bytes = POINTS
+    stamp: dict[str, Any] = field(default_factory=lambda: dict(STAMP))
+    district: list[int] = field(default_factory=lambda: [0, 0, 0, 1])
+    """The directory the fixture serves (a storm test serves a bigger one)."""
 
 
 def _handler(site: Site) -> type[BaseHTTPRequestHandler]:
@@ -205,20 +212,23 @@ def _handler(site: Site) -> type[BaseHTTPRequestHandler]:
                     .replace("__DUST_IN_VIEW__", str(site.dust_in_view))
                     .replace("__STALL__", json.dumps(site.stall))
                     .replace("__NO_DUST__", json.dumps(site.no_dust))
-                    .replace("__STAMP__", json.dumps(STAMP))
+                    .replace("__STAMP__", json.dumps(site.stamp))
+                    .replace("__DISTRICT__", json.dumps(site.district))
                     .replace("__LATE_ZONES__", str(site.late_zones_ms))
                 )
                 if not site.lock:
                     page = page.replace("localStorage.getItem('sl-lock') === ''", "true")
                 self._send(200, page.encode(), "text/html")
             elif path == "/data/schools/meta.0a1b2c.json":
-                self._send(200, META, "application/json")
+                self._send(200, site.meta, "application/json")
             elif path == "/data/schools/points.0a1b2c.bin":
-                self._send(200, POINTS, "application/octet-stream")
+                self._send(200, site.points, "application/octet-stream")
             elif path == "/live-root/v1/live/closings.json" and site.closings is not None:
                 self._send(200, json.dumps(site.closings).encode(), "application/json")
             elif path == "/live-root/v1/predictions/latest.json" and site.predictions is not None:
                 self._send(200, json.dumps(site.predictions).encode(), "application/json")
+            elif path == "/live-root/v1/live/alerts.json" and site.alerts is not None:
+                self._send(200, json.dumps(site.alerts).encode(), "application/json")
             else:
                 self._send(404, b"not found", "text/plain")
 
@@ -484,6 +494,42 @@ def test_the_render_command_takes_a_view_only_with_its_place(
     )
     assert cli._render(args) == 2
     assert "--view and --place go together" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("quiet", "code"), [(True, 0), (False, 1)])
+def test_a_storm_render_that_fails_every_try_exits_red_and_a_quiet_map_green(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, quiet: bool, code: int
+) -> None:
+    """S5: no story (a quiet map, the site locked) exits 0; a storm render whose tries all
+    failed exits 1 with a warning, as the queue's render does."""
+    from snowlight.social import render as render_module  # noqa: PLC0415
+    from snowlight.social import storm as storm_module  # noqa: PLC0415
+
+    def fake_render(_out: Path, **options: Any) -> None:
+        if quiet:
+            options["no_story"]()
+
+    monkeypatch.setattr(render_module, "render", fake_render)
+    monkeypatch.setattr(storm_module, "cities_of", lambda _root: [])
+    monkeypatch.setattr(storm_module, "state_shapes", lambda _root: {})
+    monkeypatch.setattr(cli, "site_of", lambda _root: "live")
+    args = argparse.Namespace(
+        out="unused",
+        site="",
+        live_dir="",
+        view="",
+        place="",
+        fallback=False,
+        sandbox=False,
+        storm=True,
+        root=str(Path(__file__).resolve().parents[3]),
+    )
+    assert cli._render(args) == code
+    out = capsys.readouterr().out
+    if quiet:
+        assert "no storm picture this run" in out
+    else:
+        assert "::warning::social: the storm render failed every try" in out
 
 
 def test_a_calm_map_is_the_day_s_city_lights_never_the_bare_national_map(
@@ -871,3 +917,107 @@ def test_a_map_that_changed_before_a_retried_shot_ends_the_attempt(
     with pytest.raises(RenderError):
         take_retried(page, tmp_path)
     assert len(page.shots) == 1  # no picture of the changed map
+
+
+# -- storm renders (SYNTHETIC: one made-up district of 12 schools near Buffalo) -------------
+
+STORM_IDS = [f"36000010{n:04d}" for n in range(12)]
+STORM_STAMP = {"generated_on": "2026-10-14", "schools": 12, "districts": 2}
+
+
+def _storm_site(site: Site) -> None:
+    site.meta = json.dumps(
+        {
+            "generated_on": "2026-10-14",
+            "ids": STORM_IDS,
+            "districts": {
+                "ids": ["3600001", "3600002"],
+                "names": ["<District S> Schools", "<District T> Schools"],
+            },
+        }
+    ).encode()
+    site.points = encode(
+        [-78_880_000 + 9_000 * n for n in range(12)],
+        [42_890_000 + 7_000 * (n % 4) for n in range(12)],
+        [0] * 12,
+        [0] * 12,
+        2,
+    )
+    site.stamp = dict(STORM_STAMP)
+    site.district = [0] * 12
+    site.predictions = {
+        "schema_version": 1,
+        "generated_at": "2026-12-10T12:00:00Z",
+        "directory": STORM_STAMP,
+        "days": ["2026-12-10", "2026-12-11"],
+        "districts": [
+            {"district": i, "time_zone": "America/New_York", "days": [{"state": "no_threat"}] * 2}
+            for i in range(2)
+        ],
+    }
+    site.closings = {
+        "generated_at": "2026-12-10T12:05:00Z",
+        "directory": STORM_STAMP,
+        "days": [{"day": "2026-12-10", "gaps": [0] * 12, "statuses": [0] * 12}],
+    }
+
+
+def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
+    served: tuple[Site, str], tmp_path: Path
+) -> None:
+    from snowlight.social.render import StormInputs  # noqa: PLC0415
+    from snowlight.social.storm import Story  # noqa: PLC0415
+
+    site, base = served
+    _storm_site(site)
+    site.alerts = {  # SYNTHETIC, in the ops file's shape: served, and never asked for
+        "generated_at": "2026-12-10T12:00:00Z",
+        "alerts": [{"district": 0, "event": "Winter Storm Warning", "ends": "2026-12-11"}],
+    }
+    said: list[str] = []
+    storm = StormInputs("live", (), ())
+    taken = render(
+        tmp_path, facts=SHOWN, site=base, now=lambda: site.now, say=said.append, storm=storm
+    )
+    assert taken is not None, said
+    story = Story.model_validate_json((tmp_path / "story.json").read_text())
+    assert (story.kind, story.where, story.closed, story.total) == (
+        "d",
+        "<District S> Schools",
+        12,
+        12,
+    )
+    assert taken.slot == story.slot == "storm-2026-12-10-m-d0-36"
+    assert taken.kind == "closings"
+    assert taken.lit == 12
+    assert "zoomed to the closed schools of <District S> Schools" in taken.shows
+    card = Card.model_validate_json((tmp_path / "storm.json").read_text())
+    assert (card.post, card.style, card.file) == ("storm", "c", "storm.png")
+    assert card.alt == "Snowlight map of <District S> Schools today: its closed schools lit."
+    assert _png_size(tmp_path / "storm.png") == (1600, 900)
+    for other in ("dev-log", "waitlist"):
+        assert not (tmp_path / f"{other}.json").exists()
+    assert not any(LOCK in line for line in said)
+    assert "/live-root/v1/predictions/latest.json" in site.requests
+    assert not any("alerts" in path for path in site.requests)
+    site.alerts = None
+
+
+def test_a_locked_storm_render_writes_nothing(served: tuple[Site, str], tmp_path: Path) -> None:
+    from snowlight.social.render import StormInputs  # noqa: PLC0415
+
+    site, base = served
+    _storm_site(site)
+    said: list[str] = []
+    (tmp_path / "story.json").write_text("{}")  # a stale file from an earlier render
+    taken = render(
+        tmp_path,
+        facts=SHOWN,
+        site=base,
+        now=lambda: site.now,
+        say=said.append,
+        storm=StormInputs("locked", (), ()),
+    )
+    assert taken is None
+    assert "the site is not open: no storm story" in "\n".join(said)
+    assert sorted(path.name for path in tmp_path.iterdir()) == []

@@ -185,6 +185,28 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: uv run snowlight live state pull --retry
 
+      # The storm watch (.github/scripts/storm-start.sh; docs/social.md "Storm reports (after
+      # the unlock)"): in the background while the loop runs, its first check a minute on and
+      # then one every 10 minutes (nothing waits on it here); the cross-stop step after the
+      # loop step stops it. In a US morning or evening window with closings on the live map it
+      # dispatches social-post.yml with kind=storm (at most every 40 minutes), and at the
+      # schedule's three times with kind=queue when no social-post run started in the hour
+      # before; while web/index.html holds the lock it starts nothing. A problem here is a
+      # notice, never a failure.
+      - if: steps.token.outputs.ready == 'true' && steps.directory.outcome == 'success'
+        id: storm-start
+        name: Watch for storms
+        working-directory: .
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          temp="${RUNNER_TEMP:-/tmp}"
+          setsid bash .github/scripts/storm-start.sh 600 19800 60 \
+            < /dev/null > "$temp/storm-start.log" 2>&1 &
+          echo "$!" > "$temp/storm-start.pgid"
+
       # live-ingest.yml (the closing notifications, the served-file watch, the reader restarter,
       # the admin's statuses) runs without the owner's timer: while the loop runs,
       # .github/scripts/ingest-start.sh dispatches it about every 5 minutes, when no run of it
@@ -283,14 +305,15 @@ jobs:
       # lines are printed here.
       - if: always() && steps.token.outputs.ready == 'true'
         id: cross-stop
-        name: Stop the Flights and live-ingest watches
+        name: Stop the Flights, live-ingest and storm watches
         working-directory: .
         continue-on-error: true
         timeout-minutes: 1
         run: |
           temp="${RUNNER_TEMP:-/tmp}"
-          touch "$temp/cross-start.stop" # ends both watches at their next check
-          for watch in cross-start ingest-start; do
+          # ends the three watches at their next check
+          touch "$temp/cross-start.stop" "$temp/storm-start.stop"
+          for watch in cross-start ingest-start storm-start; do
             group=$(tr -d '[:space:]' 2>/dev/null < "$temp/$watch.pgid" || true)
             # only a group that still runs the watch (a number saved hours ago can be reused)
             case "$group" in '' | *[!0-9]* | 0 | 1) group="" ;; esac

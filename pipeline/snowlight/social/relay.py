@@ -33,8 +33,12 @@ FILES: Final[Mapping[str, int]] = {
     "waitlist.json": 64 * 1024,
     "dev-log.png": 5 * 1024 * 1024,
     "waitlist.png": 5 * 1024 * 1024,
+    "story.json": 64 * 1024,
+    "storm.json": 64 * 1024,
+    "storm.png": 5 * 1024 * 1024,
 }
-"""The files the post job takes, each with its largest size (a card is under X's 5 MB)."""
+"""The files the post job takes, each with its largest size (a card is under X's 5 MB): a
+storm render's story and storm card beside its picture."""
 MAX_BUNDLE: Final = 14 * 1024 * 1024
 """The largest bundle, in base64 characters."""
 DIGEST: Final = re.compile(r"^[0-9a-f]{64}$")

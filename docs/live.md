@@ -193,6 +193,14 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   of live-ingest is down too, so live-ingest's `reader` job runs only on the starts of the
   Flights loop's fallback (about every 10 minutes, below) or of the timer; with neither,
   the Flights loop's watch is the restarter to count on.
+- **The storm watch.** While the reader job's loop runs, `.github/scripts/storm-start.sh`
+  checks in the background, a minute in and then every 10 minutes, with nothing in the
+  step waiting on a check (a step before live-ingest's start step; the watches' shared stop
+  step after the loop step stops it and prints its lines): in a US morning or evening
+  window it dispatches social-post with `kind=storm` when the live map holds closings, and at the schedule's three
+  times `kind=queue` when no run that may post the queue started in the hour before;
+  while `web/index.html` holds the lock it starts nothing (docs/social.md, "Storm reports
+  (after the unlock)"). It never fails a step.
 - **The two loops watch each other.** While the reader job's loop runs,
   `.github/scripts/cross-start.sh flights-live.yml` checks the Flights loop at once and then
   every 10 minutes (in the background, from a step before the loop step; a step right after

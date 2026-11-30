@@ -109,3 +109,24 @@ def test_only_the_known_files_within_their_size_are_taken(
 def test_a_render_without_a_picture_hands_nothing_over(tmp_path: Path) -> None:
     with pytest.raises(RelayError, match=r"no picture\.json"):
         send(tmp_path, print, None)
+
+
+def test_a_storm_renders_story_and_card_travel_and_are_size_checked(tmp_path: Path) -> None:
+    folder = tmp_path / "render"
+    folder.mkdir()
+    (folder / "story.json").write_text('{"kind": "m"}')
+    (folder / "storm.json").write_text('{"post": "storm"}')
+    (folder / "storm.png").write_bytes(b"PNG")
+    (folder / "picture.json").write_text("{}")
+    (folder / "other.txt").write_text("never sent")
+    lines: list[str] = []
+    digest = relay.send(folder, lines.append, None)
+    out = tmp_path / "out"
+    names = relay.receive("\n".join(lines), digest, out)
+    assert sorted(names) == ["picture.json", "storm.json", "storm.png", "story.json"]
+    assert (out / "story.json").read_text() == '{"kind": "m"}'
+    assert relay.FILES["story.json"] == 64 * 1024
+    (folder / "story.json").write_text("x" * (64 * 1024 + 1))
+    lines = []
+    digest = relay.send(folder, lines.append, None)
+    assert "story.json" not in relay.receive("\n".join(lines), digest, tmp_path / "out2")

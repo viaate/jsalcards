@@ -61,9 +61,12 @@ from playwright.sync_api import (
     sync_playwright,
 )
 from playwright.sync_api import Error as PlaywrightError
+from shapely.geometry.base import BaseGeometry
 
 from snowlight.directory.points import PointsFormatError, decode
-from snowlight.social.cards import POSTS, CardError, Post, compose
+from snowlight.social import storm as storms
+from snowlight.social.cards import POSTS, CardError, Post, compose, storm_card
+from snowlight.social.content import Site
 from snowlight.social.picture import (
     FILE,
     HEIGHT,
@@ -77,7 +80,10 @@ from snowlight.social.picture import (
     Taken,
     calm_regions,
     choose,
+    lit_schools,
     region,
+    school_zones,
+    story_picture,
 )
 from snowlight.social.rules import Facts, chances_shown, closings_shown
 from snowlight.social.shot import screenshot
@@ -178,6 +184,25 @@ class View:
     place: str
 
 
+STORY: Final = "story.json"
+"""A storm render's story beside its picture (:class:`snowlight.social.storm.Story`)."""
+
+
+@dataclass(frozen=True, slots=True)
+class StormInputs:
+    """What a ``--storm`` render reads beside the page's files: whether the checked-out site
+    is open (:func:`snowlight.social.content.site_of`), the map's city points and the state
+    outlines (:func:`snowlight.social.storm.cities_of`, :func:`~.storm.state_shapes`)."""
+
+    site: Site | None
+    cities: tuple[storms.City, ...]
+    shapes: tuple[tuple[str, BaseGeometry], ...]
+
+
+class NoStoryError(RenderError):
+    """A storm render with no story to picture (a quiet map, a locked site): nothing to take."""
+
+
 @dataclass(slots=True)
 class Kept:
     """A file the page read: where from, its status, headers and bytes."""
@@ -221,17 +246,21 @@ def directory_of(meta: bytes, points: bytes) -> Directory:
     ids = parsed.get("ids") if isinstance(parsed, dict) else None
     districts = parsed.get("districts") if isinstance(parsed, dict) else None
     district_ids = districts.get("ids") if isinstance(districts, dict) else None
+    names = districts.get("names", []) if isinstance(districts, dict) else []
     generated_on = parsed.get("generated_on") if isinstance(parsed, dict) else None
     if (
         not isinstance(ids, list)
         or not isinstance(district_ids, list)
         or not isinstance(generated_on, str)
-        or not all(isinstance(value, str) for value in ids + district_ids)
+        or not isinstance(names, list)
+        or not all(isinstance(value, str) for value in ids + district_ids + names)
     ):
         raise RenderError("the school directory's meta.json is malformed")
     if len(ids) != len(decoded) or len(district_ids) != decoded.district_count:
         raise RenderError("the school directory's meta.json and points.bin disagree")
-    return Directory(generated_on, tuple(ids), tuple(district_ids), decoded)
+    if names and len(names) != len(district_ids):
+        raise RenderError("the school directory's district names and ids disagree")
+    return Directory(generated_on, tuple(ids), tuple(district_ids), decoded, tuple(names))
 
 
 def _json(kept: Kept | None) -> Mapping[str, object] | None:
@@ -481,7 +510,8 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
     view: View | None,
     chances: bool,
     closings: bool,
-) -> Taken:
+    storm: StormInputs | None = None,
+) -> tuple[Taken, storms.Story | None]:
     context = browser.new_context(
         viewport={"width": WIDTH, "height": HEIGHT},
         device_scale_factor=1,
@@ -521,28 +551,20 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
             # LIVE: while they are TESTING no picture is of a chance, and no words give one.
             zones = attempt.zones(page, root)
             predictions = zones if chances else None
-            picture = (
-                choose(
-                    closings=closings_file,
-                    predictions=predictions,
-                    directory=directory,
-                    now=now(),
-                    chances=chances,
-                    closings_shown=closings,
-                    zones=zones,
+            story: storms.Story | None = None
+            if storm is not None:
+                story, picture = _storm_view(
+                    storm, closings_file, zones, directory, now(), shown=closings, say=say
                 )
-                if view is None
-                else region(
-                    query=view.query,
-                    place=view.place,
-                    closings=closings_file,
-                    directory=directory,
-                    now=now(),
-                    closings_shown=closings,
-                    zones=zones,
+                say(f"social: the picture is the storm view {picture.query} ({story.slot})")
+                attempt.take(page, picture, out)
+            else:
+                picture = _view(
+                    view, closings_file, predictions, zones, directory, now(), chances, closings
                 )
-            )
-            if view is None and picture.kind == "national" and picture.seen.chance is None:
+            if storm is not None:
+                pass  # taken above
+            elif view is None and picture.kind == "national" and picture.seen.chance is None:
                 # Nothing lit: a region's city lights, never the bare national map (the site
                 # draws no school specks at that zoom), unless every region tried fails.
                 picture = _calm(
@@ -562,6 +584,8 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
                     f" {picture.query or '(national)'}"
                 )
                 attempt.take(page, picture, out)
+        except NoStoryError:
+            raise
         except (RenderError, PictureError, PlaywrightError) as error:
             # No message that leaves this attempt carries the lock value.
             raise RenderError(_short(error).replace(value, "[lock]")) from None
@@ -576,7 +600,76 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
         lit=picture.lit,
         seen=picture.seen,
         file=FILE,
+        slot=story.slot if story is not None else None,
+    ), story
+
+
+def _view(  # noqa: PLR0913, PLR0917 - the view and the live files
+    view: View | None,
+    closings_file: Mapping[str, object] | None,
+    predictions: Mapping[str, object] | None,
+    zones: Mapping[str, object] | None,
+    directory: Directory,
+    now: datetime,
+    chances: bool,
+    closings: bool,
+) -> Picture:
+    """The post's view (:func:`choose`), or the calm view asked for (:func:`region`)."""
+    if view is not None:
+        return region(
+            query=view.query,
+            place=view.place,
+            closings=closings_file,
+            directory=directory,
+            now=now,
+            closings_shown=closings,
+            zones=zones,
+        )
+    return choose(
+        closings=closings_file,
+        predictions=predictions,
+        directory=directory,
+        now=now,
+        chances=chances,
+        closings_shown=closings,
+        zones=zones,
     )
+
+
+def _storm_view(  # noqa: PLR0913 - the inputs, the live files and the time
+    storm: StormInputs,
+    closings_file: Mapping[str, object] | None,
+    zones: Mapping[str, object] | None,
+    directory: Directory,
+    now: datetime,
+    *,
+    shown: bool,
+    say: Callable[[str], None],
+) -> tuple[storms.Story, Picture]:
+    """A storm render's story and its picture, framed on the story's counted schools.
+
+    Raises:
+        NoStoryError: the site is not open, closings are not LIVE, or the map tells no story.
+        PictureError: a live file is malformed.
+    """
+    if storm.site != "live":
+        raise NoStoryError("the site is not open: no storm story")
+    if not shown or closings_file is None:
+        raise NoStoryError("closings are not LIVE: no storm story")
+    areas = storms.areas(directory, storm.cities, storm.shapes)
+    told = storms.framed(
+        closings=closings_file, predictions=zones, directory=directory, areas=areas, now=now
+    )
+    if told is None:
+        raise NoStoryError("the map tells no storm story now")
+    story, schools = told
+    lit = lit_schools(closings_file, directory, now, school_zones(zones, directory))
+    if lit is None:
+        raise NoStoryError("the map lights no school")
+    statuses = [storms.STATUS_WORDS[i] for i, n in enumerate(story.counts) if n]
+    aim = f"the {' and '.join(statuses)} schools of {story.where}"
+    say(f"social: the storm story is {story.slot}")
+    return story, story_picture(schools, aim, lit, directory, now)
 
 
 def _calm(  # noqa: PLR0913 - the attempt and the live files
@@ -680,6 +773,8 @@ def render(  # noqa: PLR0913 - the render's parts
     view: View | None = None,
     fallback: bool = False,
     sandbox: bool = False,
+    storm: StormInputs | None = None,
+    no_story: Callable[[], None] | None = None,
 ) -> Taken | None:
     """The fresh picture in ``out`` and a card over it for each kind of post
     (``dev-log.png``, ``waitlist.png`` and their notes, :mod:`snowlight.social.cards`), or
@@ -688,7 +783,12 @@ def render(  # noqa: PLR0913 - the render's parts
 
     ``live`` serves the live files from a local folder instead of the live root (a dry run
     against a local build); ``view`` and ``fallback`` make the image library's dated cards.
-    The workflow passes none of them; it passes ``sandbox`` (:func:`launch`). ``facts`` holds
+    The workflow passes none of them; it passes ``sandbox`` (:func:`launch`), and ``storm``
+    on a dispatched storm run: then the picture is the story's (:func:`snowlight.social.
+    storm.find`), framed on its counted schools, with ``story.json`` beside it and the storm
+    card alone; with no story (the site locked, closings not LIVE, a quiet map) nothing is
+    taken, no file is written and ``no_story`` is called (so the caller tells a quiet map
+    from a render that failed every try). ``facts`` holds
     the facts file's switches (:func:`snowlight.social.rules.chances_shown`,
     :func:`snowlight.social.rules.closings_shown`):
     without them no picture or card gives a chance or shows closings, and a card's line must be
@@ -697,7 +797,13 @@ def render(  # noqa: PLR0913 - the render's parts
     chances = chances_shown(facts)
     closings = closings_shown(facts)
     out.mkdir(parents=True, exist_ok=True)
-    stale_files = [FILE, NOTE, *(f"{post}.{ext}" for post in POSTS for ext in ("png", "json"))]
+    posts: tuple[Post, ...] = (*POSTS, "storm")
+    stale_files = [
+        FILE,
+        NOTE,
+        STORY,
+        *(f"{post}.{ext}" for post in posts for ext in ("png", "json")),
+    ]
     for stale in stale_files:
         (out / stale).unlink(missing_ok=True)
     with sync_playwright() as playwright:
@@ -705,7 +811,7 @@ def render(  # noqa: PLR0913 - the render's parts
         try:
             for attempt in range(1, attempts + 1):
                 try:
-                    taken = _attempt(
+                    taken, story = _attempt(
                         browser,
                         site=site,
                         out=out,
@@ -715,13 +821,23 @@ def render(  # noqa: PLR0913 - the render's parts
                         view=view,
                         chances=chances,
                         closings=closings,
+                        storm=storm,
                     )
+                except NoStoryError as error:
+                    say(f"social: {error}")
+                    if no_story is not None:
+                        no_story()
+                    return None
                 except (RenderError, PictureError, PlaywrightError) as error:
                     say(f"::warning::social: picture try {attempt} failed: {_short(error)}")
                     (out / FILE).unlink(missing_ok=True)
                     continue
                 (out / NOTE).write_text(taken.model_dump_json(indent=2) + "\n", encoding="utf-8")
                 say(f"social: the picture shows: {taken.shows}")
+                if story is not None:
+                    (out / STORY).write_text(story.model_dump_json(indent=2) + "\n", "utf-8")
+                    _storm_card(browser, taken, story, out, facts=facts, say=say)
+                    return taken
                 for post in POSTS:
                     _card(browser, taken, out, post, fallback=fallback, facts=facts, say=say)
                 return taken
@@ -748,6 +864,28 @@ def _card(  # noqa: PLR0913 - the card's parts
             say(f"::warning::social: the {post} card, try {attempt}, failed: {_short(error)}")
             for ext in ("png", "json"):
                 (out / f"{post}.{ext}").unlink(missing_ok=True)
+            continue
+        return
+
+
+def _storm_card(  # noqa: PLR0913 - the card's parts
+    browser: Browser,
+    taken: Taken,
+    story: storms.Story,
+    out: Path,
+    *,
+    facts: Facts,
+    say: Callable[[str], None],
+) -> None:
+    """The storm card over the story's picture, tried twice; none after two failures (then
+    no storm report posts)."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            storm_card(browser, taken, story, out / FILE, out, facts=facts, say=say)
+        except (CardError, PlaywrightError) as error:
+            say(f"::warning::social: the storm card, try {attempt}, failed: {_short(error)}")
+            for ext in ("png", "json"):
+                (out / f"storm.{ext}").unlink(missing_ok=True)
             continue
         return
 
