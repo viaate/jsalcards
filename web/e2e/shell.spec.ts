@@ -1206,13 +1206,13 @@ test.describe('handover to the WebGL map', () => {
     // The root alone makes the first script longer than the suite's build's.
     test.setTimeout(240_000);
     const workflow = readFileSync(path.join(WEB, '../.github/workflows/preview.yml'), 'utf8');
-    expect(workflow).toContain('run: npx vite build --base="${BASE_PATH}/"');
+    // The step runs the live files' fetch for the school pages first (docs/school-pages.md), then
+    // this build, and its env follows the build line.
+    expect(workflow).toContain('\n          npx vite build --base="${BASE_PATH}/"\n        env:\n');
     // The build step's settings, as that workflow writes them: every VITE_ one it gives the
     // build is given to this one, so a setting added there, or a default given to one, is
     // built with here too or fails here.
-    const step = (workflow.split('run: npx vite build --base="${BASE_PATH}/"\n')[1] ?? '').split(
-      '\n',
-    );
+    const step = (workflow.split('npx vite build --base="${BASE_PATH}/"\n')[1] ?? '').split('\n');
     const indent = (line: string): number => line.length - line.trimStart().length;
     const envAt = step.findIndex((line) => line.trim() === 'env:');
     expect(envAt, "the build step's env").toBe(0);
