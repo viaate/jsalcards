@@ -41,8 +41,6 @@ function deepFreeze<T>(value: T): T {
 export const chanceCopy = /* @__PURE__ */ deepFreeze({
   /** Before the weekday: "Chance of no school Tuesday". */
   noSchool: 'Chance of no school',
-  /** Under it, where the chance is the nation's record for want of the region's days. */
-  fewRecords: 'Not many past days like this nearby',
   /** The chart's titles. */
   snowTitle: 'Snow on the ground, hour by hour',
   /** The night chart's title (data/night.ts): new snow, never depth. */
@@ -1593,8 +1591,6 @@ const row = {
   placeMore: 'Districts with more of them close less often on each one.',
   placeFewer: 'Districts with fewer of them close more often on each one.',
   placeSame: 'That is about the same as a typical district.',
-  placeUnknown:
-    'We do not know how often these alerts come here. So this does not change the chance.',
   placeRegion: (less: boolean, join: 'also' | 'but' | null) =>
     `${join === 'also' ? 'Districts in its part of the country also' : join === 'but' ? 'But districts in its part of the country' : 'Districts in its part of the country'} close ${less ? 'less' : 'more'} on these days.`,
   placeHeld: 'We also keep days off in one winter in a normal range.',

@@ -598,25 +598,17 @@ describe('the chance section', () => {
     expect(section.querySelector('.delay')).toBeNull();
   });
 
-  it('with few local records, shows the number lighter and says so on its own line under the meaning', () => {
-    vi.useFakeTimers({ now: A_NOW });
-    const section = show({ ...chance(true), fewRecords: chanceCopy.fewRecords });
-    expect(text(section, '.number')).toEqual(['64%']);
-    expect(section.querySelectorAll('.number.is-thin')).toHaveLength(1);
-    expect(text(section, '.few')).toEqual(['Not many past days like this nearby']);
-    // Directly under "Chance of no school Tuesday", before what moved it.
-    const meaning = section.querySelector('.meaning');
-    expect(meaning?.nextElementSibling?.className).toMatch(/\bfew\b/u);
-    expect(meaning?.nextElementSibling?.nextElementSibling?.className).toMatch(/\bchange\b/u);
-    expect(text(section, '.meaning')).toEqual(['64% Chance of no school Tuesday']);
-  });
-
-  it('without the flag, shows the number and its meaning as before', () => {
+  it('shows the number and its meaning, then what moved it, and never that there are few records (the owner, Nov 30)', () => {
     vi.useFakeTimers({ now: A_NOW });
     const section = show(chance(true));
+    expect(text(section, '.number')).toEqual(['64%']);
     expect(section.querySelector('.few')).toBeNull();
     expect(section.querySelector('.is-thin')).toBeNull();
-    expect(section.textContent).not.toContain(chanceCopy.fewRecords);
+    // Directly under "Chance of no school Tuesday", what moved it.
+    const meaning = section.querySelector('.meaning');
+    expect(meaning?.nextElementSibling?.className).toMatch(/\bchange\b/u);
+    expect(text(section, '.meaning')).toEqual(['64% Chance of no school Tuesday']);
+    expect(section.textContent).not.toMatch(/few local|not many past/iu);
   });
 });
 

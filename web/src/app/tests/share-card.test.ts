@@ -120,7 +120,6 @@ describe('a share card, from the panel’s view', () => {
       meaning: view.chance?.meaning,
       // The day the chance is for, named in full as a status's is: a post outlasts its week.
       day: 'Tuesday, Jan 13',
-      fewRecords: null,
     });
     expect(view.chance?.day).toBe('2026-01-13');
     expect(model.chance?.meaning).toBe(chanceFormat.chanceOn('2026-01-13'));

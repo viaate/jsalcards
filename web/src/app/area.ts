@@ -43,7 +43,7 @@
 import { STATUS_KEYS, copy } from '../copy';
 import type { StatusKey } from '../copy';
 import { areaFormat } from '../copy-area';
-import { chanceCopy, chanceFormat } from '../copy-chance';
+import { chanceFormat } from '../copy-chance';
 import type { Zones } from '../copy-chance';
 import { format } from '../copy-format';
 import { AREA_MIN_SCHOOLS, AREA_NEAR_MILES } from '../data/areas-format';
@@ -71,7 +71,7 @@ import type { Outlook, StatusRow } from '../data/school-day';
 import type { ReplayOn } from '../data/replay';
 import { PUBLISHED_PATHS, Status } from '../types/generated';
 import type { DirectoryStamp, LocalDate, SchoolId } from '../types/generated';
-import { chartView, fewLocalRecords, headlineDay, nextTurn } from './chance';
+import { chartView, headlineDay, nextTurn } from './chance';
 import type { ChartView } from './chance';
 import { districtShown, kindOf, readLiveFiles, shownName, townOf, viewerTimeZone } from './school';
 import type { LiveFiles } from './school';
@@ -113,14 +113,6 @@ export interface AreaChanceView {
   readonly number: string;
   /** "Chance of no school Tuesday". */
   readonly meaning: string;
-  /**
-   * "Few local records", under the meaning, where every school the chance counts is counted by
-   * a forecast that says few local records (`fewLocalRecords`: a day with a weather alert, and
-   * a base that names the nation for want of the region's days): then every part of the number
-   * is a few-local-records chance, and it shows lighter. Null where any part is a posted
-   * status, a day with no threat, a day with no alert, or a chance with local records.
-   */
-  readonly fewRecords: string | null;
   /** Who decides, most students first. */
   readonly why: readonly AreaWhyRow[];
   /** How many of the area's schools the chance leaves out, and why; null when it counts them all. */
@@ -391,10 +383,6 @@ export function areaChance(
   });
   if (students <= 0) return null;
   const chance = sum / students;
-  const thin = counted.every((count, i) => {
-    const shown = days[i]?.shown ?? null;
-    return count === null || (count.how === 'forecast' && shown !== null && fewLocalRecords(shown));
-  });
 
   // Who decides: a district, or a school outside one deciding for itself, and what it counts as.
   interface Decider {
@@ -526,7 +514,6 @@ export function areaChance(
     day,
     number,
     meaning,
-    fewRecords: thin ? chanceCopy.fewRecords : null,
     why,
     left,
     chart,

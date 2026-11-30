@@ -39,7 +39,6 @@ const NBSP = '\u00a0';
 function forms(): string[] {
   const out: string[] = [
     chanceCopy.fold,
-    chanceCopy.fewRecords,
     ...Object.values(plain.part),
     headline.ice,
     headline.cold,
@@ -97,9 +96,7 @@ function forms(): string[] {
           }
         }
       }
-      out.push(
-        `${row.placeUnknown} ${row.placeRegion(false, null)} ${row.up} ${row.notHabitPrivate(k)}`,
-      );
+      out.push(`${row.placeRegion(false, null)} ${row.up} ${row.notHabitPrivate(k)}`);
       out.push(`${row.fallbackStart(ALERTS[0], 'Wednesday', d, 57)} ${row.fallbackPlace}`);
     }
     for (const who of ['nearby', 'county', 'state', 'region', 'nation']) {

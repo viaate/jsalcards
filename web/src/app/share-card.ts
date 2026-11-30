@@ -52,8 +52,6 @@ export interface CardChance {
   readonly meaning: string;
   /** "Tuesday, Jan 13", the day the chance is for, named in full: a card outlasts its week. */
   readonly day: string;
-  /** "Few local records", where the panel says it, or null. */
-  readonly fewRecords: string | null;
 }
 
 export interface CardModel {
@@ -140,7 +138,6 @@ export function cardModel(input: CardInput): CardModel | null {
           number: shareFormat.percent(view.chance.number),
           meaning: view.chance.meaning,
           day: shareFormat.cardDay(view.chance.day),
-          fewRecords: view.chance.fewRecords,
         };
   const at = earliest([
     lines.length > 0 ? facts.statusAt : null,

@@ -18,7 +18,6 @@ import {
   chartScale,
   chartTimes,
   chartView,
-  fewLocalRecords,
   headlineDay,
   hoursPerBar,
   neighborPosts,
@@ -496,7 +495,6 @@ describe('what the section leaves out', () => {
       day: '2026-01-12',
       number: '50',
       meaning: 'Chance of no school Monday',
-      fewRecords: null,
       moved: null,
       moments: [],
       chart: null,
@@ -1595,49 +1593,21 @@ describe('few local records', () => {
     return { ...night, tomorrow: { ...tomorrow, reasons } };
   }
 
-  it('says it under the meaning on a day with a weather alert whose base is the nation’s record for want of local days', () => {
-    const thin = chanceView(nightBefore({ outlook: outlook(true, [0, 2]) }));
-    expect(thin).toMatchObject({
-      number: '64',
-      meaning: 'Chance of no school Tuesday',
-      fewRecords: 'Not many past days like this nearby',
-    });
-    expect(thin?.fewRecords).toBe(chanceCopy.fewRecords);
-    // Any alert class names its weather: an advisory's winter storm, a cold warning's cold.
-    for (const reason of [Reason.winter_storm, Reason.extreme_cold, Reason.ice, Reason.hurricane]) {
-      const forecast = outlook(true, [reason]).tomorrow;
-      expect(forecast?.state === 'forecast' && fewLocalRecords(forecast)).toBe(true);
+  it('never says there are few local records, on an alert day or a calm one: the view is the one with local records (the owner, Nov 30)', () => {
+    const days: readonly (readonly Reason[])[] = [
+      [0, 2],
+      [],
+      [Reason.winter_storm],
+      [Reason.extreme_cold],
+    ];
+    for (const reasons of days) {
+      const thin = chanceView(nightBefore({ outlook: outlook(true, reasons) }));
+      expect(thin).toMatchObject({ number: '64', meaning: 'Chance of no school Tuesday' });
+      expect(thin).not.toHaveProperty('fewRecords');
+      // Compared as text, as the view holds functions made anew for each.
+      const plain = chanceView(nightBefore({ outlook: outlook(false, reasons) }));
+      expect(JSON.stringify(thin)).toBe(JSON.stringify(plain));
+      expect(JSON.stringify(thin)).not.toMatch(/few local|not many past/iu);
     }
-  });
-
-  it('says nothing on a calm day, even where its base is the nation’s record', () => {
-    // The plain no-alert class: the file's reasons are empty.
-    const calm = chanceView(nightBefore({ outlook: outlook(true, []) }));
-    expect(calm).toMatchObject({ number: '64', meaning: 'Chance of no school Tuesday' });
-    expect(calm?.fewRecords).toBeNull();
-    // Everything else on the panel is as on any other day.
-    const plain = chanceView(nightBefore({ outlook: outlook(false, []) }));
-    // Compared as text, as the view holds functions made anew for each.
-    expect(JSON.stringify(calm)).toBe(JSON.stringify(plain));
-  });
-
-  it('says nothing on an alert day whose base has local records', () => {
-    expect(chanceView(nightBefore({ outlook: outlook(false, [0, 2]) }))?.fewRecords).toBeNull();
-    expect(chanceView(nightBefore())?.fewRecords).toBeNull();
-    expect(chanceView(nextMorning())?.fewRecords).toBeNull();
-  });
-
-  it('says nothing for a file without the flag', () => {
-    // A forecast from before the section, on an alert day: no detail at all.
-    const bare: Outlook = {
-      today: { state: 'forecast', noSchool: 0.5, delay: 0, reasons: [0], day: '2026-01-12' },
-      tomorrow: null,
-      timeZone: ZONE,
-    };
-    const old = chanceView(nightBefore({ outlook: bare, now: at('2026-01-12T10:00:00Z') }));
-    expect(old?.number).toBe('50');
-    expect(old?.fewRecords).toBeNull();
-    // A file from before the flag: the detail reads it false (forecast-detail.ts).
-    expect(chanceView(nightBefore({ outlook: outlook(false, [0]) }))?.fewRecords).toBeNull();
   });
 });

@@ -46,7 +46,7 @@ import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
-import { chanceCopy, chanceFormat } from '../src/copy-chance';
+import { chanceFormat } from '../src/copy-chance';
 import { detailsFormat } from '../src/copy-details';
 import { format } from '../src/copy-format';
 import { seasonFormat } from '../src/copy-season';
@@ -1032,7 +1032,7 @@ for (const [device, options] of DEVICES) {
       await area.context.close();
     });
 
-    test('a chance with few local records on a day with a weather alert shows lighter with its line under the meaning in the school and area panels, and none on a calm day or without the flag', async ({
+    test('a chance whose base has few local records reads as any other in the school and area panels: no line saying so, the number in its usual color (the owner, Nov 30)', async ({
       browser,
     }) => {
       const { live } = theSite();
@@ -1043,26 +1043,27 @@ for (const [device, options] of DEVICES) {
         ]);
       };
       const WHITE = 'rgb(245, 245, 245)';
-      const GRAY = 'rgb(163, 163, 163)';
+      // The words the panels said before the owner's ruling of Nov 30, which none says now.
+      const FEW = /few local|not many past/iu;
       const colorOf = (number: Locator): Promise<string> =>
         number.evaluate((node) => getComputedStyle(node).color);
 
-      // A day with an advisory: the school panel, then the area panel, both say it.
+      // A day with an advisory: the school panel, then the area panel, neither says it.
       serve(THIN_FORECAST);
       const school = await visit(browser, options, { query: `?school=${ALPHA}` });
       const section = school.page.locator('aside.detail .chance');
       const number = section.locator('.number');
       await expect(number).toHaveText('74%', SETTLE);
       await expect(section.locator('.meaning')).toContainText(chanceFormat.chanceOn(TODAY));
-      await expect(section.locator('.few')).toHaveText(chanceCopy.fewRecords);
-      await expect(section.locator('.meaning + .few')).toHaveCount(1);
-      await expect(number).toHaveClass(/\bis-thin\b/u);
+      await expect(section.locator('.few')).toHaveCount(0);
+      await expect(section).not.toContainText(FEW);
+      await expect(number).not.toHaveClass(/\bis-thin\b/u);
       // The start's title names the alert, and its line does not say it again.
       await expect(section.locator('.sum > li').first().locator('.name')).toHaveText(
         'Winter advisory',
       );
       await expect(section.locator('.sum > li').first()).not.toContainText('Those are days with');
-      expect(await colorOf(number)).toBe(GRAY);
+      expect(await colorOf(number)).toBe(WHITE);
       expect(school.problems).toEqual([]);
       await school.context.close();
 
@@ -1072,14 +1073,14 @@ for (const [device, options] of DEVICES) {
       const areaNumber = panel.locator('.number');
       await expect(areaNumber).toHaveText('74%', SETTLE);
       await expect(panel.locator('.meaning')).toContainText(chanceFormat.chanceOn(TODAY));
-      await expect(panel.locator('.meaning + .few')).toHaveText(chanceCopy.fewRecords);
-      await expect(panel.locator('.few')).toHaveCount(1);
-      await expect(areaNumber).toHaveClass(/\bis-thin\b/u);
-      expect(await colorOf(areaNumber)).toBe(GRAY);
+      await expect(panel.locator('.few')).toHaveCount(0);
+      await expect(panel).not.toContainText(FEW);
+      await expect(areaNumber).not.toHaveClass(/\bis-thin\b/u);
+      expect(await colorOf(areaNumber)).toBe(WHITE);
       expect(area.problems).toEqual([]);
       await area.context.close();
 
-      // A calm day whose base is as thin: both panels as before the marker.
+      // A calm day whose base is as thin: both panels the same.
       serve(CALM_THIN_FORECAST);
       const calm = await visit(browser, options, { query: `?school=${ALPHA}` });
       const calmSection = calm.page.locator('aside.detail .chance');
@@ -1087,7 +1088,7 @@ for (const [device, options] of DEVICES) {
       await expect(calmSection.locator('.meaning')).toContainText(chanceFormat.chanceOn(TODAY));
       await expect(calmSection.locator('.few')).toHaveCount(0);
       await expect(calmSection.locator('.number')).not.toHaveClass(/\bis-thin\b/u);
-      await expect(calmSection).not.toContainText(chanceCopy.fewRecords);
+      await expect(calmSection).not.toContainText(FEW);
       expect(await colorOf(calmSection.locator('.number'))).toBe(WHITE);
       expect(calm.problems).toEqual([]);
       await calm.context.close();
@@ -1099,7 +1100,7 @@ for (const [device, options] of DEVICES) {
       await expect(calmPanel.locator('.meaning')).toContainText(chanceFormat.chanceOn(TODAY));
       await expect(calmPanel.locator('.few')).toHaveCount(0);
       await expect(calmPanel.locator('.number')).not.toHaveClass(/\bis-thin\b/u);
-      await expect(calmPanel).not.toContainText(chanceCopy.fewRecords);
+      await expect(calmPanel).not.toContainText(FEW);
       expect(await colorOf(calmPanel.locator('.number'))).toBe(WHITE);
       expect(calmArea.problems).toEqual([]);
       await calmArea.context.close();
@@ -1113,7 +1114,7 @@ for (const [device, options] of DEVICES) {
         await expect(shown.locator('.meaning')).toContainText(chanceFormat.chanceOn(TODAY));
         await expect(shown.locator('.few')).toHaveCount(0);
         await expect(shown.locator('.number')).not.toHaveClass(/\bis-thin\b/u);
-        await expect(shown).not.toContainText(chanceCopy.fewRecords);
+        await expect(shown).not.toContainText(FEW);
         expect(await colorOf(shown.locator('.number'))).toBe(WHITE);
         expect(plain.problems).toEqual([]);
         await plain.context.close();

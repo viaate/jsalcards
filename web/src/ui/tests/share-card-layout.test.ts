@@ -194,7 +194,6 @@ const STATUS_ORDER: readonly Role[] = [
   'words',
   'more',
   'chance',
-  'few',
   'as-of',
   'season',
   'host',
@@ -206,7 +205,6 @@ const CHANCE_ORDER: readonly Role[] = [
   'digits',
   'meaning',
   'chance-day',
-  'few',
   'more',
   'as-of',
   'season',
@@ -678,28 +676,10 @@ describe('a share card’s layout', () => {
         '64% · Chance of no school Tuesday',
       ]);
     }
-    // And under it the few-records line, where the chance has one, set as the place is.
-    const withChance = sample('closed-with-chance-story');
-    const few = layoutCard(
-      {
-        ...withChance,
-        chance:
-          withChance.chance === null
-            ? null
-            : { ...withChance.chance, fewRecords: 'Few local records' },
-      },
-      'story',
-      face,
-    );
-    const [line] = runsOf(few, 'chance');
-    const [under] = runsOf(few, 'few');
-    expect(under?.text).toBe('Few local records');
-    expect(under?.color).toBe(few.colors.small);
-    expect(under?.weight).toBe(500);
-    expect((under?.y ?? 0) - CAP * (under?.size ?? 0) - (line?.y ?? 0)).toBeCloseTo(
-      Math.round(22 * few.K),
-      6,
-    );
+    // And nothing under it: no card says there are few records (the owner, Nov 30).
+    const closed = layoutCard(sample('closed-with-chance-story'), 'story', face);
+    expect(runsOf(closed, 'chance')).toHaveLength(1);
+    expect(closed.runs.map((run) => run.text).join(' ')).not.toMatch(/few local|not many past/iu);
   });
 
   it('leaves out its least needed lines first, in one order, and is not made where that is not enough', () => {
@@ -708,7 +688,7 @@ describe('a share card’s layout', () => {
       said: ['words'],
       season: ['season'],
       reason: ['reason', 'words'],
-      more: ['more', 'chance', 'few'],
+      more: ['more', 'chance'],
     };
     const model = heaviest();
     expect(model.lines).toHaveLength(2);
@@ -925,7 +905,6 @@ describe('a share card’s layout', () => {
     expect(lit('chance-over-99-story')).toBe(50);
     expect(TICKS_TALLEST).toEqual({ story: 240, post: 170 });
     let seen = 0;
-    let lighter = 0;
     for (const { name, kind, model, layout } of LAID) {
       const { ticks } = layout;
       if (ticks === null) continue;
@@ -945,16 +924,14 @@ describe('a share card’s layout', () => {
       expect(sign.size).toBe(Math.floor(digits.size * 0.42));
       expect(sign.y - CAP * sign.size).toBeCloseTo(digits.y - CAP * digits.size, 6);
       expect(sign.x).toBeCloseTo(LEFT + digits.width + 0.06 * digits.size, 6);
-      // With few local records the number is lighter, as the panel shows it.
-      const few = (model.chance?.fewRecords ?? null) !== null;
-      if (few) lighter++;
-      const color = few ? layout.colors.small : layout.colors.big;
-      expect([digits.color, sign.color], name).toEqual([color, color]);
+      // The number in the big type's color on every card: none says there are few records (the
+      // owner, Nov 30).
+      expect([digits.color, sign.color], name).toEqual([layout.colors.big, layout.colors.big]);
       expect(runsOf(layout, 'chance-day')[0]?.color).toBe(layout.colors.small);
-      expect(said(layout, 'few')).toBe(model.chance?.fewRecords ?? '');
+      expect(JSON.stringify(layout.runs), name).not.toMatch(/few local|not many past/iu);
+      expect(model.chance, name).not.toHaveProperty('fewRecords');
     }
     expect(seen).toBeGreaterThanOrEqual(12);
-    expect(lighter).toBeGreaterThan(0);
   });
 
   it('stands the crystal on the hill, under the answer, and never moves the hill', () => {

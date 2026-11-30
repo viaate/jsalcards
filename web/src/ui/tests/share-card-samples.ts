@@ -10,7 +10,7 @@
  */
 import type { CardChance, CardKind, CardLine, CardModel } from '../../app/share-card';
 import { copy } from '../../copy';
-import { chanceCopy, chanceFormat } from '../../copy-chance';
+import { chanceFormat } from '../../copy-chance';
 import { detailsCopy } from '../../copy-details';
 import { format } from '../../copy-format';
 import { shareFormat } from '../../copy-share';
@@ -69,12 +69,11 @@ const EARLY = line('earlyDismissal', copy.statusLine.earlyDismissal.today, {
 });
 const OPEN = line('open', copy.open.today);
 
-function chance(number: string, day = TOMORROW, few = false): CardChance {
+function chance(number: string, day = TOMORROW): CardChance {
   return {
     number: shareFormat.percent(number),
     meaning: chanceFormat.chanceOn(day),
     day: shareFormat.cardDay(day),
-    fewRecords: few ? chanceCopy.fewRecords : null,
   };
 }
 
@@ -141,8 +140,8 @@ export const EXTRA_SAMPLES: readonly CardSample[] = [
   ...both('chance-under-1', model({ chance: chance('<1'), asOf: EVENING })),
   ...both('chance-over-99', model({ chance: chance('>99'), asOf: EVENING })),
   ...both(
-    'chance-few-records',
-    model({ chance: chance('64', '2026-01-14', true), season: SEASON, asOf: EVENING }),
+    'chance-wednesday',
+    model({ chance: chance('64', '2026-01-14'), season: SEASON, asOf: EVENING }),
   ),
   ...both('closed-with-chance', model({ lines: [CLOSED], chance: chance('64'), season: SEASON })),
   ...both('open-with-chance', model({ lines: [OPEN], chance: chance('64') })),

@@ -1321,38 +1321,23 @@ describe('few local records over an area', () => {
     )?.chance;
   }
 
-  it('says it where every school counted has a few-local-records chance', () => {
+  it('never says there are few local records: the chance reads as with local records (the owner, Nov 30)', () => {
     const one: AreaRecord = { ...AREA, own: AREA.own.slice(0, 2), near: [] };
-    const alone = chanceOf(predictions(thin(0.74), forecast(0.31)), one);
-    expect(alone?.number).toBe('74');
-    expect(alone?.fewRecords).toBe('Not many past days like this nearby');
-    // Two districts, each the nation's record for want of local days.
-    expect(chanceOf(predictions(thin(0.74), thin(0.74)))?.fewRecords).toBe(
-      'Not many past days like this nearby',
-    );
-  });
-
-  it('says nothing where any part of the number is not a few-local-records chance', () => {
-    expect(areaView(input())?.chance?.fewRecords).toBeNull();
-    // A district with its own records beside a thin one.
-    expect(chanceOf(predictions(thin(0.74), forecast(0.31)))?.fewRecords).toBeNull();
-    // A posted closing and a school with no weather threat count in it too.
-    expect(chanceOf(predictions(thin(0.74), thin(0.74)), AREA, true)?.fewRecords).toBeNull();
-  });
-
-  it('says nothing on a calm day, even where every school counted has the nation’s record', () => {
-    const one: AreaRecord = { ...AREA, own: AREA.own.slice(0, 2), near: [] };
-    const alone = chanceOf(predictions(thin(0.74, true), forecast(0.31)), one);
-    expect(alone?.number).toBe('74');
-    expect(alone?.fewRecords).toBeNull();
-    expect(chanceOf(predictions(thin(0.74, true), thin(0.74, true)))?.fewRecords).toBeNull();
-    // One calm district beside an alert one leaves it off too.
-    expect(chanceOf(predictions(thin(0.74), thin(0.74, true)))?.fewRecords).toBeNull();
-    // A calm district with local records: nothing, as before.
-    expect(chanceOf(predictions(calm(0.31), calm(0.31)))?.fewRecords).toBeNull();
-  });
-
-  it('says nothing on an alert day where the file has no flag', () => {
-    expect(chanceOf(predictions(forecast(0.74), forecast(0.74)))?.fewRecords).toBeNull();
+    const cases: [PredictionsFile, PredictionsFile, AreaRecord][] = [
+      [predictions(thin(0.74), forecast(0.31)), predictions(forecast(0.74), forecast(0.31)), one],
+      [predictions(thin(0.74), thin(0.74)), predictions(forecast(0.74), forecast(0.74)), PUBLIC],
+      [
+        predictions(thin(0.74, true), thin(0.74, true)),
+        predictions(calm(0.74), calm(0.74)),
+        PUBLIC,
+      ],
+    ];
+    for (const [few, plain, area] of cases) {
+      const shown = chanceOf(few, area);
+      expect(shown?.number).toBe('74');
+      expect(JSON.stringify(shown)).toBe(JSON.stringify(chanceOf(plain, area)));
+      expect(JSON.stringify(shown)).not.toMatch(/few local|not many past/iu);
+      expect(shown).not.toHaveProperty('fewRecords');
+    }
   });
 });

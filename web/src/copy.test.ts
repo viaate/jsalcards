@@ -872,9 +872,10 @@ describe('format', () => {
       expect(allProblems(copyLeaves(shareCopy).map(([, text]) => text))).toEqual([]);
       expect(chanceFormat.weekday('2026-01-13')).toBe('Tuesday');
       expect(chanceFormat.chanceOn('2026-01-14')).toBe('Chance of no school Wednesday');
-      // Under it where the chance is the nation's record for want of local days (WHY-PLAIN).
-      expect(chanceCopy.fewRecords).toBe('Not many past days like this nearby');
-      expect(problems(chanceCopy.fewRecords)).toEqual([]);
+      // Nothing a person sees says there are few records, or that how often alerts come is not
+      // known (the owner, Nov 30).
+      expect(chanceCopy).not.toHaveProperty('fewRecords');
+      expect(chanceFormat.plain.row).not.toHaveProperty('placeUnknown');
       expect(chanceFormat.chanceNumber(0.64)).toBe('64');
       expect(chanceFormat.chanceNumber(0.01)).toBe('1');
       expect(chanceFormat.chanceNumber(0.99)).toBe('99');

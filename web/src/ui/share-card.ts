@@ -137,7 +137,6 @@ export type Role =
   | 'words'
   | 'more'
   | 'chance'
-  | 'few'
   | 'meaning'
   | 'chance-day'
   | 'as-of'
@@ -705,9 +704,6 @@ function planAt(
       if (chance !== null) {
         const text = shareFormat.chanceLine(chance.number, chance.meaning);
         add('chance', fits(read, text, MORE, k(MORE.s)), MORE, colors.type, k(42));
-        if (chance.fewRecords !== null) {
-          add('few', fits(read, chance.fewRecords, PLACE, k(PLACE.s)), PLACE, colors.small, k(22));
-        }
       }
     }
   } else if (chance !== null) {
@@ -728,15 +724,6 @@ function planAt(
       colors.small,
       k(34),
     );
-    if (chance.fewRecords !== null) {
-      add(
-        'few',
-        fits(read, chance.fewRecords, CHANCE_DAY, k(CHANCE_DAY.s)),
-        CHANCE_DAY,
-        colors.small,
-        k(27),
-      );
-    }
     if (want.more) model.lines.forEach(second);
   }
   if (model.asOf !== '')
@@ -850,16 +837,14 @@ function planAt(
     });
     ceiling = bigBase + (bigLines.length - 1) * 0.9 * size + 28;
   } else {
-    // With few local records the number is lighter, as the panel shows it.
-    const color = (chance?.fewRecords ?? null) === null ? colors.big : colors.small;
     const signSize = Math.floor(size * 0.42);
-    put('digits', digits, NUMBER, size, color, bigBase);
+    put('digits', digits, NUMBER, size, colors.big, bigBase);
     put(
       'sign',
       sign,
       NUMBER,
       signSize,
-      color,
+      colors.big,
       bigBase - CAP * size + CAP * signSize,
       LEFT + (ink(read, digits, NUMBER) * size) / 100 + size * 0.06,
     );
@@ -1100,9 +1085,7 @@ export async function renderCard(model: CardModel, kind: CardKind): Promise<Blob
       model.lines.flatMap((line) => [line.headline, line.day, line.detail, line.reason, line.said]),
     )
     .concat(
-      model.chance === null
-        ? []
-        : [model.chance.number, model.chance.meaning, model.chance.day, model.chance.fewRecords],
+      model.chance === null ? [] : [model.chance.number, model.chance.meaning, model.chance.day],
     )
     .filter((text): text is string => text !== null)
     .join(' ');

@@ -219,13 +219,6 @@ export interface ChanceView {
   readonly number: string;
   /** "Chance of no school Tuesday". */
   readonly meaning: string;
-  /**
-   * "Not many past days like this nearby", on its own line under the meaning, where the chance comes with a
-   * weather alert and its base names the nation for want of the region's days
-   * (`fewLocalRecords`); the number then shows lighter. Null otherwise, and for a file
-   * without the flag.
-   */
-  readonly fewRecords: string | null;
   readonly moved: MovedView | null;
   readonly moments: readonly MomentView[];
   readonly chart: ChartView | null;
@@ -556,17 +549,6 @@ export function nextTurn(outlook: Outlook, zone: string, now: Date): Date | null
     (first, turn) => (first === null || turn < first ? turn : first),
     null,
   );
-}
-
-/**
- * Whether a forecast says few local records: its day has a weather alert (the file's reasons
- * name the forecast weather, which the pipeline writes from the day's alert class and leaves
- * empty on a day with none), and its base names the nation for want of the region's recorded
- * days of that weather (`why.base.thin`, read as forecast-detail.ts reads it). A calm day says
- * nothing of it, even where its base is the nation's, and so does a file without the flag.
- */
-export function fewLocalRecords(forecast: Forecast): boolean {
-  return forecast.reasons.length > 0 && forecast.detail?.thin === true;
 }
 
 /**
@@ -1565,7 +1547,6 @@ export function chanceView(input: ChanceInput): ChanceView | null {
     day,
     number,
     meaning,
-    fewRecords: fewLocalRecords(forecast) ? chanceCopy.fewRecords : null,
     moved,
     moments: parts.moments,
     chart,

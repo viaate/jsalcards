@@ -660,13 +660,12 @@ function classView(input: StepsInput): PlainWhyView | null {
   }
   rows.push(...forecast.rows);
 
-  // What did not move it, in one quiet line: how often these alerts come (where it is known),
-  // and the snow.
+  // What did not move it, in one quiet line: how often these alerts come (where it is known:
+  // where it is not, the start row's alert alone, never that it is not known), and the snow.
   const placeQuiet = standing === 0 && days !== null;
-  const still = [
-    quietOf(forecast, klass, placeQuiet),
-    ...(standing === 0 && days === null ? [row.placeUnknown] : []),
-  ].filter((text): text is string => text !== null);
+  const still = [quietOf(forecast, klass, placeQuiet)].filter(
+    (text): text is string => text !== null,
+  );
   return finish(
     percent,
     reason,

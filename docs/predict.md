@@ -2208,28 +2208,12 @@ alert only within the heights it names.
   calm day in the West is often thin. With the committed model, 4,191 of the 18,227
   districts are thin under an advisory (all of California and Nevada among them) and publish
   the nation's 74%.
-- **When "Few local records" shows (owner, 2026-10-25: "only when it is actually
-  happening").** The web shows it as the owner approved on 2026-10-24 (mockup B): the chance
-  number in the panel's gray (`--text-2`, 7.8:1 on the panel) and "Few local records" on its
-  own line directly under "Chance of no school <day>". It shows only for a forecast whose day
-  has a weather alert **and** whose base carries `thin` (`fewLocalRecords` in
-  `web/src/app/chance.ts`). The alert is read from the forecast's `reasons`, which the pass
-  writes from the day's alert class (`why.reasons_for`): an advisory, a winter storm, ice
-  storm, blizzard, lake effect snow, extreme cold or wind chill, hurricane or tropical storm
-  warning names its weather there, and a day with none of them (class `none`, the day after
-  a snow day without one too) leaves it empty. A watch or a cold weather advisory makes no
-  class (they are heads-ups), so such a day's chance is counted over calm days and shows no
-  marker. A day with no threat (`no_threat`), a weekend, a posted status and a file without
-  the flag show no marker either (`forecastDetail` reads `thin` from the base alone, true
-  only on a pooled nation base not read live). In the ZIP code's area panel it shows only
-  where every school the number counts is counted by such a forecast (a posted status, a day
-  with no threat, a day with no alert or a chance with local records in the mix leaves it
-  off). Nothing else changes: on a calm thin day the panel looks as it did before the marker.
-  The 12:09Z pass of 2026-10-25 had 3,146 thin district-days and 15,560 thin private
-  school-days (Monday, all calm): the marker showed on all of them before this rule and shows
-  on none. A dry pass over the October 22 advisories (`tests/predict/fixtures`, no heights
-  read) has 6,292 thin district-days over its two days; the marker shows on the 4 under an
-  advisory.
+- **"Few local records" no longer shows (owner, 2026-11-30: nothing a person sees may say
+  we lack data).** The marker of 2026-10-24 (the number in gray and "Not many past days like
+  this nearby" under it, in the school panel, the ZIP code's area panel and the share cards)
+  is gone: a chance whose base carries `thin` reads as any other, and its start row already
+  says whose past days it counts ("districts across the country"). `forecastDetail` still
+  reads the flag; nothing shows it.
 - **Advisory rates stayed the archive's recorded days** (before L3; with `serve.anchor` on,
   every advisory, warning and cold day is served from its class level, see "The storm-class
   levels"; this is what `serve.anchor: false` serves). Under an advisory alone every district

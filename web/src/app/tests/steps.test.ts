@@ -334,6 +334,20 @@ describe('the why in plain words', () => {
   });
 });
 
+describe('a district whose alert days a winter are not known', () => {
+  it('shows the start row’s alert alone, never that how often the alerts come is not known (the owner, Nov 30)', () => {
+    const file = { ...FILE, winter: [null, [0, 0, 0]] } as unknown as StandingFile;
+    // A storm warning day at its level, 45%: no place part to say, and no snow.
+    const view = stepsView(input(classDay(45, [], WAIT), 0.45, { file }));
+    expect(view?.rows.map((row) => row.key)).toEqual(['start']);
+    expect(view?.rows[0]?.title).toBe('Winter storm warning');
+    expect(strings(view ?? ({} as PlainWhyView)).join(' ')).not.toMatch(
+      /do not know|not known|how often these alerts come here/iu,
+    );
+    if (view !== null) readsPlain(view);
+  });
+});
+
 describe('the habit', () => {
   it('judges a complete record only on 5 days or more, against the districts near it', () => {
     expect(verdictOf({ closed: 4, of: 4 }, 0.96)).toBeNull();
