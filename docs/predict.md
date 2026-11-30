@@ -3201,7 +3201,7 @@ it, which never holds a file back. The last figure of a dark line is the row abo
 
 | Watch | When | What it reads |
 |---|---|---|
-| `chances-watch.yml`, job `chances` | Every 5 minutes while the owner's timer runs: each `live-ingest` run the owner's token started also starts one watch run through `workflow_run`. GitHub does not fire it for the runs the loops' watches dispatch with a job's token (docs/live.md, "The reader"), so the watch does not run while only the watches start live-ingest. No cron, no owner step. | The public file, with the runner's own tools: no checkout, no install, no secret. |
+| `chances-watch.yml`, job `chances` | After each `live-ingest` run, about every 5 minutes: the loop's watch that dispatched the run (`.github/scripts/ingest-start.sh`) dispatches one watch run right after it (`workflow_dispatch`, default branch only), since GitHub does not fire `workflow_run` for the runs dispatched with a job's token (docs/live.md, "The reader"); a run the owner's timer started starts one through `workflow_run`. No cron, no owner step. | The public file, with the runner's own tools: no checkout, no install, no secret. |
 | The Watchdog step of `predict.yml` (`predict check --max-age 45m`) | After every `predict` run. | The public file, once. |
 
 The watch judges the file by its own `generated_at`, the time the page's 90-minute rule uses:
@@ -3216,17 +3216,21 @@ served, it adds `recovered at <time>` and closes the issue, so each new dark str
 new one. It never cancels, reruns or starts anything.
 
 A dark stretch is reported at the latest 61 minutes after the public file was made (45, plus
-10 for the CDN's copy, 5 for the tick, 1 for the watch run), and about 53 as a rule. That
-holds only while the owner's timer starts live-ingest every 5 minutes: GitHub does not start
-the watch for the runs the loops' watches dispatch (docs/live.md, "The reader"). The `timer`
-alert (docs/live.md, "Alerts") no longer tells that the owner's timer died, since the watches
-keep creating live-ingest runs: predict.yml then runs only on its own `*/20` schedule, no chances watch
-runs (as above), and the Watchdog step still checks after every run.
+10 for the CDN's copy, 5 for the live-ingest cycle, 1 for the watch run), and about 53 as a
+rule. That holds while the reader's watch starts live-ingest about every 5 minutes; while
+only the Flights fallback does (the reader down), live-ingest runs come 9-14 minutes apart,
+so up to about 70. A dispatch of the watch that fails (one `::notice::` in the loop's log)
+skips that one cycle. The `timer` alert (docs/live.md, "Alerts") no longer tells that the
+owner's timer died, since the watches keep creating live-ingest runs: predict.yml then runs
+only on its own `*/20` schedule, and the chances watch reports the file once it is stale.
+While no live-ingest run can be dispatched (both watches down, or every dispatch refused),
+no chances watch runs and this alarm is silent; the Watchdog step still checks after every
+`predict` run.
 
 The watch bounds itself by its own clock: every request waits 15 s at most, and it ends,
 saying so, once 135 s have passed, so it is over within 150 s whatever answers. It always
 ends green, and it is a workflow of its own so that nothing that happens to it can change a
-`live-ingest` run or hold the timer's next tick. It must never be made a job of
+`live-ingest` run or hold the next one. It must never be made a job of
 `live-ingest.yml`.
 
 Every upload also puts a stamp beside the file in the file's own commit, and so does `predict

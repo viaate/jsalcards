@@ -17,11 +17,12 @@ Settings: `pipeline/config/live.yaml`. Three workflows run it:
   going (`reader` job), watches the served file (`watch` job), and publishes the admin's
   manual statuses to `v1/` while the reader is not the one writing it
   ([Manual statuses](#manual-statuses-the-admin)), then sends notifications.
-  Each of its runs that the owner's token started also starts `chances-watch.yml`, the watch on
-  the served snow-day chances (docs/predict.md, "Staying on air"), through `workflow_run`.
-  GitHub does not fire it for the runs the watches dispatch with a job's token
-  ([live-ingest without the timer](#the-reader)), so the chances watch does not run while only
-  the watches start live-ingest.
+  Each run that starts is followed by one run of `chances-watch.yml`, the watch on the served
+  snow-day chances (docs/predict.md, "Staying on air"): the loop's watch that dispatched it
+  dispatches the chances watch right after, since GitHub does not fire `workflow_run` for the
+  runs the watches dispatch with a job's token ([live-ingest without the timer](#the-reader));
+  a run the owner's token started starts it through `workflow_run`. A dispatch that fails
+  skips that one watch run.
 - `.github/workflows/live-blank.yml`: the owner's stop. `live-drill.yml` holds the drills.
 
 ## The reader
@@ -307,15 +308,35 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     `::notice::` per watch and no dispatch for 30 minutes; disabling live-ingest is the way to
     stop it. Any other failed list or dispatch is one `::notice::` and the next check tries
     again. The watch never fails a step or the job.
+  - Right after a live-ingest dispatch answered 204, and only then, the check dispatches
+    `chances-watch.yml` once and `flights-monthly.yml` at most once a UTC day per watch (the
+    day is kept in `RUNNER_TEMP` once it answered 204), each with `ref` alone: the two
+    workflows `workflow_run` started for each of the timer's runs, which GitHub does not start
+    for the watches' runs (below). So each live-ingest run a watch started has one chances
+    watch run, as each of the timer's had, and flights-monthly is started about 5 times a day
+    (once by each reader run and by each Flights fallback that dispatches) and goes on once
+    a day as before. chances-watch takes a `workflow_dispatch` on the default branch only.
+    Each has state files of its own: a 422 is one `::notice::` per watch and no dispatch of
+    that workflow for 30 minutes; any other answer is one `::notice::` (`ingest-start:
+    chances-watch: the dispatch answered HTTP 500: the next live-ingest dispatch tries
+    again`), and the next live-ingest 204 tries again. A held, quiet, stranded, refused or
+    failed live-ingest dispatch dispatches neither. They never change live-ingest's stamp,
+    its 422 hold, its stranded count or the script's exit status, and they are bounded: each
+    waits 10 s at most and never past 36 s from the check's start (one `::notice::` when under
+    1 s is left), so a check never takes longer than the 40 s the list and the live-ingest
+    dispatch could already take (20 s each), and the first check fits the step's 40 s cut
+    whenever it did. The log line is `ingest-start: chances-watch: dispatched (HTTP 204)`.
   - About 12 dispatches an hour from the watches, and never two within 4 minutes as the
     list shows them: each check holds on any run created in the last 4 minutes and on its
     own watch's dispatch in that time, so at most 15 in any hour (a fallback dispatch at a
     hand-off can fall between two of the reader's). With the timer back, more (below). API
     calls an hour: the reader's watch 12 lists and
-    at most 12 dispatches, the Flights loop's watch 12 lists (and at most 6 dispatches, only
-    while the reader is down): at most 36 with both, beside cross-start's 12 each and each
-    live-ingest run's own calls (its `reader` job's, as under the timer), far under the
-    job token's limit (the reader job's notice read 73 of 5,000 on Nov 25).
+    at most 12 live-ingest and 12 chances-watch dispatches (at most 15 each in any hour), the
+    Flights loop's watch 12 lists (and at most 6 of each dispatch, only while the reader is
+    down), and about 5 flights-monthly dispatches a day: at most about 51 an hour with both,
+    beside cross-start's 12 each and each live-ingest run's own calls (its `reader` job's, as
+    under the timer), far under the job token's limit (the reader job's notice read 73 of
+    5,000 on Nov 25, the loops' 148 of 5,000 on Nov 30).
   - If the timer comes back (the stranded run gone), it and the watches may both start a
     run: the concurrency group keeps at most one running and one pending (a newer pending
     run replaces the older one, which ends cancelled). The one exception is the stranded run
@@ -328,24 +349,30 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     minutes old, and the watch's 5-minute interval runs a second or so long, so its phase
     drifts against the timer's ticks. While its check falls 4-5 minutes after a tick, both
     dispatch each cycle: runs then come about every 2.5 minutes, up to about 24 an hour, for
-    hours at a time (the `workflow_run` starts still come only from the timer's runs). The group still keeps one
-    running, so each `notify` and `reader` job is still one at a time.
+    hours at a time (the timer's runs start the chances watch through `workflow_run`, the
+    watches' runs through the watch's dispatch: one chances watch run for each live-ingest
+    run either way, and its own group, `cancel-in-progress`, keeps one). The group still keeps
+    one running, so each `notify` and `reader` job is still one at a time.
   - The `timer` alert now means no live-ingest run created in 15 minutes, by the watches
     or the timer. Since the reader's own watch creates those runs, it no longer tells that
     the timer itself died (its token expired, below): predict.yml then loses its 5-minute
-    start and runs only on its own `*/20` schedule (late and seldom), and nothing tells of it:
-    the chances watch runs only for live-ingest runs the owner's token started (below).
+    start and runs only on its own `*/20` schedule (late and seldom). The chances watch, which
+    the watches now start after each live-ingest run, opens "Snow-day chances are stale" once
+    the served file is over 45 minutes old (docs/predict.md, "Staying on air").
   - Seen on the first run after landing (Nov 30, 01:12Z, run 46333499544, which the Flights
     loop's watch dispatched): GitHub does not start flights-live, flights-monthly or the
     chances watch (`workflow_run` on live-ingest) for a run dispatched with a job's token;
-    every live-ingest run before was dispatched with the owner's token. The chances watch has
-    no other start, so it does not run while only the watches start live-ingest;
-    flights-monthly keeps its daily cron, and flights-live keeps its successor, its schedule
-    and the reader's watch.
-  - Not yet changed (a docs-only follow-up): the headers of chances-watch.yml and
-    flights-monthly.yml still say the timer dispatches live-ingest every 5 minutes on the
-    dot, and live-drill.yml's stall drill still times itself to the timer's ticks at :x0:40
-    and :x5:40; the watches' runs are not aligned to the clock.
+    every live-ingest run before was dispatched with the owner's token. So the watches now
+    dispatch the chances watch and flights-monthly themselves (above); flights-monthly keeps
+    its daily cron as a backstop, and flights-live keeps its successor, its schedule and the
+    reader's watch.
+  - Not yet changed: live-drill.yml's stall drill still times its enable to the timer's ticks
+    at :x0:40 and :x5:40, and the watches' runs are not aligned to the clock. It also cancels
+    the reader, so its watch stops and only the Flights fallback starts live-ingest (9-14
+    minutes apart) while live-read is disabled; after the enable the next live-ingest run, and
+    so the reader's restart, can come up to about 14 minutes later, past the drill's 5-minute
+    bar and its 10-minute look, so the drill can report a miss that is not one (one
+    `::warning::` in its log, no issue). Run it only once it is changed.
 - **One at a time.** The job-level concurrency group `live-read` keeps one reader job, so
   there is one writer of the state and of the prefix.
 - **Stuck passes.** A pass is cut 30 s after its 240 s deadline whatever its workers do: the
@@ -1481,9 +1508,9 @@ loses that start; live-ingest goes on from the reader's watch
 ([live-ingest without the timer](#the-reader)), and live-read
 keeps itself going through its successor and schedule. The `timer` alert no longer tells of
 the expiry (the watches keep creating live-ingest runs): the token's expiry date, set when it
-is made, is the one to keep: once predict.yml stops, nothing opens "Snow-day chances are
-stale", since the chances watch runs only for live-ingest runs the owner's token started
-(above). To
+is made, is the one to keep: predict.yml then runs only on its own late schedule, and the
+chances watch (started after each live-ingest run, above) opens "Snow-day chances are stale"
+once the served file is over 45 minutes old. To
 renew: GitHub > Settings > Developer settings > Fine-grained tokens > the timer's token >
 Regenerate (or make a new one with the same access), then in the Cloudflare dashboard >
 Workers > snowlight-timer > Settings > Variables and secrets, replace its token secret.

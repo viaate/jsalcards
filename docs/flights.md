@@ -524,7 +524,9 @@ starts its own workflow there.
 ## The monthly job
 
 `snowlight flights monthly` (`.github/workflows/flights-monthly.yml`, its own workflow and
-concurrency group, so it never holds the live pass; started by every live-ingest tick and gone
+concurrency group, so it never holds the live pass; dispatched by the loops' live-ingest
+watches at most once a UTC day each, right after a live-ingest dispatch (docs/live.md,
+"live-ingest without the timer"), or by a live-ingest run the owner's timer started, and gone
 on once a UTC day, a marker in the Actions cache saying the day's run started, with a daily cron
 as a backstop), in steps
 (`snowlight.flights.monthly.run`):
