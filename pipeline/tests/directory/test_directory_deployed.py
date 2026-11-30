@@ -22,6 +22,9 @@ from snowlight.directory import deployed as deployed_module
 from snowlight.directory import points
 from snowlight.directory.build import choose_generated_on
 from snowlight.directory.deployed import (
+    DEPLOY_POLL,
+    DEPLOY_WAIT,
+    DIRECTORY_ARTIFACT,
     EDITIONS_MARKER,
     MAX_WAIT,
     SETTLE,
@@ -29,6 +32,7 @@ from snowlight.directory.deployed import (
     STUCK_AFTER,
     TRIES,
     DeployedEditionError,
+    DeployInProgressError,
     Reader,
     directory_in_artifact,
     fetched_at,
@@ -198,6 +202,9 @@ class Pages:
     # The files in the deployed commit's tree, for the Contents API.
     tree: set[str] = field(default_factory=lambda: {SITE_MARKER, EDITIONS_MARKER})
     calls: list[str] = field(default_factory=list)
+    # More downloads, by path (the directory artifact's), and a hook run before each API answer.
+    downloads: dict[str, httpx.Response] = field(default_factory=dict)
+    before_api: Callable[["Pages"], None] | None = None
 
     def deploy(self, state: str = "success", at: datetime = DEPLOYED_AT, run: int = 7) -> None:
         self.deployments = [
@@ -217,6 +224,10 @@ class Pages:
     def api(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         self.calls.append(f"api {path}")
+        if self.before_api is not None:
+            self.before_api(self)
+        if path in self.downloads:
+            return self.downloads[path]
         if self.api_failures:
             self.api_failures -= 1
             return httpx.Response(502)
@@ -435,6 +446,113 @@ def test_an_artifact_whose_directory_cannot_be_read_is_an_error(pages: Pages) ->
     assert pages.cdn_reads() == 0
 
 
+# The directory artifact (PAGES-REFRESH): the same files as the Pages artifact's, 4 MB of 100.
+
+
+def _with_directory(
+    pages: Pages,
+    files: dict[str, bytes] | None = None,
+    *,
+    response: httpx.Response | None = None,
+    expired: bool = False,
+) -> None:
+    """The run's pages-directory artifact, beside its github-pages one."""
+    pages.artifacts.append(
+        {
+            "name": DIRECTORY_ARTIFACT,
+            "expired": expired,
+            "archive_download_url": "https://api.example/directory",
+        }
+    )
+    archive = _artifact(files or {})
+    pages.downloads["/directory"] = response or httpx.Response(200, content=archive)
+
+
+def _directory_of(files: dict[str, bytes]) -> dict[str, bytes]:
+    """What preview.yml takes out of the Pages tar: index.html, the edition, meta and points."""
+    return {name: data for name, data in files.items() if "/details/" not in name}
+
+
+def test_the_directory_artifact_is_read_and_the_whole_one_never_downloaded(pages: Pages) -> None:
+    pages.deploy()
+    edition = _edition_of_site()
+    site = _site(edition=edition)
+    _with_artifact(pages, site)
+    pages.archive = b"never read"
+    _with_directory(pages, _directory_of(site))
+    found = pages.reader().read()
+    assert found.data == edition
+    assert found.source == "the directory artifact of run 7, the live deploy"
+    assert "api /download" not in pages.calls
+    assert pages.calls.count("api /directory") == 1
+    assert pages.cdn_reads() == 0
+    assert found.notes == ()
+
+
+@pytest.mark.parametrize("fault", ["not a zip", "no edition", "not the site", "HTTP 500", "404"])
+def test_a_directory_artifact_that_cannot_be_read_is_read_whole(pages: Pages, fault: str) -> None:
+    """Anything but a directory artifact read with its edition.json: the whole one, as before."""
+    pages.deploy()
+    edition = _edition_of_site()
+    site = _site(edition=edition)
+    _with_artifact(pages, site)
+    small = _directory_of(site)
+    if fault == "not a zip":
+        _with_directory(pages, response=httpx.Response(200, content=b"not a zip"))
+    elif fault == "no edition":
+        _with_directory(pages, {k: v for k, v in small.items() if "edition" not in k})
+    elif fault == "not the site":
+        _with_directory(pages, {k: v for k, v in small.items() if "index" not in k})
+    else:
+        _with_directory(pages, response=httpx.Response(500 if fault == "HTTP 500" else 404))
+    found = pages.reader().read()
+    assert found.data == edition
+    assert found.source == "the artifact of run 7, the live deploy"
+    assert pages.calls.count("api /download") == 1
+    (note,) = [note for note in found.notes if DIRECTORY_ARTIFACT in note]
+    assert note.startswith("the pages-directory artifact could not be read (")
+    assert note.endswith("), so the whole github-pages artifact is")
+
+
+def test_a_directory_artifact_stands_only_beside_a_readable_pages_artifact(pages: Pages) -> None:
+    """With the Pages artifact gone (expired, or two), the CDN is read, as before: the directory
+    artifact is never taken alone."""
+    pages.deploy(at=DEPLOYED_AT - timedelta(hours=2))
+    site = _site(edition=_edition_of_site())
+    pages.cdn_answers = lambda clock: (200, NEW.to_json_bytes(), clock.at)
+    for pages_expired, twice in ((True, False), (False, True)):
+        _with_artifact(pages, site, expired=pages_expired)
+        if twice:
+            pages.artifacts.append(dict(pages.artifacts[0]))
+        _with_directory(pages, _directory_of(site))
+        pages.calls = []
+        found = pages.reader().read()
+        assert found.source.startswith("the CDN")
+        assert "api /directory" not in pages.calls
+        assert "api /download" not in pages.calls
+    # An expired directory artifact is never downloaded either.
+    _with_artifact(pages, site)
+    _with_directory(pages, _directory_of(site), expired=True)
+    pages.calls = []
+    assert pages.reader().read().source == "the artifact of run 7, the live deploy"
+    assert "api /directory" not in pages.calls
+
+
+def test_a_directory_artifact_whose_edition_names_another_directory_is_an_error(
+    pages: Pages,
+) -> None:
+    """Its edition.json is checked against the meta and points beside it, as the whole
+    artifact's is: a mismatch is the same error, never a read of the whole artifact instead."""
+    pages.deploy()
+    other = _edition_of_site(_meta(names=["Other", *NAMES[1:]]))
+    site = _site(edition=other)
+    _with_artifact(pages, site)
+    _with_directory(pages, _directory_of(site))
+    with pytest.raises(DeployedEditionError, match="in the directory artifact of run 7"):
+        pages.reader().read()
+    assert "api /download" not in pages.calls
+
+
 def test_directory_in_artifact_refuses_what_is_not_an_artifact() -> None:
     with pytest.raises(DeployedEditionError, match="not a Pages artifact"):
         directory_in_artifact(b"not a zip")
@@ -589,8 +707,52 @@ def test_nothing_ever_deployed(pages: Pages) -> None:
 
 def test_a_deploy_in_progress_is_an_error(pages: Pages) -> None:
     pages.deploy(state="in_progress")
-    with pytest.raises(DeployedEditionError, match="a deploy is in progress"):
+    with pytest.raises(DeployInProgressError, match="a deploy is in progress"):
         pages.reader().read()
+    # by default at once: the live ingest keeps its last verdict meanwhile
+    assert pages.clock.slept == []
+
+
+def _settles_at(ends: datetime) -> Callable[[Pages], None]:
+    """A deploy in progress that ends with success at ``ends`` (its run with it)."""
+
+    def settle(pages: Pages) -> None:
+        if pages.clock.at >= ends and pages.statuses[0]["state"] != "success":
+            pages.deploy(at=ends)
+            pages.run = {"status": "completed", "conclusion": "success", "updated_at": _iso(ends)}
+
+    return settle
+
+
+def test_a_reader_given_a_deploy_wait_reads_the_deploy_once_it_ends(pages: Pages) -> None:
+    """PAGES-REFRESH: the site is deployed about every 5 minutes, each deploy in progress for
+    about 80 s; the deployed-edition command and the serving passes wait for it to end."""
+    pages.deploy(state="in_progress")
+    edition = _edition_of_site()
+    _with_artifact(pages, _site(edition=edition))
+    pages.before_api = _settles_at(pages.clock.at + timedelta(seconds=80))
+    reader = pages.reader()
+    reader.deploy_wait = DEPLOY_WAIT
+    found = reader.read()
+    assert found.data == edition
+    assert found.source == "the artifact of run 7, the live deploy"
+    assert pages.clock.slept == [DEPLOY_POLL.total_seconds()] * 6
+    assert "a deploy was in progress: asked again every 15 s for up to 0:04:00" in found.notes
+
+
+@pytest.mark.parametrize("state", ["queued", "in_progress", "waiting"])
+def test_a_deploy_still_in_progress_when_the_wait_is_over_is_an_error(
+    pages: Pages, state: str
+) -> None:
+    pages.deploy(state=state)
+    reader = pages.reader()
+    reader.deploy_wait = DEPLOY_WAIT
+    with pytest.raises(DeployInProgressError, match="a deploy is in progress"):
+        reader.read()
+    waited = sum(pages.clock.slept)
+    assert DEPLOY_WAIT.total_seconds() - DEPLOY_POLL.total_seconds() < waited
+    assert waited <= DEPLOY_WAIT.total_seconds()
+    assert set(pages.clock.slept) == {DEPLOY_POLL.total_seconds()}
 
 
 def test_a_deploy_whose_run_ended_unsettled_is_read_through_the_cdn(pages: Pages) -> None:
@@ -1034,6 +1196,7 @@ def test_cli_gives_the_reader_its_own_clients_and_wait(
     assert out.read_bytes() == edition
     assert "Deployed edition from the artifact of run 7" in capsys.readouterr().out
     assert made[-1]["max_wait"] == MAX_WAIT
+    assert made[-1]["deploy_wait"] == DEPLOY_WAIT == timedelta(minutes=4)
     (blob,) = [request for request in sent if request.url.host == "blob.example"]
     assert "authorization" not in blob.headers
     assert all(
@@ -1053,8 +1216,9 @@ def test_cli_gives_the_reader_its_own_clients_and_wait(
     # A shorter wait for a fresh copy, and a failed read prints the reader's notes.
     pages.cdn_answers = lambda _clock: (200, OLD.to_json_bytes(), DEPLOYED_AT)
     capsys.readouterr()
-    assert main([*argv, "--max-wait", "60"]) == 1
+    assert main([*argv, "--max-wait", "60", "--deploy-wait", "0"]) == 1
     assert made[-1]["max_wait"] == timedelta(seconds=60)
+    assert made[-1]["deploy_wait"] == timedelta(0)
     err = capsys.readouterr().err
     assert "  run 7 has no readable github-pages artifact" in err
     assert "  CDN data/schools/edition.json: HTTP 200 (age " in err
@@ -1071,6 +1235,17 @@ def test_cli_max_wait_must_be_seconds_above_zero_and_at_most_a_day(
         main([*argv, "--max-wait", wait])
     assert stopped.value.code == 2
     assert "not a number of seconds above zero and at most 86400" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("wait", ["-1", "soon", "inf", "nan", "86400.5"])
+def test_cli_deploy_wait_must_be_seconds_from_zero_to_a_day(
+    wait: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["directory", "deployed-edition", "--site", SITE, "--out", str(tmp_path / "e.json")]
+    with pytest.raises(SystemExit) as stopped:
+        main([*argv, "--deploy-wait", wait])
+    assert stopped.value.code == 2
+    assert "not a number of seconds from zero to 86400" in capsys.readouterr().err
 
 
 def test_cli_max_wait_takes_a_whole_day(

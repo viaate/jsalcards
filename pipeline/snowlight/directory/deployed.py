@@ -26,7 +26,13 @@ The reader takes the edition from:
    (:func:`snowlight.schemas.directory.written_edition`), and when the artifact
    also holds ``data/schools/edition.json`` that file must name them. A deploy
    that predates editions so still has one: the artifact never answers "none
-   deployed".
+   deployed". The same run's ``pages-directory`` artifact (:data:`DIRECTORY_ARTIFACT`)
+   is read first when it has one: preview.yml takes ``index.html``,
+   ``edition.json`` and the meta and points it names out of the very tar it
+   uploaded as ``github-pages``, so they are those files, about 4 MB of the
+   site's 100. It is read as the whole artifact is, and must hold an
+   ``edition.json``; when it cannot be read, the whole artifact is (PAGES-REFRESH:
+   a redeploy every 5 minutes costs each reader 4 MB, not 100).
 2. **The CDN, when its copy is younger than every deployment change.** The CDN
    fetched its copy from Pages at ``Date - Age``. Only a copy fetched at least
    :data:`SETTLE` after the newest deployment last changed (its creation, its
@@ -52,7 +58,12 @@ is the newest: no source ever lets it through, so it can never date a build.
 A newest deployment that never settled (it stays queued or in progress, or has
 no status at all) is read as ended once its workflow run has ended. When it
 names no run, or its run is gone, it is read as ended :data:`STUCK_AFTER` after
-its last change, and as in progress before that.
+its last change, and as in progress before that. A deploy in progress is an
+error at once by default (the live ingest keeps its last verdict meanwhile);
+a reader given ``deploy_wait`` (the ``deployed-edition`` command, the serving
+passes) asks again every :data:`DEPLOY_POLL` until it has ended, for that long
+at most: a deploy is in progress for about 80 s of each one (Nov 30), and the
+site is deployed about every 5 minutes.
 
 Anything else (a deploy in progress, an API error or an answer of the wrong
 shape, a 5xx after retries, a redirect off HTTPS, a body that is not an
@@ -111,6 +122,9 @@ MAX_SCRIPT_BYTES = 16 * 1024 * 1024
 MAX_SCRIPTS = 400
 PAGES_ENVIRONMENT = "github-pages"
 PAGES_ARTIFACT = "github-pages"
+# The directory files of the same run's Pages artifact, taken by preview.yml from the very tar
+# it uploaded as PAGES_ARTIFACT: index.html, data/schools/edition.json and the meta and points.
+DIRECTORY_ARTIFACT = "pages-directory"
 # The tar file actions/upload-pages-artifact puts in its artifact.
 ARTIFACT_TAR = "artifact.tar"
 # A file in the tree of every commit whose build stages schools/edition.json, and
@@ -128,6 +142,12 @@ STUCK_AFTER = timedelta(hours=1)
 # How long to wait for the CDN to fetch a copy younger than the newest deployment.
 MAX_WAIT = timedelta(minutes=15)
 POLL = timedelta(seconds=30)
+# How often a reader given a deploy_wait asks again whether a deploy in progress has ended, and
+# the wait the deployed-edition command and the serving passes give: a deploy was in progress
+# for 74 and 81 s on Nov 30 (deployments 8176699678 and 8177930453), and its job's timeout is 10
+# minutes.
+DEPLOY_POLL = timedelta(seconds=15)
+DEPLOY_WAIT = timedelta(minutes=4)
 # Tries for a CDN or API answer that is neither a 200 nor a 404 (a 5xx, a timeout).
 TRIES = 5
 RETRY_PAUSE = timedelta(seconds=10)
@@ -221,6 +241,8 @@ class Reader:
 
     ``max_wait`` bounds the wait for a fresh CDN copy; a caller with a start-up
     budget (the live ingest) can give a shorter one and fail sooner.
+    ``deploy_wait`` bounds the wait for a deploy in progress to end; 0, the
+    default, raises :class:`DeployInProgressError` at once.
     """
 
     site_url: str
@@ -228,6 +250,7 @@ class Reader:
     api: httpx.Client
     cdn: httpx.Client
     max_wait: timedelta = MAX_WAIT
+    deploy_wait: timedelta = timedelta(0)
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     sleep: Callable[[float], None] = time.sleep
     notes: list[str] = field(default_factory=list)
@@ -240,12 +263,10 @@ class Reader:
         """
         if not self.site_url.startswith("https://"):
             raise DeployedEditionError(f"the site URL is not HTTPS: {self.site_url!r}")
-        live = self.newest_deployment()
+        live = self.newest_settled()
         if live is None:
             # Nothing was ever deployed; the CDN must agree.
             return self.from_cdn(None, None)
-        if live.state not in SETTLED_STATES:
-            live = self.ended(live)
         if live.state != "success":
             self.notes.append(
                 f"the newest deploy ended {live.state!r}: whether it went live is not "
@@ -324,6 +345,34 @@ class Reader:
             sha=sha,
         )
 
+    def newest_settled(self) -> LiveDeployment | None:
+        """The newest deployment once it can change no more (:meth:`ended`), or ``None``.
+
+        A deploy in progress is asked about again every :data:`DEPLOY_POLL` for up to
+        ``deploy_wait``, a newer deployment taking its place.
+
+        Raises:
+            DeployInProgressError: one is still in progress when the wait is over.
+        """
+        deadline = self.now() + self.deploy_wait
+        waited = False
+        while True:
+            live = self.newest_deployment()
+            if live is None or live.state in SETTLED_STATES:
+                return live
+            try:
+                return self.ended(live)
+            except DeployInProgressError:
+                if self.now() + DEPLOY_POLL > deadline:
+                    raise
+                if not waited:
+                    waited = True
+                    self.notes.append(
+                        f"a deploy was in progress: asked again every {DEPLOY_POLL.seconds} s "
+                        f"for up to {self.deploy_wait}"
+                    )
+                self.sleep(DEPLOY_POLL.total_seconds())
+
     def ended(self, live: LiveDeployment) -> LiveDeployment:
         """``live``, unsettled, as read once it can change no more; an error before that.
 
@@ -385,6 +434,9 @@ class Reader:
     def from_artifact(self, run_id: int) -> DeployedEdition | None:
         """The edition of run ``run_id``'s Pages artifact; ``None`` when it cannot be read.
 
+        The run's :data:`DIRECTORY_ARTIFACT`, when it has one beside the Pages
+        artifact, is read first, and the whole Pages artifact only when it cannot be.
+
         Raises:
             DeployedEditionError: the artifact was read, and it is not a directory
                 this build can date from.
@@ -393,28 +445,30 @@ class Reader:
         """
         try:
             listing = self._api_json(
-                f"/repos/{self.repository}/actions/runs/{run_id}/artifacts",
-                {"name": PAGES_ARTIFACT},
+                f"/repos/{self.repository}/actions/runs/{run_id}/artifacts", {"per_page": 100}
             )
-            artifacts = [
+            readable = [
                 artifact
                 for artifact in listing["artifacts"]
-                if artifact["name"] == PAGES_ARTIFACT and artifact["expired"] is False
+                if artifact["name"] in (PAGES_ARTIFACT, DIRECTORY_ARTIFACT)
+                and artifact["expired"] is False
             ]
-            if len(artifacts) != 1:
+            pages = [artifact for artifact in readable if artifact["name"] == PAGES_ARTIFACT]
+            if len(pages) != 1:
                 self.notes.append(
                     f"run {run_id} has no readable {PAGES_ARTIFACT} artifact (it lasts a "
                     "day), so the CDN is read"
                 )
                 return None
-            response = self._get(self.api, str(artifacts[0]["archive_download_url"]))
-            if response.status_code != httpx.codes.OK:
-                raise DeployedEditionError(f"artifact download: HTTP {response.status_code}")
-            files = directory_in_artifact(response.content)
+            directory = [artifact for artifact in readable if artifact["name"] != PAGES_ARTIFACT]
+            files = self._directory_files(directory[0]) if len(directory) == 1 else None
+            source = f"the directory artifact of run {run_id}, the live deploy"
+            if files is None:
+                files = directory_in_artifact(self._download(pages[0]))
+                source = f"the artifact of run {run_id}, the live deploy"
         except (DeployedEditionError, *_SHAPE_ERRORS) as error:
             self.notes.append(f"the live deploy's artifact could not be read ({error})")
             return None
-        source = f"the artifact of run {run_id}, the live deploy"
         made = _edition_of_files(files, source)
         if files.edition is None:
             self.notes.append(
@@ -425,6 +479,29 @@ class Reader:
         return DeployedEdition(
             _named_beside(files.edition, files, made, source), source, tuple(self.notes)
         )
+
+    def _download(self, artifact: dict[str, Any]) -> bytes:
+        response = self._get(self.api, str(artifact["archive_download_url"]))
+        if response.status_code != httpx.codes.OK:
+            raise DeployedEditionError(f"artifact download: HTTP {response.status_code}")
+        return response.content
+
+    def _directory_files(self, artifact: dict[str, Any]) -> DirectoryFiles | None:
+        """The directory files of a :data:`DIRECTORY_ARTIFACT`, with its edition.json; ``None``
+        (and a note) when it cannot be read so, and the whole Pages artifact is read instead."""
+        try:
+            files = directory_in_artifact(self._download(artifact))
+        except (DeployedEditionError, *_SHAPE_ERRORS) as error:
+            problem = str(error)
+        else:
+            if files.edition is not None:
+                return files
+            problem = f"it holds no {EDITION_PATH}"
+        self.notes.append(
+            f"the {DIRECTORY_ARTIFACT} artifact could not be read ({problem}), so the whole "
+            f"{PAGES_ARTIFACT} artifact is"
+        )
+        return None
 
     # The CDN.
 

@@ -35,6 +35,16 @@ name: Preview
 # and fails otherwise; the preview then fails and the site stays as it is. Only "no edition deployed" lets the build take its own date,
 # and only before editions shipped (contents: read shows the deployed commit's
 # tree). docs/deployed-edition.md is the runbook for a read that keeps failing.
+#
+# PAGES-REFRESH: the site is also built again about every 5 minutes, so the school
+# pages carry the live files of the moment (docs/school-pages.md, "When the pages are
+# built"): the live loops' watch (.github/scripts/ingest-start.sh, in live-read.yml and
+# flights-live.yml) dispatches this workflow with `ref` alone after each live-ingest
+# dispatch, since GitHub's schedule on this repository fires hours late or not at all.
+# GitHub's own limit of 10 Pages builds an hour does not apply to a custom Actions
+# workflow ("GitHub Pages limits", docs.github.com). Each run uploads a second, small
+# artifact beside the site's (pages-directory, below), which the deployed-edition
+# readers read instead of the whole site.
 
 on:
   push:
@@ -69,7 +79,8 @@ permissions:
 
 # One run at a time on the default branch, none cancelled: a newer run waits
 # for the running one to end, its deploy included, and of the runs waiting only
-# the newest goes on. So each run's reader reads a deploy that has ended, and no
+# the newest goes on (GitHub cancels the older pending one before it starts: a
+# push's run or a dispatch's, both build the branch's head, so nothing is lost). So each run's reader reads a deploy that has ended, and no
 # deploy is cut off midway (one cut off could still go live after the next run
 # read the deployed edition). A run cancelled by hand can still do that;
 # docs/deployed-edition.md says what covers it. The default branch keeps the
@@ -312,6 +323,33 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
+      # The directory files of the site just uploaded, as an artifact of their own
+      # (pages-directory: index.html, data/schools/edition.json and the meta and points it
+      # names, about 4 MB of the site's 100), taken from the very tar the step above uploaded
+      # (actions/upload-pages-artifact leaves it in RUNNER_TEMP). The deployed-edition readers
+      # (snowlight/directory/deployed.py) read these instead of the whole site, so a deploy
+      # every 5 minutes costs the live ingest a 4 MB read, not a 100 MB one. A tar without an
+      # edition.json gives none (tar exits 2 on a name it lacks), and a run without one is read
+      # whole, as before: nothing here can fail the deploy.
+      - if: steps.pages.outcome == 'success'
+        id: directory-files
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/pages-directory"
+          rm -rf "$out"
+          mkdir -p "$out/files"
+          tar -xf "$RUNNER_TEMP/artifact.tar" -C "$out/files" --wildcards \
+            ./index.html ./data/schools/edition.json './data/schools/meta.*.json' './data/schools/points.*.bin'
+          tar -cf "$out/artifact.tar" -C "$out/files" .
+      - if: steps.directory-files.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-directory
+          path: ${{ runner.temp }}/pages-directory/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
     needs: build

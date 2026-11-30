@@ -25,6 +25,7 @@ from snowlight.directory.build import (
 )
 from snowlight.directory.config import DEFAULT_CONFIG_PATH, load_config
 from snowlight.directory.deployed import (
+    DEPLOY_WAIT,
     MAX_WAIT,
     DeployedEditionError,
     EditionMismatchError,
@@ -145,6 +146,17 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         ),
     )
     deployed.add_argument(
+        "--deploy-wait",
+        type=_wait_seconds,
+        default=DEPLOY_WAIT.total_seconds(),
+        metavar="SECONDS",
+        help=(
+            "how long to wait for a deploy in progress to end, asking every 15 s, then fail "
+            f"(default: {DEPLOY_WAIT.total_seconds():.0f}; 0 fails at once): the site is "
+            "deployed about every 5 minutes (docs/school-pages.md)"
+        ),
+    )
+    deployed.add_argument(
         "--date-past-mismatch",
         action="store_true",
         help=(
@@ -170,6 +182,19 @@ def _positive_seconds(text: str) -> float:
     if not 0 < seconds <= MAX_WAIT_SECONDS:
         raise argparse.ArgumentTypeError(
             f"not a number of seconds above zero and at most {MAX_WAIT_SECONDS}: {text!r}"
+        )
+    return seconds
+
+
+def _wait_seconds(text: str) -> float:
+    """``--deploy-wait``: a number of seconds from zero up to :data:`MAX_WAIT_SECONDS`."""
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = -1.0
+    if not 0 <= seconds <= MAX_WAIT_SECONDS:
+        raise argparse.ArgumentTypeError(
+            f"not a number of seconds from zero to {MAX_WAIT_SECONDS}: {text!r}"
         )
     return seconds
 
@@ -293,6 +318,7 @@ def run_deployed_edition(args: argparse.Namespace) -> int:
             api=api,
             cdn=cdn,
             max_wait=timedelta(seconds=args.max_wait),
+            deploy_wait=timedelta(seconds=args.deploy_wait),
         )
         try:
             found = reader.read()

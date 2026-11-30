@@ -33,15 +33,20 @@
 # workflow_run started for each of the owner's timer's runs (docs/live.md, "live-ingest without
 # the timer"): chances-watch.yml once (one watch run for each live-ingest run this watch
 # started), and flights-monthly.yml at most once a UTC day per watch (the day is kept in
-# RUNNER_TEMP once it answered 204; flights-monthly itself goes on once a day). Each takes `ref`
-# alone and has state files of its own: a 422 is one ::notice:: per watch and no dispatch of
-# that workflow for 30 minutes; any other answer is one ::notice:: and the next live-ingest
-# dispatch tries again. They never change live-ingest's stamp, its 422 hold, its stranded count
-# or the exit status. Each waits 10 s at most and never past 36 s from the check's start, so
-# they never make a check longer than the 40 s the list and the live-ingest dispatch could
+# RUNNER_TEMP once it answered 204; flights-monthly itself goes on once a day). Then, last,
+# preview.yml once (PAGES-REFRESH: the site, its school pages with them, is built again with the
+# live files of the moment, about every 5 minutes; docs/school-pages.md, "When the pages are
+# built"): its concurrency group keeps one run going and the newest one waiting. Each takes
+# `ref` alone and has state files of its own: a 422 is one ::notice:: per watch and no dispatch
+# of that workflow for 30 minutes; any other answer is one ::notice:: and the next live-ingest
+# dispatch tries again. They never change live-ingest's stamp, its 422 hold, its stranded count,
+# each other's state or the exit status. Each waits 10 s at most (its own cap: INGEST_START_ALSO
+# for the two, INGEST_START_PAGES for the preview) and never past 36 s from the check's start,
+# so they never make a check longer than the 40 s the list and the live-ingest dispatch could
 # already take (20 s each), and the first check fits live-read.yml's 40 s cut whenever it did.
 # A follow-up with under 1 s left is not sent (one ::notice::). INGEST_START_WAIT,
-# INGEST_START_ALSO and INGEST_START_BUDGET (seconds: 20, 10, 36) scale these for the tests.
+# INGEST_START_ALSO, INGEST_START_PAGES and INGEST_START_BUDGET (seconds: 20, 10, 10, 36) scale
+# these for the tests.
 set -u
 
 usage() {
@@ -67,9 +72,11 @@ overdue=1800  # a run active this long is given a notice
 respect=1800  # no dispatch this long after a 422
 wait="${INGEST_START_WAIT:-20}"     # the list's and the live-ingest dispatch's time limit
 also="${INGEST_START_ALSO:-10}"     # a follow-up dispatch's time limit
+pages="${INGEST_START_PAGES:-10}"   # the preview dispatch's time limit
 budget="${INGEST_START_BUDGET:-36}" # no follow-up past this long after the check's start
 case "$wait" in '' | *[!0-9]*) wait=20 ;; esac
 case "$also" in '' | *[!0-9]*) also=10 ;; esac
+case "$pages" in '' | *[!0-9]*) pages=10 ;; esac
 case "$budget" in '' | *[!0-9]*) budget=36 ;; esac
 
 since() { # FILE NOW: seconds from the time FILE holds to NOW (all of NOW with no file)
@@ -81,8 +88,8 @@ since() { # FILE NOW: seconds from the time FILE holds to NOW (all of NOW with n
 
 ms() { date -u +%s%3N; }
 
-follow() { # WORKFLOW NOW BEGUN [daily]: one dispatch of WORKFLOW after live-ingest's 204
-  local flow="$1" now="$2" begun="$3" daily="${4:-}"
+follow() { # WORKFLOW NOW BEGUN CAP [daily]: one dispatch of WORKFLOW after live-ingest's 204
+  local flow="$1" now="$2" begun="$3" cap="$4" daily="${5:-}"
   local refused="$temp/ingest-start.$flow.refused" # the time of its 422
   local told="$temp/ingest-start.$flow.off"        # its 422 notice was given
   local day="$temp/ingest-start.$flow.day"         # the UTC day it answered 204
@@ -97,7 +104,7 @@ follow() { # WORKFLOW NOW BEGUN [daily]: one dispatch of WORKFLOW after live-ing
     return 0
   fi
   left=$((budget * 1000 - ($(ms) - begun)))
-  if [ "$left" -gt "$((also * 1000))" ]; then left=$((also * 1000)); fi
+  if [ "$left" -gt "$((cap * 1000))" ]; then left=$((cap * 1000)); fi
   if [ "$left" -lt 1000 ]; then
     echo "::notice::ingest-start: $flow: the check had under 1 s of its $budget s left: not dispatched"
     return 0
@@ -221,8 +228,9 @@ check() {
     -d "$body" "$api/dispatches" 2>/dev/null) || code=000
   if [ "$code" = 204 ]; then
     echo "ingest-start: $name: $seen: dispatched (HTTP 204)"
-    follow chances-watch "$now" "$begun"
-    follow flights-monthly "$now" "$begun" daily
+    follow chances-watch "$now" "$begun" "$also"
+    follow flights-monthly "$now" "$begun" "$also" daily
+    follow preview "$now" "$begun" "$pages"
   elif [ "$code" = 422 ]; then
     echo "$now" > "$held"
     if [ -e "$off" ]; then

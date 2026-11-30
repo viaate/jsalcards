@@ -8,11 +8,15 @@ nothing else, and the built site must carry its own edition. The two shell
 steps are run with a stand-in ``uv`` to check what they do.
 """
 
+import hashlib
+import io
 import os
 import re
 import shutil
 import stat
 import subprocess
+import tarfile
+import zipfile
 from pathlib import Path
 from typing import cast
 
@@ -20,6 +24,7 @@ import pytest
 import yaml  # type: ignore[import-untyped, unused-ignore]
 
 from snowlight.directory.cli import REFUSED
+from snowlight.directory.deployed import directory_in_artifact
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "preview.yml"
@@ -445,12 +450,144 @@ def test_the_pages_check_keys_on_the_lock_and_runs_before_the_upload(
     assert build_steps.index(check) < _index_uses(build_steps, "actions/upload-pages-artifact")
 
 
-def test_the_preview_runs_on_pushes_and_by_hand_only(workflow: dict[str, object]) -> None:
-    """No schedule: the pages are rebuilt with each deploy, and nothing adds deploys."""
+def test_the_preview_runs_on_pushes_and_dispatches_only(workflow: dict[str, object]) -> None:
+    """No schedule (GitHub's fires hours late on this repository): PAGES-REFRESH's deploys come
+    from the live loops' watch, which dispatches the workflow with `ref` alone
+    (test_ingest_start.py), so the recovery input keeps its default and the run is a plain one."""
     keys = cast("dict[object, object]", workflow)
     triggers = keys.get("on", keys.get(True))  # YAML 1.1 reads a bare `on` as True
     assert isinstance(triggers, dict)
     assert set(triggers) == {"push", "workflow_dispatch"}
+    dispatch = triggers["workflow_dispatch"]
+    assert isinstance(dispatch, dict)
+    assert {name: spec["default"] for name, spec in dispatch["inputs"].items()} == {
+        "date_past_mismatch": False
+    }
+
+
+def test_a_dispatch_builds_and_deploys_on_the_default_branch_only(
+    workflow: dict[str, object],
+) -> None:
+    """A dispatch on another branch builds nothing: the build job runs on the default branch
+    alone, whatever the event, and the deploy only after it."""
+    jobs = workflow["jobs"]
+    assert isinstance(jobs, dict)
+    assert jobs["build"]["if"] == "github.ref_name == github.event.repository.default_branch"
+    assert jobs["deploy"]["needs"] == "build"
+    assert jobs["deploy"]["if"] == "needs.build.outputs.enabled == 'true'"
+    assert set(jobs) == {"build", "deploy"}
+
+
+DIRECTORY_STEP = 'out="$RUNNER_TEMP/pages-directory"'
+
+
+def test_the_directory_artifact_follows_the_upload_and_never_fails_the_deploy(
+    build_steps: list[Step],
+) -> None:
+    """PAGES-REFRESH: the deployed-edition readers' small artifact, made from the very tar the
+    Pages upload sent, right after it; neither step can fail the job."""
+    upload = _index_uses(build_steps, "actions/upload-pages-artifact")
+    take = _index(build_steps, DIRECTORY_STEP)
+    send = _index_uses(build_steps, "actions/upload-artifact")
+    assert (take, send) == (upload + 1, upload + 2)
+    assert send == len(build_steps) - 1
+    step = build_steps[take]
+    assert step["id"] == "directory-files"
+    assert step["if"] == "steps.pages.outcome == 'success'"
+    assert step["continue-on-error"] is True
+    assert '"$RUNNER_TEMP/artifact.tar"' in _run(step)
+    sent = build_steps[send]
+    assert sent["if"] == "steps.directory-files.outcome == 'success'"
+    assert sent["continue-on-error"] is True
+    assert sent["with"] == {
+        "name": "pages-directory",
+        "path": "${{ runner.temp }}/pages-directory/artifact.tar",
+        "retention-days": 1,
+        "if-no-files-found": "error",
+    }
+
+
+def _pages_tar(dist: Path, temp: Path) -> None:
+    """artifact.tar in `temp`, as actions/upload-pages-artifact@v3 makes it from `dist`."""
+    subprocess.run(  # noqa: S603 - the action's own command, in a temp dir
+        [  # noqa: S607 - tar from PATH, as on the runner
+            "tar",
+            "--dereference",
+            "--hard-dereference",
+            "--directory",
+            str(dist),
+            "-cf",
+            str(temp / "artifact.tar"),
+            "--exclude=.git",
+            "--exclude=.github",
+            ".",
+        ],
+        check=True,
+    )
+
+
+def _zipped(tar: Path) -> bytes:
+    """The artifact actions/upload-artifact makes of one file: a zip holding it."""
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as outer:
+        outer.write(tar, "artifact.tar")
+    return archive.getvalue()
+
+
+@pytest.mark.skipif(shutil.which("tar") is None, reason="the step runs GNU tar")
+def test_the_directory_artifact_holds_the_uploaded_sites_directory_files(
+    build_steps: list[Step], tmp_path: Path
+) -> None:
+    """Read as the readers read it, the small artifact gives the very files the whole one does;
+    a site without an edition.json gives none, so it is read whole."""
+    bash = shutil.which("bash")
+    assert bash is not None
+    script = _run(build_steps[_index(build_steps, DIRECTORY_STEP)])
+    meta, points = b'{"count": 1}', b"\x00\x01"
+    meta_name = f"meta.{hashlib.sha256(meta).hexdigest()[:10]}.json"
+    points_name = f"points.{hashlib.sha256(points).hexdigest()[:10]}.bin"
+    for edition in (True, False):
+        temp = tmp_path / f"temp-{edition}"
+        dist = temp / "dist"
+        files = {
+            "index.html": b"<!doctype html>",
+            f"data/schools/{meta_name}": meta,
+            f"data/schools/{points_name}": points,
+            "data/schools/details/0.0123456789.json": b"[]",
+            "schools/ks/school-1/index.html": b"<h1></h1>",
+            "assets/index-Ab12Cd3.js": b"",
+        }
+        if edition:
+            files["data/schools/edition.json"] = b'{"schema_version": 1}'
+        for name, data in files.items():
+            (dist / name).parent.mkdir(parents=True, exist_ok=True)
+            (dist / name).write_bytes(data)
+        _pages_tar(dist, temp)
+        done = subprocess.run(  # noqa: S603 - the workflow's own script, in a temp dir
+            [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+            cwd=temp,
+            env={**os.environ, "RUNNER_TEMP": str(temp)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        small = temp / "pages-directory" / "artifact.tar"
+        if not edition:
+            assert done.returncode != 0
+            assert not small.exists()
+            continue
+        assert done.returncode == 0, done.stderr
+        whole = directory_in_artifact(_zipped(temp / "artifact.tar"))
+        assert directory_in_artifact(_zipped(small)) == whole
+        assert whole.edition == files["data/schools/edition.json"]
+        with tarfile.open(small) as tar:
+            names = sorted(member.name for member in tar if member.isfile())
+        assert names == [
+            "./data/schools/edition.json",
+            f"./data/schools/{meta_name}",
+            f"./data/schools/{points_name}",
+            "./index.html",
+        ]
 
 
 def _site(tmp_path: Path, *, lock: bool, schools: int, pages: int, private: bool) -> Path:

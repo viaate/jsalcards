@@ -23,7 +23,7 @@ import httpx
 from pydantic import ValidationError
 
 from snowlight import __version__
-from snowlight.directory.deployed import DeployedEditionError, Reader
+from snowlight.directory.deployed import DEPLOY_WAIT, DeployedEditionError, Reader
 from snowlight.directory.points import PointsFormatError, decode
 from snowlight.predict.host_files import Refused
 from snowlight.predict.publish import Dark, DarkError
@@ -143,8 +143,15 @@ def read_deployed_meta(
             verify=verify(),
         ) as api,
     ):
+        # A deploy in progress (about 80 s of every 5 minutes since the site is deployed with
+        # the live files, docs/school-pages.md) is waited for, not a dark pass.
         reader = Reader(
-            site_url=site, repository=repository, api=api, cdn=cdn, max_wait=EDITION_WAIT
+            site_url=site,
+            repository=repository,
+            api=api,
+            cdn=cdn,
+            max_wait=EDITION_WAIT,
+            deploy_wait=DEPLOY_WAIT,
         )
         try:
             found = reader.read()
