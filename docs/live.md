@@ -1841,6 +1841,9 @@ minutes) and the accounts API (`snowlight-api`) count against the same limit (do
 - A page on a network that blocks the live host: about 20 requests an hour while it is open and
   in view (the closings file at most every 3 minutes, though the page polls each minute), and a
   few more for an open panel's chances and season counts.
+- A school page (docs/school-pages.md, "The live refresh") on such a network: 2 requests every 5
+  minutes while it is in view (the closings and the chances, each asked there only after the live
+  host could not be reached), 24 an hour, and none while it is hidden.
 - A page on an open network whose own link is slow (a weak phone signal, a crowded network), so
   that one of its reads of the live host takes over 4 s: one request for that read, and when the
   proxy's answer comes first, about 4 more over the next 10 minutes, then the live host again. So

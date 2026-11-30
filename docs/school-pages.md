@@ -67,7 +67,9 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
 - **Cost.** Nothing: standard GitHub-hosted runners in a public repository, and their artifact
   and cache storage, are free ("GitHub Actions billing": storage is billed for private
   repositories). Each run keeps two artifacts for a day: the site's (98,406,475 B,
-  `size_in_bytes` of run 46499938773's) and `pages-directory` (below).
+  `size_in_bytes` of run 46499938773's) and `pages-directory` (below). Each run also reads the
+  two live files from the live host, 672,685 B gzipped (nearly all `predictions/latest.json`,
+  Nov 30): about 6 GB a month of that site's 100 GB soft bandwidth.
 - **The deployed edition.** Each run uploads `pages-directory` beside the site's artifact:
   `index.html`, `data/schools/edition.json` and the meta and points it names, taken from the
   very tar the Pages upload sent. Every deployed-edition reader (the preview's own, the live
@@ -93,7 +95,9 @@ visitor's time, each with its `Updated` time. Until both files are read, and whi
 another directory than the page's, the page stays as built. A line that cannot be said then (a
 file more than 90 minutes old) gives way to the words pointing to the live map, as at the
 build. The `<main>` of a school page carries `data-school` and `data-district` (the school's and
-its district's positions in the directory) for it. District pages carry no script.
+its district's positions in the directory) for it. District pages carry no script. Each refresh
+asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed chances file
+is about 673 kB gzipped, as the map's own read of it.
 
 ## The lock
 
