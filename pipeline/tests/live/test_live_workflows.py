@@ -298,6 +298,8 @@ class Stub:
     url: str = ""
     headers: dict[str, str] = field(default_factory=dict)
     """Sent with every answer."""
+    delays: dict[tuple[str, str], float] = field(default_factory=dict)
+    """Seconds to wait before answering, by method and path."""
 
     def answer(self, method: str, path: str, code: int, body: object = b"") -> None:
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -320,6 +322,7 @@ def stub() -> Iterator[Stub]:
             body = self.rfile.read(length) if length else b""
             path = self.path.split("?", 1)[0]
             found.seen.append((self.command, self.path, body))
+            time.sleep(found.delays.get((self.command, path), 0))
             code, data = found.answers.get((self.command, path), (404, b'{"message": "Not Found"}'))
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
@@ -850,16 +853,19 @@ def test_the_chances_watch_is_a_workflow_of_its_own() -> None:
     ingest = load("live-ingest.yml")
     # PyYAML reads the key `on` as true.
     assert workflow[True] == {
-        "workflow_run": {"workflows": [ingest["name"]], "types": ["requested"]}
+        "workflow_run": {"workflows": [ingest["name"]], "types": ["requested"]},
+        "workflow_dispatch": None,  # no input: ingest-start.sh dispatches it (CHANCES-WATCH-START)
     }
     assert workflow["concurrency"] == {"group": "chances-watch", "cancel-in-progress": True}
     assert workflow["permissions"] == {"contents": "read", "issues": "write"}
     assert list(workflow["jobs"]) == ["chances"]
     job = workflow["jobs"]["chances"]
     assert set(job) == {"if", "runs-on", "timeout-minutes", "steps"}  # no needs, no environment
-    assert (
-        job["if"]
-        == "github.event.workflow_run.head_branch == github.event.repository.default_branch"
+    assert job["if"] == (
+        "(github.event_name == 'workflow_run'"
+        " && github.event.workflow_run.head_branch == github.event.repository.default_branch)"
+        " || (github.event_name == 'workflow_dispatch'"
+        " && github.ref_name == github.event.repository.default_branch)"
     )
     assert (job["runs-on"], job["timeout-minutes"]) == ("ubuntu-latest", 5)
     text = (WORKFLOWS / "chances-watch.yml").read_text(encoding="utf-8")

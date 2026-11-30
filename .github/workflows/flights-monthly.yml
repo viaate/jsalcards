@@ -15,7 +15,7 @@
 # reader job and flights-live.yml's `live` job) dispatch it right after a live-ingest dispatch
 # that answered 204, at most once a UTC day per watch (GitHub does not fire workflow_run for
 # the runs they dispatch with a job's token: docs/live.md, "live-ingest without the timer"); a
-# live-ingest run the owner's timer dispatches, if the timer comes back, starts it through
+# live-ingest run the owner's timer started, if the timer comes back, starts it through
 # workflow_run. GitHub's own schedule on this repository fires hours late or not at all; the
 # daily cron stays as a backstop. A run goes on only once a UTC day: the first run of the day
 # keeps a small marker in the Actions cache (flights-monthly-day-<date>) before its work, and

@@ -3,7 +3,8 @@
 ``.github/scripts/ingest-start.sh`` against a loopback stub of the Actions API (SYNTHETIC runs
 and ids), the start steps of live-read.yml's reader job and flights-live.yml's ``live`` job and
 their shared stop step, and live-ingest.yml's new concurrency group (docs/live.md, "live-ingest
-without the timer").
+without the timer"). CHANCES-WATCH-START: the chances-watch and flights-monthly dispatches that
+follow each live-ingest dispatch answered 204.
 """
 
 import hashlib
@@ -36,7 +37,22 @@ SCRIPT = REPO_ROOT / ".github" / "scripts" / "ingest-start.sh"
 BRANCH = "synthetic-main"
 RUNS = "/api/repos/viaate/synthetic/actions/workflows/live-ingest.yml/runs"
 DISPATCHES = "/api/repos/viaate/synthetic/actions/workflows/live-ingest.yml/dispatches"
+WORKFLOWS = "/api/repos/viaate/synthetic/actions/workflows/"
+CHANCES = WORKFLOWS + "chances-watch.yml/dispatches"
+MONTHLY = WORKFLOWS + "flights-monthly.yml/dispatches"
 NAME = "ingest-start: live-ingest"
+WATCH = "ingest-start: chances-watch"
+MONTH = "ingest-start: flights-monthly"
+# the lines after a live-ingest 204: the chances watch, and flights-monthly the first time a day
+THEN = f"\n{WATCH}: dispatched (HTTP 204)\n{MONTH}: dispatched (HTTP 204)"
+THEN_WATCH = f"\n{WATCH}: dispatched (HTTP 204)"
+# sha256 of live-read.yml and flights-live.yml as CHANCES-WATCH-START found them (822410b):
+# the script change is enough, both already run it. A lane that changes either on purpose
+# (STORM-REPORT edits live-read.yml) puts the new digest here.
+LOOP_FILES = {
+    "live-read.yml": "37608838de71d1cc92329bd9d7747c4e19005bc2165244f8dc13a6d5873a5847",
+    "flights-live.yml": "931294a8a7539c35b73ec02c09adb8ac0193062d737e369a6d3dc8e5d22cad48",
+}
 LOOPS = {"live-read.yml": "read", "flights-live.yml": "live"}
 QUIET = {"live-read.yml": 240, "flights-live.yml": 540}
 # sha256 of live-ingest.yml's canonical JSON before LIVE-INGEST-FREE (e91c726): its jobs, and
@@ -64,15 +80,23 @@ def _run(id_: int, *, status: str = "completed", created_ago: float = 60) -> dic
     }
 
 
-def _runs(api: Stub, *runs: dict[str, object], dispatch: int = 204) -> None:
+def _runs(
+    api: Stub,
+    *runs: dict[str, object],
+    dispatch: int = 204,
+    chances: int = 204,
+    monthly: int = 204,
+) -> None:
     api.answer("GET", RUNS, 200, {"total_count": len(runs), "workflow_runs": list(runs)})
     api.answer("POST", DISPATCHES, dispatch)
+    api.answer("POST", CHANCES, chances)
+    api.answer("POST", MONTHLY, monthly)
 
 
-def _env(tmp_path: Path, api: Stub) -> dict[str, str]:
+def _env(tmp_path: Path, api: Stub, **knobs: str) -> dict[str, str]:
     temp = tmp_path / "runner-temp"
     temp.mkdir(exist_ok=True)
-    return {
+    return knobs | {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": str(tmp_path),
         "NO_PROXY": "*",
@@ -84,11 +108,11 @@ def _env(tmp_path: Path, api: Stub) -> dict[str, str]:
     }
 
 
-def _check(tmp_path: Path, api: Stub, *args: str) -> tuple[int, str]:
+def _check(tmp_path: Path, api: Stub, *args: str, **knobs: str) -> tuple[int, str]:
     done = subprocess.run(  # noqa: S603 - our own script
         ["bash", str(SCRIPT), *(args or ("240",))],  # noqa: S607 - bash from PATH, as on the runner
         cwd=tmp_path,
-        env=_env(tmp_path, api),
+        env=_env(tmp_path, api, **knobs),
         capture_output=True,
         text=True,
         timeout=60,
@@ -99,6 +123,11 @@ def _check(tmp_path: Path, api: Stub, *args: str) -> tuple[int, str]:
 
 def _dispatches(api: Stub) -> list[dict[str, Any]]:
     return [json.loads(body) for path, body in api.calls("POST") if path == DISPATCHES]
+
+
+def _posts(api: Stub) -> list[str]:
+    """The workflows dispatched, in order."""
+    return [path.removeprefix(WORKFLOWS).split(".yml")[0] for path, _ in api.calls("POST")]
 
 
 def _age(tmp_path: Path, name: str, minutes: float) -> None:
@@ -116,7 +145,7 @@ def test_no_recent_run_is_one_dispatch_with_ref_alone(tmp_path: Path, api: Stub)
     code, out = _check(tmp_path, api)
     assert (code, out.strip()) == (
         0,
-        f"{NAME}: no active run, newest created 6 min ago: dispatched (HTTP 204)",
+        f"{NAME}: no active run, newest created 6 min ago: dispatched (HTTP 204){THEN}",
     )
     assert _dispatches(api) == [{"ref": BRANCH}]
     # the newest 50 runs on this branch, with the job's token, in one call
@@ -131,7 +160,7 @@ def test_no_recent_run_is_one_dispatch_with_ref_alone(tmp_path: Path, api: Stub)
 def test_no_run_listed_is_one_dispatch(tmp_path: Path, api: Stub) -> None:
     _runs(api)
     code, out = _check(tmp_path, api)
-    assert (code, out.strip()) == (0, f"{NAME}: no run listed: dispatched (HTTP 204)")
+    assert (code, out.strip()) == (0, f"{NAME}: no run listed: dispatched (HTTP 204){THEN}")
     assert _dispatches(api) == [{"ref": BRANCH}]
 
 
@@ -172,7 +201,7 @@ def test_only_the_stranded_run_is_one_dispatch(tmp_path: Path, api: Stub) -> Non
     code, out = _check(tmp_path, api)
     assert (code, out.strip()) == (
         0,
-        f"{NAME}: no active run, newest created 5760 min ago: dispatched (HTTP 204)",
+        f"{NAME}: no active run, newest created 5760 min ago: dispatched (HTTP 204){THEN}",
     )
     assert _dispatches(api) == [{"ref": BRANCH}]
 
@@ -193,7 +222,7 @@ def test_a_run_queued_for_31_minutes_is_not_active(tmp_path: Path, api: Stub) ->
     code, out = _check(tmp_path, api)
     assert (code, out.strip()) == (
         0,
-        f"{NAME}: no active run, newest created 31 min ago: dispatched (HTTP 204)",
+        f"{NAME}: no active run, newest created 31 min ago: dispatched (HTTP 204){THEN}",
     )
     assert len(_dispatches(api)) == 1
 
@@ -231,7 +260,7 @@ def test_a_disabled_workflow_is_one_notice_and_no_retry_for_30_minutes(
     _age(tmp_path, "ingest-start.dispatched", 31)
     _age(tmp_path, "ingest-start.refused", 31)
     api.answer("POST", DISPATCHES, 204)
-    assert _check(tmp_path, api)[1].strip() == f"{seen}dispatched (HTTP 204)"
+    assert _check(tmp_path, api)[1].strip() == f"{seen}dispatched (HTTP 204){THEN}"
     assert len(_dispatches(api)) == 3
 
 
@@ -282,7 +311,7 @@ def test_a_dispatch_that_fails_is_one_notice_and_tried_at_the_next_interval(
     assert len(_dispatches(api)) == 1
     _age(tmp_path, "ingest-start.dispatched", 5)  # the next interval
     api.answer("POST", DISPATCHES, 204)
-    assert _check(tmp_path, api)[1].strip() == f"{seen}dispatched (HTTP 204)"
+    assert _check(tmp_path, api)[1].strip() == f"{seen}dispatched (HTTP 204){THEN}"
     assert len(_dispatches(api)) == 2
 
 
@@ -372,7 +401,7 @@ def test_a_run_that_started_after_a_stranded_one_resets_the_count(
     if status == "completed":
         assert (
             out.strip()
-            == f"{NAME}: no active run, newest created 20 min ago: dispatched (HTTP 204)"
+            == f"{NAME}: no active run, newest created 20 min ago: dispatched (HTTP 204){THEN}"
         )
         assert len(_dispatches(api)) == 1
     else:
@@ -425,7 +454,7 @@ def test_the_flights_fallback_starts_one_only_after_9_quiet_minutes(
     assert code == 0
     seen = f"{NAME}: no active run, newest created {created} min ago: "
     if starts:
-        assert out.strip() == seen + "dispatched (HTTP 204)"
+        assert out.strip() == seen + "dispatched (HTTP 204)" + THEN
         assert _dispatches(api) == [{"ref": BRANCH}]
     else:
         assert out.strip() == seen + "nothing starts before 9 min"
@@ -469,8 +498,18 @@ def test_a_watch_dispatches_at_most_once_an_interval(tmp_path: Path, api: Stub) 
     _runs(api, _run(2, created_ago=10))
     code, out = _check(tmp_path, api, "2", "3", "11")
     assert code == 0
-    assert out.count("dispatched (HTTP 204)") == 3
+    assert out.count("dispatched (HTTP 204)") == 3 + 3 + 1
     assert len(_dispatches(api)) == 3
+    # each followed by one chances watch, and flights-monthly the first time in the day
+    assert (
+        _posts(api)
+        == ["live-ingest", "chances-watch", "flights-monthly"]
+        + [
+            "live-ingest",
+            "chances-watch",
+        ]
+        * 2
+    )
 
 
 @needs_tools
@@ -485,6 +524,318 @@ def test_a_watch_ends_at_the_shared_stop_file(tmp_path: Path, api: Stub) -> None
     assert "ingest-start" not in out
 
 
+# --- the chances watch and flights-monthly after a live-ingest 204 (CHANCES-WATCH-START) ---
+
+SEEN = f"{NAME}: no active run, newest created 10 min ago: "
+
+
+def _temp(tmp_path: Path) -> list[str]:
+    return sorted(path.name for path in (tmp_path / "runner-temp").iterdir())
+
+
+def _lines(out: str) -> list[str]:
+    return out.strip().splitlines()
+
+
+@needs_tools
+def test_a_live_ingest_204_is_one_chances_watch_dispatch_after_it(
+    tmp_path: Path, api: Stub
+) -> None:
+    _runs(api, _run(3, created_ago=10))
+    code, out = _check(tmp_path, api)
+    assert (code, _lines(out)) == (
+        0,
+        [
+            f"{SEEN}dispatched (HTTP 204)",
+            f"{WATCH}: dispatched (HTTP 204)",
+            f"{MONTH}: dispatched (HTTP 204)",
+        ],
+    )
+    # in this order, each with `ref` alone
+    assert _posts(api) == ["live-ingest", "chances-watch", "flights-monthly"]
+    assert [json.loads(body) for _, body in api.calls("POST")] == [{"ref": BRANCH}] * 3
+    assert len(api.calls("GET")) == 1
+
+
+def _no_dispatch(case: str, tmp_path: Path, api: Stub) -> dict[str, str]:
+    """Set up one path on which live-ingest is not dispatched; the knobs it needs."""
+    (tmp_path / "runner-temp").mkdir(exist_ok=True)
+    api.answer("POST", CHANCES, 204)
+    api.answer("POST", MONTHLY, 204)
+    if case == "active":
+        _runs(api, _run(4, status="in_progress", created_ago=8))
+    elif case == "long active":
+        _runs(api, _run(4, status="pending", created_ago=45))
+    elif case == "quiet":
+        _runs(api, _run(3, created_ago=2))
+    elif case == "stranded in a row":
+        _runs(
+            api,
+            _run(9, status="queued", created_ago=40),
+            _run(8, status="queued", created_ago=75),
+            _run(7, created_ago=80),
+        )
+    elif case == "own dispatch":
+        _runs(api, _run(3, created_ago=10))
+        _age(tmp_path, "ingest-start.dispatched", 1)
+    elif case == "422 hold":
+        _runs(api, _run(3, created_ago=10))
+        _age(tmp_path, "ingest-start.refused", 5)
+    elif case == "refused":
+        _runs(api, _run(3, created_ago=10), dispatch=422)
+    elif case == "dispatch error":
+        _runs(api, _run(3, created_ago=10), dispatch=500)
+    elif case == "dispatch hung":
+        _runs(api, _run(3, created_ago=10))
+        api.delays[("POST", DISPATCHES)] = 3
+        return {"INGEST_START_WAIT": "1"}
+    elif case == "list error":
+        api.answer("GET", RUNS, 500, b'{"message": "Server Error"}')
+    else:
+        assert case == "list unreadable"
+        api.answer("GET", RUNS, 200, b"<html>not json</html>")
+    return {}
+
+
+@needs_tools
+@pytest.mark.parametrize(
+    "case",
+    [
+        "active",
+        "long active",
+        "quiet",
+        "stranded in a row",
+        "own dispatch",
+        "422 hold",
+        "refused",
+        "dispatch error",
+        "dispatch hung",
+        "list error",
+        "list unreadable",
+    ],
+)
+def test_no_live_ingest_dispatch_is_no_chances_watch_or_flights_monthly(
+    tmp_path: Path, api: Stub, case: str
+) -> None:
+    knobs = _no_dispatch(case, tmp_path, api)
+    code, out = _check(tmp_path, api, **knobs)
+    assert code == 0
+    assert [name for name in _posts(api) if name != "live-ingest"] == []
+    assert len(_lines(out)) == 1
+    assert "chances-watch" not in out
+    assert "flights-monthly" not in out
+    assert not [name for name in _temp(tmp_path) if "chances" in name or "monthly" in name]
+
+
+@needs_tools
+def test_a_refused_chances_watch_is_one_notice_and_held_30_minutes(
+    tmp_path: Path, api: Stub
+) -> None:
+    _runs(api, _run(3, created_ago=10), chances=422)
+    code, out = _check(tmp_path, api)
+    refused = f"{WATCH}: the dispatch was refused (HTTP 422): not again before 30 min"
+    assert (code, _lines(out)) == (
+        0,
+        [f"{SEEN}dispatched (HTTP 204)", f"::notice::{refused}", f"{MONTH}: dispatched (HTTP 204)"],
+    )
+    # live-ingest's state is its stamp alone: no 422 hold, no notice kept, nothing stranded
+    assert _temp(tmp_path) == [
+        "ingest-start.chances-watch.off",
+        "ingest-start.chances-watch.refused",
+        "ingest-start.dispatched",
+        "ingest-start.flights-monthly.day",
+    ]
+    # the next live-ingest 204 inside the hold dispatches live-ingest alone
+    _age(tmp_path, "ingest-start.dispatched", 5)
+    code, out = _check(tmp_path, api)
+    assert (code, _lines(out)) == (
+        0,
+        [
+            f"{SEEN}dispatched (HTTP 204)",
+            f"{WATCH}: the dispatch was refused (HTTP 422) 0 min ago, not again before 30 min",
+        ],
+    )
+    assert _posts(api) == ["live-ingest", "chances-watch", "flights-monthly", "live-ingest"]
+    # 31 minutes on: tried again, and a second refusal is a plain line (one notice per watch)
+    _age(tmp_path, "ingest-start.dispatched", 31)
+    _age(tmp_path, "ingest-start.chances-watch.refused", 31)
+    code, out = _check(tmp_path, api)
+    assert (code, _lines(out)) == (0, [f"{SEEN}dispatched (HTTP 204)", refused])
+    assert _posts(api)[4:] == ["live-ingest", "chances-watch"]
+    # enabled again: the next one goes through
+    _age(tmp_path, "ingest-start.dispatched", 31)
+    _age(tmp_path, "ingest-start.chances-watch.refused", 31)
+    api.answer("POST", CHANCES, 204)
+    code, out = _check(tmp_path, api)
+    assert (code, out.strip()) == (0, f"{SEEN}dispatched (HTTP 204){THEN_WATCH}")
+    assert _posts(api)[6:] == ["live-ingest", "chances-watch"]
+    assert "ingest-start.refused" not in _temp(tmp_path)
+
+
+@needs_tools
+@pytest.mark.parametrize("fault", ["500", "000"])
+def test_a_failed_chances_watch_is_one_notice_and_the_next_cycle_tries_again(
+    tmp_path: Path, api: Stub, fault: str
+) -> None:
+    _runs(api, _run(3, created_ago=10), chances=500)
+    knobs = {}
+    if fault == "000":  # nothing answers within its time limit
+        api.delays[("POST", CHANCES)] = 3
+        knobs = {"INGEST_START_ALSO": "1"}
+    code, out = _check(tmp_path, api, **knobs)
+    assert (code, _lines(out)) == (
+        0,
+        [
+            f"{SEEN}dispatched (HTTP 204)",
+            f"::notice::{WATCH}: the dispatch answered HTTP {fault}:"
+            " the next live-ingest dispatch tries again",
+            f"{MONTH}: dispatched (HTTP 204)",
+        ],
+    )
+    assert _temp(tmp_path) == ["ingest-start.dispatched", "ingest-start.flights-monthly.day"]
+    # live-ingest's own quiet holds as ever: no tight retry of either
+    code, out = _check(tmp_path, api)
+    assert out.strip() == f"{SEEN}dispatched 0 min ago, not again before 4 min"
+    # the next cycle
+    _age(tmp_path, "ingest-start.dispatched", 5)
+    api.delays.clear()
+    api.answer("POST", CHANCES, 204)
+    code, out = _check(tmp_path, api)
+    assert (code, out.strip()) == (0, f"{SEEN}dispatched (HTTP 204){THEN_WATCH}")
+    assert _posts(api) == [
+        "live-ingest",
+        "chances-watch",
+        "flights-monthly",
+        "live-ingest",
+        "chances-watch",
+    ]
+
+
+@needs_tools
+def test_flights_monthly_is_dispatched_once_a_utc_day_per_watch(tmp_path: Path, api: Stub) -> None:
+    day = datetime.now(UTC).date()
+    _runs(api, _run(3, created_ago=10))
+    outs = [_check(tmp_path, api)[1]]
+    kept = (tmp_path / "runner-temp" / "ingest-start.flights-monthly.day").read_text("utf-8")
+    _age(tmp_path, "ingest-start.dispatched", 5)
+    outs.append(_check(tmp_path, api)[1])
+    # the UTC date rolls over
+    (tmp_path / "runner-temp" / "ingest-start.flights-monthly.day").write_text("2020-01-01\n")
+    _age(tmp_path, "ingest-start.dispatched", 5)
+    outs.append(_check(tmp_path, api)[1])
+    if datetime.now(UTC).date() != day:
+        pytest.skip("midnight UTC came during the test")
+    assert kept.strip() == day.isoformat()
+    assert [out.strip() for out in outs] == [
+        f"{SEEN}dispatched (HTTP 204){THEN}",
+        f"{SEEN}dispatched (HTTP 204){THEN_WATCH}",
+        f"{SEEN}dispatched (HTTP 204){THEN}",
+    ]
+    assert _posts(api).count("flights-monthly") == 2
+    assert _posts(api).count("chances-watch") == 3
+
+
+@needs_tools
+def test_a_refused_flights_monthly_is_one_notice_and_held_30_minutes(
+    tmp_path: Path, api: Stub
+) -> None:
+    _runs(api, _run(3, created_ago=10), monthly=422)
+    refused = f"{MONTH}: the dispatch was refused (HTTP 422): not again before 30 min"
+    first = f"{SEEN}dispatched (HTTP 204){THEN_WATCH}"
+    code, out = _check(tmp_path, api)
+    assert (code, out.strip()) == (0, f"{first}\n::notice::{refused}")
+    assert _temp(tmp_path) == [
+        "ingest-start.dispatched",
+        "ingest-start.flights-monthly.off",
+        "ingest-start.flights-monthly.refused",
+    ]
+    _age(tmp_path, "ingest-start.dispatched", 5)
+    code, out = _check(tmp_path, api)
+    assert out.strip() == (
+        f"{first}\n{MONTH}: the dispatch was refused (HTTP 422) 0 min ago, not again before 30 min"
+    )
+    _age(tmp_path, "ingest-start.dispatched", 31)
+    _age(tmp_path, "ingest-start.flights-monthly.refused", 31)
+    code, out = _check(tmp_path, api)
+    assert out.strip() == f"{first}\n{refused}"  # one notice per watch
+    _age(tmp_path, "ingest-start.dispatched", 31)
+    _age(tmp_path, "ingest-start.flights-monthly.refused", 31)
+    api.answer("POST", MONTHLY, 204)
+    assert _check(tmp_path, api)[1].strip() == f"{first}\n{MONTH}: dispatched (HTTP 204)"
+    assert _posts(api).count("flights-monthly") == 3
+    assert _posts(api).count("chances-watch") == 4
+
+
+@needs_tools
+def test_a_failed_flights_monthly_is_tried_at_the_next_live_ingest_dispatch(
+    tmp_path: Path, api: Stub
+) -> None:
+    _runs(api, _run(3, created_ago=10), monthly=500)
+    code, out = _check(tmp_path, api)
+    assert code == 0
+    assert _lines(out)[-1] == (
+        f"::notice::{MONTH}: the dispatch answered HTTP 500:"
+        " the next live-ingest dispatch tries again"
+    )
+    assert "ingest-start.flights-monthly.day" not in _temp(tmp_path)
+    _age(tmp_path, "ingest-start.dispatched", 5)
+    api.answer("POST", MONTHLY, 204)
+    assert _check(tmp_path, api)[1].strip() == f"{SEEN}dispatched (HTTP 204){THEN}"
+    assert _posts(api).count("flights-monthly") == 2
+
+
+def _first_check() -> str:
+    """live-read.yml's first check, cut at 40 s, as the step runs it."""
+    run = str(step(load("live-read.yml"), "read", "ingest-start")["run"])
+    return run[run.index("timeout 40 bash") :]
+
+
+CUT = (
+    "::notice::ingest-start: live-ingest: the first check took over 40 s and was cut:"
+    " the background watch goes on"
+)
+
+
+@needs_tools
+def test_the_first_check_fits_the_40_s_cut_with_slow_calls(tmp_path: Path, api: Stub) -> None:
+    # scaled from the runner's 20 s calls, 10 s follow-ups, 36 s budget and 40 s cut to 3 s,
+    # 2 s, 5 s and 9 s: the list and the dispatch take 1.5 s each, the chances watch does not
+    # answer, so it is cut at the budget (2 s left), and flights-monthly finds no time left
+    _runs(api, _run(3, created_ago=10))
+    api.delays.update({("GET", RUNS): 1.5, ("POST", DISPATCHES): 1.5, ("POST", CHANCES): 6})
+    knobs = {"INGEST_START_WAIT": "3", "INGEST_START_ALSO": "2", "INGEST_START_BUDGET": "5"}
+    begin = time.monotonic()
+    code, out = _shell(_first_check().replace("timeout 40", "timeout 9"), tmp_path, api, **knobs)
+    took = time.monotonic() - begin
+    assert (code, _lines(out)) == (
+        0,
+        [
+            f"{SEEN}dispatched (HTTP 204)",
+            f"::notice::{WATCH}: the dispatch answered HTTP 000:"
+            " the next live-ingest dispatch tries again",
+            f"::notice::{MONTH}: the check had under 1 s of its 5 s left: not dispatched",
+        ],
+    )
+    assert took < 8.5
+    assert _posts(api) == ["live-ingest", "chances-watch"]
+
+
+@needs_tools
+def test_a_first_check_cut_at_40_s_leaves_the_watch_going_on(tmp_path: Path, api: Stub) -> None:
+    # only the list and the live-ingest dispatch can take past the cut (scaled to 9 s), as
+    # before: the cut message is then true, no follow-up is sent, and the next check goes on
+    _runs(api, _run(3, created_ago=10))
+    api.delays.update({("GET", RUNS): 1.5, ("POST", DISPATCHES): 12})
+    knobs = {"INGEST_START_WAIT": "15", "INGEST_START_ALSO": "2", "INGEST_START_BUDGET": "5"}
+    code, out = _shell(_first_check().replace("timeout 40", "timeout 9"), tmp_path, api, **knobs)
+    assert (code, out.strip()) == (0, CUT)
+    assert _posts(api) == ["live-ingest"]
+    # the background watch's next check, past this watch's quiet
+    api.delays.clear()
+    _age(tmp_path, "ingest-start.dispatched", 5)
+    assert _check(tmp_path, api)[1].strip() == f"{SEEN}dispatched (HTTP 204){THEN}"
+
+
 # --- both watches against one API ------------------------------------------------------------
 
 
@@ -497,6 +848,7 @@ class _Actions:
         self.lock = threading.Lock()
         self.created: list[float] = [time.time() - 1]  # one run before the watches start
         self.dispatched: list[tuple[float, str]] = []
+        self.followed: list[str] = []
         self.url = ""
 
     def runs(self) -> bytes:
@@ -542,7 +894,10 @@ def actions() -> Iterator[_Actions]:
             length = int(self.headers.get("content-length") or 0)
             if length:
                 self.rfile.read(length)
-            found.dispatch(self.headers.get("Authorization", ""))
+            if "/live-ingest.yml/" in self.path:
+                found.dispatch(self.headers.get("Authorization", ""))
+            else:
+                found.followed.append(self.path.split("/workflows/")[1].split(".yml")[0])
             self._send(204, b"")
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -604,6 +959,9 @@ def test_the_two_watches_never_tight_loop_and_the_fallback_waits_for_the_reader(
     assert min(flights) > max(reader)
     assert min(flights) - max(reader) >= 5
     assert all(later - earlier >= 5 for earlier, later in itertools.pairwise(flights))
+    # one chances watch for each live-ingest run, flights-monthly once for each watch
+    assert actions.followed.count("chances-watch") == len(actions.dispatched)
+    assert actions.followed.count("flights-monthly") == 2
 
 
 # --- the workflows ---------------------------------------------------------------------------
@@ -684,11 +1042,11 @@ def test_live_ingest_changes_only_its_group() -> None:
     assert hashlib.sha256(whole).hexdigest() == INGEST_REST
 
 
-def _shell(script: str, tmp_path: Path, api: Stub) -> tuple[int, str]:
+def _shell(script: str, tmp_path: Path, api: Stub, **knobs: str) -> tuple[int, str]:
     done = subprocess.run(  # noqa: S603 - the workflow's own step, from the repository's root
         ["bash", "-e", "-c", script],  # noqa: S607 - bash from PATH, as on the runner
         cwd=REPO_ROOT,
-        env=_env(tmp_path, api),
+        env=_env(tmp_path, api, **knobs),
         capture_output=True,
         text=True,
         timeout=60,
@@ -725,7 +1083,9 @@ def test_the_start_step_dispatches_at_once_and_the_stop_step_ends_the_watch(
     code, out = _shell(start.replace(f" {quiet} 300 19800", " 2 1 60"), tmp_path, api)
     assert code == 0
     assert time.monotonic() - begin < 15  # the step does not wait for the watch
-    assert out.strip() == f"{NAME}: no active run, newest created 10 min ago: dispatched (HTTP 204)"
+    assert out.strip() == (
+        f"{NAME}: no active run, newest created 10 min ago: dispatched (HTTP 204){THEN}"
+    )
     temp = tmp_path / "runner-temp"
     pgid = int((temp / "ingest-start.pgid").read_text(encoding="utf-8"))
     assert _alive(pgid)
@@ -759,3 +1119,36 @@ def test_the_stop_step_never_ends_a_group_that_is_not_the_ingest_watch(
     finally:
         other.kill()
         other.wait()
+
+
+def test_the_chances_watch_takes_a_dispatch_on_the_default_branch_only() -> None:
+    workflow = load("chances-watch.yml")
+    assert workflow[True]["workflow_dispatch"] is None  # no input
+    assert workflow[True]["workflow_run"] == {"workflows": ["live-ingest"], "types": ["requested"]}
+    rule = str(workflow["jobs"]["chances"]["if"])
+    assert (
+        "(github.event_name == 'workflow_dispatch'"
+        " && github.ref_name == github.event.repository.default_branch)"
+    ) in rule
+    assert rule.count("default_branch") == 2  # each event on the default branch alone
+    assert "inputs" not in json.dumps(workflow)
+
+
+def test_the_script_dispatches_three_workflows_with_time_limits() -> None:
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert sorted(set(re.findall(r"follow ([a-z-]+) ", text))) == [
+        "chances-watch",
+        "flights-monthly",
+    ]
+    assert text.count("/dispatches") == 2  # live-ingest's, and the follow-ups'
+    calls = [line for line in text.splitlines() if "curl " in line]
+    assert len(calls) == 3
+    assert all("--max-time" in line for line in calls)
+    for banned in ("/rerun", "/cancel", "gh workflow", "gh run"):
+        assert banned not in text
+
+
+@pytest.mark.parametrize("name", sorted(LOOP_FILES))
+def test_the_loop_workflows_are_unchanged(name: str) -> None:
+    data = (REPO_ROOT / ".github" / "workflows" / name).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == LOOP_FILES[name]
