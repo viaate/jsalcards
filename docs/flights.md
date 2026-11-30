@@ -471,8 +471,8 @@ dispatches its successor (workflow_dispatch with the run's own token, naming the
   next loop.
 
 What starts a run: its predecessor; the `*/20` schedule (GitHub fires it late and seldom on this
-repository, so it is a backstop); every run of live-ingest.yml (workflow_run, requested; for the runs the loops' watches
-dispatch, not yet seen: docs/live.md, "The reader", live-ingest without the timer); the
+repository, so it is a backstop); every run of live-ingest.yml the owner's token started (workflow_run, requested;
+GitHub does not fire it for the runs the loops' watches dispatch with a job's token: docs/live.md, "The reader", live-ingest without the timer); the
 owner (workflow_dispatch); a push that changes the workflow file; and the closings reader
 (below). The `check` job (a few
 seconds, no checkout, the Actions API) ends a run quietly when another run's `live` job is not
@@ -494,8 +494,8 @@ starts its own workflow there.
   stranded and not counted) and the run that ended last ended 10 minutes ago or more in
   failure, timed_out, startup_failure or success, or is a stranded run (none while 2 or more
   stranded runs are listed: GitHub is then stranding new runs). 100 runs, not fewer: the
-  live-ingest runs about every 5 minutes, and each run starts a run here (workflow_run, not
-  yet seen for the watches' runs, above) that the `check` job ends in seconds, so 20
+  owner's timer runs live-ingest about every 5 minutes, and each of its runs starts a run here
+  (workflow_run, never for the watches' runs, above) that the `check` job ends in seconds, so 20
   runs reach back only about 100 minutes of a 300-minute loop. The run that ended
   last, not the newest created: the `check` job ends a start in seconds while a loop runs, and
   that quick success must not stand for the loop. Then one dispatch with `ref` alone (for this

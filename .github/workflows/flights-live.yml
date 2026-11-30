@@ -11,9 +11,9 @@
 # that fails, one warning, and the next start below begins the next loop.
 #
 # What starts it: its predecessor, the 20-minute schedule (GitHub fires it late and seldom on
-# this repository: a backstop), every run of live-ingest.yml (workflow_run; whether GitHub
-# fires it for a live-ingest run dispatched with a job's token, as the watches now start
-# them, is not yet seen on this repository), the
+# this repository: a backstop), every run of live-ingest.yml the owner's token started
+# (workflow_run; GitHub does not fire it for a live-ingest run dispatched with a job's token,
+# as the watches start them), the
 # owner (workflow_dispatch), a push that changes this file, and the closings reader
 # (live-read.yml's reader job) when this loop is dead: no run of it active (a run stranded in
 # queued for over 30 minutes is not counted) and the run that ended last (not a start the
