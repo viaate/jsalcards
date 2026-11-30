@@ -32,6 +32,8 @@ __pycache__/
 web/test-results/
 # Pipeline outputs staged for a build (tools/data-files.ts); never committed
 web/public/data/
+# The live files the school pages are built with (web/scripts/fetch-live.mjs); never committed
+web/.live/
 web/playwright-report/
 web/blob-report/
 

@@ -1,0 +1,212 @@
+/**
+ * The words of the school pages (tools/school-pages.ts): one page for each school on the map,
+ * for each district and state, and the list of states, built as plain HTML with the site.
+ * The same rules hold here as in src/copy.ts, and `npm run lint:copy` reads this file as the
+ * site's copy (scripts/check-copy.mjs COPY_MODULES).
+ *
+ * A page is read hours or days after it is built, so nothing here says "today" or "tomorrow":
+ * every status and every chance names its day, and the time it is as of.
+ */
+
+import { copy } from './copy.ts';
+import { format } from './copy-format.ts';
+import type { StatusKey } from './copy.ts';
+
+/** Recursively freezes an object graph so no string can be changed at runtime. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    for (const key of Reflect.ownKeys(value)) {
+      deepFreeze((value as Record<PropertyKey, unknown>)[key]);
+    }
+    Object.freeze(value);
+  }
+  return value;
+}
+
+const DOT = ' · ';
+
+export const pagesCopy = /* @__PURE__ */ deepFreeze({
+  schools: 'Schools',
+  schoolsByState: 'Schools by state',
+  liveMap: 'Live map',
+  privacy: 'Privacy',
+  terms: 'Terms',
+  privateSchools: 'Private schools',
+  breadcrumb: 'Breadcrumb',
+  latestStatus: 'Latest status',
+  chance: 'Snow day chance',
+  about: 'About the school',
+  nearby: 'Schools nearby',
+  address: 'Address',
+  county: 'County',
+  grades: 'Grades',
+  students: 'Students',
+  district: 'District',
+  statusMissing: 'The latest status is on the live map.',
+  chanceMissing: 'The chance of a snow day is on the live map.',
+  districts: 'Districts',
+  otherSchools: 'Other public schools',
+  kind: {
+    public: 'Public school',
+    charter: 'Public charter school',
+    virtual: 'Virtual school',
+    private: 'Private school',
+  },
+});
+
+export type PagesCopy = typeof pagesCopy;
+
+/** What kind of school a page is for. */
+export type SchoolKind = keyof PagesCopy['kind'];
+
+const zoneNames = new Map<string, Intl.DateTimeFormat>();
+
+/** "Mon, Nov 30, 11:55 AM CST": an instant on a time zone's clock, with the zone's short name. */
+function moment(instant: Date, timeZone: string): string {
+  let named = zoneNames.get(timeZone);
+  if (named === undefined) {
+    named = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'short' });
+    zoneNames.set(timeZone, named);
+  }
+  const parts = named.formatToParts(format.checkInstant(instant));
+  const zone = format.part(parts, 'timeZoneName');
+  return `${format.day(format.localDay(instant, timeZone))}, ${format.time(instant, timeZone)} ${zone}`;
+}
+
+/** "Updated Mon, Nov 30, 11:55 AM CST". */
+function updated(instant: Date, timeZone: string): string {
+  return `${copy.live.updated} ${moment(instant, timeZone)}`;
+}
+
+/** The written words for "Updated" before the time, which a page writes in a time element. */
+function updatedLead(): string {
+  return copy.live.updated;
+}
+
+/** A school's status on a day, dated: "Closed Mon, Nov 30". */
+function statusOn(status: StatusKey, day: string): string {
+  return format.statusDated(status, day);
+}
+
+/** When a status was posted, dated: "Posted Mon, Nov 30, 5:12 AM CST". */
+function posted(instant: Date, timeZone: string): string {
+  return `${copy.detail.posted} ${moment(instant, timeZone)}`;
+}
+
+/** A day with no row: "No closing, delay or remote day posted for Mon, Nov 30." */
+function nothingPosted(day: string): string {
+  return `No closing, delay or remote day posted for ${format.day(day)}.`;
+}
+
+/** "Chance of no school on Tue, Dec 1: 4% · Delayed start: 2%". */
+function chanceLine(day: string, noSchool: number, delay: number): string {
+  return `Chance of no school on ${format.day(day)}: ${format.chance(noSchool)}${DOT}Delayed start: ${format.chance(delay)}`;
+}
+
+/** "Open Hollywood Senior High on the live map". */
+function openOnMap(name: string): string {
+  return `Open ${name} on the live map`;
+}
+
+/** "Public school in Los Angeles, CA", "Private school in California". */
+function kindIn(kind: SchoolKind, place: string): string {
+  return `${pagesCopy.kind[kind]} in ${place}`;
+}
+
+/** "School district in California". */
+function districtIn(state: string): string {
+  return `School district in ${state}`;
+}
+
+/** "Schools in California", "Schools in Los Angeles Unified". */
+function schoolsIn(place: string): string {
+  return `Schools in ${place}`;
+}
+
+/** "Private schools in California". */
+function privateIn(state: string): string {
+  return `Private schools in ${state}`;
+}
+
+/** "All 783 schools in Los Angeles Unified". */
+function allSchools(n: number, district: string): string {
+  return `All ${format.schools(n)} in ${district}`;
+}
+
+/** A page's title: "Hollywood Senior High, Los Angeles, CA: closings and snow day chance | Snowlight". */
+function schoolTitle(name: string, place: string): string {
+  return `${name}, ${place}: closings and snow day chance | ${copy.appName}`;
+}
+
+/** "Los Angeles Unified, CA: school closings and snow day chance | Snowlight". */
+function districtTitle(name: string, state: string): string {
+  return `${name}, ${state}: school closings and snow day chance | ${copy.appName}`;
+}
+
+/** "California: school closings and snow day chances | Snowlight". */
+function stateTitle(state: string): string {
+  return `${state}: school closings and snow day chances | ${copy.appName}`;
+}
+
+/** "Private schools in California: closings and snow day chances | Snowlight". */
+function privateTitle(state: string): string {
+  return `${privateIn(state)}: closings and snow day chances | ${copy.appName}`;
+}
+
+/** The list of states' title. */
+function indexTitle(): string {
+  return `${pagesCopy.schoolsByState}: school closings and snow day chances | ${copy.appName}`;
+}
+
+/** A school page's description: lasting facts only, never a status or a chance. */
+function schoolDescription(name: string, place: string): string {
+  return `Is ${name} closed or delayed? Live status and the chance of a snow day for ${name} in ${place}, on the ${copy.appName} map.`;
+}
+
+/** A district page's description. */
+function districtDescription(name: string, state: string, schools: number): string {
+  return `School closings, delays and the chance of a snow day for the ${format.schools(schools)} of ${name} in ${state}, on the ${copy.appName} map.`;
+}
+
+/** A state page's description. */
+function stateDescription(state: string): string {
+  return `School closings, delays and the chance of a snow day for every school district in ${state}, on the ${copy.appName} map.`;
+}
+
+/** A state's private schools' description. */
+function privateDescription(state: string): string {
+  return `School closings, delays and the chance of a snow day for the private schools in ${state}, on the ${copy.appName} map.`;
+}
+
+/** The list of states' description. */
+function indexDescription(schools: number): string {
+  return `School closings, delays and the chance of a snow day for ${format.schools(schools)}, by state and district, on the ${copy.appName} map.`;
+}
+
+export const pagesFormat = /* @__PURE__ */ deepFreeze({
+  moment,
+  updated,
+  updatedLead,
+  statusOn,
+  posted,
+  nothingPosted,
+  chanceLine,
+  openOnMap,
+  kindIn,
+  districtIn,
+  schoolsIn,
+  privateIn,
+  allSchools,
+  schoolTitle,
+  districtTitle,
+  stateTitle,
+  privateTitle,
+  indexTitle,
+  schoolDescription,
+  districtDescription,
+  stateDescription,
+  privateDescription,
+  indexDescription,
+});
+
+export type PagesFormat = typeof pagesFormat;

@@ -1,0 +1,273 @@
+/**
+ * The school pages (tools/school-pages.ts): a build of the open site of its own, with the small
+ * directory of tests/fixtures/school-pages.ts staged and live files made here at the time the
+ * test runs (their statuses and chances are made up for it, and live only in its temporary
+ * folder), read through SNOWLIGHT_PAGES_LIVE. And the locked site the suite already serves (the
+ * waitlist build): no page at all, and robots.txt as it was.
+ *
+ * Runs once, under the desktop project; tests set their own viewports.
+ */
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { expect, test } from '@playwright/test';
+import { build, preview } from 'vite';
+import type { PreviewServer } from 'vite';
+
+import { format } from '../src/copy-format';
+import {
+  SHAWNEE_MISSION_EAST,
+  closings,
+  detailsIndex,
+  meta,
+  points,
+  predictions,
+  shard,
+} from '../tests/fixtures/school-pages';
+import { WAITLIST_URL } from './waitlist-server';
+
+const WEB = fileURLToPath(new URL('..', import.meta.url));
+const EAST = '/schools/ks/shawnee-mission-east-high-201164001574/';
+const STAR = '/schools/mo/border-star-montessori-291640000557/';
+
+test.beforeEach(() => {
+  test.skip(test.info().project.name !== 'desktop', 'Sets its own viewports; runs once.');
+});
+
+test.describe.configure({ timeout: 120_000 });
+
+function filesIn(folder: string, prefix = ''): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? filesIn(path.join(folder, entry.name), `${prefix}${entry.name}/`)
+      : [`${prefix}${entry.name}`],
+  );
+}
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address !== null ? address.port : 0;
+      server.close(() => {
+        resolve(port);
+      });
+    });
+  });
+}
+
+/** The calendar day in Kansas City at `at`, and the one after it. */
+function kansasDays(at: Date): [string, string] {
+  const day = format.localDay(at, 'America/Chicago');
+  const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return [day, next];
+}
+
+test.describe('the open site', () => {
+  test.describe.configure({ mode: 'default' });
+  let root = '';
+  let server: PreviewServer | undefined;
+  let site = '';
+  let today = '';
+
+  test.beforeAll(async () => {
+    test.setTimeout(240_000);
+    if (test.info().project.name !== 'desktop') return;
+    root = mkdtempSync(path.join(tmpdir(), 'snowlight-school-pages-e2e-'));
+    const publicDir = path.join(root, 'public');
+    for (const file of filesIn(path.join(WEB, 'public'))) {
+      if (file.startsWith('data/')) continue;
+      mkdirSync(path.dirname(path.join(publicDir, file)), { recursive: true });
+      writeFileSync(path.join(publicDir, file), readFileSync(path.join(WEB, 'public', file)));
+    }
+    const data = path.join(publicDir, 'data', 'schools');
+    mkdirSync(path.join(data, 'details'), { recursive: true });
+    writeFileSync(path.join(data, 'meta.json'), JSON.stringify(meta()));
+    writeFileSync(path.join(data, 'points.bin'), points());
+    writeFileSync(path.join(data, 'details', 'index.json'), JSON.stringify(detailsIndex()));
+    writeFileSync(path.join(data, 'details', '0.json'), JSON.stringify(shard()));
+    // The live files of this moment: Shawnee Mission East closed on its today.
+    const now = Date.now();
+    const days = kansasDays(new Date(now));
+    today = days[0];
+    const live = path.join(root, 'live');
+    mkdirSync(path.join(live, 'live'), { recursive: true });
+    mkdirSync(path.join(live, 'predictions'), { recursive: true });
+    writeFileSync(
+      path.join(live, 'live', 'closings.json'),
+      JSON.stringify(
+        closings(new Date(now - 5 * 60_000).toISOString().replace(/\.\d+Z$/u, 'Z'), {
+          [today]: [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 30 }],
+        }),
+      ),
+    );
+    writeFileSync(
+      path.join(live, 'predictions', 'latest.json'),
+      JSON.stringify(
+        predictions(
+          new Date(now - 10 * 60_000).toISOString().replace(/\.\d+Z$/u, 'Z'),
+          days,
+          [0.62, 0.2, 0.3, 0.1],
+        ),
+      ),
+    );
+    const outDir = path.join(root, 'site');
+    process.env.SNOWLIGHT_PAGES_LIVE = live;
+    try {
+      await build({
+        root: WEB,
+        publicDir,
+        cacheDir: path.join(root, 'vite-cache'),
+        logLevel: 'warn',
+        build: { outDir, emptyOutDir: true },
+      });
+    } finally {
+      delete process.env.SNOWLIGHT_PAGES_LIVE;
+    }
+    const port = await freePort();
+    server = await preview({
+      root: WEB,
+      logLevel: 'warn',
+      build: { outDir },
+      preview: { host: '127.0.0.1', port, strictPort: true },
+    });
+    site = `http://127.0.0.1:${String(port)}`;
+  });
+
+  test.afterAll(async () => {
+    await server?.close();
+    if (root !== '') rmSync(root, { recursive: true, force: true });
+  });
+
+  test('a school page reads whole with no script: name, district, place, dated status and chance, map link', async ({
+    browser,
+    request,
+  }) => {
+    const served = await request.get(`${site}${EAST}`);
+    expect(served.status()).toBe(200);
+    const html = await served.text();
+    const closed = `Closed ${format.day(today)} · Winter storm`;
+    for (const text of [
+      '<h1>Shawnee Mission East High</h1>',
+      'Public school in Prairie Village, KS · <a href="/districts/ks/',
+      closed,
+      'Updated <time datetime="',
+      'Chance of no school on ',
+      'href="/?school=201164001574"',
+    ]) {
+      expect(html).toContain(text);
+    }
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${site}${EAST}`);
+    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
+    await expect(page.locator('main')).toContainText(closed);
+    await expect(page.locator('main')).toContainText(
+      /Updated \w{3}, \w{3} \d+, \d+:\d\d\s[AP]M CS?T/u,
+    );
+    await expect(page.locator('main')).toContainText(
+      /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,
+    );
+    await expect(
+      page.getByRole('link', { name: 'Open Shawnee Mission East High on the live map' }),
+    ).toHaveAttribute('href', '/?school=201164001574');
+    // A school in a district with no storm in the forecast: the live map for its chance.
+    await page.goto(`${site}${STAR}`);
+    await expect(page.locator('main')).toContainText(
+      'The chance of a snow day is on the live map.',
+    );
+    await expect(page.locator('main')).toContainText(`No closing, delay or remote day posted for`);
+    await context.close();
+  });
+
+  test('the sitemaps, robots.txt and llms.txt are served', async ({ request }) => {
+    const index = await (await request.get(`${site}/sitemap.xml`)).text();
+    expect(index).toContain('<loc>https://snowlightmap.com/sitemaps/schools-1.xml</loc>');
+    const schools = await (await request.get(`${site}/sitemaps/schools-1.xml`)).text();
+    expect(schools).toContain(`<loc>https://snowlightmap.com${EAST}</loc>`);
+    const robots = await (await request.get(`${site}/robots.txt`)).text();
+    expect(robots).toContain('User-agent: GPTBot\n');
+    expect(robots).toContain('Sitemap: https://snowlightmap.com/sitemap.xml\n');
+    const llms = await (await request.get(`${site}/llms.txt`)).text();
+    expect(llms).toContain('## Credit');
+    expect((await request.get(`${site}/schools/`)).status()).toBe(200);
+  });
+
+  test("the map link opens the map with the school's panel", async ({ browser }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 1280, height: 800 },
+    });
+    const page = await context.newPage();
+    await page.goto(`${site}${EAST}`);
+    await page
+      .getByRole('link', { name: 'Open Shawnee Mission East High on the live map' })
+      .click();
+    await expect(page).toHaveURL(`${site}/?school=201164001574`);
+    await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
+      timeout: 90_000,
+    });
+    await context.close();
+  });
+
+  test("with the map's service worker in control, a school's address still gets the school's page", async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    await page.goto(`${site}/`);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
+      timeout: 120_000,
+    });
+    await page.goto(`${site}${EAST}`);
+    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
+    await expect(page.locator('canvas')).toHaveCount(0);
+    await context.close();
+  });
+
+  test('a school page has no sideways scroll on a 360 px screen', async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 360, height: 740 },
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    for (const address of [
+      EAST,
+      STAR,
+      '/schools/ks/',
+      '/districts/ks/shawnee-mission-public-schools-2011640/',
+    ]) {
+      await page.goto(`${site}${address}`);
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(sideways, address).toBeLessThanOrEqual(0);
+    }
+    await context.close();
+  });
+});
+
+test('the locked site serves no school page, sitemap or llms.txt, and robots.txt as it was', async ({
+  request,
+}) => {
+  for (const address of [
+    '/schools/',
+    EAST,
+    '/sitemap.xml',
+    '/sitemaps/schools-1.xml',
+    '/llms.txt',
+  ]) {
+    expect((await request.get(`${WAITLIST_URL}${address}`)).status(), address).toBe(404);
+  }
+  // public/robots.txt, as the site served it before the pages.
+  expect(await (await request.get(`${WAITLIST_URL}/robots.txt`)).text()).toBe(
+    readFileSync(path.join(WEB, 'public', 'robots.txt'), 'utf8'),
+  );
+});

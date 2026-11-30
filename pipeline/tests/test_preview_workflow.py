@@ -404,3 +404,115 @@ def test_the_download_cache_follows_both_pin_files(build_steps: list[Step]) -> N
     assert isinstance(settings, dict)
     assert "pipeline/config/directory.yaml" in settings["key"]
     assert "pipeline/config/places.yaml" in settings["key"]
+
+
+# The school pages (web/tools/school-pages.ts, docs/school-pages.md).
+
+FETCH_LIVE = "node scripts/fetch-live.mjs"
+SITE_BUILD = 'npx vite build --base="${BASE_PATH}/"'
+PAGES_CHECK = "the build wrote $got school pages"
+
+
+def test_the_live_files_are_fetched_from_the_page_s_root_just_before_the_build(
+    build_steps: list[Step],
+) -> None:
+    step = build_steps[_index(build_steps, SITE_BUILD)]
+    assert step.get("working-directory") == "web"
+    lines = [line.strip() for line in _run(step).splitlines() if line.strip()]
+    assert lines == [
+        f'{FETCH_LIVE} --root "$VITE_SNOWLIGHT_LIVE_ROOT" --out .live',
+        SITE_BUILD,
+    ]
+    env = step["env"]
+    assert isinstance(env, dict)
+    assert "VITE_SNOWLIGHT_LIVE_ROOT" in env
+    # The fetch is in no other step.
+    assert len([s for s in build_steps if FETCH_LIVE in _run(s)]) == 1
+
+
+def test_the_pages_check_keys_on_the_lock_and_runs_before_the_upload(
+    build_steps: list[Step],
+) -> None:
+    check = build_steps[_index(build_steps, PAGES_CHECK)]
+    script = _run(check)
+    assert "$WAITLIST_KIT_FORM" in script
+    assert "grep -q 'lock-form' index.html" in script
+    assert "$BASE_PATH" in script
+    env = check["env"]
+    assert isinstance(env, dict)
+    assert env["WAITLIST_KIT_FORM"] == "${{ vars.WAITLIST_KIT_FORM }}"
+    assert env["BASE_PATH"] == "${{ steps.pages.outputs.base_path }}"
+    assert build_steps.index(check) < _index_uses(build_steps, "actions/upload-pages-artifact")
+
+
+def test_the_preview_runs_on_pushes_and_by_hand_only(workflow: dict[str, object]) -> None:
+    """No schedule: the pages are rebuilt with each deploy, and nothing adds deploys."""
+    keys = cast("dict[object, object]", workflow)
+    triggers = keys.get("on", keys.get(True))  # YAML 1.1 reads a bare `on` as True
+    assert isinstance(triggers, dict)
+    assert set(triggers) == {"push", "workflow_dispatch"}
+
+
+def _site(tmp_path: Path, *, lock: bool, schools: int, pages: int, private: bool) -> Path:
+    """A built site in `tmp_path/web` with `pages` school pages for a directory of `schools`."""
+    web = tmp_path / "web"
+    (web / "dist" / "data" / "schools").mkdir(parents=True)
+    for name in ("meta.0123456789.json", "points.0123456789.bin", "schools.0123456789.pmtiles"):
+        (web / "dist" / "data" / "schools" / name).write_text("x", encoding="utf-8")
+    (web / "dist" / "data" / "search-index.0123456789.bin").write_text("x", encoding="utf-8")
+    (web / "dist" / "data" / "schools" / "edition.json").write_text(
+        f'{{"schools": {schools}}}', encoding="utf-8"
+    )
+    (web / "index.html").write_text(
+        '<form id="lock-form"></form>' if lock else "<main></main>", encoding="utf-8"
+    )
+    for i in range(pages):
+        page = web / "dist" / "schools" / "ks" / f"school-{i}" / "index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text("<h1></h1>", encoding="utf-8")
+    if private:
+        page = web / "dist" / "schools" / "ks" / "private" / "index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text("<ul></ul>", encoding="utf-8")
+    if pages:
+        (web / "dist" / "schools" / "ks" / "index.html").write_text("<ul></ul>", encoding="utf-8")
+        (web / "dist" / "sitemap.xml").write_text("<sitemapindex/>", encoding="utf-8")
+        (web / "dist" / "llms.txt").write_text("# Snowlight", encoding="utf-8")
+    return web
+
+
+def _check(build_steps: list[Step], web: Path, waitlist: str = "", base: str = "") -> int:
+    bash = shutil.which("bash")
+    assert bash is not None
+    script = _run(build_steps[_index(build_steps, PAGES_CHECK)])
+    env = {**os.environ, "WAITLIST_KIT_FORM": waitlist, "BASE_PATH": base}
+    return subprocess.run(  # noqa: S603 - the workflow's own script, in a temp dir
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+        cwd=web,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).returncode
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the check reads the edition with jq")
+def test_the_pages_check_passes_only_the_right_pages(
+    build_steps: list[Step], tmp_path: Path
+) -> None:
+    def site(name: str, *, lock: bool, schools: int, pages: int, private: bool) -> Path:
+        folder = tmp_path / name
+        folder.mkdir()
+        return _site(folder, lock=lock, schools=schools, pages=pages, private=private)
+
+    # The open site: one page for each school, the private list not counted.
+    assert _check(build_steps, site("open", lock=False, schools=3, pages=3, private=True)) == 0
+    assert _check(build_steps, site("short", lock=False, schools=4, pages=3, private=True)) == 1
+    assert _check(build_steps, site("none", lock=False, schools=3, pages=0, private=False)) == 1
+    # Locked: no page at all, by the code screen, the waitlist or a base path.
+    assert _check(build_steps, site("locked", lock=True, schools=3, pages=0, private=False)) == 0
+    assert _check(build_steps, site("leak", lock=True, schools=3, pages=3, private=False)) == 1
+    waitlist = site("waitlist", lock=False, schools=3, pages=3, private=False)
+    assert _check(build_steps, waitlist, waitlist="10065423") == 1
+    based = site("based", lock=False, schools=3, pages=0, private=False)
+    assert _check(build_steps, based, base="/snowlight") == 0

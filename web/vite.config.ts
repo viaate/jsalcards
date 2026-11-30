@@ -20,6 +20,7 @@ import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
+import { schoolPages } from './tools/school-pages.ts';
 
 const isVitest = process.env.VITEST !== undefined;
 /**
@@ -92,6 +93,16 @@ export default defineConfig(({ mode }) => {
       dataFiles(DATA_DIR, { ship: shipData }),
       // Names the staged directory says to show another way: cut off by NCES, or only generic words.
       schoolNames(DATA_DIR, { ship: shipData }),
+      // On the open site, a page for each school, district and state, with the sitemaps,
+      // robots.txt and llms.txt; nothing while the site is locked (tools/school-pages.ts).
+      schoolPages({
+        waitlistOff: waitlistOn === null,
+        ship: shipData,
+        root: import.meta.dirname,
+        ...(process.env.SNOWLIGHT_PAGES_LIVE === undefined
+          ? {}
+          : { liveDir: process.env.SNOWLIGHT_PAGES_LIVE }),
+      }),
       // Where MapLibre's page module is built to, for the map to ask for it ahead of running it.
       maplibreUrl(),
       // Where the address store is built to, for a page to ask for it again after a failed download.
