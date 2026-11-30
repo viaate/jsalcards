@@ -1211,6 +1211,11 @@ for (const [why, kind, name] of [
           timeout: 60_000,
         },
       );
+      // The record row comes from a file of its own, which can land after the usual line.
+      if (lax === CANCEL_USUAL || lax === HOST_SHAPE)
+        await expect
+          .poll(() => factRows(answer), { timeout: 60_000 })
+          .toContainEqual(expect.stringMatching(/^[\w ]+ days at LAX \| 1112 since/u));
       const said = await factRows(answer);
       if (lax === CANCEL_USUAL || lax === HOST_SHAPE)
         expect(said).toContainEqual(expect.stringMatching(/^[\w ]+ days at LAX \| 1112 since/u));
@@ -1730,7 +1735,12 @@ test('keeps every place name of the basemap, each giving way to the tags, never 
     [[-88.5, 42], 5.5],
     [[-94.7, 39.3], 8],
   ] as const) {
-    await tagsAt(page, [...center], zoom);
+    // Wait for the tags at rest at this zoom: the first jump can come before they are drawn.
+    const drawn = async (): Promise<number> => {
+      await tagsAt(page, [...center], zoom);
+      return (await tagsAndNames(page)).boxes.length;
+    };
+    await expect.poll(drawn, { timeout: 30_000 }).toBeGreaterThan(0);
     const seen = await tagsAndNames(page);
     // Tags and names both on the map, and no tag over any label the map drew.
     expect(seen.boxes.length, `tags at ${String(zoom)}`).toBeGreaterThan(0);
