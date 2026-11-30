@@ -1017,6 +1017,49 @@ test.describe('accounts', () => {
     await context.close();
   });
 
+  test('keep the mode switch clear of the wordmark on every phone width, in both modes', async ({
+    browser,
+  }) => {
+    test.skip(test.info().project.name !== 'phone', 'a phone’s width');
+    test.setTimeout(120_000);
+    for (const width of [320, 360, 373, 375, 390, 402, 412, 414, 430, 439, 440]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 800 },
+        hasTouch: true,
+        isMobile: true,
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const api = new StubApi();
+      await api.attach(page);
+      for (const address of [ACCOUNTS_URL, `${ACCOUNTS_URL}/?mode=flights`]) {
+        await page.goto(address);
+        await expect(page.getByRole('button', { name: 'Sign up or log in' })).toBeVisible();
+        await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const [wordmark, switcher, account] = await page.evaluate(() =>
+          ['.wordmark', '.mode-switch', '.account-button'].map((selector) => {
+            const box = document.querySelector(selector)?.getBoundingClientRect();
+            return box === undefined ? null : { left: box.left, right: box.right };
+          }),
+        );
+        expect(wordmark && switcher && account, `${String(width)} px`).toBeTruthy();
+        if (wordmark && switcher && account) {
+          expect(wordmark.right + 8, `${String(width)} px ${address}`).toBeLessThanOrEqual(
+            switcher.left,
+          );
+          expect(switcher.right).toBeLessThanOrEqual(account.left);
+        }
+        // Up to 439 px the other mode keeps its glyph alone, its word for a screen reader; at 440
+        // both words show.
+        const off = page.locator('.mode-switch .mode:not(.is-on) .word');
+        const hidden = await off.evaluate((node) => node.getBoundingClientRect().width <= 1);
+        expect(hidden, `${String(width)} px ${address}`).toBe(width <= 439);
+      }
+      await context.close();
+    }
+  });
+
   test('the account button stays on the screen and clear of its safe areas, signed in or out, on an unfolded iPhone or a phone, upright or on its side', async ({
     browser,
   }) => {

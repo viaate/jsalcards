@@ -693,6 +693,8 @@ export function mountFlightsLayer(
   let states: ReadonlyMap<string, DotState> = first.states;
   let stale = first.stale;
   let selected: string | null = null;
+  /** The open route's two ends: held like the open airport, so neither gives way to a name. */
+  let ends: readonly string[] = [];
   let arc: [number, number][] | null = null;
   let c = colors();
 
@@ -823,7 +825,7 @@ export function mountFlightsLayer(
     const byPlace = new Map<string, Point>();
     points.forEach((point, i) => {
       const p = at[i];
-      const open = point.airport.code === selected;
+      const open = point.airport.code === selected || ends.includes(point.airport.code);
       if (p === undefined || (!open && zoom < point.from)) return;
       const margin = open ? 2 * PICKED_MARGIN : 0;
       spots.push({
@@ -1055,6 +1057,7 @@ export function mountFlightsLayer(
       const next = from === null || to === null ? null : greatCircle(from, to);
       if (next === null && arc === null) return;
       arc = next;
+      ends = from === null || to === null || next === null ? [] : [from.code, to.code];
       redraw(false, true);
     },
     select(code) {

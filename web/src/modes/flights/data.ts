@@ -267,9 +267,9 @@ export const HOLDING: ReadonlySet<number> = new Set([
  * The FAA rows under a Flights answer at `code` (null: the airport the panel names; LR-F9): its
  * gravest program, and one for each other hold (HOLDING: a stop, a ground delay or a closing;
  * TRAV-R13-S3), so no hold the answer's other lines name is missing here, and no lesser program
- * beside a hold; those in force first, the gravest first, each said as a fact of now, with the note that
- * the chance does not count it (LR-F4) where the answer shows one (`counted`); then those past
- * their stated end, said as set to end then (faaPrograms). None with an FAA read older than its
+ * beside a hold; those in force first, the gravest first, each said as a fact of now (the panel's
+ * note says the chance does not count it, LR-F4), at the airport the panel names with its length
+ * (faaFact); then those past their stated end, said as set to end then (faaPrograms). None with an FAA read older than its
  * limit, so an old stop is never said as now. `zone`: the airport's, for the end's clock time.
  * `own`: that clock is not the panel's, so the time names its airport: "5:00 pm LAX time"
  * (TRAV-R11-S4). `named`: programs the answer above already names at this airport, left out.
@@ -280,7 +280,6 @@ export function faaFacts(
   code: string | null,
   zone: string,
   now: number,
-  counted = false,
   own = false,
   named: readonly number[] = [],
 ): Fact[] {
@@ -290,7 +289,7 @@ export function faaFacts(
     const ended = end === null || !own || code === null ? end : clockAt(end, code);
     const fact =
       ended === null
-        ? faaFact(program.program, code, counted)
+        ? faaFact(program.program, code, program.minutes)
         : faaEndedFact(program.program, code, ended);
     return fact === null ? [] : [fact];
   });

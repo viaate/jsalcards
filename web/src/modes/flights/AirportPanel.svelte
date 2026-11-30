@@ -10,18 +10,25 @@
     faaAge,
     flightsCopy,
     heroNumber,
-    lateFact,
-    notInUsual,
+    lateFactAt,
+    nowChance,
+    overLine,
+    overSpan,
+    roughLine,
+    spanWords,
     reasonKind,
     usualFacts,
+    usualNote,
+    usualValue,
+    cellPercent,
     whyFact,
-    percent,
     programLine,
     programName,
     programWhy,
+    programBecause,
+    faaNotCounted,
     reasonName,
     regionalLine,
-    roughLine,
     shortDate,
     updated,
     usualChance,
@@ -33,14 +40,15 @@
     waiverNotCheckedMany,
     waiverUnclear,
     regionalNames,
+    unbroken,
   } from '../../copy-flights';
   import PanelShell from '../../ui/PanelShell.svelte';
-  import type { FlightsRecord, FlightsRoutes } from '../../types/generated';
+  import type { FlightsRoutes } from '../../types/generated';
   import Hero from './Hero.svelte';
-  import type { Fact } from '../../copy-flights';
+  import type { BlockKey, Fact } from '../../copy-flights';
   import RecordBox from './RecordBox.svelte';
-  import { blockCounts, dayHero, dayViews, levelOf, localToday } from './chance';
-  import type { BlockValue, Level } from './chance';
+  import { dayHero, dayViews, levelOf, localToday } from './chance';
+  import type { BlockValue, Level, UsualShare } from './chance';
   import {
     REGIONAL_AIRLINES,
     airportWaivers,
@@ -72,8 +80,6 @@
   /** The day picked; null for the first day with a block left. */
   let picked = $state<number | null>(null);
   let routes = $state<FlightsRoutes | null | undefined>(undefined);
-  /** The airport's record in bad weather (the RecordBox's own read, kept by files.record). */
-  let record = $state<FlightsRecord | null>(null);
 
   const zone = $derived(airport?.tz ?? null);
   const entry = $derived(zone === null ? null : (live?.byCode.get(code) ?? null));
@@ -110,54 +116,95 @@
       : (now - Date.parse(live?.file.programs_at ?? '')) / 60_000,
   );
   const whys = $derived(entry?.why[dayIndex] ?? []);
-  /** The usual flights still to leave in each block of the day shown: the day number's weights. */
-  const counts = $derived(
-    shownDay === null || zone === null || routes === undefined || routes === null
-      ? null
-      : blockCounts(routes.months[0]?.flights ?? [], shownDay.day, zone, now),
+  /**
+   * The times of day still to come on the day shown, the only ones the panel lists: a time that
+   * is over is not shown at all.
+   */
+  const left = $derived(
+    shownDay === null
+      ? []
+      : shownDay.blocks
+          .map((block, i) => ({ block, key: BLOCK_KEYS[i] ?? 'early' }))
+          .filter(({ block }) => !block.over),
   );
-  /** The answer's number, once the routes are read (undefined before), or null with no value left. */
-  const hero = $derived(
-    shownDay === null || routes === undefined ? undefined : dayHero(shownDay, counts),
+  /** Whether part of the day shown is over already: its table is the rest of today. */
+  /**
+   * Whether only the time of day in progress is left today: the answer is then for it alone,
+   * from now to its end, and there is no table to repeat it.
+   */
+  const lastLeft = $derived(
+    left.length === 1 && shownDay !== null && shownDay.day <= today ? (left[0] ?? null) : null,
   );
-  const heroMeaning = $derived.by(() => {
-    if (hero === undefined || hero === null || shownDay === null) return '';
-    const block = hero.block === null ? null : (BLOCK_KEYS[hero.block] ?? null);
-    // The cancel number's own flags (LR-SF1): a usual cancel chance is said as the usual rate
-    // whatever its late chance is.
-    if (hero.cancelUsual === 'all')
-      return usualChance(shownDay.day, block, hero.rest && shownDay.day === today);
-    if (block === null) return dayChance(shownDay.day, today, hero.rest);
-    return blockChance(shownDay.day, today, block);
-  });
+  /**
+   * The answer's number, or null with no value left: a value the file holds (LR-SF8, no number
+   * the files do not hold), the one every time left shows, or else the top one, its times named.
+   */
+  const hero = $derived(shownDay === null ? undefined : dayHero(shownDay));
+  /** The times a number is for, by their keys. */
+  const keysOf = (blocks: readonly number[]): BlockKey[] =>
+    blocks.map((block) => BLOCK_KEYS[block] ?? 'early');
+  /** The times of the day shown that are over: today's table says them once, quietly. */
+  const overKeys = $derived(
+    shownDay === null ? [] : keysOf(shownDay.blocks.flatMap((block, i) => (block.over ? [i] : []))),
+  );
+  /** How much of each column left is the usual rate: the one usual note says which (LR-SF8). */
+  function shareOf(flags: readonly boolean[]): UsualShare {
+    if (flags.length > 0 && flags.every(Boolean)) return 'all';
+    return flags.some(Boolean) ? 'part' : 'none';
+  }
+  const cancelShare = $derived(
+    shareOf(
+      left.filter(({ block }) => block.cancel !== null).map(({ block }) => block.cancelUsual),
+    ),
+  );
+  const lateValues = $derived(left.filter(({ block }) => block.late !== null));
+  const lateShare = $derived(
+    lateValues.length === 0 ? null : shareOf(lateValues.map(({ block }) => block.lateUsual)),
+  );
   /** The FAA's live program here, said under the answer as now's (LR-F9), never counted in it. */
   const faaNow = $derived(
     live === null || stale || shownDay?.day !== today
       ? []
       : faaFacts(live, entry, null, zone ?? 'UTC', now),
   );
-  /** The same, under an answer with a chance: with the note that the chance does not count it. */
-  const faaCounted = $derived(
-    live === null || stale || shownDay?.day !== today
-      ? []
-      : faaFacts(live, entry, null, zone ?? 'UTC', now, true),
-  );
   /**
-   * Beside a usual cancel chance, on a day whose reasons name weather the record has a kind for,
-   * what past days of it did here (LR-SF1, storm spec D): past days, never a forecast. None on an
-   * old file (no rows show then) or where the cancel chance is the forecast's, in whole or in
-   * part (then its headline reads as a forecast, and these rows would say it leaves the weather
-   * out).
+   * The answer's one note: which numbers shown are the usual rate, by value, on an old file too
+   * (LR-SF8; it says the FAA is left out); with none usual and an FAA row under a chance, a note
+   * under the rows that the chance does not count the FAA (LR-F4).
    */
-  /** The day's first reason the record has a kind for: the record rows and the Weather row say it. */
-  const kindWhy = $derived(whys.find((why) => reasonKind(why) !== null) ?? null);
-  const recordRows = $derived.by((): Fact[] => {
-    if (hero?.cancelUsual !== 'all' || record === null || kindWhy === null) return [];
-    const kind = reasonKind(kindWhy);
-    if (kind === null) return [];
-    const line = record.lines.find((each) => each.kind === kind) ?? null;
-    return notInUsual(kind, line, record.first);
+  const note = $derived(usualNote(cancelShare, lateShare));
+  const faaNote = $derived(
+    note === null && hero !== undefined && hero !== null && faaNow.length > 0
+      ? faaNotCounted(hero.late !== null)
+      : null,
+  );
+  const heroMeaning = $derived.by(() => {
+    if (hero === undefined || hero === null || shownDay === null) return '';
+    if (lastLeft !== null) return nowChance(lastLeft.key, hero.cancelUsual === 'all');
+    const blocks = keysOf(hero.blocks);
+    // The cancel number's own flags (LR-SF1): a usual cancel chance is said as the usual rate
+    // whatever its late chance is.
+    if (hero.cancelUsual === 'all')
+      return usualChance(shownDay.day, blocks, hero.rest && shownDay.day === today);
+    if (blocks.length === 0) return dayChance(shownDay.day, today, hero.rest);
+    return blockChance(shownDay.day, today, blocks);
   });
+  /**
+   * The delay row's times: none where every time left shows its number, or where they are the
+   * headline's own times.
+   */
+  const lateHours = $derived.by((): string | null => {
+    if (hero === undefined || hero === null || hero.lateBlocks.length === 0) return null;
+    const same =
+      hero.lateBlocks.length === hero.blocks.length &&
+      hero.lateBlocks.every((block, i) => hero.blocks[i] === block);
+    return same ? null : spanWords(keysOf(hero.lateBlocks));
+  });
+  /**
+   * The day's first reason the record has a kind for: beside a usual cancel chance the Weather
+   * row names it, and the record at the foot says what past days of it did here (LR-SF1).
+   */
+  const kindWhy = $derived(whys.find((why) => reasonKind(why) !== null) ?? null);
   /** Whether a forecast run was read for the day shown: with none, its forecast is not there yet. */
   const run = $derived(entry !== null && (entry.runs[dayIndex] ?? null) !== null);
   /**
@@ -168,27 +215,45 @@
    */
   const heroRows = $derived.by((): Fact[] => {
     if (hero === undefined || hero === null) return faaNow;
-    // Beside a usual cancel chance the Weather row names the weather the record rows speak to.
+    // Beside a usual cancel chance the Weather row names the weather the record speaks to.
     const said = hero.cancelUsual === 'all' && kindWhy !== null ? kindWhy : whys[0];
     const reason = said === undefined ? null : reasonName(said);
-    const anyUsual = hero.usual !== 'none';
-    // A live FAA program first, right under the headline (LR-F9), after the answer's one reason.
+    // The forecast's other reasons, each once, right after its first: no section repeats them.
+    const also = whys.flatMap((why): Fact[] => {
+      const name = why === said ? null : reasonName(why);
+      return name === null ? [] : [{ label: flightsCopy.facts.also, value: name }];
+    });
+    const anyUsual = cancelShare !== 'none' || (lateShare ?? 'none') !== 'none';
+    // A live FAA program first, right under the headline (LR-F9), after the answer's reasons.
     const lines: Fact[] = [
-      ...(anyUsual || reason === null ? [] : [whyFact(reason)]),
-      ...faaCounted,
+      ...(anyUsual || reason === null ? [] : [whyFact(reason), ...also]),
+      ...faaNow,
     ];
-    if (hero.late !== null) lines.push(lateFact(hero.late));
-    lines.push(
-      ...usualFacts({
-        cancel: hero.cancelUsual,
-        late: hero.late === null ? null : hero.lateUsual,
-        run,
-        reason,
-      }),
-    );
-    lines.push(...recordRows);
+    if (hero.late !== null) lines.push(lateFactAt(hero.late, lateHours));
+    lines.push(...usualFacts({ cancel: cancelShare, late: lateShare, run, reason }));
+    if (anyUsual && reason !== null) lines.push(...also);
+    // A calm forecast, said once as a row: the reasons' section shows only with more to say.
+    if (whys.length === 0 && run)
+      lines.push({ label: flightsCopy.facts.weather, value: flightsCopy.why.calm });
     return lines;
   });
+  /**
+   * Whether every FAA program in force here is a row under the answer already: the FAA card
+   * then keeps its title, its cause and its age, and does not say the program again.
+   */
+  const faaRowed = $derived.by(() => {
+    if (live === null || entry === null || faaNow.length === 0) return false;
+    const said = new Set(faaNow.map((fact) => fact.value));
+    const inForce = faaPrograms(live, entry, now).filter((program) => !programEnded(program, now));
+    return (
+      inForce.length > 0 &&
+      inForce.every((program) =>
+        said.has(programLine(programName(program.program) ?? '', program.minutes)),
+      )
+    );
+  });
+  /** The reasons as a section of their own only on an old file: its own, in gray, with its age. */
+  const whyShown = $derived(stale);
   /**
    * The reasons' heading: beside a number that is the usual rate in whole or in part they are the
    * forecast's weather, never the reason for that number (LR-SF8), so not headed "Why".
@@ -198,26 +263,41 @@
       ? flightsCopy.why.forecastTitle
       : flightsCopy.why.title,
   );
+  /**
+   * The values' columns: a bar only beside a forecast value that shows risk (a usual value is
+   * plain gray words, a low one plain words), so a column with no bar keeps no room for one.
+   */
+  function levelAt(block: BlockValue, late: boolean): Level | null {
+    const value = late ? block.late : block.cancel;
+    if (stale || value === null || (late ? block.lateUsual : block.cancelUsual)) return null;
+    return late ? levelOf(0, value) : levelOfCancel(value);
+  }
+  /** Whether the table of times shows: not with only the time in progress left (the answer's). */
+  const tableShown = $derived(left.length > 0 && (lastLeft === null || stale));
+  /** Its quiet first row over the times already over today: "Already over" | "5 am to 9 pm". */
+  const overShown = $derived(tableShown && overKeys.length > 0);
+  /**
+   * The rough day line (flights spec D6), a forecast only: a rough day chance that is the usual
+   * rate is never said, nor one on an old file.
+   */
   const rough = $derived(entry?.rough[dayIndex] ?? null);
   const roughUsual = $derived(entry !== null && (entry.rough_usual & (1 << dayIndex)) !== 0);
-  /**
-   * The rough day line: a usual rough day chance is left out beside the day's forecast chances,
-   * which already say how rough the day looks; it shows only where the day is all usual.
-   */
-  const roughShown = $derived(
-    !stale && rough !== null && (!roughUsual || hero === null || hero?.usual === 'all'),
+  const roughShown = $derived(!stale && rough !== null && !roughUsual);
+  const barred = $derived(
+    [false, true].map((late) =>
+      left.some(({ block }) => {
+        const level = levelAt(block, late);
+        return level !== null && level !== 'low';
+      }),
+    ),
   );
 
   $effect(() => {
     const asked = code;
     routes = undefined;
-    record = null;
     picked = null;
     void files.routes(asked).then((read) => {
       if (asked === code) routes = read;
-    });
-    void files.record(asked).then((read) => {
-      if (asked === code) record = read;
     });
   });
 
@@ -254,13 +334,7 @@
   );
 
   /** A value's words, with the level its bar's color shows where it has one (LR-F15.2). */
-  function cellWords(
-    value: number | null,
-    usual: boolean,
-    over: boolean,
-    level: (v: number) => Level,
-  ): string {
-    if (over) return flightsCopy.over;
+  function cellWords(value: number | null, usual: boolean, level: (v: number) => Level): string {
     if (value === null) return flightsCopy.noForecast;
     return valueWords(value, usual, stale || usual ? null : level(value));
   }
@@ -268,8 +342,8 @@
   function rowLabel(block: BlockValue, key: (typeof BLOCK_KEYS)[number]): string {
     return blockLine(
       key,
-      cellWords(block.cancel, block.cancelUsual, block.over, levelOfCancel),
-      cellWords(block.late, block.lateUsual, block.over, (late) => levelOf(0, late)),
+      cellWords(block.cancel, block.cancelUsual, levelOfCancel),
+      cellWords(block.late, block.lateUsual, (late) => levelOf(0, late)),
     );
   }
 
@@ -281,8 +355,8 @@
 
 <PanelShell label={airport?.name ?? code} shows={`airport:${code}`} {onclose} {onsettle}>
   {#snippet head()}
-    <p class="fl-kind">
-      {code}{#if airport !== null}&nbsp;·&nbsp;{airport.city}, {airport.state}{/if}
+    <p class="fl-kind fl-pair">
+      <span>{code}</span>{#if airport !== null}<span>{airport.city}, {airport.state}</span>{/if}
     </p>
     <h2 class="fl-name">{airport?.name ?? code}</h2>
   {/snippet}
@@ -292,32 +366,7 @@
   {:else if entry === null || shownDay === null}
     <p class="fl-note">{flightsCopy.live.notRead}</p>
   {:else}
-    <!--
-      The answer first, as Schools' chance: the day's number, true for its line (LR-F9); the usual
-      rate said as the usual rate; an old file's age and no number at all.
-    -->
-    {#if stale}
-      <Hero number={null} meaning={updated(ageMinutes, true)} old testid="flights-answer" />
-    {:else if hero === undefined}
-      <Hero number={null} meaning={flightsCopy.live.loading} testid="flights-answer" />
-    {:else if hero === null}
-      <Hero
-        number={null}
-        meaning={shownDay !== null && shownDay.day > today
-          ? flightsCopy.noForecastDay
-          : flightsCopy.noValueLeft}
-        rows={heroRows}
-        testid="flights-answer"
-      />
-    {:else}
-      <Hero
-        number={heroNumber(hero.cancel)}
-        meaning={heroMeaning}
-        rows={heroRows}
-        testid="flights-answer"
-      />
-    {/if}
-
+    <!-- The day first, so the picker sits over everything it changes. -->
     <div class="fl-chips" role="group" aria-label={flightsCopy.dayGroup}>
       {#each days as day (day.index)}
         <button
@@ -329,79 +378,111 @@
       {/each}
     </div>
 
-    <!-- The day by time of day: a departure's chance of a cancel and of leaving 45+ min late. -->
+    <!--
+      The answer, as Schools' chance: a number the file holds for the time left (LR-F9), the usual
+      rate said as the usual rate in its own line and in one plain note; an old file's age and no
+      number at all.
+    -->
+    {#if stale}
+      <Hero number={null} meaning={updated(ageMinutes, true)} old {note} testid="flights-answer" />
+    {:else if hero === undefined || hero === null}
+      <Hero
+        number={null}
+        meaning={shownDay.day > today ? flightsCopy.noForecastDay : flightsCopy.noValueLeft}
+        rows={heroRows}
+        {note}
+        testid="flights-answer"
+      />
+    {:else}
+      <Hero
+        number={heroNumber(hero.cancel)}
+        meaning={heroMeaning}
+        rows={heroRows}
+        {note}
+        after={faaNote}
+        testid="flights-answer"
+      />
+    {/if}
+
+    <!--
+      The times of day still to come, each with a departure's chance of a cancel and of leaving
+      45+ min late. A time that is over is not listed; with only the time in progress left, the
+      answer above is that time's, and no table repeats it.
+    -->
     <ul class="sr-only" aria-label={shortDate(shownDay.day)}>
-      {#each shownDay.blocks as block, i (i)}
-        <li>{rowLabel(block, BLOCK_KEYS[i] ?? 'early')}</li>
+      {#if overShown}<li>{overLine(overSpan(overKeys))}</li>{/if}
+      {#each left as { block, key } (key)}
+        <li>{rowLabel(block, key)}</li>
       {/each}
     </ul>
-    <div class="fl-blocks" class:is-old={stale} data-testid="flights-blocks" aria-hidden="true">
-      <span class="fl-small">{shortDate(shownDay.day)}</span>
-      <span class="fl-col">{flightsCopy.cancel}</span>
-      <span class="fl-col">{flightsCopy.late}</span>
-      {#each shownDay.blocks as block, i (i)}
-        {@const key = BLOCK_KEYS[i] ?? 'early'}
-        <span class="fl-when"
-          ><span>{flightsCopy.blocks[key]}</span><span>{flightsCopy.blockHours[key]}</span></span
+    {#if tableShown}
+      <div
+        class="fl-blocks fl-block"
+        class:is-old={stale}
+        data-testid="flights-blocks"
+        aria-hidden="true"
+      >
+        <span class="fl-col fl-col-when"
+          >{overShown
+            ? stale
+              ? flightsCopy.timesLeft
+              : flightsCopy.restOfToday
+            : flightsCopy.timeOfDay}</span
         >
-        {#if block.over || block.cancel === null}
-          <span class="fl-value is-none"
-            >{block.over ? flightsCopy.over : flightsCopy.noForecast}</span
+        <span class="fl-col">{flightsCopy.cancel}</span>
+        <span class="fl-col">{flightsCopy.facts.late}</span>
+        {#if overShown}
+          <span class="fl-over-row" data-testid="flights-over"
+            ><span>{flightsCopy.alreadyOver}</span><span>{overSpan(overKeys)}</span></span
           >
-        {:else}
-          <span
-            class="fl-value"
-            data-level={stale || block.cancelUsual ? undefined : levelOfCancel(block.cancel)}
-          >
-            {percent(block.cancel)}
-            {#if block.cancelUsual}<span class="fl-usual">{flightsCopy.usualMark}</span>{/if}
-            <span class="fl-bar"
-              ><span style:width="{Math.min(100, block.cancel / 3)}%"></span></span
-            >
-          </span>
         {/if}
-        {#if block.over || block.late === null}
-          <span class="fl-value is-none"
-            >{block.over ? flightsCopy.over : flightsCopy.noForecast}</span
+        {#each left as { block, key } (key)}
+          <span class="fl-when"
+            ><span>{flightsCopy.blocks[key]}</span><span>{flightsCopy.blockHours[key]}</span></span
           >
-        {:else}
-          <span
-            class="fl-value"
-            data-level={stale || block.lateUsual ? undefined : levelOf(0, block.late)}
-          >
-            {percent(block.late)}
-            {#if block.lateUsual}<span class="fl-usual">{flightsCopy.usualMark}</span>{/if}
-            <span class="fl-bar"><span style:width="{Math.min(100, block.late / 5)}%"></span></span>
-          </span>
-        {/if}
-      {/each}
-    </div>
-    {#if shownDay.blocks.some((block) => !block.over && block.usual)}
-      <p class="fl-note fl-usual-note">{flightsCopy.usualNote}</p>
+          {#each [false, true] as late (late)}
+            {@const value = late ? block.late : block.cancel}
+            {@const usual = late ? block.lateUsual : block.cancelUsual}
+            {@const level = levelAt(block, late)}
+            {#if value === null}
+              <span class="fl-value is-none">{flightsCopy.noForecast}</span>
+            {:else}
+              <span class="fl-value" class:is-usual={usual} data-level={level ?? undefined}>
+                {usual && (late ? lateShare : cancelShare) === 'part'
+                  ? usualValue(value)
+                  : cellPercent(value)}
+                <!-- A bar only beside a value with some or high risk, its track with it; any other
+                     value in a column with bars keeps the bar's room empty, so the values align and
+                     no empty track reads as a zero bar. -->
+                {#if barred[late ? 1 : 0] && level !== null && level !== 'low'}
+                  <span class="fl-bar"
+                    ><span style:width="max(10px, {Math.min(100, value / 5)}%)"></span></span
+                  >
+                {:else if barred[late ? 1 : 0]}
+                  <span class="fl-bar-room"></span>
+                {/if}
+              </span>
+            {/if}
+          {/each}
+        {/each}
+      </div>
     {/if}
     {#if roughShown && rough !== null}
-      <p class="fl-note fl-usual-note">{roughLine(rough, roughUsual)} {flightsCopy.roughNote}</p>
+      <p class="fl-note fl-rough" data-testid="flights-rough">
+        {roughLine(rough, shownDay.day, today)}
+      </p>
     {/if}
 
-    <section class="fl-block" aria-label={whyTitle} data-testid="flights-why">
-      <h3 class="fl-heading">{whyTitle}</h3>
-      {#if stale}
-        <!-- An old file's reasons are its own, never now's: in gray, with its age. -->
+    {#if whyShown}
+      <!-- An old file's reasons are its own, never now's: in gray; the headline says its age. -->
+      <section class="fl-block" aria-label={whyTitle} data-testid="flights-why">
+        <h3 class="fl-heading">{whyTitle}</h3>
         {#each whys as why, i (i)}<p class="fl-note">{reasonName(why)}</p>{/each}
-        <p class="fl-note" data-testid="flights-why-old">{updated(ageMinutes, true)}</p>
-      {:else if whys.length === 0}
-        <p class="fl-text">{flightsCopy.why.calm}</p>
-      {:else}
-        <ul class="fl-list">
-          {#each whys as why, i (i)}
-            <li class="fl-text">{reasonName(why)}</li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
+      </section>
+    {/if}
 
     <!-- Good to know: the FAA now, weather alerts and waivers, each with its time. -->
-    <div class="fl-cards">
+    <div class="fl-cards fl-cards-apart">
       <div class="fl-card" data-testid="flights-faa">
         <p class="fl-card-title">
           {faaShown ? flightsCopy.faa.title : flightsCopy.faa.titleOld}
@@ -423,15 +504,20 @@
           <p class="fl-small">{faaAge(faaMinutes, false)}</p>
         {:else}
           {#each faaPrograms(live, entry, now) as program, i (i)}
-            <p class="fl-text">
-              {programLine(
-                programName(program.program) ?? '',
-                program.minutes,
-                programEnded(program, now) ? programEndClock(program, zone ?? 'UTC') : null,
-              )}
-            </p>
+            {@const ended = programEnded(program, now)}
+            {#if ended || !faaRowed}
+              <p class="fl-text">
+                {programLine(
+                  programName(program.program) ?? '',
+                  program.minutes,
+                  ended ? programEndClock(program, zone ?? 'UTC') : null,
+                )}
+              </p>
+            {/if}
             {@const why = programWhy(program.why)}
-            {#if why !== null}<p class="fl-small">{why}</p>{/if}
+            {#if why !== null}<p class="fl-small">
+                {ended || !faaRowed ? why : programBecause(programName(program.program) ?? '', why)}
+              </p>{/if}
           {/each}
           <p class="fl-small">{faaAge(faaMinutes, false)}</p>
         {/if}
@@ -452,17 +538,21 @@
         {:else}
           {#each waiverLines.found as line, i (i)}
             {#if line.state === 'waiver'}
-              <p class="fl-text">{waiverFound(line.airline, code, shownDay.day, line.minutes)}</p>
+              <p class="fl-text">
+                {unbroken(waiverFound(line.airline, code, shownDay.day, line.minutes))}
+              </p>
             {/if}
           {/each}
           {#each waiverLines.unclear as line, i (i)}
             {#if line.state === 'unclear'}
-              <p class="fl-text">{waiverUnclear(line.airline, line.minutes)}</p>
+              <p class="fl-text">{unbroken(waiverUnclear(line.airline, line.minutes))}</p>
             {/if}
           {/each}
           {#if waiverLines.none.length > 0}
             <p class="fl-text">
-              {waiverNoneMany(waiverLines.none, code, shownDay.day, waiverLines.noneMinutes)}
+              {unbroken(
+                waiverNoneMany(waiverLines.none, code, shownDay.day, waiverLines.noneMinutes),
+              )}
             </p>
           {/if}
           {#if waiverLines.notChecked.length > 0}
@@ -480,15 +570,12 @@
 </PanelShell>
 
 <style>
-  .fl-usual-note {
-    margin-top: 8px;
+  /* Apart from the day's table above, as the table is from the answer. */
+  .fl-cards-apart {
+    margin-top: var(--section, 20px);
   }
 
   .is-old :global(.fl-value) {
     color: var(--text-3);
-  }
-
-  .is-old :global(.fl-bar span) {
-    background: var(--text-3);
   }
 </style>

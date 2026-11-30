@@ -13,9 +13,9 @@ import { TRIPS_NOW, TripsApi, serveTripFlights, type StubTrip } from './trips-st
 test.use({ baseURL: ACCOUNTS_URL, serviceWorkers: 'block' });
 test.describe.configure({ timeout: 120_000 });
 
-async function open(page: Page, api: TripsApi, search: string): Promise<void> {
+async function open(page: Page, api: TripsApi, search: string, allUsual = false): Promise<void> {
   await page.clock.setFixedTime(TRIPS_NOW);
-  await serveTripFlights(page);
+  await serveTripFlights(page, TRIPS_NOW, allUsual);
   await api.attach(page);
   await page.goto(`/${search}`);
 }
@@ -135,6 +135,25 @@ test('My trips shows the next trip big, later ones below, past ones folded, and 
   await press(page, panel.getByTestId('trip-next').getByRole('button'));
   await expect(page).toHaveURL(/page=trips&trip=0{31}1/);
   await expect(page.locator('.mode-ui .detail').getByTestId('trip-saved')).toBeVisible();
+});
+
+test('My trips gives no level to a trip whose chance is the usual rate', async ({ page }) => {
+  const api = new TripsApi();
+  api.trips = [
+    saved(),
+    saved({ id: '2'.padStart(32, '0'), number: 1500, day: '2026-01-07', leaves: 900, lands: 1020 }),
+  ];
+  await open(page, api, '?mode=flights&page=trips', true);
+  const panel = page.locator('.mode-ui .detail');
+  // The same trip that reads High risk on a forecast: the usual rate is never a verdict.
+  const next = panel.getByTestId('trip-next');
+  await expect(next).toContainText(tripsCopy.rows.usual, { timeout: 60_000 });
+  await expect(next).not.toContainText(/(Low|Some|High) risk/u);
+  await expect(panel.locator('[data-level]')).toHaveCount(0);
+  await expect(panel.getByTestId('trips-later')).toContainText(tripsCopy.rows.usual);
+  // A trip is named with a comma, never a dot.
+  await expect(panel.getByTestId('trips-later')).toContainText('WN 1500, MCI to LAX');
+  await expect(panel).not.toContainText(/[\u00b7\u2022]/u);
 });
 
 test('signed out, My trips says what trips are for and opens the sign-in', async ({ page }) => {

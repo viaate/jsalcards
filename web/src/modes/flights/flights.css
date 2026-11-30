@@ -28,7 +28,24 @@
   font: var(--type-title);
   letter-spacing: -0.01em;
   color: var(--text-1);
-  text-wrap: balance;
+  text-wrap: pretty;
+}
+
+/* Two short facts on one line, kept apart by room alone (LR-F18: no dot between them). */
+.fl-pair {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+
+.fl-pair > span {
+  white-space: nowrap;
+}
+
+/* A panel head's code in bold: 'BTV', 'WN 1234'; its place or date beside it as now. */
+.fl-kind.fl-pair > span:first-child {
+  font-weight: 600;
+  color: var(--text-1);
 }
 
 .fl-place,
@@ -118,8 +135,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Two sentences in place of a number (a route that cannot be ranked): never a wall of title. */
+.fl-hero.is-sentences .fl-hero-meaning {
+  font: var(--type-strong);
+  letter-spacing: 0;
+}
+
 .fl-hero.is-old .fl-hero-meaning {
   color: var(--text-2);
+}
+
+/* The one note right under an answer's headline: which numbers are the usual rate. */
+.fl-hero-note {
+  margin-top: 6px;
+}
+
+/* Under the rows: that the chance does not count the FAA row. */
+.fl-hero-after {
+  margin-top: var(--row, 10px);
+}
+
+/* The day chips right over the answer they change: a row's room, not a section's. */
+.fl-chips + .fl-hero {
+  margin-top: var(--row, 10px);
 }
 
 [data-level='low'] {
@@ -147,14 +185,6 @@
   background: color-mix(in srgb, var(--fl-ink, var(--text-2)) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--fl-ink, var(--text-2)) 50%, transparent);
   border-radius: 999px;
-}
-
-.fl-pill::before {
-  width: 6px;
-  height: 6px;
-  content: '';
-  background: var(--fl-ink, var(--text-2));
-  border-radius: 50%;
 }
 
 /* Chip rows for a choice (the day). */
@@ -190,59 +220,98 @@
   outline-offset: 2px;
 }
 
-/* The day by time of day: one row a block. */
+/*
+ * The times of day still to come: one row a time, in the answer rows' own size and rhythm
+ * (LR-F18.2), each value on its time's first line. A bar only beside a forecast value that shows
+ * risk, all on one scale (half the flights fills it) and never shorter than a dash.
+ */
 .fl-blocks {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  column-gap: 14px;
-  row-gap: 8px;
-  align-items: center;
-  margin: var(--row, 10px) 0 0;
-  font: var(--type-small);
+  column-gap: var(--gutter, 16px);
+  row-gap: var(--row, 10px);
+  align-items: baseline;
+  font: var(--type-body);
   font-variant-numeric: tabular-nums;
 }
 
 .fl-blocks .fl-col {
-  color: var(--text-3);
+  font: var(--type-small);
+  color: var(--text-2);
   text-align: right;
+}
+
+.fl-blocks .fl-col-when {
+  text-align: left;
 }
 
 .fl-blocks .fl-when {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   color: var(--text-1);
 }
 
 .fl-blocks .fl-when span + span {
-  color: var(--text-3);
+  font: var(--type-small);
+  color: var(--text-2);
 }
 
 .fl-value {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   justify-content: flex-end;
   color: var(--text-1);
   white-space: nowrap;
 }
 
+.fl-value.is-usual {
+  color: var(--text-2);
+}
+
 .fl-value.is-none {
+  font: var(--type-small);
   color: var(--text-3);
 }
 
-.fl-value .fl-bar {
-  width: 32px;
+/*
+ * 64 px, so the 10 px floor covers only values under 8% and the lengths still follow the values
+ * (half the flights fills it). The room beside a value with no bar is the same width and empty.
+ */
+.fl-value .fl-bar,
+.fl-value .fl-bar-room {
+  flex: none;
+  width: 64px;
   height: 4px;
-  overflow: hidden;
-  background: var(--border-1);
-  border-radius: 2px;
 }
 
+.fl-value .fl-bar {
+  overflow: hidden;
+  background: var(--border-1);
+  border-radius: 1px;
+}
+
+/* Square-ended and never under 10 px, so no bar reads as a dot (LR-F18). */
 .fl-value .fl-bar span {
   display: block;
   height: 100%;
   background: var(--fl-ink, var(--text-2));
-  border-radius: 2px;
+  border-radius: 1px;
+}
+
+/* Today's quiet first row over the times already over: one line, gray, never a value. */
+.fl-blocks .fl-over-row {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gutter, 16px);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.fl-rough {
+  margin-top: var(--row, 10px);
 }
 
 .fl-usual {
@@ -394,13 +463,17 @@
   color: var(--text-3);
 }
 
-.fl-pill.is-old::before {
-  background: var(--text-3);
-}
-
 .fl-cell[aria-pressed='true'] {
   outline: 2px solid var(--text-1);
   outline-offset: 1px;
+}
+
+/*
+ * Where no time can be ranked (every chance the usual rate), the first time is shown only as a
+ * start, not a pick: a hairline, never the picked cell's heavy outline.
+ */
+.fl-cell.is-first[aria-pressed='true'] {
+  outline: 1px solid var(--text-3);
 }
 
 /* Rows of flights (the usual flights of a block). */
@@ -683,7 +756,8 @@ span.fl-action {
   flex-direction: column;
   gap: 4px;
   margin: 6px 0 0;
-  padding-left: 16px;
+  padding: 0;
+  list-style: none;
 }
 
 .fl-trip .fl-facts {

@@ -442,31 +442,6 @@ export function flightChance(
   };
 }
 
-/**
- * The usual flights still to leave in each block of local `day` at an airport in `zone`, as of
- * `now`: a flight that leaves before 5 am counts in the night block of the day before, on the
- * weekday it really leaves (flights spec D11). The weights of an airport's day chance.
- */
-export function blockCounts(
-  flights: readonly { readonly leaves: number; readonly weekdays: number }[],
-  day: LocalDate,
-  zone: string,
-  now: number,
-): number[] {
-  const counts = [0, 0, 0, 0, 0];
-  const wall = wallNow(zone, now);
-  const next = addDays(day, 1);
-  for (const flight of flights) {
-    const early = flight.leaves < BLOCK_STARTS[0];
-    const on = early ? next : day;
-    if ((flight.weekdays & (1 << weekdayIndex(on))) === 0) continue;
-    if (Date.parse(`${on}T00:00:00Z`) + flight.leaves * 60_000 <= wall) continue;
-    const { block } = blockOfMinute(flight.leaves);
-    counts[block] = (counts[block] ?? 0) + 1;
-  }
-  return counts;
-}
-
 /** How much of what a number rests on is the usual rate. */
 export type UsualShare = 'all' | 'part' | 'none';
 
@@ -475,85 +450,79 @@ function usualShare(flags: readonly boolean[]): UsualShare {
   return flags.some(Boolean) ? 'part' : 'none';
 }
 
+/** A per mille value as the page compares it: the whole percent shown, "<1" counted as 0. */
+export function shownPercent(perMille: number): number {
+  const whole = wholePercent(perMille);
+  return whole < 1 ? 0 : whole;
+}
+
 /**
- * The big number an airport's day opens with (flights spec LR-F9), true for its label: the chance
- * a departure left in the day is cancelled, its blocks weighted by the usual flights still to
- * leave in each (`counts`, blockCounts); with no counts, or no usual flight left, the one value
- * every block left shares, or else the riskiest block's own chance with that block named.
+ * The top value of a column over the times left, by the value as shown (shownPercent): the
+ * times that show it, empty when every time with a value shows the same, and the top raw value
+ * among those times, so it always rounds to what their cells show. Null with no value.
+ */
+function topOf(
+  left: readonly { readonly value: number; readonly i: number }[],
+): { value: number; blocks: number[] } | null {
+  if (left.length === 0) return null;
+  const top = Math.max(...left.map(({ value }) => shownPercent(value)));
+  const named = left.filter(({ value }) => shownPercent(value) === top);
+  return {
+    value: Math.max(...named.map(({ value }) => value)),
+    blocks: named.length === left.length ? [] : named.map(({ i }) => i),
+  };
+}
+
+/**
+ * The big number an airport's day opens with (flights spec LR-F9), a value a cell holds (no
+ * number the files do not hold): the cancel chance every time left shows, or else the top one,
+ * with the times that show it named. The delay row's number the same way, over its own column.
  */
 export interface DayHero {
   readonly cancel: number;
-  /** The chance of leaving 45+ minutes late, for the same departures; null with none. */
+  /** The top chance of leaving 45+ minutes late over the times left; null with none. */
   readonly late: number | null;
-  /** The block the numbers are for; null for every departure left in the day. */
-  readonly block: number | null;
+  /** The times the cancel number is for, in order; empty when every time left shows it. */
+  readonly blocks: readonly number[];
+  /** The times the late number is for, the same way. */
+  readonly lateBlocks: readonly number[];
   /** Whether part of the day has ended already. */
   readonly rest: boolean;
   readonly usual: UsualShare;
   /**
-   * How much of the cancel number alone is the usual rate (LR-SF1): its headline keys on this,
-   * so a usual cancel chance beside a forecast late chance is never said as a forecast.
+   * How much of the cancel number alone is the usual rate (LR-SF1), over the times it is for:
+   * its headline keys on this, so a usual cancel chance is never said as a forecast.
    */
   readonly cancelUsual: UsualShare;
   /** How much of the late number alone is the usual rate ('none' with no late number). */
   readonly lateUsual: UsualShare;
 }
 
-export function dayHero(view: DayView, counts: readonly number[] | null): DayHero | null {
-  const left = view.blocks
-    .map((block, i) => ({ block, i }))
-    .filter(({ block }) => !block.over && block.cancel !== null);
-  if (left.length === 0) return null;
-  const rest = view.blocks.some((block) => block.over);
-  const weight = (i: number): number => counts?.[i] ?? 0;
-  const total = left.reduce((sum, { i }) => sum + weight(i), 0);
-  if (counts !== null && total > 0) {
-    const used = left.filter(({ i }) => weight(i) > 0);
-    const cancel = used.reduce((sum, { block, i }) => sum + (block.cancel ?? 0) * weight(i), 0);
-    const lates = used.filter(({ block }) => block.late !== null);
-    const lateTotal = lates.reduce((sum, { i }) => sum + weight(i), 0);
-    const late = lates.reduce((sum, { block, i }) => sum + (block.late ?? 0) * weight(i), 0);
-    return {
-      cancel: Math.round(cancel / total),
-      late: lateTotal > 0 ? Math.round(late / lateTotal) : null,
-      block: null,
-      rest,
-      usual: usualShare(
-        used.flatMap(({ block }) => [
-          block.cancelUsual,
-          ...(block.late === null ? [] : [block.lateUsual]),
-        ]),
-      ),
-      cancelUsual: usualShare(used.map(({ block }) => block.cancelUsual)),
-      lateUsual: usualShare(lates.map(({ block }) => block.lateUsual)),
-    };
-  }
-  const first = left[0]?.block;
-  const same =
-    first !== undefined &&
-    left.every(({ block }) => block.cancel === first.cancel && block.late === first.late);
-  const picked = same
-    ? null
-    : left.reduce((a, b) =>
-        (b.block.cancel ?? 0) > (a.block.cancel ?? 0) ||
-        ((b.block.cancel ?? 0) === (a.block.cancel ?? 0) &&
-          (b.block.late ?? 0) > (a.block.late ?? 0))
-          ? b
-          : a,
-      );
-  const shown = picked === null ? left : [picked];
-  const block = (picked ?? left[0])?.block ?? first;
+export function dayHero(view: DayView): DayHero | null {
+  const left = view.blocks.map((block, i) => ({ block, i })).filter(({ block }) => !block.over);
+  const cancels = left.flatMap(({ block, i }) =>
+    block.cancel === null ? [] : [{ value: block.cancel, i }],
+  );
+  const lates = left.flatMap(({ block, i }) =>
+    block.late === null ? [] : [{ value: block.late, i }],
+  );
+  const cancel = topOf(cancels);
+  if (cancel === null) return null;
+  const late = topOf(lates);
+  const at = (named: readonly number[], all: readonly { readonly i: number }[]): number[] =>
+    named.length > 0 ? [...named] : all.map(({ i }) => i);
+  const cancelAt = at(cancel.blocks, cancels);
+  const lateAt = late === null ? [] : at(late.blocks, lates);
+  const cancelFlags = cancelAt.map((i) => view.blocks[i]?.cancelUsual === true);
+  const lateFlags = lateAt.map((i) => view.blocks[i]?.lateUsual === true);
   return {
-    cancel: block?.cancel ?? 0,
-    late: block?.late ?? null,
-    block: picked === null ? null : picked.i,
-    rest,
-    usual: usualShare(
-      shown.flatMap(({ block: b }) => [b.cancelUsual, ...(b.late === null ? [] : [b.lateUsual])]),
-    ),
-    cancelUsual: usualShare(shown.map(({ block: b }) => b.cancelUsual)),
-    lateUsual: usualShare(
-      shown.filter(({ block: b }) => b.late !== null).map(({ block: b }) => b.lateUsual),
-    ),
+    cancel: cancel.value,
+    late: late?.value ?? null,
+    blocks: cancel.blocks,
+    lateBlocks: late?.blocks ?? [],
+    rest: view.blocks.some((block) => block.over),
+    usual: usualShare([...cancelFlags, ...lateFlags]),
+    cancelUsual: usualShare(cancelFlags),
+    lateUsual: usualShare(lateFlags),
   };
 }

@@ -12,6 +12,7 @@
     lateFact,
     bothFact,
     usualFacts,
+    usualNote,
     notInUsual,
     reasonKind,
     whyFact,
@@ -37,6 +38,8 @@
     waiverNotChecked,
     waiverUnclear,
     zoneName,
+    unbroken,
+    faaNotCounted,
   } from '../../copy-flights';
   import PanelShell from '../../ui/PanelShell.svelte';
   import type { FlightsAirportLive, FlightsRecord, FlightsRoutes } from '../../types/generated';
@@ -241,19 +244,14 @@
    * The FAA's live programs at either end, said under the answer as now's (LR-F9) and never
    * counted in it (LR-F4): only for today's flight, as the FAA's state is now's alone.
    */
-  const faaUnder = (counted: boolean): Fact[] =>
+  const faaNow = $derived(
     live === null || stale || day !== 0
       ? []
       : [
-          ...(from === null ? [] : faaFacts(live, fromLive, from.code, from.tz, now, counted)),
-          ...(to === null
-            ? []
-            : faaFacts(live, toLive, to.code, to.tz, now, counted, to.tz !== from?.tz)),
-        ];
-  /** Under an answer with no number: the facts alone. */
-  const faaNow = $derived(faaUnder(false));
-  /** Under the flight's chance: with the note that the chance does not count them. */
-  const faaCounted = $derived(faaUnder(true));
+          ...(from === null ? [] : faaFacts(live, fromLive, from.code, from.tz, now)),
+          ...(to === null ? [] : faaFacts(live, toLive, to.code, to.tz, now, to.tz !== from?.tz)),
+        ],
+  );
   /** The flight's two ends, leaving then landing, each with its day's reasons. */
   const endsWhy = $derived(
     chance === null || from === null || to === null
@@ -308,15 +306,37 @@
     const line = read.lines.find((each) => each.kind === kind) ?? null;
     return notInUsual(kind, line, read.first, recordEnd.code);
   });
+  /** The airports a usual value the answer shows comes from: the usual note names them. */
+  const usualCodes = $derived.by((): string[] => {
+    if (chance === null || from === null || to === null) return [];
+    const late = chance.late !== null && chance.lateShare !== 'none';
+    const cancel = chance.cancelShare !== 'none';
+    return [
+      ...((cancel && chance.fromCancelUsual) || (late && chance.fromLateUsual) ? [from.code] : []),
+      ...((cancel && chance.toCancelUsual) || (late && chance.toLateUsual) ? [to.code] : []),
+    ];
+  });
+  /** The answer's one note: which numbers are the usual rate (it says the FAA is left out). */
+  const note = $derived(
+    chance === null
+      ? null
+      : usualNote(chance.cancelShare, chance.late === null ? null : chance.lateShare, usualCodes),
+  );
+  /** With none usual and an FAA row under the chance: that the chance does not count it. */
+  const faaNote = $derived(
+    note === null && faaNow.length > 0 && chance !== null
+      ? faaNotCounted(chance.late !== null)
+      : null,
+  );
   /** The rows under the answer (LR-F18.2): the forecast's reason, then the FAA, then the rest. */
   const heroRows = $derived.by((): Fact[] => {
     const cancel = chance?.cancel ?? null;
     if (chance === null || cancel === null) return faaNow;
     // A live FAA program first, right under the headline (LR-F9): on the first screen, after the
     // answer's one reason.
-    const lines: Fact[] = [...(reason === null ? [] : [whyFact(reason)]), ...faaCounted];
+    const lines: Fact[] = [...(reason === null ? [] : [whyFact(reason)]), ...faaNow];
     if (chance.late !== null) lines.push(lateFact(chance.late));
-    lines.push(bothFact());
+    if (from !== null && to !== null) lines.push(bothFact(from.code, to.code));
     if (anyUsual) {
       // An end is "not ready" only where all its values are usual and no run was read for its
       // day: where a run was read, its own test failed, which the usual rows already say.
@@ -485,8 +505,9 @@
   {onsettle}
 >
   {#snippet head()}
-    <p class="fl-kind">
-      {flightName(carrier, number)}{#if date !== null}&nbsp;·&nbsp;{shortDate(date)}{/if}
+    <p class="fl-kind fl-pair">
+      <span>{flightName(carrier, number)}</span>{#if date !== null}<span>{shortDate(date)}</span
+        >{/if}
     </p>
     <h2 class="fl-name">
       {#if from !== null && to !== null}{routeName(from.city, to.city)}{:else}{flightName(
@@ -519,11 +540,10 @@
       onclick={() => {
         onflight(regional.carrier, regional.number, day);
       }}
-      ><span
-        >{flightName(regional.carrier, regional.number)}&nbsp;·&nbsp;{routeName(
-          from.code,
-          regional.to_airport,
-        )}&nbsp;·&nbsp;{clock(regional.leaves)}</span
+      ><span class="fl-pair"
+        ><span>{flightName(regional.carrier, regional.number)}</span><span
+          >{routeName(from.code, regional.to_airport)}</span
+        ><span>{clock(regional.leaves)}</span></span
       ></button
     >
   {:else if flight === null || from === null || to === null || found === null || date === null}
@@ -535,9 +555,34 @@
     <p class="fl-note">{notFoundRegional(flightName('OO', number), airlineName('OO'))}</p>
   {:else}
     <!--
-      The answer first, with any live FAA program, whole on a phone sheet's first height (D21),
-      for the day picked below; the flight card under it.
+      The day first, then the leg, as on the airport panel: the chips sit over everything they
+      change. The answer next, with any live FAA program, whole on a phone sheet's first height
+      (D21); the flight card under it.
     -->
+    <div class="fl-chips" role="group" aria-label={flightsCopy.dayGroup}>
+      {#each [0, 1, 2] as index (index)}
+        {#if today !== null}
+          <button
+            type="button"
+            class="fl-chip"
+            aria-pressed={index === day}
+            onclick={() => {
+              onday(index);
+            }}>{dayName(addDays(today, index), today, stale)}</button
+          >
+        {/if}
+      {/each}
+    </div>
+    {#if legs.length > 1}
+      <div class="fl-chips" role="group" aria-label={flightsCopy.flight.title}>
+        {#each legs as option, i (option)}
+          <button type="button" class="fl-chip" aria-pressed={i === leg} onclick={() => (leg = i)}
+            >{routeName(from.code, option)}</button
+          >
+        {/each}
+      </div>
+    {/if}
+
     {#if stale && live !== null}
       <Hero
         number={null}
@@ -563,6 +608,8 @@
         number={heroNumber(chance.cancel)}
         meaning={cancelAll ? usualChance(date, null) : dayChance(date, today ?? date, false)}
         rows={heroRows}
+        {note}
+        after={faaNote}
         testid="flights-answer"
       />
     {/if}
@@ -595,31 +642,6 @@
     </div>
     <p class="fl-note">{usualTimes(found.month)}</p>
 
-    {#if legs.length > 1}
-      <div class="fl-chips" role="group" aria-label={flightsCopy.flight.title}>
-        {#each legs as option, i (option)}
-          <button type="button" class="fl-chip" aria-pressed={i === leg} onclick={() => (leg = i)}
-            >{routeName(from.code, option)}</button
-          >
-        {/each}
-      </div>
-    {/if}
-
-    <div class="fl-chips" role="group" aria-label={flightsCopy.dayGroup}>
-      {#each [0, 1, 2] as index (index)}
-        {#if today !== null}
-          <button
-            type="button"
-            class="fl-chip"
-            aria-pressed={index === day}
-            onclick={() => {
-              onday(index);
-            }}>{dayName(addDays(today, index), today, stale)}</button
-          >
-        {/if}
-      {/each}
-    </div>
-
     {#if host !== null && flies && !gone}
       <TripTools
         {host}
@@ -639,10 +661,10 @@
         {@const faa = faaLines(end.entry, end.airport.tz)}
         {@const dayNote = day > 0 ? faaDayNote(faa.read, 'flight') : null}
         <div class="fl-card" data-testid="flights-end">
-          <p class="fl-card-title">
-            {end.airport.code}&nbsp;·&nbsp;{faa.now
-              ? flightsCopy.faa.title
-              : flightsCopy.faa.titleOld}
+          <p class="fl-card-title fl-pair">
+            <span>{end.airport.code}</span><span
+              >{faa.now ? flightsCopy.faa.title : flightsCopy.faa.titleOld}</span
+            >
           </p>
           {#each faa.lines as line, i (i)}
             {#if line.level === null}
@@ -661,7 +683,7 @@
         <div class="fl-card" data-testid="flights-waivers">
           <p class="fl-card-title">{flightsCopy.waiver.title}</p>
           {#each waiverLines([from.code, to.code], date) as line (line)}
-            <p class="fl-small">{line}</p>
+            <p class="fl-small">{unbroken(line)}</p>
           {/each}
         </div>
       {/if}

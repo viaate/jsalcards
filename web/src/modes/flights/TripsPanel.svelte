@@ -16,7 +16,7 @@
     connectedAs,
     foundName,
     legName,
-    levelWord,
+    riskWord,
     ticketLine,
     ticketName,
     tripTitle,
@@ -59,8 +59,16 @@
   const next = $derived(upcoming[0] ?? null);
   const later = $derived(upcoming.slice(1));
 
-  /** A trip's risk now, in the chance words, or null: no forecast yet, or the file is old. */
-  function riskOf(trip: Trip): { level: 'low' | 'delay' | 'cancel'; cancel: number } | null {
+  /**
+   * A trip's risk now, in the chance words, or null: no forecast yet, or the file is old. Where its
+   * chance is the usual rate in whole or in part, it has no level (`level` null): no verdict and no
+   * level color, and its word says the usual rate.
+   */
+  function riskOf(trip: Trip): {
+    level: 'low' | 'delay' | 'cancel' | null;
+    word: string;
+    cancel: number;
+  } | null {
     if (live === null || stale) return null;
     const plan = tripPlan({
       trip: { ...trip, needBy: trip.need_by },
@@ -70,7 +78,14 @@
       now,
     });
     const leg = plan?.legs[0];
-    return leg === undefined ? null : { level: legLevel(leg), cancel: leg.cancel };
+    if (leg === undefined) return null;
+    const usual = leg.allUsual ? 'all' : leg.usual ? 'part' : 'none';
+    const level = legLevel(leg);
+    return {
+      level: usual === 'none' ? level : null,
+      word: riskWord(level, usual),
+      cancel: leg.cancel,
+    };
   }
 
   // Google's answer from /google.html, sent once the account is read (trips.ts takeGoogleReturn).
@@ -231,13 +246,12 @@
           onclick={() => {
             onopen(next);
           }}
-          data-level={risk?.level}
+          data-level={risk?.level ?? undefined}
         >
-          <span class="fl-kind"
-            >{flightName(next.carrier, next.number)}&nbsp;·&nbsp;{tripWhen(
-              next.day,
-              next.leaves,
-            )}</span
+          <span class="fl-kind fl-pair"
+            ><span>{flightName(next.carrier, next.number)}</span><span
+              >{tripWhen(next.day, next.leaves)}</span
+            ></span
           >
           <span class="fl-ends">
             <span class="fl-end">
@@ -267,9 +281,7 @@
           <span class="fl-facts">
             <span class="fl-fact">
               <span class="fl-dt">{tripsCopy.rows.risk}</span>
-              <span class="fl-dd"
-                >{risk === null ? tripsCopy.rows.noForecast : levelWord(risk.level)}</span
-              >
+              <span class="fl-dd">{risk === null ? tripsCopy.rows.noForecast : risk.word}</span>
             </span>
             {#if risk !== null}
               <span class="fl-fact">
@@ -298,15 +310,13 @@
               onclick={() => {
                 onopen(trip);
               }}
-              data-level={risk?.level}
+              data-level={risk?.level ?? undefined}
             >
               <span class="fl-row-label">
                 <span>{tripTitle(trip.carrier, trip.number, trip.from, trip.to)}</span>
                 <span class="fl-nowrap">{tripWhen(trip.day, trip.leaves)}</span>
               </span>
-              <span class="fl-nowrap"
-                >{risk === null ? tripsCopy.rows.noForecast : levelWord(risk.level)}</span
-              >
+              <span class="fl-nowrap">{risk === null ? tripsCopy.rows.noForecast : risk.word}</span>
             </button>
           {/each}
         </div>

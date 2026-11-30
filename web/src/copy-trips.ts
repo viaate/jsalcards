@@ -12,6 +12,7 @@ import {
   flightsCopy,
   routeName,
   shortDate,
+  wholeName,
 } from './copy-flights.ts';
 
 function deepFreeze<T>(value: T): T {
@@ -52,6 +53,9 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
     risk: 'Risk',
     cancel: 'Chance of a cancel',
     noForecast: 'No forecast yet',
+    /** A trip whose chance is the usual rate: no level, since a verdict comes from a forecast. */
+    usual: 'Usual rate, not a forecast',
+    usualPart: 'Usual rate in part',
   },
   /** The one tap (D19). */
   ticket: {
@@ -73,9 +77,16 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
   },
   backup: {
     title: 'Backup plans',
-    hint: 'Other ways to get there. The safer ones come first, your airline first. Each is a rough chance of getting there with no cancel and no 45+ minute delay.',
+    hint: 'Other ways to get there. The safer ones come first, your airline first. Each is a rough chance to get there with no cancel and not 45+ min late.',
     none: 'We found no other usual flights for this trip.',
+    /** Every other flight found rests on the usual rate: none is ranked (forecastPlans). */
+    noneForecast: 'We found no other flight with a forecast for this trip.',
     notRisky: 'This trip looks fine for now. We will show backup plans if the risk goes up.',
+    /** Your flight's chance is the usual rate: no plan is ranked from it, nor any verdict given. */
+    usualOwn:
+      'This flight’s chance is the usual rate, not a forecast. We rank backup plans only from a forecast.',
+    usualOwnPart:
+      'Part of this flight’s chance is the usual rate. We rank backup plans only from a forecast.',
     noForecast: 'We can rank backup plans once there is a forecast for this day.',
     same: 'Same airline',
     other: 'Other airline',
@@ -87,9 +98,11 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
     how: 'How to switch',
     /** D18's money words, shown with the options every time. */
     money: 'We don’t see prices or seats. Check with the airline before you switch.',
+    /**
+     * The plain rules, beside the advice for the ticket (advice), which says what a regular or a
+     * basic ticket allows: no rule says that again.
+     */
     rules: [
-      'Many regular economy tickets on big US airlines can be changed with no change fee. You pay any difference in price.',
-      'Basic economy often can’t be changed.',
       'Before big storms, airlines often post travel waivers that let you change for free.',
       'If the airline cancels and you choose not to fly, US rules give you your money back.',
     ],
@@ -103,7 +116,7 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
     basic:
       'Basic economy often can’t be changed. Wait for a free-change waiver or for the airline to cancel. Then you get a refund or a free rebook.',
     unsure: 'Most regular tickets can be changed for no fee. Basic economy often can’t be.',
-    watching: 'We will tell you if one appears.',
+    watching: 'We will tell you if the airline posts a travel waiver.',
   },
   /** The alerts' first line, by what changed (D12). */
   alert: {
@@ -198,6 +211,19 @@ export function levelWord(level: 'low' | 'delay' | 'cancel'): string {
   return LEVEL_WORDS[level];
 }
 
+/**
+ * A trip's risk word: its level from a forecast, or, where its chance is the usual rate in whole or
+ * in part, that, with no level (a usual rate is never a verdict).
+ */
+export function riskWord(
+  level: 'low' | 'delay' | 'cancel',
+  usual: 'none' | 'part' | 'all',
+): string {
+  if (usual === 'all') return tripsCopy.rows.usual;
+  if (usual === 'part') return tripsCopy.rows.usualPart;
+  return levelWord(level);
+}
+
 export function ticketName(key: TicketKey): string {
   return tripsCopy.ticket[key];
 }
@@ -207,9 +233,9 @@ export function ticketLine(key: TicketKey): string {
   return `${tripsCopy.ticket.label}: ${tripsCopy.ticket[key]}`;
 }
 
-/** "WN 1234 · MCI to LAX". */
+/** "WN 1234, MCI to LAX": joined with a comma, never a dot (LR-F18). */
 export function tripTitle(carrier: string, number: number, from: string, to: string): string {
-  return `${flightName(carrier, number)} · ${routeName(from, to)}`;
+  return `${flightName(carrier, number)}, ${routeName(from, to)}`;
 }
 
 /** "Mon, Jan 5 at 6:10 am". */
@@ -217,19 +243,19 @@ export function tripWhen(day: string, leaves: number): string {
   return `${shortDate(day)} at ${clock(leaves)}`;
 }
 
-/** A shown whole percent: "26%", "Under 1%". */
+/** A shown whole percent: "26%", "<1%". */
 export function percentName(percent: number): string {
-  return percent < 1 ? 'Under 1%' : `${String(percent)}%`;
+  return wholeName(percent);
 }
 
-/** "35% chance of a cancel", "Under 1% chance of a cancel". */
+/** "35% chance of a cancel", "<1% chance of a cancel". */
 export function cancelWords(percent: number): string {
-  return `${percent < 1 ? 'Under 1%' : `${String(percent)}%`} chance of a cancel`;
+  return `${wholeName(percent)} chance of a cancel`;
 }
 
-/** "20% chance of a 45+ minute delay". */
+/** "20% chance of a 45+ minute delay", "<1% chance of a 45+ minute delay". */
 export function lateWords(percent: number): string {
-  return `${percent < 1 ? 'Under 1%' : `${String(percent)}%`} chance of a 45+ minute delay`;
+  return `${wholeName(percent)} chance of a 45+ minute delay`;
 }
 
 /** A backup's rough chance of getting there: "80% chance to get there on time". */
@@ -431,7 +457,7 @@ export function waiverAlert(
   return `${posted} You can change this flight for free.`;
 }
 
-/** The alert's title: "WN 1234 · MCI to LAX". */
+/** The alert's title: "WN 1234, MCI to LAX". */
 export function alertTitle(facts: AlertFacts): string {
   return tripTitle(facts.carrier, facts.number, facts.from, facts.to);
 }
@@ -730,7 +756,7 @@ export function alertEmail(sent: AlertFacts, link: string, now: number | null = 
     '<body class="sl-page" style="margin:0;padding:24px 16px;background:#e9ecef;color:#0d1014;font-family:Geist,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.45">',
     '<div class="sl-card" style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e3e6ea;border-radius:16px;padding:20px">',
     `<p style="margin:0 0 16px;font-size:17px;font-weight:700;letter-spacing:-.01em">${escapeHtml(tripsCopy.email.brand)}</p>`,
-    `<p class="sl-gray" style="margin:0 0 4px;font-size:13px;color:#4a515a">${escapeHtml(rows[0]?.[0] ?? '')} · ${escapeHtml(rows[0]?.[1] ?? '')}</p>`,
+    `<p class="sl-gray" style="margin:0 0 4px;font-size:13px;color:#4a515a">${escapeHtml(rows[0]?.[0] ?? '')}<br>${escapeHtml(rows[0]?.[1] ?? '')}</p>`,
     `<h1 style="margin:0 0 12px;font-size:22px;line-height:1.2">${escapeHtml(routeName(facts.from, facts.to))}</h1>`,
     ...lines.map((line, i) => p(line, i === 0 ? 'font-weight:600' : '')),
     ...(why === null ? [] : [p(why, 'color:#4a515a')]),

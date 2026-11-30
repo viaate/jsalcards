@@ -42,6 +42,9 @@ function airport(code: string, zone: string, made: Date, dep: number[][]): Recor
   };
 }
 
+/** Every time of day on each of the three days. */
+const ALL = [0b11111, 0b11111, 0b11111];
+
 function usual(carrier: string, number: number, to: string, leaves: number, lands: number) {
   return {
     carrier,
@@ -57,7 +60,15 @@ function usual(carrier: string, number: number, to: string, leaves: number, land
 }
 
 /** Snow at MCI this morning (a 25% cancel chance before noon), calm after; calm everywhere else. */
-export async function serveTripFlights(page: Page, made: Date = TRIPS_NOW): Promise<void> {
+/**
+ * The trips' Flights files. `allUsual`: every value at every airport is the usual rate, as on a
+ * day the model's tests did not pass (SYNTHETIC).
+ */
+export async function serveTripFlights(
+  page: Page,
+  made: Date = TRIPS_NOW,
+  allUsual = false,
+): Promise<void> {
   const at = made.toISOString().replace(/\.\d+Z$/, 'Z');
   const stamp = `${made.toISOString().slice(0, 16).replace(/[-:]/g, '')}Z`;
   const calm = [ROW(10), ROW(10), ROW(10)];
@@ -76,7 +87,9 @@ export async function serveTripFlights(page: Page, made: Date = TRIPS_NOW): Prom
       airport('LAX', 'America/Los_Angeles', made, calm),
       airport('BUR', 'America/Los_Angeles', made, calm),
       airport('DEN', 'America/Denver', made, calm),
-    ],
+    ].map((entry) =>
+      allUsual ? { ...entry, usual: [ALL, ALL, ALL, ALL], rough_usual: 7 } : entry,
+    ),
   };
   const routes: Record<string, unknown> = {
     mci: [

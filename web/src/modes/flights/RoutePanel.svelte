@@ -29,14 +29,17 @@
     updated,
     usualAnswer,
     usualFacts,
+    usualNote,
     usualDaysFact,
     usualNoteFor,
     cellChance,
     liveWait,
+    unbroken,
   } from '../../copy-flights';
   import type { BlockKey, Fact } from '../../copy-flights';
   import Facts from './Facts.svelte';
   import Hero from './Hero.svelte';
+  import Said from './Said.svelte';
   import PanelShell from '../../ui/PanelShell.svelte';
   import type { FlightsRoutes } from '../../types/generated';
   import { dayHero, dayViews, levelOf, localParts, localToday, pillOf, todayView } from './chance';
@@ -240,17 +243,17 @@
    * The FAA's live programs at either end, each said under the answer (LR-F9, TRAV-R13-S3; LR-F4
    * leaves them out of it), but for those the answer itself names (`named`).
    */
-  const faaUnder = (counted: boolean, named: readonly Hold[] = []): Fact[] => {
+  const faaUnder = (named: readonly Hold[] = []): Fact[] => {
     if (live === null || stale) return [];
     const at = (code: string): number[] =>
       named.filter((hold) => hold.code === code).map((hold) => hold.program);
     return [
       ...(from === null
         ? []
-        : faaFacts(live, fromLive, from.code, from.tz, now, counted, false, at(from.code))),
+        : faaFacts(live, fromLive, from.code, from.tz, now, false, at(from.code))),
       ...(to === null
         ? []
-        : faaFacts(live, toLive, to.code, to.tz, now, counted, to.tz !== from?.tz, at(to.code))),
+        : faaFacts(live, toLive, to.code, to.tz, now, to.tz !== from?.tz, at(to.code))),
     ];
   };
   /**
@@ -283,19 +286,17 @@
   const cellHolds = (date: string, block: number): string =>
     from === null ? '' : cellHeld(holdsOn(date, block, { holds, zone: from.tz }).map(holdSaid));
 
-  /** Under an answer with no number: the facts alone. */
-  const faaNow = $derived(faaUnder(false));
-  /** Under the safest time's chance: with the note that the chance does not count them. */
-  const faaCounted = $derived(faaUnder(true));
+  /** Under an answer: the facts alone; under a chance, its note says it does not count them. */
+  const faaNow = $derived(faaUnder());
 
   /** The rows under Best time to fly's answer (LR-F18.2). */
   const heroRows = $derived.by((): Fact[] => {
     // A lone hold the answer names is not said again; several, it leaves each to these rows.
     if (answer.kind === 'faa')
-      return [...faaUnder(false, answer.holds.length === 1 ? answer.holds : []), ...faaOld];
+      return [...faaUnder(answer.holds.length === 1 ? answer.holds : []), ...faaOld];
     if (answer.kind !== 'safest' && answer.kind !== 'tie') return [...faaNow, ...faaOld];
     // A live FAA program first, right under the headline (LR-F9): the fact that matters most now.
-    const lines: Fact[] = [...faaCounted, ...faaOld];
+    const lines: Fact[] = [...faaNow, ...faaOld];
     // Why today is not named, when a hold covers it and the pick is a later day (LR-F15.3a).
     // A hold past its stated end is said as set to end then, never as holding today now.
     if (answer.todayHeld !== null)
@@ -310,7 +311,7 @@
           late: answer.passed.best.chance.late,
         }),
       );
-    lines.push(bothFact());
+    if (from !== null && to !== null) lines.push(bothFact(from.code, to.code));
     if (answer.usualDays.length > 0) lines.push(usualDaysFact(answer.usualDays, today));
     else if (answer.usualSome) lines.push(usualSomeFact());
     return lines;
@@ -334,15 +335,15 @@
     const entry = live?.byCode.get(hub.code);
     if (entry === undefined || stale) return { text: hubNone(), level: undefined };
     const view = todayView(dayViews(entry, hub.tz, now), hub.tz, now);
-    const hero = view === null ? null : dayHero(view, null);
+    const hero = view === null ? null : dayHero(view);
     if (view === null || hero === null) return { text: hubNone(), level: undefined };
     return {
       // The cancel number's own flags (LR-SF1): a usual cancel chance is said so.
-      // With no counts the chance is one time's, the riskiest left: named, never said as the day's.
+      // A top value not every time left shows is named by its times, never said as the day's.
       text: hubChance(
         hero.cancel,
         hero.cancelUsual,
-        hero.block === null ? null : (BLOCK_KEYS[hero.block] ?? null),
+        hero.blocks.map((block) => BLOCK_KEYS[block] ?? 'early'),
       ),
       // A usual number never takes a forecast level color (LR-SF8).
       level: hero.usual === 'none' ? (view.level ?? undefined) : undefined,
@@ -410,6 +411,7 @@
           answer.usualDays.length > 0 || answer.usualSome,
         )}
         rows={heroRows}
+        after={faaNow.length > 0 ? flightsCopy.faa.notCounted : null}
         testid="flights-best"
       />
     {:else if answer.kind === 'tie'}
@@ -422,6 +424,7 @@
           answer.heldBy.every((hold) => hold.ended) ? answer.heldBy : [],
         )}
         rows={heroRows}
+        after={faaNow.length > 0 ? flightsCopy.faa.notCounted : null}
         testid="flights-best"
       />
     {:else if answer.kind === 'faa'}
@@ -434,12 +437,22 @@
     {:else if answer.kind === 'usual'}
       <Hero
         number={null}
-        meaning={flightsCopy.route.allUsual}
+        meaning={answer.cancelShare === 'all'
+          ? flightsCopy.route.allUsual
+          : flightsCopy.route.partUsual}
+        sentences
         rows={[
           ...faaNow,
           ...faaOld,
-          ...usualFacts({ cancel: answer.cancelShare, late: answer.lateShare, run: true }),
+          ...usualFacts({ cancel: answer.cancelShare, late: null, run: true }),
         ]}
+        note={usualNote(
+          answer.cancelShare,
+          // The grid shows the cancel chance alone: its note names it alone, but where only the
+          // delay chance is usual, that is what keeps the times from being ranked.
+          answer.cancelShare === 'none' ? answer.lateShare : null,
+          usualEnds.length > 0 || from === null || to === null ? usualEnds : [from.code, to.code],
+        )}
         testid="flights-best"
       />
     {:else}
@@ -474,6 +487,7 @@
               type="button"
               class="fl-cell"
               class:is-usual={pillOf(best.chance).usual !== 'none'}
+              class:is-first={picked === null && answer.kind === 'usual'}
               data-level={stale ? undefined : (pillOf(best.chance).level ?? undefined)}
               aria-pressed={shown?.day === dayRow.index && shown.block === block}
               aria-label={cellLabel(
@@ -497,11 +511,13 @@
     {#if shown !== null}
       <section class="fl-block">
         <h3 class="fl-heading">
-          {cellFlights(
-            grid[shown.day]?.date ?? today,
-            today,
-            BLOCK_KEYS[shown.block] ?? 'early',
-            usual.month,
+          {unbroken(
+            cellFlights(
+              grid[shown.day]?.date ?? today,
+              today,
+              BLOCK_KEYS[shown.block] ?? 'early',
+              usual.month,
+            ),
           )}
         </h3>
         {#if (grid[shown.day]?.date ?? today) === today}
@@ -523,23 +539,26 @@
                 );
               }}
             >
-              <span
-                >{flightName(rated.flight.carrier, rated.flight.number)}&nbsp;·&nbsp;{clock(
-                  rated.flight.leaves,
-                )}</span
+              <span class="fl-pair"
+                ><span>{flightName(rated.flight.carrier, rated.flight.number)}</span><span
+                  >{clock(rated.flight.leaves)}</span
+                ></span
               >
               {#if rated.chance.cancel !== null && stale}
                 <!-- An old file: its number only, gray, never a level said as current. -->
-                <span class="fl-pill is-old">{cancelAnswer(rated.chance.cancel)}</span>
+                <span class="fl-pill is-old"><Said text={cancelAnswer(rated.chance.cancel)} /></span
+                >
               {:else if rated.chance.cancel !== null}
                 <!-- Its number, in its level's color: never a level said as a sentence (LR-F9). A
                      cancel chance that is the usual rate in whole or in part is said so, by its own
                      two values, with no level color (LR-SF8). -->
                 {@const pill = pillOf(rated.chance)}
                 <span class="fl-pill" data-level={stale ? undefined : (pill.level ?? undefined)}
-                  >{pill.usual === 'none'
-                    ? cancelAnswer(rated.chance.cancel)
-                    : usualAnswer(rated.chance.cancel, pill.usual === 'part')}</span
+                  ><Said
+                    text={pill.usual === 'none'
+                      ? cancelAnswer(rated.chance.cancel)
+                      : usualAnswer(rated.chance.cancel, pill.usual === 'part')}
+                  /></span
                 >
               {:else}
                 <span class="fl-pill">{flightsCopy.noForecast}</span>
@@ -549,7 +568,8 @@
         </div>
       </section>
     {/if}
-    {#if grid.some( (d) => d.cells.some((cell) => cell.best !== null && pillOf(cell.best.chance).usual !== 'none') )}
+    <!-- Said once: an all-usual answer's own note says it already. -->
+    {#if answer.kind !== 'usual' && grid.some( (d) => d.cells.some((cell) => cell.best !== null && pillOf(cell.best.chance).usual !== 'none') )}
       <p class="fl-note">{usualNoteFor(usualEnds)}</p>
     {/if}
     {#if grid.some((d) => d.cells.some(showsNoForecast))}

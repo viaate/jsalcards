@@ -38,6 +38,17 @@ and its forecast station is still KPBI.
 A day has five local blocks: early 5-9, morning 9-12, afternoon 12-17, evening 17-21, night
 21-5. The night block belongs to the day it starts on.
 
+The airport panel lists only the blocks still to come. Its big number is a value one block holds:
+the cancel chance every block left shows, or else the top one, compared by the whole percent
+shown (so 0.4% and 0% tie as "<1%"), with every block that ties at the top named by its hours
+("noon to 5 am"). The delay row takes its top value the same way and names its blocks when they
+are not the headline's. On today, a quiet first row says which blocks are already over. When
+any number shown is the usual rate in whole or in part, one plain note right under the headline
+says which, that it is not a forecast, and that it leaves out the weather and the FAA; it shows
+on an old file too. The rough day chance shows only when it is a forecast. Backup plans are
+ranked from forecasts only: a flight whose chance is the usual rate gets no plans and no verdict,
+and a plan with a usual leg is left out.
+
 ## The model
 
 For each airport and block, five targets: a departure is cancelled; a departure leaves 45+

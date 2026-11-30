@@ -193,6 +193,40 @@
     stroke-linejoin: round;
   }
 
+  /*
+    A phone too narrow for every word beside the wordmark, the menu and the account with room
+    to spare (under 440 px; the full switch clears the wordmark by 38 px at 440): the mode shown
+    keeps its glyph and word, each other mode its glyph alone, its word for a screen reader. The
+    widths are fixed, so the switch is one width whichever mode is shown and in either face.
+  */
+  @media (max-width: 439px) {
+    .mode-switch {
+      --mode-on: 82px;
+      --mode-off: 32px;
+      width: calc(var(--mode-on) + (var(--modes) - 1) * (var(--mode-off) + 2px) + 2 * 3px + 2px);
+    }
+
+    .mode {
+      position: relative;
+      flex: 0 0 var(--mode-off);
+      padding: 0;
+    }
+
+    .mode.is-on {
+      flex-basis: var(--mode-on);
+      padding: 0 4px;
+    }
+
+    .mode:not(.is-on) .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
   /* A narrow phone: the glyphs alone, their words for a screen reader. */
   @media (max-width: 359px) {
     .word {
@@ -204,12 +238,15 @@
       white-space: nowrap;
     }
 
-    .mode {
+    .mode,
+    .mode.is-on {
+      flex: 1 1 0;
       padding: 0;
     }
 
     .mode-switch {
       --mode-width: 32px;
+      width: calc(var(--modes) * var(--mode-width) + (var(--modes) - 1) * 2px + 2 * 3px + 2px);
     }
   }
 

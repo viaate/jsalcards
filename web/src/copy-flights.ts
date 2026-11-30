@@ -45,9 +45,9 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
    * same style as Schools' detail rows, never free sentences of their own sizes.
    */
   facts: {
-    late: 'Delay of 45+ min',
-    counts: 'Counts',
-    bothAirports: 'Both airports',
+    late: '45+ min late',
+    /** The row that names the two airports a flight's or a route's chance takes in. */
+    counts: 'Airports',
     /** The FAA's label at the airport the panel names. */
     faa: 'FAA',
     faaStatus: 'FAA status',
@@ -56,31 +56,32 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     usualNotRanked: 'Usual rate in them, not ranked',
     forecast: 'Forecast',
     noneThisDay: 'None for this day yet',
-    usualRate: 'Usual rate',
     /**
      * Which numbers shown are the usual rate (LR-SF8), by the cancel number's share then the
-     * delay number's: each short enough to sit on one line beside its label at 360 px.
+     * delay number's, as the subject of the one usual note (usualNote).
      */
     usualWhich: {
-      all_none: 'Cancel chance',
+      all_null: 'The cancel chance',
+      part_null: 'Part of the cancel chance',
+      all_none: 'The cancel chance',
       part_none: 'Part of the cancel chance',
-      none_all: 'Delay chance',
+      none_all: 'The delay chance',
       none_part: 'Part of the delay chance',
       all_all: 'Both chances',
       part_part: 'Part of both chances',
-      all_part: 'Cancel chance, part of delay',
-      part_all: 'Delay chance, part of cancel',
+      all_part: 'The cancel chance and part of the delay chance',
+      part_all: 'The delay chance and part of the cancel chance',
     },
     /** The forecast's weather beside a usual cancel chance: never said as its reason. */
     weather: 'Weather',
+    /** The forecast's other reasons, one a row, after its first. */
+    also: 'Also',
     /**
      * The record beside a usual cancel chance (LR-SF1): past days, never a forecast. Each row
      * stays on one line beside its label at 360 px, so the kind names the days in the label.
      */
     cancelledHere: 'Cancelled here',
-    otherAirports: 'Elsewhere',
-    leftOut: 'Left out',
-    weatherAndFaa: 'Weather and the FAA',
+    otherAirports: 'Other airports',
     today: 'Today',
     partOfToday: 'Part of today',
     heldByHolds: 'Held by FAA holds',
@@ -122,14 +123,18 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
   /** The shared map, while Flights shows (Schools' own is copy.map.label). */
   mapLabel: 'Map of airports and their flight chances',
   cancel: 'Cancel',
-  late: '45+ min late',
-  /** A part of the day that is over, or that no forecast covers. */
+  /** The day's times of day: the rest of today, or a whole day ahead. */
+  restOfToday: 'Rest of today',
+  timeOfDay: 'Time of day',
+  /** The same header over an old file's times left: its days are never called today. */
+  timesLeft: 'Times left',
+  /** A part of the day that is over (Best time to fly's grid). */
   over: 'Over',
+  /** The quiet first row of an airport's table today, over the times that have ended (overSpan). */
+  alreadyOver: 'Already over',
   noForecast: 'No forecast',
   /** Beside a value that is the usual rate, not a forecast. */
   usualMark: 'Usual',
-  /** Under a table with a usual value: true whether no run was read or the gate failed here. */
-  usualNote: 'Usual means the usual rate for this time of year, in place of our forecast.',
   /**
    * Under a usual chance, where no forecast chance covers the day: the weather forecast may still
    * name snow below, so it says which forecast is missing.
@@ -156,11 +161,16 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
      * On a flight's card for a day after today: the FAA's state is now's alone. Said only while
      * the read is live (faaDayNote); past its limit, the Old line, which never says "now".
      */
-    notThatDay: 'This is the FAA now, not on the day of this flight.',
-    notThatDayOld: 'This is the last status from the FAA, not on the day of this flight.',
+    notThatDay: 'The FAA only says what is going on right now.',
+    notThatDayOld:
+      'This is the FAA status from our last read. It is not about the day of this flight.',
     /** On an airport's own panel for a day after today, the same way. */
-    notThisDay: 'This is the FAA now, not on this day.',
-    notThisDayOld: 'This is the last status from the FAA, not on this day.',
+    notThisDay: 'The FAA only says what is going on right now.',
+    notThisDayOld: 'This is the FAA status from our last read. It is not about this day.',
+    /** Under a chance with an FAA row and no usual note, which says so already (LR-F4). */
+    notCounted: 'This chance does not count the FAA.',
+    /** The same where a delay row shows a second chance. */
+    notCountedMany: 'These chances do not count the FAA.',
     notRead: 'We could not read the FAA status just now.',
     /** The FAA's kind of reason, on a line of its own; none for its "other". */
     why: {
@@ -204,7 +214,7 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
       freezing_rain: 'Freezing rain',
       snow: 'Snow',
       thunder: 'Thunderstorms',
-      fog: 'Low clouds and fog',
+      fog: 'Low clouds or fog',
       wind: 'Strong wind',
     },
     /**
@@ -236,7 +246,9 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
      * Every time left rests on the usual rate in whole or in part (LR-SF8): one line, and the rows
      * under it say which numbers.
      */
-    allUsual: 'The usual rate is in each chance here, so none of these times stands out.',
+    allUsual: 'We cannot pick a best time. Every chance here is the usual rate.',
+    /** The same where each time rests on the usual rate only in part: its cancel or its delay. */
+    partUsual: 'We cannot pick a best time. Each time here rests in part on the usual rate.',
     /** Beside forecast cells, usual ones on the same days: never ranked. */
     usualSome: 'Times with the usual mark have no forecast yet, so they are not ranked.',
     noForecast: 'We have no forecast for these days yet.',
@@ -326,19 +338,48 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     YV: 'Mesa',
     YX: 'Republic',
   },
-  /** The rough day chance's line, where the file has one (flights spec D6). */
-  roughNote: 'A rough day is one with 1 in 10 flights or more cancelled.',
   /** Opens an airport's own panel from a flight. */
   openAirport: 'See this airport',
 });
 
 // Formatters ------------------------------------------------------------------------------
 
-/** A per mille value as a whole percent: "4%", "Under 1%". */
+/** A per mille value as a whole percent: "4%", "<1%" (the owner's form, as Schools' "<1%"). */
 export function percent(perMille: number): string {
-  const whole = Math.round(perMille / 10);
-  if (whole < 1) return 'Under 1%';
-  return `${String(whole)}%`;
+  return wholeName(Math.round(perMille / 10));
+}
+
+/** A shown whole percent: "26%", "<1%" below one. */
+export function wholeName(whole: number): string {
+  return whole < 1 ? '<1%' : `${String(whole)}%`;
+}
+
+/**
+ * Text for a screen reader, with each "<1%" said as words, so the sign is never read out alone:
+ * "<1% cancel" is "under 1 percent cancel".
+ */
+export function spoken(text: string): string {
+  return text.replaceAll('<1%', 'under 1 percent');
+}
+
+/** A clock time in words: "5", "9 am", "noon". */
+const CLOCK = String.raw`(?:\d{1,2}(?: [ap]m)?|noon|midnight)`;
+
+/**
+ * The phrases a line must never break inside, as drawn: a time or a span of hours ("9 am",
+ * "5 to 9 pm", "noon to 5 pm"), an age ("5 min ago") and a month ("Oct 2026").
+ */
+const UNBROKEN = new RegExp(
+  String.raw`\b${CLOCK} to ${CLOCK}(?![\w])|\b\d{1,2} [ap]m\b|\b\d+ (?:min|h|days) ago\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}\b`,
+  'gu',
+);
+
+/**
+ * Text to draw, with no-break spaces inside each phrase a line must never break inside, so a
+ * headline never reads "9 / am to noon" or "Checked 5 / min ago".
+ */
+export function unbroken(text: string): string {
+  return text.replace(UNBROKEN, (phrase) => phrase.replaceAll(' ', '\u00a0'));
 }
 
 /** An age in minutes, short: "4 min", "2 h", "3 days". */
@@ -453,11 +494,6 @@ export function routeName(from: string, to: string): string {
   return `${from} to ${to}`;
 }
 
-/** The rough day chance: "Rough day chance: 8%.", or "Usual rough day chance: 3%." */
-export function roughLine(perMille: number, usual: boolean): string {
-  return `${usual ? 'Usual rough day chance' : 'Rough day chance'}: ${percent(perMille).toLowerCase()}.`;
-}
-
 // The answer's big number and its lines, as Schools' panel gives its chance (LR-F9) -------------
 
 /** The big digits, without their sign: "4", or "<1" below one percent, as Schools' do. */
@@ -487,20 +523,115 @@ export function dayChance(day: string, today: string, rest: boolean): string {
   return `Chance of a cancel ${chanceWhen(day, today)}`;
 }
 
-/** One block's chance: "Chance of a cancel today, 5 to 9 pm"; the night left: from now. */
-export function blockChance(day: string, today: string, block: BlockKey): string {
+/**
+ * One block's chance, or the times a top value is tied across (spanWords): "Chance of a cancel
+ * today, 5 to 9 pm", "Chance of a cancel tomorrow, 5 to 9 am and 5 to 9 pm"; the night left:
+ * from now.
+ */
+export function blockChance(
+  day: string,
+  today: string,
+  block: BlockKey | readonly BlockKey[],
+): string {
   if (daysFrom(today, day) < 0) return flightsCopy.nightLeft;
-  return `Chance of a cancel ${chanceWhen(day, today)}, ${hoursIn(block)}`;
+  return `Chance of a cancel ${chanceWhen(day, today)}, ${hoursOf(block)}`;
 }
 
 /**
- * The usual rate as itself: "Usual chance of a cancel on a Sunday", with its block's hours;
- * `restOfToday`, a day number over the blocks left today: "... for the rest of today".
+ * The usual rate as itself: "Usual chance of a cancel on a Sunday", with its times' hours
+ * ("..., noon to 5 am"); `restOfToday`, a number every time left today shows: "... for the rest
+ * of today".
  */
-export function usualChance(day: string, block: BlockKey | null, restOfToday = false): string {
-  if (block === null && restOfToday) return 'Usual chance of a cancel for the rest of today';
-  const hours = block === null ? '' : `, ${hoursIn(block)}`;
+export function usualChance(
+  day: string,
+  block: BlockKey | readonly BlockKey[] | null,
+  restOfToday = false,
+): string {
+  const none = block === null || (typeof block !== 'string' && block.length === 0);
+  if (none && restOfToday) return 'Usual chance of a cancel for the rest of today';
+  const hours = none ? '' : `, ${hoursOf(block)}`;
   return `Usual chance of a cancel on a ${weekday(day)}${hours}`;
+}
+
+/** A block's hours, or a set of times' (spanWords). */
+function hoursOf(block: BlockKey | readonly BlockKey[]): string {
+  return typeof block === 'string' ? hoursIn(block) : spanWords(block);
+}
+
+/** Where each block starts, in a span of times: "noon to 5 am". */
+const BLOCK_START_WORDS: Readonly<Record<BlockKey, string>> = {
+  early: '5 am',
+  morning: '9 am',
+  afternoon: 'noon',
+  evening: '5 pm',
+  night: '9 pm',
+};
+
+/** A run of times of day in order: one is its hours, "5 to 9 am"; more, "noon to 5 am". */
+function runWords(run: readonly BlockKey[]): string {
+  const first = run[0];
+  const last = run[run.length - 1];
+  if (first === undefined || last === undefined) return '';
+  return run.length === 1
+    ? hoursIn(first)
+    : `${BLOCK_START_WORDS[first]} to ${BLOCK_END_WORDS[last]}`;
+}
+
+/**
+ * The hours of a set of times of day, in day order, each run of times next to each other said
+ * as one span: "5 to 9 am", "noon to 5 am", "5 to 9 am and 5 to 9 pm".
+ */
+export function spanWords(blocks: readonly BlockKey[]): string {
+  const runs: BlockKey[][] = [];
+  let previous = -2;
+  for (const [i, key] of BLOCK_KEYS.entries()) {
+    if (!blocks.includes(key)) continue;
+    const run = runs[runs.length - 1];
+    if (run !== undefined && previous === i - 1) run.push(key);
+    else runs.push([key]);
+    previous = i;
+  }
+  return listOf(runs.map(runWords));
+}
+
+/**
+ * The times of today that are over, always the first ones of the day, as one span: "5 to 9 am",
+ * "5 am to noon", "5 am to 9 pm".
+ */
+export function overSpan(blocks: readonly BlockKey[]): string {
+  return runWords(BLOCK_KEYS.filter((key) => blocks.includes(key)));
+}
+
+/** The same for a screen reader, first in its list: "Already over: 5 am to 9 pm." */
+export function overLine(span: string): string {
+  return `${flightsCopy.alreadyOver}: ${span}.`;
+}
+
+/**
+ * The rough day chance, a forecast only (flights spec D6): "Chance that 1 in 10 flights or more
+ * get cancelled today: 46%." The day as its chip says it.
+ */
+export function roughLine(perMille: number, day: string, today: string): string {
+  // The day as its chip says it: a file's first day can be the day before today (the pipeline's
+  // day starts at 5 am), and that chip says its date, so the line does too.
+  return `Chance that 1 in 10 flights or more get cancelled ${dayWords(day, today)}: ${cellPercent(perMille)}.`;
+}
+
+/** Where each block ends, in a headline: "from now to 5 am". */
+const BLOCK_END_WORDS: Readonly<Record<BlockKey, string>> = {
+  early: '9 am',
+  morning: 'noon',
+  afternoon: '5 pm',
+  evening: '9 pm',
+  night: '5 am',
+};
+
+/**
+ * The one time of day left, from now to its end: "Chance of a cancel from now to 5 am", or with
+ * the cancel number the usual rate, "Usual chance of a cancel from now to 5 am".
+ */
+export function nowChance(block: BlockKey, usual: boolean): string {
+  return `${usual ? 'Usual chance' : 'Chance'} of a cancel from now to ${BLOCK_END_WORDS[block]}`;
 }
 
 /** A row under an answer (LR-F18.2): its label on the left, its value on the right. */
@@ -509,9 +640,18 @@ export interface Fact {
   readonly value: string;
 }
 
-/** The row under a chance for its long delay: "Delay of 45+ min" | "8%". */
+/** The row under a chance for its long delay: "45+ min late" | "8%". */
 export function lateFact(perMille: number): Fact {
   return { label: flightsCopy.facts.late, value: percent(perMille) };
+}
+
+/**
+ * An airport's delay row, the top value left as its cells write it, with its times where they
+ * are not every time left nor the headline's own: "45+ min late" | "9%, 9 pm to 5 am".
+ */
+export function lateFactAt(perMille: number, hours: string | null): Fact {
+  const value = cellPercent(perMille);
+  return { label: flightsCopy.facts.late, value: hours === null ? value : `${value}, ${hours}` };
 }
 
 /** The row for an FAA read 30 minutes old or more: "FAA status" | "From 40 min ago". */
@@ -519,9 +659,12 @@ export function faaOldFact(minutes: number): Fact {
   return { label: flightsCopy.facts.faaStatus, value: `From ${age(minutes)} ago` };
 }
 
-/** The row that says the chance is for the whole flight: "Counts" | "Both airports". */
-export function bothFact(): Fact {
-  return { label: flightsCopy.facts.counts, value: flightsCopy.facts.bothAirports };
+/**
+ * The row that names the airports a flight's chance takes in, both its ends: "Airports" |
+ * "MCI and LAX". Never "weather": a usual rate leaves the weather out.
+ */
+export function bothFact(from: string, to: string): Fact {
+  return { label: flightsCopy.facts.counts, value: `${from} and ${to}` };
 }
 
 /** The row for the forecast's reason: "Why" | "Snow in the forecast". */
@@ -687,7 +830,7 @@ export function cellFlights(day: string, today: string, block: BlockKey, month: 
 
 /** A row's chance: its number only (in gray under an old file), never a level said as a sentence. */
 export function cancelAnswer(cancel: number): string {
-  return `Cancel chance ${percent(cancel).toLowerCase()}.`;
+  return `${percent(cancel)} cancel`;
 }
 
 /** A flight that is not found, where a regional flight from here has its number. */
@@ -715,15 +858,21 @@ export function notFoundAt(flight: string, from: string): string {
 }
 
 /**
- * The FAA's live program at an airport, as a row under a Flights answer (LR-F9, LR-F18.2):
- * "FAA at MCI" | "Ground stop now". `counted`: the answer above shows a chance, which LR-F4 keeps
- * the FAA out of, so the row says so, short enough for one line at 360 px: "Ground stop now, not
- * counted". `code` null: the
- * airport the panel names already (LR-F9: the title's code is never said again), "FAA".
+ * An FAA program in force as a row under an answer (LR-F9), never counted in its chance (LR-F4:
+ * the panel's note says so): "FAA at MCI" | "Ground stop now". `code` null: the airport the
+ * panel names already (LR-F9: the title's code is never said again), in the FAA card's own
+ * words, with the program's length where the FAA gives one: "FAA now" | "Ground delay, about 75
+ * min" (`minutes`).
  */
-export function faaFact(program: number, code: string | null, counted = false): Fact | null {
+export function faaFact(
+  program: number,
+  code: string | null,
+  minutes: number | null = null,
+): Fact | null {
   const key = PROGRAM_KEYS[program];
   if (key === undefined) return null;
+  if (code === null)
+    return { label: flightsCopy.faa.title, value: programLine(flightsCopy.faa[key], minutes) };
   const now: Readonly<Record<FaaKey, string>> = {
     ground_stop: 'Ground stop now',
     ground_delay: 'Ground delay now',
@@ -732,11 +881,7 @@ export function faaFact(program: number, code: string | null, counted = false): 
     closed: 'Closed now',
     deicing: 'Deicing now',
   };
-  return {
-    label: faaLabel(code),
-    // After the value under a chance, which never counts the FAA (LR-F4).
-    value: counted ? `${now[key]}, not counted` : now[key],
-  };
+  return { label: faaLabel(code), value: now[key] };
 }
 
 /** An FAA row's label: "FAA at MCI", or "FAA" at the airport the panel names. */
@@ -833,8 +978,7 @@ export interface UsualShown {
  */
 export function usualFacts(shown: UsualShown): Fact[] {
   const { facts } = flightsCopy;
-  const which = `${shown.cancel}_${shown.late ?? 'none'}` as const;
-  if (which === 'none_none') return [];
+  if (shown.cancel === 'none' && (shown.late ?? 'none') === 'none') return [];
   const codes = shown.codes ?? [];
   const allUsual = shown.cancel === 'all' && (shown.late === null || shown.late === 'all');
   const reason = shown.reason ?? null;
@@ -846,8 +990,6 @@ export function usualFacts(shown: UsualShown): Fact[] {
         ? []
         : [{ label: facts.forecast, value: facts.noneThisDay }];
   return [
-    { label: facts.usualRate, value: facts.usualWhich[which] },
-    { label: facts.leftOut, value: facts.weatherAndFaa },
     ...forecast,
     ...(reason === null
       ? []
@@ -856,16 +998,68 @@ export function usualFacts(shown: UsualShown): Fact[] {
 }
 
 /**
+ * The one note under numbers shown where any is the usual rate in whole or in part (LR-SF8, in
+ * plain words): which numbers are usual, that they are not a forecast, what the usual rate is,
+ * and that the weather and the FAA are not in it. "Both chances are the usual rate, not a
+ * forecast. The usual rate is how often flights here get cancelled or leave 45+ min late at
+ * this time of year. It leaves out the weather and the FAA." `late`: null where no delay number
+ * shows. `codes`: on a flight or a route, the airports the usual values are from, named in
+ * place of "here". Null with none usual: then nothing is said.
+ */
+export function usualNote(
+  cancel: Share,
+  late: Share | null,
+  codes: readonly string[] = [],
+): string | null {
+  const which = `${cancel}_${late ?? 'null'}` as const;
+  if (which === 'none_none' || which === 'none_null') return null;
+  const plural = which === 'all_all' || which === 'all_part' || which === 'part_all';
+  const where = codes.length === 0 ? 'here' : `at ${listOf(codes)}`;
+  const lateUsual = (late ?? 'none') !== 'none';
+  const what =
+    cancel === 'none'
+      ? 'leave 45+ min late'
+      : lateUsual
+        ? 'get cancelled or leave 45+ min late'
+        : 'get cancelled';
+  return `${flightsCopy.facts.usualWhich[which]} ${plural ? 'are' : 'is'} the usual rate, not a forecast. ${usualRate(where, what)}`;
+}
+
+/** What the usual rate is, and what it leaves out, in the note's own two sentences. */
+function usualRate(where: string, what: string): string {
+  return `The usual rate is how often flights ${where} ${what} at this time of year. It leaves out the weather and the FAA.`;
+}
+
+/** A value in a table of times, as the big number writes it: "4%", "<1%" (heroNumber). */
+export function cellPercent(perMille: number): string {
+  return `${heroNumber(perMille)}%`;
+}
+
+/** A usual value in a column with forecast values too, so it is told apart: "2% usual". */
+export function usualValue(perMille: number): string {
+  return `${cellPercent(perMille)} usual`;
+}
+
+/**
  * A hub's chance today: "Chance of a cancel today: 4%", "Usual chance of a cancel today: 1%";
- * with `block`, the one time it is of, named: "Chance of a cancel this evening: 9%".
+ * with `block`, the one time it is of, named: "Chance of a cancel this evening: 9%"; with times
+ * tied at the top, their hours: "Chance of a cancel today, noon to 5 am: 9%".
  */
 export function hubChance(
   perMille: number,
   usual: boolean | Share,
-  block: BlockKey | null = null,
+  block: BlockKey | readonly BlockKey[] | null = null,
 ): string {
   const share = shareOf(usual);
-  const when = block === null ? 'today' : blockWhen(block, 'today');
+  const blocks: readonly BlockKey[] =
+    block === null ? [] : typeof block === 'string' ? [block] : block;
+  const only = blocks.length === 1 ? blocks[0] : undefined;
+  const when =
+    only !== undefined
+      ? blockWhen(only, 'today')
+      : blocks.length === 0
+        ? 'today'
+        : `today, ${spanWords(blocks)}`;
   const said = percent(perMille).toLowerCase();
   if (share === 'part') return `Chance of a cancel ${when}, usual in part: ${said}`;
   return `${share === 'all' ? 'Usual chance' : 'Chance'} of a cancel ${when}: ${said}`;
@@ -877,11 +1071,12 @@ function shareOf(usual: boolean | Share): Share {
 }
 
 /**
- * The usual mark's note, naming the airports: "... in place of our forecast for MCI and LAX."
- * True whether no run was read there or the airport's own test failed.
+ * The usual mark's note under Best time to fly's grid, naming the airports: "A chance marked
+ * usual is the usual rate at MCI, not a forecast. ..." True whether no run was read there or
+ * the airport's own test failed. It names the cancel chance alone: the grid shows no delay.
  */
 export function usualNoteFor(codes: readonly string[]): string {
-  return `Usual means the usual rate for this time of year, in place of our forecast for ${listOf(codes)}.`;
+  return `A chance marked usual is the usual rate at ${listOf(codes)}, not a forecast. ${usualRate('there', 'get cancelled')}`;
 }
 
 /** The same note on a past day. */
@@ -895,11 +1090,11 @@ export function regionalLine(names: readonly string[]): string {
 }
 
 /**
- * A flight's pill whose cancel chance is the usual rate: "Usual rate. Cancel chance 1%."; in part
- * (`part`, one end's usual rate and the other's forecast): "Usual in part. Cancel chance 9%."
+ * A flight's pill whose cancel chance is the usual rate: "1% cancel, usual"; in part (`part`, one
+ * end's usual rate and the other's forecast): "9% cancel, usual in part".
  */
 export function usualAnswer(cancel: number, part = false): string {
-  return `${part ? 'Usual in part' : 'Usual rate'}. Cancel chance ${percent(cancel).toLowerCase()}.`;
+  return `${percent(cancel)} cancel, ${part ? 'usual in part' : 'usual'}`;
 }
 
 /** "this morning", "tonight", "early tomorrow", "Monday afternoon". */
@@ -925,7 +1120,9 @@ export function safestDay(day: string, today: string): string {
 
 /** A screen reader's line for one block of an airport's day. */
 export function blockLine(block: BlockKey, cancel: string, late: string): string {
-  return `${flightsCopy.blocks[block]}, ${hoursIn(block)}. Cancel: ${cancel}. 45+ min late: ${late}.`;
+  return spoken(
+    `${flightsCopy.blocks[block]}, ${hoursIn(block)}. Cancel: ${cancel}. 45+ min late: ${late}.`,
+  );
 }
 
 /**
@@ -958,7 +1155,7 @@ export function cellLabel(
   words: string,
   old: string | null = null,
 ): string {
-  return `${day}, ${flightsCopy.blocks[block]}: ${words}${old === null ? '' : `. ${old}`}`;
+  return spoken(`${day}, ${flightsCopy.blocks[block]}: ${words}${old === null ? '' : `. ${old}`}`);
 }
 
 /**
@@ -1022,7 +1219,7 @@ const REASON_KINDS: Readonly<Record<number, number | undefined>> = { 0: 2, 1: 1,
  * weather did here, as past days, never a forecast. `line`: the record's line for the kind, null
  * with no record read (then nothing is said); `first`: the record's first day; `code`: the
  * airport, named where the panel is not that airport's own. "Windy days here" | "60 since
- * 2020", "Cancelled here" | "5% in the wind", "Elsewhere" | "7% in the same weather" ("Windy
+ * 2020", "Cancelled here" | "5% in the wind", "Other airports" | "7% in the wind" ("Windy
  * days at LAX", "Cancelled at LAX" with `code`). Each row fits on one line at 360 px. The share
  * is of departures in the hours of that weather only (schemas/flights.py share), never of whole
  * days, so it says so: "in the wind". The days are the record's own count
@@ -1050,7 +1247,7 @@ export function notInUsual(
       label: code === null ? facts.cancelledHere : `Cancelled at ${code}`,
       value: `${percent(line.share)} ${PAST_IN[key]}`,
     },
-    { label: facts.otherAirports, value: `${percent(line.others)} in the same weather` },
+    { label: facts.otherAirports, value: `${percent(line.others)} ${PAST_IN[key]}` },
   ];
 }
 
@@ -1079,6 +1276,19 @@ export function programLine(
 ): string {
   if (endedAt !== null) return `${name}, set to end at ${endedAt}`;
   return minutes === null ? name : `${name}, about ${String(minutes)} min`;
+}
+
+/** The note under rows with an FAA row: "This chance ...", or with a delay row too, "These ...". */
+export function faaNotCounted(many: boolean): string {
+  return many ? flightsCopy.faa.notCountedMany : flightsCopy.faa.notCounted;
+}
+
+/**
+ * A program's reason on the FAA card where its program is already a row above, so the line is not
+ * left with no subject: "Ground delay because of weather."
+ */
+export function programBecause(name: string, why: string): string {
+  return `${name} ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
 }
 
 /** A search result's kind. */
@@ -1180,7 +1390,7 @@ export function cancelledWords(perMille: number): string {
 
 /** A past storm's row for a screen reader: "Past day. MCI, Jan 5, 2025. 100% cancelled." */
 export function stormRowLabel(title: string, share: string): string {
-  return `${flightsCopy.storms.pastDay}. ${title}. ${share}.`;
+  return spoken(`${flightsCopy.storms.pastDay}. ${title}. ${share}.`);
 }
 
 /** "12 of 40 cancelled". */

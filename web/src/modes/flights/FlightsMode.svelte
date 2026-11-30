@@ -993,13 +993,13 @@
     width: auto !important;
   }
 
-  /* Each mark a code tag in small, as the map draws it (layer.ts). */
+  /* Each mark a code tag in small, as the map draws it (layer.ts): big enough to read as a tag. */
   .fl-key {
     flex: none;
-    width: 11px;
-    height: 7px;
+    width: 16px;
+    height: 10px;
     background: var(--fl-ink);
-    border-radius: 3.5px;
+    border-radius: 3px;
   }
 
   .fl-key[data-level='low'] {
@@ -1020,11 +1020,15 @@
     color: var(--text-3);
   }
 
-  /* The hollow tag as the map draws it: the search bar's surface and hairline. */
+  /*
+    The hollow tag as the map draws it: the search bar's surface with a hairline. On the map its
+    code fills it; here it is empty, so its hairline is the gray of a code (--text-3), or in dark
+    it would read as no key at all.
+  */
   .flights-legend.is-old .fl-key,
   .fl-key.is-usual {
     background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--border-2);
+    box-shadow: inset 0 0 0 1px var(--text-3);
   }
 
   .fl-updated {

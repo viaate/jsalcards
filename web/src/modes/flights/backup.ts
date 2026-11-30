@@ -63,6 +63,10 @@ export interface PlanLeg {
   /** Whole percents shown. */
   readonly cancel: number;
   readonly late: number;
+  /** Whether a value its cancel or delay number rests on is the usual rate, not a forecast. */
+  readonly usual: boolean;
+  /** Whether both its numbers are the usual rate as a whole: no forecast in them at all. */
+  readonly allUsual: boolean;
 }
 
 export interface Plan {
@@ -165,6 +169,8 @@ export function legOf(
     arrives: leaves + chance.minutes * 60_000,
     cancel: wholePercent(chance.cancel),
     late: wholePercent(chance.late),
+    usual: chance.cancelShare !== 'none' || chance.lateShare !== 'none',
+    allUsual: chance.cancelShare === 'all' && chance.lateShare === 'all',
   };
 }
 
@@ -380,6 +386,14 @@ export function airportsNeeded(inputs: {
   const codes = new Set([trip.from, ...nearby(inputs.airports, trip.from).map((row) => row.code)]);
   if (inputs.routes.has(trip.from)) for (const hub of hubsFor(inputs)) codes.add(hub);
   return [...codes];
+}
+
+/**
+ * The plans that may be ranked: a plan with a leg whose number is the usual rate in whole or in
+ * part is left out, since plans are ranked from a forecast only (no verdict on the usual rate).
+ */
+export function forecastPlans(plans: readonly Plan[]): Plan[] {
+  return plans.filter((plan) => plan.legs.every((leg) => !leg.usual));
 }
 
 /** Whether a trip looks risky enough to lead with its backup plans (D18): some or high risk. */

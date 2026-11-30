@@ -114,6 +114,18 @@ async function factRows(scope: Locator): Promise<string[]> {
     );
 }
 
+/** The one usual note's words after its subject (copy-flights.ts usualNote, LR-SF8). */
+const usualSaid = (subject: string, where = 'here'): string => {
+  const both =
+    subject.startsWith('Both') || (subject.includes('cancel') && subject.includes('delay'));
+  const what = both
+    ? 'get cancelled or leave 45+ min late'
+    : subject.includes('delay')
+      ? 'leave 45+ min late'
+      : 'get cancelled';
+  return `${subject} the usual rate, not a forecast. The usual rate is how often flights ${where} ${what} at this time of year. It leaves out the weather and the FAA.`;
+};
+
 /** The tags the map's overlay shows now, each with its look (layer.ts writes them on it). */
 async function shownTags(page: Page): Promise<[string, string][]> {
   const said = await page
@@ -471,11 +483,11 @@ test('opens an airport from a link: the answer first, the day by block, the FAA 
   // The reason, the live FAA program, then the late chance, each a label and its value.
   await expect
     .poll(() => factRows(answer))
-    .toEqual([
-      'Why | Snow in the forecast',
-      'FAA | Ground stop now, not counted',
-      'Delay of 45+ min | 6%',
-    ]);
+    .toEqual(['Why | Snow in the forecast', 'FAA now | Ground stop', '45+ min late | 6%']);
+  // The chances never count the FAA, and the note under the rows says so of both shown.
+  await expect(answer.getByTestId('flights-faa-note')).toHaveText(
+    'These chances do not count the FAA.',
+  );
   // No callout, no level sentence, no "up to", no code the title shows already.
   await expect(answer).not.toContainText(/risk|up to|MCI/);
   expect(await answer.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(
@@ -503,6 +515,60 @@ test('opens an airport from a link: the answer first, the day by block, the FAA 
   await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago');
 });
 
+test('lists only the times of day still to come, the last one as from now', async ({ page }) => {
+  // 10 pm at MCI: every time of the day is over but the night.
+  const late = new Date('2026-01-06T04:00:00Z');
+  await page.clock.setFixedTime(late);
+  await serveFlights(page, { generatedAt: new Date(late.getTime() - 5 * 60_000), mciUsual: true });
+  await page.goto('/?mode=flights&airport=MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer.locator('.fl-hero-meaning')).toHaveText(
+    '20% Usual chance of a cancel from now to 5 am',
+    { timeout: 60_000 },
+  );
+  // No table repeats the one time left, and no time that is over is shown or read.
+  await expect(page.getByTestId('flights-blocks')).toHaveCount(0);
+  const panel = page.locator('.mode-ui .detail');
+  await expect(panel).not.toContainText('Over');
+  await expect(panel.locator('.sr-only li')).toHaveCount(1);
+  await expect(answer.getByTestId('flights-usual')).toHaveText(usualSaid('Both chances are'));
+  // A day ahead: every time of day, the usual values in plain words, with no bar and no tag.
+  await page.getByRole('button', { name: 'Tomorrow', exact: true }).click();
+  const blocks = page.getByTestId('flights-blocks');
+  await expect(blocks).toContainText('Time of day');
+  await expect(blocks.locator('.fl-when')).toHaveCount(5);
+  await expect(blocks.locator('.fl-bar')).toHaveCount(0);
+  await expect(blocks.locator('.fl-value.is-usual')).toHaveCount(10);
+  await expect(blocks).not.toContainText(/usual/iu);
+  // No dot anywhere in the panel: no middle dot, no bullet (LR-F18).
+  await expect(panel).not.toContainText(/[·•]/u);
+});
+
+test('draws a bar only beside a forecast value that shows risk, never as a dot', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciCancel: 60 });
+  await page.goto('/?mode=flights&airport=MCI');
+  const blocks = page.getByTestId('flights-blocks');
+  await expect(blocks).toBeVisible({ timeout: 60_000 });
+  // 6% cancel is some risk: a bar; 6% late is low: plain words and no room kept for a bar.
+  const bars = await blocks.locator('.fl-bar').evaluateAll((all) =>
+    all.map((bar) => ({
+      track: bar.getBoundingClientRect().width,
+      fill: bar.querySelector('span')?.getBoundingClientRect().width ?? 0,
+    })),
+  );
+  expect(bars).toHaveLength(5);
+  for (const bar of bars) {
+    expect(bar.fill).toBeGreaterThanOrEqual(10);
+    expect(bar.fill).toBeLessThan(bar.track);
+  }
+  // The hero's number is one the file holds, written as the table writes it.
+  await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('6%');
+  await expect(blocks).toContainText('6%');
+});
+
 test('grays an old file with its age and never shows its FAA line as live', async ({ page }) => {
   await serveFlights(page, {
     generatedAt: new Date(Date.now() - 3 * 3_600_000),
@@ -519,7 +585,9 @@ test('grays an old file with its age and never shows its FAA line as live', asyn
   // Its reasons are its own, never now's: in gray, with the file's age, never "No storm".
   const why = page.getByRole('region', { name: 'Why' });
   await expect(why).toContainText('Snow in the forecast');
-  await expect(page.getByTestId('flights-why-old')).toHaveText('Old: from 3 h ago');
+  // The file's age is said once, in the headline, not again under the reasons.
+  await expect(why.locator('.fl-note').last()).not.toContainText('Old');
+  await expect(page.locator('.mode-ui .detail').getByText('Old: from 3 h ago')).toHaveCount(1);
   await expect(why).not.toContainText('No storm in the forecast');
   await expect(why.locator('.fl-text')).toHaveCount(0);
   // Its FAA read is what it said then, in gray with its age, never as now and never lost.
@@ -636,8 +704,9 @@ test('says the usual rate as the usual rate, never as a level, under a storm and
   expect(usualRows).toContain('Forecast | None for this day yet');
   await expect(answer).not.toContainText('risk');
   expect(usualRows.filter((row) => row.startsWith('Why | '))).toEqual([]);
-  expect(usualRows).toContain('Left out | Weather and the FAA');
-  expect(usualRows).toContain('Usual rate | Both chances');
+  // One plain note says which numbers are usual and what they leave out, never a row of its own.
+  await expect(answer.getByTestId('flights-usual')).toHaveText(usualSaid('Both chances are'));
+  expect(usualRows.filter((row) => /^(Usual rate|Left out) \| /u.test(row))).toEqual([]);
   // One Forecast row, never two.
   expect(usualRows.filter((row) => row.startsWith('Forecast | '))).toHaveLength(1);
   // A waiver that names no airports plainly is unclear; an airline not read is not checked.
@@ -689,28 +758,20 @@ test('says a usual cancel chance as usual on a windy day, with what past windy d
   // The cancel number is the usual rate: said so, though the late chance is the forecast's,
   // and over the blocks left today, as the day number is.
   await expect(answer.locator('.fl-hero-meaning')).toHaveText(
-    '<1% Usual chance of a cancel for the rest of today',
+    'under 1 percent Usual chance of a cancel for the rest of today',
     { timeout: 60_000 },
   );
-  // No "Why" under the usual headline: the one usual rule (LR-SF8) names the cancel chance as
-  // the usual rate and what it leaves out, then the forecast's wind as the weather; the share is
-  // of the windy hours, never whole days; and the record's bad days are never said.
+  // No "Why" under the usual headline: the forecast's wind is said as the weather, and one plain
+  // note (LR-SF8) names the cancel chance as the usual rate and what it leaves out.
   await expect
     .poll(() => factRows(answer))
-    .toEqual([
-      'Delay of 45+ min | 6%',
-      'Usual rate | Cancel chance',
-      'Left out | Weather and the FAA',
-      'Weather | Strong wind in the forecast',
-      'Windy days here | 60 since 2020',
-      'Cancelled here | 5% in the wind',
-      'Elsewhere | 7% in the same weather',
-    ]);
-  // The reasons below are the forecast's weather, never headed as why the usual rate is.
-  await expect(page.getByTestId('flights-why').locator('h3')).toHaveText('In the forecast');
-  // The table's note says the usual rate is in place of the forecast, never that it is not ready.
-  await expect(page.locator('.fl-usual-note').first()).toHaveText(
-    'Usual means the usual rate for this time of year, in place of our forecast.',
+    .toEqual(['45+ min late | 6%', 'Weather | Strong wind in the forecast']);
+  await expect(answer.getByTestId('flights-usual')).toHaveText(usualSaid('The cancel chance is'));
+  // No section says the reasons again; what past windy days did here is the record's, below:
+  // the share of the windy hours, never whole days, and the record's bad days never said.
+  await expect(page.getByTestId('flights-why')).toHaveCount(0);
+  await expect(page.getByTestId('flights-record')).toContainText(
+    '5% cancelled on 60 such days. Other airports: 7%.',
   );
   await expect(answer).not.toContainText('risk');
 });
@@ -738,8 +799,12 @@ test('shows a rough-weather fallback block as a forecast among usual ones', asyn
   await page.goto('/?mode=flights&airport=MCI');
   const answer = page.getByTestId('flights-answer');
   await expect(answer.locator('.fl-hero-meaning')).toBeVisible({ timeout: 60_000 });
-  // The hero's number is no longer all usual: never said as the usual chance.
+  // The hero's number is no longer all usual: never said as the usual chance. It is the
+  // evening's own 18%, that time named.
   await expect(answer.locator('.fl-hero-meaning')).not.toHaveText(/^\S+ Usual chance/u);
+  await expect(answer.locator('.fl-hero-meaning')).toHaveText(
+    '18% Chance of a cancel today, 5 to 9 pm',
+  );
   // The block table: the fallback block shows its level and no Usual mark; the other blocks'
   // cancels keep theirs.
   const cells = await page
@@ -749,7 +814,7 @@ test('shows a rough-weather fallback block as a forecast among usual ones', asyn
       all.map((cell) => ({
         text: cell.textContent.trim(),
         level: cell.getAttribute('data-level'),
-        usual: cell.querySelector('.fl-usual') !== null,
+        usual: cell.classList.contains('is-usual'),
         none: cell.classList.contains('is-none'),
       })),
     );
@@ -759,13 +824,34 @@ test('shows a rough-weather fallback block as a forecast among usual ones', asyn
   expect(cancels[3]?.text).toMatch(/^18%/u);
   for (const [index, cell] of cancels.entries())
     if (index !== 3 && !cell.none) expect(cell).toMatchObject({ level: null, usual: true });
-  // The usual rough day line hides once the day is no longer all usual.
-  await expect(page.locator('.fl-usual-note')).not.toContainText(['Usual rough day chance']);
-  await expect(page.locator('.fl-usual-note').first()).toHaveText(
-    'Usual means the usual rate for this time of year, in place of our forecast.',
+  // A column that mixes the two tags its usual values in words.
+  expect(cancels[0]?.text).toBe('1% usual');
+  // The one note: part of the cancel chance is the usual rate.
+  await expect(answer.getByTestId('flights-usual')).toHaveText(
+    usualSaid('Part of the cancel chance is'),
   );
+  // The rough day chance is the usual rate here: never said.
+  await expect(page.getByTestId('flights-rough')).toHaveCount(0);
   // The map's dot is filled by the block's level, never hollow.
   await expect.poll(() => shownTags(page), { timeout: 30_000 }).toContainEqual(['MCI', 'cancel']);
+});
+
+test('says a rough day chance from a passed fallback band, as a forecast', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciWhy: [[3], [], []],
+    // Today's rough day chance passed its band's gate: the model's, its usual bit off.
+    over: { MCI: { ...FALLBACK_MCI, rough: [460, 10, 10], rough_usual: 0b110 } },
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  await expect(page.getByTestId('flights-rough')).toHaveText(
+    'Chance that 1 in 10 flights or more get cancelled today: 46%.',
+    { timeout: 60_000 },
+  );
+  // Tomorrow's is the usual rate: not said.
+  await page.getByRole('button', { name: 'Tomorrow', exact: true }).click();
+  await expect(page.getByTestId('flights-rough')).toHaveCount(0);
 });
 
 test('says a hub’s rough-weather fallback block as a forecast, never as the usual chance', async ({
@@ -818,7 +904,7 @@ test('ranks a rough-weather fallback time on Best time to fly and never a usual 
   for (const [index, each] of usual.entries()) if (!each) expect(levels[index]).not.toBeNull();
   const best = page.getByTestId('flights-best');
   await expect(best.locator('.fl-hero-meaning')).not.toHaveText(
-    'The usual rate is in each chance here, so none of these times stands out.',
+    'We cannot pick a best time. Every chance here is the usual rate.',
   );
 });
 
@@ -834,21 +920,20 @@ test('says no past days beside a forecast cancel chance, even where the late cha
   await page.goto('/?mode=flights&airport=JFK');
   const answer = page.getByTestId('flights-answer');
   await expect(answer.locator('.fl-hero-meaning')).toHaveText(
-    '<1% Chance of a cancel for the rest of today',
+    'under 1 percent Chance of a cancel for the rest of today',
     { timeout: 60_000 },
   );
   // The same two rows by value (LR-SF8): the delay chance is the usual rate, never the forecast
   // cancel chance; the wind is said as the weather, never as "Why" beside a usual number.
-  await expect.poll(() => factRows(answer)).toContain('Usual rate | Delay chance');
+  await expect(answer.getByTestId('flights-usual')).toHaveText(usualSaid('The delay chance is'));
   const said = await factRows(answer);
-  expect(said).toContain('Left out | Weather and the FAA');
   expect(said).toContain('Weather | Strong wind in the forecast');
   expect(said.filter((row) => row.startsWith('Why | '))).toEqual([]);
   await expect(answer).not.toContainText(' since 2020');
-  await expect(page.getByTestId('flights-why').locator('h3')).toHaveText('In the forecast');
+  await expect(page.getByTestId('flights-why')).toHaveCount(0);
 });
 
-test('names the weather the record rows speak to, though another reason comes first', async ({
+test('names the weather the record speaks to, though another reason comes first', async ({
   page,
 }) => {
   await page.clock.setFixedTime(NOW);
@@ -862,10 +947,15 @@ test('names the weather the record rows speak to, though another reason comes fi
   const answer = page.getByTestId('flights-answer');
   await expect
     .poll(() => factRows(answer), { timeout: 60_000 })
-    .toContain('Windy days here | 60 since 2020');
+    .toContain('Weather | Strong wind in the forecast');
   const said = await factRows(answer);
   expect(said.filter((row) => row.startsWith('Weather | '))).toEqual([
     'Weather | Strong wind in the forecast',
+  ]);
+  // The other reason once, as a row of its own after it.
+  expect(said.slice(said.indexOf('Weather | Strong wind in the forecast'))).toEqual([
+    'Weather | Strong wind in the forecast',
+    'Also | Deep cold in the forecast',
   ]);
 });
 
@@ -891,12 +981,15 @@ test('says no past days on a flight whose cancel chance is the forecast’s at o
   // Its headline reads as a forecast, as the airport's does with a forecast cancel: no record
   // rows, which would say past weather the rows above do not. The cancel number is LAX's usual
   // rate in part, so LAX's wind is said as the weather, never as "Why" (LR-SF8).
-  await expect.poll(() => factRows(answer)).toContain('Usual rate | Part of the cancel chance');
+  await expect(answer.getByTestId('flights-usual')).toHaveText(
+    usualSaid('Part of the cancel chance is', 'at LAX'),
+  );
   const said = await factRows(answer);
-  expect(said).toContain('Left out | Weather and the FAA');
   expect(said).toContain('At LAX | Strong wind in the forecast');
   expect(said.filter((row) => row.startsWith('Why | '))).toEqual([]);
-  expect(said.filter((row) => /^(\w+ days (here|at )|Cancelled|Elsewhere)/u.test(row))).toEqual([]);
+  expect(
+    said.filter((row) => /^(\w+ days (here|at )|Cancelled|Other airports)/u.test(row)),
+  ).toEqual([]);
 });
 
 test('says a flight whose cancels are usual at both ends as usual, beside forecast late chances', async ({
@@ -923,15 +1016,16 @@ test('says a flight whose cancels are usual at both ends as usual, beside foreca
   // said as not ready: both forecasts are there, their late chances shown.
   expect(said.filter((row) => row.startsWith('Why | '))).toEqual([]);
   expect(said.filter((row) => row.includes('Not ready'))).toEqual([]);
-  expect(said).toContain('Usual rate | Cancel chance');
-  expect(said).toContain('Left out | Weather and the FAA');
+  await expect(answer.getByTestId('flights-usual')).toHaveText(
+    usualSaid('The cancel chance is', 'at MCI and LAX'),
+  );
   // The weather the record rows speak to, at the airport they are for.
   expect(said).toContain('At LAX | Strong wind in the forecast');
   expect(said.indexOf('At LAX | Strong wind in the forecast')).toBeLessThan(
     said.indexOf('Windy days at LAX | 35 since 2020'),
   );
   expect(said).toContain('Cancelled at LAX | 5% in the wind');
-  expect(said.filter((row) => row.startsWith('Delay of 45+ min | '))).toHaveLength(1);
+  expect(said.filter((row) => row.startsWith('45+ min late | '))).toHaveLength(1);
   await expect(answer).not.toContainText('risk');
 });
 
@@ -970,13 +1064,13 @@ test('marks a flight’s delay as usual where the larger end’s late value is t
     /^\d+% Usual chance of a cancel on a Monday$/u,
     { timeout: 60_000 },
   );
-  await expect.poll(() => factRows(answer)).toContain('Delay of 45+ min | 9%');
+  await expect.poll(() => factRows(answer)).toContain('45+ min late | 9%');
   const said = await factRows(answer);
-  // One row names both numbers as the usual rate, one says what they leave out.
-  expect(said.filter((row) => /^(Usual rate|Left out) \| /u.test(row))).toEqual([
-    'Usual rate | Both chances',
-    'Left out | Weather and the FAA',
-  ]);
+  // One note names both numbers as the usual rate and says what they leave out; no row does.
+  expect(said.filter((row) => /^(Usual rate|Left out) \| /u.test(row))).toEqual([]);
+  await expect(answer.getByTestId('flights-usual')).toHaveText(
+    usualSaid('Both chances are', 'at MCI and LAX'),
+  );
   expect(said.join('\n')).not.toMatch(HALF_FORMS);
   expect(said.filter((row) => row.startsWith('Why | '))).toEqual([]);
   // Both forecasts were read: neither end is said as not ready.
@@ -1022,11 +1116,11 @@ test('marks JFK to BOS’s delay as usual, BOS’s usual arrival rate over JFK�
   );
   await expect.poll(() => factRows(answer)).toContain('Windy days at JFK | 60 since 2020');
   const said = await factRows(answer);
-  expect(said).toContain('Delay of 45+ min | 9%');
-  expect(said.filter((row) => /^(Usual rate|Left out) \| /u.test(row))).toEqual([
-    'Usual rate | Both chances',
-    'Left out | Weather and the FAA',
-  ]);
+  expect(said).toContain('45+ min late | 9%');
+  expect(said.filter((row) => /^(Usual rate|Left out) \| /u.test(row))).toEqual([]);
+  await expect(answer.getByTestId('flights-usual')).toHaveText(
+    usualSaid('Both chances are', 'at JFK and BOS'),
+  );
   expect(said).toContain('At JFK | Strong wind in the forecast');
   expect(said.join('\n')).not.toMatch(HALF_FORMS);
   expect(said.filter((row) => row.startsWith('Why | '))).toEqual([]);
@@ -1076,21 +1170,21 @@ for (const [why, kind, name] of [
     const answer = page.getByTestId('flights-answer');
     await expect
       .poll(() => factRows(answer), { timeout: 60_000 })
-      .toContainEqual(expect.stringMatching(/^[\w ]+ days here \| 1112 since/u));
-    expect(await factRows(answer)).toContain('Usual rate | Cancel chance');
+      .toContainEqual(expect.stringMatching(/^Weather \| /u));
+    await expect(answer.getByTestId('flights-usual')).toHaveText(usualSaid('The cancel chance is'));
     expect(await rowLines(answer)).toEqual([]);
     // The flight, both ends' cancels usual: as forecast lates, and as on the host file.
     // The flight: both ends' cancels usual, as forecast lates and as on the host file, with the
     // FAA's longest row at both ends; and the longest usual row, a cancel chance usual in part.
     const departures = [{ program: 2, minutes: 60, until: null, why: 2 }];
     const flights = [
-      { mci: CANCEL_USUAL, lax: CANCEL_USUAL, faa: false, which: 'Cancel chance' },
-      { mci: HOST_SHAPE, lax: HOST_SHAPE, faa: true, which: 'Both chances' },
+      { mci: CANCEL_USUAL, lax: CANCEL_USUAL, faa: false, which: 'The cancel chance is' },
+      { mci: HOST_SHAPE, lax: HOST_SHAPE, faa: true, which: 'Both chances are' },
       {
         mci: HOST_SHAPE,
         lax: [[0, 0, 0], [0, 0, 0], [0, 0, 0], ALL],
         faa: false,
-        which: 'Delay chance, part of cancel',
+        which: 'The delay chance and part of the cancel chance are',
       },
     ];
     for (const { mci, lax, faa, which } of flights) {
@@ -1111,16 +1205,18 @@ for (const [why, kind, name] of [
         records: { LAX: record('LAX') },
       });
       await page.goto('/?mode=flights&flight=WN1234-MCI');
-      await expect
-        .poll(() => factRows(answer), { timeout: 60_000 })
-        .toContain(`Usual rate | ${which}`);
+      await expect(answer.getByTestId('flights-usual')).toHaveText(
+        usualSaid(which, 'at MCI and LAX'),
+        {
+          timeout: 60_000,
+        },
+      );
       const said = await factRows(answer);
-      expect(said).toContain('Left out | Weather and the FAA');
       if (lax === CANCEL_USUAL || lax === HOST_SHAPE)
         expect(said).toContainEqual(expect.stringMatching(/^[\w ]+ days at LAX \| 1112 since/u));
       if (faa)
         expect(
-          said.filter((row) => /^FAA at (MCI|LAX) \| Departures late now, not counted$/u.test(row)),
+          said.filter((row) => /^FAA at (MCI|LAX) \| Departures late now$/u.test(row)),
         ).toHaveLength(2);
       expect(await rowLines(answer)).toEqual([]);
     }
@@ -1147,6 +1243,10 @@ test('draws no level on a route time whose cancels are usual at both ends, and r
   await page.goto('/?mode=flights&route=MCI-LAX');
   const grid = page.getByTestId('flights-grid');
   await expect(grid.locator('button.fl-cell').first()).toBeVisible({ timeout: 60_000 });
+  // Both ends of the open route keep their tags: held as the open airport is, never given way.
+  await expect
+    .poll(async () => (await shownTags(page)).map(([code]) => code))
+    .toEqual(expect.arrayContaining(['MCI', 'LAX']));
   const levels = await grid
     .locator('button.fl-cell')
     .evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-level')));
@@ -1159,12 +1259,14 @@ test('draws no level on a route time whose cancels are usual at both ends, and r
   // The late chances are the forecast's: the one rule names the cancel chance alone.
   const best = page.getByTestId('flights-best');
   await expect(best.locator('.fl-hero-meaning')).toHaveText(
-    'The usual rate is in each chance here, so none of these times stands out.',
+    'We cannot pick a best time. Every chance here is the usual rate.',
   );
-  expect(await factRows(best)).toEqual([
-    'Usual rate | Cancel chance',
-    'Left out | Weather and the FAA',
-  ]);
+  expect(await factRows(best)).toEqual([]);
+  await expect(best.getByTestId('flights-usual')).toHaveText(
+    usualSaid('The cancel chance is', 'at MCI and LAX'),
+  );
+  // The route shows no delay number: its note names the cancel chance alone.
+  await expect(page.locator('.mode-ui .detail')).not.toContainText(/45\+ min late|Both chances/u);
 });
 
 /** A route grid's cells as drawn: each cell's level, usual mark and label, and its first pill. */
@@ -1214,13 +1316,17 @@ test('never marks a route’s forecast cancel chance usual for a usual late chan
   // The cancel number is wholly the forecast's: no usual mark, never "Usual rate".
   expect(usual.filter(Boolean)).toEqual([]);
   expect(labels.filter((label) => label.includes('usual'))).toEqual([]);
-  expect(pill).toMatch(/^Cancel chance \d+%\.$/u);
+  expect(pill).toMatch(/^\d+% cancel$/u);
   // The delay chance is the usual rate, which never ranks one time over another: said by value.
   const best = page.getByTestId('flights-best');
-  expect(await factRows(best)).toEqual([
-    'Usual rate | Delay chance',
-    'Left out | Weather and the FAA',
-  ]);
+  expect(await factRows(best)).toEqual([]);
+  await expect(best.getByTestId('flights-usual')).toHaveText(
+    usualSaid('The delay chance is', 'at MCI and LAX'),
+  );
+  // Its cancel chances are the forecast's: never said as all usual.
+  await expect(best.locator('.fl-hero-meaning')).toHaveText(
+    'We cannot pick a best time. Each time here rests in part on the usual rate.',
+  );
 });
 
 test('marks a route’s cancel chance usual in part where one end’s is (JFK to SEA on a windy day)', async ({
@@ -1245,12 +1351,15 @@ test('marks a route’s cancel chance usual in part where one end’s is (JFK to
   expect(labels.filter((label) => !label.endsWith('chance of a cancel, usual in part'))).toEqual(
     [],
   );
-  expect(pill).toMatch(/^Usual in part\. Cancel chance \d+%\.$/u);
+  expect(pill).toMatch(/^\d+% cancel, usual in part$/u);
   const best = page.getByTestId('flights-best');
-  expect(await factRows(best)).toEqual([
-    'Usual rate | Part of both chances',
-    'Left out | Weather and the FAA',
-  ]);
+  expect(await factRows(best)).toEqual([]);
+  await expect(best.getByTestId('flights-usual')).toHaveText(
+    usualSaid('Part of the cancel chance is', 'at MCI'),
+  );
+  await expect(best.locator('.fl-hero-meaning')).toHaveText(
+    'We cannot pick a best time. Each time here rests in part on the usual rate.',
+  );
 });
 
 test('says no past days on an old file, only its age', async ({ page }) => {
@@ -1898,7 +2007,7 @@ test('turns what it shows old by the clock when the live host cannot be read aga
   await expect(answer.locator('.fl-hero-number')).toHaveCount(0);
   await expect(page.getByTestId('flights-blocks')).toHaveClass(/is-old/);
   await expect(page.getByTestId('flights-blocks').locator('[data-level]')).toHaveCount(0);
-  await expect(page.getByTestId('flights-why-old')).toBeVisible();
+  await expect(page.getByTestId('flights-why')).toBeVisible();
   // The map's tags turn gray with it: no airport drawn at a level.
   await expect
     .poll(async () => {
@@ -1944,7 +2053,7 @@ test('grays an old storm file on Best time to fly: no level, no safest time, gra
   // A time picked by hand shows its flights with their numbers only: no level said as current.
   await grid.locator('button.fl-cell').first().click();
   const rows = page.locator('.fl-rows');
-  await expect(rows).toContainText('Cancel chance');
+  await expect(rows).toContainText(/\d+% cancel/u);
   await expect(rows).not.toContainText('risk');
   await expect(rows.locator('[data-level]')).toHaveCount(0);
 });
@@ -1959,20 +2068,20 @@ test('says a live FAA ground stop under a calm answer, at the airport, the fligh
     programs: [{ program: 0, minutes: null, until: null, why: 1 }],
     laxPrograms: [{ program: 1, minutes: 95, until: null, why: 1 }],
   });
-  const stop = 'FAA at MCI | Ground stop now, not counted';
-  const delay = 'FAA at LAX | Ground delay now, not counted';
+  const stop = 'FAA at MCI | Ground stop now';
+  const delay = 'FAA at LAX | Ground delay now';
   await page.goto('/?mode=flights&airport=MCI');
   const answer = page.getByTestId('flights-answer');
   await expect(answer.locator('.fl-hero-number')).toBeVisible({ timeout: 60_000 });
   // The airport's own panel names it already: the label is "FAA" alone.
-  await expect.poll(() => factRows(answer)).toContain('FAA | Ground stop now, not counted');
+  await expect.poll(() => factRows(answer)).toContain('FAA now | Ground stop');
   await page.goto('/?mode=flights&flight=WN1234-MCI');
   const flight = page.getByTestId('flights-answer');
   await expect.poll(() => factRows(flight), { timeout: 60_000 }).toContain(stop);
   const flightRows = await factRows(flight);
   expect(flightRows).toContain(delay);
   // Right under the headline, on the first screen of a phone's sheet: before the other rows.
-  expect(flightRows.indexOf(stop)).toBeLessThan(flightRows.indexOf('Counts | Both airports'));
+  expect(flightRows.indexOf(stop)).toBeLessThan(flightRows.indexOf('Airports | MCI and LAX'));
   // Whole, not a sliver under the sheet's edge: both ends' rows.
   await expect(flight.locator('.fl-fact', { hasText: 'FAA at MCI' })).toBeInViewport({ ratio: 1 });
   await expect(flight.locator('.fl-fact', { hasText: 'FAA at LAX' })).toBeInViewport({ ratio: 1 });
@@ -2009,7 +2118,7 @@ test('says a live FAA ground stop under a calm answer, at the airport, the fligh
   // and today's with the FAA programs said by them.
   await page.getByTestId('flights-grid').locator('button.fl-cell').first().click();
   const rows = page.locator('.fl-rows');
-  await expect(rows).toContainText('Cancel chance');
+  await expect(rows).toContainText(/\d+% cancel/u);
   await expect(rows).not.toContainText('risk');
   await expect(
     page.locator('.fl-block', { has: rows }).locator('.fl-fact', { hasText: 'FAA at MCI' }),
@@ -2119,7 +2228,7 @@ test('never names a time a live ground stop holds as the safest, and points to t
   await expect(best).toContainText('Chance of a cancel tomorrow', { timeout: 60_000 });
   await expect(best).not.toContainText('today');
   const heldRows = await factRows(best);
-  expect(heldRows).toContain('FAA at MCI | Ground stop now, not counted');
+  expect(heldRows).toContain('FAA at MCI | Ground stop now');
   // Why today is not named (LR-F15.3a).
   expect(heldRows).toContain('Today | Held by the FAA ground stop at MCI');
   // The cell pressed is tomorrow's, never one inside the stop.
@@ -2358,7 +2467,7 @@ test('at the 25% late line, names the Low risk time and says the lower cancel ch
     { timeout: 60_000 },
   );
   const passedRows = await factRows(best);
-  expect(passedRows).toContain('Delay of 45+ min | 24%');
+  expect(passedRows).toContain('45+ min late | 24%');
   expect(passedRows).toContain('Tomorrow morning | 3% cancel, 25% delay');
   await expect(pressed).toHaveAccessibleName('Today, Evening: 4% chance of a cancel, low risk');
   await expect(grid.getByRole('button', { name: /^Tomorrow, Morning: / })).toHaveAccessibleName(
@@ -2376,7 +2485,7 @@ test('at the 25% late line, names the Low risk time and says the lower cancel ch
     { timeout: 60_000 },
   );
   const pickRows = await factRows(best);
-  expect(pickRows).toContain('Delay of 45+ min | 24%');
+  expect(pickRows).toContain('45+ min late | 24%');
   expect(pickRows.filter((row) => row.includes(' cancel, '))).toEqual([]);
 });
 
@@ -2498,9 +2607,9 @@ test('names every FAA hold at both ends, on the lines, the answer and a held cel
     .poll(() => factRows(best), { timeout: 60_000 })
     .toEqual(
       expect.arrayContaining([
-        'FAA at MCI | Ground stop now, not counted',
-        'FAA at MCI | Ground delay now, not counted',
-        'FAA at LAX | Ground delay now, not counted',
+        'FAA at MCI | Ground stop now',
+        'FAA at MCI | Ground delay now',
+        'FAA at LAX | Ground delay now',
         'Today | Held by FAA holds',
       ]),
     );
@@ -2620,11 +2729,11 @@ test('titles an FAA read past its limit without "now", at the airport and the fl
     for (const text of texts) expect(text).not.toMatch(/\bnow\b/);
   };
   await page.goto('/?mode=flights&flight=WN1234-MCI&day=1');
-  await expect(ends.first()).toContainText('last status from the FAA', { timeout: 60_000 });
+  await expect(ends.first()).toContainText('FAA status from our last read', { timeout: 60_000 });
   noNow(await ends.allInnerTexts());
   await page.goto('/?mode=flights&airport=MCI');
   await page.getByRole('group', { name: 'Day' }).getByRole('button', { name: 'Tomorrow' }).click();
-  await expect(faa).toContainText('last status from the FAA', { timeout: 30_000 });
+  await expect(faa).toContainText('FAA status from our last read', { timeout: 30_000 });
   noNow(await faa.allInnerTexts());
   // A fresh read keeps "now".
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -2764,4 +2873,269 @@ test('builds no WebGL program at start that Schools does not', async ({ page }) 
     .toBeGreaterThan(0);
   await page.waitForTimeout(3000);
   expect(await programs()).toBeLessThanOrEqual(schools);
+});
+
+// The airport panel's look (flights-panel-look): the times left, tied tops named, one quiet row
+// for the times already over, the delay row's own times, the FAA in the card's words.
+
+/** The scene of the JFK picture: 10:30 am, its cancels the usual rate, a forecast afternoon delay. */
+const TEN_THIRTY = new Date('2026-01-05T16:30:00Z');
+const usualCancels = {
+  dep_canc: [ROW(3), [4, 4, 10, 10, 10], ROW(3)],
+  dep_late: [[60, 60, 210, 60, 60], [60, 60, 60, 60, 90], ROW(60)],
+  usual: CANCEL_USUAL,
+};
+
+for (const width of [360, 390]) {
+  test(`names the times a top value is for, and says the times over once, at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.clock.setFixedTime(TEN_THIRTY);
+    await serveFlights(page, {
+      generatedAt: new Date(TEN_THIRTY.getTime() - 5 * 60_000),
+      over: { MCI: usualCancels },
+    });
+    await page.goto('/?mode=flights&airport=MCI');
+    const answer = page.getByTestId('flights-answer');
+    // Every time left shows <1%: no time named, the usual rate said as itself.
+    await expect(answer.locator('.fl-hero-meaning')).toHaveText(
+      'under 1 percent Usual chance of a cancel for the rest of today',
+      { timeout: 60_000 },
+    );
+    // Drawn as the owner asked, "<1%"; said to a screen reader in words (LEAD RULING 2).
+    await expect(answer.locator('.fl-hero-number')).toHaveText('<1%');
+    await expect(answer.locator('.fl-hero-meaning .sr-only')).toHaveText('under 1 percent');
+    await expect(answer.getByTestId('flights-usual')).toHaveText(usualSaid('The cancel chance is'));
+    // The note sits right under the headline, before the rows.
+    const order = await answer.evaluate((node) =>
+      [...node.children].map((child) => child.className.split(' ')[0] ?? ''),
+    );
+    expect(order.indexOf('fl-note')).toBe(order.indexOf('fl-hero-meaning') + 1);
+    // The delay row's top is the afternoon's alone: named, in the cells' own words.
+    await expect.poll(() => factRows(answer)).toContain('45+ min late | 21%, noon to 5 pm');
+    expect(await rowLines(answer)).toEqual([]);
+    // The early time is over: one quiet first row, never a value, and first for a screen reader.
+    const over = page.getByTestId('flights-over');
+    await expect(over).toHaveText('Already over5 to 9 am');
+    await expect(over).not.toHaveClass(/fl-value/);
+    expect(await over.evaluate((node) => node.getBoundingClientRect().height)).toBeLessThanOrEqual(
+      24,
+    );
+    await expect(page.getByTestId('flights-blocks')).toContainText('Rest of today');
+    const items = page.locator('.mode-ui .detail ul.sr-only li');
+    await expect(items).toHaveCount(5);
+    await expect(items.first()).toHaveText('Already over: 5 to 9 am.');
+    await expect(items.nth(1)).toContainText('Morning, 9 am to noon.');
+    const panel = page.locator('.mode-ui .detail');
+    await expect(panel).not.toContainText(/\bOver\b/u);
+    // A day ahead: three times tied at the top, said as one span; the delay's own top time.
+    await page.getByRole('button', { name: 'Tomorrow', exact: true }).click();
+    await expect(answer.locator('.fl-hero-meaning')).toHaveText(
+      '1% Usual chance of a cancel on a Tuesday, noon to 5 am',
+    );
+    await expect.poll(() => factRows(answer)).toContain('45+ min late | 9%, 9 pm to 5 am');
+    await expect(page.getByTestId('flights-over')).toHaveCount(0);
+    await expect(page.getByTestId('flights-blocks')).toContainText('Time of day');
+    expect(await rowLines(answer)).toEqual([]);
+  });
+
+  test(`says a forecast top time with the FAA in the card's words, at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.clock.setFixedTime(NOW);
+    await serveFlights(page, {
+      generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+      programs: [{ program: 1, minutes: 75, until: null, why: 1 }],
+      over: {
+        MCI: {
+          dep_canc: [[20, 40, 310, 90, 20], ROW(20), ROW(20)],
+          dep_late: [[60, 100, 520, 300, 60], ROW(60), ROW(60)],
+        },
+      },
+    });
+    await page.goto('/?mode=flights&airport=MCI');
+    const answer = page.getByTestId('flights-answer');
+    await expect(answer.locator('.fl-hero-meaning')).toHaveText(
+      '31% Chance of a cancel today, noon to 5 pm',
+      { timeout: 60_000 },
+    );
+    // The delay's top is the headline's own time: not said again.
+    await expect
+      .poll(() => factRows(answer))
+      .toEqual([
+        'Why | Snow in the forecast',
+        'FAA now | Ground delay, about 75 min',
+        '45+ min late | 52%',
+      ]);
+    expect(await rowLines(answer)).toEqual([]);
+    // Two chances in the rows (the cancel and the 45+ min late): the note says both.
+    await expect(answer.getByTestId('flights-faa-note')).toHaveText(
+      'These chances do not count the FAA.',
+    );
+    await expect(answer.getByTestId('flights-usual')).toHaveCount(0);
+    // The FAA card keeps its title, its cause and its age, and does not say the program's length
+    // again; its cause names the program, so no line is left with no subject.
+    const faa = page.getByTestId('flights-faa');
+    await expect(faa.locator('.fl-small').first()).toHaveText('Ground delay because of weather.');
+    await expect(faa).toContainText('Updated 5 min ago');
+    await expect(faa).not.toContainText('about 75 min');
+    await expect(faa.locator('.fl-text')).toHaveCount(0);
+    // 8 am: nothing over yet, so no quiet row, and the whole day's times.
+    await expect(page.getByTestId('flights-over')).toHaveCount(0);
+    await expect(page.getByTestId('flights-blocks')).toContainText('Time of day');
+    // Square-ended bars, never under 10 px: no bar reads as a dot (LR-F18).
+    const bars = await page
+      .getByTestId('flights-blocks')
+      .locator('.fl-bar span')
+      .evaluateAll((all) =>
+        all.map((fill) => ({
+          width: fill.getBoundingClientRect().width,
+          radius: Number.parseFloat(getComputedStyle(fill).borderTopLeftRadius),
+        })),
+      );
+    expect(bars.length).toBeGreaterThan(0);
+    for (const bar of bars) {
+      expect(bar.width).toBeGreaterThanOrEqual(10);
+      expect(bar.radius).toBeLessThanOrEqual(1);
+    }
+    // A track only with its fill: no empty track beside a value reads as a zero bar.
+    await expect(page.getByTestId('flights-blocks').locator('.fl-bar:not(:has(span))')).toHaveCount(
+      0,
+    );
+    // And the lengths follow the values: a bigger value never has a shorter bar.
+    const sized = await page
+      .getByTestId('flights-blocks')
+      .locator('.fl-value:has(.fl-bar)')
+      .evaluateAll((all) =>
+        all.map((cell) => ({
+          value: Number.parseInt(cell.textContent.replace(/\D+/gu, ''), 10),
+          width: cell.querySelector('.fl-bar span')?.getBoundingClientRect().width ?? 0,
+        })),
+      );
+    for (const a of sized) {
+      for (const b of sized) {
+        if (a.value > b.value) expect(a.width).toBeGreaterThanOrEqual(b.width);
+      }
+    }
+    // The rough day chance, a forecast here, as one sentence after the table.
+    await expect(page.getByTestId('flights-rough')).toHaveText(
+      'Chance that 1 in 10 flights or more get cancelled today: 20%.',
+    );
+  });
+}
+
+test('says the usual note on an old file, with no number and no level', async ({ page }) => {
+  await serveFlights(page, {
+    generatedAt: new Date(Date.now() - 3 * 3_600_000),
+    mciUsual: true,
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer).toHaveClass(/is-old/, { timeout: 60_000 });
+  await expect(answer.locator('.fl-hero-number')).toHaveCount(0);
+  await expect(answer.getByTestId('flights-usual')).toHaveText(usualSaid('Both chances are'));
+  await expect(page.getByTestId('flights-blocks').locator('[data-level]')).toHaveCount(0);
+  await expect(answer.locator('[data-level]')).toHaveCount(0);
+  // Never the rough day chance on an old file, nor a usual one.
+  await expect(page.getByTestId('flights-rough')).toHaveCount(0);
+});
+
+test('never says a forecast rough day chance on an old file', async ({ page }) => {
+  // A forecast rough value (its usual bit off), so only the old file's own rule can hide it.
+  await serveFlights(page, {
+    generatedAt: new Date(Date.now() - 3 * 3_600_000),
+    over: { MCI: { rough: [460, 460, 460], rough_usual: 0 } },
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer).toHaveClass(/is-old/, { timeout: 60_000 });
+  await expect(page.getByTestId('flights-rough')).toHaveCount(0);
+  await expect(page.locator('.mode-ui .detail')).not.toContainText(/1 in 10/iu);
+});
+
+test('names a rough day chance’s day as its chip does before 5 am', async ({ page }) => {
+  // 1 am in Kansas City: the file's first day is still Sunday's (its day starts at 5 am), so its
+  // chip says the date, and the rough line says that date too, never "today".
+  const ONE_AM = new Date('2026-01-05T07:00:00Z');
+  await page.clock.setFixedTime(ONE_AM);
+  await serveFlights(page, {
+    generatedAt: new Date(ONE_AM.getTime() - 5 * 60_000),
+    over: { MCI: { today: '2026-01-04', rough: [460, 80, 80], rough_usual: 0 } },
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  await page.getByRole('button', { name: 'Sun, Jan 4', exact: true }).click({ timeout: 60_000 });
+  await expect(page.getByTestId('flights-rough')).toHaveText(
+    'Chance that 1 in 10 flights or more get cancelled on Sun, Jan 4: 46%.',
+  );
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await expect(page.getByTestId('flights-rough')).toHaveText(
+    'Chance that 1 in 10 flights or more get cancelled today: 8%.',
+  );
+});
+
+test('never says a usual rough day chance', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciUsual: true });
+  await page.goto('/?mode=flights&airport=MCI');
+  await expect(page.getByTestId('flights-answer').locator('.fl-hero-meaning')).toContainText(
+    'Usual chance',
+    { timeout: 60_000 },
+  );
+  await expect(page.getByTestId('flights-rough')).toHaveCount(0);
+  await expect(page.locator('.mode-ui .detail')).not.toContainText(/rough|1 in 10/iu);
+});
+
+test('puts a flight’s day chips over its answer, and ranks no backup plan on the usual rate', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciUsual: true });
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer.getByTestId('flights-usual')).toContainText('at MCI', { timeout: 60_000 });
+  const chips = page.getByRole('group', { name: 'Day' });
+  const chipsBox = await chips.boundingBox();
+  const answerBox = await answer.boundingBox();
+  expect(chipsBox !== null && answerBox !== null && chipsBox.y < answerBox.y).toBe(true);
+  // Part of the flight's chance is MCI's usual rate: no plan, no on-time number, no verdict.
+  const backup = page.getByTestId('backup-plans');
+  await expect(backup.getByTestId('backup-usual')).toHaveText(
+    'Part of this flight’s chance is the usual rate. We rank backup plans only from a forecast.',
+    { timeout: 30_000 },
+  );
+  await expect(backup.getByTestId('backup-plan')).toHaveCount(0);
+  await expect(backup).not.toContainText(/looks fine|on time|%/u);
+  await expect(backup).not.toContainText('best option');
+  // Both ends usual: the whole chance is the usual rate.
+  await page.unroute('**/data/flights/**');
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciUsual: true,
+    over: { LAX: { usual: [ALL, ALL, ALL, ALL], rough_usual: 7 } },
+  });
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  await expect(backup.getByTestId('backup-usual')).toHaveText(
+    'This flight’s chance is the usual rate, not a forecast. We rank backup plans only from a forecast.',
+    { timeout: 60_000 },
+  );
+  await expect(page.locator('.mode-ui .detail')).not.toContainText('looks fine');
+});
+
+test('fills the screen with the sheet, with no strip beside it', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  for (const [width, height] of [
+    [373, 812],
+    [457, 678],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?mode=flights&airport=MCI');
+    const sheet = page.locator('.mode-ui .detail');
+    await expect(sheet).toBeVisible({ timeout: 60_000 });
+    const box = await sheet.boundingBox();
+    expect(box?.x, `${String(width)} px`).toBe(0);
+    expect(box?.width, `${String(width)} px`).toBe(width);
+  }
 });

@@ -38,7 +38,7 @@ const FACTS = {
 describe('Flights alerts in the service worker', () => {
   it('shows the trip, what changed, and opens the trip', () => {
     const shown = notificationFor(FACTS, 'https://snowlightmap.com/', '/icon.png', new Date());
-    expect(shown.title).toBe('WN 1234 · MCI to LAX');
+    expect(shown.title).toBe('WN 1234, MCI to LAX');
     expect(shown.options.body).toBe(
       `The FAA has a ground delay at MCI. Leaves Tue, Jan 6 at 6:10 am. ${tripsCopy.alert.noBackup}`,
     );

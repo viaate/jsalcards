@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   addDays,
   answerOf,
-  blockCounts,
   blockOfMinute,
   blockOver,
   dayHero,
@@ -64,7 +63,7 @@ describe('levels', () => {
     // For every value, the level is the shown percent's, and the shown percent is the page's.
     for (let cancel = 0; cancel <= 1000; cancel += 1) {
       expect(percent(cancel)).toBe(
-        wholePercent(cancel) < 1 ? 'Under 1%' : `${String(wholePercent(cancel))}%`,
+        wholePercent(cancel) < 1 ? '<1%' : `${String(wholePercent(cancel))}%`,
       );
       for (const late of [0, 244, 245, 255])
         expect(levelOf(cancel, late)).toBe(
@@ -272,102 +271,101 @@ describe('the answer’s number (LR-F9)', () => {
   const MCI_ZONE = 'America/Chicago';
   /** Jan 5, 2026 (a Monday), 8:00 am CST: no block is over yet. */
   const EIGHT = Date.parse('2026-01-05T14:00:00Z');
-  const flight = (leaves: number, weekdays = 0b1111111) => ({ leaves, weekdays });
 
-  it('counts the usual flights still to leave in each block, the small hours in the night before', () => {
-    const flights = [
-      flight(400), // 6:40 am: early
-      flight(450), // 7:30 am: early
-      flight(470, 0b1000000), // 7:50 am, but only on Sundays
-      flight(600), // 10 am: morning
-      flight(1300), // 9:40 pm: night
-      flight(30, 0b0000010), // 12:30 am Tuesday: Monday's night
-      flight(60, 0b0000001), // 1 am Monday: Sunday's night, never Monday's
-    ];
-    // 6 am: both early flights still to leave.
-    expect(
-      blockCounts(flights, '2026-01-05', MCI_ZONE, Date.parse('2026-01-05T12:00:00Z')),
-    ).toEqual([2, 1, 0, 0, 2]);
-    // At 7 am the 6:40 has left.
-    expect(
-      blockCounts(flights, '2026-01-05', MCI_ZONE, Date.parse('2026-01-05T13:00:00Z')),
-    ).toEqual([1, 1, 0, 0, 2]);
-  });
-
-  it('weights the day by the usual flights left, so the number is a departure’s chance', () => {
+  /** Jan 5 at MCI with today's cancel row `cancel` (and its late row, `late`). */
+  const today = (
+    cancel: typeof ROW_NONE,
+    late?: typeof ROW_NONE,
+    usual: [number, number, number, number] = [0, 0, 0, 0],
+  ) => {
     const entry = airportLive('MCI', '2026-01-05', {
-      dep_canc: [
-        [100, 20, 20, 20, 20],
-        [20, 20, 20, 20, 20],
-        [20, 20, 20, 20, 20],
+      dep_canc: [cancel, cancel, cancel],
+      ...(late === undefined ? {} : { dep_late: [late, late, late] }),
+      usual: [
+        [usual[0], 0, 0],
+        [usual[1], 0, 0],
+        [usual[2], 0, 0],
+        [usual[3], 0, 0],
       ],
     });
-    const [today] = dayViews(entry, MCI_ZONE, EIGHT);
-    if (today === undefined) throw new Error('no day');
-    // One flight early at 10%, three later at 2%: (100 + 3 * 20) / 4 = 40, so 4%.
-    const hero = dayHero(today, [1, 1, 1, 1, 0]);
-    expect(hero).toMatchObject({ cancel: 40, block: null, rest: false, usual: 'none' });
-    expect(heroNumber(hero?.cancel ?? 0)).toBe('4');
-    expect(dayChance(today.day, '2026-01-05', false)).toBe('Chance of a cancel today');
-    // The late chance is weighted the same: (40 + 50 + 60 + 80) / 4 = 57.5, so 58.
-    expect(hero?.late).toBe(58);
-    expect(lateFact(hero?.late ?? 0)).toEqual({ label: 'Delay of 45+ min', value: '6%' });
+    const [view] = dayViews(entry, MCI_ZONE, EIGHT);
+    if (view === undefined) throw new Error('no day');
+    return view;
+  };
+
+  it('says the one value every time left shows, naming no time', () => {
+    const hero = dayHero(today([20, 20, 20, 20, 20], [50, 50, 50, 50, 50]));
+    expect(hero).toMatchObject({ cancel: 20, late: 50, blocks: [], lateBlocks: [], rest: false });
+    expect(dayChance('2026-01-05', '2026-01-05', false)).toBe('Chance of a cancel today');
+    // 18 and 22 both show 2%: the same value shown, the number the top raw one.
+    expect(dayHero(today([18, 22, 20, 21, 19]))).toMatchObject({ cancel: 22, blocks: [] });
   });
 
-  it('names the riskiest block with no counts, and says one shared value for the day', () => {
-    const entry = airportLive('MCI', '2026-01-05', {
-      dep_canc: [
-        [20, 20, 20, 220, 20],
-        [20, 20, 20, 20, 20],
-        [20, 20, 20, 20, 20],
-      ],
-      dep_late: [
-        [50, 50, 50, 350, 50],
-        [50, 50, 50, 50, 50],
-        [50, 50, 50, 50, 50],
-      ],
-    });
-    const [today, tomorrow] = dayViews(entry, MCI_ZONE, EIGHT);
-    if (today === undefined || tomorrow === undefined) throw new Error('no day');
-    const risky = dayHero(today, null);
-    expect(risky).toMatchObject({ cancel: 220, late: 350, block: 3 });
-    expect(blockChance(today.day, '2026-01-05', 'evening')).toBe(
+  it('compares the times by the value shown, so 4 and 0 per mille tie as <1%', () => {
+    expect(dayHero(today([4, 0, 4, 0, 4]))).toMatchObject({ cancel: 4, blocks: [] });
+    expect(heroNumber(4)).toBe('<1');
+    // 4 shows <1%, 6 shows 1%: no tie.
+    expect(dayHero(today([4, 6, 4, 4, 4]))).toMatchObject({ cancel: 6, blocks: [1] });
+  });
+
+  it('names the one top time', () => {
+    const hero = dayHero(today([20, 20, 20, 220, 20], [50, 50, 50, 350, 50]));
+    expect(hero).toMatchObject({ cancel: 220, late: 350, blocks: [3], lateBlocks: [3] });
+    expect(blockChance('2026-01-05', '2026-01-05', 'evening')).toBe(
       'Chance of a cancel today, 5 to 9 pm',
     );
-    // A day with no flights left in the counts: the same, never a 0 made up.
-    expect(dayHero(today, [0, 0, 0, 0, 0])?.block).toBe(3);
-    expect(dayHero(tomorrow, null)).toMatchObject({ cancel: 20, late: 50, block: null });
-    expect(heroNumber(4)).toBe('<1');
+  });
+
+  it('names every tied top time, never the first one alone', () => {
+    // The fixture's own row: 1%, 1%, 2%, 2%, 2%.
+    expect(dayHero(today([10, 12, 15, 20, 18]))).toMatchObject({ cancel: 20, blocks: [2, 3, 4] });
+    expect(dayHero(today([90, 20, 20, 92, 20]))).toMatchObject({ cancel: 92, blocks: [0, 3] });
+  });
+
+  it('takes the delay number from its own column the same way', () => {
+    // Late 4%, 5%, 6%, 8%, 7%: the evening alone, whatever the cancel numbers name.
+    expect(dayHero(today([20, 20, 20, 20, 20]))).toMatchObject({ late: 80, lateBlocks: [3] });
+    expect(dayHero(today([20, 20, 20, 20, 20], [90, 50, 50, 92, 50]))).toMatchObject({
+      late: 92,
+      lateBlocks: [0, 3],
+    });
+    expect(dayHero(today([20, 20, 20, 20, 20], ROW_NONE))).toMatchObject({
+      late: null,
+      lateBlocks: [],
+      lateUsual: 'none',
+    });
+  });
+
+  it('reads the usual shares from the named times only', () => {
+    // Early, morning and night usual and tied at 2%; the forecast afternoon and evening lower.
+    const hero = dayHero(today([20, 20, 10, 10, 20], undefined, [0b10011, 0, 0, 0]));
+    expect(hero).toMatchObject({ blocks: [0, 1, 4], cancelUsual: 'all', lateUsual: 'none' });
+    expect(hero?.usual).toBe('part');
+    // The same with every time tied: all five named, part of them usual.
+    expect(dayHero(today([20, 20, 20, 20, 20], undefined, [0b10011, 0, 0, 0]))).toMatchObject({
+      blocks: [],
+      cancelUsual: 'part',
+    });
   });
 
   it('says the usual rate as itself, and nothing once every block has ended', () => {
     const all: [number, number, number] = [0b11111, 0b11111, 0b11111];
     const entry = airportLive('MCI', '2026-01-05', { usual: [all, all, all, all] });
-    const [today] = dayViews(entry, MCI_ZONE, EIGHT);
-    if (today === undefined) throw new Error('no day');
-    expect(dayHero(today, null)?.usual).toBe('all');
+    const [first] = dayViews(entry, MCI_ZONE, EIGHT);
+    if (first === undefined) throw new Error('no day');
+    expect(dayHero(first)?.usual).toBe('all');
     expect(usualChance('2026-01-11', null)).toBe('Usual chance of a cancel on a Sunday');
-    const part = airportLive('MCI', '2026-01-05', {
-      usual: [
-        [0b00001, 0, 0],
-        [0, 0, 0],
-        [0, 0, 0],
-        [0, 0, 0],
-      ],
-    });
-    const [mixed] = dayViews(part, MCI_ZONE, EIGHT);
-    if (mixed === undefined) throw new Error('no day');
-    expect(dayHero(mixed, [1, 1, 1, 1, 1])?.usual).toBe('part');
     // 5:30 am the next day: every block of Jan 5 is over.
     const [over] = dayViews(entry, MCI_ZONE, Date.parse('2026-01-06T11:30:00Z'));
     if (over === undefined) throw new Error('no day');
-    expect(dayHero(over, null)).toBeNull();
+    expect(dayHero(over)).toBeNull();
     // At 6 pm part of today has ended: the rest of today.
     const [evening] = dayViews(entry, MCI_ZONE, Date.parse('2026-01-06T00:00:00Z'));
-    expect(evening === undefined ? null : dayHero(evening, null)?.rest).toBe(true);
+    expect(evening === undefined ? null : dayHero(evening)?.rest).toBe(true);
     expect(dayChance('2026-01-05', '2026-01-05', true)).toBe(
       'Chance of a cancel for the rest of today',
     );
+    expect(lateFact(80)).toEqual({ label: '45+ min late', value: '8%' });
   });
 });
 
@@ -383,32 +381,35 @@ describe('the cancel number’s own usual flags (LR-SF1)', () => {
     const entry = airportLive('JFK', '2026-01-05', { usual: [ALL, NONE, ALL, NONE] });
     const [today] = dayViews(entry, ZONE, EIGHT);
     if (today === undefined) throw new Error('no day');
-    for (const counts of [null, [1, 1, 1, 1, 1]]) {
-      const hero = dayHero(today, counts);
-      expect(hero?.usual).toBe('part');
-      expect(hero?.cancelUsual).toBe('all');
-    }
+    const hero = dayHero(today);
+    expect(hero?.usual).toBe('part');
+    expect(hero?.cancelUsual).toBe('all');
   });
 
   it('keeps a forecast cancel chance a forecast beside a usual late chance', () => {
     const entry = airportLive('APN', '2026-01-05', { usual: [NONE, ALL, NONE, ALL] });
     const [today] = dayViews(entry, ZONE, EIGHT);
     if (today === undefined) throw new Error('no day');
-    const hero = dayHero(today, [1, 1, 1, 1, 1]);
+    const hero = dayHero(today);
     expect(hero?.usual).toBe('part');
     expect(hero?.cancelUsual).toBe('none');
   });
 
   it('counts only the blocks the number rests on', () => {
-    // The early block's cancel is usual, the rest are forecast: part of the day's number.
+    // The early block's cancel is usual, the rest forecast; the top times (2%) are later ones.
     const entry = airportLive('JFK', '2026-01-05', {
       usual: [[0b00001, 0, 0], NONE, NONE, NONE],
     });
     const [today] = dayViews(entry, ZONE, EIGHT);
     if (today === undefined) throw new Error('no day');
-    expect(dayHero(today, [1, 1, 1, 1, 1])?.cancelUsual).toBe('part');
-    // With no flight early, the number rests on forecast blocks alone.
-    expect(dayHero(today, [0, 1, 1, 1, 1])?.cancelUsual).toBe('none');
+    expect(dayHero(today)?.cancelUsual).toBe('none');
+    const early = airportLive('JFK', '2026-01-05', {
+      dep_canc: [[40, 12, 15, 20, 18], ROW_LOW, ROW_LOW],
+      usual: [[0b00001, 0, 0], NONE, NONE, NONE],
+    });
+    const [first] = dayViews(early, ZONE, EIGHT);
+    if (first === undefined) throw new Error('no day');
+    expect(dayHero(first)).toMatchObject({ blocks: [0], cancelUsual: 'all' });
   });
 
   it('gives each end of a flight its own cancel flag', () => {
@@ -449,8 +450,7 @@ describe('the cancel number’s own usual flags (LR-SF1)', () => {
     ] as const) {
       const [today] = dayViews(entry, ZONE, EIGHT);
       if (today === undefined) throw new Error('no day');
-      expect(dayHero(today, [1, 1, 1, 1, 1])?.lateUsual).toBe(late);
-      expect(dayHero(today, null)?.lateUsual).toBe(late);
+      expect(dayHero(today)?.lateUsual).toBe(late);
     }
   });
 
@@ -577,7 +577,7 @@ describe('a rough-weather fallback block (FLIGHTS-STORM-A)', () => {
     expect(tomorrow?.answer).toBe('level');
     expect(tomorrow?.level).toBe('cancel');
     // The hero and the hub line say the cancel number is usual in part only.
-    const hero = tomorrow === undefined ? null : dayHero(tomorrow, null);
+    const hero = tomorrow === undefined ? null : dayHero(tomorrow);
     expect(hero?.cancelUsual).not.toBe('all');
     expect(hubChance(hero?.cancel ?? 0, hero?.cancelUsual ?? 'all')).not.toMatch(/^Usual chance/);
   });

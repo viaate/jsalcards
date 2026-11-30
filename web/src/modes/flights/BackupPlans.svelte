@@ -24,6 +24,7 @@
     MAX_PLANS,
     airportsNeeded,
     backupPlans,
+    forecastPlans,
     legLevel,
     looksRisky,
     tripPlan,
@@ -78,7 +79,11 @@
     routes === null ? null : { trip, airports: byCode, routes, live: live.byCode, now },
   );
   const own = $derived(inputs === null ? null : tripPlan(inputs));
-  const plans = $derived(inputs === null ? [] : backupPlans(inputs).slice(0, MAX_PLANS));
+  /** Every plan found, and those that may be ranked: none with a usual leg (forecastPlans). */
+  const found = $derived(inputs === null ? [] : backupPlans(inputs));
+  const plans = $derived(forecastPlans(found).slice(0, MAX_PLANS));
+  /** How much of your flight's chance is the usual rate: then no plan and no verdict at all. */
+  const ownLeg = $derived(own?.legs[0] ?? null);
   const risky = $derived(looksRisky(own));
   const advice = $derived(
     adviceFor(
@@ -128,6 +133,10 @@
     <p class="fl-note">{flightsCopy.live.loading}</p>
   {:else if own === null}
     <p class="fl-note">{tripsCopy.backup.noForecast}</p>
+  {:else if ownLeg?.usual === true}
+    <p class="fl-note" data-testid="backup-usual">
+      {ownLeg.allUsual ? tripsCopy.backup.usualOwn : tripsCopy.backup.usualOwnPart}
+    </p>
   {:else if !risky}
     <p class="fl-note" data-testid="backup-fine">{tripsCopy.backup.notRisky}</p>
   {:else}
@@ -168,7 +177,11 @@
         </div>
       {/each}
     </dl>
-    {#if plans.length === 0}<p class="fl-note">{tripsCopy.backup.none}</p>{/if}
+    {#if plans.length === 0}
+      <p class="fl-note">
+        {found.length === 0 ? tripsCopy.backup.none : tripsCopy.backup.noneForecast}
+      </p>
+    {/if}
   {/if}
 
   <div class="fl-cards" data-testid="backup-advice">
@@ -177,7 +190,10 @@
       {#each advice.lines as line (line)}
         <p class="fl-small">{line}</p>
       {/each}
-      {#if advice.mustGo}<p class="fl-small">{tripsCopy.backup.mustGo}</p>{/if}
+      <!-- "The best option" only beside ranked plans: never over a chance that is the usual rate. -->
+      {#if advice.mustGo && ownLeg?.usual !== true}<p class="fl-small">
+          {tripsCopy.backup.mustGo}
+        </p>{/if}
     </div>
     <div class="fl-card" data-testid="backup-money">
       <p class="fl-small">{tripsCopy.backup.money}</p>

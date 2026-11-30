@@ -339,6 +339,22 @@
     }
 
     /*
+      The same at the top: content scrolled up goes under the grip softly, so no numeral is cut
+      by a hard line. Drawn before the grip, which stays on top.
+    */
+    .detail::before {
+      position: absolute;
+      top: 0;
+      right: 0;
+      left: 0;
+      z-index: 1;
+      height: 28px;
+      pointer-events: none;
+      content: '';
+      background: linear-gradient(var(--surface-1) 12px, transparent);
+    }
+
+    /*
       The grip: a short pill at the top edge, in a target a thumb finds, over
       the sheet's own top padding.
     */
@@ -387,11 +403,17 @@
       cursor: grabbing;
     }
 
+    /* No inner scrollbar on the sheet: the fade at its foot says there is more. */
     .body {
       height: 100%;
       padding: 28px calc(var(--inset-right) + 16px) 24px calc(var(--inset-left) + 16px);
       overflow: hidden;
       touch-action: none;
+      scrollbar-width: none;
+    }
+
+    .body::-webkit-scrollbar {
+      display: none;
     }
 
     .detail:global([data-detent='full']) .body {
@@ -409,6 +431,8 @@
     .close {
       top: -6px;
       right: -4px;
+      /* Over the top fade. */
+      z-index: 2;
       width: 40px;
       height: 40px;
       background: var(--surface-2);

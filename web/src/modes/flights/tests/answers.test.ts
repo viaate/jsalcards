@@ -29,6 +29,9 @@ import {
   cellChance,
   cellLabel,
   codesOf,
+  dayName,
+  faaNotCounted,
+  programBecause,
   faaDayNote,
   liveWait,
   stormFacts,
@@ -40,6 +43,8 @@ import {
   usualAnswer,
   usualFacts,
   usualNoteFor,
+  usualNote,
+  nowChance,
   updated,
   notInUsual,
   reasonKind,
@@ -47,6 +52,11 @@ import {
   usualChance,
   hubChance,
   skillLine,
+  lateFactAt,
+  overLine,
+  overSpan,
+  roughLine,
+  spanWords,
 } from '../../../copy-flights';
 import { dayHero, dayViews, localToday } from '../chance';
 import type { UsualShare } from '../chance';
@@ -89,7 +99,7 @@ describe('the airport headline after midnight', () => {
     const [sunday] = dayViews(entry, MCI, now);
     if (sunday === undefined) throw new Error('no day');
     expect(sunday.blocks.map((block) => block.over)).toEqual([true, true, true, true, false]);
-    const hero = dayHero(sunday, null);
+    const hero = dayHero(sunday);
     expect(hero?.cancel).toBe(90);
     const today = localToday(MCI, now);
     expect(today).toBe('2026-01-05');
@@ -125,7 +135,7 @@ describe('Best time to fly in one sentence', () => {
 
   it('says the number when every time shows the same chance (LR-F14.2)', () => {
     expect(sameChance(20)).toBe('Every time shows the same chance: 2%.');
-    expect(sameChance(4)).toBe('Every time shows the same chance: under 1%.');
+    expect(sameChance(4)).toBe('Every time shows the same chance: <1%.');
     expect(sameChance(40, true)).toBe('Every time with a forecast shows the same chance: 4%.');
   });
 
@@ -166,17 +176,28 @@ describe('the FAA under the answer', () => {
   const entry = airportLive('MCI', '2026-01-05', { programs: [stop] });
   const read = readLive(latest, liveFile([entry], made));
 
-  it('says a live ground stop as now, and that the chance shown does not count it', () => {
+  it('says a live ground stop as now, and the note that the chance does not count it', () => {
     if (read === null) throw new Error('no read');
     const at = Date.parse(made) + 5 * 60_000;
-    expect(rows(faaFacts(read, entry, 'MCI', CHI, at, true))).toEqual([
-      'FAA at MCI | Ground stop now, not counted',
+    expect(rows(faaFacts(read, entry, 'MCI', CHI, at))).toEqual(['FAA at MCI | Ground stop now']);
+    expect(row(faaFact(1, 'LAX'))).toBe('FAA at LAX | Ground delay now');
+    // On the airport's own panel, its code is never said again: the FAA card's own words.
+    expect(rows(faaFacts(read, entry, null, CHI, at))).toEqual(['FAA now | Ground stop']);
+    const ground: FlightsProgramNow = { program: 1, why: 1, minutes: 75, until: null };
+    const held = airportLive('MCI', '2026-01-05', { programs: [ground] });
+    expect(rows(faaFacts(read, held, null, CHI, at))).toEqual([
+      'FAA now | Ground delay, about 75 min',
     ]);
-    expect(row(faaFact(1, 'LAX', true))).toBe('FAA at LAX | Ground delay now, not counted');
-    // On the airport's own panel, its code is never said again.
-    expect(rows(faaFacts(read, entry, null, CHI, at, true))).toEqual([
-      'FAA | Ground stop now, not counted',
-    ]);
+    expect(flightsCopy.faa.notCounted).toBe('This chance does not count the FAA.');
+    // With a delay row too, two chances show: the note says both.
+    expect(faaNotCounted(false)).toBe('This chance does not count the FAA.');
+    expect(faaNotCounted(true)).toBe('These chances do not count the FAA.');
+    // The card's cause where its program is a row already: never a line with no subject.
+    expect(programBecause('Ground delay', flightsCopy.faa.why.weather)).toBe(
+      'Ground delay because of weather.',
+    );
+    for (let program = 0; program < 6; program += 1)
+      expect(row(faaFact(program, 'MCI'))).not.toContain('counted');
   });
 
   it('says the fact alone under an answer that shows no chance', () => {
@@ -184,7 +205,7 @@ describe('the FAA under the answer', () => {
     const at = Date.parse(made) + 5 * 60_000;
     expect(rows(faaFacts(read, entry, 'MCI', CHI, at))).toEqual(['FAA at MCI | Ground stop now']);
     expect(row(faaFact(1, 'LAX'))).toBe('FAA at LAX | Ground delay now');
-    expect(row(faaFact(4, null))).toBe('FAA | Closed now');
+    expect(row(faaFact(4, null))).toBe('FAA now | Airport closed');
     for (let program = 0; program < 6; program += 1)
       expect(row(faaFact(program, 'MCI'))).not.toContain('chance');
   });
@@ -194,14 +215,18 @@ describe('the FAA under the answer', () => {
     const state = (at: number): 'live' | 'old' => (faaLive(read, at) ? 'live' : 'old');
     const fresh = Date.parse(made) + 5 * 60_000;
     const old = Date.parse(made) + 47 * 60_000;
-    expect(faaDayNote(state(fresh), 'flight')).toBe(
-      'This is the FAA now, not on the day of this flight.',
+    for (const where of ['flight', 'airport'] as const)
+      expect(faaDayNote(state(fresh), where)).toBe('The FAA only says what is going on right now.');
+    expect(faaDayNote(state(old), 'flight')).toBe(
+      'This is the FAA status from our last read. It is not about the day of this flight.',
     );
-    expect(faaDayNote(state(fresh), 'airport')).toBe('This is the FAA now, not on this day.');
-    // An hour-old stop is its last status, never now, on both panels.
+    expect(faaDayNote(state(old), 'airport')).toBe(
+      'This is the FAA status from our last read. It is not about this day.',
+    );
+    // An hour-old stop is its last read, never now, on both panels.
     for (const where of ['flight', 'airport'] as const) {
       const line = faaDayNote(state(old), where) ?? '';
-      expect(line).toContain('last status');
+      expect(line).toContain('last read');
       expect(line).not.toMatch(/\bnow\b/);
       expect(faaDayNote('none', where)).toBeNull();
     }
@@ -223,7 +248,7 @@ describe('the FAA under the answer', () => {
     expect(rows(faaFacts(endRead, ends, 'MCI', CHI, after))).toEqual([
       'FAA at MCI | Ground stop was set to end at 6:06 am',
     ]);
-    expect(rows(faaFacts(endRead, ends, null, CHI, after, true))).toEqual([
+    expect(rows(faaFacts(endRead, ends, null, CHI, after))).toEqual([
       'FAA | Ground stop was set to end at 6:06 am',
     ]);
     // At its end to the minute it is past its end.
@@ -252,8 +277,8 @@ describe('the FAA under the answer', () => {
     expect(faaPrograms(endRead, both, Date.parse(made) + 31 * 60_000)).toEqual([]);
     // Each program gets its own line, so none the answer's other lines name is missing
     // (TRAV-R13-S3); one the answer itself names is left out (`named`).
-    expect(rows(faaFacts(endRead, both, 'MCI', CHI, after, true))).toEqual([
-      'FAA at MCI | Ground delay now, not counted',
+    expect(rows(faaFacts(endRead, both, 'MCI', CHI, after))).toEqual([
+      'FAA at MCI | Ground delay now',
       'FAA at MCI | Ground stop was set to end at 6:06 am',
     ]);
     expect(rows(faaFacts(endRead, both, 'MCI', CHI, before))).toEqual([
@@ -270,10 +295,10 @@ describe('the FAA under the answer', () => {
       'FAA at MCI | Departures late now',
       'FAA at MCI | Ground stop was set to end at 6:06 am',
     ]);
-    expect(rows(faaFacts(endRead, both, 'MCI', CHI, before, false, false, [0]))).toEqual([
+    expect(rows(faaFacts(endRead, both, 'MCI', CHI, before, false, [0]))).toEqual([
       'FAA at MCI | Ground delay now',
     ]);
-    expect(rows(faaFacts(endRead, both, 'LAX', CHI, after, false, true))).toEqual([
+    expect(rows(faaFacts(endRead, both, 'LAX', CHI, after, true))).toEqual([
       'FAA at LAX | Ground delay now',
       'FAA at LAX | Ground stop was set to end at 6:06 am LAX time',
     ]);
@@ -375,7 +400,7 @@ describe('words a traveler reads in passing', () => {
       'Early tomorrow | 3% cancel, 25% delay',
     );
     expect(row(passedFact('2026-01-05', '2026-01-05', 'evening', { cancel: 4, late: 300 }))).toBe(
-      'This evening | Under 1% cancel, 30% delay',
+      'This evening | <1% cancel, 30% delay',
     );
     expect(row(passedFact('2026-01-07', '2026-01-05', 'night', { cancel: 30, late: null }))).toBe(
       'Wednesday night | 3% cancel',
@@ -520,14 +545,18 @@ describe('every template under an answer, with its longest real values (LR-F17.1
       lines.push(sameChance(4, true, true, holds.slice(0, n)), sameChance(4, true, true));
     }
     for (let program = 0; program < 6; program += 1) {
-      const fact = faaFact(program, 'MCI', true);
+      // The airport's own form is the FAA card's program line ("Departure delays, about 120
+      // min"), the words the card already uses: held to one line at 360 px by the e2e check.
+      const fact = faaFact(program, 'MCI');
       if (fact !== null) add(fact);
       add(faaEndedFact(program, 'MCI', late));
     }
     add(
       lateFact(999),
+      lateFactAt(999, 'noon to 5 am'),
+      lateFactAt(999, null),
       faaOldFact(47 * 60),
-      bothFact(),
+      bothFact('MCI', 'LAX'),
       usualDaysFact(['2026-01-07', '2026-01-08', '2026-01-09'], today),
       usualSomeFact(),
       ...SHARES.flatMap((cancel) =>
@@ -591,7 +620,7 @@ describe('the record beside a usual cancel chance (LR-SF1)', () => {
     expect(rows(notInUsual(5, JFK_WIND, '2020-01-31'))).toEqual([
       'Windy days here | 60 since 2020',
       'Cancelled here | 5% in the wind',
-      'Elsewhere | 7% in the same weather',
+      'Other airports | 7% in the wind',
     ]);
   });
 
@@ -620,7 +649,7 @@ describe('the record beside a usual cancel chance (LR-SF1)', () => {
     expect(rows(notInUsual(5, JFK_WIND, '2020-01-31', 'JFK'))).toEqual([
       'Windy days at JFK | 60 since 2020',
       'Cancelled at JFK | 5% in the wind',
-      'Elsewhere | 7% in the same weather',
+      'Other airports | 7% in the wind',
     ]);
   });
 
@@ -632,81 +661,115 @@ describe('the record beside a usual cancel chance (LR-SF1)', () => {
     ]);
   });
 
-  it('rounds as the page does: under 1% below 5 per mille, 1% at 5', () => {
+  it('rounds as the page does: <1% below 5 per mille, 1% at 5', () => {
     const at = (share: number, others: number): string[] =>
       rows(notInUsual(5, { days: 10, share, others }, '2020-01-31')).slice(1);
     expect(at(4, 4)).toEqual([
-      'Cancelled here | Under 1% in the wind',
-      'Elsewhere | Under 1% in the same weather',
+      'Cancelled here | <1% in the wind',
+      'Other airports | <1% in the wind',
     ]);
     expect(at(5, 5)).toEqual([
       'Cancelled here | 1% in the wind',
-      'Elsewhere | 1% in the same weather',
+      'Other airports | 1% in the wind',
     ]);
-    expect(at(14, 15)[1]).toBe('Elsewhere | 2% in the same weather');
+    expect(at(14, 15)[1]).toBe('Other airports | 2% in the wind');
   });
 
-  it('says which numbers are usual in one row and what they leave out in one more (LR-SF8)', () => {
+  it('says which numbers are usual in one plain note and what they leave out (LR-SF8)', () => {
     const wind = 'Strong wind in the forecast';
-    const which = (cancel: UsualShare, late: UsualShare | null): string[] =>
-      rows(usualFacts({ cancel, late, run: true }));
-    // Every combination: the same two rows, only the value naming which numbers changes.
+    const which = (cancel: UsualShare, late: UsualShare | null): string | null =>
+      usualNote(cancel, late);
     const said = SHARES.flatMap((cancel) =>
       [...SHARES, null].map((late) => [cancel, late, which(cancel, late)] as const),
     );
+    const tail = (what: string): string =>
+      `not a forecast. The usual rate is how often flights here ${what} at this time of year. It leaves out the weather and the FAA.`;
+    // Every combination: the same note, its subject naming which numbers and its middle what
+    // those numbers count.
     for (const [cancel, late, shown] of said) {
       if (cancel === 'none' && (late ?? 'none') === 'none') {
-        expect(shown).toEqual([]);
+        expect(shown).toBeNull();
         continue;
       }
-      expect(shown).toHaveLength(2);
-      expect(shown[0]).toMatch(/^Usual rate \| /u);
-      expect(shown[1]).toBe('Left out | Weather and the FAA');
+      const lateUsual = (late ?? 'none') !== 'none';
+      const what =
+        cancel === 'none'
+          ? 'leave 45+ min late'
+          : lateUsual
+            ? 'get cancelled or leave 45+ min late'
+            : 'get cancelled';
+      expect(shown?.endsWith(`the usual rate, ${tail(what)}`)).toBe(true);
+      // No rows for it: the note is the one place that says so.
+      expect(rows(usualFacts({ cancel, late, run: true }))).toEqual([]);
     }
-    expect(said.map(([cancel, late, shown]) => [cancel, late, shown[0] ?? null])).toEqual([
-      ['all', 'all', 'Usual rate | Both chances'],
-      ['all', 'part', 'Usual rate | Cancel chance, part of delay'],
-      ['all', 'none', 'Usual rate | Cancel chance'],
-      ['all', null, 'Usual rate | Cancel chance'],
-      ['part', 'all', 'Usual rate | Delay chance, part of cancel'],
-      ['part', 'part', 'Usual rate | Part of both chances'],
-      ['part', 'none', 'Usual rate | Part of the cancel chance'],
-      ['part', null, 'Usual rate | Part of the cancel chance'],
-      ['none', 'all', 'Usual rate | Delay chance'],
-      ['none', 'part', 'Usual rate | Part of the delay chance'],
+    expect(
+      said.map(([cancel, late, shown]) => [cancel, late, shown?.split(' the usual')[0] ?? null]),
+    ).toEqual([
+      ['all', 'all', 'Both chances are'],
+      ['all', 'part', 'The cancel chance and part of the delay chance are'],
+      ['all', 'none', 'The cancel chance is'],
+      ['all', null, 'The cancel chance is'],
+      ['part', 'all', 'The delay chance and part of the cancel chance are'],
+      ['part', 'part', 'Part of both chances is'],
+      ['part', 'none', 'Part of the cancel chance is'],
+      ['part', null, 'Part of the cancel chance is'],
+      ['none', 'all', 'The delay chance is'],
+      ['none', 'part', 'Part of the delay chance is'],
       ['none', 'none', null],
       ['none', null, null],
     ]);
+    // Plain words: every note reads at once. Its one long sentence says what the usual rate
+    // counts in full ("how often flights here get cancelled or leave 45+ min late at this time
+    // of year"), so it is held to 20 words, the others to 16, all at an easy grade.
+    for (const [, , shown] of said) {
+      if (shown === null) continue;
+      const { grade, longest } = measure(shown, ['FAA']);
+      expect(longest).toBeLessThanOrEqual(20);
+      expect(grade ?? 0).toBeLessThanOrEqual(7);
+      for (const sentence of shown.split('. ').filter((each) => !each.includes('how often')))
+        expect(measure(sentence, ['FAA']).longest).toBeLessThanOrEqual(16);
+    }
+    // The exact notes the panels show (flights-panel-look 6.4.3).
+    expect(usualNote('all', 'all')).toBe(
+      'Both chances are the usual rate, not a forecast. The usual rate is how often flights here get cancelled or leave 45+ min late at this time of year. It leaves out the weather and the FAA.',
+    );
+    expect(usualNote('all', 'none')).toBe(
+      'The cancel chance is the usual rate, not a forecast. The usual rate is how often flights here get cancelled at this time of year. It leaves out the weather and the FAA.',
+    );
+    expect(usualNote('part', 'none', ['MCI'])).toBe(
+      'Part of the cancel chance is the usual rate, not a forecast. The usual rate is how often flights at MCI get cancelled at this time of year. It leaves out the weather and the FAA.',
+    );
+    expect(usualNote('all', null, ['MCI', 'LAX'])).toBe(
+      'The cancel chance is the usual rate, not a forecast. The usual rate is how often flights at MCI and LAX get cancelled at this time of year. It leaves out the weather and the FAA.',
+    );
+    expect(usualNote('none', 'all')).toBe(
+      'The delay chance is the usual rate, not a forecast. The usual rate is how often flights here leave 45+ min late at this time of year. It leaves out the weather and the FAA.',
+    );
     // No half forms: nothing says the weather is left out of one number alone.
-    expect(said.flatMap(([, , shown]) => shown).join(' ')).not.toMatch(/in part\b|without/iu);
-    // The forecast's weather after the usual rows, never as "Why"; on a flight at its airport.
+    expect(said.map(([, , shown]) => shown ?? '').join(' ')).not.toMatch(/without/iu);
+    // The forecast's weather as a row, never as "Why"; on a flight at its airport.
     expect(rows(usualFacts({ cancel: 'all', late: 'none', run: true, reason: wind }))).toEqual([
-      'Usual rate | Cancel chance',
-      'Left out | Weather and the FAA',
       'Weather | Strong wind in the forecast',
     ]);
     expect(
       rows(usualFacts({ cancel: 'part', late: 'all', run: true, reason: wind, reasonAt: 'LAX' })),
-    ).toEqual([
-      'Usual rate | Delay chance, part of cancel',
-      'Left out | Weather and the FAA',
-      'At LAX | Strong wind in the forecast',
-    ]);
+    ).toEqual(['At LAX | Strong wind in the forecast']);
     // Nothing usual: no rows, not even the weather (the panel says its reason as "Why").
     expect(usualFacts({ cancel: 'none', late: 'none', run: true, reason: wind })).toEqual([]);
     // No run read: one Forecast row, the airports' form where they are known.
     expect(rows(usualFacts({ cancel: 'all', late: 'all', run: false }))).toEqual([
-      'Usual rate | Both chances',
-      'Left out | Weather and the FAA',
       'Forecast | None for this day yet',
     ]);
     expect(
       rows(usualFacts({ cancel: 'all', late: 'all', run: false, codes: ['MCI', 'LAX'] })),
-    ).toEqual([
-      'Usual rate | Both chances',
-      'Left out | Weather and the FAA',
-      'Forecast | Not ready for MCI and LAX',
-    ]);
+    ).toEqual(['Forecast | Not ready for MCI and LAX']);
+    // On a flight or a route, the airports the usual values are from, in place of "here".
+    expect(usualNote('all', 'none', ['MCI', 'LAX'])).toBe(
+      'The cancel chance is the usual rate, not a forecast. The usual rate is how often flights at MCI and LAX get cancelled at this time of year. It leaves out the weather and the FAA.',
+    );
+    // The one time of day left, from now to its end, the usual rate said as itself.
+    expect(nowChance('night', true)).toBe('Usual chance of a cancel from now to 5 am');
+    expect(nowChance('afternoon', false)).toBe('Chance of a cancel from now to 5 pm');
     expect(usualChance('2026-11-27', null)).toBe('Usual chance of a cancel on a Friday');
     // A day number over the blocks left today keeps its scope.
     expect(usualChance('2026-11-27', null, true)).toBe(
@@ -715,9 +778,22 @@ describe('the record beside a usual cancel chance (LR-SF1)', () => {
     expect(usualChance('2026-11-27', 'evening', true)).toBe(
       'Usual chance of a cancel on a Friday, 5 to 9 pm',
     );
+    // Times tied at the top, said by their hours (spanWords).
+    expect(usualChance('2026-11-29', ['afternoon', 'evening', 'night'])).toBe(
+      'Usual chance of a cancel on a Sunday, noon to 5 am',
+    );
+    expect(usualChance('2026-11-29', [], true)).toBe(
+      'Usual chance of a cancel for the rest of today',
+    );
+    expect(blockChance('2026-11-28', '2026-11-28', ['afternoon'])).toBe(
+      'Chance of a cancel today, noon to 5 pm',
+    );
+    expect(blockChance('2026-11-29', '2026-11-28', ['early', 'evening'])).toBe(
+      'Chance of a cancel tomorrow, 5 to 9 am and 5 to 9 pm',
+    );
     // A hub whose cancel chance is the usual rate says so on its line.
-    expect(hubChance(3, true)).toBe('Usual chance of a cancel today: under 1%');
-    expect(hubChance(3, false)).toBe('Chance of a cancel today: under 1%');
+    expect(hubChance(3, true)).toBe('Usual chance of a cancel today: <1%');
+    expect(hubChance(3, false)).toBe('Chance of a cancel today: <1%');
     // With no counts, the riskiest time left is named, never said as the whole day.
     expect(hubChance(90, false, 'evening')).toBe('Chance of a cancel this evening: 9%');
     expect(hubChance(90, true, 'early')).toBe('Usual chance of a cancel early today: 9%');
@@ -725,11 +801,59 @@ describe('the record beside a usual cancel chance (LR-SF1)', () => {
     expect(hubChance(90, 'none')).toBe('Chance of a cancel today: 9%');
     // In part (one block's usual and another's the forecast's at the same value): said so.
     expect(hubChance(90, 'part')).toBe('Chance of a cancel today, usual in part: 9%');
+    expect(hubChance(90, false, ['evening', 'night'])).toBe(
+      'Chance of a cancel today, 5 pm to 5 am: 9%',
+    );
+    expect(hubChance(90, false, ['night'])).toBe('Chance of a cancel tonight: 9%');
     // A pill by its cancel number's share.
-    expect(usualAnswer(20)).toBe('Usual rate. Cancel chance 2%.');
-    expect(usualAnswer(90, true)).toBe('Usual in part. Cancel chance 9%.');
+    expect(usualAnswer(20)).toBe('2% cancel, usual');
+    expect(usualAnswer(90, true)).toBe('9% cancel, usual in part');
     expect(usualNoteFor(['JFK'])).toBe(
-      'Usual means the usual rate for this time of year, in place of our forecast for JFK.',
+      'A chance marked usual is the usual rate at JFK, not a forecast. The usual rate is how often flights there get cancelled at this time of year. It leaves out the weather and the FAA.',
+    );
+    expect(flightsCopy.route.allUsual).toBe(
+      'We cannot pick a best time. Every chance here is the usual rate.',
+    );
+  });
+
+  it('says tied times by their hours, a run of times as one span', () => {
+    expect(spanWords(['early'])).toBe('5 to 9 am');
+    expect(spanWords(['afternoon', 'evening', 'night'])).toBe('noon to 5 am');
+    expect(spanWords(['evening', 'early'])).toBe('5 to 9 am and 5 to 9 pm');
+    expect(spanWords(['early', 'morning', 'night'])).toBe('5 am to noon and 9 pm to 5 am');
+    expect(overSpan(['early'])).toBe('5 to 9 am');
+    expect(overSpan(['early', 'morning'])).toBe('5 am to noon');
+    expect(overSpan(['early', 'morning', 'afternoon'])).toBe('5 am to 5 pm');
+    expect(overSpan(['early', 'morning', 'afternoon', 'evening'])).toBe('5 am to 9 pm');
+    expect(overLine('5 am to 9 pm')).toBe('Already over: 5 am to 9 pm.');
+    expect(flightsCopy.alreadyOver).toBe('Already over');
+  });
+
+  it('says the delay row as its cells write it, with its times where they differ', () => {
+    expect(row(lateFactAt(90, null))).toBe('45+ min late | 9%');
+    expect(row(lateFactAt(90, '9 pm to 5 am'))).toBe('45+ min late | 9%, 9 pm to 5 am');
+    expect(row(lateFactAt(3, 'noon to 5 pm'))).toBe('45+ min late | <1%, noon to 5 pm');
+  });
+
+  it('says the rough day chance as a forecast, the day as its chip says it (D6)', () => {
+    expect(roughLine(460, '2026-11-28', '2026-11-28')).toBe(
+      'Chance that 1 in 10 flights or more get cancelled today: 46%.',
+    );
+    expect(roughLine(80, '2026-11-29', '2026-11-28')).toBe(
+      'Chance that 1 in 10 flights or more get cancelled tomorrow: 8%.',
+    );
+    expect(roughLine(80, '2026-11-30', '2026-11-28')).toBe(
+      'Chance that 1 in 10 flights or more get cancelled on Monday: 8%.',
+    );
+    expect(roughLine(3, '2026-11-30', '2026-11-28')).not.toMatch(/usual/iu);
+    // Before 5 am the file's first day is the day before today: its chip says the date, and so
+    // does the line, never "today" (the "Today" chip is the next day).
+    expect(dayName('2026-11-28', '2026-11-29')).toBe('Sat, Nov 28');
+    expect(roughLine(460, '2026-11-28', '2026-11-29')).toBe(
+      'Chance that 1 in 10 flights or more get cancelled on Sat, Nov 28: 46%.',
+    );
+    expect(roughLine(80, '2026-12-08', '2026-11-28')).toBe(
+      'Chance that 1 in 10 flights or more get cancelled on Tue, Dec 8: 8%.',
     );
   });
 

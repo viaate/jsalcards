@@ -14,12 +14,29 @@ import {
   alertBody,
   alertEmail,
   alertRings,
+  cancelWords,
+  lateWords,
   liveBackups,
+  percentName,
+  riskWord,
   settingTime,
+  tripTitle,
   tripWhen,
   tripsCopy,
   type AlertFacts,
 } from '../../../copy-trips';
+import {
+  blockLine,
+  cancelAnswer,
+  cellChance,
+  cellLabel,
+  percent,
+  spoken,
+  stormRowLabel,
+  unbroken,
+  usualAnswer,
+  valueWords,
+} from '../../../copy-flights';
 import type {
   FlightsAirportLive,
   FlightsRoutes,
@@ -32,6 +49,7 @@ import {
   BACKUP_LEAD,
   NEARBY_LEAD,
   backupPlans,
+  forecastPlans,
   deadline,
   looksRisky,
   nearby,
@@ -205,6 +223,43 @@ describe('Backup plans (D18)', () => {
     expect(hubs.map((plan) => plan.legs.map((l) => l.number))).toEqual([[300, 400]]);
   });
 
+  it('marks a leg that rests on the usual rate, and ranks no plan with one', () => {
+    const ALL: [number, number, number] = [0b11111, 0b11111, 0b11111];
+    const base = inputs();
+    const atLax = new Map(base.live);
+    atLax.set('LAX', airportLive('LAX', TODAY, { usual: [ALL, ALL, ALL, ALL] }));
+    const usual = { ...base, live: atLax };
+    const plans = backupPlans(usual);
+    // A plan that lands at LAX rests on its usual rate; one to BUR does not.
+    for (const plan of plans) {
+      const last = must(plan.legs.at(-1));
+      expect(last.usual).toBe(last.to === 'LAX');
+    }
+    const ranked = forecastPlans(plans);
+    expect(ranked.length).toBeGreaterThan(0);
+    expect(ranked.every((plan) => plan.legs.at(-1)?.to === 'BUR')).toBe(true);
+    // With forecasts at every end, nothing is left out.
+    expect(forecastPlans(backupPlans(base))).toEqual(backupPlans(base));
+    // Your flight: the usual rate in part (MCI's own forecast at the other end), then as a whole.
+    expect(must(tripPlan(usual)).legs[0]).toMatchObject({ usual: true, allUsual: false });
+    atLax.set('MCI', airportLive('MCI', TODAY, { usual: [ALL, ALL, ALL, ALL] }));
+    expect(must(tripPlan({ ...base, live: atLax })).legs[0]).toMatchObject({
+      usual: true,
+      allUsual: true,
+    });
+    expect(must(tripPlan(base)).legs[0]).toMatchObject({ usual: false, allUsual: false });
+    // What the panel says then: no plan, no on-time number, no verdict built on the usual rate.
+    expect(tripsCopy.backup.usualOwn).toBe(
+      'This flight’s chance is the usual rate, not a forecast. We rank backup plans only from a forecast.',
+    );
+    expect(tripsCopy.backup.usualOwnPart).toBe(
+      'Part of this flight’s chance is the usual rate. We rank backup plans only from a forecast.',
+    );
+    expect(tripsCopy.backup.noneForecast).toBe(
+      'We found no other flight with a forecast for this trip.',
+    );
+  });
+
   it('ranks the safer plans same airline first, then by chance (D11), as the alerts do', () => {
     const plans = backupPlans(inputs());
     const own = must(tripPlan(inputs()));
@@ -237,6 +292,8 @@ describe('Backup plans (D18)', () => {
           arrives: 0,
           cancel: 1,
           late: 1,
+          usual: false,
+          allUsual: false,
         },
       ],
       chance,
@@ -333,6 +390,12 @@ describe('the money words and no price or seat claims (D18)', () => {
       'We don’t see prices or seats. Check with the airline before you switch.',
     );
     expect(tripsCopy.backup.rules.join(' ')).toMatch(/money back/);
+  });
+  it('says what a ticket allows once: in the advice for it, never again in the rules beside it', () => {
+    for (const rule of tripsCopy.backup.rules) expect(rule).not.toMatch(/economy|ticket/iu);
+    for (const advice of Object.values(tripsCopy.advice)) {
+      for (const rule of tripsCopy.backup.rules) expect(advice).not.toContain(rule);
+    }
   });
   it('never claims a seat, a fare, a sale or a sure thing', () => {
     for (const line of words) {
@@ -645,8 +708,12 @@ describe('alert facts and their words (D12)', () => {
     expect(liveBackups(near, first.departs - 179 * 60)).toEqual([]);
     expect(liveBackups(near, first.departs - 180 * 60)).toHaveLength(1);
     // The email, sent at once, says the same backups; read later, it drops the gone ones.
+    // (Its title names the trip's own flight, "WN 1234, MCI to LAX": the backup's sentence is not.)
     expect(alertEmail(facts, 'https://snowlightmap.com/', first.departs).text).not.toContain(
-      `WN ${String(first.number)},`,
+      `Leave a day early: WN ${String(first.number)},`,
+    );
+    expect(alertEmail(facts, 'https://snowlightmap.com/', sentAt + 60).text).toContain(
+      `Leave a day early: WN ${String(first.number)},`,
     );
   });
   it('a push shown 30 or 45 minutes late drops a backup that was 2 h 05 min out when sent, and says none is left (TRAV-R4-B1, B2)', () => {
@@ -1024,12 +1091,12 @@ describe('alert facts and their words (D12)', () => {
       must(readAlert(SENT.chance)),
       'https://snowlightmap.com/?mode=flights&page=trips',
     );
-    expect(mail.subject).toBe('WN 1234 · MCI to LAX: 31% chance of a cancel.');
+    expect(mail.subject).toBe('WN 1234, MCI to LAX: 31% chance of a cancel.');
     const lines = mail.text.split('\n');
     expect(lines.slice(0, 4)).toEqual([
       tripsCopy.email.brand,
       '',
-      'WN 1234 · MCI to LAX',
+      'WN 1234, MCI to LAX',
       'Tue, Jan 6 at 10:00 am',
     ]);
     expect(mail.text).toContain(tripsCopy.advice.regular);
@@ -1056,5 +1123,100 @@ describe('Google’s answer from /google.html', () => {
     expect(takeGoogleReturn(storage)).toEqual({ code: 'c', state: 's', error: null });
     expect(takeGoogleReturn(storage)).toBeNull();
     expect(takeGoogleReturn(null)).toBeNull();
+  });
+});
+
+describe('a percent under one, as the owner asked (LEAD RULING 2)', () => {
+  it('writes <1%, never "Under 1%", in Flights and in trips', () => {
+    expect(percent(4)).toBe('<1%');
+    expect(percent(0)).toBe('<1%');
+    expect(percent(5)).toBe('1%');
+    expect(percentName(0)).toBe('<1%');
+    expect(percentName(26)).toBe('26%');
+    expect(cancelWords(0)).toBe('<1% chance of a cancel');
+    expect(lateWords(0)).toBe('<1% chance of a 45+ minute delay');
+    expect(cancelAnswer(3)).toBe('<1% cancel');
+    expect(usualAnswer(3)).toBe('<1% cancel, usual');
+  });
+
+  it('says it as words where a cell, a row or a pill has its own text for a screen reader', () => {
+    expect(spoken('<1% cancel, usual')).toBe('under 1 percent cancel, usual');
+    expect(spoken('4% cancel')).toBe('4% cancel');
+    expect(cellLabel('Tomorrow', 'morning', cellChance(3, false))).toBe(
+      'Tomorrow, Morning: under 1 percent chance of a cancel',
+    );
+    expect(blockLine('evening', valueWords(3, false), valueWords(300, false, 'cancel'))).toBe(
+      'Evening, 5 to 9 pm. Cancel: under 1 percent. 45+ min late: 30%, high risk.',
+    );
+    expect(stormRowLabel('Snow, Jan 4', percent(2))).not.toContain('<');
+  });
+
+  it('leaves no "Under 1%" and no dot separator in the Flights and trips sources', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const files = [
+      '../../../copy-flights.ts',
+      '../../../copy-trips.ts',
+      ...[
+        'AirportPanel',
+        'BackupPlans',
+        'Facts',
+        'FlightPanel',
+        'FlightsMode',
+        'Hero',
+        'RecordBox',
+        'RecordPanel',
+        'RoutePanel',
+        'Said',
+        'StormsPanel',
+        'TripTools',
+        'TripsPanel',
+      ].map((name) => `../${name}.svelte`),
+    ];
+    for (const file of files) {
+      const text = readFileSync(path.resolve(here, file), 'utf8');
+      expect(text, file).not.toMatch(/Under 1%|under 1%/u);
+      expect(text, file).not.toMatch(/[\u00b7\u2022]|&middot;|&bull;/u);
+    }
+  });
+});
+
+describe('a trip in the list', () => {
+  it('names its flight and route with a comma, never a dot', () => {
+    expect(tripTitle('WN', 1234, 'MCI', 'LAX')).toBe('WN 1234, MCI to LAX');
+  });
+
+  it('gives no level word where its chance is the usual rate, in whole or in part', () => {
+    expect(riskWord('low', 'all')).toBe(tripsCopy.rows.usual);
+    expect(riskWord('cancel', 'part')).toBe(tripsCopy.rows.usualPart);
+    expect(riskWord('cancel', 'none')).toBe('High risk');
+    for (const level of ['low', 'delay', 'cancel'] as const) {
+      expect(riskWord(level, 'all')).not.toMatch(/risk/iu);
+      expect(riskWord(level, 'part')).not.toMatch(/risk/iu);
+    }
+  });
+});
+
+describe('a line drawn on a panel', () => {
+  it('never breaks inside a time, a span of hours, an age or a month', () => {
+    const show = (text: string): string => unbroken(text).replaceAll('\u00a0', '_');
+    expect(show('Chance of a cancel tomorrow, 9 am to noon')).toBe(
+      'Chance of a cancel tomorrow, 9_am_to_noon',
+    );
+    expect(show('Chance of a cancel today, 5 to 9 pm and noon to 5 pm')).toBe(
+      'Chance of a cancel today, 5_to_9_pm and noon_to_5_pm',
+    );
+    expect(show('Usual chance of a cancel from now to 5 am')).toBe(
+      'Usual chance of a cancel from now to 5_am',
+    );
+    expect(show('This morning: what usually flies, from Oct 2026')).toBe(
+      'This morning: what usually flies, from Oct_2026',
+    );
+    expect(show('No waiver yet. Checked 5 min ago. Old: from 3 h ago.')).toBe(
+      'No waiver yet. Checked 5_min_ago. Old: from 3_h_ago.',
+    );
+    // Not a time: left as it is.
+    expect(show('Chance that 1 in 10 flights or more get cancelled today: 46%.')).toBe(
+      'Chance that 1 in 10 flights or more get cancelled today: 46%.',
+    );
   });
 });

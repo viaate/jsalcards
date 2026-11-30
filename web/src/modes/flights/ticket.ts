@@ -2,7 +2,7 @@
  * The advice by ticket type (flights spec D19) with the airline's waiver (D20, waivers spec W8).
  * The ticket type never changes the chance; it changes what switching costs. With a waiver found
  * on the airline's own page, the advice leads with "You can change for free"; with none found,
- * D19's advice stands, plus "We will tell you if one appears"; unclear or not checked, D19's
+ * D19's advice stands, plus "We will tell you if the airline posts a travel waiver"; unclear or not checked, D19's
  * advice plus that line and the airline's link. Never a waiver that was not read (W1).
  */
 import {
