@@ -56,7 +56,7 @@ export interface HabitView {
   readonly key: readonly { readonly mark: DayMark; readonly label: string }[];
   /** "No school on all 6.", in strong type, or null. */
   readonly lead: string | null;
-  /** The gap, the few days or the lists, or null. */
+  /** The gap, the districts near it on its few days, or the lists; or null. */
   readonly text: string | null;
   /** Whether the record changes the chance, on the day it is for, or null. */
   readonly end: string | null;
@@ -276,23 +276,17 @@ interface Ending {
  * The habit box (WHY-V2 3): the title names the district and the kind of day; a complete record
  * shows its days as marks with a key, then the lead, the gap to the districts near it only where
  * the test or a gap of a day says one, and the ending; a closings-only record says what the
- * lists show and is never judged; with none, only that.
+ * lists show and is never judged. Under 5 days of its own, the box says the districts near it on
+ * those days; with no record, or no standing file, it has no lead and no text, and the panel
+ * shows no box (ui/WhyBuild.svelte): never that the files hold too few of a school's days (the
+ * owner, Nov 30).
  */
 function habitView(unit: Unit | null, klass: StepClass, ending: Ending, name: string): HabitView {
   const { day, percent } = ending;
   const title = build.recordTitle(name, klass);
-  const empty = { title, days: null, key: [], lead: null };
-  if (unit === null) {
-    // No standing file to read: only what is true without it. An own base's start row says
-    // already that its own past days made the chance, so the box does not say it again.
-    const end =
-      ending.kind === 'alert'
-        ? null
-        : ending.kind === 'ordinary'
-          ? build.notStorm(day, percent)
-          : build.notUsed(day, percent);
-    return { ...empty, text: build.recordCannot, end };
-  }
+  const empty = { title, days: null, key: [], lead: null, text: null, end: null };
+  // No standing file to read: no record and no area to say, so nothing.
+  if (unit === null) return empty;
   const full = unit.full;
   if (full !== null) {
     const { noSchool, home, of } = full;
@@ -312,7 +306,7 @@ function habitView(unit: Unit | null, klass: StepClass, ending: Ending, name: st
     const verdict = verdictOf({ closed: noSchool, of }, p);
     const text =
       of < HABIT_DAYS
-        ? build.recordFew(of)
+        ? build.recordNear(of, full.same100 / 100)
         : build.recordGap(
             noSchool,
             of,
@@ -329,25 +323,16 @@ function habitView(unit: Unit | null, klass: StepClass, ending: Ending, name: st
   }
   // A closings-only record (the lists) is never judged: its open days are mostly unseen.
   const record = unit.record;
-  const listed = record !== null && record.of > 0;
+  // No record of the kind: nothing (the file holds no area count for it either).
+  if (record === null || record.of <= 0) return empty;
   // An own base's start row says already that these days made the chance: no ending again.
   const end =
     ending.kind === 'alert'
       ? null
-      : !listed
-        ? null
-        : ending.kind === 'ordinary'
-          ? build.notStorm(day, percent)
-          : build.notUsed(day, percent);
-  // With no record of the kind, "none on file" only where the chance does not come from its own
-  // past days: beside an own base's start row ("This chance comes from {d}'s own past days"),
-  // only that the box cannot show them, never "none" (WHY-V2 truth rule).
-  const text = listed
-    ? build.recordLists(record.closed, record.of)
-    : ending.kind === 'alert'
-      ? build.recordUnseen
-      : build.recordNone;
-  return { ...empty, text, end };
+      : ending.kind === 'ordinary'
+        ? build.notStorm(day, percent)
+        : build.notUsed(day, percent);
+  return { ...empty, text: build.recordLists(record.closed, record.of), end };
 }
 
 export interface StepsInput {

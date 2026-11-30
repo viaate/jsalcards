@@ -28,7 +28,7 @@ import {
   whyView,
 } from '../chance';
 import { Reason } from '../../types/generated';
-import type { ClosingsFile, Status } from '../../types/generated';
+import type { ClosingsFile, StandingFile, Status } from '../../types/generated';
 import type { ChanceInput, DistrictNaming, Names, WhyView } from '../chance';
 import {
   A_CLOSINGS,
@@ -800,6 +800,16 @@ describe('what the section leaves out', () => {
         reasons: [],
       } as unknown as WhyDetail,
     };
+    // Its standing file's record of storm warning days, so the past days box shows (with none,
+    // it shows no box and no ending at all).
+    const file = {
+      flags: [0],
+      winter: [[4, 1.4, 0.3]],
+      region: { advisory: [], warning: [], cold: [] },
+      held: { advisory: [], warning: [], cold: [] },
+      record: { advisory: [], warning: [[0, 3, 0, 5]], cold: [] },
+      record_sum: { advisory: [0, 0, 0], warning: [3, 0, 5], cold: [0, 0, 0] },
+    } as unknown as StandingFile;
     const end = (day: string, now: Date): string | null | undefined =>
       whyView({
         detail: pooled,
@@ -809,6 +819,7 @@ describe('what the section leaves out', () => {
         nameOf: NAME_OF,
         now,
         zones: HERE,
+        steps: { file, unit: { kind: 'district', index: 0 }, forecastCheck: [] },
       })?.habit.end;
     // Monday 9:05 PM in Kansas City, for Tuesday: the evening before.
     expect(end('2026-01-13', A_NOW)).toBe('This does not change Tuesday’s 30% yet.');

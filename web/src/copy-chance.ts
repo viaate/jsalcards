@@ -2301,17 +2301,23 @@ const build = {
       ? `That is a bit fewer than districts near it, about ${nearDays} of ${String(of)}.`
       : `That is a bit more than districts near it, about ${nearDays} of ${String(of)}.`;
   },
-  /** COPY-RULES 3.5 says "Only {n} on file.", which the per-sentence grade test of the records
-   * (steps.test.ts, from records-mo) grades 6.6 alone; "Only {n} days on file." grades 5.2. */
-  recordFew: (of: number) =>
-    `Only ${String(of)} ${of === 1 ? 'day' : 'days'} on file. That is too few to tell a habit.`,
+  /**
+   * A complete record of under 5 days, said by the area as a whole (the owner, Nov 30: never
+   * that a school's own days are too few): the districts near it on those same days (`near`,
+   * their no-school days summed, as recordGap counts them). One day is said by its share.
+   */
+  recordNear: (of: number, near: number) => {
+    if (!Number.isInteger(of) || of < 1 || !(near >= 0 && near <= of))
+      throw new RangeError('copy: the districts near it are counted on its own days');
+    if (of > 1)
+      return `Districts near it had no school on about ${String(Math.round(near))} of those ${String(of)} days.`;
+    if (near === 0.5) return 'Half the districts near it had no school that day.';
+    return near > 0.5
+      ? 'Most districts near it had no school that day.'
+      : 'Most districts near it had school that day.';
+  },
   recordLists: (closed: number, of: number) =>
     `Closed on ${String(closed)} of ${String(of)} in past closing lists. Those lists show mostly days off.`,
-  recordNone: 'None on file yet.',
-  /** An own base with no record of the kind shown: its own past days made the chance (the start
-   * row says so), so never "none" here, only that the box cannot show them. */
-  recordUnseen: 'We cannot show them here yet.',
-  recordCannot: 'We cannot show its past days right now.',
   /** The endings, on the day the chance is for (WHY-V2 V3): null `day` is today. */
   notUsed: (day: string | null, n: number) =>
     `This does not change ${dayOwn(day, false)} ${String(n)}% yet.`,

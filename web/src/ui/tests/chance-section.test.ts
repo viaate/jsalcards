@@ -694,7 +694,7 @@ describe('the why in plain words (WHY-PLAIN)', () => {
             { mark: 'school', label: 'School 1' },
           ],
           lead: 'No school on 2 of 3.',
-          text: 'Only 3 days on file. That is too few to tell a habit.',
+          text: 'Districts near it had no school on about 3 of those 3 days.',
           end: 'This does not change Tuesday’s 64% yet.',
         },
         still: 'No change from the snow.',
@@ -788,11 +788,34 @@ describe('the why in plain words (WHY-PLAIN)', () => {
     expect(target.querySelector('.habit .cells')?.getAttribute('aria-hidden')).toBe('true');
     expect(words(target, '.habit-key .key-item')).toEqual(['Closed 1', 'Remote 1', 'School 1']);
     expect(words(target, '.habit-text')).toEqual([
-      'No school on 2 of 3. Only 3 days on file. That is too few to tell a habit.',
+      'No school on 2 of 3. Districts near it had no school on about 3 of those 3 days.',
     ]);
     expect(words(target, '.habit-text strong')).toEqual(['No school on 2 of 3.']);
     expect(words(target, '.habit-end')).toEqual(['This does not change Tuesday’s 64% yet.']);
     expect(words(target, '.how a')).toEqual(['How Snowlight guesses']);
+    void unmount(app);
+    target.remove();
+  });
+
+  it('shows no past days box with nothing of the record to say, never one that says so (the owner, Nov 30)', () => {
+    vi.useFakeTimers({ now: A_NOW });
+    const target = document.createElement('div');
+    document.body.append(target);
+    const view = plainView();
+    if (view.why === null) throw new Error('no why');
+    const bare = {
+      ...view,
+      why: {
+        ...view.why,
+        habit: { ...view.why.habit, days: null, key: [], lead: null, text: null, end: null },
+      },
+    };
+    const app = mount(ChanceSection, { target, props: { chance: bare } });
+    flushSync();
+    expect(target.querySelector('.why-title')).not.toBeNull();
+    expect(target.querySelector('.habit')).toBeNull();
+    expect(target.textContent).not.toContain('past winter advisory days');
+    expect(target.querySelector('.how')).not.toBeNull();
     void unmount(app);
     target.remove();
   });

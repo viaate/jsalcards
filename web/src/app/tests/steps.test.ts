@@ -247,8 +247,12 @@ describe('the why in plain words', () => {
     expect(charter?.headline).toBe(
       'A typical district in this school’s county gets few storm warnings. Places like that close more on each one.',
     );
-    expect(charter?.habit.text).toBe('None on file yet.');
-    expect(charter?.habit.end).toBeNull();
+    // No record of the kind: no past days box at all, never that there is none.
+    expect([charter?.habit.lead, charter?.habit.text, charter?.habit.end]).toEqual([
+      null,
+      null,
+      null,
+    ]);
     const school = stepsView({
       ...input(classDay(57, [], null, { of: 'private_schools' }), 0.57, {
         unit: { kind: 'school', index: 0 },
@@ -256,7 +260,7 @@ describe('the why in plain words', () => {
       district: 'Lake Tahoe School',
     });
     expect(school?.habit.title).toBe('Lake Tahoe School’s past storm warning days');
-    expect(school?.habit.text).toBe('None on file yet.');
+    expect([school?.habit.lead, school?.habit.text]).toEqual([null, null]);
     expect(school?.rows[1]?.text).toMatch(
       /^For a private school, we use the districts in its county\./u,
     );
@@ -279,8 +283,8 @@ describe('the why in plain words', () => {
     expect(view?.rows[0]?.text).toBe(
       'A winter storm warning is out for Thursday. For Tahoe-Truckee, days like that start at 31%. Tahoe-Truckee gets more storm warnings than a typical district. Places like that close less often on each one.',
     );
-    expect(view?.habit.text).toBe('We cannot show its past days right now.');
-    expect(view?.habit.end).toBe('This does not change Thursday’s 63% yet.');
+    // No standing file: no past days box, never that they cannot be shown.
+    expect([view?.habit.lead, view?.habit.text, view?.habit.end]).toEqual([null, null, null]);
     expect(view?.headline).toBe(
       'The forecast has more snow than usual here, so the chance goes up.',
     );
@@ -408,11 +412,11 @@ describe('the habit, true to what it measures and to the base', () => {
       expect(view?.habit.end).toBeNull();
       if (view !== null) readsPlain(view);
     }
-    // An own base of a weather with no record of it: its own days made the chance, so the box
-    // says only that it cannot show them, never "None on file yet." (B1).
+    // An own base of a weather with no record of it: its own days made the chance, and the box
+    // has nothing to show of them, so there is none (the owner, Nov 30).
     const own = ordinary({ kind: 'similar_days', weather: 'advisory' });
-    expect([own?.habit.text, own?.habit.end]).toEqual(['We cannot show them here yet.', null]);
-    // No standing file: only what is true without it.
+    expect([own?.habit.lead, own?.habit.text, own?.habit.end]).toEqual([null, null, null]);
+    // No standing file: no box.
     const bare = stepsView({
       ...input(
         {
@@ -429,10 +433,7 @@ describe('the habit, true to what it measures and to the base', () => {
       ),
       source: null,
     });
-    expect([bare?.habit.text, bare?.habit.end]).toEqual([
-      'We cannot show its past days right now.',
-      null,
-    ]);
+    expect([bare?.habit.lead, bare?.habit.text, bare?.habit.end]).toEqual([null, null, null]);
     expect(bare?.rows[0]?.text).toContain('This chance comes from Tahoe-Truckee’s own past days');
   });
 
@@ -483,6 +484,12 @@ describe('the habit, true to what it measures and to the base', () => {
           named && base.kind !== 'pooled' && (view.rows[0]?.text ?? '').includes('own past days');
         if (fromOwn) own += 1;
         expect([base, fromOwn && view.habit.text === 'None on file yet.']).toEqual([base, false]);
+        // Never that a school's days are too few, or not on file, or cannot be shown (the owner,
+        // Nov 30).
+        expect([base, /on file|too few|cannot show/iu.test(strings(view).join(' '))]).toEqual([
+          base,
+          false,
+        ]);
         expect([base, fromOwn && /none|no days/iu.test(view.habit.text ?? '')]).toEqual([
           base,
           false,
@@ -515,7 +522,7 @@ describe('the habit, true to what it measures and to the base', () => {
     const advisory = ordinary({ kind: 'pooled', scope: 'state', alert: null, weather: 'advisory' });
     expect([advisory?.habit.title, advisory?.habit.text, advisory?.habit.end]).toEqual([
       'Tahoe-Truckee’s past winter advisory days',
-      'None on file yet.',
+      null,
       null,
     ]);
   });
@@ -748,8 +755,8 @@ describe('the truth of every row', () => {
           view.rows.length === 1 ? /That sets this chance\.$/u : /The parts below add up/u,
         );
     }
-    // No record of the kind here: only that, and never "like most".
-    expect([view.habit.text, view.habit.end]).toEqual(['None on file yet.', null]);
+    // No record of the kind here: no box, and never "like most".
+    expect([view.habit.lead, view.habit.text, view.habit.end]).toEqual([null, null, null]);
     readsPlain(view);
   });
 });
@@ -1170,15 +1177,19 @@ describe('a complete record (records-mo, WHY-V2 3)', () => {
       // A gap under a day, or one that rounds to its own: nothing.
       [row(7, 2, 13, 719), 'No school on 7 of 13.'],
       [row(6, 0, 9, 510), 'No school on 6 of 9.'],
-      // Under 5 days: too few, never a gap.
+      // Under 5 days: never a verdict or a gap, and never "too few": the districts near it on
+      // those same days (the owner, Nov 30).
       [
         row(2, 1, 3, 255),
-        'No school on 2 of 3. Only 3 days on file. That is too few to tell a habit.',
+        'No school on 2 of 3. Districts near it had no school on about 3 of those 3 days.',
       ],
       [
         row(3, 0, 3, 100),
-        'No school on 3 of 3. Only 3 days on file. That is too few to tell a habit.',
+        'No school on 3 of 3. Districts near it had no school on about 1 of those 3 days.',
       ],
+      [row(1, 0, 1, 80), 'No school on 1 of 1. Most districts near it had no school that day.'],
+      [row(0, 0, 1, 20), 'No school on 0 of 1. Most districts near it had school that day.'],
+      [row(1, 0, 1, 50), 'No school on 1 of 1. Half the districts near it had no school that day.'],
     ];
     for (const [full, said] of cases) {
       const habit = habitOf(full);
@@ -1207,7 +1218,7 @@ describe('a complete record (records-mo, WHY-V2 3)', () => {
   it('reads a record that does not add up as no complete record', () => {
     // More at home than with no school: not a record the box can show.
     const habit = habitOf(row(2, 3, 6, 300));
-    expect([habit?.lead, habit?.days, habit?.text]).toEqual([null, null, 'None on file yet.']);
+    expect([habit?.lead, habit?.days, habit?.text]).toEqual([null, null, null]);
   });
 
   it('words each lead and gap at the edges', () => {

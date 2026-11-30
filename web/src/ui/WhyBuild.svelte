@@ -98,31 +98,34 @@
     {#if why.still !== null}<p class="quiet">{why.still}</p>{/if}
   </div>
 
-  <!-- The past days, a box of their own under the build-up's hairline. -->
-  <div class="habit" role="group" aria-labelledby={habitId}>
-    <h4 class="habit-title" id={habitId}>{why.habit.title}</h4>
-    {#if why.habit.days !== null && why.habit.days.length > 0}
-      <div class="cells" aria-hidden="true">
-        {#each why.habit.days as mark, i (i)}<span class="cell is-{mark}"></span>{/each}
-      </div>
-    {/if}
-    {#if why.habit.key.length > 0}
-      <p class="habit-key">
-        {#each why.habit.key as item (item.mark)}
-          <span class="key-item"
-            ><span class="key is-{item.mark}" aria-hidden="true"></span>{item.label}</span
-          >
-        {/each}
-      </p>
-    {/if}
-    {#if why.habit.lead !== null || why.habit.text !== null}
+  <!--
+    The past days, a box of their own under the build-up's hairline: only with something of the
+    record to say (app/steps.ts habitView), never a box that says there is none.
+  -->
+  {#if why.habit.lead !== null || why.habit.text !== null}
+    <div class="habit" role="group" aria-labelledby={habitId}>
+      <h4 class="habit-title" id={habitId}>{why.habit.title}</h4>
+      {#if why.habit.days !== null && why.habit.days.length > 0}
+        <div class="cells" aria-hidden="true">
+          {#each why.habit.days as mark, i (i)}<span class="cell is-{mark}"></span>{/each}
+        </div>
+      {/if}
+      {#if why.habit.key.length > 0}
+        <p class="habit-key">
+          {#each why.habit.key as item (item.mark)}
+            <span class="key-item"
+              ><span class="key is-{item.mark}" aria-hidden="true"></span>{item.label}</span
+            >
+          {/each}
+        </p>
+      {/if}
       <p class="habit-text">
         {#if why.habit.lead !== null}<strong>{why.habit.lead}</strong>{/if}
         {#if why.habit.text !== null}{why.habit.text}{/if}
       </p>
-    {/if}
-    {#if why.habit.end !== null}<p class="habit-end">{why.habit.end}</p>{/if}
-  </div>
+      {#if why.habit.end !== null}<p class="habit-end">{why.habit.end}</p>{/if}
+    </div>
+  {/if}
   <div class="how">
     <LegalLinks pages={['how']} />
   </div>

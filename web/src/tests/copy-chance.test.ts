@@ -400,14 +400,7 @@ const DAYS = [null, ...WEEKDAYS] as const;
 
 /** Every sentence the build-up shows (WHY-V2, COPY-RULES 1 to 5), in every form. */
 function buildForms(): string[] {
-  const out: string[] = [
-    build.saidOpenLine,
-    build.recordNone,
-    build.recordCannot,
-    build.recordUnseen,
-    build.heldLine(true),
-    build.heldLine(false),
-  ];
+  const out: string[] = [build.saidOpenLine, build.heldLine(true), build.heldLine(false)];
   for (const k of CLASSES) {
     out.push(build.startLine(k));
     for (const place of [true, false]) {
@@ -448,10 +441,12 @@ function buildForms(): string[] {
     out.push(build.snowGap(s, u));
   }
   for (const n of [1, 3, 4, 5, 6, 13, 40]) {
-    out.push(build.recordFew(n));
+    for (const near of [0, 0.4, 0.5, 0.6, n * 0.6, n]) {
+      if (near <= n) out.push(build.recordNear(n, near));
+    }
     for (const k of [0, 1, Math.floor(n / 2), n]) {
       out.push(build.recordLead(k, n));
-      out.push(`${build.recordLead(k, n)} ${build.recordFew(n)}`);
+      out.push(`${build.recordLead(k, n)} ${build.recordNear(n, Math.min(n, k + 0.4))}`);
       for (const near of [0, 0.4, k - 1.4, k + 1.6, n * 0.9, n]) {
         for (const verdict of ['close', 'hold', null] as const) {
           const gap = build.recordGap(k, n, Math.max(0, near), verdict);
@@ -682,13 +677,21 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     expect(build.still('warning', false, null)).toBeNull();
   });
 
-  it('says the past days box in the words of COPY-RULES 3, the few-days form word for word', () => {
-    // "days" kept: the rule's "Only 3 on file." grades 6.6 as a sentence alone (see recordFew).
-    expect(build.recordFew(3)).toBe('Only 3 days on file. That is too few to tell a habit.');
-    expect(build.recordFew(1)).toBe('Only 1 day on file. That is too few to tell a habit.');
-    expect(build.recordNone).toBe('None on file yet.');
-    // An own base's box never says "none" (the start row says its own days made the chance).
-    expect(build.recordUnseen).not.toMatch(/none|no days|not on file/iu);
+  it('says a few days by the districts near it, never that they are too few (the owner, Nov 30)', () => {
+    expect(build.recordNear(3, 2.55)).toBe(
+      'Districts near it had no school on about 3 of those 3 days.',
+    );
+    expect(build.recordNear(4, 1.4)).toBe(
+      'Districts near it had no school on about 1 of those 4 days.',
+    );
+    expect(build.recordNear(1, 0.8)).toBe('Most districts near it had no school that day.');
+    expect(build.recordNear(1, 0.2)).toBe('Most districts near it had school that day.');
+    expect(build.recordNear(1, 0.5)).toBe('Half the districts near it had no school that day.');
+    expect(() => build.recordNear(3, 3.1)).toThrow(RangeError);
+    expect(() => build.recordNear(0, 0)).toThrow(RangeError);
+    // No line of the build-up says a school's days are too few, not on file, or cannot be shown.
+    const copy = Object.keys(build).join(' ');
+    expect(copy).not.toMatch(/recordFew|recordNone|recordUnseen|recordCannot/u);
   });
 
   it('gives every kind of row its own title, no two alike in their first three words (S6)', () => {

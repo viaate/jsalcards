@@ -4697,12 +4697,12 @@ test.describe('with data staged', () => {
     expect(actions?.y).toBeGreaterThan((hero?.y ?? 0) + (hero?.height ?? 0));
     // The night above the why (the owner, Nov 19): the chance and its why at most 1,250 px with
     // the folds closed, the hour-by-hour chart drawn above the why and not counted.
-    // Its start row says the chance comes from its own past days, so the past days box does not
-    // say it again (said once).
+    // Its start row says the chance comes from its own past days; with no standing file read,
+    // there is no past days box to say anything more (the owner, Nov 30).
     await expect(section.locator('.why .sum > li').first().locator('.says')).toContainText(
       'This chance comes from Shawnee Mission’s own past days like this.',
     );
-    await expect(section.locator('.habit-end')).toHaveCount(0);
+    await expect(section.locator('.habit')).toHaveCount(0);
     await expect(section.locator('figure')).toHaveCount(1);
     const tall = await whyHeight(sheet);
     if (process.env.SNOWLIGHT_STEPS_SHOT !== undefined) {
@@ -4712,8 +4712,8 @@ test.describe('with data staged', () => {
     // Up to full height, then down to the sum: every part of the section inside the sheet.
     await sheet.locator('.grip').tap();
     await expect(sheet).toHaveAttribute('data-detent', 'full');
-    // The build-up and the past days box are each a part of their own.
-    for (const part of ['.delay', '.moments', '.chart', '.why', '.habit']) {
+    // The build-up is a part of its own.
+    for (const part of ['.delay', '.moments', '.chart', '.why']) {
       const node = section.locator(part);
       await node.scrollIntoViewIfNeeded();
       const box = await node.boundingBox();
@@ -4907,18 +4907,15 @@ test.describe('with data staged', () => {
         );
         await expect.poll(said).toMatch(item.words);
         // Never a share of a record, never a hedge, and inside the panel's width; with no
-        // standing file the habit box says it cannot show the habit.
+        // standing file there is no past days box at all, never one that says it cannot show
+        // them (the owner, Nov 30).
         expect(await said()).not.toMatch(/recorded|read live|about/u);
-        await expect(section.locator('.habit-text')).toHaveText(
-          chanceFormat.plain.build.recordCannot,
-        );
-        // The day the chance is for: "today’s" for Tuesday's (before 7:30 AM Tuesday in Kansas
-        // City), the weekday for a later day's, as the hero names it.
+        await expect(section.locator('.why-title')).toBeVisible();
+        await expect(section.locator('.habit')).toHaveCount(0);
+        await expect(section).not.toContainText(/on file|too few|cannot show/u);
+        // The day the chance is for, as the hero names it.
         await expect(section.locator('.meaning')).toContainText(
           chanceFormat.chanceOn(item.day === null ? '2026-01-13' : '2026-01-14'),
-        );
-        await expect(section.locator('.habit-end')).toHaveText(
-          chanceFormat.plain.build.notUsed(item.day, Math.round(item.chance * 100)),
         );
         await base.scrollIntoViewIfNeeded();
         const box = await base.boundingBox();
@@ -5027,6 +5024,26 @@ test.describe('with data staged', () => {
       live: false,
       of: 'districts',
     };
+    // The box shows only with a record to say (the owner, Nov 30): the file names its standing
+    // file, which the page reads ahead for a storm-class day (an outlook no school uses), with
+    // 5 of Shawnee Mission's storm warning days in the closing lists.
+    const named = {
+      ...evening,
+      standing: STEPS_STAMP,
+      outlooks: [
+        {
+          state: 'forecast',
+          p_no_school: 0.1,
+          p_delay: 0,
+          reasons: [],
+          why: { base: { kind: 'class', points: 10, weather: 'advisory', of: 'private_schools' } },
+        },
+      ],
+    };
+    const standing = {
+      ...(JSON.parse(stepsStanding()) as Record<string, unknown>),
+      record: { advisory: [], warning: [[1, 3, 0, 5]], cold: [] },
+    };
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       timezoneId: ZONE,
@@ -5036,12 +5053,21 @@ test.describe('with data staged', () => {
     await fixDate(page, EVENING);
     const { problems } = watch(page);
     await page.route('**/data/predictions/latest.json*', (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify(evening) }),
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(named) }),
+    );
+    await page.route(`**/data/predictions/standing/${STEPS_STAMP}.json*`, (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(standing) }),
     );
     await page.route('**/data/live/closings.json*', (route) =>
       route.fulfill({ contentType: 'application/json', body: syntheticEveningClosings() }),
     );
-    await page.goto(`${site}?school=${SHAWNEE_MISSION_EAST}`);
+    // The map first, so the standing file is read before the panel opens.
+    const read = page.waitForResponse(`**/data/predictions/standing/${STEPS_STAMP}.json*`, {
+      timeout: 60_000,
+    });
+    await page.goto(site);
+    await read;
+    await showSchool(page, SHAWNEE_MISSION_EAST);
     const section = page.locator('aside.detail .chance');
     await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
     await expect(section.locator('.meaning')).toContainText(chanceFormat.chanceOn('2026-01-13'));
@@ -5114,7 +5140,7 @@ test.describe('with data staged', () => {
         full: [3, 2, 1, 1, 3, 255, 2],
         lists: null,
         lead: 'No school on 2 of 3.',
-        text: 'Only 3 days on file. That is too few to tell a habit.',
+        text: 'Districts near it had no school on about 3 of those 3 days.',
         marks: 3,
       },
       {
@@ -5125,7 +5151,6 @@ test.describe('with data staged', () => {
         text: 'Closed on 4 of 9 in past closing lists. Those lists show mostly days off.',
         marks: 0,
       },
-      { name: 'none', full: null, lists: null, lead: null, text: 'None on file yet.', marks: 0 },
     ];
     const predictions = JSON.parse(stepsPredictions(BEFORE_UNDER_WAY_FILES)) as {
       districts: { district: number }[];
@@ -5203,12 +5228,10 @@ test.describe('with data staged', () => {
         await expect(habit.locator('.habit-text')).toHaveText(
           [one.lead ?? '', one.text].filter((x) => x !== '').join(' '),
         );
-        // The ending only where there is a record, on the day the chance is for (today here).
-        if (one.name === 'none') await expect(habit.locator('.habit-end')).toHaveCount(0);
-        else
-          await expect(habit.locator('.habit-end')).toHaveText(
-            'This does not change today’s 10% yet.',
-          );
+        // The ending, on the day the chance is for (today here).
+        await expect(habit.locator('.habit-end')).toHaveText(
+          'This does not change today’s 10% yet.',
+        );
         // A remote day is never called closed.
         if (one.full !== null && (one.full[2] ?? 0) > 0) {
           await expect(habit).not.toContainText(/Closed on (every|all)/u);
@@ -5224,6 +5247,15 @@ test.describe('with data staged', () => {
         expect(
           await panel.evaluate((node) => node.scrollWidth - node.clientWidth),
         ).toBeLessThanOrEqual(0);
+      }
+      // With no record of the kind: no box at all, never one that says there is none (the
+      // owner, Nov 30).
+      if (scheme === 'light') {
+        form = { name: 'none', full: null, lists: null, lead: null, text: '', marks: 0 };
+        await page.goto(`${site}?school=${BORDER_STAR_ID}`);
+        await expect(section.locator('.why-title')).toBeVisible({ timeout: 60_000 });
+        await expect(habit).toHaveCount(0);
+        await expect(section).not.toContainText(/on file|too few|cannot show/u);
       }
       // The marks in the map's own colors for the same meanings, in this scheme.
       await page.goto(`${site}?school=${BORDER_STAR_ID}`);
