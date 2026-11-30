@@ -161,6 +161,28 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(doc.querySelector('p.reason')).toBeNull();
   });
 
+  it('writes each section as the build writes it from the same files', () => {
+    const doc = eastPage();
+    expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
+    const rebuilt = [...pages({ ...NEWER, builtAt: AT, live: SCRIPT }).values()].find((text) =>
+      text.includes('Shawnee Mission East High</h1>'),
+    );
+    const built = new DOMParser().parseFromString(rebuilt ?? '', 'text/html');
+    const sections = (page: Document): string[] =>
+      [...page.querySelectorAll('section')].map((element) => element.outerHTML);
+    expect(sections(doc)).toEqual(sections(built));
+    // and gone stale, the words pointing to the live map, as the build writes them
+    const late = new Date('2026-12-01T14:10:00Z');
+    const stale = eastPage();
+    expect(refresh(stale, NEWER, late, STAMP)).toBe(true);
+    const old = [...pages({ ...NEWER, builtAt: late, live: SCRIPT }).values()].find((text) =>
+      text.includes('Shawnee Mission East High</h1>'),
+    );
+    expect(sections(stale)).toEqual(
+      sections(new DOMParser().parseFromString(old ?? '', 'text/html')),
+    );
+  });
+
   it('gives way to the live map when the files are more than 90 minutes old', () => {
     const doc = eastPage();
     expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);

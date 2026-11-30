@@ -281,10 +281,9 @@ function updatedLine(block: Block): string {
 
 /**
  * A section of dated lines, the chance's one plain reason where it has one, and their time, or
- * the words pointing to the live map; then `after`, a sentence that holds either way (also
- * live.ts, which keeps the page's `after`).
+ * the words pointing to the live map; then `after`, a sentence that holds either way.
  */
-export function blockSection(
+function blockSection(
   heading: string,
   block: Block | null,
   missing: string,

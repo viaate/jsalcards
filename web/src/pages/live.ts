@@ -13,13 +13,13 @@
  * standing file, which stay on the live map.
  */
 
-import { pagesCopy } from '../copy-pages.ts';
+import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { chanceBlock, liveContext, statusBlock } from './lines.ts';
 import type { Block } from './lines.ts';
-import { blockSection, isoOf } from './render.ts';
+import { isoOf } from './render.ts';
 
 /** How often a shown page reads the live files again. */
 export const REFRESH_MS = 5 * 60_000;
@@ -37,16 +37,43 @@ export interface LiveFiles {
 }
 
 /**
- * Puts `block` in place of the section headed `heading` (render.ts blockSection), keeping the
- * sentence under it; a section built from the same file, which `block` still is, is left as is.
+ * Puts `block` in the section headed `heading`, as render.ts blockSection writes it (its lines,
+ * then "Updated" and its time; or the words pointing to the live map), made as elements whose
+ * text comes from the copy modules. The heading and the sentence under the section stay; a
+ * section built from the same file, which `block` still is, is left as is.
  */
 function replace(main: Element, heading: string, block: Block | null, missing: string): void {
   for (const section of main.querySelectorAll('section')) {
     if (section.querySelector('h2')?.textContent !== heading) continue;
     const built = section.querySelector('time')?.getAttribute('datetime') ?? null;
     if (block !== null && built === isoOf(block.at)) return;
-    const after = section.querySelector('p.for')?.textContent ?? null;
-    section.outerHTML = blockSection(heading, block, missing, after);
+    const doc = section.ownerDocument;
+    const after = section.querySelector(':scope > p.for');
+    for (const child of [...section.children]) {
+      if (child.tagName !== 'H2' && child !== after) child.remove();
+    }
+    const parts: Element[] = [];
+    if (block === null) {
+      const words = doc.createElement('p');
+      words.textContent = missing;
+      parts.push(words);
+    } else {
+      const list = doc.createElement('ul');
+      for (const line of block.lines) {
+        const item = doc.createElement('li');
+        item.textContent = line;
+        list.append(item);
+      }
+      const time = doc.createElement('time');
+      time.setAttribute('datetime', isoOf(block.at));
+      time.textContent = pagesFormat.moment(block.at, block.timeZone);
+      const at = doc.createElement('p');
+      at.className = 'at';
+      at.append(pagesFormat.updatedLead(), ' ', time);
+      parts.push(list, at);
+    }
+    if (after === null) section.append(...parts);
+    else after.before(...parts);
     return;
   }
 }
