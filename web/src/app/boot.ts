@@ -314,7 +314,8 @@ export function boot(options: BootOptions): Services {
     if (box === null || map === undefined || map.moved || aborted() || fit === undefined) return;
     if (opened?.kind !== 'zip' || opened.id !== zip) return;
     flight = fit(box);
-    options.show({ view: flight });
+    // Opened straight there, as a linked school is, with no flight on the way.
+    options.show({ view: flight, open: true });
   };
 
   // A link opens as sent; a plain visit opens the pinned school, without a history entry.

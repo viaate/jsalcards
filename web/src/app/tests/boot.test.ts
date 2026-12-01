@@ -700,7 +700,10 @@ describe('a ZIP code', () => {
       moved: false,
     } as unknown as Basemap);
     await vi.waitFor(() => {
-      expect(linked.shown).toEqual([{ view: fitClearOfPanel(BOX, screen, ZOOM.areaMax) }]);
+      // Opened straight there, with no flight, as a linked school is.
+      expect(linked.shown).toEqual([
+        { view: fitClearOfPanel(BOX, screen, ZOOM.areaMax), open: true },
+      ]);
     }, WAIT);
     linked.controller.abort();
     const sent = startOnScreen('https://snow.test/?zip=64112&at=39,-94.6,11', withAreas(), {

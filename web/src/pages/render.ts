@@ -492,12 +492,34 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
   return page(
     {
       ...frame,
-      app: `/?district=${district.id}`,
+      app: districtApp(district),
       jsonLd: pageLd('CollectionPage', district.path, newestOf([district.chance]), null),
       body,
     },
     css,
   );
+}
+
+/**
+ * Where a district's page sends a person: the map's area panel for the ZIP code most of its
+ * schools share, which lists them with their statuses (the map has no district panel); the map
+ * fitted to the district when none has a ZIP code.
+ */
+function districtApp(district: DistrictEntry): string {
+  const counts = new Map<string, number>();
+  for (const member of district.members) {
+    if (member.zip !== null) counts.set(member.zip, (counts.get(member.zip) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  for (const [zip, count] of counts) {
+    if (
+      best === null ||
+      count > (counts.get(best) ?? 0) ||
+      (count === counts.get(best) && zip < best)
+    )
+      best = zip;
+  }
+  return best === null ? `/?district=${district.id}` : `/?zip=${best}`;
 }
 
 export function statePage(state: StateEntry, css: string): string {

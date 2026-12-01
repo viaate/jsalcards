@@ -318,7 +318,7 @@ test.describe('the open site', () => {
     });
     const page = await context.newPage();
     await page.goto(`${site}/districts/ks/shawnee-mission-public-schools-2011640/`);
-    await expect(page).toHaveURL(`${site}/?district=2011640`);
+    await expect(page).toHaveURL(/\/\?zip=\d{5}$/u);
     await page.goto(`${site}/schools/ks/`);
     await expect(page).toHaveURL(`${site}/`);
     await page.goto(`${site}${EAST}`);
