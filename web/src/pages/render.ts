@@ -245,6 +245,10 @@ function link(path: string, text: string): string {
   return `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
 }
 
+/** The user agents that stay on a page to read it: search engines' and AI tools' crawlers. */
+export const CRAWLERS =
+  '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|applebot|yandex|baidu|meta-external/i';
+
 /** A whole page. `css` is the shared style sheet's address. */
 function page(frame: Frame, css: string): string {
   const url = escapeHtml(`${SITE}${frame.path}`);
@@ -255,7 +259,9 @@ function page(frame: Frame, css: string): string {
   ].join('');
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
-    `<script>location.replace(${JSON.stringify(frame.app ?? '/').replace(/</gu, '\\u003c')})</script>`,
+    // People go on into the map; search engines and AI tools, which name themselves, stay and read
+    // the same school, status and chance here.
+    `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app ?? '/').replace(/</gu, '\\u003c')})</script>`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${title}</title>`,
     `<meta name="description" content="${escapeHtml(frame.description)}">`,

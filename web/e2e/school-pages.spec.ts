@@ -323,9 +323,26 @@ test.describe('the open site', () => {
     await expect(page).toHaveURL(`${site}/`);
     await page.goto(`${site}${EAST}`);
     await expect(page).toHaveURL(`${site}/?school=201164001574`);
+    // The map names the open school in the tab's title, as the school's own page does.
+    await expect(page).toHaveTitle(
+      /^Shawnee Mission East High, Prairie Village, KS: closings and snow day chance \| Snowlight$/u,
+      { timeout: 90_000 },
+    );
     await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
       timeout: 90_000,
     });
+    await context.close();
+  });
+
+  test('a crawler that names itself stays on the school page and reads it', async ({ browser }) => {
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    });
+    const page = await context.newPage();
+    await page.goto(`${site}${EAST}`);
+    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
+    expect(page.url()).toBe(`${site}${EAST}`);
     await context.close();
   });
 

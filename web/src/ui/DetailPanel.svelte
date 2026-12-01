@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { NearbyView, SchoolView } from '../app/school';
+  import { pagesFormat } from '../copy-pages';
   import { cardOffered } from '../app/share-offer';
   import { copy } from '../copy';
   import { shareCopy } from '../copy-share';
@@ -161,6 +162,22 @@
   $effect(() => () => {
     clearTimeout(sharedTimer);
     clearTimeout(copiedTimer);
+  });
+
+  // The tab's title and the page's description name the open school, as its own page does, so
+  // search engines and shared links tell one school from another.
+  $effect(() => {
+    const place = view.place?.split(' · ')[0] ?? null;
+    if (place === null) return;
+    const meta = document.querySelector('meta[name="description"]');
+    const title = document.title;
+    const described = meta?.getAttribute('content') ?? null;
+    document.title = pagesFormat.schoolTitle(view.name, place);
+    meta?.setAttribute('content', pagesFormat.schoolDescription(view.name, place));
+    return () => {
+      document.title = title;
+      if (described !== null) meta?.setAttribute('content', described);
+    };
   });
 
   async function shareCard(kind: CardKind): Promise<void> {
