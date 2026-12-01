@@ -205,6 +205,11 @@ interface Frame {
   readonly body: string;
   /** The live refresh (live.ts): its script's address and what <main> tells it, when built. */
   readonly live?: { readonly script: string; readonly attributes: string };
+  /**
+   * Where a person is sent in the Snowlight app itself (the map with this school or district
+   * open, or the map); a reader without JavaScript stays and reads the page.
+   */
+  readonly app?: string;
 }
 
 /** A JSON-LD block as a script element holds it, with no "</" to end it early. */
@@ -250,6 +255,7 @@ function page(frame: Frame, css: string): string {
   ].join('');
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+    `<script>location.replace(${JSON.stringify(frame.app ?? '/').replace(/</gu, '\\u003c')})</script>`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${title}</title>`,
     `<meta name="description" content="${escapeHtml(frame.description)}">`,
@@ -432,6 +438,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   return page(
     {
       ...frame,
+      app: `/?school=${school.id}`,
       jsonLd: pageLd(
         'WebPage',
         school.path,
@@ -479,6 +486,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
   return page(
     {
       ...frame,
+      app: `/?district=${district.id}`,
       jsonLd: pageLd('CollectionPage', district.path, newestOf([district.chance]), null),
       body,
     },

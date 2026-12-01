@@ -240,78 +240,6 @@ test.describe('the open site', () => {
     await context.close();
   });
 
-  test('with a script, the status and chance are worked out again from the live files', async ({
-    browser,
-    request,
-  }) => {
-    const html = await (await request.get(`${site}${EAST}`)).text();
-    const script = /<script src="(\/pages\/live\.[0-9a-f]{10}\.js)" defer><\/script>/u.exec(
-      html,
-    )?.[1];
-    expect(script).toBeDefined();
-    expect(html).toMatch(/<main data-school="\d+" data-district="\d+">/u);
-    // The live files of now: East delayed two hours today, its chance as before.
-    const now = Date.now();
-    const days = kansasDays(new Date(now));
-    const iso = (at: number): string => new Date(at).toISOString().replace(/\.\d+Z$/u, 'Z');
-    const fresh = closings(iso(now - 60_000), {
-      [days[0]]: [{ school: SHAWNEE_MISSION_EAST, status: 1, shift: 120, reason: 0, ago: 3 }],
-    });
-    const chances = predictions(iso(now - 60_000), days, [0.62, 0.2, 0.3, 0.1]);
-    const context = await browser.newContext({ serviceWorkers: 'block' });
-    const page = await context.newPage();
-    const asked: string[] = [];
-    await page.route(`${LIVE}**`, async (route) => {
-      const url = route.request().url();
-      asked.push(url.slice(LIVE.length));
-      await route.fulfill({
-        json: url.endsWith('live/closings.json') ? fresh : chances,
-        headers: { 'access-control-allow-origin': '*' },
-      });
-    });
-    await page.goto(`${site}${EAST}`);
-    const status = page.locator('section', { hasText: 'Latest status' });
-    await expect(status).toContainText(`Delayed start ${format.day(today)} · 2-hour delay`);
-    await expect(status).not.toContainText('Closed');
-    await expect(status.locator('time')).toHaveAttribute('datetime', iso(now - 60_000));
-    await expect(page.locator('main')).toContainText(
-      /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,
-    );
-    expect(asked.sort()).toEqual(['live/closings.json', 'predictions/latest.json']);
-    await context.close();
-  });
-
-  test('with a script, a page whose live files cannot be read stays as built', async ({
-    browser,
-  }) => {
-    const closed = `Closed ${format.day(today)} · Winter storm`;
-    const context = await browser.newContext({ serviceWorkers: 'block' });
-    const page = await context.newPage();
-    let failed = 0;
-    await page.route(`${LIVE}**`, async (route) => {
-      failed++;
-      await route.abort('connectionrefused');
-    });
-    await page.goto(`${site}${EAST}`);
-    await expect.poll(() => failed).toBe(2);
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('section', { hasText: 'Latest status' })).toContainText(closed);
-    await expect(page.locator('main')).toContainText(/Chance of no school on /u);
-    // A file for another directory changes nothing either.
-    await page.unroute(`${LIVE}**`);
-    const elsewhere = { generated_on: '2026-01-01', schools: 1, districts: 1 };
-    await page.route(`${LIVE}**`, async (route) => {
-      await route.fulfill({
-        json: closings(new Date().toISOString().replace(/\.\d+Z$/u, 'Z'), {}, elsewhere),
-        headers: { 'access-control-allow-origin': '*' },
-      });
-    });
-    await page.reload();
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('section', { hasText: 'Latest status' })).toContainText(closed);
-    await context.close();
-  });
-
   test('the sitemaps, robots.txt and llms.txt are served', async ({ request }) => {
     const index = await (await request.get(`${site}/sitemap.xml`)).text();
     expect(index).toContain('<loc>https://snowlightmap.com/sitemaps/schools-1.xml</loc>');
@@ -333,10 +261,11 @@ test.describe('the open site', () => {
     );
   });
 
-  test("a school's guessed address: the 404 page says how to find it, and with a script goes to its page", async ({
+  test("a school's guessed address: the 404 page says how to find it, and with a script opens the school in the map", async ({
     browser,
     request,
   }) => {
+    test.setTimeout(180_000);
     // The address an AI tool guessed for a school, a word too many in its name.
     const guess = '/schools/ks/shawnee-mission-east-high-school-201164001574/';
     const served = await request.get(`${site}${guess}`);
@@ -368,29 +297,31 @@ test.describe('the open site', () => {
     await expect(still.locator('main')).toContainText('By NCES id: ');
     expect(still.url()).toBe(`${site}${guess}`);
     await plain.close();
-    // With one, the school's page, found by its id.
+    // With one, the school found by its id, open in the Snowlight map.
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
     await page.goto(`${site}${guess}`);
-    await expect(page).toHaveURL(`${site}${EAST}`);
-    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
+    await expect(page).toHaveURL(`${site}/?school=201164001574`, { timeout: 60_000 });
     // An address that names no school stays on the 404 page.
     await page.goto(`${site}/schools/ks/no-such-school/`);
     await expect(page.locator('h1')).toHaveText('Page not found');
     await context.close();
   });
 
-  test("the map link opens the map with the school's panel", async ({ browser }) => {
+  test("a school's address opens the Snowlight map with the school's panel, and a district's the district", async ({
+    browser,
+  }) => {
     test.setTimeout(180_000);
     const context = await browser.newContext({
       serviceWorkers: 'block',
       viewport: { width: 1280, height: 800 },
     });
     const page = await context.newPage();
+    await page.goto(`${site}/districts/ks/shawnee-mission-public-schools-2011640/`);
+    await expect(page).toHaveURL(`${site}/?district=2011640`);
+    await page.goto(`${site}/schools/ks/`);
+    await expect(page).toHaveURL(`${site}/`);
     await page.goto(`${site}${EAST}`);
-    await page
-      .getByRole('link', { name: 'Open Shawnee Mission East High on the live map' })
-      .click();
     await expect(page).toHaveURL(`${site}/?school=201164001574`);
     await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
       timeout: 90_000,
@@ -398,7 +329,7 @@ test.describe('the open site', () => {
     await context.close();
   });
 
-  test("with the map's service worker in control, a school's address still gets the school's page", async ({
+  test("with the map's service worker in control, a school's address still opens the school in the map", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -409,15 +340,20 @@ test.describe('the open site', () => {
       timeout: 120_000,
     });
     await page.goto(`${site}${EAST}`);
-    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
-    await expect(page.locator('canvas')).toHaveCount(0);
+    await expect(page).toHaveURL(`${site}/?school=201164001574`);
+    await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
+      timeout: 90_000,
+    });
     await context.close();
   });
 
-  test('a school page has no sideways scroll on a 360 px screen', async ({ browser }) => {
+  test('a school page, as a reader with no script gets it, has no sideways scroll on a 360 px screen', async ({
+    browser,
+  }) => {
     const context = await browser.newContext({
       viewport: { width: 360, height: 740 },
       serviceWorkers: 'block',
+      javaScriptEnabled: false,
     });
     const page = await context.newPage();
     for (const address of [
