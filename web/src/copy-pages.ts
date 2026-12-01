@@ -57,6 +57,10 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
     public: 'Public',
     private: 'Private',
   },
+  /** The site's page for an address it has no page at (404.html). */
+  notFound: 'Page not found',
+  notFoundIntro: 'There is no page at this address. To find a school’s page:',
+  notFoundAll: 'Every state, district and school:',
 });
 
 export type PagesCopy = typeof pagesCopy;
@@ -129,6 +133,34 @@ function namesHeader(state: string, key: string): string {
 /** A long name list's first line, before the longer lists it is split into. */
 function namesSplit(state: string, key: string): string {
   return `Schools in ${state} whose names start with ${key.toUpperCase()}, by their next letter or digit. Each line: a list and its address, or name | city | grades | Public or Private | page`;
+}
+
+/** An id file's first line: "Schools whose NCES ids start with 0622710. Each line: ...". */
+function idsHeader(key: string): string {
+  return `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page`;
+}
+
+/**
+ * A section's lines as an id file gives them, with their Updated time, as the page says it:
+ * "Closed Tue, Dec 1 · Winter storm · Posted Tue, Dec 1, 5:10 AM CST · Updated Tue, Dec 1, 5:50 AM CST".
+ */
+function linesAsOf(lines: readonly string[], instant: Date, timeZone: string): string {
+  return `${lines.join('; ')}${DOT}${updated(instant, timeZone)}`;
+}
+
+/** The 404 page's title. */
+function notFoundTitle(): string {
+  return `${pagesCopy.notFound} | ${copy.appName}`;
+}
+
+/** How the 404 page says to find a school by its name, at `site`. */
+function notFoundByName(site: string): string {
+  return `By name: ${site}/schools/<state>/names/<first two letters of the name>.txt, with the state’s two letters and the name’s first two letters or digits, all lower case. Each line ends with the school’s page.`;
+}
+
+/** How the 404 page says to find a school by its NCES id, at `site`. */
+function notFoundById(site: string): string {
+  return `By NCES id: ${site}/schools/ids/<first 7 digits of the id>.txt, or for a private school’s id, its first 5 characters. Each line gives the school’s latest status and snow day chance, and ends with its page.`;
 }
 
 /** "Open Hollywood Senior High on the live map". */
@@ -241,3 +273,15 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
 });
 
 export type PagesFormat = typeof pagesFormat;
+
+/**
+ * The words of the id files and the 404 page, apart from pagesFormat, so the school page's live
+ * refresh (src/pages/live.ts), which bundles pagesFormat whole, carries none of them.
+ */
+export const lookupFormat = /* @__PURE__ */ deepFreeze({
+  idsHeader,
+  linesAsOf,
+  notFoundTitle,
+  notFoundByName,
+  notFoundById,
+});

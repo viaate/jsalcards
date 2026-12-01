@@ -6,9 +6,21 @@
  * page.route) for the pages' live refresh (src/pages/live.ts). And the locked site the suite
  * already serves (the waitlist build): no page at all, and robots.txt as it was.
  *
+ * The preview answers an address with no file as GitHub Pages does: the site's 404.html, with
+ * status 404 (pagesNotFound).
+ *
  * Runs once, under the desktop project; tests set their own viewports.
  */
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 import { build, preview } from 'vite';
-import type { PreviewServer } from 'vite';
+import type { Plugin, PreviewServer } from 'vite';
 
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
@@ -63,6 +75,31 @@ async function freePort(): Promise<number> {
       });
     });
   });
+}
+
+/**
+ * GitHub Pages' answer to an address with no file in `outDir`: the site's 404.html, with status
+ * 404. After the preview's own files and pages (a folder's index.html), before its empty 404.
+ */
+function pagesNotFound(outDir: string): Plugin {
+  return {
+    name: 'e2e:pages-not-found',
+    configurePreviewServer(server) {
+      return () => {
+        server.middlewares.use((request, response, next) => {
+          const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://x').pathname);
+          const file = path.join(outDir, pathname);
+          if (existsSync(file) && statSync(file).isFile()) {
+            next();
+            return;
+          }
+          response.statusCode = 404;
+          response.setHeader('content-type', 'text/html; charset=utf-8');
+          response.end(readFileSync(path.join(outDir, '404.html')));
+        });
+      };
+    },
+  };
 }
 
 /** The calendar day in Kansas City at `at`, and the one after it. */
@@ -146,6 +183,7 @@ test.describe('the open site', () => {
     server = await preview({
       root: WEB,
       logLevel: 'warn',
+      plugins: [pagesNotFound(outDir)],
       build: { outDir },
       preview: { host: '127.0.0.1', port, strictPort: true },
     });
@@ -295,6 +333,53 @@ test.describe('the open site', () => {
     );
   });
 
+  test("a school's guessed address: the 404 page says how to find it, and with a script goes to its page", async ({
+    browser,
+    request,
+  }) => {
+    // The address an AI tool guessed for a school, a word too many in its name.
+    const guess = '/schools/ks/shawnee-mission-east-high-school-201164001574/';
+    const served = await request.get(`${site}${guess}`);
+    expect(served.status()).toBe(404);
+    const html = await served.text();
+    for (const text of [
+      '<h1>Page not found</h1>',
+      'By name: https://snowlightmap.com/schools/&lt;state&gt;/names/&lt;first two letters of the name&gt;.txt',
+      'By NCES id: https://snowlightmap.com/schools/ids/&lt;first 7 digits of the id&gt;.txt',
+      '<a href="/schools/">https://snowlightmap.com/schools/</a>',
+    ]) {
+      expect(html).toContain(text);
+    }
+    // The id file it names: the school's status and chance, and its page, in one plain line.
+    const ids = await request.get(`${site}/schools/ids/2011640.txt`);
+    expect(ids.status()).toBe(200);
+    expect(ids.headers()['content-type']).toMatch(/^text\/plain/u);
+    expect(await ids.text()).toMatch(
+      new RegExp(
+        `\\n201164001574 \\| Shawnee Mission East High \\| Prairie Village, KS \\| Closed ${format.day(today)} · Winter storm · [^|]+ · Updated [^|]+ \\| Chance of no school on [^|]+ · Updated [^|]+ \\| https://snowlightmap\\.com${EAST}\\n`,
+        'u',
+      ),
+    );
+    // With no script, the page's words stay where the address was.
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    const still = await plain.newPage();
+    await still.goto(`${site}${guess}`);
+    await expect(still.locator('h1')).toHaveText('Page not found');
+    await expect(still.locator('main')).toContainText('By NCES id: ');
+    expect(still.url()).toBe(`${site}${guess}`);
+    await plain.close();
+    // With one, the school's page, found by its id.
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${site}${guess}`);
+    await expect(page).toHaveURL(`${site}${EAST}`);
+    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
+    // An address that names no school stays on the 404 page.
+    await page.goto(`${site}/schools/ks/no-such-school/`);
+    await expect(page.locator('h1')).toHaveText('Page not found');
+    await context.close();
+  });
+
   test("the map link opens the map with the school's panel", async ({ browser }) => {
     test.setTimeout(180_000);
     const context = await browser.newContext({
@@ -340,6 +425,8 @@ test.describe('the open site', () => {
       STAR,
       '/schools/ks/',
       '/districts/ks/shawnee-mission-public-schools-2011640/',
+      // The 404 page, its addresses written out in full.
+      '/no-such-page/',
     ]) {
       await page.goto(`${site}${address}`);
       const sideways = await page.evaluate(
@@ -351,7 +438,7 @@ test.describe('the open site', () => {
   });
 });
 
-test('the locked site serves no school page, sitemap or llms.txt, and robots.txt as it was', async ({
+test('the locked site serves no school page, list, sitemap, llms.txt or 404 page, and robots.txt as it was', async ({
   request,
 }) => {
   for (const address of [
@@ -361,6 +448,8 @@ test('the locked site serves no school page, sitemap or llms.txt, and robots.txt
     '/sitemaps/schools-1.xml',
     '/llms.txt',
     '/schools/ks/names/sh.txt',
+    '/schools/ids/2011640.txt',
+    '/404.html',
   ]) {
     expect((await request.get(`${WAITLIST_URL}${address}`)).status(), address).toBe(404);
   }

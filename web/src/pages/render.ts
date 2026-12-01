@@ -5,7 +5,8 @@
  * one block of schema.org JSON-LD that says only what the page shows.
  *
  * There is no citation, credit, source or license wording on any page (the owner's ruling of
- * Nov 30): the request to credit the site is in /llms.txt alone (llms.ts).
+ * Nov 30): the request to credit the site is in /llms.txt alone (site-files.ts). The 404 page
+ * (site-files.ts notFoundPage) has none either.
  */
 
 import { copy } from '../copy.ts';

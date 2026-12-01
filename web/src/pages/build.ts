@@ -12,7 +12,11 @@
  * - one plain-text list of names per state and the first two letters of a name
  *   (/schools/<st>/names/<ab>.txt, site-files.ts nameLists), so a tool finds a school's page by
  *   its name;
- * - the sitemaps, robots.txt and llms.txt (site-files.ts).
+ * - one plain-text file per district's NCES id (and per a private id's first 5 characters),
+ *   /schools/ids/<key>.txt (site-files.ts idLists): each school's status and chance as its page
+ *   says them, and its page, so a tool that knows a school's id needs one fetch;
+ * - the sitemaps, robots.txt and llms.txt (site-files.ts), and the page for an address with no
+ *   page, 404.html (site-files.ts notFoundPage).
  */
 
 import { shortDistrictName } from '../app/chance.ts';
@@ -43,7 +47,15 @@ import {
 } from './render.ts';
 import type { DistrictEntry, NearbyEntry, SchoolEntry, StateEntry } from './render.ts';
 import { districtPath, INDEX_PATH, privatePath, schoolPath, statePath } from './slug.ts';
-import { llmsText, nameLists, openRobots, sitemapFiles, sitemapIndex } from './site-files.ts';
+import {
+  idLists,
+  llmsText,
+  nameLists,
+  notFoundPage,
+  openRobots,
+  sitemapFiles,
+  sitemapIndex,
+} from './site-files.ts';
 import type { SitemapPage } from './site-files.ts';
 
 export { PAGE_CSS } from './render.ts';
@@ -85,6 +97,10 @@ export interface PagesSummary {
   readonly nameLists: number;
   readonly nameListMost: number;
   readonly nameListBytes: number;
+  /** The id files, the most bytes one holds, and their bytes together. */
+  readonly idFiles: number;
+  readonly idFileMost: number;
+  readonly idFileBytes: number;
 }
 
 /** Takes each file as it is made, so the build never holds every page at once. */
@@ -433,6 +449,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     names.bytes += found.bytes;
     names.most = Math.max(names.most, found.most);
   }
+  // Every school by its NCES id, with its status and chance as its page says them.
+  const ids = idLists(schools, write);
 
   const sitemaps = [
     ...sitemapFiles('schools', schoolPages),
@@ -443,6 +461,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   write('sitemap.xml', sitemapIndex(sitemaps));
   write('robots.txt', openRobots());
   write('llms.txt', llmsText(schools.length, states.length));
+  write('404.html', notFoundPage(css));
 
   return {
     schools: schools.length,
@@ -456,5 +475,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     nameLists: names.files,
     nameListMost: names.most,
     nameListBytes: names.bytes,
+    idFiles: ids.files,
+    idFileMost: ids.most,
+    idFileBytes: ids.bytes,
   };
 }

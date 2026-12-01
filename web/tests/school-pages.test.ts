@@ -1,13 +1,14 @@
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
 import { chanceView } from '../src/app/chance';
 import { ownSchool } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
-import { pagesFormat } from '../src/copy-pages';
+import { lookupFormat, pagesFormat } from '../src/copy-pages';
 import { schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
@@ -18,15 +19,25 @@ import { tieBreaks } from '../src/pages/render';
 import {
   AI_CRAWLERS,
   LLMS_CREDIT,
+  LLMS_NO_GUESS,
   LLMS_TELL,
   LOCKED_ROBOTS,
   NAME_LIST_BYTES,
+  NOT_FOUND_SCRIPT,
   nameLists,
   SITEMAP_BYTES,
   SITEMAP_URLS,
   openRobots,
 } from '../src/pages/site-files';
-import { districtPath, nameKey, namesPath, schoolPath, slugOf } from '../src/pages/slug';
+import {
+  districtPath,
+  idKey,
+  idsPath,
+  nameKey,
+  namesPath,
+  schoolPath,
+  slugOf,
+} from '../src/pages/slug';
 import { PAGE_PATHS, cssPath, schoolPages, siteOpen, standingStamp } from '../tools/school-pages';
 import type { PagesBuilder, SiteOpenInput } from '../tools/school-pages';
 import {
@@ -129,8 +140,11 @@ function schoolOf(files: Map<string, string>, row: number): string {
   return found[1];
 }
 
+/** The pages: every HTML file but the 404 page, which is no page of its own (tested below). */
 const HTML = (files: Map<string, string>): [string, string][] =>
-  [...files.entries()].filter(([file]) => file.endsWith('.html'));
+  [...files.entries()].filter(([file]) => file.endsWith('.html') && file !== NOT_FOUND);
+
+const NOT_FOUND = '404.html';
 
 describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)', () => {
   const open: SiteOpenInput = {
@@ -194,6 +208,18 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
       expect(await run('<p></p>', { ship: false })).toEqual([]);
       expect(await run('<p></p>', { base: '/snowlight/' })).toEqual([]);
       expect(await run('<p></p>')).toEqual([...PAGE_PATHS, 'robots.txt'].sort());
+      // The open build's 404 page, id files and school pages, by name; a locked build has none.
+      const written = (n: number): string[] =>
+        readdirSync(path.join(root, `out-${String(n)}`), { recursive: true, encoding: 'utf8' });
+      const open = written(5);
+      for (const file of [
+        NOT_FOUND,
+        path.join('schools', 'ids', '2011640.txt'),
+        path.join('schools', 'ks', 'shawnee-mission-east-high-201164001574', 'index.html'),
+      ]) {
+        expect(open, file).toContain(file);
+      }
+      for (const locked of [1, 2, 3, 4]) expect(written(locked)).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -210,6 +236,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
       'pages',
       'sitemap.xml',
       'llms.txt',
+      '404.html',
     ]);
   });
 });
@@ -553,9 +580,217 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
   });
 });
 
+/** HTML text as read: its entities written out. */
+function unescaped(text: string): string {
+  return text
+    .replace(/&lt;/gu, '<')
+    .replace(/&gt;/gu, '>')
+    .replace(/&quot;/gu, '"')
+    .replace(/&amp;/gu, '&');
+}
+
+/**
+ * What a school page's section headed `heading` says, as an id file gives it: its lines joined
+ * by "; " and its Updated time (the time element's own text), or its words pointing to the map.
+ */
+function sectionSays(html: string, heading: string): string {
+  const section = new RegExp(`<section><h2>${heading}</h2>(.*?)</section>`, 'u').exec(html)?.[1];
+  if (section === undefined) throw new Error(`no section ${heading}`);
+  const lines = [...section.matchAll(/<li>([^<]*)<\/li>/gu)].map((found) =>
+    unescaped(found[1] ?? ''),
+  );
+  if (lines.length === 0) return unescaped(/^<p>([^<]*)<\/p>/u.exec(section)?.[1] ?? '');
+  const at = /<p class="at">([^<]*) <time datetime="[^"]+">([^<]*)<\/time><\/p>/u.exec(section);
+  if (at === null) throw new Error(`no Updated time under ${heading}`);
+  return `${lines.join('; ')} · ${unescaped(at[1] ?? '')} ${unescaped(at[2] ?? '')}`;
+}
+
+/** The id files a build wrote, by their key. */
+function idFiles(files: Map<string, string>): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const [file, text] of files) {
+    const key = /^schools\/ids\/([^/]+)\.txt$/u.exec(file)?.[1];
+    if (key !== undefined) found.set(key, text);
+  }
+  return found;
+}
+
+/** Where the 404 page's script goes at `pathname`, with the files `files`, and what it asked. */
+async function notFoundGoes(
+  files: Map<string, string>,
+  pathname: string,
+): Promise<{ went: string | null; asked: string[] }> {
+  let went: string | null = null;
+  const asked: string[] = [];
+  const location = {
+    pathname,
+    href: `${SITE}${pathname}`,
+    replace: (to: string) => {
+      went = to;
+    },
+  };
+  const fetcher = (url: string): Promise<unknown> => {
+    asked.push(url);
+    const text = files.get(url.slice(1));
+    return Promise.resolve({ ok: text !== undefined, text: () => Promise.resolve(text ?? '') });
+  };
+  runInNewContext(NOT_FOUND_SCRIPT, { location, fetch: fetcher, URL });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return { went, asked };
+}
+
+describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', () => {
+  it('keys a public school by its district, any other id by its first 5 characters', () => {
+    expect(idKey('062271003088')).toBe('0622710');
+    expect(idKey('201164001574')).toBe('2011640');
+    // A made-up id of a private school's shape (8 characters).
+    expect(idKey('A0000000')).toBe('A0000');
+    expect(idsPath('0622710')).toBe('/schools/ids/0622710.txt');
+  });
+
+  it('lists every school in exactly one file, the one its id’s key names', () => {
+    const files = build();
+    const found = idFiles(files);
+    expect([...found.keys()].sort()).toEqual(['2011640', '2916400']);
+    const seen: string[] = [];
+    for (const [key, text] of found) {
+      expect(text.endsWith('\n')).toBe(true);
+      const [header, ...lines] = text.slice(0, -1).split('\n');
+      expect(header).toBe(lookupFormat.idsHeader(key));
+      expect(header).toBe(
+        `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page`,
+      );
+      for (const line of lines) {
+        const id = line.split(' | ')[0] ?? '';
+        expect(idKey(id), id).toBe(key);
+        seen.push(id);
+      }
+      // In the order of their ids.
+      const ids = lines.map((line) => line.split(' | ')[0] ?? '');
+      expect(ids).toEqual([...ids].sort());
+    }
+    expect(seen.sort()).toEqual(ROWS.map((row) => row[0]).sort());
+    // For tools, not people: in no sitemap.
+    for (const [file, text] of files) {
+      if (file.startsWith('sitemap')) expect(text, file).not.toContain('/ids/');
+    }
+  });
+
+  it('says each school’s status and chance as its page does, each with its Updated time', () => {
+    const cases: Partial<RawInputs>[] = [
+      {},
+      // East closed on Tuesday and delayed on Wednesday: two status lines.
+      {
+        closings: closings('2026-12-01T11:50:00Z', {
+          '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
+          '2026-12-02': [{ school: SHAWNEE_MISSION_EAST, status: 1, shift: 120, ago: 5 }],
+        }),
+      },
+      // No live files: the page's words pointing to the live map.
+      { closings: null, predictions: null },
+      // A closings file more than 90 minutes older than the build.
+      { builtAt: new Date('2026-12-01T13:21:00Z') },
+    ];
+    for (const overrides of cases) {
+      const files = build(overrides);
+      const lines = [...idFiles(files).values()].flatMap((text) => text.split('\n').slice(1, -1));
+      for (const row of ROWS.keys()) {
+        const id = ROWS[row]?.[0] ?? '';
+        const html = schoolOf(files, row);
+        const line = lines.find((each) => each.startsWith(`${id} | `)) ?? '';
+        const [lineId, name, place, status, chance, page, ...rest] = line.split(' | ');
+        expect(rest).toEqual([]);
+        expect(lineId).toBe(id);
+        expect(name).toBe(unescaped(/<h1>([^<]+)<\/h1>/u.exec(html)?.[1] ?? ''));
+        expect(visible(html)).toContain(`school in ${place ?? ''}`);
+        expect(status, id).toBe(sectionSays(html, 'Latest status'));
+        expect(chance, id).toBe(sectionSays(html, 'Snow day chance'));
+        expect(page).toBe(`${SITE}${address(files, row)}`);
+      }
+    }
+    // As the page says them, word for word: one status line, then two.
+    const eastOf = (files: Map<string, string>): string | undefined =>
+      [...idFiles(files).values()]
+        .flatMap((text) => text.split('\n'))
+        .find((each) => each.startsWith('201164001574 | '));
+    const page = `${SITE}/schools/ks/shawnee-mission-east-high-201164001574/`;
+    expect(eastOf(build())).toBe(
+      `201164001574 | Shawnee Mission East High | Prairie Village, KS | Closed Tue, Dec 1 · Winter storm · Posted Tue, Dec 1, 5:10\u00a0AM CST · Updated Tue, Dec 1, 5:50\u00a0AM CST | Chance of no school on Wed, Dec 2: 30% · Delayed start: 10% · Updated Tue, Dec 1, 5:30\u00a0AM CST | ${page}`,
+    );
+    expect(eastOf(build(cases[1]))).toBe(
+      `201164001574 | Shawnee Mission East High | Prairie Village, KS | Closed Tue, Dec 1 · Winter storm · Posted Tue, Dec 1, 5:10\u00a0AM CST; Delayed start Wed, Dec 2 · 2-hour delay · Posted Tue, Dec 1, 5:45\u00a0AM CST · Updated Tue, Dec 1, 5:50\u00a0AM CST | The chance of a snow day is on the live map. | ${page}`,
+    );
+  });
+
+  it('is linked from llms.txt, with the rule never to guess a page’s address', () => {
+    const llms = build().get('llms.txt') ?? '';
+    expect(llms).toContain(
+      `fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's 8-character id: its first 5 characters)`,
+    );
+    expect(LLMS_NO_GUESS).toBe(
+      "- Never guess a page's address; take it from the name lists or the id files.",
+    );
+    expect(llms).toContain(`${LLMS_TELL}\n${LLMS_NO_GUESS}\n`);
+  });
+});
+
+describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
+  it('says how to find a school in its markup, for a reader that runs no script', () => {
+    const html = build().get(NOT_FOUND) ?? '';
+    const text = visible(html);
+    expect(html).toContain('<title>Page not found | Snowlight</title>');
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(text).toContain('Page not found');
+    expect(text).toContain(
+      `By name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
+    );
+    expect(text).toContain(`By NCES id: ${SITE}/schools/ids/<first 7 digits of the id>.txt`);
+    expect(html).toContain(`<a href="/schools/">${SITE}/schools/</a>`);
+    expect(text).not.toMatch(
+      /source:|\bcit(?:e|ation)|credit|attribution|licen[cs]e|courtesy of|\b(?:today|tomorrow)\b/iu,
+    );
+    // Small: one page, its script inline.
+    expect(Buffer.byteLength(html)).toBeLessThan(3_000);
+  });
+
+  it('with a script, goes from a school’s guessed address to its page, by the id file', async () => {
+    const files = build();
+    const east = address(files, SHAWNEE_MISSION_EAST);
+    for (const guess of [
+      '/schools/ks/shawnee-mission-east-high-school-201164001574/',
+      '/schools/ks/201164001574/',
+      '/schools/mo/east-201164001574',
+    ]) {
+      const { went, asked } = await notFoundGoes(files, guess);
+      expect(went, guess).toBe(east);
+      expect(asked).toEqual(['/schools/ids/2011640.txt']);
+    }
+    // An id the file does not list, or a file that is not there: it stays.
+    expect(await notFoundGoes(files, '/schools/ks/no-school-201164009999/')).toEqual({
+      went: null,
+      asked: ['/schools/ids/2011640.txt'],
+    });
+    // A made-up id of a private school's shape, asked for by its first 5 characters.
+    expect(await notFoundGoes(files, '/schools/ks/no-school-a0000000/')).toEqual({
+      went: null,
+      asked: ['/schools/ids/A0000.txt'],
+    });
+    // Any other address asks for nothing.
+    for (const other of [
+      '/schools/ks/shawnee-mission-east-high/',
+      '/districts/ks/shawnee-mission-2011640/',
+      '/nothing-201164001574/',
+      '/schools/ks/east-2011640015/',
+    ]) {
+      expect(await notFoundGoes(files, other), other).toEqual({ went: null, asked: [] });
+    }
+  });
+});
+
 describe('what no page says, and what llms.txt asks (the owner’s ruling of Nov 30)', () => {
   it('shows no credit, source, citation or license words on any page', () => {
-    for (const [file, html] of HTML(build())) {
+    const files = build();
+    for (const [file, html] of [...HTML(files), [NOT_FOUND, files.get(NOT_FOUND) ?? ''] as const]) {
       expect(visible(html), file).not.toMatch(
         /source:|\bcit(?:e|ation)|credit|attribution|licen[cs]e|courtesy of/iu,
       );

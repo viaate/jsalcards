@@ -1,7 +1,8 @@
 /**
  * The school pages (docs/school-pages.md): on the open site, one plain HTML page for each school
  * on the map, each district, each state and each state's private schools, and the list of states
- * at /schools/, with the sitemaps, robots.txt and /llms.txt (src/pages/build.ts makes them). They
+ * at /schools/, with the plain-text lists by name and by NCES id, the sitemaps, robots.txt,
+ * /llms.txt and the site's 404.html (src/pages/build.ts makes them). They
  * are written in the same build as the site, after it, from the directory staged in public/data/
  * (npm run stage) and the live files fetched just before it (scripts/fetch-live.mjs, into
  * .live/, or the folder SNOWLIGHT_PAGES_LIVE names): closings, predictions and the standing file
@@ -9,7 +10,8 @@
  *
  * Nothing is written while the site is locked (siteOpen): with the waitlist on, with the code
  * screen in index.html, under any base path but "/", or in a build that ships no directory. The
- * build then keeps public/robots.txt as it is and writes no page, sitemap or llms.txt.
+ * build then keeps public/robots.txt as it is and writes no page, list, sitemap, llms.txt or
+ * 404.html.
  *
  * The pages live under schools/, districts/, sitemaps/ and pages/ (their style sheet), away from
  * assets/: the service worker neither precaches nor routes them, and its navigation fallback
@@ -73,6 +75,7 @@ export const PAGE_PATHS: readonly string[] = [
   'pages',
   'sitemap.xml',
   'llms.txt',
+  '404.html',
 ];
 
 /** The details index's plain name (src/data/details-format.ts DETAILS_INDEX_PATH). */

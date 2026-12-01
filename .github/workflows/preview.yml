@@ -300,7 +300,7 @@ jobs:
           # index.html) or served under a base path, and on the open site at the root one page for
           # each school of the staged directory.
           if [ -n "$WAITLIST_KIT_FORM" ] || [ -n "$BASE_PATH" ] || grep -q 'lock-form' index.html; then
-            for path in schools districts sitemaps pages sitemap.xml llms.txt; do
+            for path in schools districts sitemaps pages sitemap.xml llms.txt 404.html; do
               if [ -e "dist/$path" ]; then
                 echo "::error::the site is locked, but the build wrote dist/$path"
                 exit 1
@@ -309,6 +309,7 @@ jobs:
           else
             test -f dist/sitemap.xml
             test -f dist/llms.txt
+            test -f dist/404.html
             want=$(jq -r .schools dist/data/schools/edition.json)
             got=$(find dist/schools -mindepth 3 -maxdepth 3 -name index.html | grep -cv '/private/index.html$')
             if [ "$got" != "$want" ]; then

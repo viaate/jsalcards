@@ -8,10 +8,11 @@
  *   /schools/<st>/<slug>-<id>/         a school, by its NCES id (12 digits public, 8 private)
  *   /districts/<st>/<slug>-<leaid>/    a district, by its NCES id (7 digits)
  *   /schools/<st>/names/<ab>.txt       a state's schools whose names start with <ab>, as text
+ *   /schools/ids/<key>.txt             the schools whose NCES ids start with <key> (idKey), as text
  *
  * The id makes each address unique and stable; the slug is the shown name made plain. "private"
  * and "names" can never be a school's folder: a school's always ends in
- * "-<id>".
+ * "-<id>". Nor can "ids" be a state's: a state's folder is its two letters.
  */
 
 /** A slug's most characters. */
@@ -87,4 +88,23 @@ export function nameKey(name: string, length = NAME_KEY): string {
 /** "/schools/ca/names/ho.txt". */
 export function namesPath(state: string, key: string): string {
   return `${statePath(state)}names/${key}.txt`;
+}
+
+/** How many of a public school's 12-digit NCES id name its id file: its state and district. */
+export const ID_KEY_PUBLIC = 7;
+/** How many of any other id (a private school's 8 characters) name its id file. */
+export const ID_KEY_OTHER = 5;
+
+/**
+ * The id file a school is in: a public school's by the first ID_KEY_PUBLIC digits of its id (its
+ * district's NCES id, "0622710"), any other by its first ID_KEY_OTHER characters. The two never
+ * share a file, as their keys differ in length.
+ */
+export function idKey(id: string): string {
+  return id.slice(0, /^\d{12}$/u.test(id) ? ID_KEY_PUBLIC : ID_KEY_OTHER);
+}
+
+/** "/schools/ids/0622710.txt". */
+export function idsPath(key: string): string {
+  return `${INDEX_PATH}ids/${key}.txt`;
 }

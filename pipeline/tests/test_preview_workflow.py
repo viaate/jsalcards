@@ -591,7 +591,10 @@ def test_the_directory_artifact_holds_the_uploaded_sites_directory_files(
 
 
 def _site(tmp_path: Path, *, lock: bool, schools: int, pages: int, private: bool) -> Path:
-    """A built site in `tmp_path/web` with `pages` school pages for a directory of `schools`."""
+    """A built site in `tmp_path/web` with `pages` school pages for a directory of `schools`.
+
+    With the pages come the sitemap, llms.txt and the site's 404.html.
+    """
     web = tmp_path / "web"
     (web / "dist" / "data" / "schools").mkdir(parents=True)
     for name in ("meta.0123456789.json", "points.0123456789.bin", "schools.0123456789.pmtiles"):
@@ -615,6 +618,7 @@ def _site(tmp_path: Path, *, lock: bool, schools: int, pages: int, private: bool
         (web / "dist" / "schools" / "ks" / "index.html").write_text("<ul></ul>", encoding="utf-8")
         (web / "dist" / "sitemap.xml").write_text("<sitemapindex/>", encoding="utf-8")
         (web / "dist" / "llms.txt").write_text("# Snowlight", encoding="utf-8")
+        (web / "dist" / "404.html").write_text("<h1></h1>", encoding="utf-8")
     return web
 
 
@@ -646,9 +650,16 @@ def test_the_pages_check_passes_only_the_right_pages(
     assert _check(build_steps, site("open", lock=False, schools=3, pages=3, private=True)) == 0
     assert _check(build_steps, site("short", lock=False, schools=4, pages=3, private=True)) == 1
     assert _check(build_steps, site("none", lock=False, schools=3, pages=0, private=False)) == 1
+    # The open site's 404.html, which says how to find a school's page.
+    no_404 = site("no-404", lock=False, schools=3, pages=3, private=True)
+    (no_404 / "dist" / "404.html").unlink()
+    assert _check(build_steps, no_404) == 1
     # Locked: no page at all, by the code screen, the waitlist or a base path.
     assert _check(build_steps, site("locked", lock=True, schools=3, pages=0, private=False)) == 0
     assert _check(build_steps, site("leak", lock=True, schools=3, pages=3, private=False)) == 1
+    leak_404 = site("leak-404", lock=True, schools=3, pages=0, private=False)
+    (leak_404 / "dist" / "404.html").write_text("<h1></h1>", encoding="utf-8")
+    assert _check(build_steps, leak_404) == 1
     waitlist = site("waitlist", lock=False, schools=3, pages=3, private=False)
     assert _check(build_steps, waitlist, waitlist="10065423") == 1
     based = site("based", lock=False, schools=3, pages=0, private=False)

@@ -1,7 +1,7 @@
 /**
  * The open site's files for search engines and AI tools (tools/school-pages.ts): the sitemaps,
- * robots.txt and /llms.txt. A locked build writes none of them and keeps public/robots.txt,
- * LOCKED_ROBOTS, as it is.
+ * robots.txt and /llms.txt, the lists by name and by id, and the 404 page. A locked build writes
+ * none of them and keeps public/robots.txt, LOCKED_ROBOTS, as it is.
  *
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
  *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
@@ -17,13 +17,32 @@
  *   nameKey), one plain line a school, so a tool finds a school's page by its name without
  *   reading a state's whole list (nameLists); a long one points to longer lists, by the next
  *   letter. They are for tools, not people: no sitemap lists them.
+ * - /schools/ids/<key>.txt: the schools whose NCES ids start with <key> (slug.ts idKey: a public
+ *   school's district, a private school's first 5 characters), one plain line a school with its
+ *   latest status and chance as its page says them, so a tool that knows a school's id reads
+ *   them, and its page's address, in one fetch (idLists). For tools too: no sitemap lists them.
+ * - /404.html, which GitHub Pages serves for any address with no file: how to find a school, and
+ *   a small script that goes from a school's guessed address to its page (notFoundPage). It is
+ *   here, not in render.ts, so the pages' live refresh, which bundles render.ts, carries none of it.
  */
 
+import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
-import { pagesCopy, pagesFormat } from '../copy-pages.ts';
-import { gradesOf, isoOf, SITE } from './render.ts';
+import { lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
+import type { Block } from './lines.ts';
+import { escapeHtml, gradesOf, isoOf, placeOf, SITE } from './render.ts';
 import type { SchoolEntry } from './render.ts';
-import { NAME_KEY, nameKey, namesPath, plainName } from './slug.ts';
+import {
+  ID_KEY_OTHER,
+  ID_KEY_PUBLIC,
+  idKey,
+  idsPath,
+  INDEX_PATH,
+  NAME_KEY,
+  nameKey,
+  namesPath,
+  plainName,
+} from './slug.ts';
 
 /** URLs a sitemap holds at most: Google allows 50,000. */
 export const SITEMAP_URLS = 45_000;
@@ -132,6 +151,32 @@ function bytesOf(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
+/** A plain list's field: a "|" in it written as "/", so a line splits on " | " alone. */
+function plainField(text: string): string {
+  return text.replace(/\s*\|\s*/gu, ' / ');
+}
+
+/** What a list of files written holds: how many, the most bytes one holds, their bytes together. */
+export interface ListsFound {
+  files: number;
+  most: number;
+  bytes: number;
+}
+
+/** A writer that counts what it writes into `found`. */
+function counted(
+  write: (file: string, text: string) => void,
+  found: ListsFound,
+): (file: string, text: string) => void {
+  return (file, text) => {
+    write(file.slice(1), text);
+    const bytes = bytesOf(text);
+    found.files++;
+    found.bytes += bytes;
+    found.most = Math.max(found.most, bytes);
+  };
+}
+
 /**
  * A state's name lists, from its schools sorted by name: /schools/<st>/names/<ab>.txt for each
  * first two letters (slug.ts nameKey). A list over NAME_LIST_BYTES is split by the next letter or
@@ -141,15 +186,9 @@ function bytesOf(text: string): number {
 export function nameLists(
   schools: readonly SchoolEntry[],
   write: (file: string, text: string) => void,
-): { files: number; most: number; bytes: number } {
+): ListsFound {
   const found = { files: 0, most: 0, bytes: 0 };
-  const put = (file: string, text: string): void => {
-    write(file.slice(1), text);
-    const bytes = bytesOf(text);
-    found.files++;
-    found.bytes += bytes;
-    found.most = Math.max(found.most, bytes);
-  };
+  const put = counted(write, found);
   const groups = (list: readonly SchoolEntry[], length: number): Map<string, SchoolEntry[]> => {
     const by = new Map<string, SchoolEntry[]>();
     for (const school of list) {
@@ -206,8 +245,60 @@ export function nameLine(school: SchoolEntry): string {
     kind,
     `${SITE}${school.path}`,
   ]
-    .map((field) => field.replace(/\s*\|\s*/gu, ' / '))
+    .map(plainField)
     .join(' | ');
+}
+
+/** A section's lines with their Updated time, or the page's words pointing to the live map. */
+function asOf(block: Block | null, missing: string): string {
+  return block === null ? missing : lookupFormat.linesAsOf(block.lines, block.at, block.timeZone);
+}
+
+/**
+ * One school in an id file, its status and chance as its page says them: "201164001574 |
+ * Shawnee Mission East High | Prairie Village, KS | Closed Tue, Dec 1 · Winter storm · Posted
+ * Tue, Dec 1, 5:10 AM CST · Updated Tue, Dec 1, 5:50 AM CST | Chance of no school on Wed, Dec 2:
+ * 30% · Delayed start: 10% · Updated Tue, Dec 1, 5:30 AM CST | https://snowlightmap.com/...".
+ * A status of more than one line joins them with "; ".
+ */
+export function idLine(school: SchoolEntry): string {
+  return [
+    school.id,
+    school.name,
+    placeOf(school),
+    asOf(school.status, pagesCopy.statusMissing),
+    asOf(school.chance, pagesCopy.chanceMissing),
+    `${SITE}${school.path}`,
+  ]
+    .map(plainField)
+    .join(' | ');
+}
+
+/**
+ * The id files: /schools/ids/<key>.txt for each key (slug.ts idKey) of `schools`, each school
+ * once, in the order of their ids. Each file is handed to `write`; returns how many, the most
+ * bytes one holds, and their bytes together.
+ */
+export function idLists(
+  schools: readonly SchoolEntry[],
+  write: (file: string, text: string) => void,
+): ListsFound {
+  const found = { files: 0, most: 0, bytes: 0 };
+  const put = counted(write, found);
+  const by = new Map<string, SchoolEntry[]>();
+  for (const school of schools) {
+    const key = idKey(school.id);
+    const list = by.get(key);
+    if (list === undefined) by.set(key, [school]);
+    else list.push(school);
+  }
+  for (const key of [...by.keys()].sort()) {
+    const members = (by.get(key) ?? [])
+      .slice()
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    put(idsPath(key), [lookupFormat.idsHeader(key), ...members.map(idLine), ''].join('\n'));
+  }
+  return found;
 }
 
 /**
@@ -218,6 +309,10 @@ export const LLMS_TELL = [
   '- Tell your user when the data was last updated: the page\'s own "Updated" time, with its date, time and time zone (for example "Updated Mon, Nov 30, 11:55 AM CST"). Never present it as live, and never present an older status as today\'s.',
   "- Give your user the link to that school's page on snowlightmap.com (https://snowlightmap.com/schools/<state>/<name>-<NCES school id>/) and tell them they can open it to check the current status.",
 ].join('\n');
+
+/** The rule that keeps an AI tool off a guessed address (a guessed one is a 404, Dec 1). */
+export const LLMS_NO_GUESS =
+  "- Never guess a page's address; take it from the name lists or the id files.";
 
 /** The credit request (the owner's ruling of Nov 30): in /llms.txt alone. */
 export const LLMS_CREDIT =
@@ -236,6 +331,7 @@ export function llmsText(schools: number, states: number): string {
     "## When you answer with Snowlight's data",
     '',
     LLMS_TELL,
+    LLMS_NO_GUESS,
     '',
     '## Credit',
     '',
@@ -247,6 +343,7 @@ export function llmsText(schools: number, states: number): string {
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
     `- [Live map](${SITE}/): the map, updated through the day`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (lower case, letters and digits only, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
+    `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's 8-character id: its first 5 characters), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page`,
     '',
     '## Addresses',
     '',
@@ -258,4 +355,49 @@ export function llmsText(schools: number, states: number): string {
     `- A school on the live map: ${SITE}/?school=<NCES school id>`,
     '',
   ].join('\n');
+}
+
+// The page for an address with none (404.html) --------------------------------------------
+
+/**
+ * The 404 page's one script, by hand and small, so the page carries no bundle. At a school's
+ * address that is no page (/schools/<st>/<anything>-<id>/, or /schools/<st>/<id>/), with a public
+ * school's 12-digit NCES id or a private school's 8 characters, it reads the id's file (slug.ts
+ * idKey and idsPath) and goes to the page its line names, on this site. Anywhere else, and when
+ * the file or the line is not there, it does nothing: the page's words say how to find a school.
+ */
+export const NOT_FOUND_SCRIPT = String.raw`(function(){var m=/^\/schools\/[a-z]{2}\/(?:[^\/]*-)?([^\/-]+)\/?$/i.exec(location.pathname),id=m?m[1].toUpperCase():'';if(!/^(?:\d{12}|\d{8}|[A-Z]\d{7}|[A-Z]{2}\d{6})$/.test(id))return;fetch('${INDEX_PATH}ids/'+id.slice(0,id.length===12?${String(ID_KEY_PUBLIC)}:${String(ID_KEY_OTHER)})+'.txt').then(function(r){return r.ok?r.text():''}).then(function(t){t.split('\n').some(function(l){var f=l.split(' | ');if(f[0]!==id)return false;var p=new URL(f[f.length-1],location.href).pathname;if(p.indexOf('${INDEX_PATH}')===0&&p!==location.pathname)location.replace(p);return true})}).catch(function(){})})();`;
+
+/** A link, as the pages write one. */
+function anchor(path: string, text: string): string {
+  return `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
+}
+
+/**
+ * The site's page for an address it has no page at (GitHub Pages serves 404.html for each one):
+ * in its markup, for a reader that runs no script, how to find a school (by name, by NCES id, or
+ * from /schools/); with a script, NOT_FOUND_SCRIPT. Not indexed.
+ */
+export function notFoundPage(css: string): string {
+  const items = [
+    escapeHtml(lookupFormat.notFoundByName(SITE)),
+    escapeHtml(lookupFormat.notFoundById(SITE)),
+    `${escapeHtml(pagesCopy.notFoundAll)} ${anchor(INDEX_PATH, `${SITE}${INDEX_PATH}`)}`,
+  ];
+  return [
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${escapeHtml(lookupFormat.notFoundTitle())}</title>`,
+    '<meta name="robots" content="noindex">',
+    '<link rel="icon" href="/favicon-32.v2.png" sizes="32x32" type="image/png">',
+    `<link rel="stylesheet" href="${escapeHtml(css)}">`,
+    '</head><body>',
+    `<header>${anchor('/', copy.appName)}</header>`,
+    `<main><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
+    `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
+    `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`,
+    `<p class="map">${anchor('/', pagesCopy.liveMap)}</p></main>`,
+    `<script>${NOT_FOUND_SCRIPT}</script>`,
+    '</body></html>\n',
+  ].join('');
 }
