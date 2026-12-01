@@ -14,9 +14,11 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/schools/<st>/<name>-<NCES id>/` | a school |
 | `/districts/<st>/<name>-<NCES id>/` | a district: every school of it |
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
+| `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
+| `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, and the credit request |
+| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -34,6 +36,40 @@ The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at 
 `web/scripts/fetch-live.mjs` fetched into `web/.live/` just before (the preview's build step).
 They are rebuilt with every deploy, and the site is deployed about every 5 minutes (below), so
 the raw HTML that crawlers and AI tools read is at most about 10 minutes behind the live files.
+
+## Finding a school without guessing its address
+
+SCHOOL-LOOKUP (Dec 1). An AI assistant that knew a school's NCES id (540147001082) read
+`/llms.txt`, guessed the page's address from its pattern with a word too many
+(`/schools/wv/hodgesville-elementary-school-540147001082/`), got GitHub's own 404 page, never
+opened the name list that held the right link, and told its user the school was "presumed open"
+while its page said it was closed for a power outage. So the open site now has:
+
+- **The id files**, `/schools/ids/<key>.txt` (`site-files.ts` `idLists`), so a tool that knows a
+  school's id reads its status, its chance and its page in one fetch. A public school's key is the
+  first 7 digits of its 12-digit id, its district's NCES id: one file per district. A private
+  school's id is 8 characters (digits, or one or two letters and digits) and says nothing of its
+  state, so its key is its first 5 characters; the two key lengths never share a file. Over the
+  private ids of Oct 14, 4 characters make 206 files of up to 1,150 schools, 5 make 724 files of
+  up to 350 (median 15), 6 make 4,379 files of up to 70: 5 keeps the largest under the largest
+  district's 783 with few files. Each line is `NCES id | name | city, state | latest status ·
+  Updated time | snow day chance · Updated time | page`: the very blocks the school's page shows
+  (`lines.ts` `statusBlock` and `chanceBlock`, worked out once in `build.ts`), with the same
+  `Updated` times, a status of several lines joined by `; `, and where the page points to the
+  live map, its same words. They are rebuilt with every deploy, as the pages are, and are in no
+  sitemap. The open build of Dec 1 (directory of Oct 14, live files of that hour): 18,951 files
+  (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
+  (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
+  private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
+- **`/404.html`** (`site-files.ts` `notFoundPage`, 1,717 B), which GitHub Pages serves for every
+  address with no file. Its markup says how to find a school: by name through
+  `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from
+  `/schools/`. Its one inline script, for a visitor or tool with JavaScript on at
+  `/schools/<st>/<anything>-<id>/` (or `/schools/<st>/<id>/`), with a 12-digit public id or an
+  8-character private one, reads the id's file and goes to the page its line names. It is not
+  indexed, carries no credit line, and is written apart from `index.html` and the map's scripts.
+- **`/llms.txt`** names the id files beside the name lists, and says: "Never guess a page's
+  address; take it from the name lists or the id files."
 
 ## When the pages are built
 
@@ -107,13 +143,15 @@ is about 673 kB gzipped, as the map's own read of it.
 
 Nothing is written, and `robots.txt` stays `User-agent: *` / `Allow: /`, while the site is
 locked: the waitlist on (`VITE_WAITLIST_KIT_FORM`), the code screen in `web/index.html`
-(`lock-form`), a base path other than `/`, or a build without data. The preview's check after the
-build fails a locked build that wrote any page, and an open one whose school pages do not number
-the directory's schools.
+(`lock-form`), a base path other than `/`, or a build without data. No page, name list, id file
+or `404.html` then (a missing address gets GitHub's own 404 page). The preview's check after the
+build fails a locked build that wrote any of them, and an open one with no `404.html` or whose
+school pages do not number the directory's schools.
 
 ## Checking a page
 
 `curl -s https://snowlightmap.com/schools/ks/shawnee-mission-east-high-201164001574/` shows the
 name, district, town, the dated status and chance with their `Updated` times, and the link to the
-school on the live map, with no script run. After the first deploy with pages, submit
+school on the live map, with no script run. `curl -s https://snowlightmap.com/schools/ids/2011640.txt`
+shows the same lines for each school of that district, by id. After the first deploy with pages, submit
 `https://snowlightmap.com/sitemap.xml` in Google Search Console (Sitemaps).
