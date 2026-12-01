@@ -684,7 +684,14 @@ test('a day that cannot be shown leaves live as it is, and the address without i
     const { page } = await visit(browser, at(`?replay=${day}&zip=64112`), {}, context);
     await waitForLit(page, LIVE_ROWS.length);
     await expect(page.locator('.updated')).toHaveText(LIVE_LINE);
-    await expect.poll(() => new URL(page.url()).search).toBe('?zip=64112');
+    // The day is gone from the address and the ZIP code stays (a linked ZIP code now opens
+    // straight at its view, which the address keeps as at=).
+    await expect
+      .poll(() => {
+        const search = new URL(page.url()).searchParams;
+        return `${String(search.get('zip'))} ${String(search.has('replay'))}`;
+      })
+      .toBe('64112 false');
     await expect(page.locator(BAR)).toHaveCount(0);
     await page.close();
   }

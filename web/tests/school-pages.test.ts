@@ -747,9 +747,9 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     const llms = build().get('llms.txt') ?? '';
     expect(llms).toContain(
       `fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt)`,
-      'read its "Chance of no school" line',
-      'a name that starts with "The" is listed both with it and without it',
     );
+    expect(llms).toContain('read its "Chance of no school" line');
+    expect(llms).toContain('a name that starts with "The" is listed both with it and without it');
     expect(LLMS_NO_GUESS).toBe(
       "- Never guess a page's address; take it from the name lists or the id files.",
     );
