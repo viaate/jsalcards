@@ -6292,8 +6292,17 @@ export async function lintProject({ root: given = WEB_ROOT, dist } = {}) {
         scanned.manifests += 1;
         findings.push(...scanManifest(await readFile(file, 'utf8'), name, copyTree));
       } else if (file.endsWith('.html')) {
+        const html = await readFile(file, 'utf8');
+        // Google Search Console's ownership file (public/google<16 hex>.html) is a token Google
+        // reads, never shown to a person: it holds only its own name, as Google wrote it.
+        const base = file.slice(file.lastIndexOf('/') + 1);
+        if (
+          /^google[0-9a-f]{16}\.html$/u.test(base) &&
+          html.trim() === `google-site-verification: ${base}`
+        )
+          continue;
         scanned.html += 1;
-        const tree = project.html.parse(await readFile(file, 'utf8'), PAGE_PARSE);
+        const tree = project.html.parse(html, PAGE_PARSE);
         for (const { text, line, column, where } of htmlStrings(tree, project.cssAttributes)) {
           for (const problem of problems(text, holderOf(text, copyTree))) {
             findings.push({
