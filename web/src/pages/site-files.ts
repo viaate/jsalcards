@@ -39,7 +39,6 @@ import {
   idsPath,
   INDEX_PATH,
   NAME_KEY,
-  nameKey,
   namesPath,
   plainName,
 } from './slug.ts';
@@ -189,27 +188,38 @@ export function nameLists(
 ): ListsFound {
   const found = { files: 0, most: 0, bytes: 0 };
   const put = counted(write, found);
-  const groups = (list: readonly SchoolEntry[], length: number): Map<string, SchoolEntry[]> => {
-    const by = new Map<string, SchoolEntry[]>();
-    for (const school of list) {
-      const key = nameKey(school.name, length);
+  /** A school as a list finds it: by its plain name, and again without a leading "The". */
+  interface Listed {
+    readonly school: SchoolEntry;
+    readonly plain: string;
+  }
+  const listed: Listed[] = [];
+  for (const school of schools) {
+    listed.push({ school, plain: plainName(school.name) });
+    const bare = school.name.replace(/^the\s+/iu, '');
+    if (bare !== school.name) listed.push({ school, plain: plainName(bare) });
+  }
+  const groups = (list: readonly Listed[], length: number): Map<string, Listed[]> => {
+    const by = new Map<string, Listed[]>();
+    for (const entry of list) {
+      const key = entry.plain.slice(0, length);
       const group = by.get(key);
-      if (group === undefined) by.set(key, [school]);
-      else group.push(school);
+      if (group === undefined) by.set(key, [entry]);
+      else group.push(entry);
     }
     return by;
   };
-  const list = (state: SchoolEntry, key: string, members: readonly SchoolEntry[]): void => {
-    const lines = members.map((school) => nameLine(school));
+  const list = (state: SchoolEntry, key: string, members: readonly Listed[]): void => {
+    const lines = members.map((entry) => nameLine(entry.school));
     const whole = [pagesFormat.namesHeader(state.stateName, key), ...lines, ''].join('\n');
     if (key.length >= NAME_KEY_MOST || bytesOf(whole) <= NAME_LIST_BYTES) {
       put(namesPath(state.state, key), whole);
       return;
     }
     // Split by the next letter or digit; a name that ends at this key stays in this file.
-    const ends = members.filter((school) => plainName(school.name).length <= key.length);
+    const ends = members.filter((entry) => entry.plain.length <= key.length);
     const longer = groups(
-      members.filter((school) => plainName(school.name).length > key.length),
+      members.filter((entry) => entry.plain.length > key.length),
       key.length + 1,
     );
     const keys = [...longer.keys()].sort();
@@ -218,15 +228,15 @@ export function nameLists(
       namesPath(state.state, key),
       [
         pagesFormat.namesSplit(state.stateName, key),
-        ...ends.map((school) => nameLine(school)),
+        ...ends.map((entry) => nameLine(entry.school)),
         ...keys.map((next) => `${next.toUpperCase()}: ${SITE}${namesPath(state.state, next)}`),
         '',
       ].join('\n'),
     );
   };
-  for (const [key, members] of groups(schools, NAME_KEY)) {
+  for (const [key, members] of groups(listed, NAME_KEY)) {
     const first = members[0];
-    if (first !== undefined) list(first, key, members);
+    if (first !== undefined) list(first.school, key, members);
   }
   return found;
 }
@@ -326,7 +336,11 @@ export function llmsText(schools: number, states: number): string {
     '',
     `> Snowlight is a live map of school closings, delays and remote days in the United States, with a chance of a snow day for every school on the map: ${format.number(schools)} public and private schools in ${where}.`,
     '',
-    'Each school has its own page with its latest status and its snow-day chance. Every status and chance on a page names its day and the time it is as of. Statuses change through the day, and a page is rebuilt only from time to time, so the live map is the place for the current status.',
+    'To get a school\'s snow-day chance, find its page and read its "Chance of no school" line; its latest closing, delay or remote day is the line under "Latest status". Each line names its day and ends with its Updated time.',
+    '',
+    `Example: Hollywood Senior High in Los Angeles is at ${SITE}/schools/ca/hollywood-senior-high-062271003088/ and its page reads, for example, "Chance of no school on Tue, Dec 1: 1% · Delayed start: <1%" and then "Updated Mon, Nov 30, 11:07 AM PST". Find a school's page by name or by NCES id (below); never guess it.`,
+    '',
+    'Each school has its own page with its latest status and its snow-day chance. Every status and chance on a page names its day and the time it is as of. The pages are rebuilt about every 5 minutes with the live data, and the live map is the place for the current status.',
     '',
     "## When you answer with Snowlight's data",
     '',
@@ -342,8 +356,8 @@ export function llmsText(schools: number, states: number): string {
     `- [Schools by state](${SITE}/schools/): every state, district and school on the map`,
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
     `- [Live map](${SITE}/): the map, updated through the day`,
-    `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (lower case, letters and digits only, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
-    `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's 8-character id: its first 5 characters), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page`,
+    `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (lower case, letters and digits only, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
+    `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page`,
     '',
     '## Addresses',
     '',

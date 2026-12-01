@@ -541,6 +541,27 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     expect(nameKey('!!!')).toBe('0');
   });
 
+  it('lists a name that starts with "The" both with it and without it', () => {
+    const school = {
+      name: 'The Lakeview School',
+      city: 'Springfield',
+      grades: { low: 'PK', high: '12' },
+      kind: 'public',
+      state: 'NY',
+      stateName: 'New York',
+      path: '/schools/ny/the-lakeview-school-300000000000/',
+    };
+    const written = new Map<string, string>();
+    nameLists([school] as unknown as Parameters<typeof nameLists>[0], (file, text) =>
+      written.set(file, text),
+    );
+    expect([...written.keys()].sort()).toEqual([
+      'schools/ny/names/la.txt',
+      'schools/ny/names/th.txt',
+    ]);
+    for (const text of written.values()) expect(text).toContain('The Lakeview School | ');
+  });
+
   it('splits a long list by the next letter or digit, so no list is over its size', () => {
     // 600 made-up schools whose names start alike, as a city's numbered schools do.
     const many = Array.from({ length: 600 }, (_, i) => ({
@@ -725,7 +746,9 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {
     const llms = build().get('llms.txt') ?? '';
     expect(llms).toContain(
-      `fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's 8-character id: its first 5 characters)`,
+      `fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt)`,
+      'read its "Chance of no school" line',
+      'a name that starts with "The" is listed both with it and without it',
     );
     expect(LLMS_NO_GUESS).toBe(
       "- Never guess a page's address; take it from the name lists or the id files.",
