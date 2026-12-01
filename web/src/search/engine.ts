@@ -21,8 +21,8 @@
  *   Schools ... K-12"; see phrase.ts);
  * - among those, a name that starts with the words, a leading "The" aside,
  *   goes ahead of one that does not unless that one is START_FACTOR times
- *   heavier ("pembroke" puts "The Pembroke Hill School" ahead of "Franklin
- *   Academy Pembroke Pines", and "lancaster pa" keeps the School District of
+ *   heavier ("wrenwood" puts "The Wrenwood Hill School" ahead of "Franklin
+ *   Academy Wrenwood Pines", and "lancaster pa" keeps the School District of
  *   Lancaster ahead of Lancaster Mennonite School).
  *
  * Sets are bitsets over each group's weight ranks: filling
@@ -751,7 +751,7 @@ export class SearchEngine {
 
   /**
    * Where a record's name has the words of one of its readings: where the
-   * name starts (after a leading "the", as in "The Pembroke Hill School"),
+   * name starts (after a leading "the", as in "The Wrenwood Hill School"),
    * side by side elsewhere, or apart. A single word is always side by side.
    */
   private wordsPlace(

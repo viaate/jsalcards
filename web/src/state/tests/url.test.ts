@@ -82,9 +82,9 @@ describe('parseUrlState', () => {
 
 describe('parseView', () => {
   it('keeps a view inside the limits exactly', () => {
-    expect(parseView('39.03606,-94.593001,15.2')).toEqual({
-      lat: 39.03606,
-      lon: -94.593001,
+    expect(parseView('39.033929,-94.580311,15.2')).toEqual({
+      lat: 39.033929,
+      lon: -94.580311,
       zoom: 15.2,
     });
   });

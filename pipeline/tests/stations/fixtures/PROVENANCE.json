@@ -5051,7 +5051,7 @@
     "original_sha256": "4762f97a2be1a99e108721c05186da5d6163b2c79743a97b87ce19641a05b138",
     "original_bytes": 43720,
     "slice": "hearst-page-v1",
-    "sha256": "081e1cad918b73b72e853aed977ee397b6f001d5c40b912f922ba59f9ba9c90c",
+    "sha256": "3f89ee9e8ef319db9d868594396d0c602a56f4dde1ed85499d802a58d11b9dde",
     "bytes": 172371,
     "expected": {
       "variant": "hearst-rows",
@@ -5184,7 +5184,7 @@
         "PALS University (All locations)",
         "Palestine Baptist Church (35th Street, KCMO)",
         "Paola USD368",
-        "Pembroke Hill School",
+        "Wrenwood Hill School",
         "Perry Lecompton Schools USD343",
         "Pettis Co R12",
         "Piper USD203",
@@ -5230,7 +5230,7 @@
         "Wyandotte County Meals on Wheels & Nutrition Sites"
       ]
     },
-    "note": ""
+    "note": "A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "hearst/kmbc-20260122213928.html",
@@ -5420,7 +5420,7 @@
     "original_sha256": "c9b5e5d7c1110d4c564eeb233801d620b861bd12a3c85fd64105fa89c933ffa7",
     "original_bytes": 103392,
     "slice": "hearst-page-v1",
-    "sha256": "54e9bab499b5875b7d413b7af0ffdb038b0f78e4f4597ab7de4703e8e58702af",
+    "sha256": "c8ced8a6546c882e66dbb0bb675835d27463c397f06777ab64a7044d7c5b28a8",
     "bytes": 255667,
     "expected": {
       "variant": "hearst-next",
@@ -5753,7 +5753,7 @@
         "Parker Charter School",
         "Pathfinder Regional Vocational-Technical",
         "Peabody Public",
-        "Pembroke Public",
+        "Wrenwood Public",
         "Pentucket Regional",
         "Peterson School - Westwood",
         "Peterson School - Woburn",
@@ -5921,7 +5921,7 @@
         "Y3K Tutor In Your Home"
       ]
     },
-    "note": ""
+    "note": "A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "hearst/wcvb-live-20260926180111.html",

@@ -242,6 +242,8 @@ Notes:
 - `nexstar/wane-feed-20250115064930.json`: The station's app feed itself, archived with rows (the feed its registry entry polls).
 - `nexstar/wbre-alerts-20170207005629.html`: The Liferay-era Closing Alerts module, empty in every letter range.
 - `nexstar/wbre-page-20220204100622.html`: The closings page on the station's former domain (the site is now www.2822news.com).
+- `nexstar/wdaf-cgs-20181126143008.html`: A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
+- `nexstar/wdaf-cgs-20191216111946.html`: A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
 - `nexstar/wdaf-feed-20250214035445.json`: The station's app feed itself, archived with a row (the feed its registry entry polls).
 - `nexstar/wgn-ecc-20260926224340.json`: The registered data_url: the ECC file's empty form.
 - `nexstar/wgn-page-20210216155628.html`: Frames the Emergency Closing Center application (wgnr-closings.s3.amazonaws.com/index.html), not a list: the page names no list file and the reader loads the station's registered JSON.
@@ -266,12 +268,15 @@ Notes:
 - `scripps-typed/kstu-page-20250520013553.html`: The Provo late start of an unnamed Tuesday, typed under no day heading: the page's one row from May 2025 on (an old note when read live in late 2026).
 - `scripps-typed/kstu-page-20251217132420.html`: The same Provo row, unchanged since May 2025 (asked for 2026-02-18; the archive served its 2025-12-17 capture).
 - `scripps-typed/kstu-page-20260928000513.html`: KSTU's closings page typed by hand, no time stated: the Provo late start of an unnamed Tuesday
-- `scripps/kshb-page-20240116060700.html`: The station's older address /weather/school-closings, serving the same module in January 2024.
+- `scripps/kshb-json-20240116010717.json`: A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
+- `scripps/kshb-page-20240116060700.html`: The station's older address /weather/school-closings, serving the same module in January 2024. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
 - `scripps/kshb-page-20260926224811.html`: The empty state: 'There are currently no active closings or delays.'
 - `scripps/wtkr-page-20260926223948.html`: Four rows, each with a time 2026-09-27T03:59:59.999999Z.
 - `scripps/wtvq-page-20260926224813.html`: WTVQ's WordPress page frames the SnoWatch file (deferred, follows it).
 - `scripps/wtvq-snowatch-20260926224349.html`: The registered data_url, last modified 2026-03-20: 'No Closings have been reported at this time' (gray_files' gray-file-grid).
 - `scripps/wxmi-page-20260120035353.html`: Some rows print 'null County' on the name's second line (the station's template writing a missing county); kept verbatim in raw_extra.
+- `scripps/wxyz-json-20210216063131.json`: A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
+- `scripps/wxyz-page-20210216063113.html`: A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
 - `tegna/kgw-flashalert-20260926224347.html`: The registered data_url: 'No information reported.' (gray_files' gray-file-flashalert).
 - `tegna/kgw-page-20260926224809.html`: KGW's page frames the FlashAlert report (deferred, follows it).
 - `tegna/kthv-legacy-20170106144721.html`: The Gannett-era Closings Alert List, with 159 rows.

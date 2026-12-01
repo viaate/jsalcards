@@ -19,7 +19,7 @@ const SCHOOLS: TestSchool[] = [
   { id: '010000500870', name: 'First', lon: -86.8, lat: 33.5, district: 0 },
   { id: '010000500871', name: 'Second', lon: -86.6, lat: 33.7, district: 0 },
   { id: '290000000001', name: 'Third', lon: -94.5, lat: 39.1, district: 1 },
-  { id: 'A1902690', name: 'Fourth', lon: -94.593001, lat: 39.03606, district: -1, kind: 1 },
+  { id: 'A1900000', name: 'Fourth', lon: -94.580311, lat: 39.033929, district: -1, kind: 1 },
 ];
 const DISTRICTS = ['0100005', '2900001'];
 
@@ -51,14 +51,14 @@ describe('meta.json', () => {
 describe('points.bin', () => {
   it('places every school to the millionth of a degree, with its district', () => {
     const found = directory();
-    expect(found.lngLat[6]).toBeCloseTo(-94.593001, 6);
-    expect(found.lngLat[7]).toBeCloseTo(39.03606, 6);
+    expect(found.lngLat[6]).toBeCloseTo(-94.580311, 6);
+    expect(found.lngLat[7]).toBeCloseTo(39.033929, 6);
     expect([...found.district]).toEqual([0, 0, 1, -1]);
   });
 
   it('keeps each place in millionths of a degree too, as the file has it, which the degrees are read from', () => {
     const found = directory();
-    expect([...found.e6.slice(6)]).toEqual([-94593001, 39036060]);
+    expect([...found.e6.slice(6)]).toEqual([-94580311, 39033929]);
     for (let i = 0; i < found.e6.length; i++)
       expect(found.lngLat[i]).toBe((found.e6[i] ?? 0) * 1e-6);
     // A directory made without points.bin (a test's own) works them out from its degrees.
@@ -88,10 +88,10 @@ describe('points.bin', () => {
 describe('lookups', () => {
   it('finds schools and districts by id, and says so when there is none', () => {
     const found = directory();
-    expect(found.schoolIndex('A1902690')).toBe(3);
+    expect(found.schoolIndex('A1900000')).toBe(3);
     expect(found.schoolIndex('999999999999')).toBe(-1);
     expect(found.districtIndex('2900001')).toBe(1);
-    expect(schoolLocation(found, 'A1902690')).toEqual({ lon: -94.593001, lat: 39.03606 });
+    expect(schoolLocation(found, 'A1900000')).toEqual({ lon: -94.580311, lat: 39.033929 });
     expect(schoolLocation(found, 'Z9999999')).toBeNull();
   });
 

@@ -1706,7 +1706,7 @@ test.describe('the map at rest', () => {
     test.setTimeout(120_000);
     for (const query of [
       '?at=40.7128,-74.006,12',
-      '?school=A1902690',
+      '?school=A1900000',
       '?district=2900001',
       '?zip=64111',
     ]) {

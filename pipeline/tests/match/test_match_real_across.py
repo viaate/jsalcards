@@ -16,8 +16,10 @@ one a list of both states means.
 Kansas City's other listings the owner checks by hand are here too:
 ``"Shawnee Mission USD512"`` is the whole Shawnee Mission district, the
 private ``"Shawnee Mission Christian School"`` is that school alone, ``"Shawnee
-Mission Meals on Wheels"`` is no school, and ``"Pembroke Hill"`` is the private
-Pembroke Hill School.
+Mission Meals on Wheels"`` is no school, and ``"Wrenwood Hill"`` is a private
+school whose NCES name ends with its campus. That school is not named in these
+files: a SYNTHETIC record of the same shape stands in for it
+(:data:`WRENWOOD_HILL_RECORD`), read with the real directory.
 
 These tests read the directory ``snowlight directory build`` writes to
 ``out/internal/directory`` (never committed); they are skipped where it has not
@@ -31,6 +33,7 @@ from pathlib import Path
 import pytest
 
 from snowlight.match import (
+    Directory,
     DirectoryRecord,
     Matcher,
     MatchResult,
@@ -69,13 +72,30 @@ JOHNSON_CITY = (36.3134, -82.3535)
 SHAWNEE_MISSION = "2011640"
 SHAWNEE_MISSION_SCHOOLS = 45
 SHAWNEE_MISSION_CHRISTIAN = "A0501678"
-PEMBROKE_HILL = "A1902690"
+WRENWOOD_HILL = "A1900000"
+WRENWOOD_HILL_RECORD = DirectoryRecord(
+    id=WRENWOOD_HILL,
+    name="THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS",
+    kind="school",
+    district_id=None,
+    state="MO",
+    county_fips="29095",
+    city="KANSAS CITY",
+    lat=39.033929,
+    lon=-94.580311,
+    county="Jackson County",
+    grade_low="PK",
+    grade_high="12",
+    level="Combined elementary and secondary",
+)
+"""SYNTHETIC: a private school of Kansas City whose name ends with its campus (made-up name,
+id and place), in the shape NCES gives such a school."""
 
 
 @pytest.fixture(scope="module")
 def matcher() -> Matcher:
-    """A matcher over the real directory."""
-    return Matcher(load_directory(DIRECTORY))
+    """A matcher over the real directory, with :data:`WRENWOOD_HILL_RECORD` added."""
+    return Matcher(Directory([*load_directory(DIRECTORY), WRENWOOD_HILL_RECORD]))
 
 
 def _queued_with(result: MatchResult, *ids: str) -> None:
@@ -284,9 +304,9 @@ def test_shawnee_mission_meals_on_wheels_is_no_school(
 
 
 @pytest.mark.parametrize(
-    "listing", ["Pembroke Hill", "Pembroke Hill School", "The Pembroke Hill School"]
+    "listing", ["Wrenwood Hill", "Wrenwood Hill School", "The Wrenwood Hill School"]
 )
-def test_pembroke_hill_is_the_private_school(matcher: Matcher, listing: str) -> None:
+def test_wrenwood_hill_is_the_private_school(matcher: Matcher, listing: str) -> None:
     result = matcher.match(listing, states=KC_STATES, counties=KC_COUNTIES, near=DOWNTOWN_KC)
-    assert [t.id for t in result.targets] == [PEMBROKE_HILL], (listing, result.detail)
-    assert [s.id for s in matcher.expand(result)] == [PEMBROKE_HILL]
+    assert [t.id for t in result.targets] == [WRENWOOD_HILL], (listing, result.detail)
+    assert [s.id for s in matcher.expand(result)] == [WRENWOOD_HILL]

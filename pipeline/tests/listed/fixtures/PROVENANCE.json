@@ -3,13 +3,14 @@
   "files": [
     {
       "file": "kc/rows.jsonl",
-      "sha256": "d5f5e37a8710f6a8ae0b1362c8ad9bbd9d69c5d13234daba7f42b8f2608b6fc9",
+      "sha256": "418b5bf3cf250a00505703dceb790edd261bc5ead9bc2fe693511230ad6b9c76",
       "source": "pipeline/out/internal/stations/rows.jsonl and pipeline/out/internal/stations/archive/rows.jsonl, as snapshotted by `snowlight listed build` on 2026-09-28",
       "source_sha256": {
         "live_rows": "65a29bf97f2251d9bf9d422a0b54020b9aebf62caf822448043d14bbb10c0aa2",
         "archive_rows": "1e27e8c4e69892402ac1f9cf48f396a8756fc73cc1eb641be7bc5b6818b61eb2"
       },
-      "slice": "every row (verbatim line) whose source_id and raw_name are one of the named cases: Pembroke Hill (hearst-kmbc, scripps-kshb, nexstar-wdaf, hearst-wmur), Shawnee Mission USD 512 and Shawnee Mission Christian School, Kansas City MO/KS public schools, churches, senior centers, businesses, Meals on Wheels and daycares on the Kansas City lists, and three rows for the place guard (nbc-owned-wbts 'Canton Public Schools', ecc-chicago and abc-owned-wls 'DIST #81', ecc-chicago 'YORK COMMUNITY HIGH SCHOOL'). Other rows of the same reads are left out."
+      "slice": "every row (verbatim line) whose source_id and raw_name are one of the named cases: a private school of Kansas City and its New Hampshire namesake (hearst-kmbc, scripps-kshb, nexstar-wdaf, hearst-wmur), Shawnee Mission USD 512 and Shawnee Mission Christian School, Kansas City MO/KS public schools, churches, senior centers, businesses, Meals on Wheels and daycares on the Kansas City lists, and three rows for the place guard (nbc-owned-wbts 'Canton Public Schools', ecc-chicago and abc-owned-wls 'DIST #81', ecc-chicago 'YORK COMMUNITY HIGH SCHOOL'). Other rows of the same reads are left out.",
+      "edited": "In those rows of the private school and its namesake, the word their names (and the namesake's town) share is replaced by a made-up word of the same length (WRENWOOD); every other byte is as read, and sha256 is of the edited file."
     },
     {
       "file": "kc/reads.jsonl",

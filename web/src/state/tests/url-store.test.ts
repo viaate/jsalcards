@@ -278,10 +278,10 @@ describe('selection and history', () => {
       tab: t,
       store,
       seen,
-    } = open(`https://snow.test/?school=${SCHOOL}&at=39.03606,-94.593,15`);
+    } = open(`https://snow.test/?school=${SCHOOL}&at=39.03393,-94.58031,15`);
     store.navigate({
       selection: { kind: 'school', id: SCHOOL },
-      view: { lat: 39.03606, lon: -94.593001, zoom: 15 },
+      view: { lat: 39.033929, lon: -94.580311, zoom: 15 },
     });
     expect(t.pushes + t.replaces).toBe(0);
     expect(seen).toHaveLength(1);
@@ -289,12 +289,12 @@ describe('selection and history', () => {
     store.setView({ lat: 38, lon: -94, zoom: 9 });
     store.navigate({
       selection: { kind: 'school', id: SCHOOL },
-      view: { lat: 39.03606, lon: -94.593001, zoom: 15 },
+      view: { lat: 39.033929, lon: -94.580311, zoom: 15 },
     });
     expect(t.pushes).toBe(1);
     expect(t.urls()).toEqual([
       `?school=${SCHOOL}&at=38,-94,9`,
-      `?school=${SCHOOL}&at=39.03606,-94.593,15`,
+      `?school=${SCHOOL}&at=39.03393,-94.58031,15`,
     ]);
   });
 

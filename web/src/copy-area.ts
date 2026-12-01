@@ -110,7 +110,7 @@ function decides(name: string, n: number, of: number): string {
   return `${name} decides for ${ofHere(n, of)}.`;
 }
 
-/** A private school deciding for itself by its own chance: "Pembroke Hill School decides for itself." */
+/** A private school deciding for itself by its own chance: "Wrenwood Hill School decides for itself." */
 function decidesItself(name: string): string {
   return `${name} decides for itself.`;
 }
@@ -142,7 +142,7 @@ function noThreat(name: string, n: number, of: number, localDate: string): strin
   return `${name} has no weather threat ${chanceFormat.weekday(localDate)} at ${ofHere(n, of)}.`;
 }
 
-/** What a school deciding for itself posted for the day: "Pembroke Hill canceled Tuesday." */
+/** What a school deciding for itself posted for the day: "Wrenwood Hill canceled Tuesday." */
 function schoolPosted(name: string, status: StatusKey, localDate: string): string {
   return `${chanceFormat.neighborPosted(name, status, localDate)}.`;
 }

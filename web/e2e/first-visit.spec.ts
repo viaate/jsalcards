@@ -11,15 +11,15 @@
  *
  * The site is a build with data staged in its public/data/ folder, made here in
  * a temporary folder: a search index built by scripts/build-search-index.mjs
- * from real records (two cities, a ZIP code and two schools, as app.spec.ts
- * has them), a school directory of those two schools and three more near
- * Kansas City as the pipeline's directory has them, and a live closings file
- * that lights nothing. The closings file is SYNTHETIC: an envelope with no
- * days, for this test only. The index and the directory are published under
- * names with a hash of their content in them, as staging names them
- * (scripts/stage-data.mjs). A second build is the next deploy: the directory
- * without one of the five schools, and the index without the ZIP code, so
- * each of the three files has a new name.
+ * from real records (two cities, a ZIP code and two schools, as app.spec.ts has
+ * them, the private school made up), a school directory of those two schools
+ * and three more near Kansas City as the pipeline's directory has them, and a
+ * live closings file that lights nothing. The closings file is SYNTHETIC: an
+ * envelope with no days, for this test only. The index and the directory are
+ * published under names with a hash of their content in them, as staging names
+ * them (scripts/stage-data.mjs). A second build is the next deploy: the
+ * directory without one of the five schools, and the index without the ZIP
+ * code, so each of the three files has a new name.
  *
  * The server is this spec's own. It counts the requests that reach it for each
  * file. It answers with no-cache and an ETag, as `vite preview` does, so the
@@ -78,7 +78,7 @@ const SEARCH_RECORDS = [
   '{"geoid":"2938000","kind":"city","lat":39.125155,"lon":-94.550313,"name":"Kansas City","population":521220,"state":"MO"}',
   '{"districts":[{"leaid":"2916400","name":"Kansas City 33 School District","share":1.0}],"lat":39.01414,"lon":-94.595493,"states":["MO"],"zcta":"64113"}',
   '{"kind":"school","id":"291640000557","name":"BORDER STAR MONTESSORI","sub":"","state":"MO","lat":39.013304,"lon":-94.592692,"weight":0}',
-  '{"kind":"school","id":"A1902690","name":"THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS","sub":"","state":"MO","lat":39.03606,"lon":-94.593001,"weight":0}',
+  '{"kind":"school","id":"A1900000","name":"THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS","sub":"","state":"MO","lat":39.033929,"lon":-94.580311,"weight":0}',
 ];
 
 /** Five schools near Kansas City as the pipeline's directory has them, in its order (by id). */
@@ -100,10 +100,10 @@ const SCHOOLS = [
     district: 3,
   },
   {
-    id: 'A1902690',
-    name: 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
-    lon: -94.593001,
-    lat: 39.03606,
+    id: 'A1900000',
+    name: 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
+    lon: -94.580311,
+    lat: 39.033929,
     district: 0xffffffff,
   },
 ] as const;
@@ -456,13 +456,13 @@ async function focusSearch(page: Page): Promise<void> {
   await page.locator('input.search-input').click();
 }
 
-/** Types “pembroke” and waits for Pembroke Hill among the results. */
-async function findPembroke(page: Page): Promise<void> {
+/** Types “wrenwood” and waits for Wrenwood Hill among the results. */
+async function findWrenwood(page: Page): Promise<void> {
   const input = page.locator('input.search-input');
   await input.click();
   await input.fill('');
-  await input.pressSequentially('pembroke', { delay: 20 });
-  await expect(page.locator('[role="option"]', { hasText: /Pembroke Hill/i })).toHaveCount(1, {
+  await input.pressSequentially('wrenwood', { delay: 20 });
+  await expect(page.locator('[role="option"]', { hasText: /Wrenwood Hill/i })).toHaveCount(1, {
     timeout: 30_000,
   });
 }
@@ -629,7 +629,7 @@ async function expectOfflineVisit(
     format.offline(new Date(GENERATED_AT), ZONE, new Date()),
     { timeout: 30_000 },
   );
-  if (files.includes(deploy.index)) await findPembroke(page);
+  if (files.includes(deploy.index)) await findWrenwood(page);
   if (files.includes(deploy.meta)) {
     await zoomPast5(page);
     await expectDust(page, deploy);
@@ -763,7 +763,7 @@ test('the worker takes over before the search: the index is downloaded once, by 
   try {
     await settle(visit.page);
     await takenOver(visit.page);
-    await findPembroke(visit.page);
+    await findWrenwood(visit.page);
     await expectReadOnceAndKept(visit, site, [CLOSINGS, deployed.index]);
   } finally {
     await visit.context.close();
@@ -787,7 +787,7 @@ test('the worker takes over while the index downloads: it is downloaded once, an
     worker.release();
     await takenOver(visit.page);
     index.release();
-    await findPembroke(visit.page);
+    await findWrenwood(visit.page);
     await expectReadOnceAndKept(visit, site, [CLOSINGS, deployed.index]);
   } finally {
     await visit.context.close();
@@ -803,7 +803,7 @@ test('the worker takes over after the search: the index is not downloaded again'
   const visit = await firstVisit(browser, site);
   try {
     await settle(visit.page);
-    await findPembroke(visit.page);
+    await findWrenwood(visit.page);
     expect(await controlled(visit.page)).toBe(false);
     worker.release();
     await expectReadOnceAndKept(visit, site, [CLOSINGS, deployed.index]);
@@ -882,7 +882,7 @@ test('on a slow network, searching and zooming in at once, each file is download
     await settle(visit.page);
     await focusSearch(visit.page);
     await zoomPast5(visit.page);
-    await findPembroke(visit.page);
+    await findWrenwood(visit.page);
     await expectDust(visit.page, deployed);
     await expectReadOnceAndKept(visit, site, [
       CLOSINGS,
@@ -948,7 +948,7 @@ test('after a deploy that renames the index and the directory, each new file is 
   try {
     // Everything is read before the worker takes over: kept by the page, never seen by the worker.
     await settle(page);
-    await findPembroke(page);
+    await findWrenwood(page);
     await zoomPast5(page);
     await expectDust(page, deployed);
     worker.release();
@@ -960,7 +960,7 @@ test('after a deploy that renames the index and the directory, each new file is 
     await switchToUpdate(page);
     await page.goto(site.url());
     await settle(page);
-    await findPembroke(page);
+    await findWrenwood(page);
     await zoomPast5(page);
     await expectDust(page, redeployed);
 
@@ -998,7 +998,7 @@ test('while no worker can be registered, the page keeps what it reads, and a dep
   const { page } = visit;
   try {
     await settle(page);
-    await findPembroke(page);
+    await findWrenwood(page);
     await zoomPast5(page);
     await expectDust(page, deployed);
     await waitForCached(page, site, dataFiles(deployed));
@@ -1006,7 +1006,7 @@ test('while no worker can be registered, the page keeps what it reads, and a dep
     site.deploy(redeployed.root);
     await page.goto(site.url());
     await settle(page);
-    await findPembroke(page);
+    await findWrenwood(page);
     await zoomPast5(page);
     await expectDust(page, redeployed);
     expect(await controlled(page)).toBe(false);

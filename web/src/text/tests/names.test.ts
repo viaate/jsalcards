@@ -4,8 +4,8 @@ import { casedName, displayName, nameLayout, shownRanges } from '../names';
 
 describe('displayName', () => {
   it('shows a name written in capitals in title case', () => {
-    expect(displayName('THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS')).toBe(
-      'The Pembroke Hill School - Wornall Campus',
+    expect(displayName('THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS')).toBe(
+      'The Wrenwood Hill School - Foxmere Campus',
     );
     expect(displayName('BORDER STAR MONTESSORI')).toBe('Border Star Montessori');
     expect(displayName('CLEMENTINE MONTESSORI SCHOOL')).toBe('Clementine Montessori School');
@@ -431,7 +431,7 @@ describe('displayName', () => {
   it('never adds, drops or moves a word', () => {
     const letters = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const names = [
-      'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+      'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
       "O'NEILL INT'L ACADEMY",
       'Friendship PCS - Collegiate Academy',
       'Ross El Sch',
@@ -452,7 +452,7 @@ describe('displayName', () => {
 describe('casedName', () => {
   it('changes only case, so the text keeps its length and letters', () => {
     const names = [
-      'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+      'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
       "O'NEILL INT'L ACADEMY",
       'İSTANBUL ACADEMY',
       '21ST CENTURY 6TH GRADE CENTER',
@@ -479,14 +479,14 @@ describe('shownRanges', () => {
   };
 
   it('carries a match over to the shown name', () => {
-    const raw = 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS';
-    expect(ranges(raw, [[4, 12]])).toEqual(['Pembroke']);
+    const raw = 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS';
+    expect(ranges(raw, [[4, 12]])).toEqual(['Wrenwood']);
     expect(
       ranges(raw, [
         [4, 12],
         [13, 17],
       ]),
-    ).toEqual(['Pembroke', 'Hill']);
+    ).toEqual(['Wrenwood', 'Hill']);
   });
 
   it('marks the words a matched shortening stands for', () => {

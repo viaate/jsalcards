@@ -6,8 +6,8 @@
  * it: its bytes are read from the archive with a range request (past the
  * browser's cache, checked, and tried again when wrong: mask/pmtiles.ts
  * httpRangeReader), unzipped, and each school's name is put in the form the
- * page shows (src/text/names.ts: "THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS"
- * is drawn as "The Pembroke Hill School - Wornall Campus"). Nothing else in
+ * page shows (src/text/names.ts: "THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS"
+ * is drawn as "The Wrenwood Hill School - Foxmere Campus"). Nothing else in
  * the tile changes.
  *
  * The style names the archive in each tile's URL

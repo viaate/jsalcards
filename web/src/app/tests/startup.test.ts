@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SearchHit } from '../../search';
 import { ZOOM, selectionForHit, startupSelection, viewForHit, zipHit } from '../startup';
 
-const PEMBROKE_HILL = 'A1902690';
+const WRENWOOD_HILL = 'A1900000';
 const OTHER = '290000000001';
 
 function hit(kind: SearchHit['kind'], id: string): SearchHit {
@@ -13,8 +13,8 @@ function hit(kind: SearchHit['kind'], id: string): SearchHit {
     name: id,
     sub: '',
     state: 'MO',
-    lat: 39.03606,
-    lon: -94.593001,
+    lat: 39.033929,
+    lon: -94.580311,
     match: 'exact',
     highlight: [],
   };
@@ -23,23 +23,23 @@ function hit(kind: SearchHit['kind'], id: string): SearchHit {
 describe('what the app opens with', () => {
   it('a link opens as sent, pin or not', () => {
     const linked = { selection: { kind: 'school', id: OTHER }, view: null } as const;
-    expect(startupSelection(linked, PEMBROKE_HILL)).toBe(linked.selection);
+    expect(startupSelection(linked, WRENWOOD_HILL)).toBe(linked.selection);
     const view = { selection: null, view: { lat: 39, lon: -94.6, zoom: 10 } };
-    expect(startupSelection(view, PEMBROKE_HILL)).toBeNull();
+    expect(startupSelection(view, WRENWOOD_HILL)).toBeNull();
   });
 
   it('a plain visit opens the pinned school, and nothing without one', () => {
     const plain = { selection: null, view: null };
-    expect(startupSelection(plain, PEMBROKE_HILL)).toEqual({ kind: 'school', id: PEMBROKE_HILL });
+    expect(startupSelection(plain, WRENWOOD_HILL)).toEqual({ kind: 'school', id: WRENWOOD_HILL });
     expect(startupSelection(plain, null)).toBeNull();
   });
 });
 
 describe('search results', () => {
   it('open what they name: a school, district or ZIP code, and no selection for a city', () => {
-    expect(selectionForHit(hit('school', PEMBROKE_HILL))).toEqual({
+    expect(selectionForHit(hit('school', WRENWOOD_HILL))).toEqual({
       kind: 'school',
-      id: PEMBROKE_HILL,
+      id: WRENWOOD_HILL,
     });
     expect(selectionForHit(hit('district', '2916400'))).toEqual({
       kind: 'district',
@@ -50,9 +50,9 @@ describe('search results', () => {
   });
 
   it('take the map close enough to find the place', () => {
-    expect(viewForHit(hit('school', PEMBROKE_HILL))).toEqual({
-      lat: 39.03606,
-      lon: -94.593001,
+    expect(viewForHit(hit('school', WRENWOOD_HILL))).toEqual({
+      lat: 39.033929,
+      lon: -94.580311,
       zoom: ZOOM.school,
     });
     expect(viewForHit(hit('city', '2938000')).zoom).toBeLessThan(ZOOM.school);

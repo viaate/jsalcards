@@ -132,6 +132,7 @@ from snowlight.predict.heights import (
 from snowlight.predict.labels import Outcome
 from snowlight.predict.live_labels import pending_tables, record_snapshots
 from snowlight.predict.live_reads import LiveReads
+from snowlight.predict.named_private import NAMED_PRIVATE_ENV, named_private
 from snowlight.predict.night_serve import (
     NO_NIGHTS,
     Nights,
@@ -245,21 +246,6 @@ NAMED_DISTRICTS: Final = {
     "2918300": "Lee's Summit",
 }
 """The KC districts of the named cases (spec c.3), by LEAID."""
-NAMED_PRIVATE: Final = {
-    "A1902690": "Pembroke Hill",
-    "00753542": "Visitation Catholic (Kansas City)",
-}
-"""The private schools of the named cases (spec piece 2: Pembroke Hill's oracle days), by NCES
-id. The oracle itself (what the school did) stays out of the repository: the report lists each
-day's label and chance, and the lead compares them by eye."""
-PEMBROKE_DAYS: Final = tuple(
-    date.fromisoformat(day)
-    for day in (
-        "2024-01-09", "2024-01-10", "2024-01-16", "2025-01-06", "2025-01-07", "2025-01-08",
-        "2025-01-09", "2025-01-10", "2025-02-05", "2025-02-18", "2025-12-01", "2025-12-02",
-        "2026-01-26",
-    )
-)  # fmt: skip
 NAMED_DAYS: Final = tuple(
     date.fromisoformat(day)
     for day in (
@@ -1024,14 +1010,15 @@ def run_backtest(args: argparse.Namespace) -> int:  # pragma: no cover - the rea
         private_labels, _private_table, private_places = private
         usable_private = pool.usable_labels(private_labels, private_places)
         private_folds = fold_set(args, seasons, private_places, private=True)
+        named = named_private()
         found = backtest_report(
             usable_private,
             private_places,
             config.model_copy(update={"model": config.model.private()}),
             labels=private_labels,
             markets=markets,
-            names=NAMED_PRIVATE,
-            days=PEMBROKE_DAYS,
+            names={} if named is None else named.names,
+            days=() if named is None else named.days,
             training=None if private_folds is None else private_folds.training,
         )
         folder = out / "private"
@@ -1044,19 +1031,18 @@ def run_backtest(args: argparse.Namespace) -> int:  # pragma: no cover - the rea
         )
         (folder / "reliability.svg").write_text(found.svg, encoding="utf-8")
         weather = pl.read_parquet(args.work / "weather-private.parquet")
-        with (folder / "report.md").open("a", encoding="utf-8") as handle:
-            handle.write(
-                "\n".join(
-                    oracle_table(
-                        private_labels,
-                        weather,
-                        private_places,
-                        config.model.private(),
-                        training=None if private_folds is None else private_folds.training,
-                    )
-                )
-                + "\n"
-            )
+        table = oracle_table(
+            private_labels,
+            weather,
+            private_places,
+            config.model.private(),
+            training=None if private_folds is None else private_folds.training,
+            names=None if named is None else named.names,
+            days=() if named is None else named.days,
+        )
+        if table:
+            with (folder / "report.md").open("a", encoding="utf-8") as handle:
+                handle.write("\n".join(table) + "\n")
         _out("private: " + found.markdown.splitlines()[2])
     return 0
 
@@ -1068,15 +1054,24 @@ def oracle_table(  # noqa: PLR0913 - the labels, the weather, the places, the se
     settings: ModelSettings,
     *,
     training: backtest.FoldTraining | None = None,
-    names: Mapping[str, str] = NAMED_PRIVATE,
-    days: Sequence[date] = PEMBROKE_DAYS,
+    names: Mapping[str, str] | None = None,
+    days: Sequence[date] = (),
 ) -> list[str]:
     """Each named private school on each named day, predicted walk-forward (fit on the
     seasons before its own only) from its weather class that day, labeled or not.
 
+    ``names`` and ``days`` are the named private cases (:mod:`snowlight.predict.named_private`,
+    kept out of the repository); without ``names`` there is no table, and one line says so.
+
     ``labels`` give the days after a closing and the label column; the fit trains on their
     usable rows (the whole archive's labels), or on ``training``'s fold labels of each day's
     season under the per-fold rule (:func:`backtest.chances_on`)."""
+    if names is None:
+        _err(
+            f"private: no named private cases ({NAMED_PRIVATE_ENV} names no file); "
+            "the table of named private schools is left out"
+        )
+        return []
     usable = pool.usable_labels(labels, places)
     rows = pool.rows_from_labels(usable, places, "no_school")
     delay_rows = pool.rows_from_labels(usable, places, "delay")

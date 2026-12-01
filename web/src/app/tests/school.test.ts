@@ -38,13 +38,13 @@ const PRIVATE: SchoolRecord = {
   charter: false,
   virtual: false,
   district: null,
-  street: '400 W 51ST ST',
+  street: '100 W 1ST ST',
   city: 'KANSAS CITY',
   state: 'MO',
   zip: '64112',
   county: 'Jackson County',
   grades: { low: 'PK', high: '12' },
-  enrollment: 1174,
+  enrollment: 1180,
   phone: '8165550100',
   nearby: [
     {
@@ -103,10 +103,10 @@ describe('schoolView', () => {
       loading: false,
     });
     expect(view?.facts).toEqual([
-      { label: copy.detail.students, lines: ['1,174'], href: null },
+      { label: copy.detail.students, lines: ['1,180'], href: null },
       {
         label: copy.detail.address,
-        lines: ['400 W 51st St', 'Kansas City, MO 64112'],
+        lines: ['100 W 1st St', 'Kansas City, MO 64112'],
         href: null,
       },
       { label: copy.detail.phone, lines: [`(816)${NBSP}555-0100`], href: 'tel:+18165550100' },
@@ -148,9 +148,9 @@ describe('schoolView', () => {
   it('says a nearby school at the very same place is at the same place, with its own status', () => {
     // School 0 closed, at the very place of the school open (2), which the live file leaves dark.
     const meta = testMeta([
-      { id: 'ZZ000003', name: 'A', lon: -94.593001, lat: 39.03606, district: -1 },
+      { id: 'ZZ000003', name: 'A', lon: -94.580311, lat: 39.033929, district: -1 },
       { id: 'ZZ000004', name: 'B', lon: -94.59, lat: 39.03, district: -1 },
-      { id: 'ZZ000001', name: 'C', lon: -94.593001, lat: 39.03606, district: -1 },
+      { id: 'ZZ000001', name: 'C', lon: -94.580311, lat: 39.033929, district: -1 },
     ]);
     const closings = testClosings('2026-01-12T17:40:00Z', meta, [testDay('2026-01-12', [[0, 0]])]);
     const first = PRIVATE.nearby[0];
@@ -159,7 +159,7 @@ describe('schoolView', () => {
     const record: SchoolRecord = {
       ...PRIVATE,
       nearby: [
-        { ...first, metres: 0, lon: -94.593001, lat: 39.03606 },
+        { ...first, metres: 0, lon: -94.580311, lat: 39.033929 },
         { ...second, metres: 643 },
       ],
       directory: closings.directory,
@@ -1299,7 +1299,7 @@ describe('the chance section in the panel', () => {
   it('tells today, tomorrow and a later day by the school’s own date, across its midnight', () => {
     // SYNTHETIC: a school in Kansas City closed Thursday, Friday and Saturday (Nov 12 to 14).
     const meta = testMeta([
-      { id: 'ZZ000001', name: 'The Test Hill School', lon: -94.593, lat: 39.036, district: -1 },
+      { id: 'ZZ000001', name: 'The Test Hill School', lon: -94.58, lat: 39.034, district: -1 },
     ]);
     const closings = testClosings('2026-11-13T05:00:00Z', meta, [
       testDay('2026-11-12', [[0, 0]]),

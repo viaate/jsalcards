@@ -860,12 +860,12 @@ describe('names', () => {
     const major = BASEMAP_IDS.ofmMajorRoadLabel;
     expect(draws(street, 12, { class: 'tertiary', name: 'Gillham Road' })).toBe(false);
     expect(draws(street, 13, { class: 'tertiary', name: 'Gillham Road' })).toBe(true);
-    expect(draws(street, 12, { class: 'minor', name: 'Wornall Road' })).toBe(false);
-    expect(draws(street, 13, { class: 'minor', name: 'Wornall Road' })).toBe(true);
+    expect(draws(street, 12, { class: 'minor', name: 'Holmes Road' })).toBe(false);
+    expect(draws(street, 13, { class: 'minor', name: 'Holmes Road' })).toBe(true);
     expect(draws(street, 14, { class: 'service', name: 'Alley' })).toBe(false);
     expect(draws(street, 15, { class: 'service', name: 'Alley' })).toBe(true);
-    expect(draws(major, 11, { class: 'primary', name: 'Ward Parkway' })).toBe(false);
-    expect(draws(major, 12, { class: 'primary', name: 'Ward Parkway' })).toBe(true);
+    expect(draws(major, 11, { class: 'primary', name: 'The Paseo' })).toBe(false);
+    expect(draws(major, 12, { class: 'primary', name: 'The Paseo' })).toBe(true);
     for (const id of [street, major]) {
       expect(value(id, 'layout', 'symbol-placement', 14)).toBe('line');
     }
@@ -1136,11 +1136,11 @@ describe('schools', () => {
   it('put a campus written after a spaced dash on a second, dimmer line', () => {
     const label = (name: string): unknown =>
       value(BASEMAP_IDS.schoolNames, 'layout', 'text-field', 15, { name });
-    expect(label('The Pembroke Hill School - Wornall Campus')).toMatchObject({
+    expect(label('The Wrenwood Hill School - Foxmere Campus')).toMatchObject({
       sections: [
-        { text: 'The Pembroke Hill School', scale: null },
+        { text: 'The Wrenwood Hill School', scale: null },
         { text: '\n' },
-        { text: 'Wornall Campus', scale: 0.88 },
+        { text: 'Foxmere Campus', scale: 0.88 },
       ],
     });
     const campus = (label('Crossroads - Quality Hill') as { sections: { textColor: unknown }[] })
@@ -1287,7 +1287,7 @@ describe('schools', () => {
       minzoom: SCHOOL_TILES_MIN_ZOOM,
       filter: selectedSchoolFilter(null),
     });
-    expect(selectedSchoolFilter('A1902690')).toEqual(['==', ['get', 'id'], 'A1902690']);
+    expect(selectedSchoolFilter('A1900000')).toEqual(['==', ['get', 'id'], 'A1900000']);
     expect(hex(rgb(BASEMAP_IDS.schoolSelected, 'circle-stroke-color', 15))).toBe(
       COLORS.labelBright,
     );

@@ -4,13 +4,14 @@
  *
  * Two builds with data staged in temporary folders, as app.spec.ts makes its
  * own. Both hold twelve schools as the pipeline's directory has them (their
- * ids, names, places, districts and students), the schools around 64130 and
- * 64112 as scripts/stage-data.mjs stages them (src/data/areas-format.ts), and
- * those two ZIP codes copied from the places build's records for search. Their
- * closings file is SYNTHETIC, and so is the predictions file the first build
- * ships: no real closings or forecasts exist in September, so the statuses and
- * chances are made up for this test and live only in the temporary folders
- * while it runs. The second build ships no predictions, as the site does today.
+ * ids, names, places, districts and students; one private school made up), the
+ * schools around 64130 and 64112 as scripts/stage-data.mjs stages them
+ * (src/data/areas-format.ts), and those two ZIP codes copied from the places
+ * build's records for search. Their closings file is SYNTHETIC, and so is the
+ * predictions file the first build ships: no real closings or forecasts exist
+ * in September, so the statuses and chances are made up for this test and live
+ * only in the temporary folders while it runs. The second build ships no
+ * predictions, as the site does today.
  *
  * The wordmark's way back to the opening view is tested here too: this build
  * has a school's panel, a ZIP code's area and search to go back from.
@@ -84,7 +85,10 @@ interface School {
   readonly lat: number;
 }
 
-/** Twelve schools as the pipeline's directory has them, in its order: public by id, then private. */
+/**
+ * Twelve schools as the pipeline's directory has them (but for one made-up private school), in
+ * its order: public by id, then private.
+ */
 const SCHOOLS: readonly School[] = [
   {
     id: '201164001563',
@@ -263,20 +267,20 @@ const SCHOOLS: readonly School[] = [
     lat: 39.03368,
   },
   {
-    id: 'A1902690',
-    name: 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+    id: 'A1900000',
+    name: 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
     kind: 1,
     district: null,
-    street: '400 W 51ST ST',
+    street: '100 W 1ST ST',
     city: 'KANSAS CITY',
     state: 'MO',
     zip: '64112',
     county: 'Jackson County',
     grades: ['PK', '12'],
-    students: 1174,
-    phone: '8169361230',
-    lon: -94.593001,
-    lat: 39.03606,
+    students: 1180,
+    phone: '8165550142',
+    lon: -94.580311,
+    lat: 39.033929,
   },
 ];
 const at = (id: string): number => SCHOOLS.findIndex((school) => school.id === id);
@@ -293,7 +297,7 @@ const AREAS = {
     lon: -94.59525,
     lat: 39.036004,
     own: [
-      ['A1902690', 194],
+      ['A1900000', 194],
       ['00753542', 609],
     ],
     near: [
@@ -320,12 +324,12 @@ const AREAS = {
 
 const STAMP = { generated_on: '2026-09-25', schools: SCHOOLS.length, districts: DISTRICTS.length };
 
-/** SYNTHETIC: today's statuses. Kansas City 33's two schools and Pembroke Hill closed, Westwood View remote. */
+/** SYNTHETIC: today's statuses. Kansas City 33's two schools and Wrenwood Hill closed, Westwood View remote. */
 const POSTED: readonly (readonly [id: string, status: number])[] = [
   ['201164001563', 2],
   ['291640000818', 0],
   ['291640000826', 0],
-  ['A1902690', 0],
+  ['A1900000', 0],
 ];
 
 /** SYNTHETIC: each district's chance of no school today; Genesis has no threat. */
@@ -853,7 +857,7 @@ test('a ZIP code with few schools takes in the nearest others within 2 miles, an
     '1.1 mi',
     '1.2 mi',
   ]);
-  await expect(panel.locator('button.school').first()).toContainText('Pembroke Hill');
+  await expect(panel.locator('button.school').first()).toContainText('Wrenwood Hill');
   await expect(panel.locator('.number')).toHaveText(`${String(expectedChance('64112'))}%`);
   await expectFramed(page, '64112');
   expect(problems).toEqual([]);

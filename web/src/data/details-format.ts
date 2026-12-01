@@ -266,7 +266,7 @@ export function metresBetween(lon1: number, lat1: number, lon2: number, lat2: nu
   return 2 * EARTH_RADIUS_METRES * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** A phone number as NCES writes it ("(573)859-3326", "8169361230"): its 10 digits, or null. */
+/** A phone number as NCES writes it ("(573)859-3326", "8165550142"): its 10 digits, or null. */
 export function phoneDigits(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const digits = raw.replace(/\D/gu, '');

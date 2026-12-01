@@ -357,7 +357,7 @@ describe('a share card, from the panel’s view', () => {
   });
 
   it('names its saved image by the school and the card', () => {
-    expect(shareFormat.fileName('A1902690', 'story')).toBe('snowlight-A1902690-story.png');
+    expect(shareFormat.fileName('A1900000', 'story')).toBe('snowlight-A1900000-story.png');
     expect(shareFormat.fileName('20/../x', 'post')).toBe('snowlight-20x-post.png');
   });
 });

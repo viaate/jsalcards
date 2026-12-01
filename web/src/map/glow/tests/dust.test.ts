@@ -81,8 +81,8 @@ describe('dust', () => {
   });
 
   it('places each school in Web Mercator, sorted into the cells of a grid row by row', () => {
-    // Boston, Kansas City, Pembroke Hill beside it, Los Angeles: north first, then west first.
-    const lngLat = new Float64Array([-94.58, 39.1, -71.06, 42.36, -118.24, 34.05, -94.593, 39.036]);
+    // Boston, Kansas City, Wrenwood Hill beside it, Los Angeles: north first, then west first.
+    const lngLat = new Float64Array([-94.58, 39.1, -71.06, 42.36, -118.24, 34.05, -94.581, 39.034]);
     const grid = dustGrid(lngLat);
     expect(grid.positions).toHaveLength(8);
     expect(Array.from(grid.slotOf)).toEqual([1, 0, 3, 2]);
@@ -92,14 +92,14 @@ describe('dust', () => {
     };
     expect(at(1)[0]).toBeCloseTo(mercatorXFromLng(-71.06), 6);
     expect(at(1)[1]).toBeCloseTo(mercatorYFromLat(42.36), 6);
-    expect(at(3)[0]).toBeCloseTo(mercatorXFromLng(-94.593), 6);
-    expect(at(3)[1]).toBeCloseTo(mercatorYFromLat(39.036), 6);
+    expect(at(3)[0]).toBeCloseTo(mercatorXFromLng(-94.581), 6);
+    expect(at(3)[1]).toBeCloseTo(mercatorYFromLat(39.034), 6);
     expect(grid.cellStart).toHaveLength(DUST_GRID * DUST_GRID + 1);
     expect(grid.cellStart[DUST_GRID * DUST_GRID]).toBe(4);
   });
 
   it('draws only the runs of the grid in view', () => {
-    const lngLat = new Float64Array([-94.58, 39.1, -71.06, 42.36, -118.24, 34.05, -94.593, 39.036]);
+    const lngLat = new Float64Array([-94.58, 39.1, -71.06, 42.36, -118.24, 34.05, -94.581, 39.034]);
     const grid = dustGrid(lngLat);
     const box = (west: number, north: number, east: number, south: number) =>
       dustRuns(

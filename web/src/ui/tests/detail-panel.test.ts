@@ -17,8 +17,8 @@ const VIEW: SchoolView = {
   status: [],
   chance: null,
   facts: [
-    { label: copy.detail.students, lines: ['1,174'], href: null },
-    { label: copy.detail.address, lines: ['400 W 51st St', 'Kansas City, MO 64112'], href: null },
+    { label: copy.detail.students, lines: ['1,180'], href: null },
+    { label: copy.detail.address, lines: ['100 W 1st St', 'Kansas City, MO 64112'], href: null },
     { label: copy.detail.phone, lines: ['(816) 555-0100'], href: 'tel:+18165550100' },
   ],
   nearby: [],
@@ -83,8 +83,8 @@ describe('DetailPanel', () => {
       [...fact.querySelectorAll('dd')].map((value) => value.textContent.trim()).join(''),
     ]);
     expect(facts).toEqual([
-      [copy.detail.students, '1,174'],
-      [copy.detail.address, '400 W 51st StKansas City, MO 64112'],
+      [copy.detail.students, '1,180'],
+      [copy.detail.address, '100 W 1st StKansas City, MO 64112'],
       [copy.detail.phone, '(816) 555-0100'],
     ]);
     expect(panel.querySelector('.fact a')?.getAttribute('href')).toBe('tel:+18165550100');

@@ -2713,7 +2713,7 @@
     "original_sha256": "dcd18c43083dc41295fb09ebda91db748760b342c0b332e1d61d70c962fbb41f",
     "original_bytes": 59145,
     "slice": "nexstar-v2",
-    "sha256": "dcd18c43083dc41295fb09ebda91db748760b342c0b332e1d61d70c962fbb41f",
+    "sha256": "e01fbe48f795fd2bee8c315ba9a3ba9635368799ba9abc342babccbc3bd417cd",
     "bytes": 59145,
     "expected": {
       "variant": "nexstar-cgs-all-active",
@@ -2930,7 +2930,7 @@
         "Park University Parkville Campus",
         "Pathway Academy KCMO",
         "Paul Mitchell The School OP",
-        "Pembroke Hill",
+        "Wrenwood Hill",
         "Perry USD #343",
         "Pettis County R-XII",
         "Pinnacle Career Institute South",
@@ -2985,7 +2985,7 @@
         "WYCO Catholic Schools"
       ]
     },
-    "note": ""
+    "note": "A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "nexstar/wdaf-cgs-20191216111946.html",
@@ -2999,7 +2999,7 @@
     "original_sha256": "faec8fe822d1568307222837f36f7c6ab93bb3f252671dc43712f99eced83617",
     "original_bytes": 46247,
     "slice": "nexstar-v2",
-    "sha256": "faec8fe822d1568307222837f36f7c6ab93bb3f252671dc43712f99eced83617",
+    "sha256": "46637c416ca10d3ac01633fa8e19d92c91244eee55fc308e783de5d435671fba",
     "bytes": 46247,
     "expected": {
       "variant": "nexstar-cgs-all-active",
@@ -3188,7 +3188,7 @@
         "Park University Independence Campus",
         "Park University Lenexa",
         "Park University Parkville Campus",
-        "Pembroke Hill",
+        "Wrenwood Hill",
         "Perry USD #343",
         "Pettis County R-XII",
         "Piper USD #203",
@@ -3239,7 +3239,7 @@
         "WYCO Catholic Schools"
       ]
     },
-    "note": ""
+    "note": "A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "nexstar/wdaf-feed-20250214035445.json",
@@ -6947,7 +6947,7 @@
     "original_sha256": "9b1290627fe61f8077a7ac1e2a6aebda5745d35d0f6a85b71536ccde025550c2",
     "original_bytes": 117379,
     "slice": "scripps-v2",
-    "sha256": "4cd7fbee43b1903b615ab1af6ee7787675fc97a0d09c77c7fd034b7d969e74fc",
+    "sha256": "889174be2ba3c0cd3f1953c63eb768121ac2a9bb25165fd429477355901aeeb4",
     "bytes": 14670,
     "expected": {
       "variant": "scripps-closings-json",
@@ -7048,7 +7048,7 @@
         "Osborn R-0",
         "Ottawa USD 290",
         "Park University - Parkville Campus",
-        "Pembroke Hill School",
+        "Wrenwood Hill School",
         "Perry-Lecompton USD 343",
         "Pettis Co. R-12",
         "Pettis Co. R-5",
@@ -7083,7 +7083,7 @@
         "KCMO City Hall"
       ]
     },
-    "note": ""
+    "note": "A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "scripps/kshb-liferay-20181125094323.html",
@@ -7142,7 +7142,7 @@
     "original_sha256": "18b83b14792e1b2599e6558811d34b4c2811d1ee3d8d9e8e332d635f1d9ee263",
     "original_bytes": 319043,
     "slice": "scripps-v2",
-    "sha256": "7ded704d415d8ee8fd402020315b4ff6da93d90ca4af9d0cb051f85a6a7cab8c",
+    "sha256": "ee135a4135fedcde33736601893317d201a473f1f208bb59d176f58f38545bfc",
     "bytes": 55205,
     "expected": {
       "variant": "scripps-closings-module",
@@ -7263,7 +7263,7 @@
         "Outreach Christian Educatoin",
         "Park Hill School District",
         "Park University - Parkville Campus",
-        "Pembroke Hill School",
+        "Wrenwood Hill School",
         "Perry-Lecompton USD 343",
         "Pettis Co. R-12",
         "Pettis Co. R-5",
@@ -7312,7 +7312,7 @@
         "Ray County Sheriff's Office, Ray County Courthouse"
       ]
     },
-    "note": "The station's older address /weather/school-closings, serving the same module in January 2024."
+    "note": "The station's older address /weather/school-closings, serving the same module in January 2024. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "scripps/kshb-page-20260926224811.html",
@@ -8091,7 +8091,7 @@
     "original_sha256": "7ceb946f4e827ecaddc82b9619b12c2d4946eddd40756d6c6c0e555fd5044b72",
     "original_bytes": 119246,
     "slice": "scripps-v2",
-    "sha256": "6c5d14f9ecbdd82d9d2758601ec876467bcb499b488f98f00abf24d58f863ba3",
+    "sha256": "724a1f65164e15b01330f2484603612b925d003ad85d9ff43406e77190b5d5b4",
     "bytes": 39185,
     "expected": {
       "variant": "scripps-closings-json",
@@ -8330,7 +8330,7 @@
         "Oxford Community Schools",
         "Parkway Christian",
         "Peck Community Schools",
-        "Pembroke Academy",
+        "Wrenwood Academy",
         "Pinckney Community Schools",
         "Plymouth Scholars Charter Acdmy",
         "Port Huron Senior Center",
@@ -8435,7 +8435,7 @@
         "Ypsilanti YMCA Child Dev. Center"
       ]
     },
-    "note": ""
+    "note": "A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "scripps/wxyz-page-20210216063113.html",
@@ -8449,7 +8449,7 @@
     "original_sha256": "ec695711c78b2fc9fc23ffefcc37cf28d32ed3f1da4732ecd555741c1068b625",
     "original_bytes": 67810,
     "slice": "scripps-v2",
-    "sha256": "13b6db91f460dd8301f782e2760a5ad7d085329673285a6fae9bb81b03d8e472",
+    "sha256": "8c1fbe9e60974737153b5116bd8d269d029fae9c728f4010598043865029c775",
     "bytes": 113278,
     "expected": {
       "variant": "scripps-closings-module",
@@ -8688,7 +8688,7 @@
         "Oxford Community Schools",
         "Parkway Christian",
         "Peck Community Schools",
-        "Pembroke Academy",
+        "Wrenwood Academy",
         "Pinckney Community Schools",
         "Plymouth Scholars Charter Acdmy",
         "Port Huron Senior Center",
@@ -8793,7 +8793,7 @@
         "Ypsilanti YMCA Child Dev. Center"
       ]
     },
-    "note": ""
+    "note": "A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "tegna/kfsm-page-20210215000634.html",

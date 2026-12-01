@@ -54,7 +54,7 @@ describe('generic names', () => {
       expect(isGenericName(name)).toBe(true);
     }
     for (const name of [
-      'Pembroke Hill School',
+      'Wrenwood Hill School',
       'The',
       'Academy 360',
       '5280 High School',
@@ -77,7 +77,7 @@ describe('name fixes', () => {
           ['290061203365', 'MIDDLE SCHOOL', 0],
           ['481332000832', 'CENTER EL', 1],
           ['290000000001', 'LINCOLN ELEMENTARY SCHOOL', 0],
-          ['A1902690', 'THE ACADEMY', -1],
+          ['A1900000', 'THE ACADEMY', -1],
         ],
         [
           ['2900612', 'CITIZENS OF THE WORLD CHARTER'],
@@ -231,7 +231,7 @@ describe('name fixes', () => {
   it("read a public school's or district's state from its id", () => {
     expect(stateOfId('290002502748')).toBe('MO');
     expect(stateOfId('2900612')).toBe('MO');
-    expect(stateOfId('A1902690')).toBeNull();
+    expect(stateOfId('A1900000')).toBeNull();
     expect(stateOfId('020000000001')).toBeNull();
     expect(stateOfId(null)).toBeNull();
   });

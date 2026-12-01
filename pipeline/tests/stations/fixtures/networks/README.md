@@ -314,8 +314,8 @@ Notes:
 - `fox-owned/witi-shell-20200127113059.html`: The file FOX 6's page framed from 2016 to 2021, 27 January 2020: a tabbed shell whose script loads each tab's list from a file beside it (witi_schools.html first).
 - `fox-owned/witi-tablist-20200417063108.html`: The schools file WITI's tabbed shell loaded (witi_schools.html), captured 17 April 2020 (the archive's nearest to the shell's January 2020 capture; COVID-19 closures): 42 rows.
 - `fox-owned/wjbk-file-20170110110218.html`: WJBK's list file of 2016 to 2018 on media2.fox2detroit.com, 10 January 2017: 56 rows (NewsTicker HTML export).
-- `fox-owned/wjbk-file-20200226090819.html`: WJBK's NewsTicker HTML export on 26 February 2020: 640 rows.
-- `fox-owned/wjbk-file-20260115053713.html`: WJBK's NewsTicker HTML export on 15 January 2026: 471 rows.
+- `fox-owned/wjbk-file-20200226090819.html`: WJBK's NewsTicker HTML export on 26 February 2020: 640 rows. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
+- `fox-owned/wjbk-file-20260115053713.html`: WJBK's NewsTicker HTML export on 15 January 2026: 471 rows. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
 - `fox-owned/wjrt-newsticker-20251210020212.html`: WJRT's NewsTicker HTML export on a December 2025 snow day: the format of the WJBK, WNYW, WTXF, KDFW and KCPQ files, populated, read through the fox-owned adapter.
 - `fox-owned/wlfi-sc-para-20220201164300.htm`: WLFI's SC paragraph file on a February 2022 storm day: the format of WAGA's file, populated.
 - `fox-owned/wnyw-file-20160125231819.htm`: WNYW's list file of 2016 on media2.fox5ny.com, 25 January 2016 (after the 23 January blizzard): 10 rows.
@@ -345,7 +345,7 @@ Notes:
 - `nbc-owned/kxas-page-live-20260927013759.html`: Inactive block: 'Forecast: School's Open.'
 - `nbc-owned/wbts-page-20170204125739.html`: The page before the WordPress platform, empty: 'Forecast: School's Open.' and no listing.
 - `nbc-owned/wbts-page-20171222231430.html`: The page before the WordPress platform with rows (22 December 2017): 7 items.
-- `nbc-owned/wbts-page-20240213122611.html`: WordPress page on the 13 February 2024 nor'easter, without state tabs: 217 listings.
+- `nbc-owned/wbts-page-20240213122611.html`: WordPress page on the 13 February 2024 nor'easter, without state tabs: 217 listings. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
 - `nbc-owned/wbts-page-20250121020156.html`: WordPress page with a single listing (January 2025).
 - `nbc-owned/wbts-page-live-20260927013752.html`: Page with state tabs (All plus six states).
 - `nbc-owned/wbts-route-live-20260927013737.json`: REST route, populated during a New England storm weekend.

@@ -384,7 +384,7 @@ function grades(low: string, high: string): string {
   return first === last ? first : `${first}–${last}`;
 }
 
-/** A 10-digit US phone number: "(816) 936-1230". */
+/** A 10-digit US phone number: "(816) 555-0142". */
 function phone(digits: string): string {
   if (!/^\d{10}$/.test(digits)) throw new RangeError(`copy: "${digits}" is not a phone number`);
   return `(${digits.slice(0, 3)})${NBSP}${digits.slice(3, 6)}-${digits.slice(6)}`;

@@ -25,8 +25,8 @@ import { insideUs } from '../us-inside';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 412, height: 915 };
-/** Pembroke Hill at street zoom, and Kansas City's Plaza a little further out. */
-const PEMBROKE = { lat: 39.0362, lon: -94.593, zoom: 15.2 };
+/** A school at street zoom (a made-up place), and Kansas City's Plaza a little further out. */
+const SCHOOL = { lat: 39.0365, lon: -94.5705, zoom: 15.2 };
 const PLAZA = { lat: 39.045, lon: -94.595, zoom: 13.2 };
 
 /** The tile holding a point at zoom z. */
@@ -59,7 +59,7 @@ describe('the tiles fetched ahead of a flight', () => {
   });
 
   it('take the zooms the flight passes, furthest first, the middle of each first', () => {
-    const tiles = flightTiles(PEMBROKE, DESKTOP);
+    const tiles = flightTiles(SCHOOL, DESKTOP);
     const zooms = [...new Set(tiles.map(([z]) => z))];
     // Street zoom is drawn from OpenFreeMap's deepest tiles, zoom 14; on the way in from the stop
     // at zoom 7, the flight waits where it must on zoom 10 and zoom 13 (flight.ts).
@@ -67,22 +67,22 @@ describe('the tiles fetched ahead of a flight', () => {
     expect(zooms).toEqual([10, 13, 14]);
     for (const zoom of zooms) {
       const first = tiles.find(([z]) => z === zoom);
-      expect(first).toEqual(tileAt(PEMBROKE.lat, PEMBROKE.lon, zoom));
+      expect(first).toEqual(tileAt(SCHOOL.lat, SCHOOL.lon, zoom));
     }
-    // Pembroke Hill's own zoom-10 tile, which the map draws long before the street tiles are in.
-    expect(tiles[0]).toEqual(tileAt(PEMBROKE.lat, PEMBROKE.lon, 10));
+    // The school's own zoom-10 tile, which the map draws long before the street tiles are in.
+    expect(tiles[0]).toEqual(tileAt(SCHOOL.lat, SCHOOL.lon, 10));
     expect(new Set(tiles.map((tile) => tile.join('/'))).size).toBe(tiles.length);
   });
 
   it('cover the screen where the flight stops on the way, as it waits there for them', () => {
-    const tiles = flightTiles(PEMBROKE, DESKTOP);
+    const tiles = flightTiles(SCHOOL, DESKTOP);
     // The camera stops at zoom 10: 1440 x 900 there is 2.8 by 1.8 zoom-10 tiles, all of them asked
     // for, corners too; at zoom 15.2, the view itself is a corner of one or two.
     const at10 = tiles.filter(([z]) => z === 10);
     expect(at10.length).toBeGreaterThanOrEqual(6);
     const world = 512 * 2 ** 10;
-    const cx = mercatorXFromLng(PEMBROKE.lon);
-    const cy = mercatorYFromLat(PEMBROKE.lat);
+    const cx = mercatorXFromLng(SCHOOL.lon);
+    const cy = mercatorYFromLat(SCHOOL.lat);
     for (const [dx, dy] of [
       [-1, -1],
       [1, 1],
@@ -95,7 +95,7 @@ describe('the tiles fetched ahead of a flight', () => {
   });
 
   it('keep to a handful, and to what a phone screen shows', () => {
-    expect(flightTiles(PEMBROKE, DESKTOP).length).toBeLessThanOrEqual(MAX_FLIGHT_TILES);
+    expect(flightTiles(SCHOOL, DESKTOP).length).toBeLessThanOrEqual(MAX_FLIGHT_TILES);
     expect(flightTiles({ ...PLAZA, zoom: 12 }, { width: 3840, height: 2160 })).toHaveLength(
       MAX_FLIGHT_TILES,
     );
@@ -118,11 +118,11 @@ describe('the tiles fetched ahead of a flight', () => {
   });
 
   it('take the tiles of a flight paced from a stop closer in', () => {
-    const stop = { ...PEMBROKE, zoom: PEMBROKE.zoom - FLIGHT_LEAD };
+    const stop = { ...SCHOOL, zoom: SCHOOL.zoom - FLIGHT_LEAD };
     const atStop = flightTiles(stop, DESKTOP, 12);
     expect([...new Set(atStop.map(([z]) => z))]).toEqual([12]);
-    expect(atStop[0]).toEqual(tileAt(PEMBROKE.lat, PEMBROKE.lon, 12));
-    const atEnd = flightTiles(PEMBROKE, DESKTOP, 12);
+    expect(atStop[0]).toEqual(tileAt(SCHOOL.lat, SCHOOL.lon, 12));
+    const atEnd = flightTiles(SCHOOL, DESKTOP, 12);
     expect([...new Set(atEnd.map(([z]) => z))]).toEqual([14]);
   });
 
@@ -159,11 +159,11 @@ describe('the tiles where a flight would stop', () => {
   const MIAMI = { lat: 25.81872, lon: -80.22126, zoom: 15 };
 
   it('are those covering the screen at the stop, over every tile the flight asks for', () => {
-    const stop = stopTiles(PEMBROKE, DESKTOP);
+    const stop = stopTiles(SCHOOL, DESKTOP);
     expect(stop.length).toBeGreaterThan(0);
     expect(stop.every(([z]) => z === FLIGHT_STOP_ZOOM)).toBe(true);
     const held = new Set(stop.map((tile) => tile.join('/')));
-    for (const [z, x, y] of flightTiles(PEMBROKE, DESKTOP)) {
+    for (const [z, x, y] of flightTiles(SCHOOL, DESKTOP)) {
       const up = 2 ** (z - FLIGHT_STOP_ZOOM);
       expect(held).toContain(
         `${String(FLIGHT_STOP_ZOOM)}/${String(Math.floor(x / up))}/${String(Math.floor(y / up))}`,
@@ -173,7 +173,7 @@ describe('the tiles where a flight would stop', () => {
 
   it('tell streets wholly inside the US from streets by the sea', () => {
     const inside = ([z, x, y]: TileId): boolean => insideUs(z, x, y);
-    expect(stopTiles(PEMBROKE, DESKTOP).every(inside)).toBe(true);
+    expect(stopTiles(SCHOOL, DESKTOP).every(inside)).toBe(true);
     expect(stopTiles(MIAMI, DESKTOP).every(inside)).toBe(false);
   });
 
@@ -186,7 +186,7 @@ describe('the tiles where a flight would stop', () => {
 });
 
 describe('a search’s first place', () => {
-  const HILL = { lat: 39.0362, lon: -94.593, zoom: 15 };
+  const HILL = { lat: 39.0365, lon: -94.5705, zoom: 15 };
   const BEACH = { lat: 25.79, lon: -80.13, zoom: 11 };
   let heard: unknown[];
   let first: ReturnType<typeof firstPlace>;

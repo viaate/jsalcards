@@ -11,9 +11,10 @@
  *   temporary folder. Its search index is built by scripts/build-search-index.mjs
  *   from real records: two cities and one ZIP code copied from the pipeline's
  *   search records, and two schools with the names and places the pipeline's
- *   school directory gives them. Its directory holds those two schools as the
- *   pipeline wrote them, and three more near Kansas City for the chance
- *   section (Shawnee Mission East and a school in each district next door).
+ *   school directory gives them (but for the private one, made up). Its
+ *   directory holds those two schools as the pipeline wrote them, and three
+ *   more near Kansas City for the chance section (Shawnee Mission East and a
+ *   school in each district next door).
  *   Its closings and predictions files are SYNTHETIC: no real closings or
  *   forecasts exist in September, so the statuses, the storm and its chances
  *   are made up for this test and live only in the temporary folder while it
@@ -63,11 +64,11 @@ import { smallFields } from './fields';
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
 const FIRST_LABEL_LAYER = 'ofm-label-neighbourhood';
-const PEMBROKE_HILL = 'A1902690';
+const WRENWOOD_HILL = 'A1900000';
 const BORDER_STAR_ID = '291640000557';
 const BORDER_STAR = { lon: -94.592692, lat: 39.013304 };
-/** Where Pembroke Hill is, as the directory has it. */
-const PEMBROKE_HILL_PLACE = { lon: -94.593001, lat: 39.03606 };
+/** Where Wrenwood Hill, the made-up private school, is in the test's directory. */
+const WRENWOOD_HILL_PLACE = { lon: -94.580311, lat: 39.033929 };
 const SHAWNEE_MISSION_EAST = '201164001574';
 /** Where Blue Valley High is, as the staged directory has it. */
 const BLUE_VALLEY = { lon: -94.656, lat: 38.839 };
@@ -494,12 +495,12 @@ test.describe('with no data shipped', () => {
       ([key, school]) => {
         localStorage.setItem(key, JSON.stringify({ v: 1, school }));
       },
-      [PIN_KEY, PEMBROKE_HILL] as const,
+      [PIN_KEY, WRENWOOD_HILL] as const,
     );
     const page = await context.newPage();
     await page.goto('/');
     const before = await page.evaluate(() => history.length);
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL);
+    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
     expect(await page.evaluate(() => history.length)).toBe(before);
 
     // A shared view is what the sender saw: the pin does not replace it.
@@ -780,18 +781,20 @@ async function expectPoster(png: Buffer, card: CardCode, tone: string): Promise<
 /**
  * Real records (September 2026): the cities and the ZIP code as
  * pipeline/out/site-data/search has them, the schools as search records made
- * from their names and places in pipeline/out/site-data/schools.
+ * from their names and places in pipeline/out/site-data/schools (the private
+ * school made up, in the same shape).
  */
 const SEARCH_RECORDS = [
   '{"geoid":"2036000","kind":"city","lat":39.122539,"lon":-94.741781,"name":"Kansas City","population":157805,"state":"KS"}',
   '{"geoid":"2938000","kind":"city","lat":39.125155,"lon":-94.550313,"name":"Kansas City","population":521220,"state":"MO"}',
   '{"districts":[{"leaid":"2916400","name":"Kansas City 33 School District","share":1.0}],"lat":39.01414,"lon":-94.595493,"states":["MO"],"zcta":"64113"}',
   '{"kind":"school","id":"291640000557","name":"BORDER STAR MONTESSORI","sub":"","state":"MO","lat":39.013304,"lon":-94.592692,"weight":0}',
-  '{"kind":"school","id":"A1902690","name":"THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS","sub":"","state":"MO","lat":39.03606,"lon":-94.593001,"weight":0}',
+  '{"kind":"school","id":"A1900000","name":"THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS","sub":"","state":"MO","lat":39.033929,"lon":-94.580311,"weight":0}',
 ];
 
 /**
- * Those two schools as the pipeline's directory has them (schools/meta.json, points.bin),
+ * Those two schools as the pipeline's directory has them (schools/meta.json, points.bin; the
+ * private one made up),
  * three near Kansas City for the chance section, and two private schools the directory puts
  * at one place (one building in Clinton, Iowa), in the directory's order (by id).
  */
@@ -829,10 +832,10 @@ const DIRECTORY_SCHOOLS = [
     kind: 0,
   },
   {
-    id: PEMBROKE_HILL,
-    name: 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
-    lon: -94.593001,
-    lat: 39.03606,
+    id: WRENWOOD_HILL,
+    name: 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
+    lon: -94.580311,
+    lat: 39.033929,
     district: 0xffffffff,
     kind: 1,
   },
@@ -1011,24 +1014,33 @@ function directoryDetails(): { index: string; shard: string } {
       '06',
       251,
       '8164185150',
-      [[4, PEMBROKE_HILL, 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS', 2530, -94.593001, 39.03606]],
+      [
+        [
+          4,
+          WRENWOOD_HILL,
+          'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
+          2530,
+          -94.580311,
+          39.033929,
+        ],
+      ],
     ],
     [
-      PEMBROKE_HILL,
-      'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+      WRENWOOD_HILL,
+      'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
       1,
       null,
       null,
       null,
-      '400 W 51ST ST',
+      '100 W 1ST ST',
       'KANSAS CITY',
       'MO',
       '64112',
       'Jackson County',
       'PK',
       '12',
-      1174,
-      '8169361230',
+      1180,
+      '8165550142',
       [[3, '291640000557', 'BORDER STAR MONTESSORI', 2530, -94.592692, 39.013304]],
     ],
     clinton(lighthouse, diamond, 6, '06', '12', 30, '5632494566'),
@@ -1046,7 +1058,7 @@ function directoryDetails(): { index: string; shard: string } {
   };
 }
 
-/** SYNTHETIC: made-up statuses for Border Star and Pembroke Hill, for this test only. */
+/** SYNTHETIC: made-up statuses for Border Star and Wrenwood Hill, for this test only. */
 const SYNTHETIC_DAY = '2026-01-12';
 const SYNTHETIC_NOW = new Date('2026-01-12T18:00:00Z');
 function syntheticClosings(): string {
@@ -1463,7 +1475,7 @@ function morningPredictions(generatedAt: string): string {
 /**
  * SYNTHETIC: the chances made that morning at `generatedAt` on a winter advisory, served from
  * the storm class's level (a class base): Shawnee Mission's Tuesday at 7%, under the usual 10%
- * because it gets more advisories than most; Olathe's Wednesday at the usual 10%; Pembroke
+ * because it gets more advisories than most; Olathe's Wednesday at the usual 10%; Wrenwood
  * Hill's Tuesday at its county's level, 12%, a private school's with no standing.
  */
 function classPredictions(generatedAt: string): string {
@@ -1570,7 +1582,7 @@ const STEPS_HOURS = {
  * by the bend over the upper bound (Creekside's shape, Shawnee Mission's Tuesday); an
  * advisory day with a region row and both lines (Tahoe-Truckee's shape, Olathe's Wednesday,
  * whose panel heads with today's delay first, as a closed-today panel heads with its status);
- * and the private school's (Pembroke Hill's Tuesday). Every number is made up and adds up.
+ * and the private school's (Wrenwood Hill's Tuesday). Every number is made up and adds up.
  */
 /**
  * The panel from its top to the bottom of the How link, folds closed, in CSS px, whatever the
@@ -2645,7 +2657,7 @@ interface Box {
 }
 
 /**
- * Resolves once a tap's zoom toward Border Star and Pembroke Hill has landed, and checks it framed
+ * Resolves once a tap's zoom toward Border Star and Wrenwood Hill has landed, and checks it framed
  * them in `area`, as a tap that could mean either does (school-taps.ts drillView): at zoom 11, tens
  * of pixels apart, both inside it, and the middle of them in its middle.
  */
@@ -2656,7 +2668,7 @@ async function zoomedInto(page: Page, area: Box): Promise<void> {
   await settleMap(page);
   expect((await mapView(page)).zoom).toBeLessThan(11.01);
   const star = await onScreen(page, BORDER_STAR);
-  const hill = await onScreen(page, PEMBROKE_HILL_PLACE);
+  const hill = await onScreen(page, WRENWOOD_HILL_PLACE);
   expect(Math.hypot(star.x - hill.x, star.y - hill.y)).toBeGreaterThan(30);
   for (const place of [star, hill]) {
     expect(place.x).toBeGreaterThan(area.left);
@@ -2901,7 +2913,7 @@ test.describe('with data staged', () => {
         await field.pressSequentially('qqqzzx', { delay: 20 });
         await expect(page.locator('.results')).toBeVisible();
         await read('schools', 'results');
-        await page.goto(`${site}?school=${PEMBROKE_HILL}`);
+        await page.goto(`${site}?school=${WRENWOOD_HILL}`);
         await expect(page.locator('.detail')).toBeVisible({ timeout: 30_000 });
         await arrived(page.locator('.detail'));
         await read('schools', 'panel');
@@ -3024,7 +3036,7 @@ test.describe('with data staged', () => {
     await back.click();
 
     // About: what the site is, then what the map holds: the directory's seven schools (Border
-    // Star and Pembroke Hill, the three the chance section needs and the two at one place in
+    // Star and Wrenwood Hill, the three the chance section needs and the two at one place in
     // Clinton) in four districts.
     await menu.getByRole('button', { name: copy.nav.about }).click();
     await expect(menu.locator('.lead')).toHaveText(copy.about.what);
@@ -3186,7 +3198,7 @@ test.describe('with data staged', () => {
           await page.locator('button.menu-button').click();
           await expect(menu, name).toHaveCount(0);
         }
-        // Border Star's panel: Pembroke Hill beside it, delayed Monday, keys its light's status
+        // Border Star's panel: Wrenwood Hill beside it, delayed Monday, keys its light's status
         // at noon, and none in the evening, when the map shows its Tuesday, with no row.
         await page.goto(`${site}?school=291640000557`);
         const near = page.locator('aside.detail .near');
@@ -3205,7 +3217,7 @@ test.describe('with data staged', () => {
     test.setTimeout(300_000);
     // SYNTHETIC: Olathe and Blue Valley on New York's clock, the rest on Kansas City's. At 3 PM
     // in Kansas City (4 PM in New York) the map shows two days: the East's Tuesday (Olathe and
-    // Blue Valley closed) and Kansas City's Monday (Border Star closed, Pembroke Hill delayed).
+    // Blue Valley closed) and Kansas City's Monday (Border Star closed, Wrenwood Hill delayed).
     const zoned = JSON.parse(syntheticPredictions()) as {
       days: string[];
       districts: { district: number; time_zone: string; days: unknown[] }[];
@@ -3322,7 +3334,7 @@ test.describe('with data staged', () => {
       await (shown ? expect(box).toBeChecked() : expect(box).not.toBeChecked());
     };
 
-    // Closed alone: Border Star lights, Pembroke Hill (delayed) does not; the key steps back
+    // Closed alone: Border Star lights, Wrenwood Hill (delayed) does not; the key steps back
     // from the other statuses, and the counts stay, so each status says what it would show.
     await menu.locator('label.item', { hasText: copy.status.closed }).click();
     await expect.poll(lit).toBe(1);
@@ -3347,14 +3359,14 @@ test.describe('with data staged', () => {
     await expect(page.locator('main.stage')).not.toHaveAttribute('data-status');
     await expect.poll(() => keyMarks(page)).toEqual([1, 1, 0.4, 0.4]);
 
-    // Public schools alone: Pembroke Hill is private, so only Border Star lights; the counts are
+    // Public schools alone: Wrenwood Hill is private, so only Border Star lights; the counts are
     // of public schools. (This build has no school tiles: e2e/real-data.spec.ts checks the dots.)
     await toggle(copy.menu.private, false);
     await expect.poll(lit).toBe(1);
     await expect(legend.locator('.count')).toHaveText([format.number(1)]);
     await expect(menu.locator('.item').first().locator('.value')).toHaveText(format.number(1));
     await expect.poll(() => filteredDot(page)).toBe(true);
-    // Private alone: Pembroke Hill.
+    // Private alone: Wrenwood Hill.
     await toggle(copy.menu.public, false);
     await toggle(copy.menu.private, true);
     await expect.poll(lit).toBe(1);
@@ -3537,16 +3549,16 @@ test.describe('with data staged', () => {
     // The school: its link, and the map at street level on it.
     await input.click();
     await input.fill('');
-    await input.pressSequentially('pembroke', { delay: 20 });
+    await input.pressSequentially('wrenwood', { delay: 20 });
     await expect(options).toHaveCount(1);
     // The directory writes this name in capitals; it shows in title case.
-    await expect(options.nth(0)).toContainText('The Pembroke Hill School - Wornall Campus');
-    await expect(options.nth(0).locator('b')).toHaveText('Pembroke');
+    await expect(options.nth(0)).toContainText('The Wrenwood Hill School - Foxmere Campus');
+    await expect(options.nth(0).locator('b')).toHaveText('Wrenwood');
     await expect(groups.nth(0)).toHaveAccessibleName(copy.search.sections.school);
     await options.nth(0).click();
-    await expect(input).toHaveValue('The Pembroke Hill School - Wornall Campus');
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL);
-    await expectMapNear(page, 39.03606, -94.593001, 15);
+    await expect(input).toHaveValue('The Wrenwood Hill School - Foxmere Campus');
+    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expectMapNear(page, 39.033929, -94.580311, 15);
 
     // Text that matches nothing says so, plainly.
     await input.click();
@@ -3703,12 +3715,12 @@ test.describe('with data staged', () => {
       ([key, school]) => {
         localStorage.setItem(key, JSON.stringify({ v: 1, school }));
       },
-      [PIN_KEY, PEMBROKE_HILL] as const,
+      [PIN_KEY, WRENWOOD_HILL] as const,
     );
     await page.goto(site);
     await waitForMap(page);
-    await expectMapNear(page, 39.03606, -94.593001, 15);
-    expect(new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL);
+    await expectMapNear(page, 39.033929, -94.580311, 15);
+    expect(new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
     expect(problems).toEqual([]);
     await context.close();
   });
@@ -3771,14 +3783,14 @@ test.describe('with data staged', () => {
         ([key, school]) => {
           localStorage.setItem(key, JSON.stringify({ v: 1, school }));
         },
-        [PIN_KEY, PEMBROKE_HILL] as const,
+        [PIN_KEY, WRENWOOD_HILL] as const,
       );
       await page.goto(site);
       await waitForMap(page);
-      await expectMapNear(page, 39.03606, -94.593001, 15);
+      await expectMapNear(page, 39.033929, -94.580311, 15);
       await opensStraight(15);
       await expect(page.locator('aside.detail h2')).toHaveText(
-        'The Pembroke Hill SchoolWornall Campus',
+        'The Wrenwood Hill SchoolFoxmere Campus',
       );
       expect(problems).toEqual([]);
       await context.close();
@@ -3803,12 +3815,12 @@ test.describe('with data staged', () => {
     await waitForMap(page);
     const input = page.locator('input.search-input');
     await input.click();
-    await input.pressSequentially('pembroke', { delay: 20 });
+    await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
 
     const panel = page.locator('aside.detail');
     await expect(panel).toHaveAccessibleName(copy.detail.label);
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     await expect(panel.locator('.kind')).toHaveText(`${copy.detail.privateSchool} · PK–12`);
     await expect(panel.locator('.place')).toHaveText('Kansas City, MO · Jackson County');
     // SYNTHETIC statuses: delayed today, as the made-up live file says, and nothing made up here.
@@ -3818,7 +3830,7 @@ test.describe('with data staged', () => {
       `${copy.reason.ice} · ${format.posted(new Date('2026-01-12T12:02:00Z'), 'America/Chicago', SYNTHETIC_NOW)}`,
     );
     await expect(panel.locator('.status .glyph.is-delayed')).toHaveCount(1);
-    // The made-up chances file gives Pembroke Hill no entry of its own: there is no chance card.
+    // The made-up chances file gives Wrenwood Hill no entry of its own: there is no chance card.
     await expect(panel.locator('.outlook')).toHaveCount(0);
     await expect(panel.locator('.chance')).toHaveCount(0);
     await expect(panel.locator('.fact dt')).toHaveText([
@@ -3826,7 +3838,7 @@ test.describe('with data staged', () => {
       copy.detail.address,
       copy.detail.phone,
     ]);
-    await expect(panel.locator('.fact a')).toHaveAttribute('href', 'tel:+18169361230');
+    await expect(panel.locator('.fact a')).toHaveAttribute('href', 'tel:+18165550142');
     // The school nearest it, keyed with its status today (SYNTHETIC: closed).
     await expect(panel.locator('.near-name')).toHaveText(['Border Star Montessori']);
     await expect(panel.locator('.near-distance')).toHaveText([format.miles(2530)]);
@@ -3834,14 +3846,14 @@ test.describe('with data staged', () => {
     // After a pick the panel has the focus.
     await expect(panel).toBeFocused();
     // The map lands on the school: the share button's timer below then runs on a page at rest.
-    await expectMapNear(page, 39.03606, -94.593001, 15, FIRST_FLIGHT_MS);
+    await expectMapNear(page, 39.033929, -94.580311, 15, FIRST_FLIGHT_MS);
 
     const [pin, share] = [panel.locator('.action').nth(0), panel.locator('.action').nth(1)];
     await pin.click();
     await expect(pin).toHaveAttribute('aria-pressed', 'true');
     await expect(pin).toHaveText(copy.pin.mySchool);
     expect(await page.evaluate((key) => localStorage.getItem(key), PIN_KEY)).toBe(
-      JSON.stringify({ v: 1, school: PEMBROKE_HILL }),
+      JSON.stringify({ v: 1, school: WRENWOOD_HILL }),
     );
     // Share opens its options; Copy link copies the link, and says so for a moment.
     await share.click();
@@ -3850,7 +3862,7 @@ test.describe('with data staged', () => {
     await copyLink.click();
     await expect(copyLink).toHaveText(copy.share.copied);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      `${site}?school=${PEMBROKE_HILL}`,
+      `${site}?school=${WRENWOOD_HILL}`,
     );
     // Back to Copy link once the button's own time is up, with a moment's slack for a busy page.
     await expect(copyLink).toHaveText(shareCopy.copyLink, { timeout: COPIED_MS + 3000 });
@@ -3871,9 +3883,9 @@ test.describe('with data staged', () => {
     await expectMapNear(page, 39.013304, -94.592692, 15, FIRST_FLIGHT_MS);
     // Its nearest school opens from the list: the map goes there, and its panel takes this one's place.
     await panel.locator('.near').first().click();
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL);
-    await expectMapNear(page, 39.03606, -94.593001, 15);
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expectMapNear(page, 39.033929, -94.580311, 15);
     await panel.locator('.close').click();
     await expect(panel).toHaveCount(0);
     expect(problems).toEqual([]);
@@ -4090,8 +4102,8 @@ test.describe('with data staged', () => {
     for (;;) {
       const { context, page } = phone;
       const panel = page.locator('aside.detail');
-      await page.goto(`${site}?school=${PEMBROKE_HILL}`);
-      await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+      await page.goto(`${site}?school=${WRENWOOD_HILL}`);
+      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
       await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
       // The page at rest (the map landed on the school), so the time is the card's own.
       await waitForMap(page);
@@ -4164,11 +4176,11 @@ test.describe('with data staged', () => {
       url: string;
       files: { name: string; type: string; width: number; height: number }[];
     }[];
-    expect(sheet?.url).toBe(`${site}?school=${PEMBROKE_HILL}`);
-    expect(sheet?.title).toBe('The Pembroke Hill School');
+    expect(sheet?.url).toBe(`${site}?school=${WRENWOOD_HILL}`);
+    expect(sheet?.title).toBe('The Wrenwood Hill School');
     expect(sheet?.files).toEqual([
       {
-        name: `snowlight-${PEMBROKE_HILL}-story.png`,
+        name: `snowlight-${WRENWOOD_HILL}-story.png`,
         type: 'image/png',
         width: 1080,
         height: 1920,
@@ -4176,9 +4188,9 @@ test.describe('with data staged', () => {
     ]);
     // Its words are the panel's, short for a message: the school, the status, the day it is
     // for and its times, as of when; the reason and the rest stay on the card's face. The made-up
-    // chances file gives Pembroke Hill no clock of its own: as of when on the viewer's, named.
+    // chances file gives Wrenwood Hill no clock of its own: as of when on the viewer's, named.
     expect(sheet?.text).toBe(
-      `The Pembroke Hill School · Wornall Campus: ${copy.statusLine.delayed.today} · Monday, Jan 12 · ${format.delay(120, null) ?? ''}. As of ${format.time(new Date('2026-01-12T12:42:00Z'), 'America/Chicago')}\u00a0CT.`,
+      `The Wrenwood Hill School · Foxmere Campus: ${copy.statusLine.delayed.today} · Monday, Jan 12 · ${format.delay(120, null) ?? ''}. As of ${format.time(new Date('2026-01-12T12:42:00Z'), 'America/Chicago')}\u00a0CT.`,
     );
     expect(sheet?.text).not.toContain(copy.detail.posted);
     // Nothing saved, nothing said on the button: the sheet took it.
@@ -4196,8 +4208,8 @@ test.describe('with data staged', () => {
       () => (window as unknown as { __shared: unknown[] }).__shared,
     )) as { title: string; url: string; files: unknown[] }[];
     expect(linkSheet).toMatchObject({
-      title: 'The Pembroke Hill School',
-      url: `${site}?school=${PEMBROKE_HILL}`,
+      title: 'The Wrenwood Hill School',
+      url: `${site}?school=${WRENWOOD_HILL}`,
       files: [],
     });
     expect(problems).toEqual([]);
@@ -4236,7 +4248,7 @@ test.describe('with data staged', () => {
       refused++;
       await route.abort();
     });
-    await page.goto(`${site}?school=${PEMBROKE_HILL}`);
+    await page.goto(`${site}?school=${WRENWOOD_HILL}`);
     const panel = page.locator('aside.detail');
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
     await panel.locator('.action').nth(1).click();
@@ -4882,7 +4894,7 @@ test.describe('with data staged', () => {
             /days like that start at 10%\. That number already counts how often these alerts come here\.$/u,
         },
         {
-          id: PEMBROKE_HILL,
+          id: WRENWOOD_HILL,
           name: null,
           chance: 0.12,
           day: null,
@@ -5471,7 +5483,7 @@ test.describe('with data staged', () => {
       const id = {
         warning: SHAWNEE_MISSION_EAST,
         advisory: '201014000137',
-        private: PEMBROKE_HILL,
+        private: WRENWOOD_HILL,
       }[shape];
       const panel = page.locator('aside.detail');
       const section = panel.locator('.chance');
@@ -6026,8 +6038,8 @@ test.describe('with data staged', () => {
 
     // A link with no view: the map goes to the school, which lands on its streets in the middle
     // of the map between the search field and the sheet, as a search pick lands.
-    await page.goto(`${site}?school=${PEMBROKE_HILL}`);
-    await expect(sheet.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await page.goto(`${site}?school=${WRENWOOD_HILL}`);
+    await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     await expect(sheet).toHaveAttribute('data-detent', 'open');
     await expect(grip).toHaveAttribute('aria-expanded', 'false');
     const barBottom = await page
@@ -6040,7 +6052,7 @@ test.describe('with data staged', () => {
     const school = await page.evaluate(() => {
       const map = window.snowlightMap;
       if (map === undefined) throw new Error('no map');
-      const point = map.project([-94.593001, 39.03606]);
+      const point = map.project([-94.580311, 39.033929]);
       return { x: point.x, y: point.y, zoom: map.getZoom() };
     });
     expect(school.zoom).toBeCloseTo(15, 1);
@@ -6086,7 +6098,7 @@ test.describe('with data staged', () => {
     const stormy = await context.newPage();
     const stormProblems = watch(stormy).problems;
     await stormy.clock.setFixedTime(SYNTHETIC_NOW);
-    await stormy.goto(`${site}?school=${PEMBROKE_HILL}&at=39.0334,-94.593,15`);
+    await stormy.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
     const panel = stormy.locator('aside.detail');
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
     await expect(panel).toHaveAttribute('data-detent', 'open');
@@ -6097,7 +6109,7 @@ test.describe('with data staged', () => {
     };
     expect(await bottomOf('.head')).toBeLessThan(height);
     expect(await bottomOf('.status')).toBeLessThan(height);
-    // The made-up chances file gives Pembroke Hill no entry of its own: no chance card.
+    // The made-up chances file gives Wrenwood Hill no entry of its own: no chance card.
     await expect(panel.locator('.outlook')).toHaveCount(0);
     expect((await panel.locator('.actions').boundingBox())?.y).toBeGreaterThan(
       await bottomOf('.status'),
@@ -6129,7 +6141,7 @@ test.describe('with data staged', () => {
       return (box?.y ?? Number.POSITIVE_INFINITY) + (box?.height ?? 0);
     };
 
-    await page.goto(`${site}?school=${PEMBROKE_HILL}`);
+    await page.goto(`${site}?school=${WRENWOOD_HILL}`);
     await expect(sheet).toHaveAttribute('data-detent', 'open');
     const top = await barTop();
     // A scroll into view, as a test runner or an assistive tool asks for one, moves nothing.
@@ -6427,10 +6439,10 @@ test.describe('with data staged', () => {
 
     const input = page.locator('input.search-input');
     await input.click();
-    await input.pressSequentially('pembroke', { delay: 20 });
+    await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
 
     // Asked for again, under a new address each time; the address bar left as the link was.
     await expect.poll(() => refused.length, { timeout: 10_000 }).toBeGreaterThan(1);
@@ -6472,11 +6484,11 @@ test.describe('with data staged', () => {
 
     const input = page.locator('input.search-input');
     await input.click();
-    await input.pressSequentially('pembroke', { delay: 20 });
+    await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     const panel = page.locator('aside.detail');
     // The panel comes as that flight starts, while its first frames of streets hold the page.
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus', {
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
       timeout: FIRST_FLIGHT_MS,
     });
     await expect(panel.locator('.status .line-detail')).toHaveText(format.delay(120, null) ?? '', {
@@ -6516,10 +6528,10 @@ test.describe('with data staged', () => {
 
     const input = page.locator('input.search-input');
     await input.click();
-    await input.pressSequentially('pembroke', { delay: 20 });
+    await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     // Only the store's code writes a link: Pin alone until it comes.
     await expect(panel.locator('.action')).toHaveText([copy.actions.pin]);
 
@@ -6550,17 +6562,17 @@ test.describe('with data staged', () => {
     await waitForMap(page);
     const input = page.locator('input.search-input');
     await input.click();
-    await input.pressSequentially('pembroke', { delay: 20 });
+    await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     expect(page.url()).toBe(link);
 
     answered = true;
     await Promise.all(held.map((route) => route.continue()));
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL);
+    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
     await expect(panel.locator('.action')).toHaveText([copy.actions.pin, copy.actions.share]);
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
 
     await page.goBack();
     await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
@@ -6841,16 +6853,16 @@ test.describe('with data staged', () => {
 
     // A school open in its panel, over a view far out: the two zoom into the map right of it, and
     // the panel stays open.
-    await page.goto(`${site}?school=${PEMBROKE_HILL}&at=37,-94.59,4`);
+    await page.goto(`${site}?school=${WRENWOOD_HILL}&at=37,-94.59,4`);
     await waitForMap(page);
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     await arrived(panel);
     await expect.poll(async () => (await glowStats(page)).glowCount, { timeout: 30_000 }).toBe(2);
     const besidePanel = await rightOf(panel);
     await clickLights();
     await zoomedInto(page, besidePanel);
-    await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
-    expect(new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL);
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    expect(new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
 
     // The menu open in the school's place, ending tens of pixels from where the panel ends: the
     // press on the map closes it (MenuPanel.svelte), so the two zoom into the map right of the
@@ -6947,9 +6959,9 @@ test.describe('with data staged', () => {
 
     // A school open in its sheet, half up, over a view far out: the two zoom into the map above
     // the sheet, which stays open.
-    await page.goto(`${site}?school=${PEMBROKE_HILL}&at=33.5,-94.59,4`);
+    await page.goto(`${site}?school=${WRENWOOD_HILL}&at=33.5,-94.59,4`);
     await waitForMap(page);
-    await expect(sheet.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+    await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     await expect(sheet).toHaveAttribute('data-detent', 'open');
     const opensAt = height - Math.round(height / 2);
     await expect.poll(sheetTop).toBeCloseTo(opensAt, 0);
@@ -6961,8 +6973,8 @@ test.describe('with data staged', () => {
     await tapLights();
     await expect(input).not.toBeFocused();
     await zoomedInto(page, { left: 0, top: strip, right: width, bottom: await sheetTop() });
-    await expect(sheet.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
-    expect(new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL);
+    await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    expect(new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
 
     // Down to its name alone, the sheet leaves more of the map: the two zoom into that.
     await drag(width / 2, opensAt + 12, height - 200, 400);
@@ -7720,7 +7732,7 @@ test.describe('with data staged', () => {
     const predictions = JSON.stringify(zoned);
     // SYNTHETIC, in the published file's own bounds (pipeline/snowlight/schemas/live.py: each
     // day today or tomorrow somewhere at generated_at): Monday as the staged file has it (Border
-    // Star closed, Pembroke Hill delayed); Tuesday, the later day before 3:30 PM, Olathe North
+    // Star closed, Wrenwood Hill delayed); Tuesday, the later day before 3:30 PM, Olathe North
     // closed, Blue Valley remote and Border Star closed again.
     const closings = JSON.stringify({
       schema_version: 1,
@@ -7837,7 +7849,7 @@ test.describe('with data staged', () => {
       // Over Blue Valley High, up close: Olathe North beside it.
       await page.goto(`${site}?at=${String(BLUE_VALLEY.lat)},${String(BLUE_VALLEY.lon)},11`);
       await waitForMap(page);
-      // Today's two lights, as ever: Border Star closed, Pembroke Hill delayed.
+      // Today's two lights, as ever: Border Star closed, Wrenwood Hill delayed.
       await expect.poll(async () => (await glowStats(page)).glowCount, { timeout: 30_000 }).toBe(2);
       // A ring for each school with a later day and no light today: Olathe North closed and Blue
       // Valley remote, Tuesday; none for Border Star, lit today.

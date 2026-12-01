@@ -16,7 +16,7 @@ function keeps(filter: FilterSpecification | null, id: string, kind: number): bo
 }
 
 const PUBLIC_SCHOOL = '291640000557';
-const PRIVATE_SCHOOL = 'A1902690';
+const PRIVATE_SCHOOL = 'A1900000';
 
 describe('the school dots and names of the kinds the menu shows', () => {
   it('are every school while it shows both kinds', () => {

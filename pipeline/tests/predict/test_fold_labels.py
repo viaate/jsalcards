@@ -358,6 +358,21 @@ def test_the_named_private_days_table_fits_per_fold_under_the_rule() -> None:
     assert [line for line in whole if line.startswith("| School A")] != shown
 
 
+def test_without_named_private_cases_the_table_is_left_out_with_one_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    places, labels, _rows, _delays, folds = whole_and_folds()
+    weather = pl.DataFrame(
+        {"district": ["a"], "day": [date(2021, 12, 8)], "weather": [5]},
+        schema={"district": pl.String, "day": pl.Date, "weather": pl.Int64},
+    )
+    assert cli.oracle_table(labels, weather, places, LIGHT, training=folds) == []
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert len(said.err.splitlines()) == 1
+    assert "SNOWLIGHT_NAMED_PRIVATE" in said.err
+
+
 def test_the_per_fold_report_scores_both_rules_on_the_rows_both_score() -> None:
     places, labels, rows, delays, folds = whole_and_folds()
     # 2021's fold labels hold no snow day: its snow test rows are dark under the rule.

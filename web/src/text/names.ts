@@ -1,10 +1,10 @@
 /**
  * School, district and place names as the page shows them.
  *
- * NCES writes about four in ten school names in capitals ("THE PEMBROKE HILL
- * SCHOOL - WORNALL CAMPUS") and shortens many ("Ross El Sch", "Lancaster
+ * NCES writes about four in ten school names in capitals ("THE WRENWOOD HILL
+ * SCHOOL - FOXMERE CAMPUS") and shortens many ("Ross El Sch", "Lancaster
  * Catholic HS"). The page shows them in title case, with the standard
- * shortenings spelled out ("The Pembroke Hill School - Wornall Campus",
+ * shortenings spelled out ("The Wrenwood Hill School - Foxmere Campus",
  * "Ross Elementary School", "Lancaster Catholic High School"). No word is
  * added, dropped or moved: each shortening becomes the words it stands for,
  * in its place. Search matches the names as NCES writes them; `shownRanges`

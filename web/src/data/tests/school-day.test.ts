@@ -26,7 +26,7 @@ const SCHOOLS: TestSchool[] = [
   { id: '010000500870', name: 'First', lon: -86.8, lat: 33.5, district: 0 },
   { id: '010000500871', name: 'Second', lon: -86.6, lat: 33.7, district: 0 },
   { id: '010000500872', name: 'Third', lon: -86.5, lat: 33.8, district: 0 },
-  { id: 'A1902690', name: 'Fourth', lon: -94.6, lat: 39.0, district: -1 },
+  { id: 'A1900000', name: 'Fourth', lon: -94.6, lat: 39.0, district: -1 },
 ];
 const META = testMeta(SCHOOLS, ['0100005']);
 const STAMP = { generated_on: META.generated_on, schools: 4, districts: 1 };

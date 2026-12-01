@@ -485,7 +485,7 @@ describe('a share card’s layout', () => {
     const crowded: CardModel = {
       ...sample('open-post'),
       name: LONG_NAME,
-      campus: 'Wornall Campus',
+      campus: 'Foxmere Campus',
       season: sample('nearby-four-counts-post').season,
     };
     const answer = (K: number): [number, string[]] => {

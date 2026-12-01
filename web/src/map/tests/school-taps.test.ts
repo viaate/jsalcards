@@ -65,7 +65,7 @@ import type {
   TapAction,
 } from '../school-taps';
 
-const PEMBROKE_HILL = { id: 'A1902690', lon: -94.593001, lat: 39.03606 };
+const WRENWOOD_HILL = { id: 'A1900000', lon: -94.580311, lat: 39.033929 };
 const BORDER_STAR = { id: '291640000557', lon: -94.592692, lat: 39.013304 };
 
 /** A school the fake map draws: its dot, and its name in a box on the screen, if it has one. */
@@ -143,7 +143,7 @@ class FakeMap {
   layers = new Set<string>([BASEMAP_IDS.schoolDots, BASEMAP_IDS.schoolNames]);
   drawn: Drawn[] = [];
   zoom = 14;
-  center = { x: mercatorXFromLng(PEMBROKE_HILL.lon), y: mercatorYFromLat(PEMBROKE_HILL.lat) };
+  center = { x: mercatorXFromLng(WRENWOOD_HILL.lon), y: mercatorYFromLat(WRENWOOD_HILL.lat) };
   readonly width = 800;
   readonly height = 600;
 
@@ -289,10 +289,10 @@ function beside(map: FakeMap, school: { lon: number; lat: number }, dx: number, 
   return { x: at.x + dx, y: at.y + dy };
 }
 
-/** A school `px` CSS pixels east of Pembroke Hill on the fake map, at its zoom. */
+/** A school `px` CSS pixels east of Wrenwood Hill on the fake map, at its zoom. */
 function eastOf(map: FakeMap, id: string, px: number): Drawn {
   const at = map.unproject([map.width / 2 + px, map.height / 2]);
-  return { id, name: id, lon: at.lng, lat: PEMBROKE_HILL.lat };
+  return { id, name: id, lon: at.lng, lat: WRENWOOD_HILL.lat };
 }
 
 function mark(id: string, distance: number, dx = 0, dy = 0, drawn = -1): MarkHit {
@@ -332,8 +332,8 @@ describe('a lit school', () => {
 
   it('is found from the glow’s data, by its light’s edge, named as the map names it', () => {
     const spots = lit(
-      [PEMBROKE_HILL, BORDER_STAR],
-      ['THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS', 'BORDER STAR MONTESSORI'],
+      [WRENWOOD_HILL, BORDER_STAR],
+      ['THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS', 'BORDER STAR MONTESSORI'],
     );
     const pointer = (x: number, y: number) => {
       const at = map.unproject([map.width / 2 + x, map.height / 2 + y]);
@@ -342,9 +342,9 @@ describe('a lit school', () => {
     // 5 px from its center, its light 2 px across: 3 px from its edge.
     const [hit, ...others] = litInReach(spots, pointer(3, -4), map.scale, HIT_RADIUS.mouse, 2);
     expect(others).toEqual([]);
-    expect(hit).toMatchObject({ id: PEMBROKE_HILL.id, lon: PEMBROKE_HILL.lon });
+    expect(hit).toMatchObject({ id: WRENWOOD_HILL.id, lon: WRENWOOD_HILL.lon });
     expect(hit?.distance).toBeCloseTo(3, 6);
-    expect(hit?.name()).toBe('The Pembroke Hill School - Wornall Campus');
+    expect(hit?.name()).toBe('The Wrenwood Hill School - Foxmere Campus');
     // Under the pointer inside its light, out of a mouse's reach, and in a finger's.
     expect(litInReach(spots, pointer(1, 1), map.scale, HIT_RADIUS.mouse, 2)[0]?.distance).toBe(0);
     expect(litInReach(spots, pointer(9, 0), map.scale, HIT_RADIUS.mouse, 2)).toEqual([]);
@@ -385,7 +385,7 @@ describe('a lit school', () => {
     const national = new FakeMap();
     national.zoom = 4;
     national.layers = new Set();
-    const spots = lit([PEMBROKE_HILL, BORDER_STAR]);
+    const spots = lit([WRENWOOD_HILL, BORDER_STAR]);
     const tap = beside(national, BORDER_STAR, 0, 3);
     const action = tapAction(national.map, tap, HIT_RADIUS.mouse, spots);
     if (action?.kind !== 'zoom') throw new Error(`zoomed no closer: ${JSON.stringify(action)}`);
@@ -398,16 +398,16 @@ describe('a lit school', () => {
       y: mercatorYFromLat(action.view.lat),
     };
     const middle = national.project([
-      (BORDER_STAR.lon + PEMBROKE_HILL.lon) / 2,
-      (BORDER_STAR.lat + PEMBROKE_HILL.lat) / 2,
+      (BORDER_STAR.lon + WRENWOOD_HILL.lon) / 2,
+      (BORDER_STAR.lat + WRENWOOD_HILL.lat) / 2,
     ]);
     expect(Math.hypot(middle.x - before.x, middle.y - before.y)).toBeLessThan(1);
     // There, the two are tens of pixels apart: a tap on one opens it.
     const star = national.project([BORDER_STAR.lon, BORDER_STAR.lat]);
-    const hill = national.project([PEMBROKE_HILL.lon, PEMBROKE_HILL.lat]);
+    const hill = national.project([WRENWOOD_HILL.lon, WRENWOOD_HILL.lat]);
     expect(Math.hypot(star.x - hill.x, star.y - hill.y)).toBeGreaterThan(30);
     expect(opened(tapAction(national.map, star, HIT_RADIUS.touch, spots))).toBe(BORDER_STAR.id);
-    expect(opened(tapAction(national.map, hill, HIT_RADIUS.touch, spots))).toBe(PEMBROKE_HILL.id);
+    expect(opened(tapAction(national.map, hill, HIT_RADIUS.touch, spots))).toBe(WRENWOOD_HILL.id);
   });
 
   it('alone in reach at the national view opens at once; far from any, nothing', () => {
@@ -436,37 +436,37 @@ describe('a drawn school', () => {
   beforeEach(() => {
     map = new FakeMap();
     map.drawn = [
-      { ...PEMBROKE_HILL, name: 'The Pembroke Hill School - Wornall Campus' },
+      { ...WRENWOOD_HILL, name: 'The Wrenwood Hill School - Foxmere Campus' },
       eastOf(map, '290000000001', 30),
     ];
   });
 
   it('is its dot within a mouse’s reach of its edge, named as the map names it', () => {
     const edge = schoolDotRadius(map.zoom);
-    const action = tapAction(map.map, beside(map, PEMBROKE_HILL, edge + 5, 0), 6, null);
+    const action = tapAction(map.map, beside(map, WRENWOOD_HILL, edge + 5, 0), 6, null);
     expect(action).toMatchObject({
       kind: 'open',
-      school: { id: PEMBROKE_HILL.id, name: 'The Pembroke Hill School - Wornall Campus' },
+      school: { id: WRENWOOD_HILL.id, name: 'The Wrenwood Hill School - Foxmere Campus' },
     });
-    expect(tapAction(map.map, beside(map, PEMBROKE_HILL, -(edge + 7), 0), 6, null)).toBeNull();
+    expect(tapAction(map.map, beside(map, WRENWOOD_HILL, -(edge + 7), 0), 6, null)).toBeNull();
     // A finger reaches further.
-    const off = beside(map, PEMBROKE_HILL, -(edge + 12), 0);
+    const off = beside(map, WRENWOOD_HILL, -(edge + 12), 0);
     expect(tapAction(map.map, off, HIT_RADIUS.mouse, null)).toBeNull();
-    expect(opened(tapAction(map.map, off, HIT_RADIUS.touch, null))).toBe(PEMBROKE_HILL.id);
+    expect(opened(tapAction(map.map, off, HIT_RADIUS.touch, null))).toBe(WRENWOOD_HILL.id);
   });
 
   it('under the pointer is meant, though another’s dot is in a finger’s reach', () => {
     const next = map.drawn[1];
     if (next === undefined) throw new Error('no school');
     // Two dots 12 px apart, 5 px across each: the pointer on the edge of one, 7 px from the other.
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }, eastOf(map, next.id, 12)];
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }, eastOf(map, next.id, 12)];
     const edge = schoolDotRadius(map.zoom);
-    const onEdge = beside(map, PEMBROKE_HILL, edge - 0.2, 0);
+    const onEdge = beside(map, WRENWOOD_HILL, edge - 0.2, 0);
     const marks = schoolsInReach(map.map, onEdge, HIT_RADIUS.touch, null);
-    expect(marks.map((hit) => hit.id).sort()).toEqual([next.id, PEMBROKE_HILL.id].sort());
-    expect(opened(tapAction(map.map, onEdge, HIT_RADIUS.touch, null))).toBe(PEMBROKE_HILL.id);
+    expect(marks.map((hit) => hit.id).sort()).toEqual([next.id, WRENWOOD_HILL.id].sort());
+    expect(opened(tapAction(map.map, onEdge, HIT_RADIUS.touch, null))).toBe(WRENWOOD_HILL.id);
     // Between the two, on neither: it could be either, and the map zooms in.
-    const between = beside(map, PEMBROKE_HILL, 6, 0);
+    const between = beside(map, WRENWOOD_HILL, 6, 0);
     expect(tapAction(map.map, between, HIT_RADIUS.touch, null)?.kind).toBe('zoom');
   });
 
@@ -479,22 +479,22 @@ describe('a drawn school', () => {
     const gap = glyph + dot + 0.1;
     const neighbour = eastOf(map, '290000000001', gap);
     map.drawn = [neighbour];
-    const pointer = beside(map, PEMBROKE_HILL, glyph - 0.1, 0);
+    const pointer = beside(map, WRENWOOD_HILL, glyph - 0.1, 0);
     const toDot = Math.hypot(pointer.x - map.project([neighbour.lon, neighbour.lat]).x, 0);
     expect(toDot).toBeLessThan(glyph - 0.1);
-    const spots = lit([PEMBROKE_HILL]);
-    expect(opened(tapAction(map.map, pointer, HIT_RADIUS.mouse, spots))).toBe(PEMBROKE_HILL.id);
+    const spots = lit([WRENWOOD_HILL]);
+    expect(opened(tapAction(map.map, pointer, HIT_RADIUS.mouse, spots))).toBe(WRENWOOD_HILL.id);
   });
 
   it('is found by its name under the pointer, and only under it', () => {
     const next = map.drawn[1];
     if (next === undefined) throw new Error('no school');
     const at = map.project([next.lon, next.lat]);
-    // Pembroke Hill's name, set just past its neighbour's dot.
+    // Wrenwood Hill's name, set just past its neighbour's dot.
     map.drawn = [
       {
-        ...PEMBROKE_HILL,
-        name: 'Pembroke Hill',
+        ...WRENWOOD_HILL,
+        name: 'Wrenwood Hill',
         label: [at.x + 6, at.y - 8, at.x + 120, at.y + 8],
       },
       next,
@@ -502,36 +502,36 @@ describe('a drawn school', () => {
     const meant = (x: number, y: number, radius: number): string | undefined =>
       opened(tapAction(map.map, { x: at.x + x, y: at.y + y }, radius, null));
     // On the name, far from its dot: that school, with a mouse or a finger.
-    expect(meant(60, 0, HIT_RADIUS.mouse)).toBe(PEMBROKE_HILL.id);
+    expect(meant(60, 0, HIT_RADIUS.mouse)).toBe(WRENWOOD_HILL.id);
     // On the name, a finger's reach from the other school's dot: the name is under the pointer.
-    expect(meant(10, 0, HIT_RADIUS.touch)).toBe(PEMBROKE_HILL.id);
+    expect(meant(10, 0, HIT_RADIUS.touch)).toBe(WRENWOOD_HILL.id);
     // Just off the name: nothing, the name is no mark to reach for.
     expect(meant(60, 16, HIT_RADIUS.touch)).toBeUndefined();
   });
 
   it('lit by the glow is its light, not its hidden dot', () => {
     // A lit school's dot is not drawn: only its light, found from the glow's data, takes the tap.
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill', lit: true }];
-    const on = beside(map, PEMBROKE_HILL, 0, 0);
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill', lit: true }];
+    const on = beside(map, WRENWOOD_HILL, 0, 0);
     expect(schoolsInReach(map.map, on, HIT_RADIUS.mouse, null)).toEqual([]);
-    const spots = lit([PEMBROKE_HILL], ['PEMBROKE HILL']);
+    const spots = lit([WRENWOOD_HILL], ['WRENWOOD HILL']);
     const marks = schoolsInReach(map.map, on, HIT_RADIUS.mouse, spots);
     expect(marks).toHaveLength(1);
-    expect(marks[0]?.name()).toBe('Pembroke Hill');
+    expect(marks[0]?.name()).toBe('Wrenwood Hill');
   });
 
   it('and its light are one school: each school is counted once, by its nearest mark', () => {
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }];
-    const spots = lit([PEMBROKE_HILL]);
-    const marks = schoolsInReach(map.map, beside(map, PEMBROKE_HILL, 2, 0), 16, spots);
-    expect(marks.map((hit) => hit.id)).toEqual([PEMBROKE_HILL.id]);
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }];
+    const spots = lit([WRENWOOD_HILL]);
+    const marks = schoolsInReach(map.map, beside(map, WRENWOOD_HILL, 2, 0), 16, spots);
+    expect(marks.map((hit) => hit.id)).toEqual([WRENWOOD_HILL.id]);
     expect(marks[0]?.distance).toBe(0);
   });
 
   it('takes a tap only while its dot is drawn, as schools.ts draws it', () => {
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }];
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }];
     map.layers = new Set([BASEMAP_IDS.schoolDots]);
-    const on = (): { x: number; y: number } => beside(map, PEMBROKE_HILL, 0, 0);
+    const on = (): { x: number; y: number } => beside(map, WRENWOOD_HILL, 0, 0);
     // None below the tiles' first zoom, where the dust stands for the dots; from it, dimmed as the
     // dust is there and taking taps, and whole across a metro.
     map.zoom = SCHOOL_TILES_MIN_ZOOM - 0.02;
@@ -539,9 +539,9 @@ describe('a drawn school', () => {
     expect(tapAction(map.map, on(), HIT_RADIUS.touch, null)).toBeNull();
     map.zoom = SCHOOL_TILES_MIN_ZOOM;
     expect(schoolDotOpacity(map.zoom)).toBeGreaterThanOrEqual(SHOWN_OPACITY);
-    expect(opened(tapAction(map.map, on(), HIT_RADIUS.touch, null))).toBe(PEMBROKE_HILL.id);
+    expect(opened(tapAction(map.map, on(), HIT_RADIUS.touch, null))).toBe(WRENWOOD_HILL.id);
     map.zoom = SCHOOL_DOTS_FROM;
-    expect(opened(tapAction(map.map, on(), HIT_RADIUS.touch, null))).toBe(PEMBROKE_HILL.id);
+    expect(opened(tapAction(map.map, on(), HIT_RADIUS.touch, null))).toBe(WRENWOOD_HILL.id);
     // Names take taps once drawn too, and a map without the school layers takes none.
     expect(SCHOOL_NAMES_FROM).toBeGreaterThan(SCHOOL_DOTS_FROM);
     map.layers = new Set();
@@ -551,26 +551,26 @@ describe('a drawn school', () => {
   it('where no zoom tells two apart, the nearest opens', () => {
     // Two schools at one place: one campus.
     map.drawn = [
-      { ...PEMBROKE_HILL, name: 'Pembroke Hill' },
-      { ...PEMBROKE_HILL, id: '290000000002', name: 'Pembroke Hill Upper' },
+      { ...WRENWOOD_HILL, name: 'Wrenwood Hill' },
+      { ...WRENWOOD_HILL, id: '290000000002', name: 'Wrenwood Hill Upper' },
     ];
-    const action = tapAction(map.map, beside(map, PEMBROKE_HILL, 1, 0), HIT_RADIUS.touch, null);
+    const action = tapAction(map.map, beside(map, WRENWOOD_HILL, 1, 0), HIT_RADIUS.touch, null);
     expect(action?.kind).toBe('open');
     // As close as the map goes, two apart open the nearest too.
     map.zoom = 16;
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }, eastOf(map, '290000000003', 20)];
-    const tap = beside(map, PEMBROKE_HILL, 8, 0);
-    expect(opened(tapAction(map.map, tap, HIT_RADIUS.touch, null))).toBe(PEMBROKE_HILL.id);
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }, eastOf(map, '290000000003', 20)];
+    const tap = beside(map, WRENWOOD_HILL, 8, 0);
+    expect(opened(tapAction(map.map, tap, HIT_RADIUS.touch, null))).toBe(WRENWOOD_HILL.id);
   });
 });
 
 describe('schools at one place', () => {
-  /** A school the glow does not light, at Pembroke Hill's very place (another district's). */
+  /** A school the glow does not light, at Wrenwood Hill's very place (another district's). */
   const DARK = {
     id: '290000000002',
-    name: 'Wornall Academy',
-    lon: PEMBROKE_HILL.lon,
-    lat: PEMBROKE_HILL.lat,
+    name: 'Foxmere Academy',
+    lon: WRENWOOD_HILL.lon,
+    lat: WRENWOOD_HILL.lat,
   };
   const ZOOMS = [11, 14, 16] as const;
   const RADII = [HIT_RADIUS.mouse, HIT_RADIUS.touch] as const;
@@ -580,7 +580,7 @@ describe('schools at one place', () => {
   });
 
   it('a lit school over a dark one: a tap on its light opens the lit school, at its center or a pixel off, with a mouse or a finger', () => {
-    const spots = lit([{ ...PEMBROKE_HILL, status: GlowStatus.Delayed }]);
+    const spots = lit([{ ...WRENWOOD_HILL, status: GlowStatus.Delayed }]);
     for (const zoom of ZOOMS) {
       map.zoom = zoom;
       for (const radius of RADII) {
@@ -591,18 +591,18 @@ describe('schools at one place', () => {
         ] as const) {
           // The dark school's dot drawn, the lit one's hidden under its light, in either order.
           for (const drawn of [
-            [{ ...DARK }, { ...PEMBROKE_HILL, name: 'Pembroke Hill', lit: true }],
-            [{ ...PEMBROKE_HILL, name: 'Pembroke Hill', lit: true }, { ...DARK }],
+            [{ ...DARK }, { ...WRENWOOD_HILL, name: 'Wrenwood Hill', lit: true }],
+            [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill', lit: true }, { ...DARK }],
           ]) {
             map.drawn = drawn;
             const where = `z${String(zoom)} r${String(radius)} (${String(dx)}, ${String(dy)})`;
-            const pointer = beside(map, PEMBROKE_HILL, dx, dy);
+            const pointer = beside(map, WRENWOOD_HILL, dx, dy);
             const marks = schoolsInReach(map.map, pointer, radius, spots);
             expect(marks.map((hit) => hit.id).sort(), where).toEqual(
-              [DARK.id, PEMBROKE_HILL.id].sort(),
+              [DARK.id, WRENWOOD_HILL.id].sort(),
             );
             expect(opened(tapAction(map.map, pointer, radius, spots)), where).toBe(
-              PEMBROKE_HILL.id,
+              WRENWOOD_HILL.id,
             );
           }
         }
@@ -612,23 +612,23 @@ describe('schools at one place', () => {
 
   it('a lit school over a dark one is its light even where its name is under the pointer too', () => {
     map.zoom = 16;
-    const at = map.project([PEMBROKE_HILL.lon, PEMBROKE_HILL.lat]);
+    const at = map.project([WRENWOOD_HILL.lon, WRENWOOD_HILL.lat]);
     map.drawn = [
       { ...DARK },
       {
-        ...PEMBROKE_HILL,
-        name: 'Pembroke Hill',
+        ...WRENWOOD_HILL,
+        name: 'Wrenwood Hill',
         lit: true,
         label: [at.x - 2, at.y - 8, at.x + 120, at.y + 8],
       },
     ];
-    const spots = lit([{ ...PEMBROKE_HILL, status: GlowStatus.EarlyDismissal }]);
+    const spots = lit([{ ...WRENWOOD_HILL, status: GlowStatus.EarlyDismissal }]);
     const marks = schoolsInReach(map.map, at, HIT_RADIUS.touch, spots);
     // Found by its name and its light, as near as each other: counted once, as its light.
-    expect(marks.find((hit) => hit.id === PEMBROKE_HILL.id)?.drawn).toBe(
+    expect(marks.find((hit) => hit.id === WRENWOOD_HILL.id)?.drawn).toBe(
       drawRank(GlowStatus.EarlyDismissal),
     );
-    expect(opened(tapAction(map.map, at, HIT_RADIUS.touch, spots))).toBe(PEMBROKE_HILL.id);
+    expect(opened(tapAction(map.map, at, HIT_RADIUS.touch, spots))).toBe(WRENWOOD_HILL.id);
   });
 
   it('two lit at one place: the one the glow draws on top opens; of one status, the first', () => {
@@ -638,10 +638,10 @@ describe('schools at one place', () => {
       opened(
         tapAction(
           map.map,
-          beside(map, PEMBROKE_HILL, 0.5, 0),
+          beside(map, WRENWOOD_HILL, 0.5, 0),
           HIT_RADIUS.touch,
           lit([
-            { ...PEMBROKE_HILL, status: first },
+            { ...WRENWOOD_HILL, status: first },
             { ...DARK, status: second },
           ]),
         ),
@@ -652,10 +652,10 @@ describe('schools at one place', () => {
     expect(drawRank(GlowStatus.Remote)).toBeGreaterThan(drawRank(GlowStatus.EarlyDismissal));
     expect(drawRank(GlowStatus.EarlyDismissal)).toBeGreaterThan(-1);
     expect(two(GlowStatus.Delayed, GlowStatus.Closed)).toBe(DARK.id);
-    expect(two(GlowStatus.Closed, GlowStatus.Delayed)).toBe(PEMBROKE_HILL.id);
+    expect(two(GlowStatus.Closed, GlowStatus.Delayed)).toBe(WRENWOOD_HILL.id);
     expect(two(GlowStatus.EarlyDismissal, GlowStatus.Remote)).toBe(DARK.id);
-    expect(two(GlowStatus.Remote, GlowStatus.EarlyDismissal)).toBe(PEMBROKE_HILL.id);
-    expect(two(GlowStatus.Delayed, GlowStatus.Delayed)).toBe(PEMBROKE_HILL.id);
+    expect(two(GlowStatus.Remote, GlowStatus.EarlyDismissal)).toBe(WRENWOOD_HILL.id);
+    expect(two(GlowStatus.Delayed, GlowStatus.Delayed)).toBe(WRENWOOD_HILL.id);
   });
 
   it('an open light, which the glow draws under every other, yields to a closed one at its place', () => {
@@ -664,10 +664,10 @@ describe('schools at one place', () => {
       opened(
         tapAction(
           map.map,
-          beside(map, PEMBROKE_HILL, 0.5, 0),
+          beside(map, WRENWOOD_HILL, 0.5, 0),
           HIT_RADIUS.touch,
           lit([
-            { ...PEMBROKE_HILL, status: first },
+            { ...WRENWOOD_HILL, status: first },
             { ...DARK, status: second },
           ]),
         ),
@@ -683,36 +683,36 @@ describe('schools at one place', () => {
       expect(drawRank(GlowStatus.Open)).toBeLessThan(drawRank(glowing));
     }
     expect(two(GlowStatus.Open, GlowStatus.Closed)).toBe(DARK.id);
-    expect(two(GlowStatus.Closed, GlowStatus.Open)).toBe(PEMBROKE_HILL.id);
+    expect(two(GlowStatus.Closed, GlowStatus.Open)).toBe(WRENWOOD_HILL.id);
     expect(two(GlowStatus.Open, GlowStatus.EarlyDismissal)).toBe(DARK.id);
     // And over a dark dot at its place, which is drawn under the glow.
     expect(drawRank(GlowStatus.Open)).toBeGreaterThan(-1);
     map.drawn = [{ ...DARK }];
-    const spots = lit([{ ...PEMBROKE_HILL, status: GlowStatus.Open }]);
+    const spots = lit([{ ...WRENWOOD_HILL, status: GlowStatus.Open }]);
     expect(
-      opened(tapAction(map.map, beside(map, PEMBROKE_HILL, 0, 0), HIT_RADIUS.touch, spots)),
-    ).toBe(PEMBROKE_HILL.id);
+      opened(tapAction(map.map, beside(map, WRENWOOD_HILL, 0, 0), HIT_RADIUS.touch, spots)),
+    ).toBe(WRENWOOD_HILL.id);
   });
 
   it('a dark dot a fraction of a metre off the light, the pointer nearer its center: the lit school', () => {
     // The tiles round a place to their grid (tiles.py): a dot 0.3 m east of the light.
     const metres = 0.3;
-    const east = metres / (111_320 * Math.cos((PEMBROKE_HILL.lat * Math.PI) / 180));
-    const dot = { ...DARK, lon: PEMBROKE_HILL.lon + east };
-    const spots = lit([{ ...PEMBROKE_HILL, status: GlowStatus.Delayed }]);
+    const east = metres / (111_320 * Math.cos((WRENWOOD_HILL.lat * Math.PI) / 180));
+    const dot = { ...DARK, lon: WRENWOOD_HILL.lon + east };
+    const spots = lit([{ ...WRENWOOD_HILL, status: GlowStatus.Delayed }]);
     for (const zoom of ZOOMS) {
       map.zoom = zoom;
-      map.drawn = [dot, { ...PEMBROKE_HILL, name: 'Pembroke Hill', lit: true }];
+      map.drawn = [dot, { ...WRENWOOD_HILL, name: 'Wrenwood Hill', lit: true }];
       const pointer = beside(map, dot, 0, 0);
       // The pointer is on the dot's center, nearer it than the light's.
-      const light = beside(map, PEMBROKE_HILL, 0, 0);
+      const light = beside(map, WRENWOOD_HILL, 0, 0);
       expect(
         Math.hypot(light.x - pointer.x, light.y - pointer.y),
         `z${String(zoom)}`,
       ).toBeGreaterThan(0);
       for (const radius of RADII) {
         expect(opened(tapAction(map.map, pointer, radius, spots)), `z${String(zoom)}`).toBe(
-          PEMBROKE_HILL.id,
+          WRENWOOD_HILL.id,
         );
       }
     }
@@ -721,11 +721,11 @@ describe('schools at one place', () => {
   it('a dot the glow covers (a lit school at its very place) takes no tap, as a lit one takes none', () => {
     map.zoom = 14;
     map.drawn = [{ ...DARK, covered: true }];
-    const on = beside(map, PEMBROKE_HILL, 0, 0);
+    const on = beside(map, WRENWOOD_HILL, 0, 0);
     expect(schoolsInReach(map.map, on, HIT_RADIUS.touch, null)).toEqual([]);
-    const spots = lit([{ ...PEMBROKE_HILL, status: GlowStatus.Delayed }]);
+    const spots = lit([{ ...WRENWOOD_HILL, status: GlowStatus.Delayed }]);
     expect(schoolsInReach(map.map, on, HIT_RADIUS.touch, spots).map((hit) => hit.id)).toEqual([
-      PEMBROKE_HILL.id,
+      WRENWOOD_HILL.id,
     ]);
     // Uncovered, its dot is there again.
     map.drawn = [{ ...DARK }];
@@ -734,7 +734,7 @@ describe('schools at one place', () => {
 
   it('a covered school’s name takes no tap either: the map draws none for it', () => {
     map.zoom = 16;
-    const at = map.project([PEMBROKE_HILL.lon, PEMBROKE_HILL.lat]);
+    const at = map.project([WRENWOOD_HILL.lon, WRENWOOD_HILL.lat]);
     const label: [number, number, number, number] = [at.x + 6, at.y - 8, at.x + 120, at.y + 8];
     const onName = { x: at.x + 60, y: at.y };
     map.drawn = [{ ...DARK, covered: true, label }];
@@ -747,9 +747,9 @@ describe('schools at one place', () => {
 
   it('two dark at one place still open the nearest center, then the first found, as before', () => {
     map.zoom = 16;
-    map.drawn = [{ ...DARK }, { ...PEMBROKE_HILL, name: 'Pembroke Hill' }];
+    map.drawn = [{ ...DARK }, { ...WRENWOOD_HILL, name: 'Wrenwood Hill' }];
     expect(
-      opened(tapAction(map.map, beside(map, PEMBROKE_HILL, 1, 0), HIT_RADIUS.touch, null)),
+      opened(tapAction(map.map, beside(map, WRENWOOD_HILL, 1, 0), HIT_RADIUS.touch, null)),
     ).toBe(DARK.id);
   });
 });
@@ -763,7 +763,7 @@ describe('a school drawn as dust', () => {
   });
 
   it('is found from the glow’s dust, by its speck’s edge, named as the map names it', () => {
-    const specks = dust([PEMBROKE_HILL], ['THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS']);
+    const specks = dust([WRENWOOD_HILL], ['THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS']);
     const pointer = (x: number, y: number) => {
       const at = map.unproject([map.width / 2 + x, map.height / 2 + y]);
       return { x: mercatorXFromLng(at.lng), y: mercatorYFromLat(at.lat) };
@@ -771,28 +771,28 @@ describe('a school drawn as dust', () => {
     // 5 px from its center, the speck 1 px across: 4 px from its edge.
     const [hit, ...others] = dustInReach(specks, pointer(3, -4), map.scale, HIT_RADIUS.mouse, 1);
     expect(others).toEqual([]);
-    expect(hit).toMatchObject({ id: PEMBROKE_HILL.id, lon: PEMBROKE_HILL.lon });
+    expect(hit).toMatchObject({ id: WRENWOOD_HILL.id, lon: WRENWOOD_HILL.lon });
     expect(hit?.distance).toBeCloseTo(4, 6);
-    expect(hit?.name()).toBe('The Pembroke Hill School - Wornall Campus');
+    expect(hit?.name()).toBe('The Wrenwood Hill School - Foxmere Campus');
     expect(dustInReach(specks, pointer(9, 0), map.scale, HIT_RADIUS.mouse, 1)).toEqual([]);
     expect(dustInReach(specks, pointer(9, 0), map.scale, HIT_RADIUS.touch, 1)).toHaveLength(1);
   });
 
   it('alone in reach opens at once, as its dot would; far from any, nothing', () => {
-    const specks = dust([PEMBROKE_HILL]);
+    const specks = dust([WRENWOOD_HILL]);
     const tap = (dx: number, radius: number) =>
-      tapAction(map.map, beside(map, PEMBROKE_HILL, dx, 0), radius, null, undefined, specks);
-    expect(opened(tap(2, HIT_RADIUS.mouse))).toBe(PEMBROKE_HILL.id);
-    expect(opened(tap(12, HIT_RADIUS.touch))).toBe(PEMBROKE_HILL.id);
+      tapAction(map.map, beside(map, WRENWOOD_HILL, dx, 0), radius, null, undefined, specks);
+    expect(opened(tap(2, HIT_RADIUS.mouse))).toBe(WRENWOOD_HILL.id);
+    expect(opened(tap(12, HIT_RADIUS.touch))).toBe(WRENWOOD_HILL.id);
     expect(tap(12, HIT_RADIUS.mouse)).toBeNull();
     // With no dust, nothing is there.
-    expect(tapAction(map.map, beside(map, PEMBROKE_HILL, 2, 0), HIT_RADIUS.touch, null)).toBeNull();
+    expect(tapAction(map.map, beside(map, WRENWOOD_HILL, 2, 0), HIT_RADIUS.touch, null)).toBeNull();
   });
 
   it('beside another in a finger’s reach opens neither: the map zooms in toward both', () => {
-    // Pembroke Hill and Border Star, 2.5 km apart: about 10 px at zoom 8.
-    const specks = dust([PEMBROKE_HILL, BORDER_STAR]);
-    const between = beside(map, PEMBROKE_HILL, 0, 2);
+    // Wrenwood Hill and Border Star, 2.5 km apart: about 10 px at zoom 8.
+    const specks = dust([WRENWOOD_HILL, BORDER_STAR]);
+    const between = beside(map, WRENWOOD_HILL, 0, 2);
     const action = tapAction(map.map, between, HIT_RADIUS.touch, null, undefined, specks);
     if (action?.kind !== 'zoom') throw new Error(`opened: ${JSON.stringify(action)}`);
     expect(action.view.zoom).toBeGreaterThanOrEqual(8 + DRILL_STEP);
@@ -805,12 +805,12 @@ describe('a school drawn as dust', () => {
   });
 
   it('takes a tap only while its speck is drawn, as schools.ts says the glow draws it', () => {
-    const specks = dust([PEMBROKE_HILL]);
+    const specks = dust([WRENWOOD_HILL]);
     // A finger 2 px off its edge: in reach wherever the speck takes taps.
     const tap = () =>
       tapAction(
         map.map,
-        beside(map, PEMBROKE_HILL, schoolDustRadius(map.zoom) + 2, 0),
+        beside(map, WRENWOOD_HILL, schoolDustRadius(map.zoom) + 2, 0),
         HIT_RADIUS.touch,
         null,
         undefined,
@@ -832,7 +832,7 @@ describe('a school drawn as dust', () => {
     expect(schoolDustOpacity(map.zoom)).toBeGreaterThan(0);
     expect(tap()).toBeNull();
     map.zoom = 8;
-    expect(opened(tap())).toBe(PEMBROKE_HILL.id);
+    expect(opened(tap())).toBe(WRENWOOD_HILL.id);
     map.zoom = SCHOOL_DUST_UNTIL;
     expect(schoolDustOpacity(map.zoom)).toBe(0);
     expect(tap()).toBeNull();
@@ -842,13 +842,13 @@ describe('a school drawn as dust', () => {
 
   it('and its dot, where both are drawn, are one school', () => {
     map.zoom = 9.5;
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }];
-    const specks = dust([PEMBROKE_HILL]);
-    const marks = schoolsInReach(map.map, beside(map, PEMBROKE_HILL, 1, 0), 16, null, specks);
-    expect(marks.map((hit) => hit.id)).toEqual([PEMBROKE_HILL.id]);
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }];
+    const specks = dust([WRENWOOD_HILL]);
+    const marks = schoolsInReach(map.map, beside(map, WRENWOOD_HILL, 1, 0), 16, null, specks);
+    expect(marks.map((hit) => hit.id)).toEqual([WRENWOOD_HILL.id]);
     expect(
-      opened(tapAction(map.map, beside(map, PEMBROKE_HILL, 1, 0), 16, null, undefined, specks)),
-    ).toBe(PEMBROKE_HILL.id);
+      opened(tapAction(map.map, beside(map, WRENWOOD_HILL, 1, 0), 16, null, undefined, specks)),
+    ).toBe(WRENWOOD_HILL.id);
   });
 });
 
@@ -950,7 +950,7 @@ describe('a click on the map', () => {
   beforeEach(() => {
     fakeFrames();
     map = new FakeMap();
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }];
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }];
     actions = [];
     pending = [];
     now = 0;
@@ -968,14 +968,14 @@ describe('a click on the map', () => {
   });
 
   it('with a mouse on a school opens it at once', () => {
-    click(beside(map, PEMBROKE_HILL, 1, 1));
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    click(beside(map, WRENWOOD_HILL, 1, 1));
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
     expect(pending).toEqual([]);
   });
 
   it('with a pen acts at once too', () => {
-    click(beside(map, PEMBROKE_HILL, 1, 1), 1000, 'pen');
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    click(beside(map, WRENWOOD_HILL, 1, 1), 1000, 'pen');
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
   });
 
   it('on a speck of dust opens its school as on a dot, and on several zooms in', () => {
@@ -984,46 +984,46 @@ describe('a click on the map', () => {
     map.zoom = 8;
     taps = attachSchoolTaps(map.map, {
       lit: () => null,
-      dust: () => dust([PEMBROKE_HILL, BORDER_STAR]),
+      dust: () => dust([WRENWOOD_HILL, BORDER_STAR]),
       onSchool: (school: SchoolHit) => actions.push(`open ${school.id}`),
       onZoom: () => actions.push('zoom'),
     });
     click(beside(map, BORDER_STAR, 0, 1));
-    click(beside(map, PEMBROKE_HILL, 0, 2), 1000, 'touch');
+    click(beside(map, WRENWOOD_HILL, 0, 2), 1000, 'touch');
     vi.advanceTimersByTime(TAP_WAIT_MS);
     expect(actions).toEqual([`open ${BORDER_STAR.id}`, 'zoom']);
   });
 
   it('on no school does nothing', () => {
-    click(beside(map, PEMBROKE_HILL, 40, 0));
+    click(beside(map, WRENWOOD_HILL, 40, 0));
     vi.advanceTimersByTime(DOUBLE_TAP_MS);
     expect(actions).toEqual([]);
   });
 
   it('twice with a mouse opens the school once, and its flight goes on: the map does not zoom', () => {
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     click(at);
     // The map's double click zoom is held off, so the second click leaves the flight be.
     expect(map.doubleClickZoom.isEnabled()).toBe(false);
     click(at, 150, 'mouse', 2);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
     vi.advanceTimersByTime(DOUBLE_TAP_MS - 1);
     expect(map.doubleClickZoom.isEnabled()).toBe(false);
     vi.advanceTimersByTime(1);
     expect(map.doubleClickZoom.isEnabled()).toBe(true);
     // On no school, a double click is the map's: it zooms.
-    const empty = beside(map, PEMBROKE_HILL, 60, 0);
+    const empty = beside(map, WRENWOOD_HILL, 60, 0);
     click(empty, 1000);
     click(empty, 150, 'mouse', 2);
     expect(map.doubleClickZoom.isEnabled()).toBe(true);
     // Long after, a click is a click again.
     click(at, 2000);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`, `open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`, `open ${WRENWOOD_HILL.id}`]);
   });
 
   it('twice with a mouse keeps the first click’s flight: the second press takes no drag', () => {
     // MapLibre stops a flight at a press that starts a drag: the map's drag sits that press out.
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     const drags: boolean[] = [];
     map.on('mousedown', () => drags.push(map.dragPan.isEnabled()));
     click(at);
@@ -1033,10 +1033,10 @@ describe('a click on the map', () => {
     expect(map.dragPan.isEnabled()).toBe(true);
     vi.advanceTimersByTime(DOUBLE_TAP_MS);
     // A press on its own, long after, is the map's: a drag.
-    click(beside(map, PEMBROKE_HILL, 60, 0), 2000);
+    click(beside(map, WRENWOOD_HILL, 60, 0), 2000);
     expect(drags).toEqual([true, false, true]);
     // A double click on no school acted on nothing: its second press drags as ever.
-    click(beside(map, PEMBROKE_HILL, 60, 0), 150, 'mouse', 2);
+    click(beside(map, WRENWOOD_HILL, 60, 0), 150, 'mouse', 2);
     expect(drags).toEqual([true, false, true, true]);
   });
 
@@ -1049,8 +1049,8 @@ describe('a click on the map', () => {
       onZoom: (view) => actions.push(`zoom ${String(view.zoom)}`),
       onResume: () => resumed.push(now),
     });
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
-    const elsewhere = beside(map, PEMBROKE_HILL, 200, 80);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
+    const elsewhere = beside(map, WRENWOOD_HILL, 200, 80);
     click(at);
     map.moving = true;
     // A double click elsewhere as the flight sets off: its first press stops the flight
@@ -1062,7 +1062,7 @@ describe('a click on the map', () => {
     click(elsewhere, 100, 'mouse', 2);
     expect(drags).toEqual([true, false]);
     expect(resumed).toHaveLength(1);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
     // A press that turns into a drag has no click: the map is the hand's.
     vi.advanceTimersByTime(0);
     click(at, 2000);
@@ -1083,77 +1083,77 @@ describe('a click on the map', () => {
   it('leaves the map’s double click zoom as it found it', () => {
     // Held off by the page itself: not given back by the taps.
     map.doubleClickZoom.disable();
-    click(beside(map, PEMBROKE_HILL, 0, 0));
+    click(beside(map, WRENWOOD_HILL, 0, 0));
     vi.advanceTimersByTime(DOUBLE_TAP_MS);
     expect(map.doubleClickZoom.isEnabled()).toBe(false);
     // Held off by the taps when they stop: given back.
     map.doubleClickZoom.enable();
-    click(beside(map, PEMBROKE_HILL, 0, 0), 1000);
+    click(beside(map, WRENWOOD_HILL, 0, 0), 1000);
     taps.stop();
     expect(map.doubleClickZoom.isEnabled()).toBe(true);
   });
 
   it('with a finger shows the school picked at once, and opens it once no second tap follows', () => {
-    click(beside(map, PEMBROKE_HILL, 10, 6), 1000, 'touch');
-    expect(pending).toEqual([PEMBROKE_HILL.id]);
+    click(beside(map, WRENWOOD_HILL, 10, 6), 1000, 'touch');
+    expect(pending).toEqual([WRENWOOD_HILL.id]);
     vi.advanceTimersByTime(TAP_WAIT_MS - 1);
     expect(actions).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
     // It stays picked: it is open.
-    expect(pending).toEqual([PEMBROKE_HILL.id]);
+    expect(pending).toEqual([WRENWOOD_HILL.id]);
   });
 
   it('reaches as far as its pointer does: a finger further than a mouse', () => {
-    const off = beside(map, PEMBROKE_HILL, schoolDotRadius(map.zoom) + 10, 0);
+    const off = beside(map, WRENWOOD_HILL, schoolDotRadius(map.zoom) + 10, 0);
     click(off, 1000, 'mouse');
     expect(actions).toEqual([]);
     click(off, 1000, 'touch');
     vi.advanceTimersByTime(TAP_WAIT_MS);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
   });
 
   it('reads a click with no pointer type by the last press on the map', () => {
     map.container.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
-    click(beside(map, PEMBROKE_HILL, schoolDotRadius(map.zoom) + 10, 0), 1000, '');
+    click(beside(map, WRENWOOD_HILL, schoolDotRadius(map.zoom) + 10, 0), 1000, '');
     vi.advanceTimersByTime(TAP_WAIT_MS);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
   });
 
   it('twice with a finger, a double tap, opens nothing and the school is no longer shown picked', () => {
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     click(at, 1000, 'touch');
     touchStart(at, 120);
     click(at, 60, 'touch');
     vi.advanceTimersByTime(DOUBLE_TAP_MS * 2);
     expect(actions).toEqual([]);
-    expect(pending).toEqual([PEMBROKE_HILL.id, null]);
+    expect(pending).toEqual([WRENWOOD_HILL.id, null]);
   });
 
   it('with a finger at the map’s closest zoom opens at once: a double tap zooms no further', () => {
     map.zoom = 16;
-    click(beside(map, PEMBROKE_HILL, 0, 0), 1000, 'touch');
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    click(beside(map, WRENWOOD_HILL, 0, 0), 1000, 'touch');
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
     expect(pending).toEqual([]);
   });
 
   it('whose second tap comes after the school opened keeps the pick’s flight: the map does not zoom', () => {
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     click(at, 1000, 'touch');
     expect(map.doubleClickZoom.isEnabled()).toBe(true);
     vi.advanceTimersByTime(TAP_WAIT_MS);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
     expect(map.doubleClickZoom.isEnabled()).toBe(false);
     touchStart(at, TAP_WAIT_MS + 50);
     click(at, 60, 'touch');
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
     vi.advanceTimersByTime(DOUBLE_TAP_MS);
     expect(map.doubleClickZoom.isEnabled()).toBe(true);
   });
 
   it('on several schools zooms in toward them, and opens none', () => {
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }, eastOf(map, '290000000001', 16)];
-    const between = beside(map, PEMBROKE_HILL, 8, 0);
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }, eastOf(map, '290000000001', 16)];
+    const between = beside(map, WRENWOOD_HILL, 8, 0);
     click(between);
     expect(actions).toEqual([`zoom ${String(map.zoom + DRILL_STEP)}`]);
     // A finger's waits for a second tap first, and shows no school picked.
@@ -1166,7 +1166,7 @@ describe('a click on the map', () => {
   });
 
   it('with a finger is let go when the map is moved by hand, pressed again, or turned by a wheel', () => {
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     for (const type of ['movestart', 'mousedown', 'wheel', 'touchstart']) {
       pending = [];
       click(at, 1000, 'touch');
@@ -1174,17 +1174,17 @@ describe('a click on the map', () => {
       map.fire(type, { point: { x: 700, y: 50 }, originalEvent });
       vi.advanceTimersByTime(DOUBLE_TAP_MS);
       expect(actions, type).toEqual([]);
-      expect(pending, type).toEqual([PEMBROKE_HILL.id, null]);
+      expect(pending, type).toEqual([WRENWOOD_HILL.id, null]);
     }
     // The map's own moves (a flight) leave it be.
     click(at, 1000, 'touch');
     map.fire('movestart', {});
     vi.advanceTimersByTime(TAP_WAIT_MS);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
   });
 
   it('heard after a press that came after it opens nothing: a busy page’s late click', () => {
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     // A double tap whose first click comes after the second touch.
     touchStart(at, 150);
     now -= 100;
@@ -1194,7 +1194,7 @@ describe('a click on the map', () => {
   });
 
   it('while two fingers are on the map opens nothing', () => {
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     touchStart(at, 100, 2);
     click(at, 50, 'touch');
     vi.advanceTimersByTime(DOUBLE_TAP_MS);
@@ -1202,26 +1202,26 @@ describe('a click on the map', () => {
     map.fire('touchend', { originalEvent: { touches: [] } });
     click(at, 1000, 'touch');
     vi.advanceTimersByTime(DOUBLE_TAP_MS);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
   });
 
   it('heard before the taps were attached is taken as one', () => {
-    const at = beside(map, PEMBROKE_HILL, 0, 0);
+    const at = beside(map, WRENWOOD_HILL, 0, 0);
     now += 1000;
     taps.click({
       point: at,
       originalEvent: { timeStamp: now, detail: 1, pointerType: 'mouse' },
     } as unknown as Parameters<SchoolTaps['click']>[0]);
-    expect(actions).toEqual([`open ${PEMBROKE_HILL.id}`]);
+    expect(actions).toEqual([`open ${WRENWOOD_HILL.id}`]);
   });
 
   it('acts on nothing once the taps are stopped, and a school shown picked is let go', () => {
-    click(beside(map, PEMBROKE_HILL, 0, 0), 1000, 'touch');
+    click(beside(map, WRENWOOD_HILL, 0, 0), 1000, 'touch');
     taps.stop();
     vi.advanceTimersByTime(DOUBLE_TAP_MS);
     expect(actions).toEqual([]);
-    expect(pending).toEqual([PEMBROKE_HILL.id, null]);
-    click(beside(map, PEMBROKE_HILL, 0, 0));
+    expect(pending).toEqual([WRENWOOD_HILL.id, null]);
+    click(beside(map, WRENWOOD_HILL, 0, 0));
     expect(actions).toEqual([]);
   });
 });
@@ -1272,15 +1272,15 @@ describe('a press on the map', () => {
     // A school's dot, drawn up close, as well.
     map.zoom = 14;
     map.layers = new Set([BASEMAP_IDS.schoolDots]);
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }];
-    press(beside(map, PEMBROKE_HILL, 1, 1));
-    expect(pressed).toEqual([BORDER_STAR.id, BORDER_STAR.id, PEMBROKE_HILL.id]);
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }];
+    press(beside(map, WRENWOOD_HILL, 1, 1));
+    expect(pressed).toEqual([BORDER_STAR.id, BORDER_STAR.id, WRENWOOD_HILL.id]);
   });
 
   it('where a tap opens none, as on nothing, on several, or under two fingers, says nothing', () => {
     press(beside(map, BORDER_STAR, 0, 40));
     touch(beside(map, BORDER_STAR, 0, 0), 2);
-    spots = lit([PEMBROKE_HILL, BORDER_STAR]);
+    spots = lit([WRENWOOD_HILL, BORDER_STAR]);
     press(beside(map, BORDER_STAR, 0, 3));
     spots = null;
     press(beside(map, BORDER_STAR, 0, 0));
@@ -1301,7 +1301,7 @@ describe('the cursor', () => {
   beforeEach(() => {
     fakeFrames();
     map = new FakeMap();
-    map.drawn = [{ ...PEMBROKE_HILL, name: 'Pembroke Hill' }];
+    map.drawn = [{ ...WRENWOOD_HILL, name: 'Wrenwood Hill' }];
     looks = 0;
     spots = null;
     taps = attachSchoolTaps(map.map, {
@@ -1320,25 +1320,25 @@ describe('the cursor', () => {
   });
 
   it('is a pointer over a school and the map’s own elsewhere, looked for once a frame', () => {
-    for (let dx = 20; dx >= 0; dx -= 2) move(beside(map, PEMBROKE_HILL, dx, 0));
+    for (let dx = 20; dx >= 0; dx -= 2) move(beside(map, WRENWOOD_HILL, dx, 0));
     expect(pointer()).toBe(false);
     nextFrame();
     expect(looks).toBe(1);
     expect(pointer()).toBe(true);
-    move(beside(map, PEMBROKE_HILL, 30, 0));
+    move(beside(map, WRENWOOD_HILL, 30, 0));
     nextFrame();
     expect(pointer()).toBe(false);
     // Dragging, it is the map's; off the map, it is gone.
-    move(beside(map, PEMBROKE_HILL, 0, 0));
+    move(beside(map, WRENWOOD_HILL, 0, 0));
     nextFrame();
     expect(pointer()).toBe(true);
-    move(beside(map, PEMBROKE_HILL, 0, 0), 1);
+    move(beside(map, WRENWOOD_HILL, 0, 0), 1);
     expect(pointer()).toBe(false);
-    move(beside(map, PEMBROKE_HILL, 0, 0));
+    move(beside(map, WRENWOOD_HILL, 0, 0));
     nextFrame();
     map.fire('mouseout', {});
     expect(pointer()).toBe(false);
-    move(beside(map, PEMBROKE_HILL, 0, 0));
+    move(beside(map, WRENWOOD_HILL, 0, 0));
     nextFrame();
     taps.stop();
     expect(pointer()).toBe(false);

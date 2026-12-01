@@ -10878,7 +10878,7 @@
     "original_sha256": "994d8a66fa28034f0b17be52779356d1c0477326c095fb4f865219d9eeb9b369",
     "original_bytes": 12198,
     "slice": "none",
-    "sha256": "71553e95e8f8404197dceaa571e93abb8b963198482e85df3501f743e9d93eb1",
+    "sha256": "a9ce4d3caf3da85f2075b4f048e2bd0a655ae82902c1ff42b6d8da20db2e0f8e",
     "bytes": 122688,
     "expected": {
       "variant": "gray-file-newsticker",
@@ -11309,7 +11309,7 @@
         "Pauline Multicultural Mont.",
         "Peace Lutheran-Livonia",
         "Peace Lutheran-Shelby Twp",
-        "Pembroke Academy",
+        "Wrenwood Academy",
         "Pinckney Community Schools",
         "Plymouth Christian Acdmy",
         "Plymouth Scholars Charter Acdmy",
@@ -11527,7 +11527,7 @@
         "Ypsilanti YMCA Child Development Center"
       ]
     },
-    "note": "WJBK's NewsTicker HTML export on 26 February 2020: 640 rows."
+    "note": "WJBK's NewsTicker HTML export on 26 February 2020: 640 rows. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "fox-owned/wjbk-file-20260115053713.html",
@@ -11541,7 +11541,7 @@
     "original_sha256": "7256127abc10e04c2b855afb75b50e0a324ca55d843164a4b040727217715073",
     "original_bytes": 9033,
     "slice": "none",
-    "sha256": "88e9e644dbf8f5507aeab123fca006c6fb0d02beaf1bbb0efc042f52bbb5a339",
+    "sha256": "400f2adacad4d21a49c2d23623f471a4f376cafcee826bf97ba04db7edb72744",
     "bytes": 89848,
     "expected": {
       "variant": "gray-file-newsticker",
@@ -11850,7 +11850,7 @@
         "Parkway Christian",
         "Pathways Academy",
         "Peace Lutheran-Livonia",
-        "Pembroke Academy",
+        "Wrenwood Academy",
         "Plymouth Christian Acdmy",
         "Plymouth Scholars Charter Acdmy",
         "Plymouth-Canton Community Schools",
@@ -12021,7 +12021,7 @@
         "Zion Lutheran-Monroe"
       ]
     },
-    "note": "WJBK's NewsTicker HTML export on 15 January 2026: 471 rows."
+    "note": "WJBK's NewsTicker HTML export on 15 January 2026: 471 rows. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "fox-owned/wjbk-file-live-20260927013809.html",
@@ -13637,7 +13637,7 @@
     "original_sha256": "ba9e9bf8d6bc32bb8489b057d19522040e368204869ae9e3ede46af449cbd700",
     "original_bytes": 49180,
     "slice": "nbc-page-v1",
-    "sha256": "e0e0beca0a0e9e57842050fb1fcd4cc2be41ec2d5b0a891e9e83eca0d5a7b119",
+    "sha256": "17d579dcfc924c6f937e1a0495a9b63f39d30eaba4e2ddaaae5a99c862821b01",
     "bytes": 33394,
     "expected": {
       "variant": "nbc-wp-page",
@@ -13784,7 +13784,7 @@
         "Norwood Public Schools",
         "Notre Dame Academy Hingham",
         "Peabody Public Schools",
-        "Pembroke Public Schools",
+        "Wrenwood Public Schools",
         "Pentucket Regional School District",
         "Plainville Public Schools",
         "Plumfield Academy",
@@ -13863,7 +13863,7 @@
         "Y3K Tutor In Your Home"
       ]
     },
-    "note": "WordPress page on the 13 February 2024 nor'easter, without state tabs: 217 listings."
+    "note": "WordPress page on the 13 February 2024 nor'easter, without state tabs: 217 listings. A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original."
   },
   {
     "file": "nbc-owned/wbts-page-20250121020156.html",

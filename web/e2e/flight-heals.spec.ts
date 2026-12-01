@@ -8,7 +8,7 @@
  * checks where the map ends (the school's view: its center and zoom) and that
  * the street tiles there are drawn, as soon as they can arrive, with nobody
  * touching the page. The mask is needed only near a border or a coast: its
- * tests pick a school on the sea, in Miami; Pembroke Hill, in Kansas City,
+ * tests pick a school on the sea, in Miami; Nashua Elementary, in Kansas City,
  * needs none.
  *
  * The site is built with the pipeline's real outputs, as real-data.spec.ts
@@ -65,11 +65,12 @@ interface School {
    */
   readonly view: readonly [lat: number, lon: number, zoom: number];
 }
-const PEMBROKE_HILL: School = {
-  id: 'A1902690',
-  query: 'The Pembroke Hill School - Wornall Campus',
-  name: /Pembroke Hill School - Wornall Campus/,
-  view: [39.03663, -94.59815, 15],
+/** In Kansas City's Northland. */
+const NASHUA: School = {
+  id: '292280001281',
+  query: 'Nashua Elementary',
+  name: /Nashua Elementary/,
+  view: [39.30067, -94.58249, 15],
 };
 /** On the sea: its street tiles are cut by the US mask, and wait for it. */
 const LENORA_BRAYNON_SMITH: School = {
@@ -631,8 +632,8 @@ test('a school wholly inside the US needs no mask: streets drawn with none comin
     return new Promise<void>(() => undefined);
   });
   await open(page);
-  await pick(page, PEMBROKE_HILL);
-  await expectAtSchool(page, PEMBROKE_HILL);
+  await pick(page, NASHUA);
+  await expectAtSchool(page, NASHUA);
   // Nor is it asked for: not by the search, the flight or the map.
   expect(asked).toBe(0);
   expect(errors).toEqual([]);
@@ -659,14 +660,14 @@ test('school tiles read back wrong, then right: the school’s dot comes, untouc
     await fulfillFromGzip(route, zipped, range);
   });
   await open(page);
-  await pick(page, PEMBROKE_HILL);
-  await expectAtSchool(page, PEMBROKE_HILL);
+  await pick(page, NASHUA);
+  await expectAtSchool(page, NASHUA);
   expect(wrongAnswers).toBeGreaterThan(0);
-  expect(await dotDrawn(page, PEMBROKE_HILL)).toBe(false);
+  expect(await dotDrawn(page, NASHUA)).toBe(false);
   wrong = false;
   // Nobody moves the map: the school tiles that failed are asked for again, and come.
-  await expect.poll(() => dotDrawn(page, PEMBROKE_HILL), { timeout: 90_000 }).toBe(true);
-  await expectAtSchool(page, PEMBROKE_HILL);
+  await expect.poll(() => dotDrawn(page, NASHUA), { timeout: 90_000 }).toBe(true);
+  await expectAtSchool(page, NASHUA);
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -678,9 +679,9 @@ test('the tile host out of reach, then back: streets come, at once for someone l
   const network = await tileNetwork(context);
   await open(page);
   network.blocked = true;
-  await pick(page, PEMBROKE_HILL);
+  await pick(page, NASHUA);
   // At the school, at street zoom, without its streets: none can be had.
-  const there = await expectAtSchool(page, PEMBROKE_HILL, { streets: false, timeout: 60_000 });
+  const there = await expectAtSchool(page, NASHUA, { streets: false, timeout: 60_000 });
   expect(there.streets).toBe(false);
   // The page keeps asking, without anyone touching it, a round at a time.
   const asked = (): number => [...network.attempts.values()].reduce((sum, n) => sum + n, 0);
@@ -693,7 +694,7 @@ test('the tile host out of reach, then back: streets come, at once for someone l
   // round the page was in (at rest, it asks once a minute at most): the tile it asks for first
   // comes, and the rest follow it at once.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expectAtSchool(page, PEMBROKE_HILL, { timeout: 20_000 });
+  await expectAtSchool(page, NASHUA, { timeout: 20_000 });
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -729,8 +730,8 @@ test('a slow link whose proxy cuts what it cannot answer in time: streets at the
     return false;
   });
   await open(page);
-  await pick(page, PEMBROKE_HILL);
-  await expectAtSchool(page, PEMBROKE_HILL, { timeout: 150_000 });
+  await pick(page, NASHUA);
+  await expectAtSchool(page, NASHUA, { timeout: 150_000 });
   expect(cut).toBeGreaterThan(0);
   expect(errors).toEqual([]);
   await context.close();
@@ -748,7 +749,7 @@ test('a second pick mid-flight: the map ends at the second school, streets drawn
     return true;
   });
   await open(page);
-  await pick(page, PEMBROKE_HILL);
+  await pick(page, NASHUA);
   await expect
     .poll(async () => (await mapState(page)).zoom, { timeout: 30_000 })
     .toBeGreaterThan(5);
@@ -778,8 +779,8 @@ test('street tiles failing again and again before they answer: streets at the sc
     return true;
   });
   await open(page);
-  await pick(page, PEMBROKE_HILL);
-  await expectAtSchool(page, PEMBROKE_HILL);
+  await pick(page, NASHUA);
+  await expectAtSchool(page, NASHUA);
   expect(
     [...network.attempts.entries()].filter(([url, n]) => isTile(url) && n > 4).length,
   ).toBeGreaterThan(0);
@@ -799,8 +800,8 @@ test('street tiles that never answer at first: at the school, streets drawn', as
     return true;
   });
   await open(page);
-  await pick(page, PEMBROKE_HILL);
-  await expectAtSchool(page, PEMBROKE_HILL, { timeout: 120_000 });
+  await pick(page, NASHUA);
+  await expectAtSchool(page, NASHUA, { timeout: 120_000 });
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -813,8 +814,8 @@ test('with no GPU, drawn in software: the flight ends at the school, streets dra
     const { context, page, errors } = await newPage(software);
     await tileNetwork(context);
     await open(page);
-    await pick(page, PEMBROKE_HILL);
-    await expectAtSchool(page, PEMBROKE_HILL, { timeout: 150_000 });
+    await pick(page, NASHUA);
+    await expectAtSchool(page, NASHUA, { timeout: 150_000 });
     expect(errors).toEqual([]);
     await context.close();
   } finally {
@@ -828,7 +829,7 @@ test('someone scrolling mid-flight has the map where they left it; a pick after 
   const { context, page, errors } = await newPage(browser);
   await tileNetwork(context);
   await open(page);
-  await pick(page, PEMBROKE_HILL);
+  await pick(page, NASHUA);
   await expect
     .poll(async () => (await mapState(page)).zoom, { timeout: 30_000 })
     .toBeGreaterThan(5);

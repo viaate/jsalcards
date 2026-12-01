@@ -2286,10 +2286,10 @@ alert only within the heights it names.
   situation does the private chain's fallback stand, when it can be said truly (borrowed:
   "recorded days with a winter storm warning"), else the districts'. With the committed
   model: private schools hold clear days, advisories, winter storm warnings and blizzards;
-  an extreme cold warning takes the districts' cold days (Pembroke Hill: 75%, nation, of
-  districts, where the private fallback would have said 97% over private winter storm
-  warning days); ice, lake snow and tropical days, and the days after a snow day, fall back
-  on both chains alike, so the private chain's fallback stands. Either way the base is
+  an extreme cold warning takes the districts' cold days (for a private school in the Kansas
+  City area: 75%, nation, of districts, where the private fallback would have said 97% over
+  private winter storm warning days); ice, lake snow and tropical days, and the days after a
+  snow day, fall back on both chains alike, so the private chain's fallback stands. Either way the base is
   literally true of what it counts, by the same share rule (`tests/predict/test_truth.py`
   covers private cells). The private backtest scores the private chain alone; the
   situations served from the districts' rates are a handful of its rows (4 cold days). A private base's sentence reads
@@ -2302,8 +2302,10 @@ alert only within the heights it names.
   pooled G1 passes (earlier rule: 0.0802 against 0.0820 on 251 storm rows, all rows 0.0594
   against 0.0609). G2 and G3 pass (closings caught at 50% or more 100% against B0's 100%,
   precision 0.923 each). No season holds 300 storm rows, so G1 by season is reported only. The
-  report ends with Pembroke Hill's and Visitation Catholic's named days, each predicted
-  walk-forward on its own season's fold labels (one of Pembroke Hill's 13 named days,
+  report ends with the named days of two private schools in the Kansas City area, each
+  predicted walk-forward on its own season's fold labels (the schools and days come from a
+  local file outside the repository that `SNOWLIGHT_NAMED_PRIVATE` names, and without it the
+  report leaves them out; one of the first school's 13 named days,
   2025-02-18, has a morning read: no school, predicted 94% [95%]; the 2023-24 days that were
   87% [87%] have no chance under the per-fold rule, since that fold's private labels hold no
   day of their situation). On the 169 storm rows both rules score, the earlier rule scored
@@ -5300,7 +5302,7 @@ every earlier figure):
 | P8, the other dates (base, terms without each) | from the served terms: 2020-12-17 0.115, 0.122; 2019-02-06 0.092, 0.103; 2024-01-22 0.109, 0.116 | from the fold fits: 2023-03-14 0.124, 0.124; 2024-01-22 0.062, 0.060; 2023-02-28 0.061, 0.058 (the served terms' dates gave 0.071, 0.068; 0.102, 0.080; 0.062, 0.060) |
 | within-day ranking, every market-day (base, terms) | 10 market-days: 0.840, 0.858 | 9 market-days: 0.846, 0.847 |
 | within-day ranking, without the 4 split days; the split days alone | 0.856, 0.856 (6); 0.838, 0.859 (4) | 0.901, 0.905 (5); 0.839, 0.839 (4) |
-| Pembroke Hill 2025-02-18 (no school), named-days table | 95% | 94%, as the named cases give it |
+| a Kansas City area private school's 2025-02-18 (no school), named-days table | 95% | 94%, as the named cases give it |
 
 The per-fold labels drop the rows that existed only because a later list named the district,
 mostly no-school days, so the earlier folds train on fewer and quieter rows. Both the base and

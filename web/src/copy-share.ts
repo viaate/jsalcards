@@ -194,7 +194,7 @@ function alt(words: CardWords): string {
   return `${name}: ${parts.map((part) => (/[.:]$/u.test(part) ? part : `${part}.`)).join(' ')}`;
 }
 
-/** The saved image's name: "snowlight-A1902690-story.png". */
+/** The saved image's name: "snowlight-A1900000-story.png". */
 function fileName(id: string, kind: CardKind): string {
   return `snowlight-${id.replace(/[^\w-]/gu, '')}-${kind}.png`;
 }

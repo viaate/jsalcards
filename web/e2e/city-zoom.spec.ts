@@ -274,32 +274,33 @@ test('a view at a whole zoom level names its streets, and no highway by its numb
   expect(problems).toEqual([]);
 });
 
-test('at Pembroke Hill the streets are named and the buildings drawn', async ({ page }) => {
+test('at a downtown school the streets are named and the buildings drawn', async ({ page }) => {
   const problems = watch(page);
-  await openView(page, 39.0362, -94.593, 15.2);
+  // Crossroads - Central Street, a public charter school in downtown Kansas City, at street zoom.
+  await openView(page, 39.10209, -94.586664, 15.2);
   const { counts, names } = await drawn(page);
   expect(counts[BASEMAP_IDS.ofmBuilding] ?? 0).toBeGreaterThan(5);
   const streets = [
     ...(names[BASEMAP_IDS.ofmStreetLabel] ?? []),
     ...(names[BASEMAP_IDS.ofmMajorRoadLabel] ?? []),
   ];
-  expect(streets).toContain('Wornall Road');
-  // 51st Street, which the campus fronts, by name on one side of Wornall Road or the other:
-  // which side has room depends on the names around it. A phone is too narrow to count on it.
+  expect(streets).toContain('Broadway Boulevard');
+  // West 11th Street, a block from the school, by name somewhere along it: where it has room
+  // depends on the names around it. A phone is too narrow to count on it.
   if (test.info().project.name === 'desktop') {
-    expect(streets.some((name) => /^(West|East) 51st Street$/.test(name))).toBe(true);
+    expect(streets).toContain('West 11th Street');
   }
-  // The school stands on its grounds, and the park south of it goes by its name.
+  // The school stands on its grounds, and the park near it goes by its name.
   const grounds = await page.evaluate(
     ({ layer, lon, lat }) => {
       const map = window.snowlightMap;
       if (map === undefined) return 0;
       return map.queryRenderedFeatures(map.project([lon, lat]), { layers: [layer] }).length;
     },
-    { layer: BASEMAP_IDS.ofmSchoolGrounds, lon: -94.593001, lat: 39.03606 },
+    { layer: BASEMAP_IDS.ofmSchoolGrounds, lon: -94.586664, lat: 39.101946 },
   );
   expect(grounds).toBeGreaterThan(0);
-  expect(names[BASEMAP_IDS.ofmParkLabel] ?? []).toContain('Jacob L. Loose Memorial Park');
+  expect(names[BASEMAP_IDS.ofmParkLabel] ?? []).toContain('Tom and Patty Sweeny Memorial Park');
   // On screen, not only in the tiles: a good share of the map is lit by
   // footprints, streets and names, and none of it past the palette's grey.
   // The legend's colored key sits over the map's corner: it is not the map.

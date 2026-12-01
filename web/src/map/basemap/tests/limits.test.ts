@@ -443,7 +443,7 @@ describe('panning', () => {
   it('reaches every corner of the country at street zoom, and pans across lakes and bays', () => {
     const limits = limitsFor([1565, 957]);
     const places: MapView[] = [
-      { lat: 39.03606, lon: -94.593001, zoom: 16 }, // Pembroke Hill, Kansas City
+      { lat: 39.033929, lon: -94.580311, zoom: 16 }, // Wrenwood Hill, Kansas City
       { lat: 24.5465, lon: -81.7975, zoom: 16 }, // Key West
       { lat: 48.3831, lon: -124.715, zoom: 16 }, // Cape Flattery
       { lat: 44.8151, lon: -66.9503, zoom: 16 }, // West Quoddy Head

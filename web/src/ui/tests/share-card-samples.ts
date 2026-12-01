@@ -149,8 +149,8 @@ export const EXTRA_SAMPLES: readonly CardSample[] = [
   ...both(
     'campus',
     model({
-      name: 'The Pembroke Hill School',
-      campus: 'Wornall Campus',
+      name: 'The Wrenwood Hill School',
+      campus: 'Foxmere Campus',
       place: 'Kansas City, MO · Jackson County',
       lines: [DELAYED],
       season: SEASON,

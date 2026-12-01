@@ -58,20 +58,20 @@ const CHARTER_ROW: DetailRow = [
   [],
 ];
 const PRIVATE_ROW: DetailRow = [
-  'A1902690',
+  'A1900000',
   'THE TEST SCHOOL - NORTH CAMPUS',
   0x01,
   null,
   null,
   null,
-  '400 W 51ST ST',
+  '100 W 1ST ST',
   'KANSAS CITY',
   'MO',
   '64112',
   'Jackson County',
   'PK',
   '12',
-  1174,
+  1180,
   '8165550100',
   [],
 ];
@@ -132,10 +132,10 @@ describe('the detail format', () => {
   });
 
   it('orders ids as the directory does: public schools, then private ones', () => {
-    const ids = ['010000500870', '560000100001', 'A1902690', 'K9302494'];
-    const shuffled = ['K9302494', '560000100001', 'A1902690', '010000500870'];
+    const ids = ['010000500870', '560000100001', 'A1900000', 'K9302494'];
+    const shuffled = ['K9302494', '560000100001', 'A1900000', '010000500870'];
     expect(shuffled.sort(compareSchoolIds)).toEqual(ids);
-    expect(compareSchoolIds('A1902690', 'A1902690')).toBe(0);
+    expect(compareSchoolIds('A1900000', 'A1900000')).toBe(0);
   });
 
   it('finds the shard an id would be in from the first ids', () => {
@@ -144,24 +144,24 @@ describe('the detail format', () => {
     expect(shardOf(firsts, '100000000000')).toBe(0);
     expect(shardOf(firsts, '290000100048')).toBe(1);
     expect(shardOf(firsts, '560000100001')).toBe(1);
-    expect(shardOf(firsts, 'A1902690')).toBe(2);
+    expect(shardOf(firsts, 'A1900000')).toBe(2);
     expect(shardOf(firsts, 'K9302494')).toBe(3);
     expect(shardOf(firsts, '000000000001')).toBe(-1);
   });
 
   it('measures the distance between two places on the Earth', () => {
-    expect(metresBetween(-94.593001, 39.03606, -94.593001, 39.03606)).toBe(0);
+    expect(metresBetween(-94.580311, 39.033929, -94.580311, 39.033929)).toBe(0);
     // A degree of latitude is about 111 km.
     expect(metresBetween(-94.6, 39, -94.6, 40)).toBeCloseTo(111_195, -1);
-    expect(metresBetween(-94.593001, 39.03606, -94.588871, 39.03368)).toBeCloseTo(444, 0);
+    expect(metresBetween(-94.580311, 39.033929, -94.576182, 39.031549)).toBeCloseTo(444, 0);
   });
 
   it('keeps ten digits of a phone number, and nothing that is not one', () => {
     expect(phoneDigits('(573)859-3326')).toBe('5738593326');
-    expect(phoneDigits('8169361230')).toBe('8169361230');
-    expect(phoneDigits('1-816-936-1230')).toBe('8169361230');
-    expect(phoneDigits('936-1230')).toBeNull();
-    expect(phoneDigits('0169361230')).toBeNull();
+    expect(phoneDigits('8165550142')).toBe('8165550142');
+    expect(phoneDigits('1-816-555-0142')).toBe('8165550142');
+    expect(phoneDigits('555-0142')).toBeNull();
+    expect(phoneDigits('0165550142')).toBeNull();
     expect(phoneDigits(null)).toBeNull();
   });
 });
@@ -195,7 +195,7 @@ describe('reading the detail files', () => {
     expect(parseShard(shard(rows, 256, { ...STAMP, schools: 259 }))).toMatchObject({ first: 256 });
     expect(parseShard(shard(rows, 0, { ...STAMP, schools: 2 }))).toBeNull();
     expect(
-      parseShard(shard([...rows.slice(0, 2), ['A1902690'] as unknown as DetailRow])),
+      parseShard(shard([...rows.slice(0, 2), ['A1900000'] as unknown as DetailRow])),
     ).toBeNull();
     expect(parseShard(shard([]))).toBeNull();
   });
@@ -249,7 +249,7 @@ describe('reading the detail files', () => {
     // The build lists the index alone; the index names the shard's file.
     const files = createDataFiles(['schools/details/index.0123456789.json'], ROOT);
     const source = createDetailsSource(files, fetchImpl);
-    expect(await source.get('A1902690')).toMatchObject({ index: 2, city: 'KANSAS CITY' });
+    expect(await source.get('A1900000')).toMatchObject({ index: 2, city: 'KANSAS CITY' });
     expect(await source.get('010000500871')).toMatchObject({ index: 1, charter: true });
     expect(await source.get('A0000000')).toBeNull();
     expect(await source.get('000000000001')).toBeNull();
@@ -262,7 +262,7 @@ describe('reading the detail files', () => {
   it('reads nothing where the build ships no details, and nothing from a broken shard', async () => {
     const fetchImpl = vi.fn(() => Promise.resolve(jsonResponse({})));
     expect(
-      await createDetailsSource(createDataFiles([], ROOT), fetchImpl).get('A1902690'),
+      await createDetailsSource(createDataFiles([], ROOT), fetchImpl).get('A1900000'),
     ).toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
 
@@ -307,9 +307,9 @@ describe('reading the detail files', () => {
     const files = createDataFiles(['schools/details/index.0123456789.json'], ROOT);
     const source = createDetailsSource(files, fetchImpl);
     // The index fails, then the shard, then both are read, and each once more after that.
-    expect(await source.get('A1902690')).toBeNull();
-    expect(await source.get('A1902690')).toBeNull();
-    expect(await source.get('A1902690')).toMatchObject({ index: 2 });
+    expect(await source.get('A1900000')).toBeNull();
+    expect(await source.get('A1900000')).toBeNull();
+    expect(await source.get('A1900000')).toMatchObject({ index: 2 });
     expect(await source.get('010000500871')).toMatchObject({ index: 1 });
     expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
       `${ROOT}schools/details/index.0123456789.json`,

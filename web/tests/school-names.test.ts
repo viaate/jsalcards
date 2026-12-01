@@ -35,8 +35,8 @@ function points(districts: readonly number[], districtCount: number): Uint8Array
 }
 
 const META = {
-  ids: ['290061203286', 'A1902690'],
-  names: ['ELEMENTARY SCHOOL', 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS'],
+  ids: ['290061203286', 'A1900000'],
+  names: ['ELEMENTARY SCHOOL', 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS'],
   districts: { ids: ['2900612'], names: ['CITIZENS OF THE WORLD CHARTER'] },
 };
 

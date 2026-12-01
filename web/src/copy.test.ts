@@ -691,8 +691,8 @@ describe('format', () => {
     });
 
     it('writes a phone number as it is dialed in the US, never broken across lines', () => {
-      expect(format.phone('8169361230')).toBe(`(816)${NBSP}936-1230`);
-      for (const bad of ['816936123', '816-936-1230', '81693612300']) {
+      expect(format.phone('8165550142')).toBe(`(816)${NBSP}555-0142`);
+      for (const bad of ['816555014', '816-555-0142', '81655501420']) {
         expect(() => format.phone(bad)).toThrow(RangeError);
       }
     });
@@ -3073,7 +3073,7 @@ describe('format', () => {
       const outputs = codes.flatMap((low, i) =>
         codes.slice(i).map((high) => format.grades(low, high)),
       );
-      outputs.push(format.phone('8169361230'));
+      outputs.push(format.phone('8165550142'));
       for (let metres = 0; metres < 40_000; metres += 97) outputs.push(format.miles(metres));
       expect(allProblems(outputs)).toEqual([]);
     });

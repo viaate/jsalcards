@@ -12,8 +12,8 @@ import {
   panelWidth,
 } from '../frame';
 
-/** Pembroke Hill, on its streets. */
-const SCHOOL = { lat: 39.03606, lon: -94.593001, zoom: 15 };
+/** Wrenwood Hill, on its streets. */
+const SCHOOL = { lat: 39.033929, lon: -94.580311, zoom: 15 };
 
 /** Where a place lies in the world at `zoom`, in CSS pixels (512-pixel tiles). */
 function worldPixels(lat: number, lon: number, zoom: number): { x: number; y: number } {
@@ -136,9 +136,9 @@ describe('fitClearOfPanel', () => {
 
   it('comes no closer than its zoom for one place, or places close together', () => {
     const screen = { width: 1440, height: 900, top: 64 };
-    const one = fitClearOfPanel([-94.593, 39.036, -94.593, 39.036], screen, 14);
+    const one = fitClearOfPanel([-94.58, 39.034, -94.58, 39.034], screen, 14);
     expect(one.zoom).toBe(14);
-    const spot = at({ lon: -94.593, lat: 39.036 }, one, screen);
+    const spot = at({ lon: -94.58, lat: 39.034 }, one, screen);
     const area = openArea(screen);
     expect(spot.x).toBeCloseTo((area.left + area.right) / 2, 6);
     expect(spot.y).toBeCloseTo((area.top + area.bottom) / 2, 6);

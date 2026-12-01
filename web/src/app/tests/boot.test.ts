@@ -36,7 +36,7 @@ vi.mock('../../map/school-taps', () => ({
 
 /** How long a test waits for code loaded on demand, on a busy machine. */
 const WAIT = { timeout: 4_000 };
-const PEMBROKE_HILL = 'A1902690';
+const WRENWOOD_HILL = 'A1900000';
 const ROOT = 'https://snow.test/data/';
 
 /** A tab's session history: entries, pushState, replaceState, and Back and Forward that fire popstate. */
@@ -91,7 +91,7 @@ class FakeTab extends EventTarget implements UrlStoreHost {
 function withDirectory(): AppData {
   const schools = [
     { id: '010000500870', name: 'First', lon: -86.8, lat: 33.5, district: 0 },
-    { id: PEMBROKE_HILL, name: 'Second', lon: -94.593001, lat: 39.03606, district: -1 },
+    { id: WRENWOOD_HILL, name: 'Second', lon: -94.580311, lat: 39.033929, district: -1 },
   ];
   const meta = testMeta(schools, ['0100005']);
   const points = parsePoints(testPoints(schools, 1), meta);
@@ -171,21 +171,21 @@ afterEach(() => {
 
 describe('at startup', () => {
   it('a plain visit opens the pinned school without a history entry, and opens straight at it', async () => {
-    localStorage.setItem(PIN_KEY, encodePin(PEMBROKE_HILL));
+    localStorage.setItem(PIN_KEY, encodePin(WRENWOOD_HILL));
     const { tab, links, shown, controller } = start('https://snow.test/', withDirectory());
-    expect(links.state.selection).toEqual({ kind: 'school', id: PEMBROKE_HILL });
-    expect(tab.url).toBe(`https://snow.test/?school=${PEMBROKE_HILL}`);
+    expect(links.state.selection).toEqual({ kind: 'school', id: WRENWOOD_HILL });
+    expect(tab.url).toBe(`https://snow.test/?school=${WRENWOOD_HILL}`);
     expect(tab.pushes).toBe(0);
     await settle();
     // Straight at its view, with no flight on the way (Basemap openAt).
     expect(shown).toEqual([
-      { view: { lon: -94.593001, lat: 39.03606, zoom: ZOOM.school }, open: true },
+      { view: { lon: -94.580311, lat: 39.033929, zoom: ZOOM.school }, open: true },
     ]);
     controller.abort();
   });
 
   it('a link with a view opens as sent: no pin, no move', async () => {
-    localStorage.setItem(PIN_KEY, encodePin(PEMBROKE_HILL));
+    localStorage.setItem(PIN_KEY, encodePin(WRENWOOD_HILL));
     const { links, shown, controller } = start(
       'https://snow.test/?at=39.045,-94.595,13.2',
       withDirectory(),
@@ -197,22 +197,22 @@ describe('at startup', () => {
   });
 
   it('a linked school the directory places moves the map, unless someone moved it first', async () => {
-    const first = start(`https://snow.test/?school=${PEMBROKE_HILL}`, withDirectory());
+    const first = start(`https://snow.test/?school=${WRENWOOD_HILL}`, withDirectory());
     await settle();
     // Straight at it, as the pinned school opens.
     expect(first.shown).toEqual([
-      { view: { lon: -94.593001, lat: 39.03606, zoom: ZOOM.school }, open: true },
+      { view: { lon: -94.580311, lat: 39.033929, zoom: ZOOM.school }, open: true },
     ]);
     first.controller.abort();
 
-    const moved = start(`https://snow.test/?school=${PEMBROKE_HILL}`, withDirectory(), true);
+    const moved = start(`https://snow.test/?school=${WRENWOOD_HILL}`, withDirectory(), true);
     await settle();
     expect(moved.shown).toEqual([]);
     moved.controller.abort();
   });
 
   it('with the address read late, opens the pinned school once it opens, and nothing when it took the app’s', async () => {
-    localStorage.setItem(PIN_KEY, encodePin(PEMBROKE_HILL));
+    localStorage.setItem(PIN_KEY, encodePin(WRENWOOD_HILL));
     let read: (opens: boolean) => void = () => undefined;
     const reading = new Promise<boolean>((resolve) => {
       read = resolve;
@@ -225,10 +225,10 @@ describe('at startup', () => {
     expect(late.shown).toEqual([]);
     read(true);
     await settle();
-    expect(late.links.state.selection).toEqual({ kind: 'school', id: PEMBROKE_HILL });
+    expect(late.links.state.selection).toEqual({ kind: 'school', id: WRENWOOD_HILL });
     expect(late.tab.pushes).toBe(0);
     expect(late.shown).toEqual([
-      { view: { lon: -94.593001, lat: 39.03606, zoom: ZOOM.school }, open: true },
+      { view: { lon: -94.580311, lat: 39.033929, zoom: ZOOM.school }, open: true },
     ]);
     late.controller.abort();
 
@@ -243,11 +243,11 @@ describe('at startup', () => {
 
   it('with no data shipped, a linked school stays linked and the map stays put', async () => {
     const { links, shown, controller } = start(
-      `https://snow.test/?school=${PEMBROKE_HILL}`,
+      `https://snow.test/?school=${WRENWOOD_HILL}`,
       NO_DATA,
     );
     await settle();
-    expect(links.state.selection).toEqual({ kind: 'school', id: PEMBROKE_HILL });
+    expect(links.state.selection).toEqual({ kind: 'school', id: WRENWOOD_HILL });
     expect(shown).toEqual([]);
     controller.abort();
   });
@@ -266,12 +266,12 @@ describe('search', () => {
 
   const SCHOOL_HIT: SearchHit = {
     kind: 'school',
-    id: PEMBROKE_HILL,
-    name: 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+    id: WRENWOOD_HILL,
+    name: 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
     sub: '',
     state: 'MO',
-    lat: 39.03606,
-    lon: -94.593001,
+    lat: 39.033929,
+    lon: -94.580311,
     match: 'prefix',
     highlight: [],
   };
@@ -296,11 +296,11 @@ describe('search', () => {
     const { services, links, tab, shown, controller } = start('https://snow.test/', NO_DATA);
     services.pick(SCHOOL_HIT);
     expect(links.state).toEqual({
-      selection: { kind: 'school', id: PEMBROKE_HILL },
-      view: { lat: 39.03606, lon: -94.593, zoom: ZOOM.school },
+      selection: { kind: 'school', id: WRENWOOD_HILL },
+      view: { lat: 39.03393, lon: -94.58031, zoom: ZOOM.school },
     });
     expect(tab.pushes).toBe(1);
-    expect(shown).toEqual([{ view: { lat: 39.03606, lon: -94.593001, zoom: ZOOM.school } }]);
+    expect(shown).toEqual([{ view: { lat: 39.033929, lon: -94.580311, zoom: ZOOM.school } }]);
     controller.abort();
   });
 
@@ -317,11 +317,11 @@ describe('search', () => {
     );
     services.pick(SCHOOL_HIT);
     expect(frame).toHaveBeenCalledWith(
-      { lat: 39.03606, lon: -94.593001, zoom: ZOOM.school },
-      { kind: 'school', id: PEMBROKE_HILL },
+      { lat: 39.033929, lon: -94.580311, zoom: ZOOM.school },
+      { kind: 'school', id: WRENWOOD_HILL },
     );
-    expect(links.state.view).toEqual({ lat: 39.03606, lon: -94.597, zoom: ZOOM.school });
-    expect(shown).toEqual([{ view: { lat: 39.03606, lon: -94.597001, zoom: ZOOM.school } }]);
+    expect(links.state.view).toEqual({ lat: 39.03393, lon: -94.58431, zoom: ZOOM.school });
+    expect(shown).toEqual([{ view: { lat: 39.033929, lon: -94.584311, zoom: ZOOM.school } }]);
     // A city opens no panel: its view is its own.
     services.pick(CITY_HIT);
     expect(shown[1]).toEqual({ view: { lat: 39.125155, lon: -94.550313, zoom: ZOOM.city } });
@@ -331,14 +331,14 @@ describe('search', () => {
   it('a linked school the map goes to by itself is framed clear of its panel too', async () => {
     const frame = (view: { lat: number; lon: number; zoom: number }) => ({ ...view, lat: 0 });
     const { shown, controller } = start(
-      `https://snow.test/?school=${PEMBROKE_HILL}`,
+      `https://snow.test/?school=${WRENWOOD_HILL}`,
       withDirectory(),
       false,
       null,
       frame,
     );
     await settle();
-    expect(shown).toEqual([{ view: { lon: -94.593001, lat: 0, zoom: ZOOM.school }, open: true }]);
+    expect(shown).toEqual([{ view: { lon: -94.580311, lat: 0, zoom: ZOOM.school }, open: true }]);
     controller.abort();
   });
 
@@ -368,17 +368,17 @@ describe('search', () => {
   it('reads a school for its panel, and says there is none without its record', async () => {
     const { services, controller } = start('https://snow.test/', NO_DATA);
     const views: unknown[] = [];
-    const hint = { id: PEMBROKE_HILL, name: 'The Pembroke Hill School', sub: 'Kansas City, MO' };
-    const stop = services.watchSchool(PEMBROKE_HILL, hint, (view) => views.push(view));
+    const hint = { id: WRENWOOD_HILL, name: 'The Wrenwood Hill School', sub: 'Kansas City, MO' };
+    const stop = services.watchSchool(WRENWOOD_HILL, hint, (view) => views.push(view));
     await vi.waitFor(() => {
       expect(views).toHaveLength(2);
     }, WAIT);
     // What the pick knew, then that, for good: this build ships no records.
-    expect(views[0]).toMatchObject({ name: 'The Pembroke Hill School', loading: true });
-    expect(views[1]).toMatchObject({ name: 'The Pembroke Hill School', loading: false, facts: [] });
+    expect(views[0]).toMatchObject({ name: 'The Wrenwood Hill School', loading: true });
+    expect(views[1]).toMatchObject({ name: 'The Wrenwood Hill School', loading: false, facts: [] });
     stop();
     const none: unknown[] = [];
-    services.watchSchool(PEMBROKE_HILL, null, (view) => none.push(view));
+    services.watchSchool(WRENWOOD_HILL, null, (view) => none.push(view));
     await vi.waitFor(() => {
       expect(none).toEqual([null]);
     }, WAIT);
@@ -395,8 +395,8 @@ describe('search', () => {
       formats,
     });
     const views: unknown[] = [];
-    const hint = { id: PEMBROKE_HILL, name: 'The Pembroke Hill School', sub: 'Kansas City, MO' };
-    services.watchSchool(PEMBROKE_HILL, hint, (view) => views.push(view));
+    const hint = { id: WRENWOOD_HILL, name: 'The Wrenwood Hill School', sub: 'Kansas City, MO' };
+    services.watchSchool(WRENWOOD_HILL, hint, (view) => views.push(view));
     let read = false;
     void services.menu().then(() => {
       read = true;
@@ -469,16 +469,16 @@ describe('search', () => {
     services.home();
     expect(links.state).toEqual({ selection: null, view: null });
     expect(tab.pushes).toBe(2);
-    expect(tab.urls()).toEqual(['', `?school=${PEMBROKE_HILL}&at=39.03606,-94.593,15`, '']);
+    expect(tab.urls()).toEqual(['', `?school=${WRENWOOD_HILL}&at=39.03393,-94.58031,15`, '']);
     // The map is the page's to move: boot sends it nowhere.
     expect(shown).toHaveLength(1);
     expect(tab.back()).toBe(true);
-    expect(links.state.selection).toEqual({ kind: 'school', id: PEMBROKE_HILL });
+    expect(links.state.selection).toEqual({ kind: 'school', id: WRENWOOD_HILL });
     controller.abort();
   });
 
   it('the wordmark at the start adds nothing, and keeps the pin', () => {
-    localStorage.setItem(PIN_KEY, encodePin(PEMBROKE_HILL));
+    localStorage.setItem(PIN_KEY, encodePin(WRENWOOD_HILL));
     const { services, links, tab, controller } = start(
       'https://snow.test/?at=39,-94.6,11',
       NO_DATA,
@@ -489,17 +489,17 @@ describe('search', () => {
     services.home();
     expect(tab.pushes).toBe(1);
     expect(links.state).toEqual({ selection: null, view: null });
-    expect(services.pins.school).toBe(PEMBROKE_HILL);
+    expect(services.pins.school).toBe(WRENWOOD_HILL);
     controller.abort();
   });
 
   it('the wordmark from a pinned school a plain visit opened leaves it one Back away, still pinned', () => {
-    localStorage.setItem(PIN_KEY, encodePin(PEMBROKE_HILL));
+    localStorage.setItem(PIN_KEY, encodePin(WRENWOOD_HILL));
     const { services, links, tab, controller } = start('https://snow.test/', NO_DATA);
-    expect(links.state.selection).toEqual({ kind: 'school', id: PEMBROKE_HILL });
+    expect(links.state.selection).toEqual({ kind: 'school', id: WRENWOOD_HILL });
     services.home();
-    expect(tab.urls()).toEqual([`?school=${PEMBROKE_HILL}`, '']);
-    expect(services.pins.school).toBe(PEMBROKE_HILL);
+    expect(tab.urls()).toEqual([`?school=${WRENWOOD_HILL}`, '']);
+    expect(services.pins.school).toBe(WRENWOOD_HILL);
     controller.abort();
   });
 
@@ -526,7 +526,7 @@ describe('a ZIP code', () => {
     -94.59525,
     39.036004,
     ['MO'],
-    [[1, 'A1902690', 194, -94.593001, 39.03606]],
+    [[1, 'A1900000', 194, -94.580311, 39.033929]],
     [[0, '290002502748', 1881, -94.58, 39.05]],
   ];
   /** Those two schools as the detail files have them, in the directory's order. */
@@ -550,8 +550,8 @@ describe('a ZIP code', () => {
       [],
     ],
     [
-      'A1902690',
-      'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+      'A1900000',
+      'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
       1,
       null,
       null,
@@ -563,12 +563,12 @@ describe('a ZIP code', () => {
       null,
       'PK',
       '12',
-      1174,
+      1180,
       null,
       [],
     ],
   ];
-  const BOX = [-94.59525, 39.036004, -94.58, 39.05] as const;
+  const BOX = [-94.59525, 39.033929, -94.58, 39.05] as const;
   const STAMP = { generated_on: '2026-01-05', schools: 2, districts: 1 };
   const screen = { width: 1440, height: 900, top: 64 };
 
@@ -772,10 +772,10 @@ describe('the glow', () => {
     expect(glow.dust).toHaveBeenCalledOnce();
     const [source] = glow.dust.mock.calls[0] as [DustSource];
     const schools = await source();
-    expect(Array.from(schools?.lngLat ?? [])).toEqual([-86.8, 33.5, -94.593001, 39.03606]);
+    expect(Array.from(schools?.lngLat ?? [])).toEqual([-86.8, 33.5, -94.580311, 39.033929]);
     expect(schools?.kind).toHaveLength(2);
     // And who each school is, for a tap on its speck, from the same directory.
-    expect(schools?.ids).toEqual(['010000500870', PEMBROKE_HILL]);
+    expect(schools?.ids).toEqual(['010000500870', WRENWOOD_HILL]);
     expect(schools?.names).toEqual(['First', 'Second']);
     expect(fetchSpy).not.toHaveBeenCalled();
     controller.abort();
@@ -813,13 +813,13 @@ describe('the glow', () => {
   it('shows the open school in the dust whatever its kind, as the address changes', async () => {
     const glow = fakeGlow();
     const { controller, links } = start(
-      `https://snow.test/?school=${PEMBROKE_HILL}`,
+      `https://snow.test/?school=${WRENWOOD_HILL}`,
       withDirectory(),
       false,
       glow,
     );
     await settle();
-    expect(glow.select).toHaveBeenLastCalledWith(PEMBROKE_HILL);
+    expect(glow.select).toHaveBeenLastCalledWith(WRENWOOD_HILL);
     links.select(null);
     expect(glow.select).toHaveBeenLastCalledWith(null);
     links.select({ kind: 'school', id: '010000500870' });
@@ -983,7 +983,7 @@ describe('a school clicked on the map', () => {
     options.onResume?.();
     expect(flights).toEqual([view, view]);
     // A pick's flight, too: the one it set off, framed as it was.
-    services.pick({ kind: 'school', id: PEMBROKE_HILL, lat: 39.03606, lon: -94.593001 });
+    services.pick({ kind: 'school', id: WRENWOOD_HILL, lat: 39.033929, lon: -94.580311 });
     const picked = shown.at(-1);
     options.onResume?.();
     expect(picked).toBeDefined();
@@ -1028,11 +1028,11 @@ describe('a school clicked on the map', () => {
     created();
     up();
     const options = await attached();
-    const school = { id: PEMBROKE_HILL, name: 'Pembroke Hill', lon: -94.593001, lat: 39.03606 };
+    const school = { id: WRENWOOD_HILL, name: 'Wrenwood Hill', lon: -94.580311, lat: 39.033929 };
     // Its ring at once; no school is open, so none once the tap turns out to be a double tap.
     options.onPending?.(school);
     options.onPending?.(null);
-    expect(rings).toEqual([PEMBROKE_HILL, null]);
+    expect(rings).toEqual([WRENWOOD_HILL, null]);
     // Its record's shard index, on its way before the tap opens anything.
     await vi.waitFor(() => {
       expect(
@@ -1048,15 +1048,15 @@ describe('a school clicked on the map', () => {
     created();
     up();
     const options = await attached();
-    const school = { id: PEMBROKE_HILL, name: 'Pembroke Hill', lon: -94.593001, lat: 39.03606 };
+    const school = { id: WRENWOOD_HILL, name: 'Wrenwood Hill', lon: -94.580311, lat: 39.033929 };
     options.onPress?.(school);
-    expect(ahead).toEqual([{ lat: 39.03606, lon: -94.593001, zoom: ZOOM.school }]);
+    expect(ahead).toEqual([{ lat: 39.033929, lon: -94.580311, zoom: ZOOM.school }]);
     controller.abort();
   });
 
   it('puts the ring back on the school open when a waiting tap turns out to be a double tap', async () => {
     const { rings, controller, created, up } = withTaps(vi.fn(), {
-      links: createUrlStore({ host: new FakeTab(`https://snow.test/?school=${PEMBROKE_HILL}`) }),
+      links: createUrlStore({ host: new FakeTab(`https://snow.test/?school=${WRENWOOD_HILL}`) }),
     });
     created();
     up();
@@ -1064,7 +1064,7 @@ describe('a school clicked on the map', () => {
     const other = { id: '290000000001', name: 'Next Door', lon: -94.59, lat: 39.03 };
     options.onPending?.(other);
     options.onPending?.(null);
-    expect(rings).toEqual([other.id, PEMBROKE_HILL]);
+    expect(rings).toEqual([other.id, WRENWOOD_HILL]);
     controller.abort();
   });
 

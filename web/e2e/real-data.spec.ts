@@ -39,8 +39,18 @@ const WEB = fileURLToPath(new URL('..', import.meta.url));
 const PIPELINE_OUT = path.join(WEB, '../pipeline/out');
 const SITE_DATA = path.join(PIPELINE_OUT, 'site-data');
 const GLOW_LAYER = 'snowlight-glow';
-const PEMBROKE_HILL = { id: 'A1902690', lon: -94.593001, lat: 39.03606 };
-const PEMBROKE_HILL_NAME = 'The Pembroke Hill School - Wornall Campus';
+/** Nashua Elementary, in Kansas City's Northland: its NCES id and place in the directory. */
+const NASHUA = { id: '292280001281', lon: -94.577343, lat: 39.300102 };
+const NASHUA_NAME = 'Nashua Elementary';
+/** Lincoln College Prep., beside Lincoln College Academy Middle, on the screen at zoom 14. */
+const LINCOLN_PREP = { id: '291640000844', lon: -94.560568, lat: 39.086879 };
+const LINCOLN_PREP_NAME = 'Lincoln College Prep.';
+/** A school: its NCES id and place. */
+interface Place {
+  readonly id: string;
+  readonly lon: number;
+  readonly lat: number;
+}
 /** Named "ELEMENTARY SCHOOL" by the directory, under Citizens of the World Charter. */
 const CITIZENS_ELEMENTARY = '290061203286';
 /** "ALLEN VILLAGE ELEMENTARY ACADE" in the directory: 30 characters, all Missouri keeps. */
@@ -201,36 +211,39 @@ async function schoolsInView(page: Page): Promise<Set<string>> {
   );
 }
 
-/** Pembroke Hill's zoom-14 street tile, the deepest OpenFreeMap has: z/x/y. */
-const PEMBROKE_HILL_STREET_TILE = '/14/3886/6259.pbf';
+/** Nashua Elementary's zoom-14 street tile, the deepest OpenFreeMap has: z/x/y. */
+const NASHUA_STREET_TILE = '/14/3887/6244.pbf';
 
 /** Whether the map keeps loading the tiles it has zoomed past, as it does during a flight. */
 async function keepsTiles(page: Page): Promise<boolean> {
   return page.evaluate(() => window.snowlightMap?.cancelPendingTileRequestsWhileZooming === false);
 }
 
-/** Where Pembroke Hill is on the screen, in CSS pixels. */
-async function schoolOnScreen(page: Page): Promise<{ x: number; y: number }> {
+/** Where a school (Nashua Elementary unless named) is on the screen, in CSS pixels. */
+async function schoolOnScreen(
+  page: Page,
+  school: Place = NASHUA,
+): Promise<{ x: number; y: number }> {
   return page.evaluate(({ lon, lat }) => {
     const map = window.snowlightMap;
     if (map === undefined) throw new Error('no map');
     const point = map.project([lon, lat]);
     const box = map.getContainer().getBoundingClientRect();
     return { x: box.left + point.x, y: box.top + point.y };
-  }, PEMBROKE_HILL);
+  }, school);
 }
 
 /**
- * Resolves once the map is where a pick of Pembroke Hill takes it on a wide screen: at zoom 15,
- * with the school in the middle of what its panel leaves in view.
+ * Resolves once the map is where a pick of a school (Nashua Elementary unless named) takes it
+ * on a wide screen: at zoom 15, with the school in the middle of what its panel leaves in view.
  */
-async function expectLandedBesidePanel(page: Page): Promise<void> {
+async function expectLandedBesidePanel(page: Page, school: Place = NASHUA): Promise<void> {
   const panel = page.locator('aside.detail');
   await expect
     .poll(
       async () => {
         const view = await mapView(page);
-        const where = await schoolOnScreen(page);
+        const where = await schoolOnScreen(page, school);
         // The panel's own width: wider on a wide screen (app/frame.ts PANEL_WIDTHS).
         const box = await panel.boundingBox();
         const panelRight = (box?.x ?? 0) + (box?.width ?? 0);
@@ -254,10 +267,16 @@ async function mapCursor(page: Page): Promise<string> {
 }
 
 /**
- * How far the nearest dot MapLibre drew other than Pembroke Hill's is from a point on the
- * screen, in CSS pixels, or Infinity: how clear of other schools a click there is.
+ * How far the nearest dot MapLibre drew other than a school's (Nashua Elementary's unless
+ * named) is from a point on the screen, in CSS pixels, or Infinity: how clear of other schools a
+ * click there is.
  */
-async function nearestOtherSchool(page: Page, x: number, y: number): Promise<number> {
+async function nearestOtherSchool(
+  page: Page,
+  x: number,
+  y: number,
+  school: Place = NASHUA,
+): Promise<number> {
   return page.evaluate(
     ({ x, y, layers, id }) => {
       const map = window.snowlightMap;
@@ -273,7 +292,7 @@ async function nearestOtherSchool(page: Page, x: number, y: number): Promise<num
         });
       return Math.min(Infinity, ...distances);
     },
-    { x, y, layers: [BASEMAP_IDS.schoolDots], id: PEMBROKE_HILL.id },
+    { x, y, layers: [BASEMAP_IDS.schoolDots], id: school.id },
   );
 }
 
@@ -726,7 +745,7 @@ test('the menu shows the dots, dust and names of public schools, private ones or
   await context.close();
 });
 
-test('searching “pembroke” lists Pembroke Hill, and choosing it goes there', async ({
+test('searching “nashua” lists Nashua Elementary, and choosing it goes there', async ({
   browser,
 }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -743,60 +762,62 @@ test('searching “pembroke” lists Pembroke Hill, and choosing it goes there',
   const input = page.locator('input.search-input');
   await input.click();
   await expect.poll(() => indexRequests().length).toBe(1);
-  await input.pressSequentially('pembroke', { delay: 20 });
-  const option = page.locator('[role="option"]', { hasText: PEMBROKE_HILL_NAME });
+  await input.pressSequentially('nashua', { delay: 20 });
+  const option = page.locator('[role="option"]', { hasText: NASHUA_NAME });
   await expect(option).toHaveCount(1, { timeout: 30_000 });
   await expect(option).toContainText('Kansas City, MO');
   await expect(page.locator('[role="group"]', { has: option })).toHaveAccessibleName(
     copy.search.sections.school,
   );
-  await expect(option.locator('b')).toHaveText('Pembroke');
-  // The other schools, districts and places named Pembroke are listed with it, from the real index.
+  await expect(option.locator('b')).toHaveText('Nashua');
+  // The other schools, districts and places named Nashua are listed with it, from the real index.
   expect(await page.locator('[role="option"]').count()).toBeGreaterThan(5);
 
   await option.click();
   // The street tiles the flight ends on are asked for as it sets off, long before it gets there,
   // and every tile it asks for on the way keeps loading until the flight is over.
   await expect
-    .poll(() => requests.some((request) => request.url.endsWith(PEMBROKE_HILL_STREET_TILE)), {
+    .poll(() => requests.some((request) => request.url.endsWith(NASHUA_STREET_TILE)), {
       timeout: 10_000,
       intervals: [50],
     })
     .toBe(true);
   expect((await mapView(page)).zoom).toBeLessThan(13);
   expect(await keepsTiles(page)).toBe(true);
-  await expect(input).toHaveValue(PEMBROKE_HILL_NAME);
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL.id);
+  await expect(input).toHaveValue(NASHUA_NAME);
+  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(NASHUA.id);
   // It lands in the school's panel: the name, what the school is and where, from the directory.
   const panel = page.locator('aside.detail');
-  await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
-  await expect(panel.locator('.kind')).toHaveText(`${copy.detail.privateSchool} · PK–12`);
-  await expect(panel.locator('.place')).toHaveText('Kansas City, MO · Jackson County');
+  await expect(panel.locator('h2')).toHaveText(NASHUA_NAME);
+  await expect(panel.locator('.kind')).toHaveText(`${copy.detail.publicSchool} · PK–5`);
+  await expect(panel.locator('.place')).toHaveText('Kansas City, MO · Clay County');
   await expect(panel.locator('.fact dt')).toHaveText([
+    copy.detail.district,
     copy.detail.students,
     copy.detail.address,
     copy.detail.phone,
   ]);
   await expect(panel.locator('.fact dd')).toHaveText([
-    '1,174',
-    '400 W 51st StKansas City, MO 64112',
-    /^\(816\)\s936-1230$/,
+    'North Kansas City 74',
+    '485',
+    '221 Ne 114th StKansas City, MO 64155',
+    /^\(816\)\s321-5160$/,
   ]);
   // It is September: no status, and no chance card without the history to give a chance.
   await expect(panel.locator('.outlook')).toHaveCount(0);
   await expect(panel.locator('.status')).toHaveCount(0);
   // The schools nearest it, by the directory's places, nearest first.
   await expect(panel.locator('.near-name')).toHaveText([
-    'Visitation Catholic School',
-    "St Teresa's Academy",
-    'Allen Village High School',
-    'Allen Village Elementary Academy',
+    'New Mark Middle',
+    'Fox Hill Elementary',
+    'Staley High',
+    'Bell Prairie Elementary',
   ]);
   await expect(panel.locator('.near-distance')).toHaveText([
-    `0.3\u00a0mi`,
-    `0.7\u00a0mi`,
     `1.1\u00a0mi`,
-    `1.2\u00a0mi`,
+    `1.1\u00a0mi`,
+    `2.0\u00a0mi`,
+    `2.2\u00a0mi`,
   ]);
   // Its dot is ringed on the map, the one the panel is about.
   await expect
@@ -808,18 +829,18 @@ test('searching “pembroke” lists Pembroke Hill, and choosing it goes there',
         }, BASEMAP_IDS.schoolSelected),
       { timeout: 30_000 },
     )
-    .toEqual(['==', ['get', 'id'], PEMBROKE_HILL.id]);
+    .toEqual(['==', ['get', 'id'], NASHUA.id]);
   await expectLandedBesidePanel(page);
   await settle(page);
   expect(await keepsTiles(page)).toBe(false);
   // Its dot and its name are on the map, read from the school tiles in byte ranges.
   expect(await drawn(page, BASEMAP_IDS.schoolDots)).toContainEqual({
-    id: PEMBROKE_HILL.id,
-    name: PEMBROKE_HILL_NAME,
+    id: NASHUA.id,
+    name: NASHUA_NAME,
   });
   expect(await drawn(page, BASEMAP_IDS.schoolNames)).toContainEqual({
-    id: PEMBROKE_HILL.id,
-    name: PEMBROKE_HILL_NAME,
+    id: NASHUA.id,
+    name: NASHUA_NAME,
   });
   const tiles = requests.filter((request) => SCHOOL_TILES.test(request.url));
   expect(tiles.length).toBeGreaterThan(0);
@@ -829,7 +850,7 @@ test('searching “pembroke” lists Pembroke Hill, and choosing it goes there',
   await context.close();
 });
 
-test('a link to Pembroke Hill lands as picking it does: its streets, right of the panel', async ({
+test('a link to Nashua Elementary lands as picking it does: its streets, right of the panel', async ({
   browser,
 }) => {
   // Two landings, each waited for up to 90 s.
@@ -860,18 +881,16 @@ test('a link to Pembroke Hill lands as picking it does: its streets, right of th
   await settle(picked);
   const input = picked.locator('input.search-input');
   await input.click();
-  await input.pressSequentially('pembroke', { delay: 20 });
-  await picked.locator('[role="option"]', { hasText: PEMBROKE_HILL_NAME }).click();
-  await expect(picked.locator('aside.detail h2')).toHaveText(
-    'The Pembroke Hill SchoolWornall Campus',
-  );
+  await input.pressSequentially('nashua', { delay: 20 });
+  await picked.locator('[role="option"]', { hasText: NASHUA_NAME }).click();
+  await expect(picked.locator('aside.detail h2')).toHaveText(NASHUA_NAME);
   const pick = await landing(picked);
 
   const linked = await context.newPage();
   const linkProblems = watch(linked).problems;
-  await linked.goto(`${site}?school=${PEMBROKE_HILL.id}`);
+  await linked.goto(`${site}?school=${NASHUA.id}`);
   const panel = linked.locator('aside.detail');
-  await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
+  await expect(panel.locator('h2')).toHaveText(NASHUA_NAME);
   const link = await landing(linked);
   const box = await panel.boundingBox();
   const panelRight = (box?.x ?? 0) + (box?.width ?? 0);
@@ -888,25 +907,25 @@ test('a link to Pembroke Hill lands as picking it does: its streets, right of th
   await context.close();
 });
 
-test('Pembroke Hill’s ZIP code, 64112, lists its two schools and the four nearest others within 2 miles', async ({
+test('Nashua Elementary’s ZIP code, 64155, lists its five schools and the nearest other within 2 miles', async ({
   browser,
 }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const { problems } = watch(page);
-  await page.goto(`${site}?zip=64112`);
+  await page.goto(`${site}?zip=64155`);
   const panel = page.locator('aside.detail');
-  await expect(panel).toHaveAttribute('aria-label', 'Schools around 64112');
+  await expect(panel).toHaveAttribute('aria-label', 'Schools around 64155');
   await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
   await expect(panel.locator('.place')).toHaveText('Kansas City, MO');
-  await expect(panel.locator('.heading')).toHaveText(['2 schools', '4 more within 2 miles']);
+  await expect(panel.locator('.heading')).toHaveText(['5 schools', '1 more within 2 miles']);
   await expect(panel.locator('button.school .name-text')).toHaveText([
-    PEMBROKE_HILL_NAME,
-    'Visitation Catholic School',
-    "St Teresa's Academy",
-    'Allen Village High School',
-    'Westwood View Elementary',
-    'Allen Village Elementary Academy',
+    'Fox Hill Elementary',
+    'New Mark Middle',
+    NASHUA_NAME,
+    'Platte Purchase Middle School',
+    'Maple Valley School',
+    'Staley High',
   ]);
   // September: no closings and no chances, so the panel says nothing of either.
   await expect(panel.locator('.number, .why, .counts')).toHaveCount(0);
@@ -921,12 +940,12 @@ test('Pembroke Hill’s ZIP code, 64112, lists its two schools and the four near
       return ids.map(([lon, lat]) => map.project([lon ?? 0, lat ?? 0]));
     },
     [
-      [-94.593001, 39.03606],
-      [-94.588871, 39.03368],
-      [-94.588971, 39.02586],
-      [-94.592616, 39.051364],
-      [-94.615622, 39.038229],
-      [-94.594845, 39.052917],
+      [-94.569194, 39.284871],
+      [-94.572576, 39.284857],
+      [-94.577343, 39.300102],
+      [-94.604877, 39.264617],
+      [-94.550278, 39.244401],
+      [-94.5437, 39.28822],
     ],
   );
   for (const spot of spots) {
@@ -939,7 +958,7 @@ test('Pembroke Hill’s ZIP code, 64112, lists its two schools and the four near
   await context.close();
 });
 
-test('looking at Kansas City, “Pembroke” lists Pembroke Hill first, above Pembroke, Massachusetts', async ({
+test('looking at Kansas City, “Nashua” lists Nashua Elementary first, above Nashua, New Hampshire', async ({
   browser,
 }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -957,31 +976,29 @@ test('looking at Kansas City, “Pembroke” lists Pembroke Hill first, above Pe
   await settle(page);
   const input = page.locator('input.search-input');
   await input.click();
-  await input.pressSequentially('Pembroke', { delay: 20 });
+  await input.pressSequentially('Nashua', { delay: 20 });
   const options = page.locator('[role="option"]');
-  await expect(options.first()).toContainText(PEMBROKE_HILL_NAME, { timeout: 30_000 });
+  await expect(options.first()).toContainText(NASHUA_NAME, { timeout: 30_000 });
   await expect(options.first()).toContainText('Kansas City, MO');
   await expect(options.first()).toHaveClass(/is-target/);
   const near = await rows();
-  const massachusetts = near.findIndex((row) => row.includes('Pembroke, MA'));
-  expect(massachusetts).toBeGreaterThan(0);
+  const newHampshire = near.findIndex((row) => row.includes('Nashua, NH'));
+  expect(newHampshire).toBeGreaterThan(0);
   // Its section comes first, the others after it, each still in the list.
   await expect(page.locator('[role="listbox"] > [role="group"]').first()).toHaveAccessibleName(
     copy.search.sections.school,
   );
 
-  // From the national view nothing is near: the places named Pembroke lead, as before.
+  // From the national view nothing is near: the places named Nashua lead, as before.
   await page.goto(site);
   await settle(page);
   await input.click();
-  await input.pressSequentially('Pembroke', { delay: 20 });
-  await expect(options.first()).not.toContainText(PEMBROKE_HILL_NAME, { timeout: 30_000 });
+  await input.pressSequentially('Nashua', { delay: 20 });
+  await expect(options.first()).not.toContainText(NASHUA_NAME, { timeout: 30_000 });
   await expect(page.locator('[role="listbox"] > [role="group"]').first()).toHaveAccessibleName(
     copy.search.sections.city,
   );
-  expect(await rows()).toEqual(
-    expect.arrayContaining([expect.stringContaining(PEMBROKE_HILL_NAME)]),
-  );
+  expect(await rows()).toEqual(expect.arrayContaining([expect.stringContaining(NASHUA_NAME)]));
   expect(problems).toEqual([]);
   await context.close();
 });
@@ -1071,8 +1088,8 @@ test('flying from the national view to a school, no frame on the way is blank', 
   await settle(page);
   const input = page.locator('input.search-input');
   await input.click();
-  await input.pressSequentially('pembroke', { delay: 20 });
-  const option = page.locator('[role="option"]', { hasText: PEMBROKE_HILL_NAME });
+  await input.pressSequentially('nashua', { delay: 20 });
+  const option = page.locator('[role="option"]', { hasText: NASHUA_NAME });
   await expect(option).toHaveCount(1, { timeout: 30_000 });
 
   await recordFrames(page);
@@ -1105,7 +1122,7 @@ test('flying from the national view to a school, no frame on the way is blank', 
   await context.close();
 });
 
-test('from the metro, Pembroke Hill on the screen glides in, no frame on the way blank', async ({
+test('from the metro, Nashua Elementary on the screen glides in, no frame on the way blank', async ({
   browser,
 }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -1115,8 +1132,8 @@ test('from the metro, Pembroke Hill on the screen glides in, no frame on the way
   await settle(page);
   const input = page.locator('input.search-input');
   await input.click();
-  await input.pressSequentially('pembroke', { delay: 20 });
-  const option = page.locator('[role="option"]', { hasText: PEMBROKE_HILL_NAME });
+  await input.pressSequentially('nashua', { delay: 20 });
+  const option = page.locator('[role="option"]', { hasText: NASHUA_NAME });
   await expect(option).toHaveCount(1, { timeout: 30_000 });
   await recordFrames(page);
   await option.click();
@@ -1135,8 +1152,8 @@ test('from the metro, Pembroke Hill on the screen glides in, no frame on the way
 });
 
 /**
- * Places off the screen at Pembroke Hill: a school across the state line and a city far off,
- * arrived at from FLIGHT_LEAD levels out, and the city it is in, cut to straight.
+ * Places off the screen at Lincoln College Prep.: a school across the state line and a city
+ * far off, arrived at from FLIGHT_LEAD levels out, and the city it is in, cut to straight.
  */
 const OFF_SCREEN = [
   {
@@ -1161,7 +1178,7 @@ for (const { name, query, pick, straight } of OFF_SCREEN) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     const { problems } = watch(page);
-    await page.goto(`${site}?at=${String(PEMBROKE_HILL.lat)},${String(PEMBROKE_HILL.lon)},15`);
+    await page.goto(`${site}?at=${String(LINCOLN_PREP.lat)},${String(LINCOLN_PREP.lon)},15`);
     await settle(page);
     const start = await mapView(page);
     const input = page.locator('input.search-input');
@@ -1273,7 +1290,7 @@ test('every school in view is a dot across a metro, and named from zoom 13, neve
   const tileRequests = (): number =>
     requests.filter((request) => SCHOOL_TILES.test(request.url)).length;
 
-  // Kansas City: the region, the metro, the Plaza, Pembroke Hill.
+  // Kansas City: the region, the metro, the Plaza.
   await page.goto(`${site}?at=39.03,-94.58,8.6`);
   await settle(page);
   expect(await drawn(page, BASEMAP_IDS.schoolDots)).toEqual([]);
@@ -1391,7 +1408,7 @@ test('no label runs under the search field, the legend or any control, or off th
     [39.045, -94.595, 13.2],
     [39.052, -94.596, 14],
     [39.0535, -94.5955, 15],
-    [39.0362, -94.593, 15.2],
+    [39.0425, -94.5885, 15.2],
     [39.06, -94.58, 13],
     [39.04, -94.6, 14.5],
   ] as const;
@@ -1495,8 +1512,8 @@ test('no label runs under the search field, the legend or any control, or off th
  */
 const HAND_S = 0.07;
 
-/** Pembroke Hill among its neighbours at zoom 14, its dot drawn and its name beside it. */
-const AT_PEMBROKE_HILL = `${String(PEMBROKE_HILL.lat)},${String(PEMBROKE_HILL.lon)},14`;
+/** Lincoln College Prep. among its neighbours at zoom 14, its dot drawn and its name beside it. */
+const AT_LINCOLN_PREP = `${String(LINCOLN_PREP.lat)},${String(LINCOLN_PREP.lon)},14`;
 
 test('a school’s dot takes a click and opens as a search pick does; a drag opens nothing, a double click opens it once', async ({
   browser,
@@ -1512,20 +1529,20 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
     await expect(panel).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get('school')).toBeNull();
   };
-  /** Where the map lands for Pembroke Hill: the view in the address, and the school on the screen. */
+  /** Where the map lands for Lincoln College Prep.: the view in the address, and the school on the screen. */
   const landing = async (): Promise<number[]> => {
-    await expectLandedBesidePanel(page);
+    await expectLandedBesidePanel(page, LINCOLN_PREP);
     await settle(page);
     const at = (new URL(page.url()).searchParams.get('at') ?? '').split(',').map(Number);
-    const where = await schoolOnScreen(page);
+    const where = await schoolOnScreen(page, LINCOLN_PREP);
     return [...at, where.x, where.y];
   };
 
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
-  let dot = await schoolOnScreen(page);
+  let dot = await schoolOnScreen(page, LINCOLN_PREP);
   // A pointer over the dot, and the map's own cursor off it.
-  expect(await nearestOtherSchool(page, dot.x, dot.y)).toBeGreaterThan(40);
+  expect(await nearestOtherSchool(page, dot.x, dot.y, LINCOLN_PREP)).toBeGreaterThan(40);
   await page.mouse.move(dot.x + 3, dot.y - 2);
   await expect.poll(() => mapCursor(page)).toBe('pointer');
   await page.mouse.move(dot.x - 40, dot.y - 40);
@@ -1537,7 +1554,7 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   await page.mouse.move(dot.x + 60, dot.y, { steps: 12 });
   await page.mouse.up();
   await openedNothing();
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   await page.mouse.move(dot.x, dot.y);
   await page.mouse.down();
   await page.mouse.move(dot.x + 80, dot.y + 40, { steps: 12 });
@@ -1574,34 +1591,34 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   // A double click on the dot opens its school, once: the first click opens it at once, and the
   // second keeps the pick's flight going rather than zooming about the dot. It lands the school
   // beside its panel, as a pick does, one step on.
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   const unopened = new URL(page.url()).searchParams.get('at');
   // Once the taps' code is in, as the cursor says: a double click before it zooms the map, which
   // drops the click kept for it.
   await page.mouse.move(dot.x, dot.y);
   await expect.poll(() => mapCursor(page)).toBe('pointer');
   await doubleClick(dot);
-  await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus', {
+  await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME, {
     timeout: 30_000,
   });
-  await expectLandedBesidePanel(page);
+  await expectLandedBesidePanel(page, LINCOLN_PREP);
   await page.goBack();
   await expect(panel).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get('at')).toBe(unopened);
 
   // A click on the dot, from zoom 14: the school's panel, its address and the pick's camera.
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   const before = new URL(page.url()).searchParams.get('at');
   await page.mouse.click(dot.x + 2, dot.y + 2);
-  await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus', {
+  await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME, {
     timeout: 30_000,
   });
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL.id);
-  await expect(page.locator('input.search-input')).toHaveValue(PEMBROKE_HILL_NAME);
+  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
+  await expect(page.locator('input.search-input')).toHaveValue(LINCOLN_PREP_NAME);
   await expect(panel).toBeFocused();
   const clicked = await landing();
   expect(
@@ -1609,14 +1626,14 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
       (id) => window.snowlightMap?.getFilter(id) as unknown,
       BASEMAP_IDS.schoolSelected,
     ),
-  ).toEqual(['==', ['get', 'id'], PEMBROKE_HILL.id]);
+  ).toEqual(['==', ['get', 'id'], LINCOLN_PREP.id]);
 
   // A click where no school is leaves the panel open.
   const empty = await clearSpot(page);
   await page.mouse.click(empty.x, empty.y);
   await page.waitForTimeout(1500);
-  await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
-  expect(new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL.id);
+  await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME);
+  expect(new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
   // The click was a step of its own: Back goes to the view before it.
   await page.goBack();
   await expect(panel).toHaveCount(0);
@@ -1629,10 +1646,10 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   await settle(page);
   const input = page.locator('input.search-input');
   await input.fill('');
-  await input.pressSequentially('pembroke', { delay: 20 });
-  await page.locator('[role="option"]', { hasText: PEMBROKE_HILL_NAME }).click();
-  await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus');
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL.id);
+  await input.pressSequentially('lincoln college', { delay: 20 });
+  await page.locator('[role="option"]', { hasText: LINCOLN_PREP_NAME }).click();
+  await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME);
+  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
   await expect(panel).toBeFocused();
   const picked = await landing();
   expect(clicked).toHaveLength(5);
@@ -1690,15 +1707,15 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
     expect(new URL(page.url()).searchParams.get('school')).toBeNull();
   };
 
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
-  let dot = await schoolOnScreen(page);
+  let dot = await schoolOnScreen(page, LINCOLN_PREP);
   // A finger dragged across the dot.
   await gesture([{ x: dot.x - 60, y: dot.y }], [{ x: dot.x + 60, y: dot.y }], 300);
   await openedNothing();
   // Two fingers pinched out over it.
   await settle(page);
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   await gesture(
     [
       { x: dot.x - 20, y: dot.y },
@@ -1713,7 +1730,7 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
   await openedNothing();
   // Two fingers tapped on it: MapLibre zooms out.
   await settle(page);
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   const zoom = (await mapView(page)).zoom;
   await gesture(
     [
@@ -1731,17 +1748,17 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
   // a finger's: once no second tap follows, the school's sheet, its address, and the school in
   // the middle of the map above the sheet, as a pick puts it. In real time: the double tap below
   // holds the page's clock, which would stretch this flight.
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   const offDot = { x: dot.x + 11, y: dot.y + 9 };
-  expect(await nearestOtherSchool(page, offDot.x, offDot.y)).toBeGreaterThan(40);
+  expect(await nearestOtherSchool(page, offDot.x, offDot.y, LINCOLN_PREP)).toBeGreaterThan(40);
   await page.touchscreen.tap(offDot.x, offDot.y);
-  await expect(sheet.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus', {
+  await expect(sheet.locator('h2')).toHaveText(LINCOLN_PREP_NAME, {
     timeout: 30_000,
   });
   await expect(sheet).toHaveAttribute('data-detent', 'open');
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL.id);
+  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const barBottom = await page
     .locator('.bar')
@@ -1751,7 +1768,7 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
     .poll(
       async () => {
         const view = await mapView(page);
-        const where = await schoolOnScreen(page);
+        const where = await schoolOnScreen(page, LINCOLN_PREP);
         return (
           Math.abs(view.zoom - 15) < 0.05 &&
           Math.abs(where.x - width / 2) < 4 &&
@@ -1766,9 +1783,9 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
   // before, stamped a hand's time after it, and the page's clock holds still from the first tap
   // to the second: however late a busy machine sends the second, the page hears a double tap.
   await page.clock.install();
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   await page.clock.pauseAt(Date.now() + 500);
   const tappedAt = Date.now() / 1000;
   // The first tap is heard with its click; the second, a double tap's with none, as it ends.
@@ -1842,37 +1859,38 @@ test('a click heard before the taps’ code is in opens the school clicked, and 
 
   // On a map that has not moved since, the click opens the school it fell on.
   let code = held();
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
   await code.asked;
-  let dot = await schoolOnScreen(page);
+  let dot = await schoolOnScreen(page, LINCOLN_PREP);
   await page.mouse.click(dot.x + 1, dot.y + 1);
   await page.waitForTimeout(1000);
   await expect(panel).toHaveCount(0);
   code.letGo();
-  await expect(panel.locator('h2')).toHaveText('The Pembroke Hill SchoolWornall Campus', {
+  await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME, {
     timeout: 30_000,
   });
-  expect(new URL(page.url()).searchParams.get('school')).toBe(PEMBROKE_HILL.id);
+  expect(new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
 
-  // Clicked on Pembroke Hill's dot, and the map dragged until St Teresa's Academy is where the
+  // Clicked on Lincoln College Prep.'s dot, and the map dragged until Lincoln College Academy
+  // Middle is where the
   // click fell: that point is another school now, and the click opens nothing.
   code = held();
-  await page.goto(`${site}?at=${AT_PEMBROKE_HILL}`);
+  await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
   await code.asked;
-  dot = await schoolOnScreen(page);
+  dot = await schoolOnScreen(page, LINCOLN_PREP);
   const clicked = { x: dot.x + 1, y: dot.y + 1 };
   await page.mouse.click(clicked.x, clicked.y);
-  const teresa = await page.evaluate(
+  const neighbour = await page.evaluate(
     ({ layers }) => {
       const map = window.snowlightMap;
       if (map === undefined) throw new Error('no map');
       const box = map.getContainer().getBoundingClientRect();
       const found = map
         .queryRenderedFeatures({ layers })
-        .find((feature) => String(feature.properties.name).startsWith('St Teresa'));
-      if (found === undefined) throw new Error('no St Teresa’s Academy on the map');
+        .find((feature) => String(feature.properties.name).startsWith('Lincoln College Academy'));
+      if (found === undefined) throw new Error('no Lincoln College Academy Middle on the map');
       const [lon, lat] = (found.geometry as { coordinates: [number, number] }).coordinates;
       const at = map.project([lon, lat]);
       return { id: String(found.properties.id), lon, lat, x: box.left + at.x, y: box.top + at.y };
@@ -1880,7 +1898,7 @@ test('a click heard before the taps’ code is in opens the school clicked, and 
     { layers: [BASEMAP_IDS.schoolDots] },
   );
   // Dragged from a point clear of every school, the whole drag on the map.
-  const drag = { x: clicked.x - teresa.x, y: clicked.y - teresa.y };
+  const drag = { x: clicked.x - neighbour.x, y: clicked.y - neighbour.y };
   const grab = await clearSpot(page, drag);
   await page.mouse.move(grab.x, grab.y);
   await page.mouse.down();
@@ -1893,13 +1911,14 @@ test('a click heard before the taps’ code is in opens the school clicked, and 
     const box = map.getContainer().getBoundingClientRect();
     const at = map.project([lon, lat]);
     return { x: box.left + at.x, y: box.top + at.y };
-  }, teresa);
+  }, neighbour);
   expect(Math.hypot(moved.x - clicked.x, moved.y - clicked.y)).toBeLessThan(4);
   code.letGo();
   await page.waitForTimeout(2000);
   await expect(panel).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get('school')).toBeNull();
-  // The taps are in: over St Teresa's Academy now, the cursor says a click would open it.
+  // The taps are in: over Lincoln College Academy Middle now, the cursor says a click would open
+  // it.
   await page.mouse.move(clicked.x, clicked.y);
   await expect.poll(() => mapCursor(page)).toBe('pointer');
   // Playwright says so when it blocks the service worker; nothing else is said.

@@ -25,7 +25,7 @@ const SCHOOLS: TestSchool[] = [
   { id: '010000500870', name: 'First', lon: -86.8, lat: 33.5, district: 0 },
   { id: '010000500871', name: 'Second', lon: -86.6, lat: 33.7, district: 0 },
   { id: '290000000001', name: 'Third', lon: -94.5, lat: 39.1, district: 1 },
-  { id: 'A1902690', name: 'Fourth', lon: -94.593001, lat: 39.03606, district: -1, kind: 1 },
+  { id: 'A1900000', name: 'Fourth', lon: -94.580311, lat: 39.033929, district: -1, kind: 1 },
 ];
 const META = testMeta(SCHOOLS, ['0100005', '2900001']);
 const POINTS = parsePoints(testPoints(SCHOOLS, 2), META);
@@ -122,9 +122,9 @@ describe('lightReplay', () => {
     expect([...lit.schools]).toEqual([0, 2, 3]);
     expect([...lit.status]).toEqual([0, 2, 1]);
     expect([...lit.kinds]).toEqual([0, 0, 1]);
-    expect(lit.ids).toEqual(['010000500870', '290000000001', 'A1902690']);
+    expect(lit.ids).toEqual(['010000500870', '290000000001', 'A1900000']);
     expect(lit.names).toEqual(['First', 'Third', 'Fourth']);
-    expect(Array.from(lit.lngLat)).toEqual([-86.8, 33.5, -94.5, 39.1, -94.593001, 39.03606]);
+    expect(Array.from(lit.lngLat)).toEqual([-86.8, 33.5, -94.5, 39.1, -94.580311, 39.033929]);
     expect(lit.bornAt).toBeUndefined();
   });
 

@@ -1,8 +1,9 @@
 """Shared fixtures for the listed-coverage tests.
 
 The files under ``fixtures/`` are real: rows, reads and roster bodies sliced from
-the files the pipeline read (see ``fixtures/PROVENANCE.json``). Anything made up
-for a test is built in the test itself and named SYNTHETIC there.
+the files the pipeline read (see ``fixtures/PROVENANCE.json``), but for one made-up
+word in a few rows' names that the provenance records. Anything else made up for a
+test is built in the test itself and named SYNTHETIC there.
 """
 
 import json

@@ -17,8 +17,8 @@
  * - from zoom 13, each school's name beside its dot in white, the brightest
  *   text on the map, placed before every other label so no street or place
  *   name covers it, and never over another name: where names would collide,
- *   fewer are shown. A campus written after the school's name ("The Pembroke
- *   Hill School - Wornall Campus") goes on a line of its own, a step dimmer.
+ *   fewer are shown. A campus written after the school's name ("The Wrenwood
+ *   Hill School - Foxmere Campus") goes on a line of its own, a step dimmer.
  *
  * From the zoom names come in at, each dot also keeps its own space: an
  * unseen mark over every label, placed first, so no name, school or street,

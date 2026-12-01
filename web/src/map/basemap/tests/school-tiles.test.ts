@@ -79,20 +79,20 @@ function names(tile: Uint8Array): [string | null, string | null][] {
   ]);
 }
 
-const PEMBROKE_HILL: School = {
+const WRENWOOD_HILL: School = {
   index: 109674,
-  id: 'A1902690',
-  name: 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+  id: 'A1900000',
+  name: 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
   kind: 1,
 };
 const ROSS: School = { index: 80000, id: '421866004476', name: 'Ross El Sch', kind: 0 };
 
 describe('school names in the tiles', () => {
   it('are shown as the page shows them, and nothing else changes', () => {
-    const tile = schoolTile([PEMBROKE_HILL, ROSS]);
+    const tile = schoolTile([WRENWOOD_HILL, ROSS]);
     const shown = showSchoolNames(tile);
     expect(names(shown)).toEqual([
-      ['A1902690', 'The Pembroke Hill School - Wornall Campus'],
+      ['A1900000', 'The Wrenwood Hill School - Foxmere Campus'],
       ['421866004476', 'Ross Elementary School'],
     ]);
     const before = schoolsLayer(tile);
@@ -144,7 +144,7 @@ describe('school names in the tiles', () => {
     expect(stateOf('280019401239')).toBe('MS');
     expect(stateOf('110000000001')).toBe('DC');
     // A private school's id does not say; nor does a district's, or a code of no state drawn.
-    expect(stateOf('A1902690')).toBeNull();
+    expect(stateOf('A1900000')).toBeNull();
     expect(stateOf('2900001')).toBeNull();
     expect(stateOf('020000000001')).toBeNull();
     expect(stateOf(null)).toBeNull();
@@ -190,7 +190,7 @@ describe('the school tile protocol', () => {
 
   it('reads each tile from the archive its URL names, one reader per archive', async () => {
     const tile = vi.fn((z: number, x: number, y: number) =>
-      Promise.resolve(z === 14 && x === 3789 && y === 6209 ? schoolTile([PEMBROKE_HILL]) : null),
+      Promise.resolve(z === 14 && x === 3789 && y === 6209 ? schoolTile([WRENWOOD_HILL]) : null),
     );
     const open = vi.fn(() => ({ tile }) as unknown as ArchiveReader);
     const load = schoolTileLoader(open);
@@ -201,7 +201,7 @@ describe('the school tile protocol', () => {
 
     const found = await load(request(url(14, 3789, 6209)), controller);
     expect(names(new Uint8Array(found.data as ArrayBuffer))).toEqual([
-      ['A1902690', 'The Pembroke Hill School - Wornall Campus'],
+      ['A1900000', 'The Wrenwood Hill School - Foxmere Campus'],
     ]);
     const empty = await load(request(url(14, 0, 0)), controller);
     expect((empty.data as ArrayBuffer).byteLength).toBe(0);
@@ -229,7 +229,7 @@ function tileAt(lon: number, lat: number, z: number): [number, number] {
 }
 
 describe.skipIf(!existsSync(PIPELINE_TILES))('the pipeline’s school tiles', () => {
-  it('name Pembroke Hill as the page does, where the directory puts it', async () => {
+  it('name Wrenwood Hill as the page does, where the directory puts it', async () => {
     const bytes = readFileSync(PIPELINE_TILES);
     const archive = new ArchiveReader(
       (offset, length) => Promise.resolve(new Uint8Array(bytes.subarray(offset, offset + length))),
@@ -237,11 +237,11 @@ describe.skipIf(!existsSync(PIPELINE_TILES))('the pipeline’s school tiles', ()
       { keepTiles: false },
     );
     for (const z of [11, 13, 14]) {
-      const [x, y] = tileAt(-94.593001, 39.03606, z);
+      const [x, y] = tileAt(-94.580311, 39.033929, z);
       const tile = await archive.tile(z, x, y);
       expect(tile).not.toBeNull();
       const shown = names(showSchoolNames(tile ?? new Uint8Array()));
-      expect(shown).toContainEqual(['A1902690', 'The Pembroke Hill School - Wornall Campus']);
+      expect(shown).toContainEqual(['A1900000', 'The Wrenwood Hill School - Foxmere Campus']);
     }
   });
 });

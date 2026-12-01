@@ -154,7 +154,7 @@ export interface SchoolView {
   readonly id: SchoolId;
   /** The school's name, as the map and search show it, up to a campus written after it. */
   readonly name: string;
-  /** The campus, from after a spaced dash ("Wornall Campus"), or null. */
+  /** The campus, from after a spaced dash ("Foxmere Campus"), or null. */
   readonly campus: string | null;
   /** "Private school · PK–12", "Public school · K–5", …; null until the record is read. */
   readonly kind: string | null;
@@ -482,7 +482,7 @@ function ownDistrict(id: string, name: string): { district: string; state: strin
 /**
  * A private school's own name for the chance section, where a district's short name would
  * stand: its shown name without a leading "The", so it reads within a sentence ("Private
- * schools near Pembroke Hill School closed ...").
+ * schools near Wrenwood Hill School closed ...").
  */
 export function ownSchool(name: string): string {
   return name.replace(/^The\s+/u, '');

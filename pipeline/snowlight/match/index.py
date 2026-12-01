@@ -437,7 +437,7 @@ _EMPTY: Final[frozenset[str]] = frozenset()
 _NO_POSITIONS: Final[frozenset[int]] = frozenset()
 _CAMPUS_NOUNS: Final = frozenset(stem(word) for word in ("campus", "center"))
 _CAMPUS: Final = re.compile(r"\s*[-\u2013]\s*(?:[^-\u2013]*\s)?campus\s*$", re.IGNORECASE)
-"""A school's campus at the end of its name, after a dash: ``" - WORNALL CAMPUS"``,
+"""A school's campus at the end of its name, after a dash: ``" - FOXMERE CAMPUS"``,
 ``" -DOHERTY CAMPUS"``, ``" - Campus"``."""
 """Nouns that say a school is one place of several, not which: see :meth:`NameIndex.says_beyond`."""
 _SCHOOLS_TO_COVER: Final = 2
@@ -1266,7 +1266,7 @@ class NameIndex:
         person's (:attr:`~snowlight.match.normalize.NameForm.forenames_sure`).
 
         A school of no district (a private school) whose name ends with its
-        campus (:data:`_CAMPUS`: ``"THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS"``)
+        campus (:data:`_CAMPUS`: ``"THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS"``)
         answers to its name without it as a second name, as a list names the
         school. Two campuses of one school then tie by that name, and a listing
         of it alone goes to the queue. A district's campuses are read as its
@@ -1309,7 +1309,7 @@ class NameIndex:
             name = record.name
             campus = None if district or record.district_id else _CAMPUS.search(name)
             if campus is not None and campus.start() > 0:
-                # "THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS" is "The Pembroke Hill
+                # "THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS" is "The Wrenwood Hill
                 # School" too; its campus, a part of the name a list leaves out.
                 base = name[: campus.start()].strip()
                 self._second_names[i] = (base,)

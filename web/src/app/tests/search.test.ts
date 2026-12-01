@@ -35,7 +35,7 @@ function hit(kind: SearchHit['kind'], id: string, name: string): SearchHit {
 function resultsFor(query: string): SearchResults {
   return {
     query,
-    schools: [hit('school', 'A1902690', `${query} school`)],
+    schools: [hit('school', 'A1900000', `${query} school`)],
     cities: [hit('city', '2938000', `${query} city`)],
     zips: [],
     order: ['cities', 'schools', 'zips'],
@@ -171,12 +171,12 @@ describe('near where the person is looking', () => {
       createClient: () => Promise.resolve(client),
     });
     const near = { lat: 39.1, lon: -94.58, km: 60 };
-    search.query('pembroke', near);
-    search.query('pembroke hill');
+    search.query('wrenwood', near);
+    search.query('wrenwood hill');
     await settle();
-    expect(asked).toHaveBeenCalledWith('pembroke', expect.objectContaining({ near }));
+    expect(asked).toHaveBeenCalledWith('wrenwood', expect.objectContaining({ near }));
     expect(asked).toHaveBeenLastCalledWith(
-      'pembroke hill',
+      'wrenwood hill',
       expect.not.objectContaining({ near: expect.anything() as unknown }),
     );
   });
@@ -322,21 +322,21 @@ describe('laying out results', () => {
   });
 
   it('shows names written in capitals in title case, matched where the raw name matched', () => {
-    const pembroke: SearchHit = {
-      ...hit('school', 'A1902690', 'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS'),
+    const wrenwood: SearchHit = {
+      ...hit('school', 'A1900000', 'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS'),
       sub: 'Kansas City, MO',
       highlight: [[4, 12]],
     };
     const [option] = searchOptions(
-      { query: 'pembroke', schools: [pembroke], cities: [], zips: [], order: ['schools'] },
+      { query: 'wrenwood', schools: [wrenwood], cities: [], zips: [], order: ['schools'] },
       'list',
     );
-    expect(option?.name).toBe('The Pembroke Hill School - Wornall Campus');
+    expect(option?.name).toBe('The Wrenwood Hill School - Foxmere Campus');
     expect(option?.sub).toBe('Kansas City, MO');
     // The hit keeps its raw name, for search and for the link.
-    expect(option?.hit.name).toBe('THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS');
+    expect(option?.hit.name).toBe('THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS');
     expect(option?.parts.filter((part) => part.match).map((part) => part.text)).toEqual([
-      'Pembroke',
+      'Wrenwood',
     ]);
   });
 

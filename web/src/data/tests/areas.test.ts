@@ -41,7 +41,7 @@ const SPARSE: AreaRow = [
   39.036,
   ['MO'],
   [
-    [7, 'A1902690', 194, -94.593, 39.036],
+    [7, 'A1900000', 194, -94.58, 39.034],
     [8, 'A0000003', 609, -94.6, 39.03],
   ],
   [
@@ -90,19 +90,19 @@ describe('the area format', () => {
       isAreaRow(
         broken(4, [
           [8, 'A0000003', 194, -94.6, 39.03],
-          [7, 'A1902690', 194, -94.593, 39.036],
+          [7, 'A1900000', 194, -94.58, 39.034],
         ]),
       ),
     ).toBe(false);
     // A school once, whole metres, an id as the directory writes it.
-    expect(isAreaRow(broken(5, [[7, 'A1902690', 1252, -94.59, 39.06]]))).toBe(false);
+    expect(isAreaRow(broken(5, [[7, 'A1900000', 1252, -94.59, 39.06]]))).toBe(false);
     expect(isAreaRow(broken(5, [[0, '290000100001', 1252.5, -94.59, 39.06]]))).toBe(false);
     expect(isAreaRow(broken(5, [[0, '29000010000', 1252, -94.59, 39.06]]))).toBe(false);
     // The others within two miles, and only to make up six.
     expect(isAreaRow(broken(5, [[0, '290000100001', 3300, -94.59, 39.06]]))).toBe(false);
     expect(isAreaRow(broken(5, [[9, 'A0000004', 3000, -94.6, 39.0]], FULL))).toBe(false);
     // Its own within 25 miles of its point.
-    expect(isAreaRow(broken(4, [[7, 'A1902690', 41_000, -94.593, 39.036]]))).toBe(false);
+    expect(isAreaRow(broken(4, [[7, 'A1900000', 41_000, -94.58, 39.034]]))).toBe(false);
     expect(isAreaRow(SPARSE.slice(0, 5))).toBe(false);
     expect(isAreaRow(null)).toBe(false);
   });
@@ -163,7 +163,7 @@ describe('reading the area files', () => {
       lat: 39.036,
       states: ['MO'],
       own: [
-        { index: 7, id: 'A1902690', metres: 194, lon: -94.593, lat: 39.036 },
+        { index: 7, id: 'A1900000', metres: 194, lon: -94.58, lat: 39.034 },
         { index: 8, id: 'A0000003', metres: 609, lon: -94.6, lat: 39.03 },
       ],
       near: [

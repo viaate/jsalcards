@@ -96,7 +96,8 @@ describe('matching', () => {
   });
 
   describe('a name that starts with the words', () => {
-    // Schools as the pipeline's directory has them (September 2026), enrollment as weight.
+    // Schools in the shape the pipeline's directory has them (September 2026), with made-up
+    // names, ids and places; enrollment as weight.
     const school = (
       id: string,
       name: string,
@@ -110,76 +111,76 @@ describe('matching', () => {
       loadIndex(
         encodeIndex([
           school(
-            '120018000230',
-            'PEMBROKE PINES ELEMENTARY SCHOOL',
-            'Pembroke Pines, FL',
+            '120098000230',
+            'WRENWOOD PINES ELEMENTARY SCHOOL',
+            'Wrenwood Pines, FL',
             'FL',
             559,
-            26.001842,
-            -80.22124,
+            26.002,
+            -80.221,
           ),
           school(
-            '120018003307',
-            'PEMBROKE PINES CHARTER ELEMENTARY SCHOOL',
-            'Pembroke Pines, FL',
+            '120098003307',
+            'WRENWOOD PINES CHARTER ELEMENTARY SCHOOL',
+            'Wrenwood Pines, FL',
             'FL',
             2046,
-            25.994698,
-            -80.289443,
+            25.995,
+            -80.289,
           ),
           school(
-            '120018003544',
-            'CITY/PEMBROKE PINES CHARTER MIDDLE SCHOOL',
-            'Pembroke Pines, FL',
+            '120098003544',
+            'CITY/WRENWOOD PINES CHARTER MIDDLE SCHOOL',
+            'Wrenwood Pines, FL',
             'FL',
             1353,
-            25.993762,
-            -80.393524,
+            25.994,
+            -80.394,
           ),
           school(
-            '120018004318',
-            'CITY/PEMBROKE PINES CHARTER HIGH SCHOOL',
-            'Pembroke Pines, FL',
+            '120098004318',
+            'CITY/WRENWOOD PINES CHARTER HIGH SCHOOL',
+            'Wrenwood Pines, FL',
             'FL',
             2168,
-            26.031479,
-            -80.374666,
+            26.031,
+            -80.375,
           ),
           school(
-            '120018007807',
-            'FRANKLIN ACADEMY PEMBROKE PINES',
-            'Pembroke Pines, FL',
+            '120098007807',
+            'FRANKLIN ACADEMY WRENWOOD PINES',
+            'Wrenwood Pines, FL',
             'FL',
             1367,
-            26.006209,
-            -80.39931,
+            26.006,
+            -80.399,
           ),
           school(
-            '120018008456',
-            'FRANKLIN ACADEMY PEMBROKE PINES HIGH SCHOOL',
-            'Pembroke Pines, FL',
+            '120098008456',
+            'FRANKLIN ACADEMY WRENWOOD PINES HIGH SCHOOL',
+            'Wrenwood Pines, FL',
             'FL',
             1262,
-            26.055707,
+            26.056,
             -80.425,
           ),
           school(
-            '330558000361',
-            'Pembroke Hill School',
-            'Pembroke, NH',
+            '330598000361',
+            'Wrenwood Hill School',
+            'Wrenwood, NH',
             'NH',
             312,
-            43.157814,
-            -71.464217,
+            43.158,
+            -71.464,
           ),
           school(
-            'A1902690',
-            'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+            'A1900000',
+            'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
             'Kansas City, MO',
             'MO',
-            1174,
-            39.03606,
-            -94.593001,
+            1180,
+            39.033929,
+            -94.580311,
           ),
         ]).bytes,
       ),
@@ -188,25 +189,25 @@ describe('matching', () => {
       schools.search(q, limit).schools.map((h) => h.name);
 
     it('goes ahead of a heavier name holding them further in, a leading "The" aside', () => {
-      expect(names('pembroke')).toEqual([
-        'PEMBROKE PINES CHARTER ELEMENTARY SCHOOL',
-        'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
-        'PEMBROKE PINES ELEMENTARY SCHOOL',
-        'CITY/PEMBROKE PINES CHARTER HIGH SCHOOL',
-        'FRANKLIN ACADEMY PEMBROKE PINES',
+      expect(names('wrenwood')).toEqual([
+        'WRENWOOD PINES CHARTER ELEMENTARY SCHOOL',
+        'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
+        'WRENWOOD PINES ELEMENTARY SCHOOL',
+        'CITY/WRENWOOD PINES CHARTER HIGH SCHOOL',
+        'FRANKLIN ACADEMY WRENWOOD PINES',
       ]);
-      expect(names('pembroke hill')).toEqual([
-        'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
-        'Pembroke Hill School',
+      expect(names('wrenwood hill')).toEqual([
+        'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
+        'Wrenwood Hill School',
       ]);
     });
 
     it('stays behind a name START_FACTOR times heavier', () => {
       expect(START_FACTOR).toBe(4);
-      // 312 students against 2168: the heavier names come first, Pembroke Hill School after them.
-      const all = names('pembroke', 10);
-      expect(all.indexOf('Pembroke Hill School')).toBeGreaterThan(
-        all.indexOf('CITY/PEMBROKE PINES CHARTER HIGH SCHOOL'),
+      // 312 students against 2168: the heavier names come first, Wrenwood Hill School after them.
+      const all = names('wrenwood', 10);
+      expect(all.indexOf('Wrenwood Hill School')).toBeGreaterThan(
+        all.indexOf('CITY/WRENWOOD PINES CHARTER HIGH SCHOOL'),
       );
       // The School District of Lancaster outweighs Lancaster Mennonite School more than four times over.
       expect(first('lancaster pa', 'schools')?.name).toBe('School District of Lancaster');
@@ -757,7 +758,8 @@ describe('results', () => {
   });
 
   it('puts places first when a place and a district are both named exactly as typed', () => {
-    // As pipeline/out/site-data/search and the directory have them (September 2026).
+    // As pipeline/out/site-data/search and the directory have them (September 2026), but for
+    // the made-up private school.
     const record = (
       kind: SearchRecord['kind'],
       id: string,
@@ -775,8 +777,8 @@ describe('results', () => {
           record('district', '2916400', 'KANSAS CITY 33', 'Kansas City, MO', 'MO', 14000),
           record(
             'school',
-            'A1902690',
-            'THE PEMBROKE HILL SCHOOL - WORNALL CAMPUS',
+            'A1900000',
+            'THE WRENWOOD HILL SCHOOL - FOXMERE CAMPUS',
             'Kansas City, MO',
             'MO',
             1200,
@@ -789,7 +791,7 @@ describe('results', () => {
     expect(results.cities.map((h) => h.id)).toEqual(['2938000', '2036000']);
     expect(results.schools[0]?.id).toBe('2007950');
     // Names only a school has still put schools first.
-    expect(kc.search('pembroke').order[0]).toBe('schools');
+    expect(kc.search('wrenwood').order[0]).toBe('schools');
   });
 
   it('highlights the matched part of each word', () => {
@@ -812,7 +814,8 @@ describe('results', () => {
 });
 
 describe('near where the person is looking', () => {
-  // As the directory and the places build have them (September 2026), weights made up for size.
+  // In the shape the directory and the places build have them (September 2026), with made-up
+  // names, ids and places; weights made up for size.
   const record = (
     kind: SearchRecord['kind'],
     id: string,
@@ -823,30 +826,30 @@ describe('near where the person is looking', () => {
     lon: number,
     weight: number,
   ): SearchRecord => ({ kind, id, name, sub, state, lat, lon, weight });
-  const pembroke = new SearchEngine(
+  const wrenwood = new SearchEngine(
     loadIndex(
       encodeIndex([
-        record('city', '1257425', 'Pembroke Pines', 'Florida', 'FL', 26.0128, -80.3382, 171178),
-        record('city', '3751000', 'Pembroke', 'North Carolina', 'NC', 34.6816, -79.1953, 2823),
-        record('school', '2509660', 'Pembroke', 'Pembroke, MA', 'MA', 42.0624, -70.8033, 3000),
+        record('city', '1299425', 'Wrenwood Pines', 'Florida', 'FL', 26.02, -80.33, 170000),
+        record('city', '3799000', 'Wrenwood', 'North Carolina', 'NC', 34.68, -79.2, 2800),
+        record('school', '2599660', 'Wrenwood', 'Wrenwood, MA', 'MA', 42.06, -70.8, 3000),
         record(
           'school',
-          '330579000321',
-          'Pembroke Academy',
-          'Pembroke, NH',
+          '330599000321',
+          'Wrenwood Academy',
+          'Wrenwood, NH',
           'NH',
-          43.1476,
-          -71.4556,
+          43.15,
+          -71.46,
           900,
         ),
         record(
           'school',
-          'A1902690',
-          'The Pembroke Hill School - Wornall Campus',
+          'A1900000',
+          'The Wrenwood Hill School - Foxmere Campus',
           'Kansas City, MO',
           'MO',
-          39.03606,
-          -94.593001,
+          39.033929,
+          -94.580311,
           600,
         ),
         record(
@@ -865,23 +868,23 @@ describe('near where the person is looking', () => {
   const kansasCity = { lat: 39.1, lon: -94.58, km: 100 };
 
   it('lists the records named so near it first, their group first', () => {
-    const near = pembroke.search('pembroke', 5, kansasCity);
+    const near = wrenwood.search('wrenwood', 5, kansasCity);
     expect(near.order[0]).toBe('schools');
-    expect(near.schools.map((hit) => hit.id)).toEqual(['A1902690', '2509660', '330579000321']);
-    expect(near.cities.map((hit) => hit.id)).toEqual(['1257425', '3751000']);
+    expect(near.schools.map((hit) => hit.id)).toEqual(['A1900000', '2599660', '330599000321']);
+    expect(near.cities.map((hit) => hit.id)).toEqual(['1299425', '3799000']);
   });
 
   it('changes nothing from far away, or with nothing near', () => {
-    const plain = pembroke.search('pembroke', 5);
-    expect(plain.schools.map((hit) => hit.id)).toEqual(['2509660', '330579000321', 'A1902690']);
-    expect(pembroke.search('pembroke', 5, { lat: 47.6, lon: -122.3, km: 100 })).toEqual(plain);
+    const plain = wrenwood.search('wrenwood', 5);
+    expect(plain.schools.map((hit) => hit.id)).toEqual(['2599660', '330599000321', 'A1900000']);
+    expect(wrenwood.search('wrenwood', 5, { lat: 47.6, lon: -122.3, km: 100 })).toEqual(plain);
   });
 
   it('leaves a record near it that only its place matches where it was', () => {
     // Lincoln Elementary is in Kansas City, but its name has no Kansas in it.
-    const near = pembroke.search('kansas city', 5, kansasCity);
-    expect(near.schools[0]?.id).toBe('A1902690');
-    expect(near).toEqual(pembroke.search('kansas city', 5));
+    const near = wrenwood.search('kansas city', 5, kansasCity);
+    expect(near.schools[0]?.id).toBe('A1900000');
+    expect(near).toEqual(wrenwood.search('kansas city', 5));
   });
 });
 

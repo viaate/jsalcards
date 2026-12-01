@@ -204,8 +204,10 @@ Notes:
 - `gray/wtva-counter-20250126142814.json`: WTVA's banner counter written with a blank count (numClosings ""): it says neither how many nor who.
 - `gray/wtva-file-20210318215932.html`: The CGS All Active page WTVA framed, in its empty state; the capture is gzip-encoded (the fixture is the decoded body).
 - `hearst/kmbc-20240117203333.html`: The requested 2024-01-08 05:03 capture was answered with the nearest one the archive serves, 2024-01-17 20:33 UTC.
+- `hearst/kmbc-20250108112659.html`: A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
 - `hearst/kmbc-live-20260926180019.html`: Live read by snowlight stations fetch: no closings.
 - `hearst/wbal-20260127211951.html`: Asked for the capture nearest 2026-01-26 12:00 UTC; the archive served 2026-01-27 21:19:51 UTC.
+- `hearst/wcvb-20260223150125.html`: A word in a few rows' names is replaced by a made-up word of the same length, so the SHA-256 is of the edited body, not of a slice of the original.
 - `hearst/wcvb-live-20260926180111.html`: Live read by snowlight stations fetch (the project's User-Agent, robots.txt checked).
 - `hearst/wdsu-20170108053432.html`: Asked for the capture nearest 2025-01-21 12:00 UTC; the archive served 2017-01-08 05:34:32 UTC.
 - `hearst/wisn-20240114054206.html`: Asked for the capture nearest 2024-01-12 12:00 UTC; the archive served 2024-01-14 05:42:06 UTC.

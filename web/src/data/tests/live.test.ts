@@ -25,7 +25,7 @@ const ROOT = 'https://snow.test/data/';
 const SCHOOLS: TestSchool[] = [
   { id: '010000500870', name: 'First', lon: -86.8, lat: 33.5, district: 0 },
   { id: '010000500871', name: 'Second', lon: -86.6, lat: 33.7, district: 0 },
-  { id: 'A1902690', name: 'Third', lon: -94.593001, lat: 39.03606, district: -1 },
+  { id: 'A1900000', name: 'Third', lon: -94.580311, lat: 39.033929, district: -1 },
 ];
 const META = testMeta(SCHOOLS, ['0100005']);
 const POINTS = parsePoints(testPoints(SCHOOLS, 1), META);

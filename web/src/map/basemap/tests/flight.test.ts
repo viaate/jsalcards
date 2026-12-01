@@ -90,7 +90,7 @@ describe('a flight paced by the street tiles', () => {
   });
 
   it('holds the camera at the tiles’ limit, never moving it back', () => {
-    // From the stop to Pembroke Hill: zoom 7 to 15, the ceiling at 10 with zoom 7 tiles drawn.
+    // From the stop to Wrenwood Hill: zoom 7 to 15, the ceiling at 10 with zoom 7 tiles drawn.
     const limit = progressAt(7, 15, flightCeiling(7, FLIGHT_STOP_ZOOM));
     expect(limit).toBeCloseTo(3 / 8, 9);
     let shown = 0;
@@ -168,7 +168,7 @@ describe('a flight waiting for street tiles', () => {
 });
 
 describe('a place the map opens on by itself', () => {
-  const school = { lat: 39.03606, lon: -94.593001, zoom: 15.5 };
+  const school = { lat: 39.033929, lon: -94.580311, zoom: 15.5 };
 
   it('is first shown a little way out, to settle in from in well under a second', () => {
     expect(openFrom(school, false)).toEqual({ ...school, zoom: 15.5 - OPEN_SETTLE_ZOOM });
