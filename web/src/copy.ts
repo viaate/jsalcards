@@ -31,17 +31,13 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-const description =
-  'School closings and delays across the US, live on one map, and a snow day chance for every school.';
+const description = 'School closings and delays for weather across the US, live on one map.';
 
 export const copy = deepFreeze({
   appName: 'Snowlight',
 
   /** index.html: <title> and <meta name="description">. */
   meta: {
-    /** index.html: one line for readers with no script (AI tools, text browsers), hidden on screen. */
-    forReaders:
-      'Snow day chances for every school, each with its own page: see snowlightmap.com/schools/.',
     description,
   },
 
