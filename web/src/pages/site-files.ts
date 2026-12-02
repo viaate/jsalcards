@@ -103,6 +103,8 @@ function escapeXml(text: string): string {
 }
 
 const XML = '<?xml version="1.0" encoding="UTF-8"?>\n';
+/** The sitemap index's first line: where a tool finds the school lookup guide and the search. */
+export const SITEMAP_NOTE = `<!-- Tools: to find a school's page, status and snow day chance, read ${SITE}/llms.txt (name lists, id files and a JSON search) -->`;
 const NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
 
 function newest(pages: readonly SitemapPage[]): Date | null {
@@ -138,7 +140,8 @@ export function sitemapIndex(files: readonly SitemapFile[]): string {
     ({ path, modified }) =>
       `<sitemap><loc>${escapeXml(`${SITE}/${path}`)}</loc>${modified === null ? '' : `<lastmod>${isoOf(modified)}</lastmod>`}</sitemap>`,
   );
-  return `${XML}<sitemapindex xmlns="${NS}">\n${entries.join('\n')}\n</sitemapindex>\n`;
+  // A tool that opens the sitemap first learns where the guide to finding a school is.
+  return `${XML}${SITEMAP_NOTE}\n<sitemapindex xmlns="${NS}">\n${entries.join('\n')}\n</sitemapindex>\n`;
 }
 
 /** A name list's most bytes: one over it is split by the next letter, down to NAME_KEY_MOST. */
