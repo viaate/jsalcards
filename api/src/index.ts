@@ -17,6 +17,7 @@ import * as trips from './trips';
 import { sweep } from './auth';
 import { HttpError, allowedOrigin, corsHeaders, json, type Env } from './http';
 import { prepareBlocklist } from './usernames/check';
+import { search } from './search';
 
 // The username lists compile here, at startup, which has its own time limit,
 // and a few checks run so the code is compiled too: no request pays for either.
@@ -105,6 +106,8 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
       return withCors(google.googleConfig(env), cors);
     if (request.method === 'GET' && url.pathname === '/v1/overrides')
       return await admin.publicOverrides(env, now, cors);
+    // Open to any origin: the site's own public name lists and id files, as JSON.
+    if (request.method === 'GET' && url.pathname === '/v1/search') return await search(url);
     for (const [method, pattern, handler] of routes) {
       const match = pattern.exec(url.pathname);
       if (match === null) continue;
