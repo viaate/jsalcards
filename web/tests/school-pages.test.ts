@@ -743,6 +743,18 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     );
   });
 
+  it('opens each school page with its build time, and tells AI tools to check it', () => {
+    const files = build();
+    const page =
+      [...files.entries()].find(([file]) =>
+        /^schools\/[a-z]{2}\/[^/]+-\w{8,12}\/index\.html$/u.test(file),
+      )?.[1] ?? '';
+    expect(page).toMatch(
+      /<p class="built">Page built <time datetime="[^"]+Z">[^<]+ [A-Z]{2,5}<\/time><\/p>/u,
+    );
+    expect(files.get('llms.txt') ?? '').toContain('Each school page starts with "Page built"');
+  });
+
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {
     const llms = build().get('llms.txt') ?? '';
     expect(llms).toContain(

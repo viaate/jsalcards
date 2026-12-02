@@ -405,6 +405,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         statePath: statePath(school.state),
         privatePath: privatePath(school.state),
         css,
+        builtAt: raw.builtAt,
         ...(raw.live === undefined
           ? {}
           : {

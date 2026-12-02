@@ -210,6 +210,8 @@ interface Frame {
    * open, or the map); a reader without JavaScript stays and reads the page.
    */
   readonly app?: string;
+  /** When the page was built, on the school's clock, shown first so a reader can tell its age. */
+  readonly built?: { readonly at: Date; readonly timeZone: string };
 }
 
 /** A JSON-LD block as a script element holds it, with no "</" to end it early. */
@@ -274,6 +276,9 @@ function page(frame: Frame, css: string): string {
     jsonLdScript(frame.jsonLd),
     '</head><body>',
     `<header>${link('/', copy.appName)}</header>`,
+    frame.built === undefined
+      ? ''
+      : `<p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p>`,
     `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
     `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
     `<footer>${[
@@ -385,6 +390,8 @@ export interface SchoolPaths {
   readonly css: string;
   /** The live refresh's script (live.ts) and the school's district position (-1 for none). */
   readonly live?: { readonly script: string; readonly district: number };
+  /** When the build ran, for the page's "Page built" line. */
+  readonly builtAt?: Date;
 }
 
 export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
@@ -445,6 +452,14 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     {
       ...frame,
       app: `/?school=${school.id}`,
+      ...(paths.builtAt === undefined
+        ? {}
+        : {
+            built: {
+              at: paths.builtAt,
+              timeZone: school.status?.timeZone ?? school.chance?.timeZone ?? 'UTC',
+            },
+          }),
       jsonLd: pageLd(
         'WebPage',
         school.path,

@@ -82,6 +82,11 @@ function moment(instant: Date, timeZone: string): string {
   return `${format.day(format.localDay(instant, timeZone))}, ${format.time(instant, timeZone)} ${zone}`;
 }
 
+/** The words before a school page's build time: "Page built Mon, Nov 30, 11:55 AM CST". */
+function builtLead(): string {
+  return 'Page built';
+}
+
 /** "Updated Mon, Nov 30, 11:55 AM CST". */
 function updated(instant: Date, timeZone: string): string {
   return `${copy.live.updated} ${moment(instant, timeZone)}`;
@@ -247,6 +252,7 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   moment,
   updated,
   updatedLead,
+  builtLead,
   statusOn,
   posted,
   nothingPosted,

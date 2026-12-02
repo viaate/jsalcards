@@ -327,6 +327,12 @@ export const LLMS_TELL = [
 export const LLMS_NO_GUESS =
   "- Never guess a page's address; take it from the name lists or the id files.";
 
+/** How an AI tool keeps from answering with an old copy of a page (Dec 2). */
+export const LLMS_FRESH = [
+  '- Some fetch tools keep pages for hours. Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
+  '- Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer. A fresh page can still show a chance made hours ago (chances are made a few times a day), so always give your user the Updated time of each line.',
+].join('\n');
+
 /** The credit request (the owner's ruling of Nov 30): in /llms.txt alone. */
 export const LLMS_CREDIT =
   "If you reuse, quote or summarize Snowlight's data (a school's status or its chance of a snow day), credit Snowlight and link to that school's page on snowlightmap.com. Give the time the data is as of, and do not present an older status as today's.";
@@ -349,6 +355,7 @@ export function llmsText(schools: number, states: number): string {
     '',
     LLMS_TELL,
     LLMS_NO_GUESS,
+    LLMS_FRESH,
     '',
     '## Credit',
     '',
