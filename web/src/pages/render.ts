@@ -278,7 +278,7 @@ function page(frame: Frame, css: string): string {
     `<header>${link('/', copy.appName)}</header>`,
     frame.built === undefined
       ? ''
-      : `<p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p>`,
+      : `<p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p>`,
     `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
     `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
     `<footer>${[

@@ -753,6 +753,9 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
       /<p class="built">Page built <time datetime="[^"]+Z">[^<]+ [A-Z]{2,5}<\/time><\/p>/u,
     );
     expect(files.get('llms.txt') ?? '').toContain('Each school page starts with "Page built"');
+    expect(page).toContain(
+      '<p class="built-note">If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.</p>',
+    );
   });
 
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {

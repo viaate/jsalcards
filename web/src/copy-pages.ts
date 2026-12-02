@@ -82,6 +82,11 @@ function moment(instant: Date, timeZone: string): string {
   return `${format.day(format.localDay(instant, timeZone))}, ${format.time(instant, timeZone)} ${zone}`;
 }
 
+/** Under a school page's build time, for a reader that may hold an old copy of the page. */
+function builtNote(): string {
+  return 'If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.';
+}
+
 /** The words before a school page's build time: "Page built Mon, Nov 30, 11:55 AM CST". */
 function builtLead(): string {
   return 'Page built';
@@ -253,6 +258,7 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   updated,
   updatedLead,
   builtLead,
+  builtNote,
   statusOn,
   posted,
   nothingPosted,
