@@ -89,7 +89,8 @@ export interface StepsSource {
   readonly forecastCheck: readonly string[];
 }
 
-const CLASSES = ['advisory', 'warning', 'cold'] as const;
+/** The classes in the standing file's order: a unit's `winter` days are in this order. */
+export const CLASSES = ['advisory', 'warning', 'cold'] as const;
 const CLASS_OF: Readonly<Record<string, StepClass>> = {
   winter_storm_warning: 'warning',
   winter_weather_advisory: 'advisory',
@@ -147,7 +148,8 @@ function eveningBefore(day: LocalDate, zone: string): string {
   return chanceFormat.weekday(local);
 }
 
-interface Unit {
+/** What the standing file says of one unit and class (unitOf). */
+export interface Unit {
   readonly name: string;
   readonly school: boolean;
   readonly mixed: boolean;
@@ -175,7 +177,7 @@ function fullOf(found: Row7 | null): Unit['full'] {
 }
 
 /** What the standing file says of one unit and class, or null where it says it wrong. */
-function unitOf(source: StepsSource, klass: StepClass, name: string): Unit | null {
+export function unitOf(source: StepsSource, klass: StepClass, name: string): Unit | null {
   const { file, unit } = source;
   if (unit.kind === 'district') {
     const i = unit.index;
@@ -262,7 +264,7 @@ export function verdictOf(
 }
 
 /** What the habit box ends on, and the day and chance it names (WHY-V2 V3). */
-interface Ending {
+export interface Ending {
   /** `storm`, a chance counted over days of the kind its record shows, which the habit did not
    * change; `ordinary`, a chance counted over other days than storm warning days (the record
    * shown); `alert`, a chance counted over the district's own past days of the kind. */
@@ -279,10 +281,15 @@ interface Ending {
  * lists show and is never judged. Under 5 days of its own, the box says the districts near it on
  * those days; with no record, or no standing file, it has no lead and no text, and the panel
  * shows no box (ui/WhyBuild.svelte): never that the files hold too few of a school's days (the
- * owner, Nov 30).
+ * owner, Nov 30). With no `ending` (a school page's past winters, src/pages/history.ts, which
+ * names no day's chance), the box has no ending.
  */
-function habitView(unit: Unit | null, klass: StepClass, ending: Ending, name: string): HabitView {
-  const { day, percent } = ending;
+export function habitView(
+  unit: Unit | null,
+  klass: StepClass,
+  ending: Ending | null,
+  name: string,
+): HabitView {
   const title = build.recordTitle(name, klass);
   const empty = { title, days: null, key: [], lead: null, text: null, end: null };
   // No standing file to read: no record and no area to say, so nothing.
@@ -314,11 +321,13 @@ function habitView(unit: Unit | null, klass: StepClass, ending: Ending, name: st
             verdict === 'hold' || verdict === 'close' ? verdict : null,
           );
     const end =
-      ending.kind === 'alert'
-        ? build.ownLists(day, percent)
-        : ending.kind === 'ordinary'
-          ? build.notStorm(day, percent)
-          : build.notUsed(day, percent);
+      ending === null
+        ? null
+        : ending.kind === 'alert'
+          ? build.ownLists(ending.day, ending.percent)
+          : ending.kind === 'ordinary'
+            ? build.notStorm(ending.day, ending.percent)
+            : build.notUsed(ending.day, ending.percent);
     return { title, days, key, lead: build.recordLead(noSchool, of), text, end };
   }
   // A closings-only record (the lists) is never judged: its open days are mostly unseen.
@@ -327,11 +336,11 @@ function habitView(unit: Unit | null, klass: StepClass, ending: Ending, name: st
   if (record === null || record.of <= 0) return empty;
   // An own base's start row says already that these days made the chance: no ending again.
   const end =
-    ending.kind === 'alert'
+    ending === null || ending.kind === 'alert'
       ? null
       : ending.kind === 'ordinary'
-        ? build.notStorm(day, percent)
-        : build.notUsed(day, percent);
+        ? build.notStorm(ending.day, ending.percent)
+        : build.notUsed(ending.day, ending.percent);
   return { ...empty, text: build.recordLists(record.closed, record.of), end };
 }
 
@@ -482,12 +491,12 @@ function classDayOf(input: StepsInput): ClassDay | null {
 }
 
 /** The usual snow for a district and kind, as the standing file gives it (inches). */
-interface Usual {
+export interface Usual {
   readonly u: number;
   readonly b: number | null;
 }
 
-function usualOf(file: StandingFile, klass: StepClass, i: number): Usual | null {
+export function usualOf(file: StandingFile, klass: StepClass, i: number): Usual | null {
   if (klass === 'cold') return null;
   const usual = file.usual[klass][i];
   if (usual === undefined || usual === null) return null;

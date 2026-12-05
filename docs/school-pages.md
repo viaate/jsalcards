@@ -31,6 +31,19 @@ reason points at the panel's rows; then one sentence on what the forecast is for
 the federal directory lists it, one entry, with its grades and address. No page carries a credit,
 source or license line: the credit request is in `/llms.txt` alone (the owner's ruling of Nov 30).
 
+Under the map link, a school's page and its district's page have a section headed "Past winters"
+(`history.ts`): what that standing file says of the district (a private school's own row), in the
+words the school panel's why gives it (`app/steps.ts`): for each kind of alert (winter advisory,
+storm warning, cold warning), how often it comes here and the snow usual on its days (the place
+row's title and count, and the snow row's usual), then the district's past days of the kind (the
+habit box's title, key, lead and text). The parts that speak of a day's chance (the place row's
+last sentence, the habit box's ending) are left out, so the section reads the same from build to
+build until the predictions file names a new standing file. It gives pages that otherwise differ
+only in their names and addresses facts of their own (Search Console's "Crawled - currently not
+indexed", Dec 5). There is no section where the standing file could not be read, is for another
+directory than the predictions file's (or that file for another than the pages'), or says
+nothing of the district.
+
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
 `web/scripts/fetch-live.mjs` fetched into `web/.live/` just before (the preview's build step).

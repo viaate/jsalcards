@@ -132,16 +132,20 @@ export function standingFor(value: unknown, stamp: string | null | undefined): S
 /**
  * Whose steps the standing file gives, as the panel finds them (app/school.ts stepsSource): the
  * school's district, or the private school by its place in the predictions file's schools; null
- * without the file, or with one for another directory.
+ * without the file, or with one for another directory. `school` is null for a district's page.
  */
-function stepsOf(context: LiveContext, school: number, district: number): StepsSource | null {
+export function stepsOf(
+  context: LiveContext,
+  school: number | null,
+  district: number,
+): StepsSource | null {
   const { predictions, standing } = context.live;
   if (predictions === null || standing === undefined || standing === null) return null;
   if (!sameStamp(standing.directory, predictions.directory)) return null;
   const forecastCheck = predictions.forecast_check ?? [];
   if (district >= 0)
     return { file: standing, unit: { kind: 'district', index: district }, forecastCheck };
-  const index = context.privates.get(school);
+  const index = school === null ? undefined : context.privates.get(school);
   return index === undefined
     ? null
     : { file: standing, unit: { kind: 'school', index }, forecastCheck };

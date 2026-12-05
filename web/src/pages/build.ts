@@ -5,10 +5,11 @@
  * written here, so the tests build from fixtures alone.
  *
  * - one page per school, at its own address (slug.ts), with its dated status and chance
- *   (lines.ts) and the directory's facts about it (render.ts);
- * - one per district, listing every school of it; one per state, listing every district (and the
- *   public schools outside one), with its private schools on a list of their own; /schools/,
- *   listing every state: so every school page is linked from another page;
+ *   (lines.ts), its district's past winters (a private school's own: history.ts) and the
+ *   directory's facts about it (render.ts);
+ * - one per district, with its past winters, listing every school of it; one per state, listing
+ *   every district (and the public schools outside one), with its private schools on a list of
+ *   their own; /schools/, listing every state: so every school page is linked from another page;
  * - one plain-text list of names per state and the first two letters of a name
  *   (/schools/<st>/names/<ab>.txt, site-files.ts nameLists), so a tool finds a school's page by
  *   its name;
@@ -32,6 +33,8 @@ import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
+import { pastWinters } from './history.ts';
+import type { PastPart } from './history.ts';
 import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
 import {
@@ -93,6 +96,7 @@ export interface PagesSummary {
   readonly withStatus: number;
   readonly withChance: number;
   readonly withReason: number;
+  readonly withPast: number;
   /** The name lists, the most bytes one holds, and their bytes together. */
   readonly nameLists: number;
   readonly nameListMost: number;
@@ -208,6 +212,12 @@ function fileOf(page: string): string {
   return `${page.replace(/^\//u, '')}index.html`;
 }
 
+/** Who a district's chance section names, as the panel does (app/school.ts ownDistrict). */
+function districtUnit(ref: DistrictRef, alike: ReadonlySet<string>): ChanceUnit {
+  const state = stateOfId(ref.id);
+  return { name: shortDistrictName(ref.name, alike.has(ref.id), state), state };
+}
+
 /** A district as its schools' pages link it; its schools are counted before any page is made. */
 interface DistrictRef {
   readonly id: string;
@@ -231,6 +241,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     builtAt: raw.builtAt,
   };
   const context = liveContext(live, stamp, namesOf(directory, fixes, alike));
+  // Each district's past winters, worked out once for its page and all its schools'.
+  const pasts = new Map<number, readonly PastPart[] | null>();
+  const districtPast = (index: number, name: string): readonly PastPart[] | null => {
+    if (!pasts.has(index)) pasts.set(index, pastWinters(context, null, index, name));
+    return pasts.get(index) ?? null;
+  };
 
   // Names and places first, so a school's neighbors can be linked by them.
   const shown = records.map((record) =>
@@ -281,14 +297,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     const districtIndex = record.district?.index ?? -1;
     // Who the chance section names, as the panel does: the district's short name, or the private
     // school's own (app/school.ts ownDistrict, ownSchool).
-    const districtState = ref === undefined ? null : stateOfId(ref.id);
     const unit: ChanceUnit =
       ref === undefined
         ? { name: ownName(shown[i] ?? record.name), state: record.state }
-        : {
-            name: shortDistrictName(ref.name, alike.has(ref.id), districtState),
-            state: districtState,
-          };
+        : districtUnit(ref, alike);
     return {
       index: i,
       id: record.id,
@@ -310,6 +322,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       nearby,
       status: statusBlock(context, i, districtIndex),
       chance: chanceBlock(context, i, districtIndex, unit, reasonOf),
+      past:
+        districtIndex >= 0
+          ? districtPast(districtIndex, unit.name)
+          : pastWinters(context, i, districtIndex, unit.name),
     };
   });
 
@@ -354,6 +370,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     stateName: STATE_NAMES.get(ref.state) ?? ref.state,
     members: (members.get(index) ?? []).slice().sort(byName),
     chance: chanceBlock(context, null, index),
+    past: districtPast(index, districtUnit(ref, alike).name),
   }));
   const districtTaken = tieBreaks(
     districtBase.length,
@@ -473,6 +490,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     withStatus: schools.filter((school) => school.status !== null).length,
     withChance: schools.filter((school) => school.chance !== null).length,
     withReason: schools.filter((school) => (school.chance?.reason ?? null) !== null).length,
+    withPast: schools.filter((school) => school.past !== null).length,
     nameLists: names.files,
     nameListMost: names.most,
     nameListBytes: names.bytes,

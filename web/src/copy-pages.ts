@@ -35,6 +35,8 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   breadcrumb: 'Breadcrumb',
   latestStatus: 'Latest status',
   chance: 'Snow day chance',
+  /** A page's section on its district's past winters, or a private school's own (history.ts). */
+  pastWinters: 'Past winters',
   about: 'About the school',
   nearby: 'Schools nearby',
   address: 'Address',

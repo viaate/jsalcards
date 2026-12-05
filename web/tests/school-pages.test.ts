@@ -2,10 +2,12 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'vitest';
 
 import { chanceView } from '../src/app/chance';
+import type { WhyView } from '../src/app/chance';
 import { ownSchool } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
 import { lookupFormat, pagesFormat } from '../src/copy-pages';
@@ -14,7 +16,8 @@ import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
 import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
-import { standingFor } from '../src/pages/lines';
+import { pastWinters } from '../src/pages/history';
+import { liveContext, standingFor } from '../src/pages/lines';
 import { tieBreaks } from '../src/pages/render';
 import {
   AI_CRAWLERS,
@@ -598,6 +601,253 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     );
     expect(lines).toHaveLength(many.length);
     expect(new Set(lines).size).toBe(many.length);
+  });
+});
+
+/** The standing file's stamp the predictions file names (made up). */
+const STANDING = '5a17e2c04b9d';
+const LEVEL = { prior: 45, fit: 45, now: 45, storms: 0, q: 0.1, alpha: 0, tau: 1 };
+const NO_ROWS = { advisory: [], warning: [], cold: [] };
+const NO_SUMS = { advisory: [0, 0, 0], warning: [0, 0, 0], cold: [0, 0, 0] };
+
+/**
+ * A standing file for the fixture's directory in the shape the pipeline writes it (data/standing.ts):
+ * Shawnee Mission's school days a winter with each kind of alert, its usual snow on them and its
+ * past days, every number made up; nothing of Kansas City 33.
+ */
+function standingFile(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schema_version: 1,
+    generated_at: '2026-11-30T20:00:00Z',
+    directory: STAMP,
+    stamp: STANDING,
+    ref: { advisory: 4, warning: 1.4, cold: 0.3 },
+    nodes: 20,
+    winters: [2015, 2024],
+    climate_winters: [2018, 2025],
+    record_winters: [2015, 2025],
+    climate_window: 'whole',
+    levels: { advisory: LEVEL, warning: LEVEL, cold: LEVEL },
+    region_delta: NO_ROWS,
+    winter: [[5.7, 3.1, 0], null],
+    flags: [0, 0],
+    usual: { advisory: [210, null], warning: [460, null] },
+    alone: { advisory: [null, null], warning: [120, null] },
+    own: { advisory: [0, 0], warning: [0, 0] },
+    region: NO_ROWS,
+    held: NO_ROWS,
+    // Its storm warning days from the closing lists alone; its advisory days, complete.
+    record: { advisory: [], warning: [[0, 3, 1, 5]], cold: [] },
+    record_sum: { advisory: [0, 0, 0], warning: [3, 1, 5], cold: [0, 0, 0] },
+    record_full: { advisory: [[0, 7, 1, 0, 9, 200, 5]], warning: [], cold: [] },
+    private: { rows: [], of: [], record: NO_ROWS, record_sum: NO_SUMS, held: NO_ROWS },
+    ...overrides,
+  };
+}
+
+/** The predictions file at 5:30 AM on Tue, Dec 1, naming the standing file `stamp`. */
+function naming(
+  stamp: string | null,
+  options: { why?: unknown; chance?: number; directory?: unknown } = {},
+): unknown {
+  const { why = null, chance = 0.3, directory = STAMP } = options;
+  const file = predictions(
+    '2026-12-01T11:30:00Z',
+    ['2026-12-01', '2026-12-02'],
+    [chance, 0, chance, 0],
+    [why, why],
+  ) as Record<string, unknown>;
+  return { ...file, directory, standing: stamp };
+}
+
+/** The why the school panel shows for Shawnee Mission on Tue, Dec 1, the standing file read. */
+function panelWhy(why: unknown, chance: number): WhyView | null {
+  const now = new Date('2026-12-01T11:30:00Z');
+  const outlook = schoolOutlook({
+    district: 0,
+    directory: STAMP,
+    shipped: true,
+    predictions: parsePredictions(naming(STANDING, { why, chance })),
+    now,
+  });
+  const file = standingOf(standingFile(), STANDING);
+  const view = chanceView({
+    outlook,
+    decided: { today: false, tomorrow: false },
+    status: [],
+    district: 'Shawnee Mission',
+    state: 'KS',
+    closings: null,
+    names: null,
+    now,
+    timeZone: 'America/Chicago',
+    steps: file === null ? null : { file, unit: { kind: 'district', index: 0 }, forecastCheck: [] },
+  });
+  return (view?.bare ?? view)?.why ?? null;
+}
+
+/** A page's past winters section, or null where it has none. */
+function pastOf(html: string): string | null {
+  return /<section><h2>Past winters<\/h2>.*?<\/section>/u.exec(html)?.[0] ?? null;
+}
+
+/** The page of the district whose NCES id is `id`. */
+function districtOf(files: Map<string, string>, id: string): string {
+  const found = [...files.entries()].find(
+    ([file]) => file.startsWith('districts/') && file.endsWith(`-${id}/index.html`),
+  );
+  if (found === undefined) throw new Error(`no page for district ${id}`);
+  return found[1];
+}
+
+describe('a page’s past winters (src/pages/history.ts)', () => {
+  const withStanding = (overrides: Partial<RawInputs> = {}): Map<string, string> =>
+    build({ predictions: naming(STANDING), standing: standingFile(), ...overrides });
+
+  it('says what the standing file gives of the district, in the school panel’s words', () => {
+    const files = withStanding();
+    const district = pastOf(districtOf(files, '2011640'));
+    expect(district).not.toBeNull();
+    // Every school of the district says what its district's page says.
+    for (const school of [BELINDER, NORTH, SHAWNEE_MISSION_EAST]) {
+      expect(pastOf(schoolOf(files, school)), String(school)).toBe(district);
+    }
+    const { build: words, row } = chanceFormat.plain;
+    expect(district).toBe(
+      [
+        '<section><h2>Past winters</h2>',
+        '<h3>Winter advisories come more often here</h3>',
+        '<p>About 6 a winter. It is 4 in a typical district.</p>',
+        '<p>About 2.1 inches is usual here on days like this.</p>',
+        '<h3>Shawnee Mission’s past winter advisory days</h3>',
+        '<p class="key">Closed 6 · Remote 1 · School 2</p>',
+        '<p><strong>No school on 7 of 9.</strong> It tends to close easily. Districts near it had no school on about 2 of those 9 days.</p>',
+        '<h3>Storm warnings are common here</h3>',
+        '<p>About 3 a winter. That is 2 times a typical district.</p>',
+        '<p>About 1.2 to 4.6 inches is usual here on days like this.</p>',
+        '<h3>Shawnee Mission’s past storm warning days</h3>',
+        '<p>Closed on 3 of 5 in past closing lists. Those lists show mostly days off.</p>',
+        '<h3>Cold warnings are rare here</h3>',
+        '<p>Almost none a winter. It is 0.3 in a typical district.</p>',
+        '</section>',
+      ].join(''),
+    );
+    // The panel's own words for them: its place row and habit box on a storm warning day and on
+    // an advisory day, and its usual snow, from the same file.
+    for (const why of [WARNING, SUN]) {
+      const panel = panelWhy(why, 0.3);
+      const place = panel?.rows.find((one) => one.key === 'place');
+      expect(place).toBeDefined();
+      expect(district).toContain(`<h3>${place?.title ?? ''}</h3><p>${place?.text ?? ''}</p>`);
+      const habit = panel?.habit;
+      expect(district).toContain(`<h3>${habit?.title ?? ''}</h3>`);
+      for (const text of [habit?.lead, habit?.text, ...(habit?.key ?? []).map((k) => k.label)]) {
+        if (text !== null && text !== undefined) expect(district).toContain(text);
+      }
+      // The box's ending names a day's chance, which this section never does.
+      expect(habit?.end).toMatch(/%/u);
+      expect(district).not.toContain(habit?.end ?? '');
+    }
+    expect(district).toContain(`<p>${row.usual(2.1, null)}</p>`);
+    expect(district).toContain(`<p>${row.usual(4.6, 1.2)}</p>`);
+    expect(district).toContain(`<p>${words.placeCount(0, 0.3)}</p>`);
+    // Nothing of a day: no chance, no forecast, no today or tomorrow.
+    expect(visible(district ?? '')).not.toMatch(/%|forecast|\b(?:today|tomorrow)\b/iu);
+    // Kansas City 33, of which the file says nothing: no section, on its page or its school's.
+    expect(pastOf(districtOf(files, '2916400'))).toBeNull();
+    expect(pastOf(schoolOf(files, BORDER_STAR))).toBeNull();
+    // Under the chance and its map link, before the school's facts.
+    const east = schoolOf(files, SHAWNEE_MISSION_EAST);
+    const at = east.indexOf('<h2>Past winters</h2>');
+    expect(east.indexOf('Open Shawnee Mission East High on the live map')).toBeLessThan(at);
+    expect(east.indexOf('<h2>About the school</h2>')).toBeGreaterThan(at);
+    // Every page stays well under the page budget (e2e/shell.spec.ts PAGE_GZIP_BUDGET).
+    for (const [file, html] of HTML(files)) {
+      expect(gzipSync(html).length, file).toBeLessThanOrEqual(16_000);
+    }
+  });
+
+  it('leaves it out without the standing file, and with one for another stamp or directory', () => {
+    const other = { ...STAMP, generated_on: '2026-11-29' };
+    const cases: Partial<RawInputs>[] = [
+      // No standing file read.
+      { standing: null },
+      // No predictions file to name it.
+      { predictions: null },
+      // A predictions file that names none, or another stamp than the file's.
+      { predictions: naming(null) },
+      { standing: standingFile({ stamp: 'ffffffffffff' }) },
+      // A standing file for another directory than the predictions file's.
+      { standing: standingFile({ directory: other }) },
+      // Both for another directory than the pages'.
+      {
+        predictions: naming(STANDING, { directory: other }),
+        standing: standingFile({ directory: other }),
+      },
+    ];
+    for (const overrides of cases) {
+      const files = withStanding(overrides);
+      for (const [file, html] of HTML(files)) {
+        expect(html, `${file} ${JSON.stringify(Object.keys(overrides))}`).not.toContain(
+          'Past winters',
+        );
+      }
+    }
+    // The fixture's own files, with no standing file: none on any page.
+    for (const [file, html] of HTML(build())) expect(html, file).not.toContain('Past winters');
+  });
+
+  it('gives a private school its own past winters, by its place in the predictions file', () => {
+    // Border Star Montessori read as a private school the predictions file lists first, with
+    // its own made-up row of the standing file.
+    const predictionsFile = parsePredictions({
+      ...(naming(STANDING) as Record<string, unknown>),
+      zones: ['America/Chicago'],
+      outlooks: [{ state: 'no_threat' }],
+      schools: [{ school: BORDER_STAR, zone: 0, days: [0, 0] }],
+    });
+    const file = standingFile({
+      private: {
+        rows: [[[2.2, 0.5, 0], 0, 0]],
+        of: [0],
+        record: { advisory: [], warning: [[0, 1, 0, 2]], cold: [] },
+        record_sum: NO_SUMS,
+        held: NO_ROWS,
+      },
+    });
+    const context = liveContext(
+      {
+        closings: null,
+        predictions: predictionsFile,
+        standing: standingFor(file, STANDING),
+        builtAt: new Date(MORNING),
+      },
+      STAMP,
+    );
+    const { build: words, row } = chanceFormat.plain;
+    const county = (days: number, ref: number): string =>
+      `${row.placeCountyPrivate} ${words.placeCount(days, ref)}`;
+    expect(pastWinters(context, BORDER_STAR, -1, 'Border Star Montessori')).toEqual([
+      {
+        title: 'Winter advisories come less often here',
+        key: [],
+        lead: null,
+        lines: [county(2.2, 4)],
+      },
+      { title: 'Storm warnings are rare here', key: [], lead: null, lines: [county(0.5, 1.4)] },
+      {
+        title: 'Border Star Montessori’s past storm warning days',
+        key: [],
+        lead: null,
+        lines: [words.recordLists(1, 2)],
+      },
+      { title: 'Cold warnings are rare here', key: [], lead: null, lines: [county(0, 0.3)] },
+    ]);
+    expect(county(0.5, 1.4)).toBe(
+      'For a private school, we use the districts in its county. About 0.5 a winter. That is under half a typical district.',
+    );
+    // A school the predictions file does not list has no row of its own.
+    expect(pastWinters(context, NORTH, -1, 'Shawnee Mission North High')).toBeNull();
   });
 });
 

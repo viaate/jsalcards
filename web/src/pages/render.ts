@@ -13,6 +13,7 @@ import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
+import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
 import { INDEX_PATH } from './slug.ts';
 
@@ -51,6 +52,8 @@ export interface SchoolEntry {
   readonly nearby: readonly NearbyEntry[];
   readonly status: Block | null;
   readonly chance: Block | null;
+  /** Its district's past winters, or a private school's own (history.ts), or null for none. */
+  readonly past: readonly PastPart[] | null;
   /** What tells the school apart from others of its name and place, when any do (titleParts). */
   readonly extra: readonly string[];
 }
@@ -70,6 +73,8 @@ export interface DistrictEntry extends DistrictRef {
   readonly stateName: string;
   readonly members: readonly SchoolEntry[];
   readonly chance: Block | null;
+  /** Its own past winters (history.ts), or null for none. */
+  readonly past: readonly PastPart[] | null;
   readonly extra: readonly string[];
 }
 
@@ -318,6 +323,24 @@ function blockSection(
   return `<section><h2>${escapeHtml(heading)}</h2>${inner}${tail}</section>`;
 }
 
+/**
+ * The past winters (history.ts), each part under its title as the school panel shows it: the
+ * habit box's key, then its lead in strong type before its first sentence. Nothing where there
+ * are none.
+ */
+function pastSection(past: readonly PastPart[] | null): string {
+  if (past === null || past.length === 0) return '';
+  const parts = past.map((part) => {
+    const key = part.key.length === 0 ? '' : `<p class="key">${escapeHtml(part.key.join(DOT))}</p>`;
+    const [first, ...rest] = part.lines.map(escapeHtml);
+    const lead = part.lead === null ? null : `<strong>${escapeHtml(part.lead)}</strong>`;
+    const opening = lead === null ? first : first === undefined ? lead : `${lead} ${first}`;
+    const paragraphs = [opening, ...rest].filter((text): text is string => text !== undefined);
+    return `<h3>${escapeHtml(part.title)}</h3>${key}${paragraphs.map((text) => `<p>${text}</p>`).join('')}`;
+  });
+  return `<section><h2>${escapeHtml(pagesCopy.pastWinters)}</h2>${parts.join('')}</section>`;
+}
+
 function listItem(path: string, name: string, after: readonly (string | null)[]): string {
   const rest = after.filter((part): part is string => part !== null);
   return `<li>${link(path, name)}${rest.length === 0 ? '' : escapeHtml(`${DOT}${rest.join(DOT)}`)}</li>`;
@@ -434,6 +457,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
       ),
     ),
     `<p class="map">${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
+    pastSection(school.past),
     facts.length === 0
       ? ''
       : `<section><h2>${escapeHtml(pagesCopy.about)}</h2><dl>${facts
@@ -502,6 +526,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     `<p class="kind">${escapeHtml(pagesFormat.districtIn(district.stateName))}</p>`,
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
     `<p class="map">${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`,
+    pastSection(district.past),
     `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members)}</section>`,
   ].join('');
   return page(
@@ -605,9 +630,10 @@ nav li+li::before{content:"\\203A";margin-right:.5em}
 nav a{color:#bbb}
 h1{font-size:28px;line-height:1.2;margin:0 0 4px}
 h2{font-size:18px;margin:24px 0 8px}
-.kind,.at,.for{color:#bbb}
+h3{font-size:16px;margin:16px 0 4px}
+.kind,.at,.for,.key{color:#bbb}
 .at{font-size:14px;margin-top:4px}
-.for{font-size:14px}
+.for,.key{font-size:14px}
 ul{padding-left:20px}
 li{margin:4px 0}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
