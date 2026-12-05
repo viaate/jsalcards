@@ -125,6 +125,47 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!AAA 01/001 AAA AD AP CLSD TO ALL ADG V ACFT", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL PRIVATE ACFT", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL AIR TAXI OPS", False),
+        # A type, size or weight after "ALL" or "ACFT", however written, is some flights alone.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL F-35 OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL V-22 OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL MV-22 AND F-35B OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL C-130 OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL A380 ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL B747-8 AND A380 ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT TYPE A380", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT ABV 12500LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT 12500LBS AND ABV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT 120000LBS AND ABV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT 12,500LBS AND ABV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT GTR THAN 12500LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT EXCEEDS 12500LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT IN EXCESS OF 12500LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT MAX GW 12500LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT WINGSPANS 171FT AND ABV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT ABV 120000LBS GW", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT WITH MORE THAN 300 PSGR SEATS", False),
+        # As are kinds of flight: Part 91, piston, turboprop, single-engine, no radio, unmanned,
+        # touch and go, pattern work, business, parking.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL PART 91 OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL PART 91 AND 135 OPS EXC PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL TURBOPROP ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL PISTON ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL SINGLE ENGINE ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL NORDO ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL UNMANNED ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL TGL", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO TFC PATTERN WORK", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL BUSINESS JET ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT OVERNIGHT PARKING", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT NOT ENGAGED IN SKED ACR OPS EXC PPR", False),
+        # Each item narrowed is still that kind alone; a word for flights after one takes its kind.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL NON SKED AND TRANSIENT ACFT EXC PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL TRANSIENT ACFT AND OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL HEAVY AND SUPER ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO NON SKED TRANSIENT GA ACFT WITHOUT PPR", False),
+        # Airline flights of a size are some airline flights alone.
+        ("!AAA 01/001 AAA AD AP CLSD TO ACR ACFT WITH WINGSPAN GREATER THAN 171FT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO SKED ACR ACFT 120000LBS AND ABV", False),
         # The FAA's own closures today (Dec 5 2026), with their phone numbers: none to airlines.
         (
             "!LAX 05/277 LAX AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR CTC ATLANTIC "
@@ -179,6 +220,32 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD TO ALL NONMIL ACFT 2612051000-2612052300", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL NON-MIL ACFT", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL CIV ACFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO CIVILIAN ACFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL TURBOJET ACFT", True),
+        # Every flight with a narrower kind beside it, or included, is still every flight: each
+        # item is closed.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL CIV AND MIL ACFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL FIXED WING AND HEL OPS", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL FIXED WING AND ROTORCRAFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT INCLUDING HEL", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL TFC INCL MIL", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL SKED AND UNSKED OPS", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL INTL AND DOMESTIC OPS", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL CARGO AND PSGR OPS", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO SKED AND NON SKED ACFT/ACR", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO SKED/NON SKED ACR", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO TRANSIENT AND SKED ACR", True),
+        # Every arrival, departure or IFR flight, written with a slash or alone.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL IFR/VFR OPS 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ARR/DEP 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ARR & DEP 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ARR 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO IFR OPS 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ARRIVING AND DEPARTING ACFT", True),
+        # "WITHOUT PPR" is "EXC PPR" in other words.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITHOUT PPR", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ACFT WO PPR", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ACFT W/O 24HR PPR", True),
         # Aircraft needing a fire index of B or more are nearly every airline flight.
         ("!DDD 11/001 DDD AD AP CLSD TO ACFT REQUIRING ARFF INDEX B OR HIGHER", True),
         ("Airport closed due to weather", True),
@@ -189,6 +256,7 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD TO ACR OPS WITH MORE THAN 30 PSGR SEATS", True),
         ("!DDD 11/001 DDD AD AP CLSD TO SKED ACFT", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ACFT WITH MORE THAN 9 PSGR SEATS", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ACFT WITH 10 OR MORE PAX SEATS", True),
         ("!DDD 11/001 DDD AD AP CLSD TO SKED ACR OPS EXC NON SKED", True),
         # Exceptions: one that lets airline flights in leaves them flying; any other does not.
         ("!DDD 11/001 DDD AD AP CLSD EXC PPR", True),
@@ -205,6 +273,18 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         # An exception for non-scheduled airline flights leaves the scheduled ones out.
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC NON SKED ACR", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL TFC EXC HEL", True),
+        # An exception in other words is an exception.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITH THE EXCEPTION OF LIFEGUARD", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITH THE EXCEPTION OF SKED ACR", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXCLUDING SKED ACR", False),
+        # An exception for a whole airline flights belong to lets them in; military does not.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC NON MIL ACFT", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC CIV ACFT", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC IFR OPS", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC MIL", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC CIV HEL", True),
+        # Every runway closed but one is the airport open.
+        ("!DDD 11/001 DDD RWY ALL CLSD EXC RWY 09/27", False),
         # Outside its own span or its daily hours: not closed now.
         ("!DDD 11/001 DDD AD AP CLSD 2612061200-2612071200", False),
         ("!DDD 11/001 DDD AD AP CLSD 2612011200-2612041200", False),
@@ -221,7 +301,7 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD MON-FRI 0500-1300", False),
         ("!DDD 11/001 DDD AD AP CLSD SS-SR", False),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL NGT OPS", False),
-        # Dec 5 is a Saturday, but a closure on some weekdays is a standing schedule, not read.
+        # Dec 5 is a Saturday, but weekday lists and ranges are not read.
         ("!DDD 11/001 DDD AD AP CLSD SAT SUN 1700-1800 2612011200-2612311200", False),
         # Hours with no word for each day, or several, even ones that hold now (Dec 5 is a
         # Saturday: "DLY ... MON-FRI" is not now either).
