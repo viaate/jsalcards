@@ -8,6 +8,16 @@
  * narrow no-break space (`\u202f`): see `dur.two`.
  */
 
+import { FLIGHTS_SWITCH } from '../../../web/tools/flights-switch.ts';
+
+/**
+ * Defined only in the page's own script (build.mjs bundles it so): there the copy of a part the
+ * page does not show (shared/types.ts SHOWN) is left out, so with Flights off no word of Flights
+ * is in the script. Anywhere else (the page as built, before its script runs, and the tests, which
+ * draw every part) every part's copy is here.
+ */
+declare const STATUS_SCRIPT: true | undefined;
+
 export const copy = {
   title: 'Snowlight status',
   brand: 'Snowlight',
@@ -31,8 +41,12 @@ export const copy = {
       says: 'Each district’s chance of no school.',
     },
     accounts: { name: 'Accounts', says: 'Signing in and saved schools.' },
-    // Drawn only while the site shows Flights (shared/types.ts SHOWN).
-    flights: { name: 'Flights', says: 'Cancel and delay chances at airports.' },
+    // Drawn only while the site shows Flights (shared/types.ts SHOWN); the page's script holds
+    // it only then (STATUS_SCRIPT).
+    flights:
+      typeof STATUS_SCRIPT !== 'undefined' && FLIGHTS_SWITCH !== 'on'
+        ? { name: '', says: '' }
+        : { name: 'Flights', says: 'Cancel and delay chances at airports.' },
   },
   // The small mark beside a part's name: its name, said by a screen reader.
   about: 'About {part}',

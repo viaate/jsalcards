@@ -29,6 +29,8 @@ export async function build(outDir) {
     target: 'es2022',
     legalComments: 'none',
     logLevel: 'warning',
+    // The page's own script: its copy holds only the parts it shows (src/copy.ts).
+    define: { STATUS_SCRIPT: 'true' },
   });
 }
 

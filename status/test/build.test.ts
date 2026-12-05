@@ -9,7 +9,7 @@ import { mainHtml, pageHtml } from '../page/src/html.ts';
 import { viewOf } from '../page/src/view.ts';
 import type { Input } from '../page/src/view.ts';
 import { INCIDENTS_MAX } from '../shared/history.ts';
-import { DAY, PARTS } from '../shared/types.ts';
+import { DAY, PARTS, SHOWN } from '../shared/types.ts';
 import type { Summary } from '../shared/types.ts';
 import { allOk, history, launch, simulate, worst } from './fixtures/made-up.ts';
 import { root } from './harness.ts';
@@ -595,4 +595,14 @@ test('the script is small, asks only its own origin, and keeps nothing', () => {
     false,
   );
   assert.deepEqual(script.match(/https?:\/\/[a-z0-9.-]+/g) ?? [], []);
+});
+
+test('the script holds the words of the parts the page shows, and of no other', () => {
+  const script = file('app.js');
+  // With the site's Flights switch off, no word of Flights is in the script; with it on, it is.
+  const flights = SHOWN.includes('flights');
+  assert.equal(script.includes(copy.parts.flights.name), flights);
+  assert.equal(script.includes(copy.parts.flights.says), flights);
+  assert.equal(script.includes(copy.parts.accounts.says), true);
+  assert.equal(file('index.html').includes(copy.parts.flights.name), flights);
 });

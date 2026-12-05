@@ -10,19 +10,21 @@ looks at five parts, and shows Flights only while the site does:
 - **Accounts**: signing in and saved schools.
 - **Flights**: cancel and delay chances at airports.
 
-The page shows a part only while the site has it: Flights follows the site's one Flights
-switch, `FLIGHTS_SWITCH` in `web/tools/flights-switch.ts` (off for the launch). While it is off,
-the page, as built and as drawn, has the other four parts alone, and `/api/status` serves the
-summary without Flights (`publicSummary`: no reading, no days, no problems, no checks with no
-answer and no first tick of it), so the page never names a part the site does not show. The
-checker checks and keeps Flights either way, so once the switch is on the page shows Flights
-with its days from its first check. Turning Flights on is that one line (docs/flights.md,
-"Turning Flights on"): a change to `web/tools/flights-switch.ts` starts this page's own deploy
-(Status, `.github/workflows/status.yml`) as well as the site's, and the page and its answer
-show Flights from then on (`shared/types.ts` `SHOWN`; `test/switch.test.ts` checks the page,
-its answer and the workflow against the switch's own file). Where the checker had cut the
-problems to the newest 100 and Flights' are left out of them, the answer says they were cut
-(`full`), so the page still says that only the newest are kept.
+The page shows a part only while the site has it: Flights follows the site's one Flights switch,
+`FLIGHTS_SWITCH` in `web/tools/flights-switch.ts` (off for the launch). While it is off, the
+page, as built and as drawn, has the other four parts alone, its script holds no word of Flights
+(`page/src/copy.ts`, `STATUS_SCRIPT`; it keeps only the store's name for the part, which the
+shared summary code reads), and `/api/status` serves the summary without Flights
+(`publicSummary`: no reading, no days, no problems, no checks with no answer and no first tick
+of it), so the page never names a part the site does not show. The checker checks and keeps
+Flights either way, so once the switch is on the page shows Flights with its days from its first
+check. Turning Flights on is that one line (docs/flights.md, "Turning Flights on"): a change to
+`web/tools/flights-switch.ts` starts this page's own deploy (Status,
+`.github/workflows/status.yml`) as well as the site's, and the page and its answer show Flights
+from then on (`shared/types.ts` `SHOWN`; `test/switch.test.ts` checks the page, its answer and
+the workflow against the switch's own file, `test/build.test.ts` the script). Where the checker
+had cut the problems to the newest 100 and Flights' are left out of them, the answer says they
+were cut (`full`), so the page still says that only the newest are kept.
 
 Flights was added after the checks began (Dec 2026): it is checked from a first tick of its own
 (the store's `start:flights`, the summary's `starts`), so its days before that are days before
@@ -387,7 +389,8 @@ record's value is read from Cloudflare, never assumed.
 
 To work on it: `cd status && npm ci && npm run check && npm test && npm run build`.
 `node scripts/preview.mjs` serves the built page on `127.0.0.1:4190` with made-up
-histories (`test/fixtures/made-up.ts`: for tests and pictures only), and
+histories (`test/fixtures/made-up.ts`: for tests and pictures only), answered as
+`/api/status` answers the store's (only the parts the site shows), and
 `NODE_PATH=../web/node_modules node scripts/shots.cjs` takes pictures of each
 state and checks that nothing moves when the page fills in, that scripts off shows
 no "Checking" box, that a page whose script never loads says so after 10 seconds,

@@ -1,7 +1,8 @@
 /**
  * Serves the built status page on 127.0.0.1:4190 for a look by eye and for scripts/shots.cjs.
  * `/api/status` answers a made-up state (test/fixtures/made-up.ts), the one last set by
- * `GET /__set?state=history|ok|first|stale|unreachable|worst|launch|full`. Nothing here is deployed.
+ * `GET /__set?state=history|ok|first|stale|unreachable|worst|launch|full`, as the real one
+ * serves the store's (`publicSummary`: only the parts the site shows). Nothing here is deployed.
  */
 
 import { readFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from '../page/build.mjs';
+import { publicSummary } from '../shared/history.ts';
 import { MADE, answerOf } from '../test/fixtures/made-up.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,8 +45,10 @@ function answer() {
   }
   const made = cache.get(key);
   if (made === null) return null;
-  // The server's clock moves on between ticks, as the real one does.
-  return { served: Math.floor(Date.now() / 1000), summary: made.summary };
+  // As functions/api/status.ts writes it, with the server's clock, which moves on between ticks
+  // as the real one does.
+  const summary = made.summary === null ? 'null' : publicSummary(JSON.stringify(made.summary));
+  return `{"served":${Math.floor(Date.now() / 1000)},"summary":${summary}}`;
 }
 
 createServer((request, response) => {
@@ -70,7 +74,7 @@ createServer((request, response) => {
     }
     response
       .writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-store' })
-      .end(JSON.stringify(made));
+      .end(made);
     return;
   }
   const path = normalize(url.pathname === '/' ? '/index.html' : url.pathname);

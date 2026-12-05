@@ -43,9 +43,13 @@ const INFO =
   'focusable="false"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm0 1.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/>' +
   '<circle cx="8" cy="5.25" r="1"/><path d="M7.25 7h1.5v4.5h-1.5z"/></svg>';
 
-/** Each part's name as the copy spells it, longest first, as a pattern. */
+/**
+ * Each part's name as the copy spells it, longest first, as a pattern (none for a part the page's
+ * script leaves out: copy.ts, STATUS_SCRIPT).
+ */
 const NAMES = Object.values(copy.parts)
   .map((part) => part.name)
+  .filter((name) => name !== '')
   .sort((a, b) => b.length - a.length)
   .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   .join('|');

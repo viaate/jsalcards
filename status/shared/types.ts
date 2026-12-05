@@ -11,8 +11,8 @@ export const PARTS: readonly Part[] = ['site', 'closings', 'chances', 'accounts'
  * (web/tools/flights-switch.ts, FLIGHTS_SWITCH): Flights only while the site shows it, so the
  * page never names a part the site does not show. The checker checks and keeps every part of
  * PARTS either way, so Flights, once turned on, shows its days from its first check. Turning
- * Flights on is that one line (docs/flights.md, "Turning Flights on"). The bundles inline the
- * switch, so the page's script carries only the list it shows.
+ * Flights on is that one line (docs/flights.md, "Turning Flights on"). The page's script holds
+ * no word of a part it does not show (page/src/copy.ts, STATUS_SCRIPT).
  */
 export const SHOWN: readonly Part[] =
   FLIGHTS_SWITCH === 'on' ? PARTS : PARTS.filter((part) => part !== 'flights');
