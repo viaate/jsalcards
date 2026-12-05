@@ -323,6 +323,30 @@ describe('the district panel’s view', () => {
     expect(found.chance).toBeNull();
   });
 
+  it('says the day once where the schools differ only in when each posted it, each row its own time', () => {
+    const all = closings([
+      [0, 0],
+      [1, 0],
+      [3, 0],
+      [5, 0],
+    ]);
+    const day = all.days[0];
+    if (day === undefined) throw new Error('no day');
+    const posted = {
+      ...all,
+      days: [{ ...day, announced: day.announced.map((at, n) => (at ?? 0) + n) }],
+    };
+    const found = view({ live: { closings: posted, covered: null, predictions: PREDICTIONS } });
+    expect(found.status.map((line) => line.headline)).toEqual(['Closed tomorrow']);
+    expect(found.status.map((line) => line.note)).toEqual(['Winter storm']);
+    const rows = found.schools.map((row) => row.lines);
+    expect(
+      rows.every((lines) => lines.length === 1 && (lines[0] ?? '').startsWith('Posted ')),
+    ).toBe(true);
+    expect(new Set(rows.map((lines) => lines[0])).size).toBe(rows.length);
+    expect(found.counts).toEqual([{ status: 'closed', text: '3 closed' }]);
+  });
+
   it('gives the district’s chance exactly as a school of it with no status of its own shows it', () => {
     const found = view();
     const alpha = schoolView({

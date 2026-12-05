@@ -733,7 +733,11 @@ export function boot(options: BootOptions): Services {
     const selection = links.state.selection;
     const id = districts && selection?.kind === 'district' ? selection.id : null;
     const day = replayOn?.day ?? null;
-    if (districtOpen?.id === id && districtOpen.day === day) return;
+    if (districtOpen?.id === id && districtOpen.day === day) {
+      // A pick of the district already open: its focus request ends here, not on the next one.
+      focusDistrict = false;
+      return;
+    }
     districtOpen?.stop();
     districtOpen = null;
     if (id === null) {

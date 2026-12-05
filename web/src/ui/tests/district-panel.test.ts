@@ -109,7 +109,7 @@ describe('DistrictPanel', () => {
     ]);
     // Today's statuses over the list, and the live file's time once, where each row says its own.
     expect(panel.querySelector('.tally')?.textContent).toContain('1 closed');
-    expect(panel.querySelector('.updated.is-list')?.textContent).toBe('Updated 9:00 PM');
+    expect(panel.querySelector('.as-of.is-list')?.textContent).toBe('Updated 9:00 PM');
     expect(panel.querySelector('.status')).toBeNull();
   });
 
@@ -139,8 +139,8 @@ describe('DistrictPanel', () => {
     expect(status?.querySelector('.headline')?.textContent).toBe('Closed tomorrow');
     expect(status?.querySelector('.headline .glyph.is-closed')).not.toBeNull();
     expect(status?.querySelector('.line-note')?.textContent).toBe('Winter storm · Posted 8:30 PM');
-    expect(status?.querySelector('.updated')?.textContent).toBe('Updated 9:00 PM');
-    expect(panel.querySelector('.updated.is-list')).toBeNull();
+    expect(status?.querySelector('.as-of')?.textContent).toBe('Updated 9:00 PM');
+    expect(panel.querySelector('.as-of.is-list')).toBeNull();
     expect(panel.querySelectorAll('.said')).toHaveLength(0);
   });
 

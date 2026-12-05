@@ -91,7 +91,8 @@ export interface DistrictSchoolView {
   readonly tone: StatusKey | null;
   /**
    * Its own status lines, each as one line ("Closed today · Winter storm · Posted 5:10 AM"),
-   * where the district's schools differ; empty where they all say the same, or nothing.
+   * where the district's schools differ; only its own rest of a note ("Posted 5:10 AM") where
+   * they differ in that alone; empty where they all say the same, or nothing.
    */
   readonly lines: readonly string[];
   /** Where it is, for the map to go there. */
@@ -182,18 +183,45 @@ function oneLine(line: StatusLineView): string {
     .join(DOT);
 }
 
-/** What makes two schools' status lines the same lines. */
+/** What makes two schools' status lines the same lines, whenever each was posted. */
 function linesKey(lines: readonly StatusLineView[]): string {
   return JSON.stringify(
-    lines.map((line) => [
-      line.tone,
-      line.headline,
-      line.detail,
-      line.note,
-      line.said,
-      line.later === true,
-    ]),
+    lines.map((line) => [line.tone, line.headline, line.detail, line.said, line.later === true]),
   );
+}
+
+/** A status line's note in its parts ("Winter storm", "Posted 5:10 AM"). */
+function noteParts(line: StatusLineView | undefined): string[] {
+  const note = line?.note ?? null;
+  return note === null ? [] : note.split(DOT);
+}
+
+/**
+ * Lines every school says alike but for their notes: the note parts all of them lead with
+ * ("Winter storm"), said once, and each school's own rest ("Posted 5:10 AM"), said in its row.
+ */
+function splitNotes(lines: readonly (readonly StatusLineView[])[]): {
+  shared: StatusLineView[];
+  own: string[][];
+} {
+  const first = lines[0] ?? [];
+  const own: string[][] = lines.map(() => []);
+  const shared = first.map((line, n) => {
+    const parts = lines.map((each) => noteParts(each[n]));
+    let common = 0;
+    while (
+      common < (parts[0]?.length ?? 0) &&
+      parts.every((each) => each[common] === parts[0]?.[common])
+    ) {
+      common += 1;
+    }
+    parts.forEach((each, k) => {
+      const rest = each.slice(common).join(DOT);
+      if (rest !== '') own[k]?.push(rest);
+    });
+    return { ...line, note: common === 0 ? null : (parts[0] ?? []).slice(0, common).join(DOT) };
+  });
+  return { shared, own };
 }
 
 /** The district's outlook in the predictions file, as each of its schools reads it. */
@@ -320,10 +348,12 @@ export function districtView(input: DistrictInput): DistrictView | null {
     return { member, lines, tone, kind };
   });
 
-  // The same lines at every school: said once. Lines that differ: each school's row says its own.
+  // The same lines at every school: said once, with each school's posted time in its row where
+  // those differ. Lines that differ: each school's row says its own.
   const first = rows[0] === undefined ? '' : linesKey(rows[0].lines.status);
   const alike = rows.every((row) => linesKey(row.lines.status) === first);
-  const shared = alike ? (rows[0]?.lines.status ?? []) : [];
+  const split = alike ? splitNotes(rows.map((row) => row.lines.status)) : null;
+  const shared = split?.shared ?? [];
   const anyLines = rows.some((row) => row.lines.status.length > 0);
   const generated = live.closings === null ? null : parseInstant(live.closings.generated_at);
   let updated: string | null = null;
@@ -356,12 +386,12 @@ export function districtView(input: DistrictInput): DistrictView | null {
         });
 
   const schools: DistrictSchoolView[] = rows
-    .map(({ member, lines, tone, kind }) => ({
+    .map(({ member, lines, tone, kind }, n) => ({
       id: member.id,
       name: shownName(member.id, directory.meta.names[member.index] ?? ''),
       kind,
       tone,
-      lines: alike ? [] : lines.status.map(oneLine),
+      lines: split === null ? lines.status.map(oneLine) : (split.own[n] ?? []),
       lon: member.lon,
       lat: member.lat,
     }))

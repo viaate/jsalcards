@@ -1337,7 +1337,7 @@ test.describe('a district', () => {
     await context.close();
   });
 
-  test('where its schools say different things, each says its own, counted over the list; a day they all decided gives no chance', async ({
+  test('where its schools say the same but posted it at different minutes, the day is said once and each row its time; a day they all decided gives no chance', async ({
     browser,
   }) => {
     // Kansas City 33: both its schools closed today, each posted at its own minute.
@@ -1354,11 +1354,14 @@ test.describe('a district', () => {
       'George Melcher Elementary',
     ]);
     await expect(panel.locator('.counts')).toHaveText('2 closed');
+    // Both say the same, posted at different minutes: the day said once, each row its posted time.
+    await expect(panel.locator('.status .headline')).toHaveText('Closed today');
+    await expect(panel.locator('.status .line-note')).toHaveText('Winter storm');
     for (const row of await panel.locator('button.school').all()) {
-      await expect(row.locator('.said')).toHaveText(/^Closed today · Winter storm · Posted /u);
+      await expect(row.locator('.said')).toHaveText(/^Posted /u);
       await expect(row.locator('.glyph.is-closed')).toHaveCount(1);
     }
-    await expect(panel.locator('.updated')).toHaveText(/^Updated /u);
+    await expect(panel.locator('.status .as-of')).toHaveText(/^Updated /u);
     // Every school has decided today and tomorrow has no weather threat: no chance, no word of one.
     await expect(panel.locator('section.chance')).toHaveCount(0);
     await expect(panel).not.toContainText('%');

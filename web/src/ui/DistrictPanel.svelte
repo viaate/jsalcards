@@ -120,7 +120,7 @@
         </div>
       {/each}
       {#if view.updated !== null}
-        <p class="updated">{view.updated}</p>
+        <p class="as-of">{view.updated}</p>
       {/if}
     </section>
   {/if}
@@ -153,7 +153,7 @@
       {/if}
       {#if view.status.length === 0 && view.updated !== null}
         <!-- Each school says its own day below: when the file it comes from was made, once. -->
-        <p class="updated is-list">{view.updated}</p>
+        <p class="as-of is-list">{view.updated}</p>
       {/if}
       <h3 class="heading" id="district-schools">{view.heading}</h3>
       {#if view.schools.length > 0}
@@ -290,11 +290,11 @@
   }
 
   .line-note,
-  .updated {
+  .as-of {
     color: var(--text-2);
   }
 
-  .updated.is-list {
+  .as-of.is-list {
     margin: calc(var(--row) - var(--section)) 0 var(--section);
   }
 
