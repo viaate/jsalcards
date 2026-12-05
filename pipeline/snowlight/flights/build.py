@@ -194,8 +194,20 @@ def thin_airports(
     return {a.code: months[a.wx] for a in sorted(airports, key=lambda a: a.code) if a.wx in months}
 
 
-def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:  # noqa: PLR0915 - the refit's steps
-    """Fit, test, and write the model file, the report, the track record and the replays."""
+def train_all(  # noqa: PLR0915 - the refit's steps
+    raw: Path,
+    out: Path,
+    model_path: Path,
+    first_run: date,
+    keep: artifact_module.Artifact | None = None,
+) -> int:
+    """Fit, test, and write the model file, the report, the track record and the replays.
+
+    ``keep``: a model to publish as it is instead of a refit (the committed model, when its test
+    year is the newest one, :func:`snowlight.flights.monthly.run`): it is tested on its own test
+    year and written as it was read, so the model file and the track record name one ``fit``,
+    the committed one. A model of another test year than the history's newest is not kept; the
+    run refits."""
     airports = load()
     rows = nbs_rows(raw).filter(pl.col("run").dt.date() >= first_run)
     kept = kept_months(raw / "bts")
@@ -211,19 +223,30 @@ def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:  
     chosen, left = train.choose_inputs(checks)
     together = train.validation_chosen(tables, chosen)
     inputs = train.confirm_inputs(chosen, together)
-    model, validated, tests = train.fit_and_gate(tables, inputs, thin=frozenset(thin))
-    base_dep, national_dep = artifact_module.base_tables(tables.base["dep"])
-    base_arr, national_arr = artifact_module.base_tables(tables.base["arr"])
-    rough, national_rough = artifact_module.rough_table(tables.rough)
-    made = artifact_module.Artifact(
-        model=model,
-        test_first=tables.split.test_first,
-        test_last=tables.split.test_last,
-        base={"dep": base_dep, "arr": base_arr},
-        rough=rough,
-        national={"dep": national_dep, "arr": national_arr},
-        national_rough=national_rough,
-    )
+    if keep is not None and (keep.test_first, keep.test_last) == (
+        tables.split.test_first,
+        tables.split.test_last,
+    ):
+        # The committed model, tested as it is: never refit beside it with the same test year.
+        made = keep
+        model = keep.model
+        inputs = model.inputs
+        _, validated = train.gate_on_validation(tables, inputs, thin=frozenset(thin))
+        tests = train.evaluate(tables, model, set_gates=False)
+    else:
+        model, validated, tests = train.fit_and_gate(tables, inputs, thin=frozenset(thin))
+        base_dep, national_dep = artifact_module.base_tables(tables.base["dep"])
+        base_arr, national_arr = artifact_module.base_tables(tables.base["arr"])
+        rough, national_rough = artifact_module.rough_table(tables.rough)
+        made = artifact_module.Artifact(
+            model=model,
+            test_first=tables.split.test_first,
+            test_last=tables.split.test_last,
+            base={"dep": base_dep, "arr": base_arr},
+            rough=rough,
+            national={"dep": national_dep, "arr": national_arr},
+            national_rough=national_rough,
+        )
     artifact_module.write(made, model_path)
     gates = made.gates()
     runs = tables.blocks["dep"].get_column("run")

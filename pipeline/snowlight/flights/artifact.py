@@ -225,16 +225,17 @@ class Artifact:
 
 def choose(committed: Artifact, served: bytes | None) -> Artifact:
     """The model the live pass uses: the served refit (``flights/model.json``) when it validates
-    against its schema and its test year is not older than the committed model's, else the
-    committed model. A refit of the same test year is the one the monthly job published with its
-    track record, so the map's chances and the record's scores stay one model's (``fit``)."""
+    against its schema and its test year is newer than the committed model's, else the
+    committed model. With the same test year the committed model is used, never an older refit
+    beside it, so a model committed again takes effect at once; the monthly job then publishes
+    that model as it is with its own track record (``fit``), never a refit of the same year."""
     if served is None:
         return committed
     try:
         refit = Artifact.from_bytes(served)
     except ValueError:
         return committed
-    return refit if refit.test_last >= committed.test_last else committed
+    return refit if refit.test_last > committed.test_last else committed
 
 
 def write(artifact: Artifact, path: Path = MODEL_FILE) -> None:

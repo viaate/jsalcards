@@ -597,9 +597,14 @@ as a backstop), in steps
    its days never reads as the whole month, and the run says such a month with `::warning::`;
 5. refit and test on the newest 12 months, rebuild every file, and publish them with the refit
    model (`v1/flights/model.json`, plain JSON, which the live pass then uses when its test year
-   is not older than the committed one's, once it validates against
+   is newer than the committed one's, once it validates against
    `schemas/flights-model.schema.json`: `artifact.choose`), in writes of 6 MB at most, the model
-   and the track record last.
+   and the track record last. When the committed model's test year already ends with the newest
+   month, it is not refit: the live pass uses the committed model over any refit of the same
+   year, so the run tests the committed model on its own test year and publishes it as it is
+   with that record (`monthly.kept_model`, `build.train_all(keep=...)`). The model audited for
+   going live stays the one on the map, and a model committed again with the same test year is
+   used at once, its record following on the next run.
 
 The live file and the track record each name their model (`fit`: the first 16 hex digits of the
 SHA-256 of the model file's JSON as published, `Artifact.digest`, which reading and writing again

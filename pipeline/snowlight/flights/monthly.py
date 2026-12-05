@@ -266,7 +266,9 @@ TRACK_KEY: Final = "flights/track-record.json"
 
 type Get = Callable[[str], bytes | None]
 type Write = Callable[[Mapping[str, bytes]], None]
-type Step = Callable[[Path, Path, Path, date], int]
+type Step = Callable[[Path, Path, Path, date, Artifact | None], int]
+"""The refit (:func:`snowlight.flights.build.train_all`): the history, the build folder, the
+model file, the fit's first run, and the model to publish as it is instead of a refit."""
 type Static = Callable[[Path, Path], int]
 
 
@@ -353,6 +355,27 @@ def host_record_fits(read_host: Get, committed: Artifact) -> bool:
     except ValueError:
         return False
     return record.fit == choose(committed, read_host(MODEL_KEY)).digest()
+
+
+def kept_model(
+    committed: Artifact | None, newest: Month, log: Log | None = None
+) -> Artifact | None:
+    """The committed model when its test year ends with ``newest``, the month a refit's would:
+    the live pass uses it (:func:`snowlight.flights.artifact.choose`, which prefers it to a refit
+    of the same year), so the run publishes it as it is with its own track record, never a refit
+    that the live pass would not use (said with ``log``). ``None`` otherwise: a newer month gets
+    a refit."""
+    if committed is None:
+        return None
+    last = committed.test_last
+    if (last.year, last.month) != (newest.year, newest.month):
+        return None
+    if log is not None:
+        log(
+            f"flights monthly: the committed model's test year ends {last}, with the newest "
+            "month: publishing it as it is with its own track record, not a refit"
+        )
+    return committed
 
 
 def host_whole(read_host: Get, committed: Artifact | None, log: Log) -> bool:
@@ -527,7 +550,9 @@ def run(  # noqa: PLR0913, PLR0917 - the steps of one run, each one injectable f
     publish everything in one write. What is published is read back from the host each run,
     so a run stopped anywhere before the publish is done again the next day. ``committed``: the
     committed model; with it, a host track record that is not of the model the live pass uses
-    (:func:`host_record_fits`) is published again with a refit, as a host without the files is."""
+    (:func:`host_record_fits`) is published again, as a host without the files is, and a
+    committed model whose test year is the newest is published as it is with its own record
+    (:func:`kept_model`) instead of a refit."""
     from snowlight.flights import history  # noqa: PLC0415
 
     budget = budget if budget is not None else Budget()
@@ -605,7 +630,8 @@ def run(  # noqa: PLR0913, PLR0917 - the steps of one run, each one injectable f
         scores += month_scores
         labels.append(label)
     model_path = out / "model.json.gz"
-    code = train_all(raw, out, model_path, first_run) or static_all(raw, out)
+    keep = kept_model(committed, newest, log)
+    code = train_all(raw, out, model_path, first_run, keep) or static_all(raw, out)
     if code:
         return Outcome(code, fetched=fetched, said="the refit or the files did not check out")
     track = out / "files" / TRACK_KEY

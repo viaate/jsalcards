@@ -216,7 +216,7 @@ def choose_model(
     committed: artifact_module.Artifact, served: bytes | None
 ) -> artifact_module.Artifact:
     """The model the live pass uses (:func:`snowlight.flights.artifact.choose`): the served
-    refit when it validates and its test year is not older than the committed model's."""
+    refit when it validates and its test year is newer than the committed model's."""
     return artifact_module.choose(committed, served)
 
 
