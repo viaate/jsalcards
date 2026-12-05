@@ -856,15 +856,18 @@ test year.
 ## Turning Flights on
 
 Flights is off for visitors at the launch (Nov 30 2026: it launches only once it is ready).
-One line turns it on: `FLIGHTS_SWITCH` in `web/tools/flights-switch.ts`, from `'off'` to
-`'on'`, with the expectation in `web/tests/flights-switch.test.ts` that pins it off for the
-launch. Everything a visitor sees of Flights follows that one switch:
+One switch turns it on: `FLIGHTS_SWITCH` in `web/tools/flights-switch.ts`, from `'off'` to
+`'on'`. The commit that flips it changes one more line, the expectation in
+`web/tests/flights-switch.test.ts` that pins it off for the launch, so the flip is never made by
+accident. Everything a visitor sees of Flights follows that one switch:
 
 - The site: the mode switch, the Flights mode and its alert choices in Settings.
   `vite.config.ts` hands the switch to the page as `__FLIGHTS__` (`src/modes/registry.ts`
-  `FLIGHTS_ON`); off, no script the page loads holds Flights code. A build may still say
-  `VITE_FLIGHTS=on` or `off`, as every e2e build of the map does (on), so the flip changes no
-  e2e test.
+  `FLIGHTS_ON`); off, no script the page loads holds Flights code. A local or test build may
+  still say `VITE_FLIGHTS=on` or `off`, as every e2e build of the map does (on), so the flip
+  changes no e2e test. No deploy says it (no workflow and no env file the build reads:
+  `status/test/switch.test.ts`), so the site deployed follows the switch alone, as the status
+  page does.
 - The status page (docs/status.md): its Flights part, as built and as drawn, and Flights in
   `/api/status` (`status/shared/types.ts` `SHOWN`). A change to the switch's file starts the
   status page's own deploy as well as the site's, and `status/test/switch.test.ts` checks the

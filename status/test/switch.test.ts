@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FLIGHTS_SWITCH } from '../../web/tools/flights-switch.ts';
@@ -82,6 +82,21 @@ test('the status page shows Flights exactly when the site does (web/tools/flight
   // A flip of the switch starts the status page's own deploy, so the page follows the site.
   const workflow = readFileSync(join(root, '..', '.github', 'workflows', 'status.yml'), 'utf8');
   assert.match(workflow, /\n {4}paths:\n(?: {6}[-#] .+\n)* {6}- web\/tools\/flights-switch\.ts\n/u);
+});
+
+test('a deployed site follows the switch alone, as this page does: nothing sets VITE_FLIGHTS', () => {
+  // VITE_FLIGHTS is for local and test builds of the site; this page reads FLIGHTS_SWITCH alone,
+  // so no workflow and no env file the site's build reads may say it.
+  const workflows = join(root, '..', '.github', 'workflows');
+  const names = readdirSync(workflows).filter((name) => /\.ya?ml$/u.test(name));
+  assert.equal(names.includes('preview.yml'), true);
+  for (const name of names) {
+    assert.doesNotMatch(readFileSync(join(workflows, name), 'utf8'), /VITE_FLIGHTS/u, name);
+  }
+  for (const name of ['.env', '.env.production']) {
+    const path = join(root, '..', 'web', name);
+    if (existsSync(path)) assert.doesNotMatch(readFileSync(path, 'utf8'), /VITE_FLIGHTS/u, name);
+  }
 });
 
 test('with Flights off, /api/status carries nothing of Flights, and the other parts as they are', () => {

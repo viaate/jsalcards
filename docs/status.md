@@ -18,13 +18,14 @@ shared summary code reads), and `/api/status` serves the summary without Flights
 (`publicSummary`: no reading, no days, no problems, no checks with no answer and no first tick
 of it), so the page never names a part the site does not show. The checker checks and keeps
 Flights either way, so once the switch is on the page shows Flights with its days from its first
-check. Turning Flights on is that one line (docs/flights.md, "Turning Flights on"): a change to
+check. Turning Flights on is that one switch (docs/flights.md, "Turning Flights on"): a change to
 `web/tools/flights-switch.ts` starts this page's own deploy (Status,
 `.github/workflows/status.yml`) as well as the site's, and the page and its answer show Flights
 from then on (`shared/types.ts` `SHOWN`; `test/switch.test.ts` checks the page, its answer and
-the workflow against the switch's own file, `test/build.test.ts` the script). Where the checker
-had cut the problems to the newest 100 and Flights' are left out of them, the answer says they
-were cut (`full`), so the page still says that only the newest are kept.
+the workflow against the switch's own file, and that no deploy builds the site with
+`VITE_FLIGHTS`, which this page does not read; `test/build.test.ts` checks the script). Where
+the checker had cut the problems to the newest 100 and Flights' are left out of them, the answer
+says they were cut (`full`), so the page still says that only the newest are kept.
 
 Flights was added after the checks began (Dec 2026): it is checked from a first tick of its own
 (the store's `start:flights`, the summary's `starts`), so its days before that are days before
