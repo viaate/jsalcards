@@ -22,7 +22,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from functools import partial
+from functools import cached_property, partial
 from typing import Final
 from zoneinfo import ZoneInfo
 
@@ -201,9 +201,9 @@ def per_mille(p: float) -> int:
     return int(min(1000, max(0, round(p * 1000))))
 
 
-@dataclass(slots=True)
+@dataclass
 class Pass:
-    """One live pass's inputs, model and clock."""
+    """One live pass's inputs, model and clock (no slots: :attr:`fit` is cached on it)."""
 
     artifact: Artifact
     airports: Sequence[Airport]
@@ -215,10 +215,11 @@ class Pass:
     """The report stations whose observed reports reach the newest run
     (:func:`snowlight.flights.inputs.fresh_stations`): any other airport shows the usual rate."""
 
-    @property
+    @cached_property
     def fit(self) -> str | None:
         """The model file the pass's chances come from (``fit``), so the page shows a track
-        record's scores only where they are of this model."""
+        record's scores only where they are of this model. Read once a pass: it hashes the whole
+        model file."""
         return self.artifact.digest()
 
     def block_table(self) -> pl.DataFrame:

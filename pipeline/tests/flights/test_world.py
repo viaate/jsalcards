@@ -192,6 +192,26 @@ def _pass(
     return live.Pass(artifact=made, airports=AIRPORTS, now=now, read=read).build()
 
 
+def test_a_live_pass_hashes_its_model_file_once(
+    trained: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, path = trained
+    made = artifact.read(path)
+    hashed: list[str | None] = []
+    digest = artifact.Artifact.digest
+
+    def counted(self: artifact.Artifact) -> str | None:
+        hashed.append(digest(self))
+        return hashed[-1]
+
+    monkeypatch.setattr(artifact.Artifact, "digest", counted)
+    read = live.Inputs(runs=_runs(snow=True), observed=_observed())
+    run = live.Pass(artifact=made, airports=AIRPORTS, now=NOW, read=read)
+    document = run.build()
+    assert run.usual_only().fit == document.fit == run.fit == digest(made)
+    assert hashed == [digest(made)]
+
+
 def test_a_live_pass_shows_chances_usual_rates_and_what_was_not_read(
     trained: tuple[Path, Path],
 ) -> None:
