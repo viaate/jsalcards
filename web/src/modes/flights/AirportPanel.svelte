@@ -252,8 +252,11 @@
       )
     );
   });
-  /** The reasons as a section of their own only on an old file: its own, in gray, with its age. */
-  const whyShown = $derived(stale);
+  /**
+   * The reasons as a section of their own only on an old file: its own, in gray, with its age;
+   * never a heading with nothing under it, where the old file names no reason for the day.
+   */
+  const whyShown = $derived(stale && whys.some((why) => reasonName(why) !== null));
   /**
    * The reasons' heading: beside a number that is the usual rate in whole or in part they are the
    * forecast's weather, never the reason for that number (LR-SF8), so not headed "Why".
@@ -477,7 +480,10 @@
       <!-- An old file's reasons are its own, never now's: in gray; the headline says its age. -->
       <section class="fl-block" aria-label={whyTitle} data-testid="flights-why">
         <h3 class="fl-heading">{whyTitle}</h3>
-        {#each whys as why, i (i)}<p class="fl-note">{reasonName(why)}</p>{/each}
+        {#each whys as why, i (i)}
+          {@const name = reasonName(why)}
+          {#if name !== null}<p class="fl-note">{name}</p>{/if}
+        {/each}
       </section>
     {/if}
 

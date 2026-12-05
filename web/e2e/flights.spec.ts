@@ -2095,6 +2095,20 @@ test('keeps the usual words on an old file’s Best time to fly, in gray and nev
   for (const text of await pills.allInnerTexts()) expect(text).toContain('usual');
 });
 
+test('heads no reasons on an old file that names none for the day', async ({ page }) => {
+  await serveFlights(page, {
+    generatedAt: new Date(Date.now() - 3 * 3_600_000),
+    mciWhy: [[], [], []],
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer).toHaveClass(/is-old/, { timeout: 60_000 });
+  await expect(page.getByTestId('flights-why')).toHaveCount(0);
+  await expect(
+    page.locator('.mode-ui .detail h3', { hasText: /In the forecast|Why/u }),
+  ).toHaveCount(0);
+});
+
 test('says a live FAA ground stop under a calm answer, at the airport, the flight and the route', async ({
   page,
 }) => {
