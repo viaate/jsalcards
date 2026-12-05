@@ -97,7 +97,12 @@ function kindParts(source: StepsSource, klass: StepClass, name: string): PastPar
       title: build.placeTitle(klass, days > ref, days, ref),
       key: [],
       lead: null,
-      lines: [said.join(' '), ...(usual === null ? [] : [row.usual(usual.u, usual.b)])],
+      lines: [
+        said.join(' '),
+        ...(usual === null ? [] : [row.usual(usual.u, usual.b)]),
+        // The snow row's note that the usual is its main schools' (forecastRows, COPY-RULES 2).
+        ...(usual !== null && !unit.school && !unit.one && unit.mixed ? [row.mainOnly] : []),
+      ],
     });
   }
   // The habit box, with no ending: the panel shows it only with a lead or a text to say.
@@ -142,7 +147,11 @@ function unitRows(rows: Rows, unit: number): Rows {
 /** Each class's rows for `unit` alone. */
 function cut<T extends ByClass>(lists: T, unit: number): T {
   const out: Record<string, Rows> = {};
-  for (const klass of CLASSES) out[klass] = unitRows(lists[klass], unit);
+  for (const klass of CLASSES) {
+    // A list the file lacks stays as it is, so unitOf finds no row for it, as in the whole file.
+    const rows: unknown = lists[klass];
+    out[klass] = Array.isArray(rows) ? unitRows(rows as Rows, unit) : (rows as Rows);
+  }
   return out as T;
 }
 
