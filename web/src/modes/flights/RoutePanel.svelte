@@ -554,6 +554,10 @@
             ),
           )}
         </h3>
+        {#if oldWords !== null}
+          <!-- An old file's flights: their numbers are its own, with its age, never now's. -->
+          <p class="fl-note" data-testid="flights-rows-old">{oldWords}</p>
+        {/if}
         {#if (grid[shown.day]?.date ?? today) === today}
           <!-- Today's flights: a live FAA program at either end, said by the rows it touches. -->
           <Facts rows={faaNow} />

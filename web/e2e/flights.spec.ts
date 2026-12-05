@@ -2274,6 +2274,8 @@ test('keeps the usual words on an old file’s Best time to fly, in gray and nev
   const pills = page.locator('.fl-rows .fl-pill');
   await expect(pills.first()).toHaveText(/^(?:<1|\d+)% cancel, usual(?: in part)?$/u);
   await expect(pills.first()).toHaveClass(/is-old/);
+  // The flights under it say the file's age too: what they show is never read as now's.
+  await expect(page.getByTestId('flights-rows-old')).toHaveText('Old: from 1 h ago');
   await expect(page.locator('.fl-rows [data-level]')).toHaveCount(0);
   for (const text of await pills.allInnerTexts()) expect(text).toContain('usual');
 });
