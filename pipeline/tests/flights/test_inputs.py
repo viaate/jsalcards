@@ -113,6 +113,29 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!AAA 01/001 AAA AD AP CLSD TO SEAPLANES", False),
         ("!AAA 01/001 AAA AD AP CLSD TO PART 135", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ACFT WT MORE THAN 100000LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT MORE THAN 12500LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT WITH WINGSPAN OVER 118FT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT REQUIRING ARFF INDEX C OR HIGHER", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL VFR OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL INTL ARR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL CARGO OPS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL PJE", False),
+        # The FAA's own closures today (Dec 5 2026), with their phone numbers: none to airlines.
+        (
+            "!LAX 05/277 LAX AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR CTC ATLANTIC "
+            "AVIATION 310-258-9884 OR SIGNATURE AVIATION 310-410-9605 2605271826-2705281600",
+            False,
+        ),
+        (
+            "!SAN 10/004 SAN AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC PPR 619-298-7704 "
+            "2610011633-2701010800",
+            False,
+        ),
+        (
+            "!LAS 10/160 LAS AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR 702-261-7775 "
+            "2610281926-2701272300",
+            False,
+        ),
         # The airport itself, closed to every flight.
         ("!DDD 11/001 DDD AD AP CLSD", True),
         ("!DDD 11/001 DDD AP CLSD", True),
@@ -128,6 +151,31 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD TO ALL FIXED WING ACFT", True),
         ("!DDD 11/001 DDD AD AP CLSD TO JET ACFT", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT DUE TO SNOW", True),
+        # Every flight, then what the notice goes on with: its reason, whom to call, its work.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT FOR SNOW REMOVAL 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT SNOW REMOVAL 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WIP 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT AND VEH 2612051000-2612052300", True),
+        (
+            "!DDD 11/001 DDD AD AP CLSD TO ALL ACFT CTC AMGR 907-555-1212 2612051000-2612052300",
+            True,
+        ),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL TFC FOR SNOW REMOVAL CTC AMGR 907-555-1212", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ACFT REQUIRING PPR", True),
+        # Every arrival and departure is every flight.
+        ("!DDD 11/001 DDD AD AP CLSD TO ARR AND DEP 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ARR AND DEP 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL TKOF AND LDG 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO LDG AND TKOF 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL IFR AND VFR OPS 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO VFR AND IFR ACFT", True),
+        # Every civil flight: "NON MIL" (or "NONMIL") is not military.
+        ("!DDD 11/001 DDD AD AP CLSD TO NON MIL ACFT 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL NONMIL ACFT 2612051000-2612052300", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL NON-MIL ACFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL CIV ACFT", True),
+        # Aircraft needing a fire index of B or more are nearly every airline flight.
+        ("!DDD 11/001 DDD AD AP CLSD TO ACFT REQUIRING ARFF INDEX B OR HIGHER", True),
         ("Airport closed due to weather", True),
         # Every runway closed is the airport closed.
         ("!DDD 01/045 DDD RWY ALL CLSD", True),
@@ -144,6 +192,11 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC AIR CARRIER", False),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXCEPT SKED ACR", False),
         ("!DDD 11/001 DDD AD AP CLSD EXC SKED ACR AND MIL", False),
+        # Scheduled flights named in an exception let airlines in, whatever non-scheduled ones
+        # are beside them; scheduled military flights do not.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC SKED NON SKED AND MIL ACFT", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC SKED/NON SKED ACR", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC SKED MIL ACFT", True),
         # An exception for non-scheduled airline flights leaves the scheduled ones out.
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC NON SKED ACR", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL TFC EXC HEL", True),
@@ -162,6 +215,9 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         # A schedule that cannot be read against now is never said as now.
         ("!DDD 11/001 DDD AD AP CLSD MON-FRI 0500-1300", False),
         ("!DDD 11/001 DDD AD AP CLSD SS-SR", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL NGT OPS", False),
+        # Dec 5 is a Saturday, but a closure on some weekdays is a standing schedule, not read.
+        ("!DDD 11/001 DDD AD AP CLSD SAT SUN 1700-1800 2612011200-2612311200", False),
         # Hours with no word for each day, or several, even ones that hold now (Dec 5 is a
         # Saturday: "DLY ... MON-FRI" is not now either).
         ("!DDD 11/001 DDD AD AP CLSD 0500-1300 2612011200-2612311200", False),

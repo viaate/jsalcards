@@ -447,20 +447,29 @@ than 30 minutes are not live. An FAA program's reason is published as its kind (
 equipment, runway, other); its end time is read from the FAA's own form (`8:00 pm EST`, or a
 UTC time), and a form that does not read gives no end time. The FAA's closure list holds notice
 text, and a closure is published only when it closes the airport itself to airline flights now
-(`inputs.closes_to_airlines`): "AD AP CLSD", "CLSD TO ALL ACFT" (or to every civil, fixed-wing
-or jet aircraft), or closed to scheduled, air carrier or passenger flights by name.
-"CLSD TO <traffic>" closes it to that traffic alone, so "CLSD TO V-22 VTOL", "CLSD TO F-35 VTOL"
-(HNL, Nov 26 to Dec 29 2026) and "CLSD TO NON SKED TRANSIENT GA ACFT" are left out, as is any
-traffic that names a narrower kind (non-scheduled, transient, general aviation, charter,
-military, rotorcraft, drones, training and the like), with "ALL" or not ("CLSD TO ALL HEL",
-"CLSD TO NON SKED ACR OPS"), or aircraft of a size or weight. An exception for airline flights
-("EXC SKED", "EXC SKED ACR AND MIL") leaves it out; any other keeps it ("CLSD EXC PPR" is closed
-to every flight not cleared in advance, and airline schedules do not fly on such a clearance;
-nor on "EXC NON SKED ACR"). One runway's closing is not the airport's, every runway's
-("RWY ALL CLSD") is. The notice's own span and its hours each day ("DLY 0500-1300",
-"0500-1300 DLY", UTC) must hold the pass's time; hours with no word for each day, several hours,
-or any other schedule (weekdays, sunrise) cannot be placed against now, and such a closure is
-left out. An airport closed by several notices is one program.
+(`inputs.closes_to_airlines`): "AD AP CLSD", closed to every flight, or closed to scheduled,
+air carrier or passenger flights by name. "CLSD TO <traffic>" closes it to that traffic alone,
+the traffic ending at its exception, its reason ("DUE", "FOR"), whom to call ("CTC"), its work
+("WIP"), its hours or its dates. Traffic that starts with words for every flight ("TO ALL",
+"TO ALL ACFT", "TO ACFT", every civil, non-military, fixed-wing or jet aircraft, "TO ARR AND
+DEP", "TO ALL TKOF AND LDG", "TO ALL IFR AND VFR OPS") is every flight whatever follows ("TO ALL
+ACFT AND VEH", "TO ALL ACFT SNOW REMOVAL"), unless what follows narrows it. So "CLSD TO V-22
+VTOL", "CLSD TO F-35 VTOL" (HNL, Nov 26 to Dec 29 2026) and "CLSD TO NON SKED TRANSIENT GA ACFT"
+are left out, as is any traffic that names a narrower kind (non-scheduled, transient, general
+aviation, charter, cargo, international, military, rotorcraft, drones, VFR alone, training and
+the like), with "ALL" or not ("CLSD TO ALL HEL", "CLSD TO NON SKED ACR OPS"), or aircraft of a
+size, weight or condition ("TO ACFT WINGSPAN MORE THAN 118FT", "TO ACFT WITH ..."; a fire index
+of B or more, "ARFF INDEX B OR HIGHER", is nearly every airline flight and counts). An exception
+for airline flights ("EXC SKED", "EXC SKED ACR AND MIL", "EXC SKED NON SKED AND MIL ACFT")
+leaves it out; any other keeps it ("CLSD EXC PPR" is closed to every flight not cleared in
+advance, and airline schedules do not fly on such a clearance; nor on "EXC NON SKED ACR"). One
+runway's closing is not the airport's, every runway's ("RWY ALL CLSD") is. The notice's own span
+and its hours each day ("DLY 0500-1300", "0500-1300 DLY", UTC) must hold the pass's time; hours
+with no word for each day ("1900-2100" alone may be each day or the span's first and last day
+only), several hours, or any other schedule (weekdays such as "SAT SUN 1900-2100", sunrise,
+night) cannot be placed against now, and such a closure is left out: a wrong "Airport closed"
+costs more than a missed one, and a closure on set days is a standing schedule airlines plan
+their flights around. An airport closed by several notices is one program.
 
 The model knows only the weather. During a known non-weather event (an airline's computer
 outage, flight cuts the FAA orders) its chances say what the weather alone would do; the FAA
