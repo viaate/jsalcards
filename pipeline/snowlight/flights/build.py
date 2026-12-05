@@ -295,7 +295,7 @@ def train_all(raw: Path, out: Path, model_path: Path, first_run: date) -> int:  
         out,
         "flights/track-record.json",
         report.track_record(
-            tests, gates, now, _usual(tables), fallback=made.fallback_gates()
+            tests, gates, now, _usual(tables), fallback=made.fallback_gates(), fit=made.digest()
         ).to_json_bytes(),
     )
     made_replays = []

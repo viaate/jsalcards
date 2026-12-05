@@ -279,6 +279,7 @@ describe('the track record against the live file (LR-SF2)', () => {
     airports,
     months: [],
     fallback: [],
+    fit: null,
   });
   const ZONES = new Map([['JFK', 'America/New_York']]);
   // The run of Jan 5 00Z is the evening of Jan 4 in New York: days 0, 1, 2 (Jan 5 to 7) are
@@ -289,6 +290,25 @@ describe('the track record against the live file (LR-SF2)', () => {
     usual: [ALL, NONE, ALL, NONE],
     rough_usual: 0b111,
     runs: [...RUNS],
+  });
+
+  it('never fits a record of another model than the one the live file names', () => {
+    // Every gate would fit: only the model the files name tells the two apart.
+    const gate = record([{ code: 'JFK', passed: [0, 7, 0, 7, 0] }]);
+    const live = { ...liveFile([jfk], MADE), fit: '0123456789abcdef' };
+    expect(trackRecordFits({ ...gate, fit: '0123456789abcdef' }, live, ZONES)).toBe(true);
+    expect(trackRecordFits({ ...gate, fit: 'fedcba9876543210' }, live, ZONES)).toBe(false);
+    // A record made before the files named their model (the host's of Nov 22) is not the map's.
+    expect(trackRecordFits(gate, live, ZONES)).toBe(false);
+    // A live file that names none is judged by the gates alone, as before.
+    expect(
+      trackRecordFits({ ...gate, fit: 'fedcba9876543210' }, liveFile([jfk], MADE), ZONES),
+    ).toBe(true);
+    // The live file's model is read from the slot as written, and a malformed one as none.
+    const slot = { ...liveFile([jfk], MADE), fit: '0123456789abcdef' };
+    expect(readLive(latest, slot)?.file.fit).toBe('0123456789abcdef');
+    expect(readLive(latest, { ...slot, fit: 'not-a-digest' })?.file.fit).toBeNull();
+    expect(readLive(latest, { ...slot, fit: undefined })?.file.fit).toBeNull();
   });
 
   it('fits where every forecast value the live file shows passed its gate at its lead', () => {

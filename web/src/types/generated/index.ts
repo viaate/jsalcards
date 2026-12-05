@@ -275,6 +275,13 @@ export type FlightsDayWhys = readonly [
   after: FlightsWhys,
 ];
 
+/**
+ * Which fitted model file: the first 16 hex digits of the SHA-256 of its JSON as published
+ * (snowlight.flights.artifact.Artifact.digest).
+ * @pattern ^[0-9a-f]{16}$
+ */
+export type FlightsFitDigest = string;
+
 /** How a past storm day was kept from the model. */
 export const FlightsHeld = {
   test_year: 0,
@@ -940,6 +947,11 @@ export interface FlightsLive {
    */
   readonly observed_at: UtcInstant | null;
   readonly airports: readonly FlightsAirportLive[];
+  /**
+   * The model file the chances come from (FlightsFitDigest); none in older files. The track
+   * record's scores are for the map's chances only where its own fit is this one.
+   */
+  readonly fit: FlightsFitDigest | null;
 }
 
 // flights-model ------------------------------------------------------------------
@@ -1255,6 +1267,10 @@ export interface FlightsTrackRecord {
    * in older files).
    */
   readonly fallback: readonly FlightsAirportGate[];
+  /**
+   * The model file these scores are of (FlightsFitDigest), published with it; none in older files.
+   */
+  readonly fit: FlightsFitDigest | null;
 }
 
 /** One bin of the reliability table. */

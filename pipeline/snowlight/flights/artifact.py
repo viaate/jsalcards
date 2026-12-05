@@ -10,6 +10,7 @@ JSON text only), and both validate against ``schemas/flights-model.schema.json``
 """
 
 import gzip
+import hashlib
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -140,6 +141,17 @@ class Artifact:
         """The model file as published (``flights/model.json``), validated."""
         return self.document().to_json_bytes()
 
+    def digest(self) -> str | None:
+        """Which model file this is (``fit`` in the live file and the track record): the first
+        16 hex digits of the SHA-256 of :meth:`to_bytes`, which reading and writing again keeps,
+        so the committed file and its published copy name the same fit; ``None`` for a model that
+        does not make a valid file (it names no fit, and no record is said to be of it)."""
+        try:
+            data = self.to_bytes()
+        except ValueError:
+            return None
+        return hashlib.sha256(data).hexdigest()[:16]
+
     @classmethod
     def from_bytes(cls, data: bytes) -> "Artifact":
         """Read a model file (as published), validated against its schema.
@@ -209,6 +221,20 @@ class Artifact:
             national=national,
             national_rough=list(document.national.rough),
         )
+
+
+def choose(committed: Artifact, served: bytes | None) -> Artifact:
+    """The model the live pass uses: the served refit (``flights/model.json``) when it validates
+    against its schema and its test year is not older than the committed model's, else the
+    committed model. A refit of the same test year is the one the monthly job published with its
+    track record, so the map's chances and the record's scores stay one model's (``fit``)."""
+    if served is None:
+        return committed
+    try:
+        refit = Artifact.from_bytes(served)
+    except ValueError:
+        return committed
+    return refit if refit.test_last >= committed.test_last else committed
 
 
 def write(artifact: Artifact, path: Path = MODEL_FILE) -> None:

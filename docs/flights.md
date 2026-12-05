@@ -580,18 +580,27 @@ as a backstop), in steps
    fetch alone, so a day that kept only an archive copy still says it);
 3. once the history is whole, read back from the live host which month the published model's
    test year ends with (`v1/flights/model.json`, else the committed model) and which months its
-   track record has scored; with nothing new, and the host holding the airports file and a model
-   that validates, stop. A host without them (the first run after landing) gets the whole build
-   with no month to score;
+   track record has scored; with nothing new, and the host holding the airports file, a model
+   that validates and a track record of the model the live pass uses (its `fit`, below), stop. A
+   host without them (the first run after landing, or a record of another model, such as the
+   Nov 22 2026 refit's the host kept beside the committed model) gets the whole build with no
+   month to score, so the model and its record are published together;
 4. score every month after the published one that the track record lacks, against the day's
    snapshots (a day without one is not scored; a non-weather span's days, and an airline's own
    span days, are left out as in every other count). Each month's score says the month's days
    (`days_in_month`) and the days it was scored on (`days_scored`), so a month scored on part of
    its days never reads as the whole month, and the run says such a month with `::warning::`;
 5. refit and test on the newest 12 months, rebuild every file, and publish them with the refit
-   model (`v1/flights/model.json`, plain JSON, which the live pass then uses when it is newer
-   than the committed one, once it validates against `schemas/flights-model.schema.json`), in
-   writes of 6 MB at most, the model and the track record last.
+   model (`v1/flights/model.json`, plain JSON, which the live pass then uses when its test year
+   is not older than the committed one's, once it validates against
+   `schemas/flights-model.schema.json`: `artifact.choose`), in writes of 6 MB at most, the model
+   and the track record last.
+
+The live file and the track record each name their model (`fit`: the first 16 hex digits of the
+SHA-256 of the model file's JSON as published, `Artifact.digest`, which reading and writing again
+keeps). The page shows the record's scores only where its `fit` is the live file's, so a record
+of another model is never set beside the map's chances; its menu line is left out, and its page,
+opened by its address, says only that its scores, dated, are not for the chances on the map now.
 
 A run stopped anywhere before that write is done again the next day: what is published is read
 from the host, never from what the cache holds.

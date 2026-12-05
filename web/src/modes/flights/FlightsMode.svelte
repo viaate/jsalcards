@@ -18,8 +18,9 @@
   import { backOf, backState, hrefOfView, sameView, viewOfSearch } from './address';
   import type { FlightsView } from './address';
   import { dotStates, dotStatesInTurns } from './layer';
-  import { POLL_MS, isStale } from './data';
+  import { POLL_MS, isStale, trackRecordFits } from './data';
   import type { Airport, FlightsFiles, LiveRead, WaiversRead } from './data';
+  import type { FlightsTrackRecord } from '../../types/generated';
   import { mountFlightsLayer } from './layer';
   import type { FlightsLayer } from './layer';
   import { searchFlights } from './search';
@@ -75,6 +76,22 @@
 
   const byCode = $derived(new Map((airports ?? []).map((airport) => [airport.code, airport])));
   const zones = $derived(new Map((airports ?? []).map((airport) => [airport.code, airport.tz])));
+  /** The track record, read once the menu opens: its line is there only to open real scores. */
+  let track = $state<FlightsTrackRecord | null>(null);
+  $effect(() => {
+    if (!menuOpen) return;
+    void files.trackRecord().then((read) => {
+      track = read;
+    });
+  });
+  /**
+   * Whether the menu offers the track record: only where its scores are for the chances on the
+   * map (LR-SF2, trackRecordFits). A record of another model (an older refit the host still
+   * holds) would open a panel with no score in it, so its line is left out.
+   */
+  const trackShown = $derived(
+    track !== null && live !== null && zones.size > 0 && trackRecordFits(track, live.file, zones),
+  );
   /** The saved trip open (`&page=trips&trip=<id>`), once the trips are read. */
   const openTrip = $derived.by(() => {
     const id = view.kind === 'trips' ? view.trip : null;
@@ -715,13 +732,15 @@
           go({ kind: 'storms' });
         }}>{flightsCopy.menu.storms}</button
       >
-      <button
-        type="button"
-        onclick={() => {
-          menuOpen = false;
-          go({ kind: 'record' });
-        }}>{flightsCopy.menu.record}</button
-      >
+      {#if trackShown}
+        <button
+          type="button"
+          onclick={() => {
+            menuOpen = false;
+            go({ kind: 'record' });
+          }}>{flightsCopy.menu.record}</button
+        >
+      {/if}
       <button
         type="button"
         onclick={() => {

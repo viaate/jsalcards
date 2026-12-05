@@ -75,6 +75,8 @@ interface Files {
   readonly routes?: Readonly<Record<string, readonly unknown[]>>;
   /** flights/track-record.json. */
   readonly track?: unknown;
+  /** The model the live file names its chances as from (its `fit`); none by default. */
+  readonly fit?: string;
 }
 
 function airport(code: string, zone: string, cancel: number, made: Date, programs: unknown[] = []) {
@@ -252,6 +254,7 @@ async function serveFlights(page: Page, files: Files): Promise<void> {
       ...(files.over?.JFK === undefined ? [] : [airport('JFK', 'America/New_York', 3, made)]),
       ...(files.extra ?? []).map(([code, zone, cancel]) => airport(code, zone, cancel, made)),
     ].map((entry) => ({ ...entry, ...(files.over?.[entry.code] ?? {}) })),
+    ...(files.fit === undefined ? {} : { fit: files.fit }),
   };
   const routes = {
     schema_version: 1,
@@ -1492,6 +1495,78 @@ test('shows no track record count the live file contradicts, and a record that f
     { timeout: 60_000 },
   );
   await expect(page.getByTestId('flights-track-not-shown')).toHaveCount(0);
+});
+
+test('offers the track record only where its scores are of the model the map shows', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  // Every gate of this record fits the map's chances: only the models the files name differ.
+  const record = (fit: string | null) => ({
+    schema_version: 1,
+    generated_at: '2026-11-22T14:11:13Z',
+    test_first: '2025-10-01',
+    test_last: '2026-09-30',
+    usual_first: '2024-10-01',
+    usual_last: '2025-09-30',
+    tests: [
+      {
+        target: 0,
+        lead: 1,
+        skill: 0.05,
+        skill_published: 0.04,
+        skill_confirmed: 0.03,
+        published: 3,
+        tested: 351,
+        bins: [],
+      },
+    ],
+    airports: ['DEN', 'LAX', 'MCI'].map((code) => ({ code, passed: [31, 31, 31, 31, 31] })),
+    months: [],
+    ...(fit === null ? {} : { fit }),
+  });
+  const menu = page.getByRole('button', { name: 'Flights menu' });
+  const offered = page.getByRole('button', { name: 'How our flight chances did' });
+  for (const [fit, shown] of [
+    ['0123456789abcdef', true],
+    ['fedcba9876543210', false],
+    [null, false],
+  ] as const) {
+    await page.unrouteAll({ behavior: 'wait' });
+    await serveFlights(page, {
+      generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+      fit: '0123456789abcdef',
+      track: record(fit),
+    });
+    await page.goto('/?mode=flights');
+    await expect(page.locator('.fl-updated')).toBeVisible({ timeout: 60_000 });
+    // The menu reads the record as it opens: its line is judged once the read is in.
+    const read = page.waitForResponse((response) =>
+      response.url().endsWith('/flights/track-record.json'),
+    );
+    await menu.click();
+    await read;
+    await expect(page.getByRole('button', { name: 'My trips' })).toBeVisible();
+    if (shown) {
+      await expect(offered).toBeVisible();
+      await offered.click();
+      await expect(page.getByTestId('flights-track')).toContainText(
+        'Beat the usual rate by 4%. Passed the test at 3 of 351 airports.',
+        { timeout: 30_000 },
+      );
+    } else {
+      // The record of another model, or of none named: no line that opens a panel of nothing.
+      await page.waitForTimeout(500);
+      await expect(offered).toHaveCount(0);
+      // Opened by its address, it says plainly that its scores are not shown, with their date.
+      await page.goto('/?mode=flights&page=record');
+      await expect(page.getByTestId('flights-track-not-shown')).toHaveText(
+        'These scores are from Nov 22, 2026. They are not for the chances on the map now, so we do not show them.',
+        { timeout: 60_000 },
+      );
+      await expect(page.getByTestId('flights-track')).toHaveCount(0);
+    }
+  }
 });
 
 test('draws Flights in the light theme in its own tokens', async ({ page, context }) => {

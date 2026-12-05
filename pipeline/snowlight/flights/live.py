@@ -215,6 +215,12 @@ class Pass:
     """The report stations whose observed reports reach the newest run
     (:func:`snowlight.flights.inputs.fresh_stations`): any other airport shows the usual rate."""
 
+    @property
+    def fit(self) -> str | None:
+        """The model file the pass's chances come from (``fit``), so the page shows a track
+        record's scores only where they are of this model."""
+        return self.artifact.digest()
+
     def block_table(self) -> pl.DataFrame:
         """Per airport, run, day and block: the features of every whole block of lead class 1
         to 3 in the 00Z runs read (empty without one)."""
@@ -306,6 +312,7 @@ class Pass:
                 slot=self.slot or slot_of(self.now),
                 stamp=stamp_of(self.now),
                 airports=tuple(entries),
+                fit=self.fit,
                 **header,
             )
             document.to_json_bytes()  # as the file is written and read back
@@ -360,6 +367,7 @@ class Pass:
             weather_at=None,
             observed_at=None,
             airports=tuple(entries),
+            fit=self.fit,
         )
 
     def _entry(

@@ -303,6 +303,11 @@
       ],
       "type": "array"
     },
+    "FlightsFitDigest": {
+      "description": "Which fitted model file: the first 16 hex digits of the SHA-256 of its JSON as published (snowlight.flights.artifact.Artifact.digest).",
+      "pattern": "^[0-9a-f]{16}$",
+      "type": "string"
+    },
     "FlightsKind": {
       "description": "A kind of weather in an airport's own record.",
       "enum": [
@@ -566,6 +571,17 @@
       ],
       "description": "When the NWS alerts were read; none: they could not be read."
     },
+    "fit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FlightsFitDigest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The model file the chances come from (FlightsFitDigest); none in older files. The track record's scores are for the map's chances only where its own fit is this one."
+    },
     "generated_at": {
       "$ref": "#/$defs/UtcInstant"
     },
@@ -633,7 +649,8 @@
     "alerts_at",
     "weather_at",
     "observed_at",
-    "airports"
+    "airports",
+    "fit"
   ],
   "title": "FlightsLive",
   "type": "object",

@@ -50,11 +50,14 @@ ADDED_LATER: frozenset[tuple[str, str]] = frozenset(
     {
         ("live-day", "details"),
         ("flights-track-record", "fallback"),
+        ("flights-track-record", "fit"),
+        ("flights-live", "fit"),
     }
 )
 """Top-level fields added after files were published, with a default, so the files written before
 them (a day timeline the predictor's labels read back for weeks; the host's track record before
-the rough-weather fallback) still read: as none."""
+the rough-weather fallback, and the live files and track record before they named their model)
+still read: as none."""
 
 
 def test_every_field_is_required(entry: PublishedFile) -> None:

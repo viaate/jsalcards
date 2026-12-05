@@ -5,6 +5,7 @@
   "test_last": "2026-09-30",
   "usual_first": "2022-10-01",
   "usual_last": "2025-09-30",
+  "fit": "0123456789abcdef",
   "tests": [
     {
       "target": 0,

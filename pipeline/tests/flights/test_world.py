@@ -758,6 +758,7 @@ def _monthly(  # noqa: PLR0913 - the parts of one run
     committed_last: date = date(2026, 8, 31),
     first_run: date = FIRST_RUN,
     get_iem: Callable[[str], bytes | None] | None = None,
+    committed: artifact.Artifact | None = None,
 ) -> monthly.Outcome:
     host = fake.publisher()
     return monthly.run(
@@ -777,6 +778,7 @@ def _monthly(  # noqa: PLR0913 - the parts of one run
         first_month=first,
         first_run=first_run,
         get_iem=get_iem,
+        committed=committed,
     )
 
 
@@ -977,6 +979,58 @@ def test_an_empty_host_gets_the_whole_build_with_no_new_month(raw: Path, tmp_pat
     assert "nothing new" in again.said
 
 
+def test_a_host_record_of_another_model_is_published_again_with_the_model_in_use(
+    trained: tuple[Path, Path], raw: Path, tmp_path: Path
+) -> None:
+    # The live host held a track record of an older refit (Nov 22 2026) beside the committed
+    # model the live pass used, so no score could show: a record must name the model in use.
+    committed = artifact.read(trained[1])
+    fake = GitHubFake(clock=lambda: datetime(2026, 11, 23, 9, 41, tzinfo=UTC))
+    lines: list[str] = []
+    first = _monthly(
+        raw, tmp_path / "a", fake, lines, committed_last=committed.test_last, committed=committed
+    )
+    assert first.published > 0, first.said
+    tree = fake.tree()
+    served = tree["v1/flights/model.json"]
+    record = FlightsTrackRecord.from_json_bytes(tree["v1/flights/track-record.json"])
+    # The record names its model, and it is the one the live pass then uses.
+    in_use = artifact.choose(committed, served)
+    assert record.fit is not None
+    assert record.fit == in_use.digest() == artifact.Artifact.from_bytes(served).digest()
+    host = fake.publisher()
+    read = lambda key: host.read(f"v1/{key}")  # noqa: E731 - the host as the run reads it
+    assert monthly.host_record_fits(read, committed)
+    again = _monthly(
+        raw, tmp_path / "b", fake, lines, committed_last=committed.test_last, committed=committed
+    )
+    assert again.published == 0
+    assert "nothing new" in again.said
+    # A record of another model (here one that names none, as the host's of Nov 22) is replaced.
+    old = record.model_copy(update={"fit": None})
+    host.write({"v1/flights/track-record.json": old.to_json_bytes()})
+    assert not monthly.host_record_fits(read, committed)
+    third = _monthly(
+        raw, tmp_path / "c", fake, lines, committed_last=committed.test_last, committed=committed
+    )
+    assert third.published > 0, third.said
+    assert "not of the model the live pass uses" in " ".join(lines)
+    fixed = FlightsTrackRecord.from_json_bytes(fake.tree()["v1/flights/track-record.json"])
+    assert fixed.fit == artifact.choose(committed, fake.tree()["v1/flights/model.json"]).digest()
+
+
+def test_the_live_file_names_the_model_its_chances_come_from(trained: tuple[Path, Path]) -> None:
+    made = artifact.read(trained[1])
+    runs = list(nbs.parse(bulletin(datetime(2026, 9, 9, tzinfo=UTC), {"KAAA": calm()})))
+    document = _pass(made, runs, datetime(2026, 9, 9, 1, 5, tzinfo=UTC))
+    assert document.fit == made.digest()
+    assert len(made.digest()) == 16
+    # Read and written again, the model keeps its name: the committed file and its published
+    # copy name the same fit.
+    assert artifact.Artifact.from_bytes(made.to_bytes()).digest() == made.digest()
+    assert FlightsLive.from_json_bytes(document.to_json_bytes()).fit == made.digest()
+
+
 def test_a_build_that_does_not_validate_or_is_over_its_budget_is_never_seeded(
     trained: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1160,7 +1214,18 @@ def test_a_newer_served_refit_is_used(trained: tuple[Path, Path]) -> None:
     assert cli.choose_model(committed, served).test_last == date(2026, 10, 31)
     assert cli.choose_model(committed, None) is committed
     assert cli.choose_model(committed, b"junk") is committed
-    assert cli.choose_model(committed, committed.to_bytes()) is committed
+    # A refit of the same test year is the one published with its track record: it is used, so
+    # the map's chances and the record's scores are one model's.
+    same = artifact.Artifact.from_bytes(committed.to_bytes())
+    key = next(iter(same.model.fitted))
+    fitted = same.model.fitted[key]
+    same.model.fitted[key] = dataclasses.replace(fitted, intercept=fitted.intercept + 0.5)
+    assert same.digest() != committed.digest()
+    assert cli.choose_model(committed, same.to_bytes()).digest() == same.digest()
+    # An older one never is.
+    older = artifact.Artifact.from_bytes(committed.to_bytes())
+    older.test_last = date(2026, 8, 31)
+    assert cli.choose_model(committed, older.to_bytes()) is committed
     # A newer file that does not validate against its schema is never used.
     broken = json.loads(served)
     broken["fits"][0]["scale"][0] = -1.0

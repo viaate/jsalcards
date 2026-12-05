@@ -78,6 +78,16 @@ type FlightsSlot = Annotated[
     StringConstraints(pattern=r"^slot-[0-2]$"),
     Field(description="One of the three live files the passes take in turn."),
 ]
+type FlightsFitDigest = Annotated[
+    str,
+    StringConstraints(pattern=r"^[0-9a-f]{16}$"),
+    Field(
+        description=(
+            "Which fitted model file: the first 16 hex digits of the SHA-256 of its JSON as"
+            " published (snowlight.flights.artifact.Artifact.digest)."
+        )
+    ),
+]
 type FlightsReplayId = Annotated[
     str,
     StringConstraints(pattern=r"^[A-Z0-9]{3}-\d{4}-\d{2}-\d{2}$"),
@@ -412,6 +422,13 @@ class FlightsLive(PublishedModel):
         )
     )
     airports: tuple[FlightsAirportLive, ...]
+    fit: FlightsFitDigest | None = Field(
+        default=None,
+        description=(
+            "The model file the chances come from (FlightsFitDigest); none in older files. The"
+            " track record's scores are for the map's chances only where its own fit is this one."
+        ),
+    )
 
 
 # --- routes ------------------------------------------------------------------------------------
@@ -647,6 +664,13 @@ class FlightsTrackRecord(PublishedModel):
             "Per airport on a rough-weather band's list, per target in FlightsTarget order, the"
             " lead classes where a block in that band shows the model's chance though the"
             " airport's own gate failed (empty in older files)."
+        ),
+    )
+    fit: FlightsFitDigest | None = Field(
+        default=None,
+        description=(
+            "The model file these scores are of (FlightsFitDigest), published with it; none in"
+            " older files."
         ),
     )
 

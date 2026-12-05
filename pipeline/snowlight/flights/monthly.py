@@ -26,6 +26,7 @@ from typing import Final
 
 import polars as pl
 
+from snowlight.flights.artifact import Artifact, choose
 from snowlight.flights.bts import Month, kept_months, months, scan
 from snowlight.flights.live import ARCHIVE_DAYS, archive_path
 from snowlight.flights.model import ROUGH_SHARE
@@ -338,6 +339,38 @@ def host_has_files(read_host: Get) -> bool:
     return True
 
 
+def host_record_fits(read_host: Get, committed: Artifact) -> bool:
+    """Whether the host's track record is of the model the live pass uses now
+    (:func:`snowlight.flights.artifact.choose` of the committed model and the served refit): its
+    ``fit`` is that model's. A record of another model (an older refit, or one with no ``fit``)
+    is never left beside the map's chances: the run then builds and publishes everything, so the
+    model and its record are published together."""
+    data = read_host(TRACK_KEY)
+    if data is None:
+        return False
+    try:
+        record = FlightsTrackRecord.from_json_bytes(data)
+    except ValueError:
+        return False
+    return record.fit == choose(committed, read_host(MODEL_KEY)).digest()
+
+
+def host_whole(read_host: Get, committed: Artifact | None, log: Log) -> bool:
+    """Whether the host holds the Flights files (:func:`host_has_files`) and, with the committed
+    model given, a track record of the model the live pass uses (:func:`host_record_fits`);
+    when not, says why the run builds and publishes them all."""
+    if not host_has_files(read_host):
+        log("flights monthly: the host lacks the Flights files: building and publishing them all")
+        return False
+    if committed is not None and not host_record_fits(read_host, committed):
+        log(
+            "flights monthly: the host's track record is not of the model the live pass uses: "
+            "building and publishing the model and its record together"
+        )
+        return False
+    return True
+
+
 def publishable(out: Path) -> dict[str, bytes]:
     """Every file of a build folder (``out``: ``files/`` and ``model.json.gz``) by its key on the
     host, once the whole build validates (:func:`snowlight.schemas.site.validate_site`).
@@ -486,12 +519,15 @@ def run(  # noqa: PLR0913, PLR0917 - the steps of one run, each one injectable f
     first_month: Month = HISTORY_FIRST,
     first_run: date = FIRST_RUN,
     get_iem: Get | None = None,
+    committed: Artifact | None = None,
 ) -> Outcome:
     """One monthly run: check for a new BTS month, fetch what the cache lacks (bounded), then,
     once the history is whole and the host has not published that month yet, score every
     month after the published one that the host's track record lacks, refit, rebuild and
     publish everything in one write. What is published is read back from the host each run,
-    so a run stopped anywhere before the publish is done again the next day."""
+    so a run stopped anywhere before the publish is done again the next day. ``committed``: the
+    committed model; with it, a host track record that is not of the model the live pass uses
+    (:func:`host_record_fits`) is published again with a refit, as a host without the files is."""
     from snowlight.flights import history  # noqa: PLC0415
 
     budget = budget if budget is not None else Budget()
@@ -549,11 +585,9 @@ def run(  # noqa: PLR0913, PLR0917 - the steps of one run, each one injectable f
             + "); the next run goes on",
         )
     done = published_through(read_host, committed_last)
-    whole = host_has_files(read_host)
+    whole = host_whole(read_host, committed, log)
     if (done.year, done.month) >= (newest.year, newest.month) and whole:
         return Outcome(EXIT_OK, fetched=fetched, said=f"published through {done.key}: nothing new")
-    if not whole:
-        log("flights monthly: the host lacks the Flights files: building and publishing them all")
     old = scored_months(read_host)
     have = {score.month for score in old}
     scores: list[FlightsMonthScore] = []

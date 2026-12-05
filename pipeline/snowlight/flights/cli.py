@@ -215,15 +215,9 @@ MODEL_KEY: Final = "flights/model.json"
 def choose_model(
     committed: artifact_module.Artifact, served: bytes | None
 ) -> artifact_module.Artifact:
-    """The served refit when it validates against its schema (``flights/model.json``) and its
-    test year is newer, else the committed model."""
-    if served is None:
-        return committed
-    try:
-        refit = artifact_module.Artifact.from_bytes(served)
-    except ValueError:
-        return committed
-    return refit if refit.test_last > committed.test_last else committed
+    """The model the live pass uses (:func:`snowlight.flights.artifact.choose`): the served
+    refit when it validates and its test year is not older than the committed model's."""
+    return artifact_module.choose(committed, served)
 
 
 PASS_SECONDS: Final = 360.0
@@ -546,6 +540,7 @@ def run_monthly(args: argparse.Namespace) -> int:
                 log=_say,
                 today=datetime.now(UTC).date(),
                 committed_last=artifact_module.read(artifact_module.MODEL_FILE).test_last,
+                committed=artifact_module.read(artifact_module.MODEL_FILE),
                 train_all=build.train_all,
                 static_all=build.static_all,
                 stations=sorted({a.wx for a in table}),

@@ -73,6 +73,11 @@ function instantOrNull(value: unknown): string | null {
   return isInstant(value) ? value : null;
 }
 
+/** A model file's digest (the files' `fit`), or null: none in older files. */
+function fitOrNull(value: unknown): string | null {
+  return typeof value === 'string' && /^[0-9a-f]{16}$/.test(value) ? value : null;
+}
+
 // Airports -----------------------------------------------------------------------------
 
 /** One airport as the page draws it. */
@@ -184,6 +189,7 @@ export function readLive(latest: unknown, slot: unknown): LiveRead | null {
     weather_at: instantOrNull(slot.weather_at),
     observed_at: instantOrNull(slot.observed_at),
     airports,
+    fit: fitOrNull(slot.fit),
   };
   const at = Date.parse(file.generated_at);
   const named = isObject(latest) && latest.stamp === file.stamp;
@@ -416,13 +422,18 @@ export function testYearReadBefore(first: string, last: string): boolean {
  * the record passed is no contradiction: the files show the usual rate there too when the
  * airport's observations are not fresh or the day follows a storm (live.py _chance). A forecast
  * at an airport on one of the record's rough-weather lists (`fallback`) for that target and lead
- * is the record's model too.
+ * is the record's model too. Where the live file names its model (`fit`), the record must name the
+ * same one: a record of another model is never shown, even where its gates happen to fit.
  */
 export function trackRecordFits(
   record: FlightsTrackRecord,
   live: FlightsLive,
   zones: ReadonlyMap<string, string>,
 ): boolean {
+  // The live file names the model its chances come from: a record of another model, or one that
+  // names none (made before the files named it), is never the map's, whatever its gates say.
+  const said = fitOrNull(live.fit);
+  if (said !== null && fitOrNull(record.fit) !== said) return false;
   const airports: unknown = record.airports;
   if (!Array.isArray(airports)) return false;
   const passed = new Map<string, readonly number[]>();

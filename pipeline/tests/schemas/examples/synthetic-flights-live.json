@@ -7,6 +7,7 @@
   "alerts_at": "2026-11-21T18:19:30Z",
   "weather_at": null,
   "observed_at": null,
+  "fit": "0123456789abcdef",
   "airports": [
     {
       "code": "AAA",

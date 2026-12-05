@@ -303,7 +303,8 @@
     "slot": "slot-1",
     "stamp": "20261121T1820Z",
     "weather_at": null,
-    "observed_at": null
+    "observed_at": null,
+    "fit": "0123456789abcdef"
   },
   "programs": [
     {

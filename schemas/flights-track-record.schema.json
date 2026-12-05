@@ -61,6 +61,11 @@
       "title": "FlightsBin",
       "type": "object"
     },
+    "FlightsFitDigest": {
+      "description": "Which fitted model file: the first 16 hex digits of the SHA-256 of its JSON as published (snowlight.flights.artifact.Artifact.digest).",
+      "pattern": "^[0-9a-f]{16}$",
+      "type": "string"
+    },
     "FlightsLeadMask": {
       "description": "One bit per lead class, 1 (bit 0) to 3 (bit 2).",
       "maximum": 7,
@@ -359,6 +364,17 @@
       },
       "type": "array"
     },
+    "fit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FlightsFitDigest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The model file these scores are of (FlightsFitDigest), published with it; none in older files."
+    },
     "generated_at": {
       "$ref": "#/$defs/UtcInstant"
     },
@@ -402,7 +418,8 @@
     "tests",
     "airports",
     "months",
-    "fallback"
+    "fallback",
+    "fit"
   ],
   "title": "FlightsTrackRecord",
   "type": "object",

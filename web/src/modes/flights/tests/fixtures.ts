@@ -61,6 +61,7 @@ export function liveFile(
     weather_at: generatedAt,
     observed_at: '2026-01-05T00:00:00Z',
     airports,
+    fit: null,
   };
 }
 

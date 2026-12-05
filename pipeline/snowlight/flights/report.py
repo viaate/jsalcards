@@ -116,11 +116,13 @@ def track_record(  # noqa: PLR0913 - the record's parts
     months: Sequence[FlightsMonthScore] = (),
     *,
     fallback: Mapping[str, Sequence[int]] | None = None,
+    fit: str | None = None,
 ) -> FlightsTrackRecord:
     """The track record file: the held-out year, the dated window of the usual rates, and
     every month scored since. ``fallback``: per airport on a rough-weather band's list, the lead
     classes it shows the model's chance at though its own gate failed
-    (:meth:`snowlight.flights.artifact.Artifact.fallback_gates`)."""
+    (:meth:`snowlight.flights.artifact.Artifact.fallback_gates`). ``fit``: the model file the
+    scores are of (:meth:`snowlight.flights.artifact.Artifact.digest`)."""
     first = tests[0]
     split = first.split
     return FlightsTrackRecord(
@@ -150,6 +152,7 @@ def track_record(  # noqa: PLR0913 - the record's parts
             FlightsAirportGate(code=code, passed=(masks[0], masks[1], masks[2], masks[3], masks[4]))
             for code, masks in sorted((fallback or {}).items())
         ),
+        fit=fit,
     )
 
 
