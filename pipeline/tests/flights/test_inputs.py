@@ -120,6 +120,11 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!AAA 01/001 AAA AD AP CLSD TO ALL INTL ARR", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL CARGO OPS", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL PJE", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL HEAVY ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL WIDEBODY ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ADG V ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL PRIVATE ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL AIR TAXI OPS", False),
         # The FAA's own closures today (Dec 5 2026), with their phone numbers: none to airlines.
         (
             "!LAX 05/277 LAX AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR CTC ATLANTIC "

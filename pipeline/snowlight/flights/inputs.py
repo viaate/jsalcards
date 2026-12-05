@@ -103,10 +103,12 @@ _EVERY_TRAFFIC = re.compile(
     re.I | re.S,
 )
 # Words after every flight that leave only some of it: a size or weight ("ACFT WINGSPAN MORE
-# THAN 118FT", "ACFT WT MORE THAN 100000LBS") or a condition ("ACFT WITH", "ACFT WITHOUT").
+# THAN 118FT", "ACFT WT MORE THAN 100000LBS", "ALL HEAVY ACFT", "ALL ADG V ACFT") or a condition
+# ("ACFT WITH", "ACFT WITHOUT").
 _SIZE = re.compile(
     r"\b(?:WITH|WITHOUT|MORE|LESS|OVER|UNDER|GREATER|ABOVE|BELOW|EXCEEDING|LARGER|SMALLER|"
-    r"WINGSPAN|WING\s+SPAN|WT|WEIGHT|LBS?|LENGTH|INDEX)\b",
+    r"WINGSPAN|WING\s+SPAN|WT|WEIGHT|LBS?|LENGTH|INDEX|HEAVY|LARGE|SUPER|WIDE[\s-]*BODY|ADG|"
+    r"GROUP)\b",
     re.I,
 )
 # A fire and rescue index of A or B (or higher) is nearly every airline flight, not a size.
@@ -126,14 +128,15 @@ _SCHEDULED = re.compile(r"(?<!NON )(?<!NON-)(?<!UN)\b(?:SKED|SCHEDULED)\b", re.I
 _NON_SCHEDULED = re.compile(r"\b(?:NON|UN)[\s-]*(?:SKED|SCHEDULED)\b", re.I)
 # Traffic words that name one kind of flight that is never an airline's scheduled one: the
 # non-scheduled (NON SKED ACR, NON PART 121, ACFT NOT AIR CARRIER), transient, general aviation,
-# charter, cargo, international, military (never "NON MIL", which is every civil flight),
-# rotorcraft and other craft, VFR alone (never "IFR AND VFR"), parachute jumping and training.
+# charter, private, corporate and air taxi, cargo, international, military (never "NON MIL",
+# which is every civil flight), rotorcraft and other craft, VFR alone (never "IFR AND VFR"),
+# parachute jumping and training.
 # Traffic with any of them is that traffic alone, whatever else it names (TO ALL NON SKED ACFT,
 # TO TRANSIENT PSGR CHARTER); an exception with one in an item does not let airline flights in.
 _NARROW_TRAFFIC = re.compile(
     r"\b(?:NON|NOT|OTHER\s+THAN)[\s-]*(?:SKED|SCHEDULED|ACR|AIR\s*CARRIERS?|PART\s*121)\b|"
     r"\bUN[\s-]*(?:SKED|SCHEDULED)\b|\bTRANSIENT\b|\bGA\b|\bGENERAL\s+AVIATION\b|\bCHARTERS?\b|"
-    r"\bCARGO\b|\bINTL\b|\bINTERNATIONAL\b|"
+    r"\bPRIVATE\b|\bCORPORATE\b|\bAIR\s+TAXI\b|\bCARGO\b|\bINTL\b|\bINTERNATIONAL\b|"
     r"(?<!NON )(?<!NON-)\bMIL(?:ITARY)?\b|\bHEL\b|\bHELICOPTERS?\b|\bROTORCRAFT\b|\bVTOL\b|"
     r"\bUAS\b|\bDRONES?\b|(?<!IFR AND )\bVFR\b(?!\s+AND\s+IFR\b)|\bPJE\b|\bPARACHUTE\b|"
     r"\bTNG\b|\bTRAINING\b|\bPRACTICE\b|\bSTUDENT\b|\bTOUCH\s+AND\s+GO\b|\bGLIDERS?\b|"

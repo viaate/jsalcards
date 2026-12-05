@@ -456,12 +456,12 @@ DEP", "TO ALL TKOF AND LDG", "TO ALL IFR AND VFR OPS") is every flight whatever 
 ACFT AND VEH", "TO ALL ACFT SNOW REMOVAL"), unless what follows narrows it. So "CLSD TO V-22
 VTOL", "CLSD TO F-35 VTOL" (HNL, Nov 26 to Dec 29 2026) and "CLSD TO NON SKED TRANSIENT GA ACFT"
 are left out, as is any traffic that names a narrower kind (non-scheduled, transient, general
-aviation, charter, cargo, international, military, rotorcraft, drones, VFR alone, training and
-the like), with "ALL" or not ("CLSD TO ALL HEL", "CLSD TO NON SKED ACR OPS"), or aircraft of a
-size, weight or condition ("TO ACFT WINGSPAN MORE THAN 118FT", "TO ACFT WITH ..."; a fire index
-of B or more, "ARFF INDEX B OR HIGHER", is nearly every airline flight and counts). An exception
-for airline flights ("EXC SKED", "EXC SKED ACR AND MIL", "EXC SKED NON SKED AND MIL ACFT")
-leaves it out; any other keeps it ("CLSD EXC PPR" is closed to every flight not cleared in
+aviation, charter, private, air taxi, cargo, international, military, rotorcraft, drones, VFR
+alone, training and the like), with "ALL" or not ("CLSD TO ALL HEL", "CLSD TO NON SKED ACR
+OPS"), or aircraft of a size, weight or condition ("TO ACFT WINGSPAN MORE THAN 118FT", "TO ALL
+HEAVY ACFT", "TO ACFT WITH ..."; a fire index of B or more, "ARFF INDEX B OR HIGHER", is nearly
+every airline flight and counts). An exception for airline flights ("EXC SKED", "EXC SKED ACR
+AND MIL", "EXC SKED NON SKED AND MIL ACFT") leaves it out; any other keeps it ("CLSD EXC PPR" is closed to every flight not cleared in
 advance, and airline schedules do not fly on such a clearance; nor on "EXC NON SKED ACR"). One
 runway's closing is not the airport's, every runway's ("RWY ALL CLSD") is. The notice's own span
 and its hours each day ("DLY 0500-1300", "0500-1300 DLY", UTC) must hold the pass's time; hours
