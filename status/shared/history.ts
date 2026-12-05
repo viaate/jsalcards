@@ -258,6 +258,34 @@ export function missIn(value: unknown): Miss | null {
   return { since, runs: out };
 }
 
+/**
+ * The summary as the store holds it (JSON text), with each part added later (LATER) that it
+ * lacks put in. Such a summary was written before that part's first check, and the checker's
+ * next tick has the part. Until then the part is drawn as not checked: its checks begin at the
+ * next tick, so it has no reading, no day before them and no problem, and the page draws the
+ * parts the summary has beside it rather than nothing. Any other text is given back as it is.
+ */
+export function withLaterParts(text: string): string {
+  let read: unknown;
+  try {
+    read = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (typeof read !== 'object' || read === null) return text;
+  const summary = read as Partial<Summary>;
+  const { parts, days, now } = summary;
+  const lacking = LATER.filter((part) => !parts?.[part] || !days?.[part]);
+  if (lacking.length === 0 || !parts || !days?.site || typeof now !== 'number') return text;
+  const next = (Math.floor(now / TICK) + 1) * TICK;
+  for (const part of lacking) {
+    parts[part] = { s: 'unknown' };
+    days[part] = days.site.map((): [number, number, number] => [0, 0, 0]);
+    summary.starts = { ...summary.starts, [part]: next };
+  }
+  return JSON.stringify(summary);
+}
+
 /** Take one sample in: the rows it changes, and the summary once they are written. */
 export function step(before: Before, sample: Sample): Stepped {
   const { first, add, opened, changed, miss, starts, begun } = advance(before, sample);

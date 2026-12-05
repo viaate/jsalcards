@@ -2,8 +2,12 @@
  * GET /api/status: the checker's summary as it is in the store, with this server's clock. It
  * reads nothing of the request, logs nothing and sets no cookie. It is never answered from a
  * cache: an answer kept for a while would carry an old `served`, and the page, which counts
- * from `served`, would read its clock as that much behind.
+ * from `served`, would read its clock as that much behind. A summary written before a part
+ * added later was first checked gets that part as not checked yet (`withLaterParts`), so the
+ * page, which draws only a summary with every part, never goes blank until the next tick.
  */
+
+import { withLaterParts } from '../../../shared/history.ts';
 
 interface Env {
   DB: D1Database;
@@ -17,7 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     const row = await env.DB.prepare("SELECT v FROM meta WHERE k = 'summary'").first<{
       v: string;
     }>();
-    summary = row === null ? 'null' : row.v;
+    summary = row === null ? 'null' : withLaterParts(row.v);
   } catch {
     return new Response('{"error":"store"}', {
       status: 503,

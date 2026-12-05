@@ -9,7 +9,7 @@ import {
   FLIGHTS_LATE,
   judgeFile,
 } from '../shared/judge.ts';
-import { INCIDENTS_MAX } from '../shared/history.ts';
+import { INCIDENTS_MAX, withLaterParts } from '../shared/history.ts';
 import { DAY, FILE_PARTS, PARTS, TICK } from '../shared/types.ts';
 import type { Part, State, Summary, SummaryIncident } from '../shared/types.ts';
 import * as page from '../page/src/view.ts';
@@ -1564,6 +1564,45 @@ test('a day note is drawn as every other line: its tied runs in boxes', () => {
   const lines = html.match(/<p class="(?:none|what|when)[^"]*">.*?<\/p>/g) ?? [];
   assert.equal(lines.length > 0, true);
   for (const line of lines) assert.equal(line.includes('\u00a0'), false, line);
+});
+
+test('a summary written before Flights was checked draws every other part, and Flights as not checked', () => {
+  // The checker's summary from before the deploy that added Flights, four parts all working,
+  // as the status API answers it (withLaterParts).
+  const summary = summaryWith({});
+  const older = structuredClone(summary) as Partial<Summary> & Summary;
+  delete (older.parts as Partial<Summary['parts']>).flights;
+  delete (older.days as Partial<Summary['days']>).flights;
+  delete older.starts;
+  const answered = JSON.parse(withLaterParts(JSON.stringify(older))) as unknown;
+  const read = readAnswer(200, { served: NOW + 100, summary: answered });
+  assert.notEqual(read, null);
+  const view = data(read!.summary);
+  // Nothing is said to work that was not checked: the headline says not everything was.
+  assert.equal(view.banner.lead, 'We could not check everything.');
+  assert.deepEqual(
+    view.parts.map((row) => [row.part, row.word]),
+    [
+      ['site', 'Working'],
+      ['closings', 'Working'],
+      ['chances', 'Working'],
+      ['accounts', 'Working'],
+      ['flights', 'Could not check'],
+    ],
+  );
+  assert.equal(view.parts.find((row) => row.part === 'flights')!.updated, 'Update time not known.');
+  // Its days are before its checks began, never days it was not checked or worked.
+  const flights = view.history.find((block) => block.part === 'flights')!;
+  assert.equal(
+    flights.bars.every((bar) => bar.cls === 'before' || bar.cls === 'yet'),
+    true,
+  );
+  assert.equal(view.history.find((block) => block.part === 'site')!.mid, '100% of checks working');
+  // No day of it is told as a problem.
+  assert.equal(
+    probs(view).some((problem) => problem.what.includes('Flights')),
+    false,
+  );
 });
 
 test('a part added later says nothing of the days before its checks began', () => {

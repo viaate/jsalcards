@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { onRequest, onRequestGet } from '../page/functions/api/status.ts';
 import { tick } from '../prober/src/tick.ts';
+import { withLaterParts } from '../shared/history.ts';
+import type { Summary } from '../shared/types.ts';
 import { Net, WHERE, healthy, startStore } from './harness.ts';
 import type { Store } from './harness.ts';
 
@@ -50,6 +52,38 @@ test('the summary as the checker wrote it, with the headers and no cookie', asyn
     `{"served":${(JSON.parse(text) as { served: number }).served},"summary":${row}}`,
   );
   assert.equal((JSON.parse(text) as { summary: { now: number } }).summary.now, t);
+});
+
+test('a summary written before Flights was checked is answered with Flights not checked yet', async () => {
+  // The store as the checker left it before the deploy that added Flights: no Flights part.
+  const t = 1_800_000_600;
+  await tick({ ...WHERE, DB: store.db }, t, healthy(new Net(t * 1000 + 2000)));
+  const row = (await store.sql<{ v: string }>("SELECT v FROM meta WHERE k = 'summary'"))[0]!.v;
+  const older = JSON.parse(row) as Summary;
+  delete (older.parts as Partial<Summary['parts']>).flights;
+  delete (older.days as Partial<Summary['days']>).flights;
+  delete older.starts;
+  const text = JSON.stringify(older);
+  const answer = (await (
+    await call(onRequestGet, {
+      prepare: () => ({ first: () => Promise.resolve({ v: text }) }),
+    })
+  ).json()) as { summary: Summary };
+  const summary = answer.summary;
+  // Every part the page draws; Flights with no reading, no day and its checks from the next tick.
+  assert.deepEqual(summary.parts.flights, { s: 'unknown' });
+  assert.equal(summary.days.flights.length, older.days.site.length);
+  assert.equal(
+    summary.days.flights.every((day) => day.every((n) => n === 0)),
+    true,
+  );
+  assert.deepEqual(summary.starts, { flights: t + 300 });
+  assert.deepEqual(summary.parts.site, older.parts.site);
+  assert.deepEqual(summary.days.site, older.days.site);
+  // A summary with every part, and text that is not one, are answered as they are.
+  assert.equal(withLaterParts(row), row);
+  assert.equal(withLaterParts('null'), 'null');
+  assert.equal(withLaterParts('{"v":1'), '{"v":1');
 });
 
 test('a store that fails is a 503 that is not cached', async () => {

@@ -13,9 +13,12 @@ looks at five parts:
 Flights was added after the checks began (Dec 2026): it is checked from a first tick of its own
 (the store's `start:flights`, the summary's `starts`), so its days before that are days before
 its checks began (light grey, "before checks began"), never days it was not checked, and no day
-in "Past problems" is listed for them. The page draws no summary the checker wrote before it
-checked Flights: for the first tick after the deploy (5 minutes at most) it says it cannot load
-the status and asks again a minute later.
+in "Past problems" is listed for them. A summary the checker wrote before it checked Flights
+(the stored one until the first tick after the deploy, 5 minutes at most, or longer while ticks
+fail) is answered by `/api/status` with Flights put in as not checked (`withLaterParts`): its
+checks begin at the next tick, so the page draws the other four parts as they are, Flights as
+"Could not check" with its days before its checks began, and the headline says not everything
+could be checked. The page itself still draws no summary that lacks a part.
 
 The line under each part's name says only what the part is. How it is doing is the
 word beside it, so the page never shows "Not working" next to a sentence that says
