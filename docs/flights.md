@@ -33,6 +33,16 @@ station, location, time zone, NWS office, forecast zone and county, and departur
 Palm Beach changed its code from PBI to DJT in August 2026: its history under PBI is read as DJT,
 and its forecast station is still KPBI.
 
+The forecast zone and county are the ones the NWS alerts name now, read from the NWS itself
+(`snowlight.flights.zones`): the public forecast zone the airport's point lies in, else, where no
+public zone holds it (Kotzebue's spit), the public zone the NWS gives its weather station, and
+the county of the point. The IEM station tables gave 123 airports a zone the NWS has retired or a
+fire weather zone (SLC UTZ478, ANC AKZ101, LAX CAZ241), so alerts there never matched: OME and
+BET were under winter alerts on Nov 30 2026 that the page did not show. To read them again, from
+`pipeline/`: `uv run python -m snowlight.flights.zones --write` (one request at a time, about 5
+minutes; it prints each code it changed). The Dec 5 2026 run changed 133 zones and 12 counties,
+and every airport now has a public forecast zone.
+
 ## Blocks
 
 A day has five local blocks: early 5-9, morning 9-12, afternoon 12-17, evening 17-21, night

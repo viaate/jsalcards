@@ -1,13 +1,14 @@
 """The airports table: its builder on made-up inputs, and the committed table itself."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import polars as pl
 
-from snowlight.flights import airports
+from snowlight.flights import airports, zones
 
 HEADER = (
     "id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country,"
@@ -118,3 +119,106 @@ def test_the_committed_table() -> None:
     assert "PBI" not in codes
     assert "DJT" in codes
     assert [a.per_day for a in table] == sorted((a.per_day for a in table), reverse=True)
+
+
+# The NWS's answers for Nome and Kotzebue (api.weather.gov, Dec 5 2026), cut to what is read.
+def _zones(*found: tuple[str, str]) -> bytes:
+    return json.dumps(
+        {"features": [{"properties": {"id": zone, "type": kind}} for zone, kind in found]}
+    ).encode()
+
+
+def _point(county: str) -> bytes:
+    return json.dumps(
+        {
+            "properties": {
+                "forecastZone": "https://api.weather.gov/zones/forecast/PKZ809",
+                "county": f"https://api.weather.gov/zones/county/{county}",
+                "fireWeatherZone": "https://api.weather.gov/zones/fire/AKZ922",
+            }
+        }
+    ).encode()
+
+
+def _station(zone: str) -> bytes:
+    return json.dumps(
+        {
+            "properties": {
+                "forecast": f"https://api.weather.gov/zones/forecast/{zone}",
+                "fireWeatherZone": "https://api.weather.gov/zones/fire/AKZ917",
+            }
+        }
+    ).encode()
+
+
+def test_the_nws_answers_are_read_as_public_zones_and_counties_only() -> None:
+    assert zones.read_public_zones(_zones(("AKZ822", "public"), ("PKZ809", "coastal"))) == [
+        "AKZ822"
+    ]
+    assert zones.read_public_zones(b"not json") == []
+    assert zones.read_public_zones(None) == []
+    assert zones.read_county(_point("AKC180")) == "AKC180"
+    assert zones.read_county(b'{"properties": null}') is None
+    assert zones.read_station_zone(_station("AKZ817")) == "AKZ817"
+    fire = json.dumps({"properties": {"forecast": "https://api.weather.gov/zones/fire/UTZ478"}})
+    assert zones.read_station_zone(fire.encode()) is None
+    assert zones.is_public(json.dumps({"properties": {"type": "public"}}).encode())
+    assert not zones.is_public(json.dumps({"properties": {"type": "coastal"}}).encode())
+
+
+def test_a_refresh_takes_the_nws_codes_and_keeps_those_it_cannot_read() -> None:
+    table = {a.code: a for a in airports.load()}
+    nome = replace(table["OME"], zone="AKZ211")
+    kotzebue = replace(table["OTZ"], zone="AKZ217", county="AKC188")
+    other = table["ORD"]
+    answers = {
+        # Nome's point lies in one public zone.
+        zones.public_zones_url(nome.lat, nome.lon): _zones(("AKZ822", "public")),
+        zones.point_url(nome.lat, nome.lon): _point("AKC180"),
+        # Kotzebue's airport lies in a marine zone only: its station's public zone is taken.
+        zones.public_zones_url(kotzebue.lat, kotzebue.lon): _zones(("PKZ809", "coastal")),
+        zones.station_url(kotzebue.icao): _station("AKZ817"),
+        zones.zone_url("AKZ817"): json.dumps({"properties": {"type": "public"}}).encode(),
+        zones.point_url(kotzebue.lat, kotzebue.lon): _point("AKC188"),
+    }
+    out, said = zones.refresh([nome, kotzebue, other], answers.get)
+    assert [(a.zone, a.county) for a in out] == [
+        ("AKZ822", "AKC180"),
+        ("AKZ817", "AKC188"),
+        (other.zone, other.county),
+    ]
+    assert said == [
+        "OME: zone AKZ211 -> AKZ822",
+        "OTZ: zone AKZ217 -> AKZ817",
+        f"ORD: no public forecast zone, kept {other.zone}",
+    ]
+    # A station whose zone is not public is never taken either.
+    answers[zones.zone_url("AKZ817")] = json.dumps({"properties": {"type": "coastal"}}).encode()
+    out, _ = zones.refresh([kotzebue], answers.get)
+    assert out[0].zone == "AKZ217"
+
+
+# The state or territory each zone's code starts with, where it is not the airport's own: BTS
+# writes Guam and American Samoa as TT (Trust Territories).
+ZONE_STATE = {"TT": ("GU", "AS")}
+
+
+def test_every_airport_has_a_current_public_forecast_zone_shape() -> None:
+    table = airports.load()
+    for a in table:
+        assert zones.ZONE.match(a.zone), a.code
+        assert zones.COUNTY.match(a.county), a.code
+        assert a.zone[:2] in ZONE_STATE.get(a.state, (a.state,)), a.code
+        assert a.county[:2] == a.zone[:2], a.code
+    by_code = {a.code: a for a in table}
+    # The NWS's codes as of Dec 5 2026 (snowlight.flights.zones): the alerts of Nov 30 at OME and
+    # BET, missed under their retired codes, now match; no airport keeps a fire weather zone or a
+    # retired one the go-live check found (SLC UTZ478, ANC AKZ101, LAX CAZ241), and none a
+    # marine zone (STT and OTZ lie in one by their points).
+    assert by_code["OME"].zone == "AKZ822"
+    assert by_code["BET"].zone == "AKZ756"
+    assert by_code["SLC"].zone != "UTZ478"
+    assert by_code["ANC"].zone != "AKZ101"
+    assert by_code["LAX"].zone != "CAZ241"
+    assert by_code["STT"].zone == "VIZ001"
+    assert by_code["OTZ"].zone == "AKZ817"
