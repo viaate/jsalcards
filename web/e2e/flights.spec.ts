@@ -926,6 +926,76 @@ test('says a hub’s rough-weather fallback block as a forecast, never as the us
   // The hub's number is its riskiest time left today, the evening's fallback block: a forecast,
   // named as that time's and never said as the usual chance (the other blocks' cancels are usual).
   await expect(hub).toHaveText('MCI, Kansas City: Chance of a cancel this evening: 18%');
+  // A forecast: no usual note under the hubs.
+  await expect(page.getByTestId('flights-hubs-usual')).toHaveCount(0);
+});
+
+test('says under the hubs that a hub’s usual chance is the usual rate, and what it leaves out', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciUsual: true,
+    routes: {
+      DEN: [
+        {
+          carrier: 'WN',
+          number: 77,
+          to_airport: 'MCI',
+          leaves: 600,
+          lands: 840,
+          weekdays: 127,
+          days: 30,
+          cancelled: 0,
+          late: 1,
+        },
+      ],
+    },
+  });
+  await page.goto('/?mode=flights&route=DEN-LAX');
+  const hub = page.getByTestId('flights-hubs').locator('li');
+  await expect(hub).toHaveText(/^MCI, Kansas City: Usual chance of a cancel /u, {
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId('flights-hubs-usual')).toHaveText(
+    'A chance marked usual is the usual rate at MCI, not a forecast. The usual rate is how often flights there get cancelled at this time of year. It leaves out the weather and the FAA.',
+  );
+});
+
+test('leaves a time already over empty, with no word in the grid, and names it to a screen reader', async ({
+  page,
+}) => {
+  // 4 pm in Kansas City: the morning's usual flight has left.
+  await page.clock.setFixedTime(new Date('2026-01-05T22:00:00Z'));
+  await serveFlights(page, { generatedAt: new Date('2026-01-05T21:55:00Z') });
+  await page.goto('/?mode=flights&route=MCI-LAX');
+  const grid = page.getByTestId('flights-grid');
+  const morning = grid.getByRole('img', { name: 'Today, Morning: Over' });
+  await expect(morning).toHaveCount(1, { timeout: 60_000 });
+  await expect(morning).toHaveText('');
+  await expect(grid).not.toContainText('Over');
+});
+
+test('picks no time on an all-usual Best time to fly until one is chosen', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciUsual: true,
+  });
+  await page.goto('/?mode=flights&route=MCI-LAX');
+  const best = page.getByTestId('flights-best');
+  await expect(best.locator('.fl-hero-meaning')).toContainText('We cannot pick a best time.', {
+    timeout: 60_000,
+  });
+  const grid = page.getByTestId('flights-grid');
+  await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.getByTestId('flights-pick')).toHaveText('Pick a time to see its flights.');
+  await expect(page.locator('.fl-rows')).toHaveCount(0);
+  await grid.locator('button.fl-cell').first().click();
+  await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(1);
+  await expect(page.locator('.fl-rows .fl-pill').first()).toContainText('usual');
+  await expect(page.getByTestId('flights-pick')).toHaveCount(0);
 });
 
 test('ranks a rough-weather fallback time on Best time to fly and never a usual one', async ({
@@ -2245,7 +2315,9 @@ test('says a live FAA ground stop under a calm answer, at the airport, the fligh
   const flightRows = await factRows(flight);
   expect(flightRows).toContain(delay);
   // Right under the headline, on the first screen of a phone's sheet: before the other rows.
-  expect(flightRows.indexOf(stop)).toBeLessThan(flightRows.indexOf('Airports | MCI and LAX'));
+  expect(flightRows.indexOf(stop)).toBeLessThan(
+    flightRows.indexOf('Airports counted | MCI and LAX'),
+  );
   // Whole, not a sliver under the sheet's edge: both ends' rows.
   await expect(flight.locator('.fl-fact', { hasText: 'FAA at MCI' })).toBeInViewport({ ratio: 1 });
   await expect(flight.locator('.fl-fact', { hasText: 'FAA at LAX' })).toBeInViewport({ ratio: 1 });

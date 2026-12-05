@@ -468,12 +468,9 @@
   outline-offset: 1px;
 }
 
-/*
- * Where no time can be ranked (every chance the usual rate), the first time is shown only as a
- * start, not a pick: a hairline, never the picked cell's heavy outline.
- */
-.fl-cell.is-first[aria-pressed='true'] {
-  outline: 1px solid var(--text-3);
+/* A time already over today: an empty place in the grid, no word in it (its name says so). */
+.fl-cell.is-over {
+  border-color: transparent;
 }
 
 /* Rows of flights (the usual flights of a block). */

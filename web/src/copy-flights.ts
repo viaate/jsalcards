@@ -47,7 +47,7 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
   facts: {
     late: '45+ min late',
     /** The row that names the two airports a flight's or a route's chance takes in. */
-    counts: 'Airports',
+    counts: 'Airports counted',
     /** The FAA's label at the airport the panel names. */
     faa: 'FAA',
     faaStatus: 'FAA status',
@@ -272,7 +272,8 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     /** Under a grid where a time's color comes from its chance of a long delay (TRAV-R11-S2). */
     lateNote:
       'A time can show more risk than its cancel chance when its chance of a long delay is high.',
-    pick: 'Pick a time to see its flights',
+    /** Under a grid where no time can be named (every chance the usual rate): none is picked. */
+    pick: 'Pick a time to see its flights.',
     notReady: 'The usual flights are not ready yet.',
   },
   flight: {
@@ -674,7 +675,7 @@ export function faaOldFact(minutes: number): Fact {
 }
 
 /**
- * The row that names the airports a flight's chance takes in, both its ends: "Airports" |
+ * The row that names the airports a flight's chance takes in, both its ends: "Airports counted" |
  * "MCI and LAX". Never "weather": a usual rate leaves the weather out.
  */
 export function bothFact(from: string, to: string): Fact {

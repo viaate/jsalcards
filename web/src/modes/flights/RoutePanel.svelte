@@ -178,7 +178,8 @@
 
   /**
    * The cell shown: the one picked, else the address's day's first with a value, else the safest.
-   * With an old file, only the one picked: no time is named the safest from it.
+   * With an old file, or every chance the usual rate, only the one picked: no time is named the
+   * safest from it, and none looks picked when it was not.
    */
   const shown = $derived.by(() => {
     if (picked !== null) return picked;
@@ -187,6 +188,8 @@
       const block = grid[day]?.cells.findIndex((cell) => cell.flights.length > 0) ?? -1;
       if (block >= 0) return { day, block };
     }
+    // No time can be named when every chance is the usual rate: none is shown as if picked.
+    if (answer.kind === 'usual') return null;
     // The safest time, or under a tie the earliest no hold covers: the time whose numbers the
     // headline gives, never a held one (TRAV-R11-B2).
     if (answer.kind === 'safest' || answer.kind === 'tie')
@@ -338,13 +341,15 @@
   );
 
   /** A hub's chance of a cancel today, at its own clock, with its number. */
-  function hubAnswer(hub: Airport): { text: string; level: Level | undefined } {
+  function hubAnswer(hub: Airport): { text: string; level: Level | undefined; usual: boolean } {
     const entry = live?.byCode.get(hub.code);
-    if (entry === undefined || stale) return { text: hubNone(), level: undefined };
+    if (entry === undefined || stale) return { text: hubNone(), level: undefined, usual: false };
     const view = todayView(dayViews(entry, hub.tz, now), hub.tz, now);
     const hero = view === null ? null : dayHero(view);
-    if (view === null || hero === null) return { text: hubNone(), level: undefined };
+    if (view === null || hero === null) return { text: hubNone(), level: undefined, usual: false };
     return {
+      // Whether its number is the usual rate in whole or in part: the note under the hubs says so.
+      usual: hero.cancelUsual !== 'none',
       // The cancel number's own flags (LR-SF1): a usual cancel chance is said so.
       // A top value not every time left shows is named by its times, never said as the day's.
       text: hubChance(
@@ -397,6 +402,11 @@
             </li>
           {/each}
         </ul>
+        <!-- A hub's usual number is said as the usual rate, with what it leaves out (LR-SF8). -->
+        {@const usualHubs = hubs.filter((hub) => hubAnswer(hub).usual).map((hub) => hub.code)}
+        {#if usualHubs.length > 0}
+          <p class="fl-note" data-testid="flights-hubs-usual">{usualNoteFor(usualHubs)}</p>
+        {/if}
       {/if}
     </section>
   {:else if grid === null}
@@ -492,18 +502,23 @@
           {@const best = cell.best}
           {@const value = best === null ? null : best.chance.cancel}
           {#if best === null || value === null}
+            <!-- A time already over is an empty place: its name says so, no word in the grid. -->
             <span
               class="fl-cell is-none"
+              class:is-over={cell.state === 'over'}
               role="img"
               aria-label={cellLabel(name, blockKey, emptyWords(cell.state), oldWords)}
-              >{cell.state === 'none' ? flightsCopy.route.noneShort : emptyWords(cell.state)}</span
+              >{cell.state === 'none'
+                ? flightsCopy.route.noneShort
+                : cell.state === 'over'
+                  ? ''
+                  : emptyWords(cell.state)}</span
             >
           {:else}
             <button
               type="button"
               class="fl-cell"
               class:is-usual={pillOf(best.chance).usual !== 'none'}
-              class:is-first={picked === null && answer.kind === 'usual'}
               data-level={stale ? undefined : (pillOf(best.chance).level ?? undefined)}
               aria-pressed={shown?.day === dayRow.index && shown.block === block}
               aria-label={cellLabel(
@@ -524,6 +539,9 @@
       {/each}
     </div>
 
+    {#if shown === null && answer.kind === 'usual' && !stale}
+      <p class="fl-note" data-testid="flights-pick">{flightsCopy.route.pick}</p>
+    {/if}
     {#if shown !== null}
       <section class="fl-block">
         <h3 class="fl-heading">
