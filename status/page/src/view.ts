@@ -1,8 +1,16 @@
 /** From the summary and a clock to what the page says. Pure: no DOM, no fetch, no timer. */
 
-import { INCIDENTS_MAX, barOf, dayStart, expected, missIn, shareOf } from '../../shared/history.ts';
+import {
+  INCIDENTS_MAX,
+  barOf,
+  dayStart,
+  expected,
+  missIn,
+  shareOf,
+  startOf,
+} from '../../shared/history.ts';
 import type { BarClass } from '../../shared/history.ts';
-import { DAY, DAYS_KEPT, PARTS, TICK } from '../../shared/types.ts';
+import { DAY, DAYS_KEPT, FILE_PARTS, PARTS, TICK } from '../../shared/types.ts';
 import type { Part, State, Summary, SummaryIncident } from '../../shared/types.ts';
 import { copy, fill } from './copy.ts';
 
@@ -29,8 +37,8 @@ export const UNANSWERED_ALLOWED = 2;
 /** A part's problems of one kind that ended on the day they began are told as one from this many. */
 export const RUN_TOLD_AS_ONE = 3;
 
-/** The two parts that are files with a stamp of their own. */
-const FILES: readonly Part[] = ['closings', 'chances'];
+/** The parts that are files with a stamp of their own. */
+const FILES: readonly Part[] = FILE_PARTS;
 
 export interface Picked {
   part: Part;
@@ -168,6 +176,9 @@ export function readAnswer(
   if (typeof served !== 'number' || !Number.isFinite(served)) return null;
   if (summary === null) return { served, summary: null };
   if (typeof summary !== 'object' || (summary as { v?: unknown }).v !== 1) return null;
+  // One written before a part was checked (the checker's next tick has it): not drawn.
+  const { parts, days } = summary as Partial<Summary>;
+  if (PARTS.some((part) => !parts?.[part] || !days?.[part])) return null;
   return { served, summary: summary as Summary };
 }
 
@@ -528,9 +539,11 @@ export function viewOf(input: Input): View {
   ) as Record<Part, (readonly [number, number, number])[]>;
   const history = PARTS.map((part) => {
     const counts = tallies[part];
+    // A part added later counts its checks from its own first tick (LATER).
+    const began = startOf(summary, part);
     const bars = counts.map((triple, i): BarView => {
       const start = starts[i]!;
-      const e = expected(start, summary.first, until(start));
+      const e = expected(start, began, until(start));
       const yet = start > summary.now;
       return {
         // A day with no check due yet is not drawn as one before the checks began.
@@ -550,7 +563,7 @@ export function viewOf(input: Input): View {
     // The share is of the checks made: the days it names end at the summary's own tick.
     const share = shareOf(
       counts,
-      starts.map((start) => expected(start, summary.first, summary.now)),
+      starts.map((start) => expected(start, began, summary.now)),
     );
     // No reading to take a share of: either no check of this part gave an answer, or the last
     // check is older than every day shown. "No checks yet" is said only before the first check.
@@ -687,12 +700,17 @@ function pastProblems(
    * clock, none of which gave an answer.
    */
   const dueTo = stale ? at : summary.now;
-  /** The checks due in [lo, hi): the ticks from the first check to `dueTo`. */
-  const dueIn = (lo: number, hi: number): number => {
-    const a = Math.max(Math.ceil(lo / TICK), Math.ceil(summary.first / TICK));
+  /** The checks due in [lo, hi): the ticks from the first check (`from`) to `dueTo`. */
+  const dueFrom = (from: number, lo: number, hi: number): number => {
+    const a = Math.max(Math.ceil(lo / TICK), Math.ceil(from / TICK));
     const b = Math.min(Math.ceil(hi / TICK) - 1, Math.floor(dueTo / TICK));
     return b < a ? 0 : b - a + 1;
   };
+  /** The checks due in [lo, hi), of any part. */
+  const dueIn = (lo: number, hi: number): number => dueFrom(summary.first, lo, hi);
+  /** A part's checks due in [lo, hi): from its own first tick (LATER) on. */
+  const dueOf = (part: Part, lo: number, hi: number): number =>
+    dueFrom(startOf(summary, part), lo, hi);
   const miss = missIn(summary.miss);
   /** Where the runs begin: before it, only the counts a UTC bar are known. */
   const exactFrom = miss === null ? Math.floor(summary.now / TICK) * TICK + TICK : miss.since;
@@ -719,7 +737,7 @@ function pastProblems(
     let n = 0;
     for (const [a, b] of holes[part]) {
       if (b <= lo || a >= hi) continue;
-      n += dueIn(Math.max(a, lo), Math.min(b, hi));
+      n += dueOf(part, Math.max(a, lo), Math.min(b, hi));
     }
     return n;
   };
@@ -734,7 +752,7 @@ function pastProblems(
   for (const part of PARTS) {
     missed[part] = starts.map((start, i) => {
       const [ok, late, down] = tallies[part][i] ?? [0, 0, 0];
-      return Math.max(0, dueIn(start, start + DAY) - ok - late - down);
+      return Math.max(0, dueOf(part, start, start + DAY) - ok - late - down);
     });
     loose[part] = starts.map((start, i) =>
       Math.max(0, missed[part][i]! - holesIn(part, Math.max(start, exactFrom), start + DAY)),
@@ -750,7 +768,7 @@ function pastProblems(
       const left = loose[part][i]!;
       const cut = exactFrom > start ? Math.min(start + DAY, exactFrom) : start + DAY;
       if (left === 0 || cut <= start || start >= hi || cut <= lo) return;
-      const outside = dueIn(start, cut) - dueIn(Math.max(lo, start), Math.min(hi, cut));
+      const outside = dueOf(part, start, cut) - dueOf(part, Math.max(lo, start), Math.min(hi, cut));
       n += Math.max(0, left - outside);
     });
     return n;
@@ -930,7 +948,9 @@ function pastProblems(
     // nothing to say yet.
     if (due === 0) none = null;
     else if (missing) none = short ? copy.problem.unlistedGap : copy.problem.unlisted;
-    else if (gone.every((n) => n >= due)) none = copy.problem.unchecked;
+    else if (gone.every((n, i) => n >= dueOf(PARTS[i]!, begin, end))) {
+      none = copy.problem.unchecked;
+    }
     // The clock's day, while a part cannot be checked now, says that before any gap of the day.
     else if (key === today && unknownNow && !stale) none = copy.problem.noneUnknown;
     else if (short) none = copy.problem.noneGap;

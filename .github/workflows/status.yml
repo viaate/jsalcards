@@ -170,7 +170,7 @@ jobs:
             echo "::warning::The status checker store could not be read, so this run cannot say what it has kept."
             exit 0
           fi
-          sql="SELECT (SELECT COUNT(*) FROM samples WHERE t > unixepoch() - 10800) AS n3, (SELECT COUNT(*) FROM samples WHERE t > unixepoch() - 86400) AS n24, (SELECT MAX(closings_bytes) FROM samples WHERE t > unixepoch() - 86400) AS bytes, s.t AS t, s.site AS site, s.site_code AS site_code, s.closings AS closings, s.closings_code AS closings_code, s.chances AS chances, s.chances_code AS chances_code, s.accounts AS accounts, s.accounts_code AS accounts_code FROM (SELECT 1) LEFT JOIN samples s ON s.t = (SELECT MAX(t) FROM samples)"
+          sql="SELECT (SELECT COUNT(*) FROM samples WHERE t > unixepoch() - 10800) AS n3, (SELECT COUNT(*) FROM samples WHERE t > unixepoch() - 86400) AS n24, (SELECT MAX(closings_bytes) FROM samples WHERE t > unixepoch() - 86400) AS bytes, s.t AS t, s.site AS site, s.site_code AS site_code, s.closings AS closings, s.closings_code AS closings_code, s.chances AS chances, s.chances_code AS chances_code, s.accounts AS accounts, s.accounts_code AS accounts_code, s.flights AS flights, s.flights_code AS flights_code FROM (SELECT 1) LEFT JOIN samples s ON s.t = (SELECT MAX(t) FROM samples)"
           answer="$(npx wrangler d1 execute snowlight-status --remote --json --command "${sql}" 2> /dev/null || true)"
           printf '%s' "${answer}" | node -e '
             let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
@@ -191,7 +191,7 @@ jobs:
               const word = (v) => (/^(ok|late|down|unknown)$/.test(String(v)) ? v : "?");
               const code = (v) => (Number.isInteger(v) ? v : "?");
               const bytes = Number.isInteger(row.bytes) ? row.bytes : 0;
-              console.log(`::notice::${kept}; last at ${at} UTC: website ${word(row.site)} ${code(row.site_code)}, closings ${word(row.closings)} ${code(row.closings_code)}, chances ${word(row.chances)} ${code(row.chances_code)}, accounts ${word(row.accounts)} ${code(row.accounts_code)}; largest closings file ${bytes} bytes.`);
+              console.log(`::notice::${kept}; last at ${at} UTC: website ${word(row.site)} ${code(row.site_code)}, closings ${word(row.closings)} ${code(row.closings_code)}, chances ${word(row.chances)} ${code(row.chances_code)}, accounts ${word(row.accounts)} ${code(row.accounts_code)}, flights ${word(row.flights)} ${code(row.flights_code)}; largest closings file ${bytes} bytes.`);
             });'
 
       # The Pages check. The token the accounts API deploys with may not be allowed to

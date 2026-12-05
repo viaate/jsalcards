@@ -1,5 +1,5 @@
 /**
- * The four probes. Each asks once, and once more on trouble; the second try stands. A probe
+ * The five probes. Each asks once, and once more on trouble; the second try stands. A probe
  * that fails is `unknown`, never `down`. Of a body only a stamp and a length are kept, and
  * nothing of it is logged.
  */
@@ -14,7 +14,7 @@ import {
 } from '../../shared/judge.ts';
 import type { Answer } from '../../shared/judge.ts';
 import { STAMP_MAX_BYTES, TAIL_BYTES } from '../../shared/stamp.ts';
-import type { Part, Reading } from '../../shared/types.ts';
+import type { FilePart, Part, Reading } from '../../shared/types.ts';
 
 export const USER_AGENT = 'snowlight-status/1 (+https://status.snowlightmap.com)';
 /** A request is given up after this long, body included. */
@@ -44,7 +44,7 @@ export interface Deps {
   wait(ms: number): Promise<void>;
 }
 
-/** Where the four parts are. An empty `ACCOUNTS_HEALTH_URL`: accounts is not asked. */
+/** Where the five parts are. An empty `ACCOUNTS_HEALTH_URL`: accounts is not asked. */
 export interface Where {
   SITE_URL: string;
   LIVE_ROOT: string;
@@ -55,7 +55,13 @@ export function urlOf(part: Part, where: Where): string {
   if (part === 'site') return where.SITE_URL;
   if (part === 'accounts') return where.ACCOUNTS_HEALTH_URL;
   const root = where.LIVE_ROOT.endsWith('/') ? where.LIVE_ROOT : `${where.LIVE_ROOT}/`;
-  return `${root}${part === 'closings' ? 'live/closings.json' : 'predictions/stamp.json'}`;
+  const files: Readonly<Record<FilePart, string>> = {
+    closings: 'live/closings.json',
+    chances: 'predictions/stamp.json',
+    // The file every Flights panel reads first: it names the pass the page shows.
+    flights: 'flights/latest.json',
+  };
+  return `${root}${files[part]}`;
 }
 
 function ask(method: 'GET' | 'HEAD'): Ask {
@@ -169,7 +175,7 @@ async function tryAccounts(url: string, deps: Deps): Promise<Try> {
   return { answer, reading: { ...NO_ANSWER, s, code: answer.code, ms: answer.ms } };
 }
 
-async function tryFile(part: 'closings' | 'chances', url: string, deps: Deps): Promise<Try> {
+async function tryFile(part: FilePart, url: string, deps: Deps): Promise<Try> {
   const began = deps.now();
   const got = await deps.fetch(url, ask('GET'));
   const answer = { code: got.status, ms: deps.now() - began };

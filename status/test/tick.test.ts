@@ -7,11 +7,13 @@ import { DAY, PARTS, TICK } from '../shared/types.ts';
 import type { Incident, Sample, Summary } from '../shared/types.ts';
 import {
   CLOSINGS_URL,
+  FLIGHTS_URL,
   Net,
   STAMP_URL,
   WHERE,
   closingsBody,
   healthy,
+  latestBody,
   startStore,
   stampBody,
 } from './harness.ts';
@@ -48,9 +50,9 @@ const summaryOf = async (from: Store = store): Promise<Summary> =>
 test('a first tick on an empty store', async () => {
   const web = net(T);
   assert.equal(await tick({ ...WHERE, DB: store.db }, T, web), 'taken');
-  assert.equal(web.calls.length, 4);
+  assert.equal(web.calls.length, 5);
   const samples = await store.sql('SELECT * FROM samples');
-  // The four parts are asked together, so the made-up clock gives each a time of its own.
+  // The five parts are asked together, so the made-up clock gives each a time of its own.
   for (const key of ['site_ms', 'accounts_ms']) {
     assert.equal(typeof samples[0]![key], 'number');
     delete samples[0]![key];
@@ -71,11 +73,17 @@ test('a first tick on an empty store', async () => {
       closings_allow: 0,
       chances_allow: 0,
       closings_bytes: closingsBody(T * 1000, 0).length,
+      flights: 'ok',
+      flights_code: 200,
+      flights_made: T + 2 - 300,
+      flights_allow: 0,
     },
   ]);
+  // Flights is a part added later: its first tick is kept, here the store's own first.
   assert.deepEqual(await store.sql("SELECT k, v FROM meta WHERE k <> 'summary' ORDER BY k"), [
     { k: 'first', v: String(T) },
     { k: 'processed', v: String(T) },
+    { k: 'start:flights', v: String(T) },
   ]);
   assert.deepEqual(
     await store.sql('SELECT part, ok, late, down FROM days WHERE day = ? ORDER BY part', dayOf(T)),
@@ -83,6 +91,7 @@ test('a first tick on an empty store', async () => {
       { part: 'accounts', ok: 1, late: 0, down: 0 },
       { part: 'chances', ok: 1, late: 0, down: 0 },
       { part: 'closings', ok: 1, late: 0, down: 0 },
+      { part: 'flights', ok: 1, late: 0, down: 0 },
       { part: 'site', ok: 1, late: 0, down: 0 },
     ],
   );
@@ -102,6 +111,7 @@ test('a first tick on an empty store', async () => {
     closings: { s: 'ok', made: T + 2 - 200 },
     chances: { s: 'ok', made: T + 2 - 600 },
     accounts: { s: 'ok' },
+    flights: { s: 'ok', made: T + 2 - 300 },
   });
   assert.deepEqual(
     [summary.v, summary.now, summary.first, summary.from],
@@ -129,13 +139,14 @@ test('trouble is kept: states, codes, an open problem, and l on open problems on
     .on(WHERE.ACCOUNTS_HEALTH_URL, 'none')
     .on(CLOSINGS_URL, { status: 404, body: 'gone' });
   web.on(STAMP_URL, { status: 200, body: stampBody(web.clock, 3000), headers: { age: '100' } });
+  web.on(FLIGHTS_URL, { status: 200, body: latestBody(web.clock, 300) });
   assert.equal(await tick({ ...WHERE, DB: store.db }, T + 300, web), 'taken');
-  // All four parts are asked every tick; the website and accounts twice.
+  // All five parts are asked every tick; the website and accounts twice.
   assert.deepEqual(
     [...new Set(web.calls.map((call) => call.url))].sort(),
-    [WHERE.ACCOUNTS_HEALTH_URL, CLOSINGS_URL, STAMP_URL, WHERE.SITE_URL].sort(),
+    [WHERE.ACCOUNTS_HEALTH_URL, CLOSINGS_URL, STAMP_URL, FLIGHTS_URL, WHERE.SITE_URL].sort(),
   );
-  assert.equal(web.calls.length, 6);
+  assert.equal(web.calls.length, 7);
   const row = (await store.sql('SELECT * FROM samples WHERE t = ?', T + 300))[0]!;
   assert.deepEqual(
     [row['site'], row['closings'], row['chances'], row['accounts']],
@@ -178,24 +189,25 @@ test('a tick sends 25 statements at most, even its worst', async () => {
   // Every part has an open problem whose readings stopped, and is bad again, on a new UTC day.
   const next = T + DAY;
   await store.sql(
-    "INSERT INTO incidents (part, kind, start, last, ended, gap) VALUES ('site','down',?1,?1,NULL,0), ('closings','down',?1,?1,NULL,0), ('chances','down',?1,?1,NULL,0), ('accounts','down',?1,?1,NULL,0)",
+    "INSERT INTO incidents (part, kind, start, last, ended, gap) VALUES ('site','down',?1,?1,NULL,0), ('closings','down',?1,?1,NULL,0), ('chances','down',?1,?1,NULL,0), ('accounts','down',?1,?1,NULL,0), ('flights','down',?1,?1,NULL,0)",
     T + 900,
   );
   const web = new Net(next * 1000 + 2000)
     .on(WHERE.SITE_URL, { status: 500 })
     .on(WHERE.ACCOUNTS_HEALTH_URL, { status: 500 })
     .on(CLOSINGS_URL, { status: 500 })
-    .on(STAMP_URL, { status: 500 });
+    .on(STAMP_URL, { status: 500 })
+    .on(FLIGHTS_URL, { status: 500 });
   const watch = counted(store.db);
   assert.equal(await tick({ ...WHERE, DB: watch.db }, next, web), 'taken');
-  assert.equal(web.calls.length, 8);
+  assert.equal(web.calls.length, 10);
   assert.equal(watch.statements() <= 25, true, String(watch.statements()));
-  // The stored values, three reads, the sample, 4 days, 4 problems closed where the readings
-  // stopped, 4 opened, the tick, the summary and the day's 3 deletes.
-  assert.equal(watch.statements(), 22);
+  // The stored values, three reads, the tick, the sample, the 5 parts' days in one, 5 problems
+  // closed where the readings stopped, 5 opened, the summary and the day's 3 deletes.
+  assert.equal(watch.statements(), 21);
   const summary = await summaryOf();
-  assert.equal(summary.incidents.filter((i) => i.e === null).length, 4);
-  assert.equal(summary.incidents.filter((i) => i.g === 1 && i.e === T + 1200).length, 4);
+  assert.equal(summary.incidents.filter((i) => i.e === null).length, 5);
+  assert.equal(summary.incidents.filter((i) => i.g === 1 && i.e === T + 1200).length, 5);
 });
 
 test("a day's first tick keeps 90 days", async () => {
@@ -253,8 +265,8 @@ test('a part that went wrong for weeks costs a tick a bounded read, and the summ
   try {
     const t = Math.floor(T / DAY) * DAY + 40 * DAY;
     const start = windowStart(t);
-    // 600 closed problems, four parts beginning one at every tick, so the newest hundred end in
-    // the middle of a tick's four; one long one that began before the window and ended in it;
+    // 750 closed problems, five parts beginning one at every tick, so the newest hundred end in
+    // the middle of a tick's five; one long one that began before the window and ended in it;
     // one that ended before the window and waits for the day's delete; and one still open.
     const rows: string[] = [];
     for (let i = 0; i < 150; i += 1) {
@@ -270,7 +282,7 @@ test('a part that went wrong for weeks costs a tick a bounded read, and the summ
       );
     }
     const before = await fresh.sql<Incident>('SELECT * FROM incidents');
-    assert.equal(before.length, 603);
+    assert.equal(before.length, 150 * PARTS.length + 3);
 
     // What the reads cost and return, as D1 counts it.
     const reads: { rows: number; read: number }[] = [];
@@ -289,7 +301,7 @@ test('a part that went wrong for weeks costs a tick a bounded read, and the summ
     const web = healthy(new Net(t * 1000 + 2000)).on(WHERE.ACCOUNTS_HEALTH_URL, { status: 500 });
     assert.equal(await tick({ ...WHERE, DB: watched }, t, web), 'taken');
     const [, open, closed] = reads as [unknown, (typeof reads)[0], (typeof reads)[0]];
-    assert.equal(CLOSED_READ, INCIDENTS_MAX + 3);
+    assert.equal(CLOSED_READ, INCIDENTS_MAX + PARTS.length - 1);
     assert.deepEqual([open.rows, closed.rows], [1, CLOSED_READ]);
     // Neither read walks the table: the open one reads its one row, the closed one a few more
     // than it returns (the one that ended before the window is passed over).
@@ -309,12 +321,15 @@ test('a part that went wrong for weeks costs a tick a bounded read, and the summ
     assert.equal(summary.incidents.length, INCIDENTS_MAX);
     assert.deepEqual(summary.incidents, whole.incidents);
     assert.equal(summary.incidents[0]!.e, null);
-    // The hundred end inside one tick's four parts, in the parts' order.
-    const last = summary.incidents.slice(-3).map((i) => [i.p, i.s]);
+    // The hundred end inside one tick's five parts, in the parts' order: the open one, then
+    // 19 whole ticks of five, then the first four of the next.
+    const inTick = (INCIDENTS_MAX - 1) % PARTS.length;
+    assert.equal(inTick, 4);
+    const last = summary.incidents.slice(-inTick).map((i) => [i.p, i.s]);
     assert.equal(new Set(last.map(([, s]) => s)).size, 1);
     assert.deepEqual(
       last.map(([p]) => p),
-      PARTS.slice(0, 3),
+      PARTS.slice(0, inTick),
     );
 
     // And the plans say so: each read names its index.
@@ -549,6 +564,7 @@ test('the summary keeps which checks had no answer, and an older store makes the
         closings: [[t0 + 2 * TICK, 3]],
         chances: [[t0 + 2 * TICK, 3]],
         accounts: [[t0 + 2 * TICK, 4]],
+        flights: [[t0 + 2 * TICK, 3]],
       },
     });
     // A summary written before the runs were kept: the next tick reads the samples once, and
@@ -567,6 +583,34 @@ test('the summary keeps which checks had no answer, and an older store makes the
     assert.equal(await tick({ ...env, DB: again.db }, t7, net(t7)), 'taken');
     assert.equal(watch.statements(), again.statements() + 1);
     assert.deepEqual((await summaryOf(own)).miss, kept.miss);
+  } finally {
+    await own.close();
+  }
+});
+
+test('a store begun before Flights was checked checks it from its own first tick on', async () => {
+  const own = await startStore();
+  try {
+    const env = { ...WHERE, DB: own.db };
+    const t0 = Date.UTC(2026, 10, 10, 6, 0, 0) / 1000;
+    assert.equal(await tick(env, t0, net(t0)), 'taken');
+    // As a store the checker kept before it checked Flights: no first tick of it kept.
+    await own.sql("DELETE FROM meta WHERE k = 'start:flights'");
+    // Three ticks are not taken; the next is Flights' first.
+    const t1 = t0 + 4 * TICK;
+    assert.equal(await tick(env, t1, net(t1)), 'taken');
+    assert.deepEqual(await own.sql("SELECT v FROM meta WHERE k = 'start:flights'"), [
+      { v: String(t1) },
+    ]);
+    const summary = await summaryOf(own);
+    assert.deepEqual(summary.starts, { flights: t1 });
+    // The ticks not taken are gaps of the other parts, never of Flights, not checked yet then.
+    assert.deepEqual(summary.miss!.runs.site, [[t0 + TICK, 3]]);
+    assert.deepEqual(summary.miss!.runs.flights, []);
+    // It is kept once: the next tick goes on from it.
+    const t2 = t1 + TICK;
+    assert.equal(await tick(env, t2, net(t2)), 'taken');
+    assert.deepEqual((await summaryOf(own)).starts, { flights: t1 });
   } finally {
     await own.close();
   }

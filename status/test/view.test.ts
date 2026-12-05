@@ -5,10 +5,12 @@ import {
   CHANCES_LATE,
   CLOSINGS_DOWN,
   CLOSINGS_LATE,
+  FLIGHTS_DOWN,
+  FLIGHTS_LATE,
   judgeFile,
 } from '../shared/judge.ts';
 import { INCIDENTS_MAX } from '../shared/history.ts';
-import { DAY, PARTS, TICK } from '../shared/types.ts';
+import { DAY, FILE_PARTS, PARTS, TICK } from '../shared/types.ts';
 import type { Part, State, Summary, SummaryIncident } from '../shared/types.ts';
 import * as page from '../page/src/view.ts';
 import { elapsed, listed, nextDelay, readAnswer } from '../page/src/view.ts';
@@ -49,6 +51,7 @@ const OK: Record<Part, State> = {
   closings: 'ok',
   chances: 'ok',
   accounts: 'ok',
+  flights: 'ok',
 };
 
 function summaryWith(
@@ -59,7 +62,9 @@ function summaryWith(
   const base = simulate(NOW - since * DAY, NOW, () => OK);
   for (const part of PARTS) {
     const s = states[part] ?? 'ok';
-    base.parts[part] = part === 'closings' || part === 'chances' ? { s, made: NOW - 240 } : { s };
+    base.parts[part] = (FILE_PARTS as readonly Part[]).includes(part)
+      ? { s, made: NOW - 240 }
+      : { s };
   }
   base.incidents = incidents;
   return base;
@@ -97,11 +102,12 @@ test('while it waits, the same boxes say Checking', () => {
       ['Live school closings', 'Checking', 'wait', ''],
       ['Snow-day chances', 'Checking', 'wait', ''],
       ['Accounts', 'Checking', 'wait', ''],
+      ['Flights', 'Checking', 'wait', ''],
     ],
   );
   assert.deepEqual(
     view.parts.map((row) => row.file),
-    [false, true, true, false],
+    [false, true, true, false, true],
   );
   assert.deepEqual(
     view.history.map((block) => [block.mid, block.note, block.bars.length]),
@@ -110,11 +116,12 @@ test('while it waits, the same boxes say Checking', () => {
       ['', null, 90],
       ['', null, 90],
       ['', null, 90],
+      ['', null, 90],
     ],
   );
   assert.deepEqual(
     view.parts.map((row) => row.updated),
-    ['', '', '', ''],
+    ['', '', '', '', ''],
   );
   assert.equal(
     view.history.every((block) =>
@@ -143,15 +150,15 @@ test('before the first check, and when the status cannot be loaded', () => {
   });
   assert.deepEqual(
     first.parts.map((row) => row.word),
-    ['Checking', 'Checking', 'Checking', 'Checking'],
+    ['Checking', 'Checking', 'Checking', 'Checking', 'Checking'],
   );
   assert.deepEqual(
     first.history.map((block) => block.mid),
-    Array.from({ length: 4 }, () => 'No checks yet'),
+    Array.from({ length: PARTS.length }, () => 'No checks yet'),
   );
   assert.deepEqual(
     first.parts.map((row) => row.updated),
-    ['', 'Update time not known.', 'Update time not known.', ''],
+    ['', 'Update time not known.', 'Update time not known.', '', 'Update time not known.'],
   );
   // "Past problems" is never left blank: blank would read as "there were none".
   assert.equal(first.problems.empty, 'No checks yet.');
@@ -166,11 +173,11 @@ test('before the first check, and when the status cannot be loaded', () => {
   });
   assert.deepEqual(
     unreachable.parts.map((row) => row.word),
-    Array.from({ length: 4 }, () => 'Could not check'),
+    Array.from({ length: PARTS.length }, () => 'Could not check'),
   );
   assert.deepEqual(
     unreachable.history.map((block) => block.mid),
-    Array.from({ length: 4 }, () => 'Not loaded'),
+    Array.from({ length: PARTS.length }, () => 'Not loaded'),
   );
   assert.equal(
     unreachable.problems.empty,
@@ -184,7 +191,7 @@ test('before the first check, and when the status cannot be loaded', () => {
   assert.equal(html.includes('b-before'), false);
   assert.equal(
     html.match(/<div class="bars off" data-part="\w+" aria-hidden="true"><\/div>/g)?.length,
-    4,
+    PARTS.length,
   );
   for (const block of first.history) {
     assert.deepEqual(new Set(block.bars.map((bar) => bar.cls)), new Set(['wait']));
@@ -193,7 +200,7 @@ test('before the first check, and when the status cannot be loaded', () => {
   for (const view of [first, unreachable]) {
     assert.deepEqual(
       view.history.map((block) => block.note),
-      Array.from({ length: 4 }, () => null),
+      Array.from({ length: PARTS.length }, () => null),
     );
     assert.deepEqual(view.problems.days, []);
   }
@@ -206,7 +213,9 @@ test("the line under a part's name says what the part is, never how it is doing"
     viewOf({ kind: 'unreachable' }),
     data(null),
     data(summaryWith({}), { clock: NOW + 3 * DAY }),
-    ...states.map((s) => data(summaryWith({ site: s, closings: s, chances: s, accounts: s }))),
+    ...states.map((s) =>
+      data(summaryWith({ site: s, closings: s, chances: s, accounts: s, flights: s })),
+    ),
   ];
   for (const view of views) {
     assert.deepEqual(
@@ -216,6 +225,7 @@ test("the line under a part's name says what the part is, never how it is doing"
         'The closings and delays on the map.',
         'Each district’s chance of no school.',
         'Signing in and saved schools.',
+        'Cancel and delay chances at airports.',
       ],
     );
     // No verb that could claim health beside "Not working" or "Could not check".
@@ -280,7 +290,12 @@ test('the banner says the worst first', () => {
       ['Not working', 'down'],
       ['Not working', 'down'],
       ['Slow or late', 'late'],
+      ['Working', 'ok'],
     ],
+  );
+  assert.equal(
+    data(summaryWith({ flights: 'down' })).banner.said,
+    'Not working right now: Flights.',
   );
   assert.equal(listed(['A']), 'A');
   // "and" is tied to the name before it, so it never starts a line or stands on its own.
@@ -307,13 +322,13 @@ test('a file part says when it was updated, counted from its own stamp', () => {
   const view = data(summaryWith({ chances: 'down' }));
   assert.deepEqual(
     view.parts.map((row) => row.updated),
-    ['', 'Updated 6 minutes ago.', 'Updated 6 minutes ago.', ''],
+    ['', 'Updated 6 minutes ago.', 'Updated 6 minutes ago.', '', 'Updated 6 minutes ago.'],
   );
   const none = summaryWith({});
   none.parts.chances = { s: 'unknown' };
   assert.deepEqual(
     data(none).parts.map((row) => row.updated),
-    ['', 'Updated 6 minutes ago.', 'Update time not known.', ''],
+    ['', 'Updated 6 minutes ago.', 'Update time not known.', '', 'Updated 6 minutes ago.'],
   );
 });
 
@@ -374,6 +389,7 @@ test('stale: after 900 s with no newer summary nothing is said to work', () => {
         ['Could not check', 'Update time not known.'],
         ['Could not check', 'Update time not known.'],
         ['Could not check', ''],
+        ['Could not check', 'Update time not known.'],
       ],
     );
     // The open problem is drawn as one whose readings stopped, a tick after its last.
@@ -572,6 +588,11 @@ test('an answer the page can draw', () => {
   assert.equal(readAnswer(200, { served: 5 }), null);
   assert.equal(readAnswer(200, { served: 5, summary: { ...summary, v: 2 } }), null);
   assert.equal(readAnswer(200, { served: 5, summary: 'x' }), null);
+  // One the checker wrote before it checked Flights: not drawn until its next tick has it.
+  const before = structuredClone(summary) as Partial<Summary> & Summary;
+  delete (before.parts as Partial<Summary['parts']>).flights;
+  delete (before.days as Partial<Summary['days']>).flights;
+  assert.equal(readAnswer(200, { served: 5, summary: before }), null);
   assert.equal(readAnswer(200, null), null);
   assert.equal(readAnswer(200, 'ok'), null);
 });
@@ -953,6 +974,7 @@ test('a day with too few checks is never said to have no problems', () => {
     closings: 'unknown',
     chances: 'unknown',
     accounts: 'unknown',
+    flights: 'unknown',
   };
   const blind = simulate(NOW - 20 * DAY, NOW, (t) =>
     t >= at('2026-11-04T00:00:00Z') && t < at('2026-11-06T00:00:00Z') ? unknown : OK,
@@ -1229,6 +1251,7 @@ test('a part no check could reach says so, and an old summary says nothing of th
       '100% of checks working',
       'Could not check',
       '100% of checks working',
+      '100% of checks working',
     ],
   );
   // Launch day is the only day listed, and the list ends with when the checks began.
@@ -1291,7 +1314,7 @@ test('a part no check could reach says so, and an old summary says nothing of th
   assert.equal(gone.banner.lead, 'We have no recent checks.');
   assert.deepEqual(
     gone.history.map((block) => block.mid),
-    Array.from({ length: 4 }, () => 'No recent checks'),
+    Array.from({ length: PARTS.length }, () => 'No recent checks'),
   );
   // Every one of the days is a gap, never a quiet day: fifteen listed, the rest behind the
   // button, each "Not checked.".
@@ -1335,10 +1358,10 @@ test('a day whose first check is not due has a bar of its own kind', () => {
   const classes = (clock: number): string[] =>
     data(eve, { clock }).history.map((block) => block.bars[89]!.cls);
   // The clock is in the new day and the last check, 23:55, is not old: nothing is drawn yet.
-  assert.deepEqual(classes(midnight + 100), ['yet', 'yet', 'yet', 'yet']);
-  assert.deepEqual(classes(midnight + 599), ['yet', 'yet', 'yet', 'yet']);
+  assert.deepEqual(classes(midnight + 100), ['yet', 'yet', 'yet', 'yet', 'yet']);
+  assert.deepEqual(classes(midnight + 599), ['yet', 'yet', 'yet', 'yet', 'yet']);
   // Once that check is old the day's checks are counted to the clock: it was not checked.
-  assert.deepEqual(classes(midnight + 601), ['none', 'none', 'none', 'none']);
+  assert.deepEqual(classes(midnight + 601), ['none', 'none', 'none', 'none', 'none']);
   assert.equal(
     data(eve, { clock: midnight + 601 }).history[0]!.bars[89]!.label,
     'Nov 9, 7:00 PM to Nov 10, 7:00 PM EST: not checked.',
@@ -1367,10 +1390,11 @@ test('a made-up file part is as old as the real judge needs for its state', () =
   const limits = {
     closings: [CLOSINGS_LATE, CLOSINGS_DOWN],
     chances: [CHANCES_LATE, CHANCES_DOWN],
+    flights: [FLIGHTS_LATE, FLIGHTS_DOWN],
   } as const;
   let seen = 0;
   for (const summary of [history(NOW), worst(NOW), allOk(NOW), summaryFrom()]) {
-    for (const part of ['closings', 'chances'] as const) {
+    for (const part of FILE_PARTS) {
       const { s, made } = summary.parts[part];
       assert.notEqual(made, undefined);
       const age = summary.now - made!;
@@ -1379,14 +1403,17 @@ test('a made-up file part is as old as the real judge needs for its state', () =
       assert.equal(s, wanted, `${part} ${s} at ${age} s`);
       // And by the judge itself, from a stamp of that age.
       const generated_at = new Date(made! * 1000).toISOString().replace('.000Z', 'Z');
-      const body = new TextEncoder().encode(
-        JSON.stringify(part === 'closings' ? { generated_at } : { generated_at, districts: 9 }),
-      );
+      const fields = {
+        closings: { generated_at },
+        chances: { generated_at, districts: 9 },
+        flights: { generated_at, slot: 'slot-1' },
+      };
+      const body = new TextEncoder().encode(JSON.stringify(fields[part]));
       assert.equal(judgeFile(part, { code: 200, age: null, body, now: summary.now }).s, s);
       seen += 1;
     }
   }
-  assert.equal(seen, 8);
+  assert.equal(seen, 12);
   // The pictures' two troubled files: late for an hour, and down for days.
   assert.equal(data(history(NOW)).parts[2]!.updated, 'Updated 1 hour ago.');
   assert.deepEqual(
@@ -1397,6 +1424,7 @@ test('a made-up file part is as old as the real judge needs for its state', () =
       ['Not working', 'Updated 3 days ago.'],
       ['Not working', 'Updated 2 days ago.'],
       ['Slow or late', ''],
+      ['Working', 'Updated 6 minutes ago.'],
     ],
   );
 });
@@ -1536,4 +1564,24 @@ test('a day note is drawn as every other line: its tied runs in boxes', () => {
   const lines = html.match(/<p class="(?:none|what|when)[^"]*">.*?<\/p>/g) ?? [];
   assert.equal(lines.length > 0, true);
   for (const line of lines) assert.equal(line.includes('\u00a0'), false, line);
+});
+
+test('a part added later says nothing of the days before its checks began', () => {
+  // Flights is checked from yesterday morning on; the others for 20 days, all working.
+  const start = NOW - 26 * 3600;
+  const summary = simulate(NOW - 20 * DAY, NOW, () => OK, { flights: start });
+  assert.deepEqual(summary.starts, { flights: start });
+  const view = data(summary);
+  const flights = view.history.find((block) => block.part === 'flights')!;
+  // Its days before are days before its checks began, never days it was not checked.
+  assert.equal(flights.bars[80]!.cls, 'before');
+  assert.match(flights.bars[80]!.label!, /before checks began\.$/u);
+  assert.equal(flights.bars[89]!.cls, 'ok');
+  assert.equal(flights.mid, '100% of checks working');
+  // No day is listed as not checked in full for it: every part was checked from its start.
+  assert.deepEqual(view.problems.days, []);
+  assert.equal(view.banner.lead, 'Everything is working.');
+  // Its first day says the checks began on it.
+  const first = flights.bars.findIndex((bar) => bar.cls !== 'before');
+  assert.match(flights.bars[first]!.label!, /working since checks began\.$/u);
 });

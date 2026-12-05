@@ -144,6 +144,7 @@ export const WHERE = {
 };
 export const CLOSINGS_URL = 'https://live.test/v1/live/closings.json';
 export const STAMP_URL = 'https://live.test/v1/predictions/stamp.json';
+export const FLIGHTS_URL = 'https://live.test/v1/flights/latest.json';
 
 /** An instant `seconds` before the clock, as the files write it. */
 export function stampAt(clockMs: number, seconds: number): string {
@@ -158,11 +159,19 @@ export function stampBody(clockMs: number, seconds: number, districts = 13000): 
   return `{"districts":${districts},"generated_at":"${stampAt(clockMs, seconds)}","schema_version":1}\n`;
 }
 
-/** A network where all four parts work. */
+/** Flights' latest.json, naming a pass made `seconds` before the clock. */
+export function latestBody(clockMs: number, seconds: number, slot = 'slot-1'): string {
+  const at = stampAt(clockMs, seconds);
+  const stamp = `${at.slice(0, 16).replace(/[-:]/g, '')}Z`;
+  return `{"generated_at":"${at}","schema_version":1,"slot":"${slot}","stamp":"${stamp}"}`;
+}
+
+/** A network where all five parts work. */
 export function healthy(net: Net): Net {
   return net
     .on(WHERE.SITE_URL, { status: 200 })
     .on(WHERE.ACCOUNTS_HEALTH_URL, { status: 200, body: '{"ok":true}' })
     .on(CLOSINGS_URL, { status: 200, body: closingsBody(net.clock, 200) })
-    .on(STAMP_URL, { status: 200, body: stampBody(net.clock, 600) });
+    .on(STAMP_URL, { status: 200, body: stampBody(net.clock, 600) })
+    .on(FLIGHTS_URL, { status: 200, body: latestBody(net.clock, 300) });
 }

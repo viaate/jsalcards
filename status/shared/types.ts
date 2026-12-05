@@ -1,8 +1,19 @@
 /** The types the checker, the store and the page share. No Worker type and no DOM type here. */
 
-/** The four parts of Snowlight the checker looks at, in the order the page names them. */
-export type Part = 'site' | 'closings' | 'chances' | 'accounts';
-export const PARTS: readonly Part[] = ['site', 'closings', 'chances', 'accounts'];
+/** The five parts of Snowlight the checker looks at, in the order the page names them. */
+export type Part = 'site' | 'closings' | 'chances' | 'accounts' | 'flights';
+export const PARTS: readonly Part[] = ['site', 'closings', 'chances', 'accounts', 'flights'];
+
+/**
+ * The parts added after the checks began: each is checked from a first tick of its own (the
+ * store's `start:<part>`, the summary's `starts`), so the days before it are days before its
+ * checks began, never days it was not checked.
+ */
+export const LATER: readonly Part[] = ['flights'];
+
+/** The parts that are files with a stamp of their own: how long ago each was made is said. */
+export type FilePart = 'closings' | 'chances' | 'flights';
+export const FILE_PARTS: readonly FilePart[] = ['closings', 'chances', 'flights'];
 
 /** What a check found. `unknown`: the check itself failed, which says nothing about the part. */
 export type State = 'ok' | 'late' | 'down' | 'unknown';
@@ -14,15 +25,15 @@ export interface Reading {
   code: number;
   /** Milliseconds to the answer's headers; null: no answer. */
   ms: number | null;
-  /** The file's own `generated_at` in Unix seconds, for the two file parts; null: not read. */
+  /** The file's own `generated_at` in Unix seconds, for the file parts; null: not read. */
   made: number | null;
-  /** The seconds of the CDN's `Age` that were allowed, for the two file parts. */
+  /** The seconds of the CDN's `Age` that were allowed, for the file parts. */
   allow: number;
   /** The body's length, for the closings file; null: no body. */
   bytes: number | null;
 }
 
-/** One tick's four readings. `t` is the tick: Unix seconds, a multiple of 300. */
+/** One tick's readings, one a part. `t` is the tick: Unix seconds, a multiple of 300. */
 export interface Sample {
   t: number;
   parts: Record<Part, Reading>;
@@ -93,6 +104,11 @@ export interface Summary {
   incidents: SummaryIncident[];
   /** Left out by a store written before it was kept: the page then claims no gap it cannot prove. */
   miss?: Miss;
+  /**
+   * The first tick of each part checked from later than `first` (LATER): before it, its days
+   * are before its checks began. Left out where every part began at `first`.
+   */
+  starts?: Partial<Record<Part, number>>;
 }
 
 /** Seconds in a tick, and ticks in a whole UTC day. */

@@ -26,7 +26,13 @@ import type {
 import { simulate } from './fixtures/made-up.ts';
 
 const T0 = Date.UTC(2026, 10, 10, 0, 0, 0) / 1000;
-const OK: Record<Part, State> = { site: 'ok', closings: 'ok', chances: 'ok', accounts: 'ok' };
+const OK: Record<Part, State> = {
+  site: 'ok',
+  closings: 'ok',
+  chances: 'ok',
+  accounts: 'ok',
+  flights: 'ok',
+};
 
 function sample(t: number, states: Partial<Record<Part, State>> = {}): Sample {
   const parts = {} as Record<Part, Reading>;
@@ -42,14 +48,16 @@ class Memory {
   days: DayRow[] = [];
   incidents: Incident[] = [];
   summary: Summary | null = null;
+  starts: Partial<Record<Part, number>> | null = null;
   private id = 1;
 
   take(t: number, states: Partial<Record<Part, State>> = {}): Summary {
     const stepped = step(
-      { first: this.first, days: this.days, incidents: this.incidents },
+      { first: this.first, days: this.days, incidents: this.incidents, starts: this.starts },
       sample(t, states),
     );
     this.first = stepped.first;
+    this.starts = stepped.starts;
     for (const add of stepped.add) {
       const row = this.days.find((r) => r.day === add.day && r.part === add.part);
       if (row) {
@@ -230,8 +238,25 @@ test('exactly 90 days, and what is older leaves the summary', () => {
     'add',
     'opened',
     'changed',
+    'starts',
+    'begun',
     'miss',
   ]);
+});
+
+test('a part added later is checked from its own first tick: its time before is no gap', () => {
+  const start = T0 + 2 * DAY + 6 * 3600;
+  const summary = simulate(T0, T0 + 3 * DAY, () => OK, { flights: start });
+  assert.deepEqual(summary.starts, { flights: start });
+  // No check of it before its start is one with no answer.
+  assert.deepEqual(summary.miss!.runs.flights, []);
+  // Its days before hold no check, and the day it began holds those from its start on.
+  const index = summary.days.flights.length - 2;
+  assert.deepEqual(summary.days.flights[index - 1], [0, 0, 0]);
+  assert.deepEqual(summary.days.flights[index], [(DAY - 6 * 3600) / TICK, 0, 0]);
+  assert.deepEqual(summary.days.site[index], [DAY / TICK, 0, 0]);
+  // A summary of parts that all began together carries no starts.
+  assert.equal(simulate(T0, T0 + DAY, () => OK).starts, undefined);
 });
 
 test('how many ticks a day should hold', () => {
@@ -322,12 +347,15 @@ test('the runs of checks with no answer: joined, kept 90 days, and at most so ma
   let miss = store.summary!.miss!;
   assert.deepEqual(miss, {
     since: T0,
-    runs: { site: [], closings: [], chances: [], accounts: [] },
+    runs: { site: [], closings: [], chances: [], accounts: [], flights: [] },
   });
   // Ticks not taken, then a part that could not be checked right after: one run each.
   let last = T0;
   const take = (t: number, states: Partial<Record<Part, State>> = {}): Miss => {
-    const stepped = step({ first: T0, days: [], incidents: [], miss, last }, sample(t, states));
+    const stepped = step(
+      { first: T0, days: [], incidents: [], miss, last, starts: { flights: T0 } },
+      sample(t, states),
+    );
     last = t;
     miss = stepped.miss;
     return miss;
@@ -342,6 +370,7 @@ test('the runs of checks with no answer: joined, kept 90 days, and at most so ma
       [T0 + 4 * TICK, 1],
     ],
     accounts: [[T0 + TICK, 2]],
+    flights: [[T0 + TICK, 2]],
   });
   // A part that flaps for long keeps the newest runs only; `since` moves up past the rest.
   for (let k = 6; k < 6 + 2 * (MISS_RUNS_MAX + 5); k += 2) {

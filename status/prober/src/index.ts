@@ -1,6 +1,6 @@
 /**
  * Snowlight's status checker. It has no URL: Cloudflare's cron starts it every 5 minutes, it
- * looks at the four parts and writes what it found to the store the status page reads.
+ * looks at the five parts and writes what it found to the store the status page reads.
  */
 
 import { tick } from './tick.ts';

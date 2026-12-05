@@ -1,7 +1,7 @@
 /** From an answer to one of the four words. Pure: the numbers of the rules are named here. */
 
 import { readStamp } from './stamp.ts';
-import type { Part, State } from './types.ts';
+import type { FilePart, Part, State } from './types.ts';
 
 /** The website and accounts are slow past this many milliseconds to the answer's headers. */
 export const SLOW_MS = 3000;
@@ -20,6 +20,13 @@ export const CLOSINGS_LATE = 900;
 export const CLOSINGS_DOWN = 3600;
 export const CHANCES_LATE = 2700;
 export const CHANCES_DOWN = 5400;
+/**
+ * Flights' `latest.json`, written by a pass about every 20 minutes (docs/flights.md, "The live
+ * loop"): late once two passes are missed, down past the hour after which the page itself shows
+ * the file as old (web/src/modes/flights/data.ts `LIVE_FRESH_MINUTES`).
+ */
+export const FLIGHTS_LATE = 2400;
+export const FLIGHTS_DOWN = 3600;
 
 /** An answer's headers. `null` where one is used: no answer came. */
 export interface Answer {
@@ -75,8 +82,15 @@ export interface FileVerdict {
   allow: number;
 }
 
+/** Each file part's seconds after which it is late, and after which it is down. */
+const LIMITS: Readonly<Record<FilePart, { late: number; down: number }>> = {
+  closings: { late: CLOSINGS_LATE, down: CLOSINGS_DOWN },
+  chances: { late: CHANCES_LATE, down: CHANCES_DOWN },
+  flights: { late: FLIGHTS_LATE, down: FLIGHTS_DOWN },
+};
+
 /** A file part: is the served file there, whole, and fresh by its own stamp. */
-export function judgeFile(part: 'closings' | 'chances', answer: FileAnswer | null): FileVerdict {
+export function judgeFile(part: FilePart, answer: FileAnswer | null): FileVerdict {
   const none = (s: State): FileVerdict => ({ s, made: null, allow: 0 });
   if (answer === null || answer.code === 429) return none('unknown');
   // No stamp on the host (none uploaded yet): that says nothing about the chances.
@@ -88,8 +102,7 @@ export function judgeFile(part: 'closings' | 'chances', answer: FileAnswer | nul
   if (stamp.bad) return { s: 'down', made: null, allow };
   if (stamp.made === null) return { s: 'unknown', made: null, allow };
   if (stamp.blank) return { s: 'down', made: stamp.made, allow };
-  const late = part === 'closings' ? CLOSINGS_LATE : CHANCES_LATE;
-  const down = part === 'closings' ? CLOSINGS_DOWN : CHANCES_DOWN;
+  const { late, down } = LIMITS[part];
   const plain = answer.now - stamp.made;
   if (plain < -AHEAD_MAX) return { s: 'late', made: stamp.made, allow };
   const age = Math.max(0, plain) - allow;

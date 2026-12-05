@@ -4,11 +4,13 @@ import { RETRY_WAIT_MS, USER_AGENT, probe } from '../prober/src/probe.ts';
 import { PARTS } from '../shared/types.ts';
 import {
   CLOSINGS_URL,
+  FLIGHTS_URL,
   Net,
   STAMP_URL,
   WHERE,
   closingsBody,
   healthy,
+  latestBody,
   stampBody,
 } from './harness.ts';
 
@@ -58,7 +60,7 @@ test('the second try stands', async () => {
 test('one request when all is well', async () => {
   const net = healthy(new Net());
   for (const part of PARTS) assert.equal((await probe(part, WHERE, net)).s, 'ok', part);
-  assert.equal(net.calls.length, 4);
+  assert.equal(net.calls.length, 5);
   assert.deepEqual(net.waits, []);
 });
 
@@ -69,7 +71,8 @@ test('a timeout, or no answer at all, is a failed check', async () => {
         .on(WHERE.SITE_URL, step)
         .on(WHERE.ACCOUNTS_HEALTH_URL, step)
         .on(CLOSINGS_URL, step)
-        .on(STAMP_URL, step);
+        .on(STAMP_URL, step)
+        .on(FLIGHTS_URL, step);
       const reading = await probe(part, WHERE, net);
       assert.deepEqual(
         [reading.s, reading.code, reading.ms],
@@ -102,6 +105,7 @@ test('every request is asked the same careful way', async () => {
       'GET https://live.test/v1/live/closings.json',
       'GET https://live.test/v1/predictions/stamp.json',
       'GET https://accounts.test/v1/health',
+      'GET https://live.test/v1/flights/latest.json',
     ],
   );
   for (const call of net.calls) {
@@ -120,18 +124,20 @@ test('every request is asked the same careful way', async () => {
   );
 });
 
-test('8 requests a tick at most, and never the chances file itself', async () => {
+test('2 requests a part a tick at most, and never the chances file itself', async () => {
   const net = new Net()
     .on(WHERE.SITE_URL, { status: 503 })
     .on(WHERE.ACCOUNTS_HEALTH_URL, { status: 503 })
     .on(CLOSINGS_URL, { status: 503 })
-    .on(STAMP_URL, { status: 503 });
+    .on(STAMP_URL, { status: 503 })
+    .on(FLIGHTS_URL, { status: 503 });
   const states = await Promise.all(PARTS.map((part) => probe(part, WHERE, net)));
   assert.deepEqual(
     states.map((reading) => reading.s),
-    ['down', 'down', 'down', 'down'],
+    ['down', 'down', 'down', 'down', 'down'],
   );
-  assert.equal(net.calls.length, 8);
+  assert.equal(net.calls.length, 2 * PARTS.length);
+  assert.equal(net.calls.length, 10);
   assert.equal(
     net.calls.some((call) => call.url.includes('predictions/latest.json')),
     false,
@@ -186,4 +192,27 @@ test('of a body only a stamp and a length are kept', async () => {
     allow: 1,
     bytes: null,
   });
+});
+
+test('flights: latest.json, the file every Flights panel reads first, and its age', async () => {
+  const at = (seconds: number, extra: Partial<{ body: string; status: number }> = {}) => {
+    const net = new Net();
+    net.on(FLIGHTS_URL, { status: 200, body: latestBody(net.clock, seconds), ...extra });
+    return probe('flights', WHERE, net);
+  };
+  // A pass about every 20 minutes: fresh; two missed, late; past the hour the page grays it at,
+  // not working.
+  const fresh = await at(1200);
+  assert.equal(fresh.s, 'ok');
+  assert.equal(fresh.made, Math.floor(new Net().clock / 1000) - 1200);
+  assert.equal((await at(2500)).s, 'late');
+  assert.equal((await at(3700)).s, 'down');
+  // Gone from the host, or a body the page cannot read: not working.
+  assert.equal((await at(60, { status: 404, body: 'gone' })).s, 'down');
+  assert.equal((await at(60, { body: '{"generated_at":"soon","slot":"slot-1"}' })).s, 'down');
+  assert.equal((await at(60, { body: '{"generated_at":"2026-11-10T15:00:00Z"}' })).s, 'down');
+  // One too long to be it is not read to its end.
+  const long = new Net().on(FLIGHTS_URL, { status: 200, body: 'x'.repeat(500000) });
+  assert.equal((await probe('flights', WHERE, long)).s, 'unknown');
+  assert.equal((long.read.get(FLIGHTS_URL) ?? 0) <= 2, true);
 });

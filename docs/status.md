@@ -2,12 +2,20 @@
 
 `https://status.snowlightmap.com` is a page anyone can open to see, in plain words,
 whether Snowlight works right now and how it has done over the last 90 days. It
-looks at four parts:
+looks at five parts:
 
 - **Website**: opening snowlightmap.com.
 - **Live school closings**: the closings and delays on the map.
 - **Snow-day chances**: each district's chance of no school.
 - **Accounts**: signing in and saved schools.
+- **Flights**: cancel and delay chances at airports.
+
+Flights was added after the checks began (Dec 2026): it is checked from a first tick of its own
+(the store's `start:flights`, the summary's `starts`), so its days before that are days before
+its checks began (light grey, "before checks began"), never days it was not checked, and no day
+in "Past problems" is listed for them. The page draws no summary the checker wrote before it
+checked Flights: for the first tick after the deploy (5 minutes at most) it says it cannot load
+the status and asks again a minute later.
 
 The line under each part's name says only what the part is. How it is doing is the
 word beside it, so the page never shows "Not working" next to a sentence that says
@@ -17,13 +25,13 @@ It is laid out like GitHub's status page (its layout and feel only: the code, wo
 drawings are ours). At the top, one solid bar in the color of the worst state says it
 in a few words ("Everything is working.", "Something is not working.") with when the
 last check was; a screen reader is told which parts, by name. Under it, one card holds
-the four parts (two to a row on a wide screen): each part's name with a small mark
+the five parts (two to a row on a wide screen): each part's name with a small mark
 whose tip says what the part is, **Working**, **Slow or late**, **Not working** or
 **Could not check** on the right in that state's color, then 90 thin bars, one for
 each day, with "90 days ago", the share of the checks that gave an answer and found
 it working ("99.9% of checks working"), or in its place why there is none ("Could
 not check"), and "Today" under them (on a narrow phone the share takes a line of its
-own under the rule); the two parts that are files also say how long ago they were
+own under the rule); the three parts that are files also say how long ago they were
 updated. A day before the checks began, or one whose first check is not due yet, is
 a light grey bar, so every row is whole; a day with too few checks to say is a darker
 grey ("Not checked" in the key, the tips and the list alike), and the footer has a key
@@ -288,11 +296,20 @@ visitors did not see.
   move to such a host, write the file first, so that a failure between the two
   leaves a stamp that is too old (late, and put right by the next pass), never one
   that says a file is fresh when it is not.
+- **Flights**: `GET {live root}flights/latest.json`, about 100 bytes, the file every
+  Flights panel reads first: it names the pass the page shows (docs/flights.md, "The
+  live pass"). Its `generated_at` is its age, less the CDN's `Age`: a pass runs about
+  every 20 minutes, so over 40 minutes (two passes missed) is late, and over 60 is not
+  working, the age past which the page itself grays the file (`LIVE_FRESH_MINUTES`). Any
+  answer that is not 200, or a body the page cannot read (no instant, no slot it
+  knows), is "Not working". The part is checked whether or not the site shows Flights
+  (`web/tools/flights-switch.ts`): its files are written either way.
 
 **A tick** (`prober/src/tick.ts`) reads what the store holds (the 90 days' counts,
-the open problems, and the newest 103 closed ones, each by an index, so a part that
+the open problems, and the newest 104 closed ones, each by an index, so a part that
 goes wrong and right for weeks never makes a tick read the whole table), probes
-the four parts together, and writes the sample, the day's counts, the problems it opened or
+the five parts together, and writes the sample, the day's counts (all five parts' in one
+statement), the problems it opened or
 closed and the summary in one D1 batch, which is one transaction. A tick is taken
 in once. A run Cloudflare ends writes nothing, and that tick shows as no readings.
 Two runs can overlap when one is slow. The batch's first write is a compare-and-set:

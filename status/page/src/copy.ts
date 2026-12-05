@@ -31,6 +31,7 @@ export const copy = {
       says: 'Each district’s chance of no school.',
     },
     accounts: { name: 'Accounts', says: 'Signing in and saved schools.' },
+    flights: { name: 'Flights', says: 'Cancel and delay chances at airports.' },
   },
   // The small mark beside a part's name: its name, said by a screen reader.
   about: 'About {part}',

@@ -4,10 +4,18 @@
  */
 
 import { advance, summarize } from '../../shared/history.ts';
-import { CHANCES_DOWN, CHANCES_LATE, CLOSINGS_DOWN, CLOSINGS_LATE } from '../../shared/judge.ts';
-import { DAY, PARTS, TICK } from '../../shared/types.ts';
+import {
+  CHANCES_DOWN,
+  CHANCES_LATE,
+  CLOSINGS_DOWN,
+  CLOSINGS_LATE,
+  FLIGHTS_DOWN,
+  FLIGHTS_LATE,
+} from '../../shared/judge.ts';
+import { DAY, FILE_PARTS, PARTS, TICK } from '../../shared/types.ts';
 import type {
   DayRow,
+  FilePart,
   Incident,
   Miss,
   Part,
@@ -20,7 +28,13 @@ import type {
 /** What each part read at a tick, or null: the tick is missing (the checker did not run). */
 export type Script = (t: number) => Record<Part, State> | null;
 
-const ALL_OK: Record<Part, State> = { site: 'ok', closings: 'ok', chances: 'ok', accounts: 'ok' };
+const ALL_OK: Record<Part, State> = {
+  site: 'ok',
+  closings: 'ok',
+  chances: 'ok',
+  accounts: 'ok',
+  flights: 'ok',
+};
 
 function reading(s: State, made: number | null): Reading {
   return { s, code: s === 'unknown' ? 0 : 200, ms: 120, made, allow: 0, bytes: null };
@@ -31,6 +45,7 @@ const FRESH = 240;
 const LIMITS = {
   closings: { late: CLOSINGS_LATE, down: CLOSINGS_DOWN },
   chances: { late: CHANCES_LATE, down: CHANCES_DOWN },
+  flights: { late: FLIGHTS_LATE, down: FLIGHTS_DOWN },
 } as const;
 
 /**
@@ -38,36 +53,48 @@ const LIMITS = {
  * real judge gives that state for. A file in trouble since `since` was last made just before
  * it, pushed back past the state's threshold, and a late one is kept short of "not working".
  */
-function madeFor(part: 'closings' | 'chances', s: State, t: number, since: number): number {
+function madeFor(part: FilePart, s: State, t: number, since: number): number {
   const { late, down } = LIMITS[part];
   if (s === 'down') return Math.min(since - FRESH, t - down - 60);
   if (s === 'late') return Math.max(Math.min(since - FRESH, t - late - 60), t - down + 60);
   return t - FRESH;
 }
 
-/** Runs the real history code over every tick from `first` to `last`. */
-export function simulate(first: number, last: number, script: Script): Summary {
+/**
+ * Runs the real history code over every tick from `first` to `last`. `starts`: the first tick of
+ * a part added later (LATER), before which the script's states for it are not taken in.
+ */
+export function simulate(
+  first: number,
+  last: number,
+  script: Script,
+  starts: Partial<Record<Part, number>> = {},
+): Summary {
   const days = new Map<string, DayRow>();
   /** Since when each file part has been late or down without a working reading between. */
   const since: Partial<Record<Part, number>> = {};
   let incidents: Incident[] = [];
   let latest: Sample | null = null;
   let miss: Miss | null = null;
+  /** The first tick of each part added later, as the store keeps it once it is checked. */
+  let kept: Partial<Record<Part, number>> | null = null;
   let nextId = 1;
   for (let t = first; t <= last; t += TICK) {
     const states = script(t);
     if (states === null) continue;
     const parts = {} as Record<Part, Reading>;
     for (const part of PARTS) {
-      const s = states[part];
-      if (part !== 'closings' && part !== 'chances') {
+      // Before its own first tick a part was not checked: the store held no start for it yet.
+      const s = (starts[part] ?? t) > t ? 'unknown' : states[part];
+      if (!(FILE_PARTS as readonly Part[]).includes(part)) {
         parts[part] = reading(s, null);
         continue;
       }
       if (s === 'ok') delete since[part];
       else if (s !== 'unknown') since[part] ??= t;
       // A file that could not be read has no time of its own.
-      parts[part] = reading(s, s === 'unknown' ? null : madeFor(part, s, t, since[part] ?? t));
+      const file = part as FilePart;
+      parts[part] = reading(s, s === 'unknown' ? null : madeFor(file, s, t, since[part] ?? t));
     }
     const sample: Sample = { t, parts };
     // The store's side of a tick: only the open incidents matter to the next sample.
@@ -79,10 +106,13 @@ export function simulate(first: number, last: number, script: Script): Summary {
         incidents: open,
         miss,
         last: latest?.t ?? null,
+        // A part added later is kept from its first tick, as the store's `start:<part>`.
+        starts: kept ?? (Object.keys(starts).length === 0 ? null : starts),
       },
       sample,
     );
     miss = stepped.miss;
+    kept = stepped.starts;
     for (const row of stepped.add) {
       const was = days.get(`${row.day} ${row.part}`);
       days.set(`${row.day} ${row.part}`, {
@@ -101,7 +131,7 @@ export function simulate(first: number, last: number, script: Script): Summary {
     latest = sample;
   }
   if (latest === null) throw new Error('no tick was taken');
-  return summarize(latest, first, [...days.values()], incidents, miss ?? undefined);
+  return summarize(latest, first, [...days.values()], incidents, miss ?? undefined, kept ?? {});
 }
 
 /** The tick at or before a clock in seconds. */

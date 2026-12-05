@@ -147,6 +147,7 @@ const OK_ALL = {
   closings: 'ok',
   chances: 'ok',
   accounts: 'ok',
+  flights: 'ok',
 } as const;
 
 /** Every leaf of the copy, as [key, text]. */
@@ -229,6 +230,7 @@ test('in every state each text of the page is made from the copy, and all of the
       closings: { s: 'ok' },
       chances: { s: 'ok' },
       accounts: { s: 'ok' },
+      flights: { s: 'ok' },
     },
   };
   const young = history(NOW);

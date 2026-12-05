@@ -1,8 +1,8 @@
-/** One tick: probe the four parts, then write what was found in one transaction. */
+/** One tick: probe the five parts, then write what was found in one transaction. */
 
 import { INCIDENTS_MAX, dayOf, missIn, missOf, step, windowStart } from '../../shared/history.ts';
 import type { StoredStates } from '../../shared/history.ts';
-import { DAY, DAYS_KEPT, PARTS } from '../../shared/types.ts';
+import { DAY, DAYS_KEPT, LATER, PARTS } from '../../shared/types.ts';
 import type { DayRow, Incident, Miss, Part, Reading, Sample } from '../../shared/types.ts';
 import { probe } from './probe.ts';
 import type { Deps, Where } from './probe.ts';
@@ -30,7 +30,12 @@ interface Kept {
   processed: string | null;
   /** The last summary's checks with no answer, when it was written at `processed`. */
   miss: Miss | null;
+  /** The first tick of each part added later (LATER) the store holds: `start:<part>`. */
+  starts: Partial<Record<Part, number>>;
 }
+
+/** The store's key for the first tick of a part added later. */
+export const startKey = (part: Part): string => `start:${part}`;
 
 /** The checks with no answer that a summary written at `processed` carries, or null. */
 function keptMiss(summary: string | undefined, processed: string | null): Miss | null {
@@ -44,22 +49,33 @@ function keptMiss(summary: string | undefined, processed: string | null): Miss |
   }
 }
 
+/** The keys a tick reads of `meta`: the first tick, the last, the summary and the starts. */
+const KEPT_KEYS = ['first', 'processed', 'summary', ...LATER.map(startKey)];
+export const KEPT_SQL = `SELECT k, v FROM meta WHERE k IN (${KEPT_KEYS.map(() => '?').join(', ')})`;
+
 async function readKept(db: D1Database): Promise<Kept> {
   const meta = await db
-    .prepare("SELECT k, v FROM meta WHERE k IN ('first', 'processed', 'summary')")
+    .prepare(KEPT_SQL)
+    .bind(...KEPT_KEYS)
     .all<{ k: string; v: string }>();
   const kept = new Map(meta.results.map((row) => [row.k, row.v]));
   const processed = kept.get('processed') ?? null;
+  const starts: Partial<Record<Part, number>> = {};
+  for (const part of LATER) {
+    const value = kept.get(startKey(part));
+    if (value !== undefined && Number.isFinite(Number(value))) starts[part] = Number(value);
+  }
   return {
     first: kept.get('first') ?? null,
     processed,
     miss: keptMiss(kept.get('summary'), processed),
+    starts,
   };
 }
 
 /** The samples a store that kept no runs yet makes them from, once: the 90 days' ticks. */
 export const SAMPLES_SQL =
-  'SELECT t, site, closings, chances, accounts FROM samples WHERE t >= ? ORDER BY t';
+  'SELECT t, site, closings, chances, accounts, flights FROM samples WHERE t >= ? ORDER BY t';
 
 const taken = (kept: Kept, t: number): boolean =>
   kept.processed !== null && Number(kept.processed) >= t;
@@ -78,8 +94,9 @@ export const MOVE_SQL =
 /**
  * How many times a tick makes its writes: once, and once more after losing the compare-and-set.
  * One try is at most 24 statements and each read of the stored values one more, so a run stays
- * at 50 or fewer, the free plan's queries for one run. A tick that loses twice throws and shows
- * as a tick with no readings.
+ * at 50 or fewer, the free plan's queries for one run (the five parts' day counts go in one
+ * statement, so a part costs at most its two problem writes). A tick that loses twice throws
+ * and shows as a tick with no readings.
  */
 export const TRIES = 2;
 
@@ -140,7 +157,7 @@ async function writesFor(
   if (remake && processed !== null) {
     const rows = (samples?.results ?? []) as unknown as StoredStates[];
     // The samples read begin at the new tick's window: the ticks before it are not kept.
-    miss = missOf(rows, Math.max(first ?? processed, start), processed);
+    miss = missOf(rows, Math.max(first ?? processed, start), processed, kept.starts);
   }
   const stepped = step(
     {
@@ -149,19 +166,21 @@ async function writesFor(
       incidents: incidents as unknown as Incident[],
       miss,
       last: processed,
+      starts: kept.starts,
     },
     sample,
   );
 
-  const { site, closings, chances, accounts } = parts;
+  const { site, closings, chances, accounts, flights } = parts;
   const writes: D1PreparedStatement[] = [
     db.prepare(MOVE_SQL).bind(kept.processed, String(t)),
     db
       .prepare(
-        'INSERT INTO samples (t, site, closings, chances, accounts, site_code, closings_code, ' +
-          'chances_code, accounts_code, site_ms, accounts_ms, closings_made, chances_made, ' +
-          'closings_allow, chances_allow, closings_bytes) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO samples (t, site, closings, chances, accounts, flights, site_code, ' +
+          'closings_code, chances_code, accounts_code, flights_code, site_ms, accounts_ms, ' +
+          'closings_made, chances_made, flights_made, closings_allow, chances_allow, ' +
+          'flights_allow, closings_bytes) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .bind(
         t,
@@ -169,28 +188,34 @@ async function writesFor(
         closings.s,
         chances.s,
         accounts.s,
+        flights.s,
         site.code,
         closings.code,
         chances.code,
         accounts.code,
+        flights.code,
         site.ms,
         accounts.ms,
         closings.made,
         chances.made,
+        flights.made,
         closings.allow,
         chances.allow,
+        flights.allow,
         closings.bytes,
       ),
   ];
-  for (const row of stepped.add) {
+  // Every part's count for the day in one statement.
+  if (stepped.add.length > 0) {
     writes.push(
       db
         .prepare(
-          'INSERT INTO days (day, part, ok, late, down) VALUES (?, ?, ?, ?, ?) ' +
-            'ON CONFLICT (day, part) DO UPDATE SET ok = ok + excluded.ok, ' +
+          'INSERT INTO days (day, part, ok, late, down) VALUES ' +
+            stepped.add.map(() => '(?, ?, ?, ?, ?)').join(', ') +
+            ' ON CONFLICT (day, part) DO UPDATE SET ok = ok + excluded.ok, ' +
             'late = late + excluded.late, down = down + excluded.down',
         )
-        .bind(row.day, row.part, row.ok, row.late, row.down),
+        .bind(...stepped.add.flatMap((row) => [row.day, row.part, row.ok, row.late, row.down])),
     );
   }
   for (const row of stepped.changed) {
@@ -213,6 +238,12 @@ async function writesFor(
   if (kept.first === null) {
     writes.push(
       db.prepare('INSERT OR IGNORE INTO meta (k, v) VALUES (?, ?)').bind('first', String(t)),
+    );
+  }
+  // A part added later is checked from its first tick on: that tick is kept once.
+  for (const part of stepped.begun) {
+    writes.push(
+      db.prepare('INSERT OR IGNORE INTO meta (k, v) VALUES (?, ?)').bind(startKey(part), String(t)),
     );
   }
   writes.push(db.prepare(put).bind('summary', JSON.stringify(stepped.summary)));

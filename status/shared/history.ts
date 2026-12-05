@@ -1,6 +1,6 @@
 /** Days, incidents and the summary, from one sample at a time. Pure. */
 
-import { DAY, DAYS_KEPT, PARTS, TICK } from './types.ts';
+import { DAY, DAYS_KEPT, FILE_PARTS, LATER, PARTS, TICK } from './types.ts';
 import type {
   DayRow,
   Incident,
@@ -49,6 +49,8 @@ export interface Before {
   miss?: Miss | null;
   /** The last tick taken in; null or left out on an empty store. */
   last?: number | null;
+  /** The first tick of each part checked from later than `first` (LATER) the store holds. */
+  starts?: Partial<Record<Part, number>> | null;
 }
 
 /** What a sample changes in the store. */
@@ -62,6 +64,10 @@ export interface Advanced {
   opened: Incident[];
   /** Incidents already in the store (an `id` each) to write again. */
   changed: Incident[];
+  /** The first tick of each part of LATER: kept, or this one for a part checked first now. */
+  starts: Partial<Record<Part, number>>;
+  /** The parts of LATER checked first at this tick: their first tick is to be kept. */
+  begun: Part[];
 }
 
 /** What a sample changes, and the summary after it. */
@@ -73,10 +79,28 @@ function counted(s: State): [number, number, number] {
   return [s === 'ok' ? 1 : 0, s === 'late' ? 1 : 0, s === 'down' ? 1 : 0];
 }
 
+/**
+ * The first tick a part was checked at: `first`, or for a part added later (LATER) its own,
+ * when that is later. Before it, the part's days are before its checks began.
+ */
+export function startOf(
+  at: { first: number; starts?: Partial<Record<Part, number>> | null },
+  part: Part,
+): number {
+  return Math.max(at.first, at.starts?.[part] ?? at.first);
+}
+
 /** The rows one sample changes: its day's counts and its parts' incidents. */
 export function advance(before: Before, sample: Sample): Advanced {
   const t = sample.t;
   const first = before.first ?? t;
+  const starts: Partial<Record<Part, number>> = {};
+  const begun: Part[] = [];
+  for (const part of LATER) {
+    const kept = before.starts?.[part];
+    if (kept === undefined) begun.push(part);
+    starts[part] = kept ?? t;
+  }
   const day = dayOf(t);
   const add: DayRow[] = [];
   const opened: Incident[] = [];
@@ -106,7 +130,15 @@ export function advance(before: Before, sample: Sample): Advanced {
       changed.push({ ...open, ended: t });
     }
   }
-  return { first, add, opened, changed, miss: missAfter(before, sample, first) };
+  return {
+    first,
+    add,
+    opened,
+    changed,
+    starts,
+    begun,
+    miss: missAfter(before, sample, first, starts),
+  };
 }
 
 function emptyRuns(): Record<Part, [number, number][]> {
@@ -148,9 +180,15 @@ function trimmed(miss: Miss, t: number): Miss {
 /**
  * The checks with no answer once `sample` is taken in: those before, every tick between the
  * last taken and this one (none of them was taken), and each part this one could not check.
- * With no runs kept before (an older store), they are exact from this tick on.
+ * With no runs kept before (an older store), they are exact from this tick on. A part is
+ * missed only from its own first tick (`starts`, LATER): before it, it was not to be checked.
  */
-export function missAfter(before: Before, sample: Sample, first: number): Miss {
+export function missAfter(
+  before: Before,
+  sample: Sample,
+  first: number,
+  starts: Partial<Record<Part, number>> = {},
+): Miss {
   const t = sample.t;
   const known = before.miss ?? null;
   const last = before.last ?? null;
@@ -159,11 +197,13 @@ export function missAfter(before: Before, sample: Sample, first: number): Miss {
       ? { since: before.first === null ? first : t, runs: emptyRuns() }
       : { since: known.since, runs: emptyRuns() };
   for (const part of PARTS) {
+    const start = Math.ceil(startOf({ first, starts }, part) / TICK) * TICK;
     if (known !== null && last !== null) {
       for (const [from, n] of known.runs[part]) miss.runs[part].push([from, n]);
-      addRun(miss.runs[part], last + TICK, Math.max(0, (t - last) / TICK - 1));
+      const from = Math.max(last + TICK, start);
+      addRun(miss.runs[part], from, Math.max(0, (t - from) / TICK));
     }
-    if (sample.parts[part].s === 'unknown') addRun(miss.runs[part], t, 1);
+    if (sample.parts[part].s === 'unknown' && t >= start) addRun(miss.runs[part], t, 1);
   }
   return trimmed(miss, t);
 }
@@ -173,16 +213,24 @@ export type StoredStates = { t: number } & Record<Part, State>;
 
 /**
  * The checks with no answer, made once from the samples the store keeps (each tick of the 90
- * days to `last`): for a store that kept no runs yet.
+ * days to `last`): for a store that kept no runs yet. A part is missed only from its own first
+ * tick (`starts`, LATER).
  */
-export function missOf(rows: readonly StoredStates[], first: number, last: number): Miss {
+export function missOf(
+  rows: readonly StoredStates[],
+  first: number,
+  last: number,
+  starts: Partial<Record<Part, number>> = {},
+): Miss {
   const since = Math.max(first, windowStart(last));
   const runs = emptyRuns();
   const byTick = new Map(rows.map((row) => [row.t, row]));
   for (let t = Math.ceil(since / TICK) * TICK; t <= last; t += TICK) {
     const row = byTick.get(t);
-    for (const part of PARTS)
+    for (const part of PARTS) {
+      if (t < startOf({ first, starts }, part)) continue;
       if (row === undefined || row[part] === 'unknown') addRun(runs[part], t, 1);
+    }
   }
   return trimmed({ since, runs }, last);
 }
@@ -196,6 +244,8 @@ export function missIn(value: unknown): Miss | null {
   const out = emptyRuns();
   for (const part of PARTS) {
     const list = (runs as Record<string, unknown>)[part];
+    // A part added later (LATER) has no runs in a summary written before it was checked.
+    if (list === undefined && LATER.includes(part)) continue;
     if (!Array.isArray(list)) return null;
     for (const run of list) {
       if (!Array.isArray(run) || run.length !== 2) return null;
@@ -210,7 +260,7 @@ export function missIn(value: unknown): Miss | null {
 
 /** Take one sample in: the rows it changes, and the summary once they are written. */
 export function step(before: Before, sample: Sample): Stepped {
-  const { first, add, opened, changed, miss } = advance(before, sample);
+  const { first, add, opened, changed, miss, starts, begun } = advance(before, sample);
   const replaced = new Set(changed.map((row) => row.id));
   const days = new Map<string, DayRow>();
   for (const row of before.days) days.set(`${row.day} ${row.part}`, row);
@@ -225,8 +275,8 @@ export function step(before: Before, sample: Sample): Stepped {
     });
   }
   const incidents = [...before.incidents.filter((i) => !replaced.has(i.id)), ...changed, ...opened];
-  const summary = summarize(sample, first, [...days.values()], incidents, miss);
-  return { first, add, opened, changed, miss, summary };
+  const summary = summarize(sample, first, [...days.values()], incidents, miss, starts);
+  return { first, add, opened, changed, miss, starts, begun, summary };
 }
 
 /** The summary the page draws from: the parts now, 90 days of counts, the window's incidents. */
@@ -236,6 +286,7 @@ export function summarize(
   days: readonly DayRow[],
   incidents: readonly Incident[],
   miss?: Miss,
+  starts: Partial<Record<Part, number>> = {},
 ): Summary {
   const t = sample.t;
   const start = windowStart(t);
@@ -245,7 +296,7 @@ export function summarize(
   for (const row of days) found.set(`${row.day} ${row.part}`, row);
   for (const part of PARTS) {
     const reading = sample.parts[part];
-    const files = part === 'closings' || part === 'chances';
+    const files = (FILE_PARTS as readonly Part[]).includes(part);
     parts[part] =
       files && reading.made !== null ? { s: reading.s, made: reading.made } : { s: reading.s };
     const bars: [number, number, number][] = [];
@@ -278,6 +329,15 @@ export function summarize(
     incidents: listed,
   };
   if (miss !== undefined) summary.miss = miss;
+  // Only the parts checked from later than `first`: a summary of parts that all began together
+  // carries none.
+  const later = Object.fromEntries(
+    PARTS.flatMap((part) => {
+      const start = starts[part];
+      return start !== undefined && start > first ? [[part, start]] : [];
+    }),
+  ) as Partial<Record<Part, number>>;
+  if (Object.keys(later).length > 0) summary.starts = later;
   return summary;
 }
 
