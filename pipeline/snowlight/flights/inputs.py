@@ -7,7 +7,9 @@ read, never as "none in effect"; D7).
 * FAA airport status (``https://nasstatus.faa.gov/api/airport-status-information``, XML): ground
   stops, ground delay programs, general departure and arrival delays, airport closures and
   deicing, with the time the FAA wrote it. A closure counts only when it closes the airport to
-  airline flights: closures to non-scheduled or general aviation traffic are left out.
+  airline flights now (:func:`closes_to_airlines`): a closure to one kind of traffic ("CLSD TO
+  V-22 VTOL", "CLSD TO NON SKED TRANSIENT GA ACFT") or outside its own dates and hours is left
+  out, and an airport closed by several notices is one program.
 * NWS active alerts (``https://api.weather.gov/alerts/active``, GeoJSON): the alerts of
   :class:`~snowlight.schemas.flights.FlightsAlert` in effect at an airport's forecast zone or
   county.
@@ -66,7 +68,99 @@ class Program:
 
 
 _DURATION = re.compile(r"(?:(\d+)\s*hours?)?(?:\s*and\s*)?(?:(\d+)\s*minutes?)?")
-_NOT_AIRLINES = re.compile(r"NON SKED|TRANSIENT|\bGA\b|PPR|EXC SKED", re.IGNORECASE)
+
+# The FAA's closure list holds NOTAM text. Only the words that close the airport itself count
+# ("AD AP CLSD", "AP CLSD", "AIRPORT CLOSED"): a runway's or a taxiway's closing is not the
+# airport's. What follows them says to whom (closes_to_airlines).
+_AIRPORT_CLOSED = re.compile(
+    r"\b(?:AD\s+AP|AD|AP|ARPT|AIRPORT)\s+(?:IS\s+)?(?:CLSD|CLOSED)\b(?P<rest>.*)", re.I | re.S
+)
+# "CLSD TO <traffic>": closed to that traffic alone, up to its exceptions, its dates or its hours.
+_CLOSED_TO = re.compile(
+    r"^\s*TO\s+(?P<traffic>.*?)(?=\s+EXC\b|\s+\d{10}\b|\s+DLY\b|\s*$)", re.I | re.S
+)
+# Traffic words that mean every flight: "TO ALL ACFT", "TO ALL TFC", "TO ACFT".
+_ALL_TRAFFIC = re.compile(r"^(?:ALL\b.*|ACFT|AIRCRAFT|TFC|TRAFFIC|OPS)$", re.I | re.S)
+# Traffic words that name airline flights: scheduled (never "NON SKED" or "UNSKED"), air carrier
+# and passenger flights.
+_AIRLINE_TRAFFIC = re.compile(
+    r"(?<!NON )(?<!NON-)\bSKED\b|(?<!NON )(?<!NON-)\bSCHEDULED\b|\bACR\b|\bAIR\s*CARRIERS?\b|"
+    r"\bPART\s*121\b|\bPSGR\b|\bPASSENGER\b|\bPAX\b|\bAIRLINES?\b",
+    re.I,
+)
+_EXCEPT = re.compile(r"\bEXC\b(?P<what>.*)", re.I | re.S)
+# The notice's own span, YYMMDDHHMM to YYMMDDHHMM (an end may be estimated, "EST", or "PERM").
+_SPAN = re.compile(r"\b(\d{10})-(\d{10}|PERM)(?:EST)?\b", re.I)
+# Hours each day in UTC, "DLY 0500-1300"; any other schedule (weekdays, sunrise) is not read.
+_DAILY = re.compile(r"\bDLY\s+(\d{4})-(\d{4})\b", re.I)
+_SCHEDULE = re.compile(r"\b(?:MON|TUE|WED|THU|FRI|SAT|SUN|SR|SS|EVERY|WKEND|WEEKDAYS?)\b", re.I)
+
+
+def _notam_time(text: str) -> datetime | None:
+    try:
+        return datetime.strptime(text, "%y%m%d%H%M").replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _in_daily(start: str, end: str, now: datetime) -> bool | None:
+    """Whether ``now`` (UTC) is within the daily hours ``start``-``end`` (HHMM, either may run
+    past midnight); ``None`` when they are not clock times."""
+    first, last = int(start), int(end)
+    if first % 100 > 59 or last % 100 > 59 or first > 2400 or last > 2400:  # noqa: PLR2004
+        return None
+    at = now.hour * 100 + now.minute
+    return first <= at < last if first <= last else (at >= first or at < last)
+
+
+def closes_to_airlines(reason: str | None, now: datetime) -> bool:
+    """Whether an FAA closure notice closes the airport to airline flights at ``now``.
+
+    The airport must be closed in words ("AD AP CLSD", "AP CLSD", "AIRPORT CLOSED"; a runway
+    closing is not the airport's), and then:
+
+    * "CLSD TO <traffic>" closes it to that traffic alone. It counts only when the traffic is
+      every flight ("TO ALL ACFT") or names airline flights (scheduled, air carrier, passenger);
+      "TO V-22 VTOL", "TO F-35 VTOL" or "TO NON SKED TRANSIENT GA ACFT" do not.
+    * An exception for airline flights ("EXC SKED", "EXC ACR") leaves them flying: not counted.
+      Any other exception keeps it closed to them: "CLSD EXC PPR" is closed to every flight not
+      cleared in advance, and airline schedules do not fly on such a clearance; nor do they on
+      "EXC LIFEGUARD" or "EXC EMERG".
+    * Its own span (YYMMDDHHMM-YYMMDDHHMM) must hold ``now``, and daily hours ("DLY 0500-1300",
+      UTC) too; any other schedule (weekdays, sunrise) cannot be read against now, and a closure
+      that cannot be placed in time is never said as now.
+    """
+    closed = _AIRPORT_CLOSED.search(reason or "")
+    if closed is None:
+        return False
+    rest = closed.group("rest")
+    return _to_airlines(rest) and _in_force(rest, now)
+
+
+def _to_airlines(rest: str) -> bool:
+    """Whether the words after "CLSD" leave the airport closed to airline flights."""
+    to = _CLOSED_TO.match(rest)
+    if to is not None:
+        traffic = re.sub(r"\s+", " ", to.group("traffic")).strip()
+        if not (_ALL_TRAFFIC.match(traffic) or _AIRLINE_TRAFFIC.search(traffic)):
+            return False
+    exception = _EXCEPT.search(rest)
+    return exception is None or _AIRLINE_TRAFFIC.search(exception.group("what")) is None
+
+
+def _in_force(rest: str, now: datetime) -> bool:
+    """Whether the closure's own span and daily hours hold ``now``; any other schedule cannot be
+    read against now, and is never said as now."""
+    span = _SPAN.search(rest)
+    if span is not None:
+        start = _notam_time(span.group(1))
+        end = None if span.group(2).upper() == "PERM" else _notam_time(span.group(2))
+        if start is None or now < start or (end is not None and now >= end):
+            return False
+    daily = _DAILY.search(rest)
+    if daily is not None:
+        return _in_daily(daily.group(1), daily.group(2), now) is True
+    return _SCHEDULE.search(rest) is None
 
 
 MINUTES_MAX: Final = 1440
@@ -257,6 +351,7 @@ def read_faa(data: bytes, now: datetime) -> tuple[datetime, list[Program]]:  # n
     if on_clock(at, now) is None:
         raise InputError(f"FAA status: its update time {at:%Y-%m-%dT%H:%M:%SZ} is off the clock")
     programs: list[Program] = []
+    closed: set[tuple[str, FlightsProgram]] = set()
     for kind in root.findall("Delay_type"):
         name = (kind.findtext("Name") or "").lower()
         for item in (element for group in kind if group.tag != "Name" for element in group):
@@ -297,8 +392,10 @@ def read_faa(data: bytes, now: datetime) -> tuple[datetime, list[Program]]:  # n
                         )
                     )
             elif "closure" in name:
-                if reason is None or _NOT_AIRLINES.search(reason) or "CLSD" not in reason.upper():
+                # One closed airport is one program, however many notices close it.
+                if not closes_to_airlines(reason, now) or (code, FlightsProgram.CLOSED) in closed:
                     continue
+                closed.add((code, FlightsProgram.CLOSED))
                 programs.append(Program(code, FlightsProgram.CLOSED, None, None, ""))
             elif "deicing" in name:
                 programs.append(Program(code, FlightsProgram.DEICING, None, None, _plain(reason)))

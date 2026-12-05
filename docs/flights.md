@@ -435,7 +435,17 @@ passes in a row never share a slot. With neither the forecast nor the FAA status
 read, nothing is written (exit 3) and the page grays the old file by its age. FAA programs older
 than 30 minutes are not live. An FAA program's reason is published as its kind (weather, volume,
 equipment, runway, other); its end time is read from the FAA's own form (`8:00 pm EST`, or a
-UTC time), and a form that does not read gives no end time.
+UTC time), and a form that does not read gives no end time. The FAA's closure list holds notice
+text, and a closure is published only when it closes the airport itself to airline flights now
+(`inputs.closes_to_airlines`): "AD AP CLSD", "CLSD TO ALL ACFT", or closed to scheduled, air
+carrier or passenger flights by name. "CLSD TO <traffic>" closes it to that traffic alone, so
+"CLSD TO V-22 VTOL", "CLSD TO F-35 VTOL" (HNL, Nov 26 to Dec 29 2026) and "CLSD TO NON SKED
+TRANSIENT GA ACFT" are left out. An exception for airline flights ("EXC SKED") leaves it out;
+any other keeps it ("CLSD EXC PPR" is closed to every flight not cleared in advance, and airline
+schedules do not fly on such a clearance). A runway's closing is not the airport's. The notice's
+own span and daily hours ("DLY 0500-1300", UTC) must hold the pass's time, and a closure on any
+other schedule is left out, since it cannot be placed against now. An airport closed by several
+notices is one program.
 
 The model knows only the weather. During a known non-weather event (an airline's computer
 outage, flight cuts the FAA orders) its chances say what the weather alone would do; the FAA

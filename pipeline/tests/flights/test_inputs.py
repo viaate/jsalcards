@@ -55,6 +55,98 @@ def test_faa_programs_are_read_and_closures_to_others_left_out() -> None:
     assert ("EEE", FlightsProgram.DEICING) in found
 
 
+# The closure list's own shapes, from the FAA's status of Nov 30 and Dec 5 2026 (phone numbers and
+# operators' names cut): HNL closed only to two military aircraft types, LAX, SAN and LAS closed
+# only to non-scheduled transient general aviation. None closes the airport to airline flights.
+REAL_CLOSURES = b"""<AIRPORT_STATUS_INFORMATION>
+<Update_Time>Sat Dec 5 17:38:27 2026 GMT</Update_Time>
+<Delay_type><Name>Airport Closures</Name><Airport_Closure_List><Airport><ARPT>LAX</ARPT>
+<Reason>!LAX 05/277 LAX AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR 2605271826-2705281600
+</Reason><Start>May 27 at 18:26 UTC.</Start><Reopen>May 28 at 16:00 UTC.</Reopen></Airport>
+<Airport><ARPT>HNL</ARPT><Reason>!HNL 11/427 HNL AD AP CLSD TO V-22 VTOL 2611261248-2712291800
+</Reason><Start>Nov 26 at 12:48 UTC.</Start><Reopen>Dec 29 at 18:00 UTC.</Reopen></Airport>
+<Airport><ARPT>SAN</ARPT><Reason>!SAN 10/004 SAN AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC PPR
+2610011633-2701010800</Reason></Airport><Airport><ARPT>LAS</ARPT>
+<Reason>!LAS 10/160 LAS AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR 2610281926-2701272300
+</Reason></Airport><Airport><ARPT>HNL</ARPT>
+<Reason>!HNL 11/428 HNL AD AP CLSD TO F-35 VTOL 2611261248-2712291800</Reason></Airport>
+</Airport_Closure_List></Delay_type></AIRPORT_STATUS_INFORMATION>"""
+
+DEC_5 = datetime(2026, 12, 5, 17, 40, tzinfo=UTC)
+
+
+def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
+    _, programs = inputs.read_faa(REAL_CLOSURES, DEC_5)
+    assert programs == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "closed"),
+    [
+        # Closed to one kind of traffic: that traffic alone, never the airlines.
+        ("!HNL 11/427 HNL AD AP CLSD TO V-22 VTOL 2611261248-2712291800", False),
+        ("!HNL 11/428 HNL AD AP CLSD TO F-35 VTOL 2611261248-2712291800", False),
+        ("!LAX 05/277 LAX AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR", False),
+        ("!AAA 05/277 AAA AD AP CLSD TO NON SKED TRANSIENT GA ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO TRANSIENT ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO HEL", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT WINGSPAN MORE THAN 171FT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO NON-SKED ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO UNSKED ACFT", False),
+        # The airport itself, closed to every flight.
+        ("!DDD 11/001 DDD AD AP CLSD", True),
+        ("!DDD 11/001 DDD AP CLSD", True),
+        ("!DDD 11/001 DDD AD CLSD", True),
+        ("!DDD 11/001 DDD AD AP CLSD 2612051200-2612061200", True),
+        ("!DDD 11/001 DDD AD AP CLSD 2612051200-2612061200EST", True),
+        ("!DDD 11/001 DDD AD AP CLSD 2612051200-PERM", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL TFC 2612051200-2612061200", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ACFT", True),
+        ("Airport closed due to weather", True),
+        # Closed to airline flights by name.
+        ("!DDD 11/001 DDD AD AP CLSD TO ACR OPS WITH MORE THAN 30 PSGR SEATS", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO SKED ACFT", True),
+        # Exceptions: one that lets airline flights in leaves them flying; any other does not.
+        ("!DDD 11/001 DDD AD AP CLSD EXC PPR", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC LIFEGUARD AND EMERG", True),
+        ("!DDD 11/001 DDD AD AP CLSD EXC SKED ACR OPS", False),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC AIR CARRIER", False),
+        # Outside its own span or its daily hours: not closed now.
+        ("!DDD 11/001 DDD AD AP CLSD 2612061200-2612071200", False),
+        ("!DDD 11/001 DDD AD AP CLSD 2612011200-2612041200", False),
+        ("!DDD 11/001 DDD AD AP CLSD DLY 0500-1300 2612011200-2612311200", False),
+        ("!DDD 11/001 DDD AD AP CLSD DLY 1700-1800 2612011200-2612311200", True),
+        ("!DDD 11/001 DDD AD AP CLSD DLY 2200-1800", True),
+        ("!DDD 11/001 DDD AD AP CLSD DLY 1800-0500", False),
+        # A schedule that cannot be read against now is never said as now.
+        ("!DDD 11/001 DDD AD AP CLSD MON-FRI 0500-1300", False),
+        ("!DDD 11/001 DDD AD AP CLSD SS-SR", False),
+        # Not the airport: a runway or a taxiway, or no closure at all.
+        ("!DDD 11/001 DDD RWY 04L/22R CLSD", False),
+        ("!DDD 11/001 DDD TWY A CLSD", False),
+        ("!DDD 11/001 DDD AD AP OPEN", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_a_closure_counts_only_when_it_closes_the_airport_to_airlines_now(
+    reason: str | None, closed: bool
+) -> None:
+    assert inputs.closes_to_airlines(reason, DEC_5) is closed
+
+
+def test_an_airport_closed_by_two_notices_is_one_program() -> None:
+    data = b"""<AIRPORT_STATUS_INFORMATION><Update_Time>Sat Dec 5 17:38:27 2026 GMT</Update_Time>
+<Delay_type><Name>Airport Closures</Name><Airport_Closure_List><Airport><ARPT>DDD</ARPT>
+<Reason>!DDD 11/001 DDD AD AP CLSD</Reason></Airport><Airport><ARPT>DDD</ARPT>
+<Reason>!DDD 11/002 DDD AD AP CLSD TO ALL ACFT</Reason></Airport><Airport><ARPT>HNL</ARPT>
+<Reason>!HNL 11/427 HNL AD AP CLSD TO V-22 VTOL</Reason></Airport></Airport_Closure_List>
+</Delay_type></AIRPORT_STATUS_INFORMATION>"""
+    _, programs = inputs.read_faa(data, DEC_5)
+    assert [(p.code, p.program) for p in programs] == [("DDD", FlightsProgram.CLOSED)]
+
+
 # Cut from the FAA's own status (Nov 22 2026, 00:15Z): its ground stop end as it writes it.
 REAL_STOP = b"""<AIRPORT_STATUS_INFORMATION><Update_Time>Sun Nov 22 00:15:02 2026 GMT</Update_Time>
 <Delay_type><Name>Ground Stop Programs</Name><Ground_Stop_List><Program><ARPT>AAA</ARPT>
