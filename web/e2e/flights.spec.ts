@@ -3180,19 +3180,32 @@ test('builds no WebGL program at start that Schools does not', async ({ page }) 
   });
   const programs = (): Promise<number> =>
     page.evaluate(() => (window as unknown as { programs: number }).programs);
+  // The count once the map has built its programs: above none, and the same over 2 seconds of
+  // reads a second apart, however long a loaded machine takes to get there.
+  const settled = async (): Promise<number> => {
+    const seen: number[] = [];
+    await expect
+      .poll(
+        async () => {
+          seen.push(await programs());
+          const [first = 0, ...rest] = seen.slice(-3);
+          return rest.length === 2 && first > 0 && rest.every((count) => count === first);
+        },
+        { timeout: 30_000, intervals: [1_000] },
+      )
+      .toBe(true);
+    return seen.at(-1) ?? 0;
+  };
   await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
   await page.goto('/');
   await expect(page.locator('.stage > .legend')).toBeVisible({ timeout: 60_000 });
-  await page.waitForTimeout(3000);
-  const schools = await programs();
-  expect(schools).toBeGreaterThan(0);
+  const schools = await settled();
   await page.goto('/?mode=flights');
   await expect(page.locator('.flights-legend')).toBeVisible({ timeout: 60_000 });
   await expect
     .poll(async () => (await shownTags(page)).length, { timeout: 30_000 })
     .toBeGreaterThan(0);
-  await page.waitForTimeout(3000);
-  expect(await programs()).toBeLessThanOrEqual(schools);
+  expect(await settled()).toBeLessThanOrEqual(schools);
 });
 
 // The airport panel's look (flights-panel-look): the times left, tied tops named, one quiet row
