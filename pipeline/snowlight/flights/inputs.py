@@ -70,10 +70,12 @@ class Program:
 _DURATION = re.compile(r"(?:(\d+)\s*hours?)?(?:\s*and\s*)?(?:(\d+)\s*minutes?)?")
 
 # The FAA's closure list holds NOTAM text. Only the words that close the airport itself count
-# ("AD AP CLSD", "AP CLSD", "AIRPORT CLOSED"): a runway's or a taxiway's closing is not the
-# airport's. What follows them says to whom (closes_to_airlines).
+# ("AD AP CLSD", "AP CLSD", "AIRPORT CLOSED", or every runway: "RWY ALL CLSD"): one runway's or a
+# taxiway's closing is not the airport's. What follows them says to whom (closes_to_airlines).
 _AIRPORT_CLOSED = re.compile(
-    r"\b(?:AD\s+AP|AD|AP|ARPT|AIRPORT)\s+(?:IS\s+)?(?:CLSD|CLOSED)\b(?P<rest>.*)", re.I | re.S
+    r"\b(?:AD\s+AP|AD|AP|ARPT|AIRPORT|ALL\s+RWYS?|RWYS?\s+ALL)\s+(?:IS\s+|ARE\s+)?(?:CLSD|CLOSED)\b"
+    r"(?P<rest>.*)",
+    re.I | re.S,
 )
 # "CLSD TO <traffic>": closed to that traffic alone, up to its exceptions, its dates or its hours.
 _CLOSED_TO = re.compile(

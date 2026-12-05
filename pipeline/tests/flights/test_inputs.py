@@ -104,6 +104,9 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD TO ALL TFC 2612051200-2612061200", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ACFT", True),
         ("Airport closed due to weather", True),
+        # Every runway closed is the airport closed.
+        ("!DDD 01/045 DDD RWY ALL CLSD", True),
+        ("!DDD 01/045 DDD ALL RWY CLSD 2612051200-2612061200", True),
         # Closed to airline flights by name.
         ("!DDD 11/001 DDD AD AP CLSD TO ACR OPS WITH MORE THAN 30 PSGR SEATS", True),
         ("!DDD 11/001 DDD AD AP CLSD TO SKED ACFT", True),

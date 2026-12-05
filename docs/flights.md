@@ -452,7 +452,8 @@ carrier or passenger flights by name. "CLSD TO <traffic>" closes it to that traf
 "CLSD TO V-22 VTOL", "CLSD TO F-35 VTOL" (HNL, Nov 26 to Dec 29 2026) and "CLSD TO NON SKED
 TRANSIENT GA ACFT" are left out. An exception for airline flights ("EXC SKED") leaves it out;
 any other keeps it ("CLSD EXC PPR" is closed to every flight not cleared in advance, and airline
-schedules do not fly on such a clearance). A runway's closing is not the airport's. The notice's
+schedules do not fly on such a clearance). One runway's closing is not the airport's, every
+runway's ("RWY ALL CLSD") is. The notice's
 own span and daily hours ("DLY 0500-1300", UTC) must hold the pass's time, and a closure on any
 other schedule is left out, since it cannot be placed against now. An airport closed by several
 notices is one program.
