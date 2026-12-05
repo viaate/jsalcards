@@ -72,6 +72,15 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
       all_part: 'The cancel chance and part of the delay chance',
       part_all: 'The delay chance and part of the cancel chance',
     },
+    /**
+     * The usual note's subject where every number shown rests on the usual rate, some wholly and
+     * some in part (Best time to fly's cells): "All or part of each cancel chance is the usual
+     * rate, not a forecast."
+     */
+    usualEach: {
+      cancel: 'All or part of each cancel chance',
+      late: 'All or part of each delay chance',
+    },
     /** The forecast's weather beside a usual cancel chance: never said as its reason. */
     weather: 'Weather',
     /** The forecast's other reasons, one a row, after its first. */
@@ -249,6 +258,12 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     allUsual: 'We cannot pick a best time. Every chance here is the usual rate.',
     /** The same where each time rests on the usual rate only in part: its cancel or its delay. */
     partUsual: 'We cannot pick a best time. Each time here rests in part on the usual rate.',
+    /**
+     * The same where every time rests on the usual rate, some wholly and some in part (one end's
+     * usual rate and the other's forecast): "in part" alone would understate the wholly usual ones.
+     */
+    eachUsual:
+      'We cannot pick a best time. Each time here rests on the usual rate, wholly or in part.',
     /** Beside forecast cells, usual ones on the same days: never ranked. */
     usualSome: 'Times with the usual mark have no forecast yet, so they are not ranked.',
     noForecast: 'We have no forecast for these days yet.',
@@ -1003,16 +1018,19 @@ export function usualFacts(shown: UsualShown): Fact[] {
  * forecast. The usual rate is how often flights here get cancelled or leave 45+ min late at
  * this time of year. It leaves out the weather and the FAA." `late`: null where no delay number
  * shows. `codes`: on a flight or a route, the airports the usual values are from, named in
- * place of "here". Null with none usual: then nothing is said.
+ * place of "here". `each`: the one kind of number shown is many (Best time to fly's cells), each
+ * the usual rate wholly or in part: "All or part of each cancel chance is the usual rate". Null
+ * with none usual: then nothing is said.
  */
 export function usualNote(
   cancel: Share,
   late: Share | null,
   codes: readonly string[] = [],
+  each = false,
 ): string | null {
   const which = `${cancel}_${late ?? 'null'}` as const;
   if (which === 'none_none' || which === 'none_null') return null;
-  const plural = which === 'all_all' || which === 'all_part' || which === 'part_all';
+  const plural = !each && (which === 'all_all' || which === 'all_part' || which === 'part_all');
   const where = codes.length === 0 ? 'here' : `at ${listOf(codes)}`;
   const lateUsual = (late ?? 'none') !== 'none';
   const what =
@@ -1021,7 +1039,15 @@ export function usualNote(
       : lateUsual
         ? 'get cancelled or leave 45+ min late'
         : 'get cancelled';
-  return `${flightsCopy.facts.usualWhich[which]} ${plural ? 'are' : 'is'} the usual rate, not a forecast. ${usualRate(where, what)}`;
+  // Each of many numbers, some wholly usual and some in part, and only one kind of them shown
+  // (Best time to fly's cells): said of each, so none reads as less usual than it is.
+  const subject =
+    each && late === null
+      ? flightsCopy.facts.usualEach.cancel
+      : each && cancel === 'none'
+        ? flightsCopy.facts.usualEach.late
+        : flightsCopy.facts.usualWhich[which];
+  return `${subject} ${plural ? 'are' : 'is'} the usual rate, not a forecast. ${usualRate(where, what)}`;
 }
 
 /** What the usual rate is, and what it leaves out, in the note's own two sentences. */

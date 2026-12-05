@@ -328,6 +328,26 @@ export function rowForDay(
   return onDay ?? [...leg].sort((a, b) => b.days - a.days)[0] ?? null;
 }
 
+/**
+ * Whether every cell's number of one kind (its cancel chance; with `late`, its delay chance) rests
+ * on the usual rate, some wholly and some in part: their share across the cells is then 'part'
+ * (shareAcross), yet "in part" alone would understate the cells that are wholly usual, as LAX to
+ * HNL's today and tomorrow were beside Wednesday's part-usual ones (Nov 30 2026). Best time to fly
+ * then says "wholly or in part".
+ */
+export function usualEach(grid: readonly GridDay[], late = false): boolean {
+  const shares = grid.flatMap((row) =>
+    row.cells.flatMap((cell) =>
+      cell.best === null ? [] : [late ? cell.best.chance.lateShare : cell.best.chance.cancelShare],
+    ),
+  );
+  return (
+    shares.includes('all') &&
+    shares.some((share) => share !== 'all') &&
+    shares.every((share) => share !== 'none')
+  );
+}
+
 /** One share for many numbers: 'all' where each is wholly the usual rate, 'none' where none is. */
 function shareAcross(shares: readonly UsualShare[]): UsualShare {
   if (shares.length > 0 && shares.every((share) => share === 'all')) return 'all';

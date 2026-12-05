@@ -44,7 +44,7 @@
   import type { FlightsRoutes } from '../../types/generated';
   import { dayHero, dayViews, levelOf, localParts, localToday, pillOf, todayView } from './chance';
   import type { Level } from './chance';
-  import { bestTime, faaHolds, holdsOn, routeGrid } from './schedule';
+  import { bestTime, faaHolds, holdsOn, routeGrid, usualEach } from './schedule';
   import type { BestTime, Cell, CellState, Hold, Rated, RouteBack } from './schedule';
   import { faaFacts, faaLive, isStale } from './data';
   import type { Airport, FlightsFiles, LiveRead } from './data';
@@ -332,10 +332,9 @@
 
   /** Whether a cell of the grid shows the usual rate in whole or in part (LR-SF8). */
   const usualShown = $derived(
-    grid !== null &&
-      grid.some((row) =>
-        row.cells.some((cell) => cell.best !== null && pillOf(cell.best.chance).usual !== 'none'),
-      ),
+    grid?.some((row) =>
+      row.cells.some((cell) => cell.best !== null && pillOf(cell.best.chance).usual !== 'none'),
+    ) === true,
   );
 
   /** A hub's chance of a cancel today, at its own clock, with its number. */
@@ -446,11 +445,16 @@
         testid="flights-best"
       />
     {:else if answer.kind === 'usual'}
+      {@const each = usualEach(grid, answer.cancelShare === 'none')}
+      <!-- Wholly usual cells beside part-usual ones are said as "wholly or in part", never as
+           "in part" alone, which would understate them. -->
       <Hero
         number={null}
         meaning={answer.cancelShare === 'all'
           ? flightsCopy.route.allUsual
-          : flightsCopy.route.partUsual}
+          : each && answer.cancelShare === 'part'
+            ? flightsCopy.route.eachUsual
+            : flightsCopy.route.partUsual}
         sentences
         rows={[
           ...faaNow,
@@ -463,6 +467,7 @@
           // delay chance is usual, that is what keeps the times from being ranked.
           answer.cancelShare === 'none' ? answer.lateShare : null,
           usualEnds.length > 0 || from === null || to === null ? usualEnds : [from.code, to.code],
+          each,
         )}
         testid="flights-best"
       />

@@ -605,6 +605,8 @@ describe('every template under an answer, with its longest real values (LR-F17.1
       trackNotShown('2026-11-22T14:11:13Z'),
       skillLine(0.12, 40, 359),
       flightsCopy.route.allUsual,
+      flightsCopy.route.eachUsual,
+      usualNote('part', null, [], true) ?? '',
       hubChance(90, true, 'afternoon').replace(/\d+%/gu, 'ten'),
       hubChance(90, 'part', 'afternoon').replace(/\d+%/gu, 'ten'),
       usualAnswer(90, true).replace(/\d+%/gu, 'ten'),

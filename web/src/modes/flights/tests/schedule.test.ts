@@ -8,14 +8,24 @@ import {
   safestChance,
   sameChance,
   faaWait,
+  flightsCopy,
   usualDaysFact,
+  usualNote,
 } from '../../../copy-flights';
 import type {
   FlightsAirportLive,
   FlightsProgramNow,
   FlightsUsualFlight,
 } from '../../../types/generated';
-import { bestTime, faaHolds, flightLegs, holdsOn, routeGrid, rowForDay } from '../schedule';
+import {
+  bestTime,
+  faaHolds,
+  flightLegs,
+  holdsOn,
+  routeGrid,
+  rowForDay,
+  usualEach,
+} from '../schedule';
 import { levelOf, wholePercent } from '../chance';
 import { FlightsProgram } from '../../../types/generated';
 import { readLive } from '../data';
@@ -246,6 +256,63 @@ describe('Best time to fly', () => {
       ),
     );
     expect(both).toEqual({ kind: 'usual', cancelShare: 'all', lateShare: 'all' });
+  });
+
+  it('says every time wholly or in part usual, never "in part" alone, as LAX to HNL was', () => {
+    // As on Nov 30 2026: the origin's values all usual, the far end's usual today and tomorrow
+    // but forecast on the third day, so today's and tomorrow's cells are wholly the usual rate and
+    // the third day's are usual in part.
+    const origin = airportLive('MCI', '2026-01-05', {
+      usual: [ALL_USUAL, ALL_USUAL, ALL_USUAL, ALL_USUAL],
+    });
+    const twoDays: [number, number, number] = [0b11111, 0b11111, 0];
+    const far = airportLive('LAX', '2026-01-05', {
+      usual: [twoDays, twoDays, twoDays, twoDays],
+    });
+    const grid = routeGrid(
+      FLIGHTS,
+      { entry: origin, zone: MCI },
+      { entry: far, zone: LAX },
+      '2026-01-05',
+      Date.parse('2026-01-05T10:00:00Z'),
+    );
+    const shares = grid.map((row) =>
+      row.cells.flatMap((cell) => (cell.best === null ? [] : [cell.best.chance.cancelShare])),
+    );
+    expect(shares[0]?.every((share) => share === 'all')).toBe(true);
+    expect(shares[2]?.every((share) => share === 'part')).toBe(true);
+    const said = bestTime(grid);
+    expect(said).toMatchObject({ kind: 'usual', cancelShare: 'part' });
+    // The wording rule: each time rests on the usual rate, wholly or in part.
+    expect(usualEach(grid)).toBe(true);
+    expect(flightsCopy.route.eachUsual).toBe(
+      'We cannot pick a best time. Each time here rests on the usual rate, wholly or in part.',
+    );
+    expect(usualNote('part', null, ['MCI', 'LAX'], usualEach(grid))).toBe(
+      'All or part of each cancel chance is the usual rate, not a forecast. The usual rate is how often flights at MCI and LAX get cancelled at this time of year. It leaves out the weather and the FAA.',
+    );
+    // Every cell in part, or every cell wholly: no "wholly or in part".
+    const partOnly = routeGrid(
+      FLIGHTS,
+      { entry: origin, zone: MCI },
+      { entry: airportLive('LAX', '2026-01-05'), zone: LAX },
+      '2026-01-05',
+      Date.parse('2026-01-05T10:00:00Z'),
+    );
+    expect(usualEach(partOnly)).toBe(false);
+    const wholly = routeGrid(
+      FLIGHTS,
+      { entry: origin, zone: MCI },
+      {
+        entry: airportLive('LAX', '2026-01-05', {
+          usual: [ALL_USUAL, ALL_USUAL, ALL_USUAL, ALL_USUAL],
+        }),
+        zone: LAX,
+      },
+      '2026-01-05',
+      Date.parse('2026-01-05T10:00:00Z'),
+    );
+    expect(usualEach(wholly)).toBe(false);
   });
 
   const ZERO = airportLive('LAX', '2026-01-05', {
