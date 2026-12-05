@@ -1,6 +1,6 @@
 /** From a view to HTML. Pure, and every value is escaped. */
 
-import { CANONICAL_URL, HOME_URL, copy, fill } from './copy.ts';
+import { CANONICAL_URL, HOME_URL, copy, fill, pageCopy } from './copy.ts';
 import { MARK } from './mark.ts';
 import { TILE } from './tile.ts';
 import type { DayView, ProblemView, Shape, View } from './view.ts';
@@ -208,7 +208,7 @@ function problems(view: View): string {
 function key(): string {
   const kinds = ['ok', 'late', 'down', 'none', 'before'] as const;
   const items = kinds
-    .map((kind) => `<li><span class="sw b-${kind}"></span>${esc(copy.foot.key[kind])}</li>`)
+    .map((kind) => `<li><span class="sw b-${kind}"></span>${esc(pageCopy.foot.key[kind])}</li>`)
     .join('');
   return `<ul class="key how">${items}</ul>`;
 }
@@ -224,8 +224,8 @@ export function pageHtml(main: string): string {
     '<!doctype html>\n<html lang="en">\n<head>\n' +
     '<meta charset="utf-8">\n' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-    `<title>${esc(copy.title)}</title>\n` +
-    `<meta name="description" content="${esc(copy.description)}">\n` +
+    `<title>${esc(pageCopy.title)}</title>\n` +
+    `<meta name="description" content="${esc(pageCopy.description)}">\n` +
     '<meta name="color-scheme" content="light dark">\n' +
     `<link rel="canonical" href="${CANONICAL_URL}">\n` +
     '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">\n' +
@@ -233,15 +233,15 @@ export function pageHtml(main: string): string {
     '<link rel="stylesheet" href="/style.css">\n' +
     '<script src="/app.js" defer></script>\n' +
     '</head>\n<body>\n' +
-    `<header><div class="bar-top"><h1>${TILE}<span class="brand">${esc(copy.brand)}</span> <span class="page">${esc(copy.page)}</span></h1>` +
-    `<a class="go" href="${HOME_URL}">${esc(copy.foot.home)}</a></div></header>\n` +
-    `<noscript><p class="noscript">${esc(copy.noscript)}</p></noscript>\n` +
+    `<header><div class="bar-top"><h1>${TILE}<span class="brand">${esc(pageCopy.brand)}</span> <span class="page">${esc(pageCopy.page)}</span></h1>` +
+    `<a class="go" href="${HOME_URL}">${esc(pageCopy.foot.home)}</a></div></header>\n` +
+    `<noscript><p class="noscript">${esc(pageCopy.noscript)}</p></noscript>\n` +
     // The first paint is the page waiting: its footer is drawn once the page has filled in.
     `<main id="main" class="wait">${main}</main>\n` +
     '<p class="sr" id="said" role="status"></p>\n' +
-    `<footer><div class="foot-in"><p class="how">${esc(copy.foot.how)}</p>${key()}` +
-    `<p class="how">${esc(copy.foot.share)}</p><p class="privacy">${esc(copy.foot.privacy)}</p>` +
-    `<p><a class="home" href="${HOME_URL}">${MARK}<span>${esc(copy.foot.home)}</span></a></p></div></footer>\n` +
+    `<footer><div class="foot-in"><p class="how">${esc(pageCopy.foot.how)}</p>${key()}` +
+    `<p class="how">${esc(pageCopy.foot.share)}</p><p class="privacy">${esc(pageCopy.foot.privacy)}</p>` +
+    `<p><a class="home" href="${HOME_URL}">${MARK}<span>${esc(pageCopy.foot.home)}</span></a></p></div></footer>\n` +
     '</body>\n</html>\n'
   );
 }

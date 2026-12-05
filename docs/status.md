@@ -375,7 +375,9 @@ scripts are off in a browser too old to know the rule that hides the boxes), the
 stylesheet alone puts "This page did not finish loading." and "Reload it to try
 again." where "Checking" was, and the parts stop saying "Checking"; the script's first act
 is the mark on `<main>` that keeps that line away.
-Every sentence it shows is in `page/src/copy.ts`.
+Every sentence it shows is in `page/src/copy.ts`: what its script draws in `copy`, and the
+head, header and footer around `<main>` in `pageCopy`, written into `index.html` when the page
+is built and left out of the script, which stays under 24 KB (`test/build.test.ts`).
 
 **The deploy** (`status.yml`, job `deploy`, default branch only; one run at a time
 on a branch, and a push on another branch never displaces one that waits) finds or

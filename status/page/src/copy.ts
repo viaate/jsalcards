@@ -19,15 +19,9 @@ import { FLIGHTS_SWITCH } from '../../../web/tools/flights-switch.ts';
 declare const STATUS_SCRIPT: true | undefined;
 
 export const copy = {
-  title: 'Snowlight status',
-  brand: 'Snowlight',
-  page: 'Status',
-  noscript: 'Turn on JavaScript to see the status.',
   // Shown in the banner when the page's script has not started 10 seconds after the page opened.
   stuck: 'This page did not finish loading.',
   stuckMore: 'Reload it to try again.',
-  description:
-    'See whether Snowlight is working right now, and how it has done over the last 90\u00a0days.',
   parts: {
     // What each part is, never how it is doing: the state beside it says that. A name is one
     // run on a line wherever it is drawn: "Website, Live" must never end a line.
@@ -161,24 +155,6 @@ export const copy = {
     showOlderOne: 'Show 1\u00a0earlier problem',
     hideOlder: 'Hide earlier problems',
   },
-  foot: {
-    how:
-      'Every 5\u00a0minutes, a checker that runs apart from the rest of Snowlight looks at each ' +
-      'part and keeps what it finds for 90\u00a0days. Each bar is one day on the world clock, ' +
-      'so it starts the evening before in the US: 7\u00a0PM\u00a0Eastern in winter, 8\u00a0PM in ' +
-      'summer. Times are shown in your time zone.',
-    // What each color of bar means.
-    key: {
-      ok: 'Working',
-      late: 'Slow or late',
-      down: 'Not working',
-      none: 'Not checked',
-      before: 'Before checks began',
-    },
-    share: 'The share under each row counts only the checks that gave an answer.',
-    privacy: 'This page uses no cookies and keeps nothing about its visitors.',
-    home: 'Go to Snowlight',
-  },
   ago: {
     now: 'just\u00a0now',
     // "ago" stays on the line of its count.
@@ -198,6 +174,37 @@ export const copy = {
     // which the page draws as a no-break space. Where the whole length is wider than the line
     // (very large text on a narrow phone), it breaks there, between its parts, and nowhere else.
     two: '{a}\u202f{b}',
+  },
+} as const;
+
+/**
+ * The page around `<main>`: its head, header and footer (html.ts `pageHtml`). They are written
+ * into index.html when the page is built and never drawn by its script, which leaves them out.
+ */
+export const pageCopy = {
+  title: 'Snowlight status',
+  brand: 'Snowlight',
+  page: 'Status',
+  noscript: 'Turn on JavaScript to see the status.',
+  description:
+    'See whether Snowlight is working right now, and how it has done over the last 90\u00a0days.',
+  foot: {
+    how:
+      'Every 5\u00a0minutes, a checker that runs apart from the rest of Snowlight looks at each ' +
+      'part and keeps what it finds for 90\u00a0days. Each bar is one day on the world clock, ' +
+      'so it starts the evening before in the US: 7\u00a0PM\u00a0Eastern in winter, 8\u00a0PM in ' +
+      'summer. Times are shown in your time zone.',
+    // What each color of bar means.
+    key: {
+      ok: 'Working',
+      late: 'Slow or late',
+      down: 'Not working',
+      none: 'Not checked',
+      before: 'Before checks began',
+    },
+    share: 'The share under each row counts only the checks that gave an answer.',
+    privacy: 'This page uses no cookies and keeps nothing about its visitors.',
+    home: 'Go to Snowlight',
   },
 } as const;
 

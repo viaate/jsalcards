@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build } from '../page/build.mjs';
-import { CANONICAL_URL, HOME_URL, copy } from '../page/src/copy.ts';
+import { CANONICAL_URL, HOME_URL, copy, pageCopy } from '../page/src/copy.ts';
 import { mainHtml, pageHtml } from '../page/src/html.ts';
 import { viewOf } from '../page/src/view.ts';
 import type { Input } from '../page/src/view.ts';
@@ -323,7 +323,8 @@ test('in every state each text of the page is made from the copy, and all of the
     data(young, { clock: NOW + 100 * DAY, picked: { part: 'site', day: 89 } }),
   );
 
-  const all = leaves(copy);
+  // The copy the script draws, and the page's own around it.
+  const all = leaves({ ...copy, ...pageCopy });
   const patterns = all.map(([key, text]) => [key, pattern(text)] as const);
   const used = new Set<string>();
   // What a screen reader is told when the headline changes is copy too. Every part is drawn, as
@@ -409,7 +410,9 @@ test('in every state each text of the page is made from the copy, and all of the
 
 test('no line of the page can break inside a name, a date, a time or a count', () => {
   // The copy itself: every number is tied to its word and every hyphen in a name to the next.
-  for (const [key, text] of leaves(copy)) assert.deepEqual(breaks(text), [], key);
+  for (const [key, text] of leaves({ ...copy, ...pageCopy })) {
+    assert.deepEqual(breaks(text), [], key);
+  }
   assert.equal(copy.parts.chances.name, 'Snow-\u2060day\u00a0chances');
   // A part's name holds no space a line may break at, wherever it is drawn.
   for (const part of Object.values(copy.parts)) assert.doesNotMatch(part.name, /[ \t\n]/);
@@ -595,6 +598,15 @@ test('the script is small, asks only its own origin, and keeps nothing', () => {
     false,
   );
   assert.deepEqual(script.match(/https?:\/\/[a-z0-9.-]+/g) ?? [], []);
+  // The page around <main> is written into index.html when the page is built, and its script
+  // holds none of its sentences (each by its longest run of plain letters).
+  const { description, noscript, foot } = pageCopy;
+  for (const text of [description, noscript, foot.how, foot.share, foot.privacy]) {
+    const run = text.split(/[^ -~]/).reduce((a, b) => (b.length > a.length ? b : a));
+    assert.equal(run.length >= 20, true, run);
+    assert.equal(script.includes(run), false, run);
+    assert.equal(file('index.html').includes(run), true, run);
+  }
 });
 
 test('the script holds the words of the parts the page shows, and of no other', () => {
