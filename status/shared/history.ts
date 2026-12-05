@@ -1,6 +1,6 @@
 /** Days, incidents and the summary, from one sample at a time. Pure. */
 
-import { DAY, DAYS_KEPT, FILE_PARTS, LATER, PARTS, TICK } from './types.ts';
+import { DAY, DAYS_KEPT, FILE_PARTS, LATER, PARTS, SHOWN, TICK } from './types.ts';
 import type {
   DayRow,
   Incident,
@@ -259,13 +259,13 @@ export function missIn(value: unknown): Miss | null {
 }
 
 /**
- * The summary as the store holds it (JSON text), with each part added later (LATER) that it
- * lacks put in. Such a summary was written before that part's first check, and the checker's
- * next tick has the part. Until then the part is drawn as not checked: its checks begin at the
- * next tick, so it has no reading, no day before them and no problem, and the page draws the
- * parts the summary has beside it rather than nothing. Any other text is given back as it is.
+ * The summary as the store holds it (JSON text), with each part added later (LATER) of `shown`
+ * that it lacks put in. Such a summary was written before that part's first check, and the
+ * checker's next tick has the part. Until then the part is drawn as not checked: its checks begin
+ * at the next tick, so it has no reading, no day before them and no problem, and the page draws
+ * the parts the summary has beside it rather than nothing. Any other text is given back as it is.
  */
-export function withLaterParts(text: string): string {
+export function withLaterParts(text: string, shown: readonly Part[] = PARTS): string {
   let read: unknown;
   try {
     read = JSON.parse(text);
@@ -275,13 +275,58 @@ export function withLaterParts(text: string): string {
   if (typeof read !== 'object' || read === null) return text;
   const summary = read as Partial<Summary>;
   const { parts, days, now } = summary;
-  const lacking = LATER.filter((part) => !parts?.[part] || !days?.[part]);
+  const lacking = LATER.filter((part) => shown.includes(part) && (!parts?.[part] || !days?.[part]));
   if (lacking.length === 0 || !parts || !days?.site || typeof now !== 'number') return text;
   const next = (Math.floor(now / TICK) + 1) * TICK;
   for (const part of lacking) {
     parts[part] = { s: 'unknown' };
     days[part] = days.site.map((): [number, number, number] => [0, 0, 0]);
     summary.starts = { ...summary.starts, [part]: next };
+  }
+  return JSON.stringify(summary);
+}
+
+/**
+ * The summary as `/api/status` serves it (JSON text): the stored one with only the parts the site
+ * shows (`shown`, SHOWN). Each of them added later that it lacks is put in (withLaterParts); each
+ * other part is left out whole: its reading, its days, its problems, its checks with no answer and
+ * its first tick. Incidents the checker had cut to the newest INCIDENTS_MAX stay read as cut
+ * (`full`). A summary with only the parts shown, and any text that is not one, is given back as
+ * it is.
+ */
+export function publicSummary(text: string, shown: readonly Part[] = SHOWN): string {
+  const filled = withLaterParts(text, shown);
+  let read: unknown;
+  try {
+    read = JSON.parse(filled);
+  } catch {
+    return filled;
+  }
+  if (typeof read !== 'object' || read === null) return filled;
+  const summary = read as Partial<Summary>;
+  const hidden = PARTS.filter((part) => !shown.includes(part));
+  const incidents = Array.isArray(summary.incidents) ? summary.incidents : [];
+  const held = (part: Part): boolean =>
+    summary.parts?.[part] !== undefined ||
+    summary.days?.[part] !== undefined ||
+    summary.miss?.runs?.[part] !== undefined ||
+    summary.starts?.[part] !== undefined ||
+    incidents.some((incident) => incident.p === part);
+  if (!hidden.some(held)) return filled;
+  for (const part of hidden) {
+    delete summary.parts?.[part];
+    delete summary.days?.[part];
+    delete summary.miss?.runs?.[part];
+    delete summary.starts?.[part];
+  }
+  if (summary.starts !== undefined && Object.keys(summary.starts).length === 0) {
+    delete summary.starts;
+  }
+  const kept = incidents.filter((incident) => shown.includes(incident.p));
+  if (kept.length < incidents.length) {
+    // Cut to the newest INCIDENTS_MAX of every part: older ones of the parts shown may be gone.
+    if (incidents.length >= INCIDENTS_MAX) summary.full = true;
+    summary.incidents = kept;
   }
   return JSON.stringify(summary);
 }

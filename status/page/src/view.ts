@@ -10,7 +10,7 @@ import {
   startOf,
 } from '../../shared/history.ts';
 import type { BarClass } from '../../shared/history.ts';
-import { DAY, DAYS_KEPT, FILE_PARTS, PARTS, TICK } from '../../shared/types.ts';
+import { DAY, DAYS_KEPT, FILE_PARTS, SHOWN, TICK } from '../../shared/types.ts';
 import type { Part, State, Summary, SummaryIncident } from '../../shared/types.ts';
 import { copy, fill } from './copy.ts';
 
@@ -166,10 +166,14 @@ export function nextDelay(good: boolean, summary: Summary | null, clock: number)
   return Math.min(NEXT_AFTER, Math.max(RETRY_AFTER, summary.now + NEXT_AFTER - clock));
 }
 
-/** An answer of `/api/status` the page can draw, or null. */
+/**
+ * An answer of `/api/status` the page can draw, or null. `shown`: the parts it draws (SHOWN, by
+ * the site's Flights switch; a test gives every part).
+ */
 export function readAnswer(
   status: number,
   body: unknown,
+  shown: readonly Part[] = SHOWN,
 ): { served: number; summary: Summary | null } | null {
   if (status !== 200 || typeof body !== 'object' || body === null) return null;
   const { served, summary } = body as { served?: unknown; summary?: unknown };
@@ -178,7 +182,7 @@ export function readAnswer(
   if (typeof summary !== 'object' || (summary as { v?: unknown }).v !== 1) return null;
   // One written before a part was checked (the checker's next tick has it): not drawn.
   const { parts, days } = summary as Partial<Summary>;
-  if (PARTS.some((part) => !parts?.[part] || !days?.[part])) return null;
+  if (shown.some((part) => !parts?.[part] || !days?.[part])) return null;
   return { served, summary: summary as Summary };
 }
 
@@ -396,7 +400,7 @@ function problemText(
   };
 }
 
-function waiting(input: Input): View {
+function waiting(input: Input, shown: readonly Part[]): View {
   const first = input.kind === 'data';
   const unreachable = input.kind === 'unreachable';
   const shape: Shape = unreachable ? 'unknown' : 'wait';
@@ -424,7 +428,7 @@ function waiting(input: Input): View {
       more,
       stuck: input.kind === 'wait' ? { lead: copy.stuck, more: copy.stuckMore } : null,
     },
-    parts: PARTS.map((part) => ({
+    parts: shown.map((part) => ({
       part,
       name: copy.parts[part].name,
       says: copy.parts[part].says,
@@ -433,7 +437,7 @@ function waiting(input: Input): View {
       file: FILES.includes(part),
       updated: input.kind === 'wait' || !FILES.includes(part) ? '' : copy.updatedNone,
     })),
-    history: PARTS.map((part) => ({
+    history: shown.map((part) => ({
       part,
       name: copy.parts[part].name,
       mid: first ? copy.share.none : unreachable ? copy.share.unloaded : '',
@@ -452,15 +456,18 @@ function waiting(input: Input): View {
   };
 }
 
-/** What the page says for an input. */
-export function viewOf(input: Input): View {
-  if (input.kind !== 'data' || input.summary === null) return waiting(input);
+/**
+ * What the page says for an input. `shown`: the parts it draws, in order (SHOWN: Flights only
+ * while the site shows it; a test gives every part).
+ */
+export function viewOf(input: Input, shown: readonly Part[] = SHOWN): View {
+  if (input.kind !== 'data' || input.summary === null) return waiting(input, shown);
   const { summary, clock } = input;
   const stale = clock - summary.now > STALE_AFTER;
   const sinceCheck = ago(clock - summary.now);
 
   const names = (state: State): string[] =>
-    PARTS.filter((part) => summary.parts[part].s === state).map((part) => copy.parts[part].name);
+    shown.filter((part) => summary.parts[part].s === state).map((part) => copy.parts[part].name);
   const down = names('down');
   const late = names('late');
   let shape: Shape;
@@ -494,7 +501,7 @@ export function viewOf(input: Input): View {
     });
   }
 
-  const parts = PARTS.map((part) => {
+  const parts = shown.map((part) => {
     const now = summary.parts[part];
     const state: State = stale ? 'unknown' : now.s;
     const made = stale ? undefined : now.made;
@@ -529,7 +536,7 @@ export function viewOf(input: Input): View {
   const until = (start: number): number => (start === today && !stale ? summary.now : at);
   /** Each part's counts a bar, the bars moved up to the clock's day. */
   const tallies = Object.fromEntries(
-    PARTS.map((part) => [
+    shown.map((part) => [
       part,
       [
         ...summary.days[part].slice(behind),
@@ -537,7 +544,7 @@ export function viewOf(input: Input): View {
       ],
     ]),
   ) as Record<Part, (readonly [number, number, number])[]>;
-  const history = PARTS.map((part) => {
+  const history = shown.map((part) => {
     const counts = tallies[part];
     // A part added later counts its checks from its own first tick (LATER).
     const began = startOf(summary, part);
@@ -581,7 +588,7 @@ export function viewOf(input: Input): View {
   const cells = Object.fromEntries(
     history.map((block) => [block.part, block.bars.map((bar) => bar.cls)]),
   ) as Record<Part, BarView['cls'][]>;
-  const problems = pastProblems(summary, input, stale, starts, cells, tallies);
+  const problems = pastProblems(summary, input, stale, starts, cells, tallies, shown);
   return {
     banner: { shape, lead, said: said ?? lead, more, stuck: null },
     parts,
@@ -685,6 +692,7 @@ function pastProblems(
   starts: readonly number[],
   cells: Readonly<Record<Part, readonly BarView['cls'][]>>,
   tallies: Readonly<Record<Part, readonly (readonly [number, number, number])[]>>,
+  shown: readonly Part[],
 ): View['problems'] {
   const { clock, zone } = input;
   const at = Math.max(clock, summary.now);
@@ -693,7 +701,7 @@ function pastProblems(
   const firstDay = dayKey(summary.first, zone);
   /** The oldest day any of the 90 bars touches. */
   const rangeStart = dayKey(Math.max(from, summary.first), zone);
-  const unknownNow = PARTS.some((part) => summary.parts[part].s === 'unknown');
+  const unknownNow = shown.some((part) => summary.parts[part].s === 'unknown');
 
   /**
    * The last tick due: the summary's own, and once the checks are late every tick up to the
@@ -718,7 +726,7 @@ function pastProblems(
   const tail = Math.floor(summary.now / TICK) * TICK + TICK;
   /** Each part's ticks with no answer from `exactFrom` on, as [from, to) spans, joined. */
   const holes = {} as Record<Part, [number, number][]>;
-  for (const part of PARTS) {
+  for (const part of shown) {
     const list: [number, number][] = [];
     const runs: [number, number][] = (miss?.runs[part] ?? []).map(([t, n]) => [t, t + n * TICK]);
     // After the summary's tick no check has given an answer: each tick due since is one.
@@ -749,7 +757,7 @@ function pastProblems(
   const loose = {} as Record<Part, number[]>;
   /** Each bar's checks with no answer, of those due up to `dueTo`. */
   const missed = {} as Record<Part, number[]>;
-  for (const part of PARTS) {
+  for (const part of shown) {
     missed[part] = starts.map((start, i) => {
       const [ok, late, down] = tallies[part][i] ?? [0, 0, 0];
       return Math.max(0, dueOf(part, start, start + DAY) - ok - late - down);
@@ -787,8 +795,9 @@ function pastProblems(
   const spans: Span[] = [];
   for (const incident of summary.incidents) {
     const { end, gap } = ending(incident, stale);
-    // The list is of the 90 days the bars show: a problem that ended before them is left out.
-    if (end !== null && end < from) continue;
+    // The list is of the 90 days the bars show: a problem that ended before them is left out,
+    // as is one of a part not drawn.
+    if ((end !== null && end < from) || !shown.includes(incident.p)) continue;
     const began = dayKey(incident.s, zone);
     spans.push({
       incident,
@@ -804,9 +813,9 @@ function pastProblems(
 
   // The summary is full: the problems it left out are older than every one it holds of their
   // part, so they can hide only in the bars before that one's start, and in the bar it is in.
-  const full = summary.incidents.length >= INCIDENTS_MAX;
+  const full = summary.incidents.length >= INCIDENTS_MAX || !!summary.full;
   const reach = {} as Record<Part, number | null>;
-  for (const part of PARTS) reach[part] = null;
+  for (const part of shown) reach[part] = null;
   for (const { incident } of spans) {
     const was = reach[incident.p];
     if (was === null || incident.s < was) reach[incident.p] = incident.s;
@@ -926,11 +935,11 @@ function pastProblems(
     starts.forEach((start, i) => {
       if (start < end && start + DAY > begin) touched.push(i);
     });
-    const missing = PARTS.some((part) => touched.some((i) => unexplained(part, i)));
+    const missing = shown.some((part) => touched.some((i) => unexplained(part, i)));
     // Each part's checks due on this day, and those of them proven to have had no answer (once
     // the checks are late, every tick due since the last one is one).
     const due = dueIn(begin, end);
-    const gone = PARTS.map((part) => unanswered(part, begin, end));
+    const gone = shown.map((part) => unanswered(part, begin, end));
     // Any part with more of the day's checks unanswered than the allowance: not checked in full.
     const short = gone.some((n) => n > UNANSWERED_ALLOWED);
     if (problems.length > 0) {
@@ -948,7 +957,7 @@ function pastProblems(
     // nothing to say yet.
     if (due === 0) none = null;
     else if (missing) none = short ? copy.problem.unlistedGap : copy.problem.unlisted;
-    else if (gone.every((n, i) => n >= dueOf(PARTS[i]!, begin, end))) {
+    else if (gone.every((n, i) => n >= dueOf(shown[i]!, begin, end))) {
       none = copy.problem.unchecked;
     }
     // The clock's day, while a part cannot be checked now, says that before any gap of the day.

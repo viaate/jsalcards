@@ -9,7 +9,7 @@ import { mainHtml, pageHtml } from '../page/src/html.ts';
 import { viewOf } from '../page/src/view.ts';
 import type { Input } from '../page/src/view.ts';
 import { INCIDENTS_MAX } from '../shared/history.ts';
-import { DAY } from '../shared/types.ts';
+import { DAY, PARTS } from '../shared/types.ts';
 import type { Summary } from '../shared/types.ts';
 import { allOk, history, launch, simulate, worst } from './fixtures/made-up.ts';
 import { root } from './harness.ts';
@@ -326,10 +326,11 @@ test('in every state each text of the page is made from the copy, and all of the
   const all = leaves(copy);
   const patterns = all.map(([key, text]) => [key, pattern(text)] as const);
   const used = new Set<string>();
-  // What a screen reader is told when the headline changes is copy too.
+  // What a screen reader is told when the headline changes is copy too. Every part is drawn, as
+  // with Flights on, so every part's copy is used.
   const read = (input: Input): string[] => [
-    ...texts(pageHtml(mainHtml(viewOf(input)))),
-    viewOf(input).banner.said,
+    ...texts(pageHtml(mainHtml(viewOf(input, PARTS)))),
+    viewOf(input, PARTS).banner.said,
   ];
   for (const input of inputs) {
     for (const text of read(input)) {

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { onRequest, onRequestGet } from '../page/functions/api/status.ts';
 import { tick } from '../prober/src/tick.ts';
-import { withLaterParts } from '../shared/history.ts';
+import { publicSummary, withLaterParts } from '../shared/history.ts';
+import { PARTS, SHOWN } from '../shared/types.ts';
 import type { Summary } from '../shared/types.ts';
 import { Net, WHERE, healthy, startStore } from './harness.ts';
 import type { Store } from './harness.ts';
@@ -29,7 +30,7 @@ test('before the first tick the summary is null', async () => {
   assert.equal(body.served >= before && body.served <= before + 5, true);
 });
 
-test('the summary as the checker wrote it, with the headers and no cookie', async () => {
+test('the summary as the checker wrote it, of the parts the site shows, with the headers and no cookie', async () => {
   const t = 1_800_000_300;
   await tick({ ...WHERE, DB: store.db }, t, healthy(new Net(t * 1000 + 2000)));
   const response = await call(onRequestGet, store.db);
@@ -47,11 +48,17 @@ test('the summary as the checker wrote it, with the headers and no cookie', asyn
   const text = await response.text();
   const row = (await store.sql<{ v: string }>("SELECT v FROM meta WHERE k = 'summary'"))[0]!.v;
   assert.match(text, /^\{"served":\d+,"summary":\{"v":1,/);
+  // The checker checks every part; the answer carries the parts the site shows (SHOWN), so with
+  // every part shown it is the stored summary as it is.
   assert.equal(
     text,
-    `{"served":${(JSON.parse(text) as { served: number }).served},"summary":${row}}`,
+    `{"served":${(JSON.parse(text) as { served: number }).served},"summary":${publicSummary(row)}}`,
   );
-  assert.equal((JSON.parse(text) as { summary: { now: number } }).summary.now, t);
+  assert.equal(publicSummary(row, PARTS), row);
+  const served = (JSON.parse(text) as { summary: Summary }).summary;
+  assert.equal(served.now, t);
+  assert.deepEqual(Object.keys(served.parts), [...SHOWN]);
+  assert.deepEqual(Object.keys(served.days), [...SHOWN]);
 });
 
 test('a summary written before Flights was checked is answered with Flights not checked yet', async () => {
@@ -69,8 +76,12 @@ test('a summary written before Flights was checked is answered with Flights not 
       prepare: () => ({ first: () => Promise.resolve({ v: text }) }),
     })
   ).json()) as { summary: Summary };
-  const summary = answer.summary;
-  // Every part the page draws; Flights with no reading, no day and its checks from the next tick.
+  // As the site's switch says (SHOWN): with Flights off, the four parts as they are.
+  assert.deepEqual(answer.summary, JSON.parse(publicSummary(text)));
+  assert.deepEqual(Object.keys(answer.summary.parts), [...SHOWN]);
+  // With Flights on, every part the page draws; Flights with no reading, no day and its checks
+  // from the next tick.
+  const summary = JSON.parse(publicSummary(text, PARTS)) as Summary;
   assert.deepEqual(summary.parts.flights, { s: 'unknown' });
   assert.equal(summary.days.flights.length, older.days.site.length);
   assert.equal(

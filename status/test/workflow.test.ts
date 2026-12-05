@@ -43,9 +43,11 @@ test('a change to the status page starts Status, not CI or Preview', () => {
     'status/**',
     '.github/workflows/status.yml',
   ]);
+  // And the site's Flights switch, which the page follows (shared/types.ts SHOWN).
   assert.deepEqual(list(status, '\n  push:', 'paths'), [
     'status/**',
     '.github/workflows/status.yml',
+    'web/tools/flights-switch.ts',
   ]);
 });
 
@@ -53,7 +55,7 @@ test('the triggers, the permissions and the one-at-a-time rule', () => {
   assert.match(status, /^name: Status$/m);
   assert.match(
     status,
-    /\non:\n  push:\n    paths:\n      - status\/\*\*\n      - \.github\/workflows\/status\.yml\n  workflow_dispatch:\n/,
+    /\non:\n  push:\n    paths:\n      - status\/\*\*\n      - \.github\/workflows\/status\.yml\n      # .+\n      - web\/tools\/flights-switch\.ts\n  workflow_dispatch:\n/,
   );
   assert.equal(/schedule:|pull_request|workflow_run/.test(status), false);
   assert.match(status, /\npermissions:\n  contents: read\n/);

@@ -2,7 +2,7 @@
 
 `https://status.snowlightmap.com` is a page anyone can open to see, in plain words,
 whether Snowlight works right now and how it has done over the last 90 days. It
-looks at five parts:
+looks at five parts, and shows Flights only while the site does:
 
 - **Website**: opening snowlightmap.com.
 - **Live school closings**: the closings and delays on the map.
@@ -10,15 +10,30 @@ looks at five parts:
 - **Accounts**: signing in and saved schools.
 - **Flights**: cancel and delay chances at airports.
 
+The page shows a part only while the site has it: Flights follows the site's one Flights
+switch, `FLIGHTS_SWITCH` in `web/tools/flights-switch.ts` (off for the launch). While it is off,
+the page, as built and as drawn, has the other four parts alone, and `/api/status` serves the
+summary without Flights (`publicSummary`: no reading, no days, no problems, no checks with no
+answer and no first tick of it), so the page never names a part the site does not show. The
+checker checks and keeps Flights either way, so once the switch is on the page shows Flights
+with its days from its first check. Turning Flights on is that one line (docs/flights.md,
+"Turning Flights on"): a change to `web/tools/flights-switch.ts` starts this page's own deploy
+(Status, `.github/workflows/status.yml`) as well as the site's, and the page and its answer
+show Flights from then on (`shared/types.ts` `SHOWN`; `test/switch.test.ts` checks the page,
+its answer and the workflow against the switch's own file). Where the checker had cut the
+problems to the newest 100 and Flights' are left out of them, the answer says they were cut
+(`full`), so the page still says that only the newest are kept.
+
 Flights was added after the checks began (Dec 2026): it is checked from a first tick of its own
 (the store's `start:flights`, the summary's `starts`), so its days before that are days before
 its checks began (light grey, "before checks began"), never days it was not checked, and no day
 in "Past problems" is listed for them. A summary the checker wrote before it checked Flights
 (the stored one until the first tick after the deploy, 5 minutes at most, or longer while ticks
-fail) is answered by `/api/status` with Flights put in as not checked (`withLaterParts`): its
-checks begin at the next tick, so the page draws the other four parts as they are, Flights as
-"Could not check" with its days before its checks began, and the headline says not everything
-could be checked. The page itself still draws no summary that lacks a part.
+fail) is answered by `/api/status`, while the site shows Flights, with Flights put in as not
+checked (`withLaterParts`): its checks begin at the next tick, so the page draws the other four
+parts as they are, Flights as "Could not check" with its days before its checks began, and the
+headline says not everything could be checked. The page itself still draws no summary that
+lacks a part it shows.
 
 The line under each part's name says only what the part is. How it is doing is the
 word beside it, so the page never shows "Not working" next to a sentence that says
@@ -306,7 +321,8 @@ visitors did not see.
   working, the age past which the page itself grays the file (`LIVE_FRESH_MINUTES`). Any
   answer that is not 200, or a body the page cannot read (no instant, no slot it
   knows), is "Not working". The part is checked whether or not the site shows Flights
-  (`web/tools/flights-switch.ts`): its files are written either way.
+  (`web/tools/flights-switch.ts`): its files are written either way. The page and
+  `/api/status` show it only while the site does (above).
 
 **A tick** (`prober/src/tick.ts`) reads what the store holds (the 90 days' counts,
 the open problems, and the newest 104 closed ones, each by an index, so a part that

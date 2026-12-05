@@ -22,6 +22,8 @@ on:
     paths:
       - status/**
       - .github/workflows/status.yml
+      # The site's Flights switch: the page shows Flights only while the site does.
+      - web/tools/flights-switch.ts
   workflow_dispatch:
 
 permissions:

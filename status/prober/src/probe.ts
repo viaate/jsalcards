@@ -1,7 +1,8 @@
 /**
  * The five probes. Each asks once, and once more on trouble; the second try stands. A probe
  * that fails is `unknown`, never `down`. Of a body only a stamp and a length are kept, and
- * nothing of it is logged.
+ * nothing of it is logged. Flights is checked and kept whether or not the site shows it: only
+ * the page and its answer follow the site's switch (shared/types.ts SHOWN).
  */
 
 import {

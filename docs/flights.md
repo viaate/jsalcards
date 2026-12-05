@@ -827,6 +827,27 @@ test year.
 | arr_late | seen 35 kt or more, forecast 35 kt or more | 70 | 17 | 9.46% | 21.08% | 2.23 (1.54-3.28) | 0.5877 / 0.5877 | 0.17970 / 0.17970 |
 | arr_late | forecast 35 kt or more, seen under 30 kt | 8 | 5 | 10.21% | 27.82% | 2.72 (1.31-3.98) | 0.7250 / 0.7250 | 0.23137 / 0.23137 |
 
+## Turning Flights on
+
+Flights is off for visitors at the launch (Nov 30 2026: it launches only once it is ready).
+One line turns it on: `FLIGHTS_SWITCH` in `web/tools/flights-switch.ts`, from `'off'` to
+`'on'`, with the expectation in `web/tests/flights-switch.test.ts` that pins it off for the
+launch. Everything a visitor sees of Flights follows that one switch:
+
+- The site: the mode switch, the Flights mode and its alert choices in Settings.
+  `vite.config.ts` hands the switch to the page as `__FLIGHTS__` (`src/modes/registry.ts`
+  `FLIGHTS_ON`); off, no script the page loads holds Flights code. A build may still say
+  `VITE_FLIGHTS=on` or `off`, as every e2e build of the map does (on), so the flip changes no
+  e2e test.
+- The status page (docs/status.md): its Flights part, as built and as drawn, and Flights in
+  `/api/status` (`status/shared/types.ts` `SHOWN`). A change to the switch's file starts the
+  status page's own deploy as well as the site's, and `status/test/switch.test.ts` checks the
+  page, its answer and that deploy against the switch's own file.
+
+What does not follow it: the live pass, the monthly job and the status checker run and write
+either way, so once on, Flights shows its live file, its track record and its status history
+from their start.
+
 ## Running it locally
 
 From `pipeline/`:

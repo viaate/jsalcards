@@ -34,7 +34,11 @@ function plain<T>(value: T): T {
   }
   return value;
 }
-const viewOf = (input: Input): View => plain(page.viewOf(input));
+/**
+ * Every test here draws every part, as the page does with Flights on; what it draws with the
+ * site's switch as it is (SHOWN) is tested on its own.
+ */
+const viewOf = (input: Input): View => plain(page.viewOf(input, PARTS));
 const ago = (seconds: number): string => plain(page.ago(seconds));
 const dur = (seconds: number): string => plain(page.dur(seconds));
 
@@ -578,7 +582,7 @@ test('an answer the page can draw', () => {
     served: 5,
     summary: null,
   });
-  assert.deepEqual(readAnswer(200, { served: 5, summary }), {
+  assert.deepEqual(readAnswer(200, { served: 5, summary }, PARTS), {
     served: 5,
     summary,
   });
@@ -592,7 +596,7 @@ test('an answer the page can draw', () => {
   const before = structuredClone(summary) as Partial<Summary> & Summary;
   delete (before.parts as Partial<Summary['parts']>).flights;
   delete (before.days as Partial<Summary['days']>).flights;
-  assert.equal(readAnswer(200, { served: 5, summary: before }), null);
+  assert.equal(readAnswer(200, { served: 5, summary: before }, PARTS), null);
   assert.equal(readAnswer(200, null), null);
   assert.equal(readAnswer(200, 'ok'), null);
 });
@@ -1575,7 +1579,7 @@ test('a summary written before Flights was checked draws every other part, and F
   delete (older.days as Partial<Summary['days']>).flights;
   delete older.starts;
   const answered = JSON.parse(withLaterParts(JSON.stringify(older))) as unknown;
-  const read = readAnswer(200, { served: NOW + 100, summary: answered });
+  const read = readAnswer(200, { served: NOW + 100, summary: answered }, PARTS);
   assert.notEqual(read, null);
   const view = data(read!.summary);
   // Nothing is said to work that was not checked: the headline says not everything was.

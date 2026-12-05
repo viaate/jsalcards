@@ -1,8 +1,21 @@
 /** The types the checker, the store and the page share. No Worker type and no DOM type here. */
 
+import { FLIGHTS_SWITCH } from '../../web/tools/flights-switch.ts';
+
 /** The five parts of Snowlight the checker looks at, in the order the page names them. */
 export type Part = 'site' | 'closings' | 'chances' | 'accounts' | 'flights';
 export const PARTS: readonly Part[] = ['site', 'closings', 'chances', 'accounts', 'flights'];
+
+/**
+ * The parts the public page shows, and `/api/status` serves, by the site's one Flights switch
+ * (web/tools/flights-switch.ts, FLIGHTS_SWITCH): Flights only while the site shows it, so the
+ * page never names a part the site does not show. The checker checks and keeps every part of
+ * PARTS either way, so Flights, once turned on, shows its days from its first check. Turning
+ * Flights on is that one line (docs/flights.md, "Turning Flights on"). The bundles inline the
+ * switch, so the page's script carries only the list it shows.
+ */
+export const SHOWN: readonly Part[] =
+  FLIGHTS_SWITCH === 'on' ? PARTS : PARTS.filter((part) => part !== 'flights');
 
 /**
  * The parts added after the checks began: each is checked from a first tick of its own (the
@@ -109,6 +122,12 @@ export interface Summary {
    * are before its checks began. Left out where every part began at `first`.
    */
   starts?: Partial<Record<Part, number>>;
+  /**
+   * Set by `/api/status` where it left out a part the site does not show (SHOWN) from incidents
+   * the checker had cut to the newest INCIDENTS_MAX: the page reads them as cut all the same,
+   * though fewer are left. Left out otherwise.
+   */
+  full?: true;
 }
 
 /** Seconds in a tick, and ticks in a whole UTC day. */
