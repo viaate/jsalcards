@@ -1619,17 +1619,19 @@ test('offers the track record only where its scores are of the model the map sho
       fit: '0123456789abcdef',
       track: record(fit),
     });
-    await page.goto('/?mode=flights');
-    await expect(page.locator('.fl-updated')).toBeVisible({ timeout: 60_000 });
-    // The menu reads the record as it opens: its line is judged once the read is in.
+    // The mode reads the record as it loads: its line is judged before the menu opens, so it
+    // is there (or not) the moment the menu is, never coming in after a keyboard passed it.
     const read = page.waitForResponse((response) =>
       response.url().endsWith('/flights/track-record.json'),
     );
+    await page.goto('/?mode=flights');
+    await expect(page.locator('.fl-updated')).toBeVisible({ timeout: 60_000 });
+    await (await read).finished();
     await menu.click();
-    await read;
     await expect(page.getByRole('button', { name: 'My trips' })).toBeVisible();
     if (shown) {
-      await expect(offered).toBeVisible();
+      // There as the menu is: no wait for it to come in.
+      expect(await offered.isVisible()).toBe(true);
       await offered.click();
       await expect(page.getByTestId('flights-track')).toContainText(
         'Beat the usual rate by 4%. Passed the test at 3 of 351 airports.',

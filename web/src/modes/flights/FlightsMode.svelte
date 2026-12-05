@@ -76,12 +76,15 @@
 
   const byCode = $derived(new Map((airports ?? []).map((airport) => [airport.code, airport])));
   const zones = $derived(new Map((airports ?? []).map((airport) => [airport.code, airport.tz])));
-  /** The track record, read once the menu opens: its line is there only to open real scores. */
+  /**
+   * The track record, read as the mode loads (a few KB, read once): its menu line is there only
+   * to open real scores, and is judged before the menu opens, so it never comes in after the
+   * menu is open, where a keyboard could already have passed its place.
+   */
   let track = $state<FlightsTrackRecord | null>(null);
-  $effect(() => {
-    if (!menuOpen) return;
+  onMount(() => {
     void files.trackRecord().then((read) => {
-      track = read;
+      if (!signal.aborted) track = read;
     });
   });
   /**
