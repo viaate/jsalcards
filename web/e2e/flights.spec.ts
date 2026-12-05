@@ -2068,6 +2068,33 @@ test('grays an old storm file on Best time to fly: no level, no safest time, gra
   await expect(rows.locator('[data-level]')).toHaveCount(0);
 });
 
+test('keeps the usual words on an old file’s Best time to fly, in gray and never as current', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 70 * 60_000),
+    mciUsual: true,
+  });
+  await page.goto('/?mode=flights&route=MCI-LAX');
+  const best = page.getByTestId('flights-best');
+  await expect(best).toContainText('Old: from 1 h ago', { timeout: 60_000 });
+  await expect(best).toHaveClass(/is-old/);
+  // Which numbers are the usual rate, said once, right under the old file's age.
+  await expect(best.getByTestId('flights-usual')).toContainText(
+    'is the usual rate at MCI, not a forecast.',
+  );
+  await expect(page.locator('.mode-ui .detail').getByText(/usual rate at MCI/u)).toHaveCount(1);
+  // A time picked by hand: each flight's number keeps its usual word, gray, with no level.
+  const grid = page.getByTestId('flights-grid');
+  await grid.locator('button.fl-cell').first().click();
+  const pills = page.locator('.fl-rows .fl-pill');
+  await expect(pills.first()).toHaveText(/^(?:<1|\d+)% cancel, usual(?: in part)?$/u);
+  await expect(pills.first()).toHaveClass(/is-old/);
+  await expect(page.locator('.fl-rows [data-level]')).toHaveCount(0);
+  for (const text of await pills.allInnerTexts()) expect(text).toContain('usual');
+});
+
 test('says a live FAA ground stop under a calm answer, at the airport, the flight and the route', async ({
   page,
 }) => {

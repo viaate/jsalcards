@@ -330,6 +330,14 @@
     ];
   });
 
+  /** Whether a cell of the grid shows the usual rate in whole or in part (LR-SF8). */
+  const usualShown = $derived(
+    grid !== null &&
+      grid.some((row) =>
+        row.cells.some((cell) => cell.best !== null && pillOf(cell.best.chance).usual !== 'none'),
+      ),
+  );
+
   /** A hub's chance of a cancel today, at its own clock, with its number. */
   function hubAnswer(hub: Airport): { text: string; level: Level | undefined } {
     const entry = live?.byCode.get(hub.code);
@@ -396,9 +404,12 @@
     <p class="fl-note">{flightsCopy.live.notRead}</p>
   {:else}
     {#if stale && live !== null}
+      <!-- An old file: its age and no time named, and which of its numbers are the usual rate, as
+           the airport panel says on an old file too (LR-SF8). -->
       <Hero
         number={null}
         meaning={updated((now - live.at) / 60_000, true)}
+        note={usualShown ? usualNoteFor(usualEnds) : null}
         old
         testid="flights-best"
       />
@@ -544,16 +555,16 @@
                   >{clock(rated.flight.leaves)}</span
                 ></span
               >
-              {#if rated.chance.cancel !== null && stale}
-                <!-- An old file: its number only, gray, never a level said as current. -->
-                <span class="fl-pill is-old"><Said text={cancelAnswer(rated.chance.cancel)} /></span
-                >
-              {:else if rated.chance.cancel !== null}
+              {#if rated.chance.cancel !== null}
                 <!-- Its number, in its level's color: never a level said as a sentence (LR-F9). A
                      cancel chance that is the usual rate in whole or in part is said so, by its own
-                     two values, with no level color (LR-SF8). -->
+                     two values, with no level color (LR-SF8). An old file's in gray with no level,
+                     never as current, and with its usual word all the same. -->
                 {@const pill = pillOf(rated.chance)}
-                <span class="fl-pill" data-level={stale ? undefined : (pill.level ?? undefined)}
+                <span
+                  class="fl-pill"
+                  class:is-old={stale}
+                  data-level={stale ? undefined : (pill.level ?? undefined)}
                   ><Said
                     text={pill.usual === 'none'
                       ? cancelAnswer(rated.chance.cancel)
@@ -568,8 +579,8 @@
         </div>
       </section>
     {/if}
-    <!-- Said once: an all-usual answer's own note says it already. -->
-    {#if answer.kind !== 'usual' && grid.some( (d) => d.cells.some((cell) => cell.best !== null && pillOf(cell.best.chance).usual !== 'none') )}
+    <!-- Said once: an all-usual answer's own note, or an old file's, says it already. -->
+    {#if usualShown && !stale && answer.kind !== 'usual'}
       <p class="fl-note">{usualNoteFor(usualEnds)}</p>
     {/if}
     {#if grid.some((d) => d.cells.some(showsNoForecast))}
