@@ -32,7 +32,7 @@
     type TripLike,
   } from './backup';
   import type { Level } from './chance';
-  import { AIRLINE_SITES, waiverState } from './data';
+  import { AIRLINE_SITES, freshWaivers, waiverState } from './data';
   import type { Airport, FlightsFiles, LiveRead, WaiversRead } from './data';
   import { adviceFor } from './ticket';
 
@@ -85,12 +85,16 @@
   /** How much of your flight's chance is the usual rate: then no plan and no verdict at all. */
   const ownLeg = $derived(own?.legs[0] ?? null);
   const risky = $derived(looksRisky(own));
+  /** The waivers file read lately, or null: a missing or old one gives the advice no waiver line. */
+  const read = $derived(freshWaivers(waivers, now));
   const advice = $derived(
     adviceFor(
       ticket,
-      [trip.from, trip.to].map((code) =>
-        waiverState(waivers, trip.carrier, airlineName(trip.carrier), code, trip.day, now),
-      ),
+      read === null
+        ? []
+        : [trip.from, trip.to].map((code) =>
+            waiverState(read, trip.carrier, airlineName(trip.carrier), code, trip.day, now),
+          ),
     ),
   );
 

@@ -17,6 +17,7 @@ import {
   readLive,
   readWaivers,
   airportWaivers,
+  freshWaivers,
   waiverState,
   testYearReadBefore,
   trackRecordFits,
@@ -189,6 +190,15 @@ describe('waivers (waivers spec W2)', () => {
   function withWaiver(change: Record<string, unknown>): ReturnType<typeof readWaivers> {
     return readWaivers({ ...file, waivers: [{ ...file.waivers[0], ...change }] });
   }
+
+  it('says nothing of waivers with no file or an old one, never "just now"', () => {
+    // No waivers file on the host (a 404 reads as null): no card, no line at all.
+    expect(freshWaivers(null, MADE_MS)).toBeNull();
+    expect(freshWaivers(read, MADE_MS + 119 * 60_000)).toBe(read);
+    // From its 2-hour limit on, the file says nothing either.
+    expect(freshWaivers(read, MADE_MS + 120 * 60_000)).toBeNull();
+    expect(freshWaivers(read, MADE_MS + 26 * 3_600_000)).toBeNull();
+  });
 
   it('says waiver only for the airline, airport and day it covers', () => {
     expect(waiverState(read, 'DL', 'Delta', 'MCI', '2026-01-05', MADE_MS).state).toBe('waiver');

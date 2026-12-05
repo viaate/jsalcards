@@ -273,7 +273,6 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     /** The card of the airlines' free-change waivers (its link names the airline's own page). */
     title: 'Travel waivers',
     noneAtAirport: 'No airline has posted a waiver here for these days yet.',
-    notCheckedAtAirport: 'We could not check the airlines’ pages just now.',
   },
   storms: {
     title: 'Past storms',

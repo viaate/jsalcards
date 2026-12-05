@@ -510,8 +510,11 @@ test('opens an airport from a link: the answer first, the day by block, the FAA 
   await expect(page.getByTestId('flights-faa')).toContainText('Ground stop');
   await expect(page.getByTestId('flights-faa')).toContainText('Because of weather.');
   await expect(page.getByTestId('flights-record')).toContainText('Snow: Cancels sooner than most');
-  // No waivers file: every waiver line is not checked, never none found.
-  await expect(page.getByTestId('flights-waivers')).toContainText('We could not check');
+  // No waivers file (none is published): nothing is said of waivers, never "just now".
+  await expect(page.getByTestId('flights-waivers')).toHaveCount(0);
+  await expect(page.locator('.mode-ui .detail')).not.toContainText(
+    /could not check|just now|Checked \d/u,
+  );
   await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago');
 });
 
@@ -648,11 +651,11 @@ test('searches a route and shows Best time to fly, then a flight from it', async
   await expect(page.getByTestId('flights-record')).toContainText(
     'We do not have this flight on past storm days yet.',
   );
-  // The airline's waiver, once for the trip (it is the airline's), not checked with no file.
-  const waiver = page.getByTestId('flights-waivers');
-  await expect(waiver).toContainText('We could not check Southwest’s page just now.');
-  expect(await waiver.locator('p.fl-small').count()).toBe(1);
-  await expect(page.getByTestId('flights-end')).not.toContainText(['Southwest’s page']);
+  // No waivers file: no waiver card and no line of it, never a page "not checked just now".
+  await expect(page.getByTestId('flights-waivers')).toHaveCount(0);
+  await expect(page.locator('.mode-ui .detail')).not.toContainText(
+    /could not check|just now|Checked \d/u,
+  );
 
   // A flight number with the airport typed after it.
   await field.fill('AA 88 MCI');
@@ -714,6 +717,41 @@ test('says the usual rate as the usual rate, never as a level, under a storm and
   await expect(waivers).toContainText('We could not tell if it covers this trip.');
   await expect(waivers).toContainText('We could not check American’s page just now.');
   await expect(waivers).not.toContainText('no waiver');
+});
+
+test('says nothing of waivers from an old waivers file, at the airport and the flight', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  // Read 3 hours ago, past its 2-hour limit: its "checked" pages are not checked lately.
+  const made = new Date(NOW.getTime() - 3 * 3_600_000).toISOString().replace(/\.\d+Z$/, 'Z');
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    waivers: {
+      schema_version: 1,
+      generated_at: made,
+      airlines: [
+        { code: 'WN', name: 'Southwest', path: '/alerts', state: 'checked', read_at: made },
+        { code: 'AA', name: 'American', path: '/alerts', state: 'not_checked', read_at: null },
+      ],
+      waivers: [],
+    },
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId('flights-faa')).toBeVisible();
+  await expect(page.getByTestId('flights-waivers')).toHaveCount(0);
+  await expect(page.locator('.mode-ui .detail')).not.toContainText(
+    /could not check|just now|Checked \d/u,
+  );
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  await expect(page.getByTestId('flights-card')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('flights-waivers')).toHaveCount(0);
+  await expect(page.locator('.mode-ui .detail')).not.toContainText(
+    /could not check|just now|Checked \d/u,
+  );
 });
 
 /** JFK's cancels the usual rate and its late chances the forecast's, as on Nov 26, 2026. */

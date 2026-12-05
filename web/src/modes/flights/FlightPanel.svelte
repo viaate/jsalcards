@@ -59,6 +59,7 @@
     isStale,
     programsBySeverity,
     faaPrograms,
+    freshWaivers,
     programEndClock,
     programEnded,
     waiverState,
@@ -678,8 +679,9 @@
           {#if dayNote !== null}<p class="fl-small">{dayNote}</p>{/if}
         </div>
       {/each}
-      {#if date !== null}
-        <!-- The airline's waiver, once for the trip: it is the airline's, not one airport's. -->
+      {#if date !== null && freshWaivers(waivers, now) !== null}
+        <!-- The airline's waiver, once for the trip: it is the airline's, not one airport's. Only
+             from a waivers file read lately: with none, or an old one, nothing is said of it. -->
         <div class="fl-card" data-testid="flights-waivers">
           <p class="fl-card-title">{flightsCopy.waiver.title}</p>
           {#each waiverLines([from.code, to.code], date) as line (line)}

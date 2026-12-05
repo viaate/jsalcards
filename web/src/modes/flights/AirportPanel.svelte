@@ -57,6 +57,7 @@
     isStale,
     programsBySeverity,
     faaPrograms,
+    freshWaivers,
     programEndClock,
     programEnded,
   } from './data';
@@ -320,20 +321,22 @@
    * before the routes are read. Regional airlines fly under a bigger one's name (W4), which the
    * files do not carry, so they get a line of their own.
    */
+  /** The waivers file while it may say anything: missing or old, the card is not shown. */
+  const shownWaivers = $derived(freshWaivers(waivers, now));
   const airlines = $derived(
-    waivers === null
+    shownWaivers === null
       ? []
       : flying === null
-        ? [...waivers.airlines.keys()]
+        ? [...shownWaivers.airlines.keys()]
         : flying.filter((airline) => !REGIONAL_AIRLINES.has(airline)),
   );
   const regionals = $derived(
     regionalNames((flying ?? []).filter((airline) => REGIONAL_AIRLINES.has(airline))),
   );
   const waiverLines = $derived(
-    shownDay === null
+    shownDay === null || shownWaivers === null
       ? null
-      : airportWaivers(waivers, airlines, airlineName, code, shownDay.day, now),
+      : airportWaivers(shownWaivers, airlines, airlineName, code, shownDay.day, now),
   );
 
   /** A value's words, with the level its bar's color shows where it has one (LR-F15.2). */
@@ -540,11 +543,11 @@
           {/each}
         </div>
       {/if}
-      <div class="fl-card" data-testid="flights-waivers">
-        <p class="fl-card-title">{flightsCopy.waiver.title}</p>
-        {#if waiverLines === null || airlines.length === 0}
-          <p class="fl-text">{flightsCopy.waiver.notCheckedAtAirport}</p>
-        {:else}
+      <!-- The airlines' waivers only from a waivers file read lately: with none, or an old one,
+           no card at all, so nothing is said as checked "just now" that was not. -->
+      {#if waiverLines !== null && (airlines.length > 0 || regionals.length > 0)}
+        <div class="fl-card" data-testid="flights-waivers">
+          <p class="fl-card-title">{flightsCopy.waiver.title}</p>
           {#each waiverLines.found as line, i (i)}
             {#if line.state === 'waiver'}
               <p class="fl-text">
@@ -567,11 +570,11 @@
           {#if waiverLines.notChecked.length > 0}
             <p class="fl-text">{waiverNotCheckedMany(waiverLines.notChecked)}</p>
           {/if}
-        {/if}
-        {#if waiverLines !== null && regionals.length > 0}
-          <p class="fl-small">{regionalLine(regionals)}</p>
-        {/if}
-      </div>
+          {#if regionals.length > 0}
+            <p class="fl-small">{regionalLine(regionals)}</p>
+          {/if}
+        </div>
+      {/if}
     </div>
   {/if}
 

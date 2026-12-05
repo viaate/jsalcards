@@ -500,6 +500,15 @@ export interface WaiversRead {
   readonly waivers: readonly Waiver[];
 }
 
+/**
+ * The waivers file when it may say anything at all (W2, W8): read, and newer than its limit. One
+ * that is missing (no job publishes it yet) or old says nothing: no card, no line, and never
+ * "just now" for pages that were not checked lately.
+ */
+export function freshWaivers(read: WaiversRead | null, now: number): WaiversRead | null {
+  return read !== null && now - read.at < WAIVERS_FRESH_MINUTES * 60_000 ? read : null;
+}
+
 function dateOrNull(value: unknown): string | null {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
