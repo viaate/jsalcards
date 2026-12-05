@@ -77,62 +77,94 @@ _AIRPORT_CLOSED = re.compile(
     r"(?P<rest>.*)",
     re.I | re.S,
 )
-# "CLSD TO <traffic>": closed to that traffic alone, up to its exceptions ("EXC", "EXCEPT", "WITH
-# THE EXCEPTION OF"), its reason ("DUE SNOW", "FOR SNOW REMOVAL"), whom to call ("CTC AMGR"), its
-# work ("WIP"), a clearance ("WITHOUT PPR", which is "EXC PPR" in other words), its hours or its
-# dates.
-_EXC = r"(?:EXC(?:EPT)?|EXCL(?:UDING)?|(?:WITH\s+THE\s+)?EXCEPTION(?:\s+OF)?)"
+# "CLSD TO <traffic>": closed to that traffic alone, up to its exceptions ("EXC", "EXCEPT",
+# "EXCEPTING", "WITH THE EXCEPTION OF", "WITH EXCEPTION OF", "WITH THE FOLLOWING EXCEPTIONS"), what
+# it includes ("TO ALL ACFT INCLUDING HEL" is every flight, whatever it includes), its reason ("DUE
+# SNOW", "FOR SNOW REMOVAL"), whom to call ("CTC AMGR"), its work ("WIP"), a clearance ("WITHOUT
+# PPR", which is "EXC PPR" in other words), its hours or its dates.
+_EXC = (
+    r"(?:EXC(?:EPT(?:ING)?)?|EXCL(?:UDING)?|"
+    r"(?:WITH\s+(?:THE\s+(?:FOLLOWING\s+)?)?)?EXCEPTIONS?(?:\s+OF)?)"
+)
 _WITHOUT_PPR = r"(?:WITHOUT|WO|W/O)\s+(?:\d+\s*(?:HRS?|MIN)\s+)?(?:PPR|PRIOR\s+PERMISSION)"
 _CLOSED_TO = re.compile(
     r"^\s*TO\s+(?P<traffic>.*?)"
-    rf"(?=\s+(?:{_EXC}|{_WITHOUT_PPR}|DLY|DAILY|DUE|FOR|CTC|WIP)\b"
+    rf"(?=\s+(?:{_EXC}|{_WITHOUT_PPR}|INCL(?:UDING)?|DLY|DAILY|DUE|FOR|CTC|WIP)\b"
     r"|\s+\d{4}-\d{4}\b|\s+\d{10}\b|\s*$)",
     re.I | re.S,
 )
 # The items of the traffic, each closed: "TO ALL CIV AND MIL ACFT" is closed to every civil flight
-# and every military one, "TO ALL ACFT INCLUDING HEL" to every flight ("TOUCH AND GO" is one).
-_TO_ITEMS = re.compile(r"\s*&\s*|\s+(?:AND(?!\s+GO\b)|INCL(?:UDING)?\.?)\s+", re.I)
-# A later item that is only a word for flights takes the kind before it: "TO ALL TRANSIENT ACFT
-# AND OPS" is transient operations, not every one.
-_ONLY_FLIGHTS = re.compile(r"(?:ACFT|AIRCRAFT|TFC|TRAFFIC|OPS|OPERATIONS|FLTS?|FLIGHTS?)", re.I)
+# and every military one ("TOUCH AND GO" is one).
+_TO_ITEMS = re.compile(r"\s*&\s*|\s+AND(?!\s+GO\b)\s+", re.I)
+_FLIGHT_WORD = r"(?:ACFT|AIRCRAFT|TFC|TRAFFIC|OPS|OPERATIONS|FLTS?|FLIGHTS?)"
+_ARR = r"(?:ARR(?:IVALS?|IVING)?|INBOUND)"
+_DEP = r"(?:DEP(?:ARTURES?|ARTING)?|OUTBOUND)"
+_TKOF = r"(?:TKOF|TAKEOFFS?)"
+_LDG = r"(?:LDG|LANDINGS?)"
+_HOW = rf"(?:{_ARR}|{_DEP}|{_TKOF}|{_LDG}|IFR|VFR)"
+# A later item that is only a word for flights, or for how they fly (arriving, departing, taking
+# off, landing, IFR), takes the kind before it: "TO ALL TRANSIENT ACFT AND OPS" is transient
+# operations, "TO MIL ARR AND DEP" military departures, "TO TRANSIENT VFR AND IFR ACFT" transient
+# IFR flights, never every one; "TO ARR AND DEP" and "TO VFR AND IFR ACFT" have no kind before
+# them, and are every departure and every IFR flight.
+_ONLY_FLIGHTS = re.compile(
+    rf"(?:ALL\s+)?(?:{_HOW}(?:\s+(?:OF\s+)?{_FLIGHT_WORD})?|{_FLIGHT_WORD})", re.I
+)
+# The words of the item before that go: its word for how they fly, and its words for flights
+# ("TRANSIENT ACFT ARR" is "TRANSIENT", "VFR ARR" is "VFR", "TRANSIENT VFR" is "TRANSIENT").
+_HOW_LAST = re.compile(rf"(?:(?:^|\s+){_HOW})?(?:(?:^|\s+){_FLIGHT_WORD})*$", re.I)
 # Traffic that starts with words for every flight: "TO ALL", "TO ALL ACFT", "TO ALL TFC", "TO
 # ACFT", every flight of a class airline flights belong to ("TO CIV ACFT", "TO NON MIL ACFT", "TO
 # ALL FIXED WING ACFT", "TO JET ACFT", "TO DOMESTIC OPS"), every arrival or departure ("TO ARR",
-# "TO ARR AND DEP", "TO ARR/DEP", "TO ALL TKOF AND LDG") and every IFR flight, which every airline
-# flight is ("TO IFR OPS", "TO ALL IFR/VFR OPS"). What follows ("AND VEH", "SNOW REMOVAL") leaves
-# it every flight unless it narrows it: a narrower kind (_NARROW_TRAFFIC), a size, weight, type
-# or condition (_SIZE), or, after "ALL", words for a kind of aircraft before the word for them
-# ("TO ALL BUSINESS JET ACFT", "TO ALL PART 91 OPS": as "TO BUSINESS JET ACFT" is, that kind).
+# "TO ARR AND DEP", "TO ARR/DEP", "TO ALL TKOF AND LDG", "TO ALL INBOUND ACFT", "TO DEPARTING
+# ACFT", as "TO ARR" and "TO DEP" are) and every IFR flight, which every airline flight is ("TO
+# IFR OPS", "TO ALL IFR/VFR OPS"). What follows ("AND VEH", "SNOW REMOVAL") leaves it every
+# flight unless it narrows it: a narrower kind (_NARROW_TRAFFIC), a size, weight, type or
+# condition (_SIZE), or, after "ALL", words for a kind of aircraft before the word for them ("TO
+# ALL BUSINESS JET ACFT", "TO ALL PART 91 OPS": as "TO BUSINESS JET ACFT" is, that kind).
 _JOINED = r"\s*(?:\bAND\b|/|&)\s*"
-_ARR = r"ARR(?:IVALS?)?"
-_DEP = r"DEP(?:ARTURES?)?"
-_TKOF = r"(?:TKOF|TAKEOFFS?)"
-_LDG = r"(?:LDG|LANDINGS?)"
 _EVERY_CLASS = (
     r"(?:CIV(?:IL(?:IAN)?)?|NON[\s-]*MIL(?:ITARY)?|FIXED[\s-]*WING|(?:TURBO)?JETS?|DOMESTIC)"
 )
 _EVERY_CRAFT = (
-    r"(?:ACFT|AIRCRAFT|TFC|TRAFFIC|OPS|OPERATIONS|FLTS?|FLIGHTS?|"
+    rf"(?:{_FLIGHT_WORD}|"
     rf"{_ARR}(?:{_JOINED}{_DEP})?|{_DEP}(?:{_JOINED}{_ARR})?|"
     rf"{_TKOF}(?:{_JOINED}{_LDG})?|{_LDG}(?:{_JOINED}{_TKOF})?|"
     rf"IFR(?:{_JOINED}VFR)?|VFR{_JOINED}IFR)"
 )
+# "TO NON PPR ACFT" is every flight not cleared in advance: "WITHOUT PPR" in other words.
 _EVERY_TRAFFIC = re.compile(
-    rf"^(?:ALL\s+)?(?:{_EVERY_CLASS}\s+)?{_EVERY_CRAFT}\b(?:\s+OPS\b)?(?P<after>.*)$"
+    rf"^(?:ALL\s+)?(?:NON[\s-]*PPR\s+)?(?:{_EVERY_CLASS}\s+)?{_EVERY_CRAFT}\b(?:\s+OPS\b)?"
+    r"(?P<after>.*)$"
     r"|^ALL\b(?P<kind>.*)$",
     re.I | re.S,
 )
+# A class by itself ("TO CIV", "TO ALL FIXED WING") is every flight of it. Before "AND" it takes
+# the words the last item names its aircraft with: "TO CIV AND MIL ACFT" is civil aircraft and
+# military ones, "TO FIXED WING AND ROTARY WING ACFT" fixed-wing aircraft and rotorcraft, "TO ALL
+# CIV AND MIL HEL" civil helicopters and military ones.
+_BARE_CLASS = re.compile(rf"(?:ALL\s+)?{_EVERY_CLASS}", re.I)
+_FIRST_KIND = re.compile(r"^(?:ALL\s+)?(?:(?:FIXED|ROTARY)[\s-]*WING|NON[\s-]*\w+|\S+)\s*", re.I)
 _CRAFT = re.compile(rf"\b{_EVERY_CRAFT}\b", re.I)
 # Words after every flight that leave only some of it: a size or weight ("ACFT WINGSPAN MORE
 # THAN 118FT", "ACFT 12500LBS AND ABV", "ACFT GTR THAN 12500LBS", "ACFT MAX GW 12500LBS", "ALL
 # HEAVY ACFT", "ALL ADG V ACFT"), a type ("ALL A380 ACFT", "ALL F-35 OPS", "ACFT TYPE B747"; never
-# a taxiway's or a runway's name) or a condition ("ACFT WITH", "ACFT WITHOUT").
+# a taxiway's or a runway's name, "TWY B12", "RWY09") or a condition ("ACFT WITH", "ACFT
+# WITHOUT"; never "IN CONJUNCTION WITH", "COORD WITH" or "WITH PPR", which _NOT_CONDITION says).
 _SIZE = re.compile(
     r"\b(?:WITH|WITHOUT|MORE|LESS|OVER|UNDER|GREATER|GTR|ABOVE|ABV|BELOW|BLW|EXCEED\w*|EXCESS|"
     r"LARGER|SMALLER|WINGSPANS?|WING\s+SPANS?|WT|WEIGHT|GW|MTOW|MGTOW|MAX\w*|LBS?|KGS?|LENGTH|"
     r"HEIGHT|INDEX|HEAVY|LARGE|SMALL|LIGHT|MEDIUM|SUPER|WIDE[\s-]*BODY|ADG|GROUP|TYPE)\b"
     r"|\d[\d,.]*\s*(?:LBS?|KGS?|FT|M|TONS?)\b"
-    r"|(?<!TWY )(?<!RWY )\b[A-Z]{1,3}-?\d{2,4}[A-Z]?\b",
+    r"|(?<!TWY )(?<!RWY )\b(?!(?:RWY|TWY|RY)\d)[A-Z]{1,3}-?\d{2,4}[A-Z]?\b",
+    re.I,
+)
+# "WITH" in words that are no condition of the aircraft: "IN CONJUNCTION WITH VIP MOVEMENT",
+# "COORD WITH AMGR", "IN ACCORDANCE WITH" (IAW), and a clearance ("WITH PPR", "EXC PPR" in
+# other words).
+_NOT_CONDITION = re.compile(
+    r"\b(?:IN\s+CONJUNCTION|COORD\w*|(?:IN\s+)?ACCORDANCE|COMPLIANCE)\s+WITH\b"
+    r"|\bWITH\s+(?:\d+\s*(?:HRS?|MIN)\s+)?(?:PPR|PRIOR\s+PERMISSION)\b",
     re.I,
 )
 # A fire and rescue index of A or B (or higher) is nearly every airline flight, not a size.
@@ -156,8 +188,12 @@ _AIRLINE_TRAFFIC = re.compile(
     re.I,
 )
 # A whole airline flights belong to, as an exception names it ("EXC CIV ACFT", "EXC NON MIL
-# ACFT", "EXC IFR OPS"): the flights it leaves flying are airline flights too.
-_AIRLINE_WHOLE = re.compile(rf"\b(?:{_EVERY_CLASS}|IFR)\b", re.I)
+# ACFT", "EXC IFR OPS"): the flights it leaves flying are airline flights too. The item must be
+# that whole and nothing more ("EXC CIV MEDEVAC", "EXC CIVIL AIR PATROL", "EXC IFR MEDEVAC", "EXC
+# JET FUEL DELIVERY" and "EXC CIV ACFT WITH PPR" leave some of it alone), once its tail is cut:
+# the notice's span or hours, or its daily word, after it (_ITEM_TAIL).
+_AIRLINE_WHOLE = re.compile(rf"(?:ALL\s+)?(?:{_EVERY_CLASS}|IFR)(?:\s+{_FLIGHT_WORD})?", re.I)
+_ITEM_TAIL = re.compile(r"\s+(?:\d|DLY\b|DAILY\b).*$", re.I | re.S)
 # Scheduled by itself, beside non-scheduled ("SKED NON SKED", "SKED AND UNSKED"): SKED is airline
 # flights whatever non-scheduled ones are beside it.
 _SCHEDULED = re.compile(r"(?<!NON )(?<!NON-)(?<!UN)\b(?:SKED|SCHEDULED)\b", re.I)
@@ -176,8 +212,8 @@ _NARROW_TRAFFIC = re.compile(
     r"\bUN[\s-]*(?:SKED|SCHEDULED)\b|\bTRANSIENT\b|\bGA\b|\bGENERAL\s+AVIATION\b|\bCHARTERS?\b|"
     r"\bPRIVATE\b|\bCORPORATE\b|\bBUSINESS\b|\bAIR\s+TAXI\b|\bPART\s*91\b|\bCARGO\b|\bINTL\b|"
     r"\bINTERNATIONAL\b|(?<!NON )(?<!NON-)\bMIL(?:ITARY)?\b|\bHEL\b|\bHELICOPTERS?\b|"
-    r"\bROTORCRAFT\b|\bVTOL\b|\bUAS\b|\bDRONES?\b|\bUNMANNED\b|\bPISTONS?\b|\bRECIP\w*|"
-    r"\bTURBOPROPS?\b|\bSINGLE[\s-]*ENG\w*|\bNORDO\b|"
+    r"\bROTORCRAFT\b|\bROTARY[\s-]*WING\b|\bVTOL\b|\bUAS\b|\bDRONES?\b|\bUNMANNED\b|"
+    r"\bPISTONS?\b|\bRECIP\w*|\bTURBOPROPS?\b|\bSINGLE[\s-]*ENG\w*|\bNORDO\b|"
     r"(?<!IFR AND )(?<!IFR/)(?<!IFR / )(?<!IFR & )(?<!IFR&)\bVFR\b(?!\s*(?:AND\b|/|&)\s*IFR\b)|"
     r"\bPJE\b|\bPARACHUTE\b|\bTNG\b|\bTRAINING\b|\bPRACTICE\b|\bSTUDENT\b|\bTOUCH\s+AND\s+GO\b|"
     r"\bTGL\b|\bPATTERN\b|\bAEROBATIC\w*|\bBANNER\b|\bGLIDERS?\b|\bBALLOONS?\b|\bSEAPLANES?\b|"
@@ -225,26 +261,34 @@ def closes_to_airlines(reason: str | None, now: datetime) -> bool:
     closing is not the airport's), and then:
 
     * "CLSD TO <traffic>" closes it to that traffic alone, the traffic ending at its exception,
-      its reason ("DUE", "FOR"), whom to call ("CTC"), its work ("WIP"), a clearance ("WITHOUT
-      PPR", as "EXC PPR"), its hours or its dates. Its items ("AND", "INCLUDING") are each
-      closed, and it counts when one of them is every flight or airline flights (scheduled, air
-      carrier, passenger) and names no narrower kind ("TO ALL CIV AND MIL ACFT", "TO ALL ACFT
-      INCLUDING HEL", "TO SKED AND NON SKED ACFT"). Every flight is an item that starts with
-      words for it ("TO ALL", "TO ALL ACFT", "TO ACFT", "TO CIV ACFT", "TO NON MIL ACFT", "TO
-      JET ACFT", "TO ARR", "TO ARR/DEP", "TO ALL TKOF AND LDG", "TO IFR OPS", "TO ALL IFR/VFR
-      OPS") and goes on with nothing that narrows it ("TO ALL ACFT AND VEH", "TO ALL ACFT SNOW
-      REMOVAL" are every flight). "TO V-22 VTOL", "TO ALL TRANSIENT ACFT", "TO ALL HEL", "TO ALL
-      PART 91 OPS", "TO NON SKED ACR OPS" or "TO TRANSIENT PSGR CHARTER" do not count, nor does a
-      closure to aircraft of a size, weight, type or condition ("TO ACFT WINGSPAN MORE THAN
-      118FT", "TO ACFT 12500LBS AND ABV", "TO ALL A380 ACFT", "TO ACR ACFT WITH WINGSPAN GREATER
-      THAN 171FT"): some airline flights may still fly. Passenger seats from 31 or fewer up
-      ("WITH MORE THAN 30 PSGR SEATS") are airline flights, not a size.
+      what it includes ("INCLUDING"), its reason ("DUE", "FOR"), whom to call ("CTC"), its work
+      ("WIP"), a clearance ("WITHOUT PPR", as "EXC PPR"), its hours or its dates. Its items
+      ("AND", "&") are each closed, and it counts when one of them is every flight or airline
+      flights (scheduled, air carrier, passenger) and names no narrower kind ("TO ALL CIV AND MIL
+      ACFT", "TO SKED AND NON SKED ACFT"). A later item that is only a word for flights or for
+      how they fly takes the kind before it ("TO MIL ARR AND DEP", "TO TRANSIENT VFR AND IFR
+      ACFT" are military and transient flights alone), a class by itself before "AND" the last
+      item's aircraft ("TO CIV AND MIL ACFT" is every civil aircraft, "TO ALL CIV AND MIL HEL"
+      helicopters alone), and a size after the last item is every item's ("TO ALL CIV AND MIL ACFT
+      OVER 12500LBS", "TO ARR AND DEP ACFT MORE THAN 12500LBS" do not count). Every flight is an
+      item that starts with words for it ("TO ALL", "TO ALL ACFT", "TO ACFT", "TO CIV", "TO CIV
+      ACFT", "TO NON MIL ACFT", "TO JET ACFT", "TO NON PPR ACFT", "TO ARR", "TO ALL INBOUND
+      ACFT", "TO DEPARTING ACFT", "TO ARR/DEP", "TO ALL TKOF AND LDG", "TO IFR OPS", "TO ALL
+      IFR/VFR OPS") and goes on with nothing that narrows it ("TO ALL ACFT AND VEH", "TO ALL ACFT
+      SNOW REMOVAL", "TO ALL ACFT COORD WITH AMGR" are every flight). "TO V-22 VTOL", "TO ALL
+      TRANSIENT ACFT", "TO ALL HEL", "TO ROTARY WING ACFT", "TO ALL PART 91 OPS", "TO NON SKED ACR
+      OPS" or "TO TRANSIENT PSGR CHARTER" do not count, nor does a closure to aircraft of a size,
+      weight, type or condition ("TO ACFT WINGSPAN MORE THAN 118FT", "TO ACFT 12500LBS AND ABV",
+      "TO ALL A380 ACFT", "TO ACR ACFT WITH WINGSPAN GREATER THAN 171FT", "TO SKED ACR WITH MORE
+      THAN 50 PSGR SEATS"): some airline flights may still fly. Passenger seats from 31 or fewer
+      up ("WITH MORE THAN 30 PSGR SEATS") are airline flights, not a size.
     * An exception for airline flights ("EXC SKED", "EXC ACR", "EXC SKED NON SKED AND MIL
-      ACFT"), for a whole they belong to ("EXC CIV ACFT", "EXC NON MIL ACFT", "EXC IFR OPS") or
-      for a runway ("RWY ALL CLSD EXC RWY 09/27") leaves them flying: not counted. Any other
-      exception keeps it closed to them: "CLSD EXC PPR" is closed to every flight not cleared in
-      advance, and airline schedules do not fly on such a clearance; nor do they on "EXC
-      LIFEGUARD", "EXC EMERG" or "EXC NON SKED ACR".
+      ACFT"), for a whole they belong to and nothing more ("EXC CIV ACFT", "EXC NON MIL ACFT",
+      "EXC IFR OPS"; never "EXC CIV MEDEVAC" or "EXC CIV ACFT WITH PPR") or for a runway ("RWY ALL
+      CLSD EXC RWY 09/27") leaves them flying: not counted. Any other exception keeps it closed to
+      them: "CLSD EXC PPR" is closed to every flight not cleared in advance, and airline schedules
+      do not fly on such a clearance; nor do they on "EXC LIFEGUARD", "EXC EMERG" or "EXC NON SKED
+      ACR".
     * Its own span (YYMMDDHHMM-YYMMDDHHMM) must hold ``now``, and its daily hours ("DLY
       0500-1300", "0500-1300 DLY", UTC) too. Only those are read: hours without a word for each
       day, several hours, and weekday lists and ranges ("SAT SUN", "MON-FRI"), sunrise or night
@@ -268,28 +312,34 @@ def _narrow(words: str) -> bool:
 
 def _sized(words: str) -> bool:
     """Whether words leave aircraft of a size, weight, type or condition alone (_SIZE): a fire
-    index of A or B, or passenger seats from 31 or fewer up, are nearly every airline flight."""
-    return _SIZE.search(_EVERY_SEATS.sub(" ", _EVERY_INDEX.sub(" ", words))) is not None
+    index of A or B, or passenger seats from 31 or fewer up, are nearly every airline flight, and
+    "WITH" that is no condition (_NOT_CONDITION) is none."""
+    for every in (_EVERY_INDEX, _EVERY_SEATS, _NOT_CONDITION):
+        words = every.sub(" ", words)
+    return _SIZE.search(words) is not None
 
 
 def _lets_airlines_in(what: str) -> bool:
-    """Whether an exception's words let airline flights in: one of its items names them, or a
-    whole they belong to, and no narrower kind ("SKED ACR", "AIR CARRIER", "SKED NON SKED",
-    "CIV ACFT", "NON MIL ACFT"; never "NON SKED ACR" or "SKED MIL"), or keeps a runway open."""
-    return any(
-        _OPEN_RUNWAY.match(item)
-        or (
-            (_AIRLINE_TRAFFIC.search(item) or _AIRLINE_WHOLE.search(item)) is not None
-            and not _narrow(item)
-        )
-        for item in _ITEMS.split(re.sub(r"\s+", " ", what).strip())
-    )
+    """Whether an exception's words let airline flights in: one of its items names them, or is
+    wholly a whole they belong to, and names no narrower kind ("SKED ACR", "AIR CARRIER", "SKED
+    NON SKED", "CIV ACFT", "NON MIL ACFT"; never "NON SKED ACR", "SKED MIL" or "CIV MEDEVAC"), or
+    keeps a runway open."""
+    for words in _ITEMS.split(re.sub(r"\s+", " ", what).strip()):
+        item = words.strip(" .:;,-")
+        if _OPEN_RUNWAY.match(item):
+            return True
+        whole = _AIRLINE_WHOLE.fullmatch(_ITEM_TAIL.sub("", item).strip(" .:;,-"))
+        if (_AIRLINE_TRAFFIC.search(item) or whole) is not None and not _narrow(item):
+            return True
+    return False
 
 
 def _every_flight(traffic: str) -> bool:
     """Whether one item of "CLSD TO <traffic>" is every flight: it starts with words for every
     flight, and what follows names no size, weight, type or condition, nor, after a bare "ALL",
     a kind of aircraft before the word for them ("ALL BUSINESS JET ACFT")."""
+    if _BARE_CLASS.fullmatch(traffic):
+        return True
     every = _EVERY_TRAFFIC.match(traffic)
     if every is None:
         return False
@@ -309,16 +359,34 @@ def _closes_item(item: str) -> bool:
     return _every_flight(item) or (_AIRLINE_TRAFFIC.search(item) is not None and not _sized(item))
 
 
+def _items(traffic: str) -> list[str]:
+    """The items of "CLSD TO <traffic>" ("AND", "&"), each in full: a later item that is only a
+    word for flights or for how they fly takes the kind before it (_ONLY_FLIGHTS: "TO MIL ARR AND
+    DEP" is military arrivals and military departures), and a class by itself before "AND" the
+    words the last item names its aircraft with (_BARE_CLASS: "TO CIV AND MIL ACFT" is civil
+    aircraft and military aircraft)."""
+    items = _TO_ITEMS.split(traffic)
+    whole: list[str] = []
+    for index, item in enumerate(items):
+        if index > 0 and _ONLY_FLIGHTS.fullmatch(item):
+            whole.append(f"{_HOW_LAST.sub('', whole[-1])} {item}".strip())
+        elif index < len(items) - 1 and _BARE_CLASS.fullmatch(item):
+            whole.append(f"{item} {_FIRST_KIND.sub('', items[-1], count=1)}".strip())
+        else:
+            whole.append(item)
+    return whole
+
+
 def _to_airlines(rest: str) -> bool:
     """Whether the words after "CLSD" leave the airport closed to airline flights."""
     to = _CLOSED_TO.match(rest)
     if to is not None:
-        items = _TO_ITEMS.split(re.sub(r"\s+", " ", to.group("traffic")).strip())
-        if not any(
-            _closes_item(item)
-            for index, item in enumerate(items)
-            if index == 0 or not _ONLY_FLIGHTS.fullmatch(item)
-        ):
+        items = _items(re.sub(r"\s+", " ", to.group("traffic")).strip())
+        # A size after the last item is every item's: "TO ALL CIV AND MIL ACFT OVER 12500LBS",
+        # "TO ARR AND DEP ACFT MORE THAN 12500LBS".
+        if len(items) > 1 and _sized(items[-1]):
+            return False
+        if not any(_closes_item(item) for item in items):
             return False
     exception = _EXCEPT.search(rest)
     return exception is None or not _lets_airlines_in(exception.group("what"))

@@ -449,36 +449,53 @@ UTC time), and a form that does not read gives no end time. The FAA's closure li
 text, and a closure is published only when it closes the airport itself to airline flights now
 (`inputs.closes_to_airlines`): "AD AP CLSD", closed to every flight, or closed to scheduled, air
 carrier or passenger flights by name. "CLSD TO <traffic>" closes it to that traffic alone, the
-traffic ending at its exception ("EXC", "WITH THE EXCEPTION OF"), its reason ("DUE", "FOR"), whom to
-call ("CTC"), its work ("WIP"), a clearance ("WITHOUT PPR", read as "EXC PPR"), its hours or its
-dates. Each of its items ("AND", "INCLUDING") is closed, so it counts when one item is every flight
-or airline flights and names no narrower kind ("TO ALL CIV AND MIL ACFT", "TO ALL ACFT INCLUDING
-HEL", "TO SKED AND NON SKED ACFT", "TO ALL CARGO AND PSGR OPS"). An item that starts with words for
-every flight ("TO ALL", "TO ALL ACFT", "TO ACFT", every civil, non-military, fixed-wing, jet or
-domestic aircraft, "TO ARR", "TO ARR AND DEP", "TO ARR/DEP", "TO ALL TKOF AND LDG", "TO IFR OPS",
-"TO ALL IFR/VFR OPS") is every flight whatever follows ("TO ALL ACFT AND VEH", "TO ALL ACFT SNOW
-REMOVAL"), unless what follows narrows it. So "CLSD TO V-22 VTOL", "CLSD TO F-35 VTOL" (HNL, Nov 26
-to Dec 29 2026) and "CLSD TO NON SKED TRANSIENT GA ACFT" are left out, as is any item that names a
-narrower kind (non-scheduled, transient, general aviation, charter, private, business, air taxi,
-Part 91, cargo, international, military, rotorcraft, drones, piston, turboprop or single-engine
-aircraft, VFR alone, training, pattern work and the like), with "ALL" or not ("CLSD TO ALL HEL",
-"CLSD TO ALL PART 91 OPS", "CLSD TO NON SKED ACR OPS"), a kind of aircraft between "ALL" and the
-word for them ("TO ALL BUSINESS JET ACFT", as "TO BUSINESS JET ACFT" is), or aircraft of a size,
-weight, type or condition ("TO ACFT WINGSPAN MORE THAN 118FT", "TO ACFT 12500LBS AND ABV", "TO ALL
-HEAVY ACFT", "TO ALL A380 ACFT", "TO ALL F-35 OPS", "TO ACR ACFT WITH WINGSPAN GREATER THAN 171FT",
-"TO ACFT WITH ..."; a fire index of B or more, "ARFF INDEX B OR HIGHER", and passenger seats from 31
-or fewer up, "WITH MORE THAN 30 PSGR SEATS", are nearly every airline flight and count). An
-exception for airline flights ("EXC SKED", "EXC SKED ACR AND MIL", "EXC SKED NON SKED AND MIL
-ACFT"), for a whole they belong to ("EXC CIV ACFT", "EXC NON MIL ACFT", "EXC IFR OPS") or for a
-runway ("RWY ALL CLSD EXC RWY 09/27") leaves it out; any other keeps it ("CLSD EXC PPR" is closed to
-every flight not cleared in advance, and airline schedules do not fly on such a clearance; nor on
-"EXC NON SKED ACR" or "EXC MIL"). One runway's closing is not the airport's, every runway's ("RWY
-ALL CLSD") is. The notice's own span and its hours each day ("DLY 0500-1300", "0500-1300 DLY", UTC)
-must hold the pass's time. Only those are read: hours with no word for each day ("1900-2100" alone
-may be each day or the span's first and last day only), several hours, weekday lists and ranges
-("SAT SUN 1900-2100", "MON-FRI"), sunrise and night are not parsed, so such a closure cannot be
-placed against now and is left out: a wrong "Airport closed" costs more than a missed one. An
-airport closed by several notices is one program.
+traffic ending at its exception ("EXC", "EXCEPTING", "WITH THE EXCEPTION OF", "WITH EXCEPTION
+OF", "WITH THE FOLLOWING EXCEPTIONS"), what it includes ("TO ALL ACFT INCLUDING HEL" is every
+flight), its reason ("DUE", "FOR"), whom to call ("CTC"), its work ("WIP"), a clearance
+("WITHOUT PPR", read as "EXC PPR"), its hours or its dates. Each of its items ("AND", "&") is
+closed, so it counts when one item is every flight or airline flights and names no narrower kind
+("TO ALL CIV AND MIL ACFT", "TO SKED AND NON SKED ACFT", "TO ALL CARGO AND PSGR OPS"). An item
+is read in full: a later item that is only a word for flights or for how they fly takes the
+kind before it ("TO MIL ARR AND DEP", "TO GA ARR AND DEP", "TO TRANSIENT VFR AND IFR ACFT" are
+those flights alone; "TO ARR AND DEP" and "TO VFR AND IFR ACFT", with no kind before them, are
+every flight), a class by itself before "AND" takes the last item's aircraft ("TO CIV AND MIL
+ACFT" and "TO FIXED WING AND ROTARY WING ACFT" are every flight, "TO ALL CIV AND MIL HEL"
+helicopters alone), and a size after the last item is every item's ("TO ALL CIV AND MIL ACFT
+OVER 12500LBS", "TO ARR AND DEP ACFT MORE THAN 12500LBS" are aircraft of that size alone). An
+item that starts with words for every flight ("TO ALL", "TO ALL ACFT", "TO ACFT", every civil,
+non-military, fixed-wing, jet or domestic aircraft, "TO ARR", "TO ARR AND DEP", "TO ARR/DEP",
+"TO ALL TKOF AND LDG", "TO ALL INBOUND ACFT" and "TO DEPARTING ACFT" as "TO ARR" and "TO DEP"
+are, "TO IFR OPS", "TO ALL IFR/VFR OPS", "TO NON PPR ACFT" as "WITHOUT PPR" is) is every flight
+whatever follows ("TO ALL ACFT AND VEH", "TO ALL ACFT SNOW REMOVAL", "TO ALL ACFT COORD WITH
+AMGR", "TO ALL ACFT IN CONJUNCTION WITH VIP MOVEMENT", "TO ALL ACFT WITH PPR REQUIRED"), unless
+what follows narrows it. So "CLSD TO V-22 VTOL", "CLSD TO F-35 VTOL" (HNL, Nov 26 to Dec 29 2026)
+and "CLSD TO NON SKED TRANSIENT GA ACFT" are left out, as is any item that names a narrower kind
+(non-scheduled, transient, general aviation, charter, private, business, air taxi, Part 91,
+cargo, international, military, rotorcraft or rotary wing, drones, piston, turboprop or
+single-engine aircraft, VFR alone, training, pattern work and the like), with "ALL" or not
+("CLSD TO ALL HEL", "CLSD TO ALL PART 91 OPS", "CLSD TO NON SKED ACR OPS"), a kind of aircraft
+between "ALL" and the word for them ("TO ALL BUSINESS JET ACFT", as "TO BUSINESS JET ACFT" is),
+or aircraft of a size, weight, type or condition ("TO ACFT WINGSPAN MORE THAN 118FT", "TO ACFT
+12500LBS AND ABV", "TO ALL HEAVY ACFT", "TO ALL A380 ACFT", "TO ALL F-35 OPS", "TO ACR ACFT WITH
+WINGSPAN GREATER THAN 171FT", "TO ACFT WITH ..."; never a runway's or a taxiway's name, "ON
+RWY09", "ON TWY B12"; a fire index of B or more, "ARFF INDEX B OR HIGHER", and passenger seats
+from 31 or fewer up, "WITH MORE THAN 30 PSGR SEATS", are nearly every airline flight and count,
+while a larger count, "TO SKED ACR WITH MORE THAN 50 PSGR SEATS", is a size: regional airline
+flights still fly). An exception for airline flights ("EXC SKED", "EXC SKED ACR AND MIL", "EXC
+SKED NON SKED AND MIL ACFT"), for a whole they belong to and nothing more ("EXC CIV ACFT", "EXC
+NON MIL ACFT", "EXC IFR OPS"; never "EXC CIV MEDEVAC", "EXC CIVIL AIR PATROL" or "EXC CIV ACFT
+WITH PPR") or for a runway ("RWY ALL CLSD EXC RWY 09/27") leaves it out; any other keeps it
+("CLSD EXC PPR" is closed to every flight not cleared in advance, and airline schedules do not
+fly on such a clearance; nor on "EXC NON SKED ACR" or "EXC MIL"). Words that read either way are
+left open, as a wrong "Airport closed" costs more than a missed one: "TO HEL AND ACFT" takes the
+helicopters' kind, as "TO ALL TRANSIENT ACFT AND OPS" does, and "TO ALL TRANSIENT AND BASED ACFT"
+names no word for every flight. One runway's closing is not the airport's, every runway's ("RWY
+ALL CLSD") is. The notice's own span and its hours each day ("DLY 0500-1300", "0500-1300 DLY",
+UTC) must hold the pass's time. Only those are read: hours with no word for each day
+("1900-2100" alone may be each day or the span's first and last day only), several hours,
+weekday lists and ranges ("SAT SUN 1900-2100", "MON-FRI"), sunrise and night are not parsed, so
+such a closure cannot be placed against now and is left out: a wrong "Airport closed" costs more
+than a missed one. An airport closed by several notices is one program.
 
 The model knows only the weather. During a known non-weather event (an airline's computer
 outage, flight cuts the FAA orders) its chances say what the weather alone would do; the FAA
