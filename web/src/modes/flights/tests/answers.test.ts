@@ -33,6 +33,7 @@ import {
   faaNotCounted,
   programBecause,
   faaDayNote,
+  faaNotRead,
   liveWait,
   stormFacts,
   lateFact,
@@ -251,6 +252,20 @@ describe('the FAA under the answer', () => {
       expect(faaDayNote('none', where)).toBeNull();
     }
     expect(flightsCopy.faa.titleOld).not.toMatch(/\bnow\b/);
+  });
+
+  it('says an FAA status not read "just now" only from a fresh file, an old one by its age', () => {
+    expect(faaNotRead(null)).toBe('We could not read the FAA status just now.');
+    expect(faaNotRead(3 * 60 + 12)).toBe(
+      'We could not read the FAA status in our update from 3 h ago.',
+    );
+    expect(faaNotRead(50)).toBe('We could not read the FAA status in our update from 50 min ago.');
+    for (const minutes of [41, 3 * 60, 3 * 24 * 60]) {
+      expect(faaNotRead(minutes)).not.toMatch(/\b(?:just )?now\b/);
+      expect(faaNotRead(minutes)).toContain(
+        `from ${updated(minutes, true).slice('Old: from '.length)}`,
+      );
+    }
   });
 
   it('never says a program past the end the FAA gave it as in place now (TRAV-R10-B3)', () => {

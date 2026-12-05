@@ -607,6 +607,39 @@ test('grays an old file with its age and never shows its FAA line as live', asyn
   await expect(key).toHaveAttribute('aria-label', 'The map is old, so it shows no risk now.');
 });
 
+test('says an FAA status not read "just now" only from a fresh file, an old one by its age', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 3 * 3_600_000),
+    over: { MCI: { programs: null } },
+  });
+  const old = 'We could not read the FAA status in our update from 3 h ago.';
+  await page.goto('/?mode=flights&airport=MCI');
+  const faa = page.getByTestId('flights-faa');
+  await expect(faa).toContainText(old, { timeout: 60_000 });
+  await expect(faa).not.toContainText('just now');
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  const ends = page.getByTestId('flights-end');
+  await expect(ends.first()).toContainText(old, { timeout: 60_000 });
+  await expect(ends.first()).not.toContainText('just now');
+  // A fresh file's pass is just now.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    over: { MCI: { programs: null } },
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  await expect(faa).toContainText('We could not read the FAA status just now.', {
+    timeout: 60_000,
+  });
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  await expect(ends.first()).toContainText('We could not read the FAA status just now.', {
+    timeout: 60_000,
+  });
+});
+
 test('searches a route and shows Best time to fly, then a flight from it', async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await serveFlights(page, {

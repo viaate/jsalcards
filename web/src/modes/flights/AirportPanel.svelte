@@ -8,6 +8,7 @@
     dayChance,
     dayName,
     faaAge,
+    faaNotRead,
     flightsCopy,
     heroNumber,
     lateFactAt,
@@ -498,7 +499,7 @@
           {faaShown && faaNow.length === 0 ? flightsCopy.faa.title : flightsCopy.faa.titleOld}
         </p>
         {#if entry.programs === null || live.file.programs_at === null}
-          <p class="fl-text">{flightsCopy.faa.notRead}</p>
+          <p class="fl-text">{unbroken(faaNotRead(stale ? ageMinutes : null))}</p>
         {:else if !faaShown}
           <!-- Read, but past its limit: what it said, in gray with its age, never as now (D7). -->
           {#each entry.programs.length === 0 ? [null] : programsBySeverity(entry.programs) as program, i (i)}

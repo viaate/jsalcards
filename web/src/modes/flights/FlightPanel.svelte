@@ -6,6 +6,7 @@
     dayChance,
     dayName,
     faaAge,
+    faaNotRead,
     flightName,
     flightsCopy,
     heroNumber,
@@ -388,7 +389,14 @@
     const minutes = at === null ? null : (now - Date.parse(at)) / 60_000;
     if (live === null || programs === null || minutes === null)
       return {
-        lines: [{ text: flightsCopy.faa.notRead, why: null, level: 'low' }],
+        lines: [
+          {
+            // An old file's pass is not "just now": its age says which (faaNotRead).
+            text: unbroken(faaNotRead(live !== null && stale ? (now - live.at) / 60_000 : null)),
+            why: null,
+            level: 'low',
+          },
+        ],
         age: null,
         now: false,
         read: 'none',

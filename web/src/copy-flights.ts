@@ -180,6 +180,7 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     notCounted: 'This chance does not count the FAA.',
     /** The same where a delay row shows a second chance. */
     notCountedMany: 'These chances do not count the FAA.',
+    /** A file the last pass made could not read the FAA in; an old file's, faaNotRead. */
     notRead: 'We could not read the FAA status just now.',
     /** The FAA's kind of reason, on a line of its own; none for its "other". */
     why: {
@@ -414,6 +415,17 @@ export function updated(minutes: number, stale: boolean): string {
 /** An FAA line's age, past which it is never shown as live. */
 export function faaAge(minutes: number, stale: boolean): string {
   return stale ? `FAA status from ${age(minutes)} ago` : `Updated ${age(minutes)} ago`;
+}
+
+/**
+ * The FAA card where the file's pass could not read the FAA: "just now" only from a fresh file
+ * (or none at all); an old file's says which update could not, by the file's age (`fileMinutes`),
+ * as its headline does, never as now.
+ */
+export function faaNotRead(fileMinutes: number | null): string {
+  return fileMinutes === null
+    ? flightsCopy.faa.notRead
+    : `We could not read the FAA status in our update from ${age(fileMinutes)} ago.`;
 }
 
 /** A minute of the day as a clock time: "5:05 am", "12:30 pm". */
