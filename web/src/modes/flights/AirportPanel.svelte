@@ -484,8 +484,9 @@
     <!-- Good to know: the FAA now, weather alerts and waivers, each with its time. -->
     <div class="fl-cards fl-cards-apart">
       <div class="fl-card" data-testid="flights-faa">
+        <!-- "FAA now" once: where a row under the answer says it, the card is the FAA's. -->
         <p class="fl-card-title">
-          {faaShown ? flightsCopy.faa.title : flightsCopy.faa.titleOld}
+          {faaShown && faaNow.length === 0 ? flightsCopy.faa.title : flightsCopy.faa.titleOld}
         </p>
         {#if entry.programs === null || live.file.programs_at === null}
           <p class="fl-text">{flightsCopy.faa.notRead}</p>
@@ -505,7 +506,10 @@
         {:else}
           {#each faaPrograms(live, entry, now) as program, i (i)}
             {@const ended = programEnded(program, now)}
-            {#if ended || !faaRowed}
+            {@const why = programWhy(program.why)}
+            <!-- A program a row says already is named again only with no cause to give, so the
+                 card is never left with its title and age alone. -->
+            {#if ended || !faaRowed || why === null}
               <p class="fl-text">
                 {programLine(
                   programName(program.program) ?? '',
@@ -514,7 +518,6 @@
                 )}
               </p>
             {/if}
-            {@const why = programWhy(program.why)}
             {#if why !== null}<p class="fl-small">
                 {ended || !faaRowed ? why : programBecause(programName(program.program) ?? '', why)}
               </p>{/if}

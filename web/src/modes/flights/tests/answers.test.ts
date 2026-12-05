@@ -67,6 +67,7 @@ import {
   faaPrograms,
   programEndClock,
   programEnded,
+  programsBySeverity,
   readLive,
 } from '../data';
 import type { FlightsProgramNow } from '../../../types/generated';
@@ -198,6 +199,25 @@ describe('the FAA under the answer', () => {
     );
     for (let program = 0; program < 6; program += 1)
       expect(row(faaFact(program, 'MCI'))).not.toContain('counted');
+  });
+
+  it('says an airport closed by two notices once, one row per program', () => {
+    if (read === null) throw new Error('no read');
+    const at = Date.parse(made) + 5 * 60_000;
+    // As the live file held HNL on Nov 30 2026: two closures of one airport.
+    const closed: FlightsProgramNow = { program: 4, why: 0, minutes: null, until: null };
+    const twice = airportLive('MCI', '2026-01-05', { programs: [closed, { ...closed }] });
+    expect(rows(faaFacts(read, twice, null, CHI, at))).toEqual(['FAA now | Airport closed']);
+    expect(rows(faaFacts(read, twice, 'MCI', CHI, at))).toEqual(['FAA at MCI | Closed now']);
+    expect(faaPrograms(read, twice, at)).toHaveLength(1);
+    // Two of one kind keep the longer one; a stop beside them still comes first.
+    const short: FlightsProgramNow = { program: 1, why: 1, minutes: 30, until: null };
+    const long: FlightsProgramNow = { program: 1, why: 1, minutes: 75, until: null };
+    expect(programsBySeverity([short, stop, long])).toEqual([stop, long]);
+    // One in force beside one past its stated end: the one in force is kept, said as now.
+    const ended: FlightsProgramNow = { ...stop, until: '2026-01-05T12:01:00Z' };
+    const kept = airportLive('MCI', '2026-01-05', { programs: [ended, stop] });
+    expect(rows(faaFacts(read, kept, 'MCI', CHI, at))).toEqual(['FAA at MCI | Ground stop now']);
   });
 
   it('says the fact alone under an answer that shows no chance', () => {

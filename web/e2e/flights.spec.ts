@@ -2752,9 +2752,45 @@ test('titles an FAA read past its limit without "now", at the airport and the fl
     programs: [{ program: 0, minutes: null, until: null, why: 1 }],
   });
   await page.goto('/?mode=flights&airport=MCI');
+  // Said once: the row under the answer says "FAA now", so the card under it is the FAA's.
+  await expect
+    .poll(() => factRows(page.getByTestId('flights-answer')), { timeout: 60_000 })
+    .toContain('FAA now | Ground stop');
+  await expect(page.getByTestId('flights-faa').locator('.fl-card-title')).toHaveText('FAA');
+  // Where no row says it (tomorrow's tab), the card keeps "now" itself.
+  await page.getByRole('group', { name: 'Day' }).getByRole('button', { name: 'Tomorrow' }).click();
   await expect(page.getByTestId('flights-faa').locator('.fl-card-title')).toHaveText('FAA now', {
-    timeout: 60_000,
+    timeout: 30_000,
   });
+  await expect(page.getByTestId('flights-faa')).toContainText(
+    'The FAA only says what is going on right now.',
+  );
+});
+
+test('says an airport closed by two FAA notices once, and its FAA card is never left empty', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  // Two closures of one airport, as the live file held HNL on Nov 30 2026 (SYNTHETIC here).
+  const closed = { program: 4, minutes: null, until: null, why: 0 };
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    programs: [closed, { ...closed }],
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const rows = (): Promise<string[]> => factRows(page.getByTestId('flights-answer'));
+  await expect.poll(rows, { timeout: 60_000 }).toContain('FAA now | Airport closed');
+  expect((await rows()).filter((each) => each.startsWith('FAA'))).toEqual([
+    'FAA now | Airport closed',
+  ]);
+  // The card has no cause to give, so it names the program, once, with its age.
+  const faa = page.getByTestId('flights-faa');
+  await expect(faa.locator('.fl-text')).toHaveText(['Airport closed']);
+  await expect(faa).toContainText('Updated 5 min ago');
+  // The flight's card at MCI says it once too.
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  const end = page.getByTestId('flights-end').first();
+  await expect(end.locator('.fl-text')).toHaveText(['Airport closed'], { timeout: 60_000 });
 });
 
 test('offers the regional flight for a ticket number it runs under, never says it does not fly', async ({

@@ -298,11 +298,29 @@ export function faaFacts(
 /** How grave each FAA program is, by its code: a stop or a closed airport first. */
 const PROGRAM_RANK: readonly number[] = [0, 1, 2, 3, 0, 4];
 
-/** The FAA's programs at an airport, the gravest first, so a ground stop is never hidden. */
+/** When a program is set to end, for ordering: one with no end given lasts longest. */
+function endOrder(program: FlightsProgramNow): number {
+  return programEnd(program) ?? Number.POSITIVE_INFINITY;
+}
+
+/**
+ * The FAA's programs at an airport, the gravest first, so a ground stop is never hidden, and each
+ * kind once: two notices of one kind (an airport closed by two notices, as HNL's were) are one
+ * program, said once, the longest-lasting and longest of them kept.
+ */
 export function programsBySeverity(programs: readonly FlightsProgramNow[]): FlightsProgramNow[] {
-  return [...programs].sort(
-    (a, b) => (PROGRAM_RANK[a.program] ?? 9) - (PROGRAM_RANK[b.program] ?? 9),
+  const sorted = [...programs].sort(
+    (a, b) =>
+      (PROGRAM_RANK[a.program] ?? 9) - (PROGRAM_RANK[b.program] ?? 9) ||
+      endOrder(b) - endOrder(a) ||
+      (b.minutes ?? 0) - (a.minutes ?? 0),
   );
+  const seen = new Set<number>();
+  return sorted.filter((program) => {
+    if (seen.has(program.program)) return false;
+    seen.add(program.program);
+    return true;
+  });
 }
 
 // The monthly files --------------------------------------------------------------------
