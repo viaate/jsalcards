@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CENTER_BOUNDS } from '../../map/basemap/bounds';
 import { createUrlStore } from '../url-store';
 import type { StateOrigin, UrlStore, UrlStoreHost } from '../url-store';
+import { formatView, roundView } from '../url';
 import type { UrlState } from '../url';
 
 const SCHOOL = '010000500870';
@@ -177,6 +179,62 @@ describe('map moves', () => {
     expect(t.search).toBe('?at=40,-90,6');
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+});
+
+describe('map views no link can open', () => {
+  it('are written as no view, so a reload opens the country rather than the nearest coast', () => {
+    // Over Honolulu, as Flights can show: a link would open on the California coast.
+    const { tab: t, store, seen } = open('https://snow.test/?airport=HNL&at=40,-90,6');
+    store.setView({ lat: 21.3, lon: -157.9, zoom: 6 });
+    vi.runAllTimers();
+    expect(t.search).toBe('?airport=HNL');
+    expect(store.state.view).toBeNull();
+    expect(seen.at(-1)?.[0].view).toBeNull();
+    // Over Guam, west of the antimeridian or in the copy east of it: none either.
+    store.setView({ lat: 40, lon: -90, zoom: 6 });
+    vi.runAllTimers();
+    expect(t.search).toBe('?at=40,-90,6&airport=HNL');
+    store.setView({ lat: 13.5, lon: 144.8, zoom: 6 });
+    vi.runAllTimers();
+    expect(t.search).toBe('?airport=HNL');
+    store.setView({ lat: 40, lon: -90, zoom: 6 });
+    store.setView({ lat: 13.5, lon: -215.2, zoom: 6 });
+    vi.runAllTimers();
+    expect(t.search).toBe('?airport=HNL');
+    // South of the bounds (Pago Pago) and north of them (the Arctic coast): none.
+    store.setView({ lat: -14.3, lon: -100, zoom: 3 });
+    vi.runAllTimers();
+    expect(t.search).toBe('?airport=HNL');
+    store.setView({ lat: 70, lon: -100, zoom: 3 });
+    vi.runAllTimers();
+    expect(t.search).toBe('?airport=HNL');
+    expect(t.pushes).toBe(0);
+  });
+
+  it('are the only ones dropped: every view inside the bounds is written as before', () => {
+    const [west, south, east, north] = CENTER_BOUNDS;
+    const { tab: t, store } = open('https://snow.test/');
+    const views = [
+      // The bounds' own corners and edges, exactly.
+      { lat: south, lon: west, zoom: 4 },
+      { lat: north, lon: east, zoom: 4 },
+      { lat: south, lon: east, zoom: 9 },
+      { lat: north, lon: west, zoom: 9 },
+      { lat: (south + north) / 2, lon: west, zoom: 12 },
+      // A view MapLibre hands over in the world copy east of the antimeridian.
+      { lat: 40, lon: -90 + 360, zoom: 6 },
+    ];
+    for (let lat = south; lat <= north; lat += 2.75)
+      for (let lon = west; lon <= east; lon += 3.25) views.push({ lat, lon, zoom: 5 + (lat % 7) });
+    for (const view of views) {
+      store.setView(view);
+      vi.runAllTimers();
+      const rounded = roundView(view);
+      expect(rounded).not.toBeNull();
+      if (rounded === null) continue;
+      expect(t.search, JSON.stringify(view)).toBe(`?at=${formatView(rounded)}`);
+    }
   });
 });
 

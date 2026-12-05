@@ -16,11 +16,18 @@
  * sender saw it, so the app opens the school and keeps that view rather than
  * moving to the school. Parameters other modules add to the query are left as
  * they are.
+ *
+ * A map view no link can open, its center outside the bounds every view link
+ * is held to (as over Hawaii in Flights), is recorded as no view: a link would
+ * open at the nearest coast instead, so a reload or a shared copy opens the
+ * country, or the place the address opens by its own name.
  */
 
+import { wrapLongitude } from '../map/basemap/bounds';
 import {
   EMPTY_STATE,
   mergeHref,
+  normalizeView,
   parseUrlState,
   roundView,
   sameSelection,
@@ -95,7 +102,10 @@ export interface UrlStore {
    * nothing when the address already holds both.
    */
   navigate(next: UrlState): void;
-  /** Records the map view. Written after `debounceMs` without another call. */
+  /**
+   * Records the map view, or none for a view no link can open where it is.
+   * Written after `debounceMs` without another call.
+   */
   setView(view: View | null): void;
   /** Writes a pending view now. */
   flush(): void;
@@ -109,6 +119,19 @@ const DEFAULT_DEBOUNCE_MS = 300;
 /** After the browser refuses a write: wait this long, this many times, then leave it to the next change. */
 const RETRY_MS = 2_000;
 const RETRIES = 3;
+
+/** Degrees a center can sit off the bounds and still be one a link opens where it is. */
+const LINKABLE_SLACK = 1e-9;
+
+/** Whether a link opens `view` where it is: its center inside the bounds links are held to. */
+function linkable(view: View): boolean {
+  const normal = normalizeView(view);
+  return (
+    normal !== null &&
+    Math.abs(normal.lat - view.lat) <= LINKABLE_SLACK &&
+    Math.abs(normal.lon - wrapLongitude(view.lon)) <= LINKABLE_SLACK
+  );
+}
 
 /** Throws on a malformed id: the app passes only ids it has looked up, so this is a bug. */
 function checkSelection(selection: Selection | null): void {
@@ -227,7 +250,7 @@ export function createUrlStore(options: UrlStoreOptions = {}): UrlStore {
 
     setView(view) {
       if (destroyed) return;
-      const rounded = view === null ? null : roundView(view);
+      const rounded = view === null || !linkable(view) ? null : roundView(view);
       if (sameView(state.view, rounded)) return;
       state = { ...state, view: rounded };
       schedule();
