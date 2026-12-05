@@ -184,12 +184,13 @@
   const shown = $derived.by(() => {
     if (picked !== null) return picked;
     if (grid === null || stale) return null;
+    // No time can be named when every chance is the usual rate: none is shown as if picked, on
+    // the address's day either.
+    if (answer.kind === 'usual') return null;
     if (day > 0) {
       const block = grid[day]?.cells.findIndex((cell) => cell.flights.length > 0) ?? -1;
       if (block >= 0) return { day, block };
     }
-    // No time can be named when every chance is the usual rate: none is shown as if picked.
-    if (answer.kind === 'usual') return null;
     // The safest time, or under a tie the earliest no hold covers: the time whose numbers the
     // headline gives, never a held one (TRAV-R11-B2).
     if (answer.kind === 'safest' || answer.kind === 'tie')

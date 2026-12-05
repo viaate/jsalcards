@@ -996,6 +996,17 @@ test('picks no time on an all-usual Best time to fly until one is chosen', async
   await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator('.fl-rows .fl-pill').first()).toContainText('usual');
   await expect(page.getByTestId('flights-pick')).toHaveCount(0);
+  // Opened on a later day, none of its times looks picked either.
+  for (const day of ['1', '2']) {
+    await page.goto(`/?mode=flights&route=MCI-LAX&day=${day}`);
+    await expect(best.locator('.fl-hero-meaning')).toContainText('We cannot pick a best time.', {
+      timeout: 60_000,
+    });
+    await expect(grid.locator('button.fl-cell').first()).toBeVisible();
+    await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(0);
+    await expect(page.getByTestId('flights-pick')).toHaveText('Pick a time to see its flights.');
+    await expect(page.locator('.fl-rows')).toHaveCount(0);
+  }
 });
 
 test('ranks a rough-weather fallback time on Best time to fly and never a usual one', async ({
