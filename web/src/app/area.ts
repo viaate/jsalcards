@@ -261,18 +261,13 @@ function lightTone(member: Member, live: LiveFiles, now: Date, told: ToldZones):
 }
 
 /**
- * The heading over the area's counts: the day its schools' lights are for, by its weekday (or
- * both, while they are on two), where it is not the visitor's own today; else Today.
+ * The heading over the counts of schools whose lights are told by `zones` (an area's, a
+ * district's): the day their lights are for, by its weekday (or both, while they are on two),
+ * where it is not the visitor's own today; else Today.
  */
-function tallyDay(
-  members: readonly Member[],
-  now: Date,
-  timeZone: string,
-  told: ToldZones,
-): string {
+export function tallyDay(zones: readonly (string | null)[], now: Date, timeZone: string): string {
   const days = new Map<LocalDate, boolean>();
-  for (const member of members) {
-    const zone = memberZone(member, told);
+  for (const zone of zones) {
     const day = mapDay(now, zone);
     if (day === null) continue;
     days.set(day, (days.get(day) ?? true) && clockToday(now, zone) === day);
@@ -606,7 +601,14 @@ export function areaView(input: AreaInput): AreaView | null {
     label,
     back,
     chance,
-    tallyLabel: replay === null ? tallyDay(members, now, input.timeZone, told) : reading.tallyLabel,
+    tallyLabel:
+      replay === null
+        ? tallyDay(
+            members.map((member) => memberZone(member, told)),
+            now,
+            input.timeZone,
+          )
+        : reading.tallyLabel,
     counts,
     heading: areaFormat.schoolCount(area.own.length),
     own: rows.slice(0, own.length),

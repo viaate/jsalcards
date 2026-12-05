@@ -366,6 +366,20 @@ describe('a school page (src/pages/render.ts)', () => {
       'The chance of a snow day is on the live map.',
     );
   });
+
+  it('sends a person with a script to the map with the school open, and a district’s to its own panel', () => {
+    const files = build();
+    const sendsTo = (html: string): string | null =>
+      /location\.replace\("([^"]*)"\)/u.exec(html)?.[1] ?? null;
+    expect(sendsTo(schoolOf(files, SHAWNEE_MISSION_EAST))).toBe('/?school=201164001574');
+    // A district's page: the map's district panel, never a ZIP code's area in its place.
+    for (const id of ['2011640', '2916400']) {
+      const html = districtOf(files, id);
+      expect(sendsTo(html), id).toBe(`/?district=${id}`);
+      expect(html, id).toContain(`href="/?district=${id}"`);
+      expect(html, id).not.toMatch(/\?zip=/u);
+    }
+  });
 });
 
 /** A why the predictions file gives for a day (pipeline/snowlight/schemas/predictions.py). */

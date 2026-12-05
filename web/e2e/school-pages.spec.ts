@@ -308,7 +308,7 @@ test.describe('the open site', () => {
     await context.close();
   });
 
-  test("a school's address opens the Snowlight map with the school's panel, and a district's the district", async ({
+  test("a school's address opens the Snowlight map with the school's panel, and a district's the district's panel", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -318,7 +318,14 @@ test.describe('the open site', () => {
     });
     const page = await context.newPage();
     await page.goto(`${site}/districts/ks/shawnee-mission-public-schools-2011640/`);
-    await expect(page).toHaveURL(/\/\?zip=\d{5}$/u);
+    await expect(page).toHaveURL(`${site}/?district=2011640`);
+    // The district's own panel, named in the tab's title as its page names it.
+    await expect(page.locator('aside.detail h2')).toHaveText('Shawnee Mission Public Schools', {
+      timeout: 90_000,
+    });
+    await expect(page).toHaveTitle(
+      /^Shawnee Mission Public Schools, KS: school closings and snow day chance \| Snowlight$/u,
+    );
     await page.goto(`${site}/schools/ks/`);
     await expect(page).toHaveURL(`${site}/`);
     await page.goto(`${site}${EAST}`);

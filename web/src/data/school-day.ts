@@ -36,7 +36,7 @@ import type {
   ReasonCode,
   SchoolForecast,
 } from '../types/generated';
-import { decodeDay, todayEverywhere } from './closings';
+import { decodedDay, todayEverywhere } from './closings';
 import { forecastDetail, neighborsOf } from './forecast-detail';
 import { UNREAD_ZONE, isIndex, isTimeZone, nextDay, parsePredictions, parseStamp } from './map-day';
 
@@ -181,7 +181,7 @@ function detailsOf(group: ClosingsDay, position: number): readonly Detail[] {
 export function rowOn(closings: ClosingsFile, day: LocalDate, school: number): StatusRow | null {
   const group = closings.days.find((item) => item.day === day);
   if (group === undefined) return null;
-  const rows = decodeDay(group);
+  const rows = decodedDay(group);
   let low = 0;
   let high = rows.schools.length;
   while (low < high) {

@@ -411,7 +411,7 @@ function unnamed(row: StatusRow | 'open' | null): boolean {
  * the school's today (the same day schoolStatus reads, by the outlook's zone) from today's
  * group, its tomorrow from tomorrow's; the school's own district never counts.
  */
-function nearbySaid(input: ViewInput, own: number | null): NearbySaid {
+function nearbySaid(input: LinesInput, own: number | null): NearbySaid {
   const neighbors = (input.outlook?.neighbors ?? []).filter((district) => district !== own);
   const closings = input.closings ?? null;
   const names = input.names ?? null;
@@ -474,7 +474,7 @@ function districtNaming(id: string, name: string): DistrictNaming {
 }
 
 /** The school's own district for the chance section: its short name, as a family says it, and its state. */
-function ownDistrict(id: string, name: string): { district: string; state: string | null } {
+export function ownDistrict(id: string, name: string): { district: string; state: string | null } {
   const { shown, state, alike: same } = districtNaming(id, name);
   return { district: shortDistrictName(shown, same, state), state };
 }
@@ -693,8 +693,70 @@ function shownDay(now: Date, zone: string | null): LocalDate | null {
 }
 
 /** The clock a view reads the school's today by: the one its status was read by. */
-function viewZone(input: ViewInput): string | null {
+function viewZone(input: Pick<ViewInput, 'zone' | 'outlook'>): string | null {
   return input.zone === undefined ? (input.outlook?.timeZone ?? null) : input.zone;
+}
+
+/**
+ * What a school's status lines are worked out from: its panel's own input, and each school of a
+ * district for the district's panel (app/district.ts), so both word a status the same way.
+ */
+export interface LinesInput extends Pick<
+  ViewInput,
+  'id' | 'status' | 'outlook' | 'zone' | 'closings' | 'names' | 'now' | 'timeZone' | 'replay'
+> {
+  /** The school's district position, or null for none: its own district never counts as next door. */
+  readonly district: number | null;
+  /** The school's state (USPS): the latest clock any part of it keeps, for "Open today". */
+  readonly state: string;
+}
+
+/** A school's status lines, as its panel shows them, and which of its days they decide. */
+export interface SchoolLines {
+  readonly status: readonly StatusLineView[];
+  /** Each day's decided status, where its line shows: no chance for that day. */
+  readonly decided: { readonly today: boolean; readonly tomorrow: boolean };
+}
+
+/**
+ * A school's status lines (today, tomorrow, later days), or a past day's one line: no "Open
+ * today" before today is under way on the school's clock, and none the formatters refuse.
+ */
+export function schoolLines(input: LinesInput): SchoolLines {
+  const { id, now, timeZone } = input;
+  const replay = input.replay ?? null;
+  // The school's today by the clock its status was read by, which each line names.
+  const zone = viewZone(input);
+  const today = schoolToday(now, zone);
+  let status: StatusLineView[] = [];
+  try {
+    status =
+      replay === null
+        ? statusLines(
+            input.status,
+            now,
+            timeZone,
+            nearbySaid(input, input.district),
+            today,
+            shownDay(now, zone),
+          )
+        : replayLines(id, replay);
+  } catch {
+    // A time zone or a value the formatters refuse: no status rather than a wrong one.
+  }
+  // Each day's decided status, where its line shows (none does where the formatters refuse
+  // them); "open" says only that no closing is posted, and decides nothing.
+  const decided = {
+    today: input.status.today !== null && input.status.today !== 'open' && status.length > 0,
+    tomorrow: input.status.tomorrow !== null && status.length > 0,
+  };
+  // Before today is under way on the school's clock it is not called yet: no "Open today".
+  if (replay === null && input.status.today === 'open') {
+    if (today === null || !todayUnderWay(today, input.outlook, latestZone(input.state), now)) {
+      status = status.filter((line) => line.tone !== 'open');
+    }
+  }
+  return { status, decided };
 }
 
 /** The panel's view, or null when there is nothing to show for this id (no such school). */
@@ -723,37 +785,14 @@ export function schoolView(input: ViewInput): SchoolView | null {
   const town = townOf(record) ?? (hint === null || hint.sub === '' ? null : hint.sub);
   const place = [town, record.county].filter((part): part is string => part !== null);
   const replay = input.replay ?? null;
-  // The school's today by the clock its status was read by, which each line names.
   const zone = viewZone(input);
-  const today = schoolToday(now, zone);
-  let status: StatusLineView[] = [];
-  try {
-    status =
-      replay === null
-        ? statusLines(
-            input.status,
-            now,
-            timeZone,
-            nearbySaid(input, record.district?.index ?? null),
-            today,
-            shownDay(now, zone),
-          )
-        : replayLines(id, replay);
-  } catch {
-    // A time zone or a value the formatters refuse: no status rather than a wrong one.
-  }
-  // Each day's decided status, where its line shows (none does where the formatters refuse
-  // them); "open" says only that no closing is posted, and decides nothing.
-  const decided = {
-    today: input.status.today !== null && input.status.today !== 'open' && status.length > 0,
-    tomorrow: input.status.tomorrow !== null && status.length > 0,
-  };
-  // Before today is under way on the school's clock it is not called yet: no "Open today".
-  if (replay === null && input.status.today === 'open') {
-    if (today === null || !todayUnderWay(today, input.outlook, latestZone(record.state), now)) {
-      status = status.filter((line) => line.tone !== 'open');
-    }
-  }
+  const lines = schoolLines({
+    ...input,
+    district: record.district?.index ?? null,
+    state: record.state,
+  });
+  const { decided } = lines;
+  const status = [...lines.status];
   // A private school has no district: its own chance, its own short name where the
   // district's would stand (contract C3). A past day gives no chance.
   const chance =
@@ -801,7 +840,7 @@ export function schoolView(input: ViewInput): SchoolView | null {
  * Whether a school's outlook shows a day with a why, which the standing file completes: a
  * storm-class day's rows, and every day's habit box (WHY-PLAIN).
  */
-function classDay(outlook: Outlook): boolean {
+export function classDay(outlook: Outlook): boolean {
   if (outlook === null) return false;
   return [outlook.today, outlook.tomorrow].some(
     (day) => day?.state === 'forecast' && (day.detail?.why ?? null) !== null,

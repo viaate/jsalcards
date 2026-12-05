@@ -1,0 +1,582 @@
+/**
+ * The district a search pick or a link opens (ui/DistrictPanel.svelte): its
+ * name, its state and how many schools it has; its schools' statuses for the
+ * day; its chance of no school as a school of it shows it; and every school
+ * of it, each a row that opens its own panel.
+ *
+ * Everything is worked out from the data this build ships and nothing else,
+ * the way the school panel works it out (app/school.ts), so the two never
+ * disagree:
+ *
+ * - the district and its schools come from the directory (data/directory.ts);
+ *   each school's record, once read, adds what it is ("Public school · K–5");
+ * - each school's status lines are its own panel's (school.ts schoolLines),
+ *   on its own clock. Where every school says the same, the panel says it once;
+ *   where they differ, each school's row says its own, and the counts over the
+ *   list say how many hold each status;
+ * - the chance is the district's own (its outlook in the predictions file), as
+ *   chance.ts makes it for a school of the district, with the district's steps
+ *   from the standing file (its past winters among them). A day counts as
+ *   decided, and gives no chance, only where every school of the district has
+ *   decided it; with no predictions file, a past day on the map or no forecast
+ *   for a day not yet decided or under way, there is no chance, and nothing is
+ *   said of one;
+ * - each school's glyph is its light, as the map lights it (closings.ts
+ *   litStatus), on its own map day.
+ *
+ * Every word comes from the copy modules (src/copy.ts, src/copy-format.ts,
+ * src/copy-area.ts, src/copy-chance.ts); the panel says what the district is
+ * in its page's own words (src/copy-pages.ts).
+ */
+
+import { STATUS_KEYS, copy } from '../copy';
+import type { StatusKey } from '../copy';
+import { areaFormat } from '../copy-area';
+import { format } from '../copy-format';
+import { litStatus } from '../data/closings';
+import type { DetailsSource, SchoolRecord } from '../data/details';
+import type { Directory } from '../data/directory';
+import type { DataFiles } from '../data/files';
+import {
+  LIVE_POLL_MS,
+  LIVE_SIDE_POLL_MS,
+  closingsReader,
+  dueEvery,
+  newerClosings,
+  newerPredictions,
+  pollWhileVisible,
+  toldZones,
+  turnTimer,
+} from '../data/live';
+import { nextTurnOf, schoolZone, unreadZoneOf, zoneOf } from '../data/map-day';
+import type { ToldZones } from '../data/map-day';
+import type { ReplayOn } from '../data/replay';
+import { NO_STATUS, sameStamp, schoolOutlook, schoolStatus } from '../data/school-day';
+import type { Outlook } from '../data/school-day';
+import { awaitStanding, heldStanding, readStanding } from '../data/standing';
+import { STATES } from '../search/states';
+import { parseInstant } from '../state/instant';
+import { stateOfId } from '../text/school-names';
+import { PUBLISHED_PATHS } from '../types/generated';
+import type { DirectoryStamp, DistrictId, SchoolId, Status } from '../types/generated';
+import { tallyDay } from './area';
+import type { AreaCountView } from './area';
+import { chanceView, latestZone, nextTurn } from './chance';
+import type { ChanceView } from './chance';
+import {
+  classDay,
+  districtShown,
+  earlier,
+  kindOf,
+  namesOf,
+  ownDistrict,
+  readLiveFiles,
+  schoolLines,
+  shownName,
+  viewerTimeZone,
+} from './school';
+import type { LiveFiles, StatusLineView } from './school';
+import type { StepsSource } from './steps';
+
+const DOT = ' · ';
+
+/** A school of the district, as its row shows it. */
+export interface DistrictSchoolView {
+  readonly id: SchoolId;
+  /** Its name as the map shows it. */
+  readonly name: string;
+  /** "Public school · K–5", once its record is read; null before, or where it cannot be. */
+  readonly kind: string | null;
+  /** Its status as the map lights it, where the live file states one; null otherwise. */
+  readonly tone: StatusKey | null;
+  /**
+   * Its own status lines, each as one line ("Closed today · Winter storm · Posted 5:10 AM"),
+   * where the district's schools differ; empty where they all say the same, or nothing.
+   */
+  readonly lines: readonly string[];
+  /** Where it is, for the map to go there. */
+  readonly lon: number;
+  readonly lat: number;
+}
+
+export interface DistrictView {
+  readonly id: DistrictId;
+  /** As the school panel names it whole: "Shawnee Mission Public Schools"; '' while it is read. */
+  readonly name: string;
+  /** Its state's USPS code ("KS"), or null where its id names none. */
+  readonly state: string | null;
+  /** Its state's name ("Kansas"), or null. */
+  readonly stateName: string | null;
+  /** How many schools the directory gives it. */
+  readonly count: number;
+  /** "41 schools", how many the directory gives it, said beside its state; '' while it is read. */
+  readonly size: string;
+  /** The status lines every school of the district shares; empty where they differ or say nothing. */
+  readonly status: readonly StatusLineView[];
+  /** "Updated 5:30 AM": when the live file the statuses come from was made; null without one shown. */
+  readonly updated: string | null;
+  /** The chance section, as a school of the district shows it; null where it shows none. */
+  readonly chance: ChanceView | null;
+  /** The day the counts are for: "Today", or a past day on the map. */
+  readonly tallyLabel: string;
+  /** How many of its schools hold each status, as the map lights them. */
+  readonly counts: readonly AreaCountView[];
+  /** "41 schools", over the list. */
+  readonly heading: string;
+  /** Every school of the district, by name. */
+  readonly schools: readonly DistrictSchoolView[];
+  /** True until the directory is read. */
+  readonly loading: boolean;
+}
+
+export interface DistrictInput {
+  readonly id: DistrictId;
+  /** The directory, once read; null before, or where this build ships none. */
+  readonly directory: Directory | null;
+  /** Whether reading the directory is done. */
+  readonly settled: boolean;
+  /** Its schools' records by id, as read so far (null for one that cannot be); absent before. */
+  readonly records?: ReadonlyMap<string, SchoolRecord | null>;
+  readonly live: LiveFiles;
+  /** Whether this build ships a predictions file. */
+  readonly shipped: boolean;
+  /**
+   * The zones the map lights the schools by (live.ts toldZones): undefined while none can be
+   * had. Absent: each school by the day that is today everywhere.
+   */
+  readonly told?: ToldZones;
+  /** The standing file the predictions file names, once read, with the district's steps. */
+  readonly steps?: StepsSource | null;
+  readonly now: Date;
+  /** The viewer's time zone, for posted times and the chance's clock. */
+  readonly timeZone: string;
+  /** A past day on the map: each school's status is that day's, and no chance is given. */
+  readonly replay?: ReplayOn | null;
+}
+
+function statusKey(status: Status): StatusKey {
+  return STATUS_KEYS[status] ?? 'closed';
+}
+
+function stampOf(directory: Directory): DirectoryStamp {
+  return {
+    generated_on: directory.meta.generated_on,
+    schools: directory.count,
+    districts: directory.meta.districts.ids.length,
+  };
+}
+
+/** The district's schools, by their positions in the directory. */
+function membersOf(directory: Directory, district: number): number[] {
+  const members: number[] = [];
+  for (let i = 0; i < directory.count; i++) {
+    if (directory.district[i] === district) members.push(i);
+  }
+  return members;
+}
+
+/** A school's status line as a row says it: "Delayed start today · 2-hour delay · Posted 5:10 AM". */
+function oneLine(line: StatusLineView): string {
+  return [line.headline, line.detail, line.note]
+    .filter((part): part is string => part !== null)
+    .join(DOT);
+}
+
+/** What makes two schools' status lines the same lines. */
+function linesKey(lines: readonly StatusLineView[]): string {
+  return JSON.stringify(
+    lines.map((line) => [
+      line.tone,
+      line.headline,
+      line.detail,
+      line.note,
+      line.said,
+      line.later === true,
+    ]),
+  );
+}
+
+/** The district's outlook in the predictions file, as each of its schools reads it. */
+function outlookOf(
+  district: number,
+  directory: Directory,
+  input: Pick<DistrictInput, 'live' | 'shipped' | 'now'>,
+): Outlook {
+  return schoolOutlook({
+    district,
+    school: null,
+    directory: stampOf(directory),
+    shipped: input.shipped,
+    predictions: input.live.predictions,
+    now: input.now,
+  });
+}
+
+/** Each school of the district: where it is, and the clocks its lines and its light are told by. */
+interface Member {
+  readonly index: number;
+  readonly id: SchoolId;
+  readonly state: string;
+  readonly lon: number;
+  readonly lat: number;
+  /** The clock its status lines are read by, as its own panel's (school.ts watchSchool). */
+  readonly zone: string | null;
+  /** The clock its light is told by, as the map's (map-day.ts schoolZone). */
+  readonly light: string | null;
+}
+
+function membersWithClocks(
+  directory: Directory,
+  district: number,
+  told: ToldZones,
+  fallbackState: string,
+): Member[] {
+  return membersOf(directory, district).map((index) => {
+    const id = directory.meta.ids[index] ?? '';
+    const state = stateOfId(id) ?? fallbackState;
+    const lon = directory.lngLat[index * 2] ?? 0;
+    const lat = directory.lngLat[index * 2 + 1] ?? 0;
+    const zone =
+      told === undefined
+        ? unreadZoneOf(state)
+        : told === null
+          ? null
+          : zoneOf(told, index, district);
+    return { index, id, state, lon, lat, zone, light: schoolZone(told, index, district, lon, lat) };
+  });
+}
+
+/** The panel's view, or null when the directory has no such district (or there is none). */
+export function districtView(input: DistrictInput): DistrictView | null {
+  const { id, directory, settled, live, now, timeZone } = input;
+  const replay = input.replay ?? null;
+  const state = stateOfId(id);
+  const reading: DistrictView = {
+    id,
+    name: '',
+    state,
+    stateName: null,
+    count: 0,
+    size: '',
+    status: [],
+    updated: null,
+    chance: null,
+    tallyLabel: replay === null ? copy.days.today : format.replayDay(replay.day),
+    counts: [],
+    heading: '',
+    schools: [],
+    loading: true,
+  };
+  if (directory === null) return settled ? null : reading;
+  const district = directory.districtIndex(id);
+  if (district < 0) return null;
+  const raw = directory.meta.districts.names[district] ?? '';
+  const name = districtShown(id, raw);
+  const stateName = STATES.find(([code]) => code === state)?.[1] ?? null;
+  const told = 'told' in input ? input.told : null;
+  const members = membersWithClocks(directory, district, told, state ?? '');
+  const stamp = stampOf(directory);
+  const names = namesOf(directory);
+  const outlook = outlookOf(district, directory, input);
+
+  const rows = members.map((member) => {
+    const status =
+      replay === null
+        ? schoolStatus({
+            school: member.index,
+            directory: stamp,
+            closings: live.closings,
+            covered: live.covered,
+            now,
+            timeZone: member.zone,
+          })
+        : NO_STATUS;
+    const lines = schoolLines({
+      id: member.id,
+      status,
+      outlook,
+      zone: member.zone,
+      closings: live.closings,
+      names,
+      now,
+      timeZone,
+      replay,
+      district,
+      state: member.state,
+    });
+    let tone: StatusKey | null;
+    if (replay === null) {
+      const lit = litStatus(live.closings, stamp, member.index, member.light, now);
+      tone = lit === null ? null : statusKey(lit);
+    } else {
+      const found = replay.lookup(member.id);
+      tone = found === null ? null : statusKey(found.status);
+    }
+    const record = input.records?.get(member.id) ?? null;
+    const kind =
+      record !== null && record.index === member.index && sameStamp(record.directory, stamp)
+        ? kindOf(record)
+        : null;
+    return { member, lines, tone, kind };
+  });
+
+  // The same lines at every school: said once. Lines that differ: each school's row says its own.
+  const first = rows[0] === undefined ? '' : linesKey(rows[0].lines.status);
+  const alike = rows.every((row) => linesKey(row.lines.status) === first);
+  const shared = alike ? (rows[0]?.lines.status ?? []) : [];
+  const anyLines = rows.some((row) => row.lines.status.length > 0);
+  const generated = live.closings === null ? null : parseInstant(live.closings.generated_at);
+  let updated: string | null = null;
+  if (replay === null && anyLines && generated !== null) {
+    try {
+      updated = format.updatedAt(generated, timeZone, now);
+    } catch {
+      updated = null;
+    }
+  }
+
+  // A day is decided for the district only where every one of its schools has decided it.
+  const decided = {
+    today: rows.length > 0 && rows.every((row) => row.lines.decided.today),
+    tomorrow: rows.length > 0 && rows.every((row) => row.lines.decided.tomorrow),
+  };
+  const chance =
+    replay !== null || rows.length === 0
+      ? null
+      : chanceView({
+          outlook,
+          decided,
+          status: [],
+          ...ownDistrict(id, raw),
+          closings: live.closings,
+          names,
+          now,
+          timeZone,
+          steps: input.steps ?? null,
+        });
+
+  const schools: DistrictSchoolView[] = rows
+    .map(({ member, lines, tone, kind }) => ({
+      id: member.id,
+      name: shownName(member.id, directory.meta.names[member.index] ?? ''),
+      kind,
+      tone,
+      lines: alike ? [] : lines.status.map(oneLine),
+      lon: member.lon,
+      lat: member.lat,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : 1));
+  const counts: AreaCountView[] = [];
+  for (const status of STATUS_KEYS) {
+    const n = rows.filter((row) => row.tone === status).length;
+    if (n > 0) counts.push({ status, text: areaFormat.statusCount(status, n) });
+  }
+  const count = members.length;
+  return {
+    id,
+    name,
+    state,
+    stateName,
+    count,
+    size: format.schools(count),
+    status: shared,
+    updated,
+    chance,
+    tallyLabel:
+      replay === null
+        ? tallyDay(
+            members.map((member) => member.light),
+            now,
+            timeZone,
+          )
+        : reading.tallyLabel,
+    counts,
+    heading: areaFormat.schoolCount(count),
+    schools,
+    loading: false,
+  };
+}
+
+/**
+ * The next instant the district's view can change by the clock alone: a day of its chance under
+ * way (chance.ts nextTurn), or the map's turn (3:30 PM, midnight) of any of its schools' lights
+ * and of the visitor's own clock, which the counts' heading names its day against.
+ */
+export function districtTurn(input: DistrictInput): Date | null {
+  const { id, directory, now, timeZone } = input;
+  if (directory === null || (input.replay ?? null) !== null) return null;
+  const district = directory.districtIndex(id);
+  if (district < 0) return null;
+  const state = stateOfId(id) ?? '';
+  const told = 'told' in input ? input.told : null;
+  const members = membersWithClocks(directory, district, told, state);
+  const lights = nextTurnOf(now, [...new Set(members.map((member) => member.light)), timeZone]);
+  return earlier(nextTurn(outlookOf(district, directory, input), latestZone(state), now), lights);
+}
+
+export interface WatchDistrictOptions {
+  readonly files: DataFiles;
+  /** The directory a stamp names (the one the page reads, for none), or null. */
+  readonly directory: (stamp?: DirectoryStamp) => Promise<Directory | null>;
+  /** The school records' reader, for what each school of the list is; none leaves it out. */
+  readonly details?: DetailsSource | null;
+  readonly id: DistrictId;
+  /** Called with each new view; null when there is no such district. */
+  readonly onView: (view: DistrictView | null) => void;
+  readonly now?: () => Date;
+  readonly timeZone?: () => string;
+  /** How often to read the live files again. Default LIVE_POLL_MS. */
+  readonly pollMs?: number;
+  /** A past day on the map: the panel shows that day's statuses, and reads no live file. */
+  readonly replay?: ReplayOn | null;
+}
+
+/** Reads a district and its day, and keeps its view current. Returns the function that stops it. */
+export function watchDistrict(options: WatchDistrictOptions): () => void {
+  const { files, id, onView } = options;
+  const now = options.now ?? (() => new Date());
+  const timeZone = options.timeZone ?? viewerTimeZone;
+  const replay = options.replay ?? null;
+  let stopped = false;
+  let directory: Directory | null = null;
+  let settled = false;
+  const records = new Map<string, SchoolRecord | null>();
+  // The page's one reader of the closings file: the panel's first read gets at least the file
+  // the map holds, and never one older than it. A past day takes none.
+  const reader = replay === null ? closingsReader(files) : null;
+  const live: LiveFiles = { closings: null, covered: null, predictions: null };
+  const turn = turnTimer(
+    () => {
+      show();
+    },
+    () => now().getTime(),
+  );
+
+  /** The district's steps in the standing file its predictions file names, once read. */
+  const stepsOf = (found: Directory): StepsSource | null => {
+    const predictions = live.predictions;
+    const stamp = predictions?.standing ?? null;
+    if (predictions === null || stamp === null) return null;
+    const file = heldStanding(files, stamp);
+    if (file === null || !sameStamp(file.directory, predictions.directory)) return null;
+    const index = found.districtIndex(id);
+    if (index < 0) return null;
+    return {
+      file,
+      unit: { kind: 'district', index },
+      forecastCheck: predictions.forecast_check ?? [],
+    };
+  };
+
+  const show = (): void => {
+    if (stopped) return;
+    const at = now();
+    const shipped = files.has(PUBLISHED_PATHS.predictions);
+    const told = directory === null ? null : toldZones(files, stampOf(directory), live.predictions);
+    const steps = directory === null ? null : stepsOf(directory);
+    const input: DistrictInput = {
+      id,
+      directory,
+      settled,
+      records,
+      live,
+      shipped,
+      told,
+      steps,
+      now: at,
+      timeZone: timeZone(),
+      replay,
+    };
+    onView(districtView(input));
+    if (replay !== null || directory === null) return;
+    // A day's why: the standing file its predictions file names, read once.
+    const named = live.predictions?.standing ?? null;
+    const district = directory.districtIndex(id);
+    if (
+      steps === null &&
+      named !== null &&
+      district >= 0 &&
+      classDay(outlookOf(district, directory, input)) &&
+      awaitStanding(files, named)
+    ) {
+      void readStanding(files, named).then((found) => {
+        if (found !== null && !stopped) show();
+      });
+    }
+    turn.set(districtTurn(input), at);
+  };
+
+  const pollMs = options.pollMs ?? LIVE_POLL_MS;
+  // Covered and predictions are read as often as the school panel reads them.
+  const sidesDue = dueEvery(LIVE_SIDE_POLL_MS);
+  let readOnce = false;
+  const readLive = async (): Promise<void> => {
+    const due = sidesDue();
+    // The first read of a panel just opened reads its chance afresh; later ones share the page's.
+    const predictions = due && !readOnce ? 'fresh' : due;
+    readOnce = true;
+    const read = await readLiveFiles(files, pollMs, { covered: due, predictions });
+    // A read that fails keeps what was read before: it is still true as of its own time.
+    live.closings = newerClosings(live.closings, read.closings);
+    live.covered = read.covered ?? live.covered;
+    live.predictions = newerPredictions(live.predictions, read.predictions);
+  };
+  /** The directory the live files point into, or the one the page reads where they name none. */
+  const readDirectory = async (): Promise<Directory | null> => {
+    const stamp = live.closings?.directory ?? live.predictions?.directory ?? null;
+    const named = stamp === null ? null : await options.directory(stamp).catch(() => null);
+    return named ?? (await options.directory().catch(() => null));
+  };
+  /** Each school's record, for what it is: in the background, the list shown meanwhile. */
+  const readRecords = async (found: Directory): Promise<void> => {
+    const details = options.details ?? null;
+    const district = found.districtIndex(id);
+    if (details === null || district < 0) return;
+    const ids = membersOf(found, district).map((index) => found.meta.ids[index] ?? '');
+    const read = await Promise.all(ids.map((school) => details.get(school).catch(() => null)));
+    ids.forEach((school, i) => records.set(school, read[i] ?? null));
+  };
+
+  show();
+  // A past day reads no live file: the replay holds all the panel says of the day.
+  void (replay === null ? readLive().catch(() => undefined) : Promise.resolve())
+    .then(readDirectory)
+    .then((found) => {
+      directory = found;
+      settled = true;
+      show();
+      if (found !== null) {
+        void readRecords(found).then(() => {
+          if (!stopped) show();
+        });
+      }
+    });
+  // Live, read again while the page is seen, and as soon as it is seen again.
+  const stopPolling =
+    reader === null
+      ? () => undefined
+      : pollWhileVisible(
+          () => {
+            if (settled) show();
+            void readLive().then(show);
+          },
+          pollMs,
+          // Paced by the page's one reader: a read the map makes runs the panel's work too.
+          { pace: reader },
+        );
+  // A newer closings file the map read: shown now, not at the panel's next read.
+  const stopHearing =
+    reader === null
+      ? () => undefined
+      : reader.subscribe((file) => {
+          live.closings = newerClosings(live.closings, file);
+          if (settled) show();
+        });
+
+  return () => {
+    stopped = true;
+    turn.stop();
+    stopPolling();
+    stopHearing();
+  };
+}

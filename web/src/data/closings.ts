@@ -146,6 +146,23 @@ export function decodeDay(group: ClosingsDay): DayRows {
   return { day: group.day, schools, statuses };
 }
 
+/** Each day group's rows, decoded once: a parsed file's groups never change. */
+const decoded = new WeakMap<ClosingsDay, DayRows>();
+
+/**
+ * decodeDay, kept for the group: for lookups that read one school's row at a time, many times
+ * over the same file (a district's panel reads each of its schools'). Its arrays are shared, so
+ * they are only ever read.
+ */
+export function decodedDay(group: ClosingsDay): DayRows {
+  let rows = decoded.get(group);
+  if (rows === undefined) {
+    rows = decodeDay(group);
+    decoded.set(group, rows);
+  }
+  return rows;
+}
+
 /**
  * What the glow layer draws: where each lit school is and its status, and
  * which school each is, for a tap on its light (map/school-taps.ts).
@@ -378,7 +395,7 @@ export function litStatus(
   const day = mapDay(now, zone);
   const group = day === null ? undefined : closings.days.find((item) => item.day === day);
   if (group === undefined) return null;
-  const rows = decodeDay(group);
+  const rows = decodedDay(group);
   let low = 0;
   let high = rows.schools.length;
   while (low < high) {

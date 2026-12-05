@@ -16,6 +16,10 @@
  * The wordmark's way back to the opening view is tested here too: this build
  * has a school's panel, a ZIP code's area and search to go back from.
  *
+ * So is a district's panel, which a link to a district or a district picked in
+ * search opens (the same directory, closings and predictions; one district's
+ * search record added to the two ZIP codes').
+ *
  * Runs once, under the desktop project; tests set their own viewports. The
  * calendar is fixed alone (as app.spec.ts fixDate does): a faked clock would
  * stretch the map's flights by the frames it draws.
@@ -33,6 +37,8 @@ import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { chanceFormat } from '../src/copy-chance';
+import { pagesFormat } from '../src/copy-pages';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GPU_DRIVER_NOISE =
@@ -290,6 +296,21 @@ const ZIP_RECORDS = [
   '{"districts":[{"leaid":"2916400","name":"Kansas City 33 School District","share":1.0}],"lat":39.036004,"lon":-94.59525,"states":["MO"],"zcta":"64112"}',
   '{"districts":[{"leaid":"2916400","name":"Kansas City 33 School District","share":1.0}],"lat":39.034782,"lon":-94.542049,"states":["MO"],"zcta":"64130"}',
 ];
+
+/**
+ * Brookside Charter's search record, as the places build writes a district's
+ * (src/search/types.ts): its name as the panel shows it, where its schools are.
+ */
+const DISTRICT_RECORD = JSON.stringify({
+  kind: 'district',
+  id: '2900024',
+  name: 'Brookside Charter School',
+  sub: 'Kansas City, MO',
+  state: 'MO',
+  lat: 39.012349,
+  lon: -94.563663,
+  weight: 800,
+});
 
 /** Each ZIP code's own schools and the others taken in, nearest first, metres as staged. */
 const AREAS = {
@@ -662,7 +683,7 @@ async function stage(withPredictions: boolean): Promise<Site> {
     mkdirSync(path.join(data, folder), { recursive: true });
   }
   const records = path.join(root, 'records.jsonl');
-  writeFileSync(records, `${ZIP_RECORDS.join('\n')}\n`);
+  writeFileSync(records, `${[...ZIP_RECORDS, DISTRICT_RECORD].join('\n')}\n`);
   execFileSync(
     process.execPath,
     ['scripts/build-search-index.mjs', '--out', path.join(data, 'search-index.bin'), records],
@@ -1152,5 +1173,229 @@ test.describe('the wordmark', () => {
       };
       expect(await boxes(true)).toEqual(await boxes(false));
     }
+  });
+});
+
+test.describe('a district', () => {
+  /** Brookside Charter: two schools, no status posted, a 40% chance of no school today. */
+  const BROOKSIDE = '2900024';
+  const BROOKSIDE_NAME = 'Brookside Charter School';
+  const BROOKSIDE_SCHOOLS = ['Brookside Charter Elementary', 'Brookside Charter Middle School'];
+
+  /** The district's schools, as the fixture places them. */
+  const schoolsOf = (district: string): School[] =>
+    SCHOOLS.filter((school) => DISTRICTS[school.district ?? -1]?.[0] === district);
+
+  /** Every school of the district sits on the map clear of its panel, or above the sheet. */
+  async function expectDistrictFramed(page: Page, district: string): Promise<void> {
+    // Once the map is up it takes in the district's schools, and the address keeps that view.
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: FIRST_FLIGHT_MS })
+      .not.toBeNull();
+    await settleMap(page);
+    const panel = await panelOf(page).boundingBox();
+    const bar = await page.locator('header.bar').boundingBox();
+    const size = page.viewportSize();
+    if (panel === null || bar === null || size === null) throw new Error('no layout');
+    const phone = size.width < 720;
+    for (const spot of await onScreen(page, schoolsOf(district))) {
+      expect(spot.y).toBeGreaterThan(bar.y + bar.height);
+      expect(spot.x).toBeGreaterThan(phone ? 0 : panel.x + panel.width);
+      expect(spot.x).toBeLessThan(size.width);
+      expect(spot.y).toBeLessThan(phone ? panel.y : size.height);
+    }
+  }
+
+  test('a link opens its panel straight there, with no flight: its name, its schools and its chance, its schools framed clear of it', async ({
+    browser,
+  }) => {
+    if (forecast === undefined) throw new Error('no site');
+    const context = await browser.newContext({
+      ...DESKTOP,
+      timezoneId: 'America/Chicago',
+      serviceWorkers: 'block',
+    });
+    // Every zoom the map is at, from the moment it exists (app.spec.ts, a linked school).
+    await context.addInitScript(() => {
+      const zooms: number[] = [];
+      Object.assign(window, { snowlightZooms: zooms });
+      const find = (): void => {
+        const map = window.snowlightMap;
+        if (map === undefined) {
+          requestAnimationFrame(find);
+          return;
+        }
+        zooms.push(map.getZoom());
+        map.on('move', () => zooms.push(map.getZoom()));
+      };
+      find();
+    });
+    const page = await context.newPage();
+    const problems = watch(page);
+    await fixDate(page, NOW);
+    // The map's own title and description, before anything opens.
+    await page.goto(forecast.url);
+    const title = await page.title();
+    const description = await page.locator('meta[name="description"]').getAttribute('content');
+    await page.goto(`${forecast.url}?district=${BROOKSIDE}`);
+    const panel = panelOf(page);
+    await expect(panel).toHaveAttribute('aria-label', BROOKSIDE_NAME, { timeout: 60_000 });
+    await expect(panel).toHaveAttribute('aria-busy', 'false');
+    await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME);
+    await expect(panel.locator('.place')).toHaveText('School district in Missouri · 2 schools');
+    await expect(panel.locator('h3.heading')).toHaveText('2 schools');
+    await expect(panel.locator('button.school .name-text')).toHaveText(BROOKSIDE_SCHOOLS);
+    await expect(panel.locator('button.school .kind').first()).toHaveText(/^Charter school · /u);
+    // Its chance, as a school of it shows it: the number, the day, and the why built up.
+    const chance = panel.locator('section.chance');
+    await expect(chance.locator('.number')).toHaveText('40%');
+    await expect(chance.locator('.meaning')).toContainText(chanceFormat.chanceOn(TODAY));
+    await expect(chance.locator('.why-card')).toBeVisible();
+    // No school has posted a status: none is said.
+    await expect(panel.locator('.status, .said, .counts')).toHaveCount(0);
+    // The tab and the description name the district, as its own page does.
+    await expect(page).toHaveTitle(pagesFormat.districtTitle(BROOKSIDE_NAME, 'MO'));
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      pagesFormat.districtDescription(BROOKSIDE_NAME, 'Missouri', 2),
+    );
+    await expectDistrictFramed(page, BROOKSIDE);
+    // Opened straight at its schools: the view it opened on, then only its settle in, never a
+    // flight's way in from the country.
+    const seen = await page.evaluate(
+      () => (window as unknown as { snowlightZooms: number[] }).snowlightZooms,
+    );
+    const final = (await mapView(page)).zoom;
+    const start = seen[0] ?? 0;
+    expect(start).toBeLessThan(final - 4);
+    const after = seen.filter((zoom) => zoom > start + 1e-3);
+    expect(after.length).toBeGreaterThan(0);
+    for (const zoom of after) expect(zoom).toBeGreaterThanOrEqual(final - 0.7 - 1e-3);
+    // Closed: the address holds nothing, and the title and description are the map's again.
+    await panel.getByRole('button', { name: copy.detail.close }).click();
+    await expect(panel).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).searchParams.get('district')).toBeNull();
+    await expect(page).toHaveTitle(title);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      description ?? '',
+    );
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  test('a school picked from its list opens that school’s panel; Back returns to the district, Forward to the school', async ({
+    browser,
+  }) => {
+    const { context, page, problems } = await visit(
+      browser,
+      forecast,
+      DESKTOP,
+      `?district=${BROOKSIDE}`,
+    );
+    const panel = panelOf(page);
+    await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME, { timeout: 60_000 });
+    await panel.getByRole('button', { name: /Brookside Charter Middle School/u }).click();
+    await expect(panel.locator('h2')).toHaveText('Brookside Charter Middle School', {
+      timeout: 30_000,
+    });
+    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe('290002403184');
+    await expect(panel).toHaveCount(1);
+    // The school's own panel, its chance its district's.
+    await expect(panel.locator('section.chance .number')).toHaveText('40%');
+    await expect(page).toHaveTitle(/^Brookside Charter Middle School, /u);
+    await page.goBack();
+    await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME, { timeout: 30_000 });
+    await expect(panel.locator('button.school')).toHaveCount(2);
+    await expect(page).toHaveTitle(pagesFormat.districtTitle(BROOKSIDE_NAME, 'MO'));
+    // And Forward to the school again.
+    await page.goForward();
+    await expect(panel.locator('h2')).toHaveText('Brookside Charter Middle School', {
+      timeout: 30_000,
+    });
+    await expect(panel).toHaveCount(1);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  test('picked in search, it opens the same panel, which takes the focus', async ({ browser }) => {
+    const { context, page, problems } = await visit(browser, forecast, DESKTOP);
+    const input = page.locator('input.search-input');
+    await input.click();
+    await input.pressSequentially('Brookside', { delay: 20 });
+    await page.getByRole('option', { name: new RegExp(BROOKSIDE_NAME, 'u') }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('district')).toBe(BROOKSIDE);
+    const panel = panelOf(page);
+    await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME, { timeout: 30_000 });
+    await expect(panel.locator('button.school .name-text')).toHaveText(BROOKSIDE_SCHOOLS);
+    await expect(panel).toBeFocused();
+    await expectDistrictFramed(page, BROOKSIDE);
+    // Escape closes it, as it closes a school.
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  test('where its schools say different things, each says its own, counted over the list; a day they all decided gives no chance', async ({
+    browser,
+  }) => {
+    // Kansas City 33: both its schools closed today, each posted at its own minute.
+    const { context, page, problems } = await visit(
+      browser,
+      forecast,
+      DESKTOP,
+      '?district=2916400',
+    );
+    const panel = panelOf(page);
+    await expect(panel.locator('h2')).toHaveText('Kansas City 33', { timeout: 60_000 });
+    await expect(panel.locator('button.school .name-text')).toHaveText([
+      'Carver Dual Language School',
+      'George Melcher Elementary',
+    ]);
+    await expect(panel.locator('.counts')).toHaveText('2 closed');
+    for (const row of await panel.locator('button.school').all()) {
+      await expect(row.locator('.said')).toHaveText(/^Closed today · Winter storm · Posted /u);
+      await expect(row.locator('.glyph.is-closed')).toHaveCount(1);
+    }
+    await expect(panel.locator('.updated')).toHaveText(/^Updated /u);
+    // Every school has decided today and tomorrow has no weather threat: no chance, no word of one.
+    await expect(panel.locator('section.chance')).toHaveCount(0);
+    await expect(panel).not.toContainText('%');
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  test('with no predictions file, there is no chance and no word about it', async ({ browser }) => {
+    const { context, page, problems } = await visit(
+      browser,
+      calm,
+      DESKTOP,
+      `?district=${BROOKSIDE}`,
+    );
+    const panel = panelOf(page);
+    await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME, { timeout: 60_000 });
+    await expect(panel.locator('button.school')).toHaveCount(2);
+    await expect(panel.locator('section.chance, .number, .meaning')).toHaveCount(0);
+    await expect(panel).not.toContainText(/%|chance|forecast/iu);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  test('on a phone a link opens it in the sheet, its schools framed above it', async ({
+    browser,
+  }) => {
+    const { context, page, problems } = await visit(
+      browser,
+      forecast,
+      PHONE,
+      `?district=${BROOKSIDE}`,
+    );
+    const panel = panelOf(page);
+    await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME, { timeout: 60_000 });
+    await expect(panel.locator('section.chance .number')).toHaveText('40%');
+    await expectDistrictFramed(page, BROOKSIDE);
+    expect(problems).toEqual([]);
+    await context.close();
   });
 });

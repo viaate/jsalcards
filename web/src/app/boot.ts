@@ -18,6 +18,9 @@
  * - the ZIP code a pick, a typed ZIP code or a link opens: its area panel's
  *   view (app/area.ts, loaded when a ZIP code is first opened), the map
  *   taking in its schools beside the panel;
+ * - the district a pick or a link opens: its panel (ui/district-host.ts) and
+ *   its view (app/district.ts), both loaded when a district is first opened,
+ *   the map taking in its schools beside the panel;
  * - a school clicked or tapped on the map, once it is on screen
  *   (map/school-taps.ts), handed to the page to open as a pick of it, and a
  *   tap on several schools, which zooms the map in toward them.
@@ -38,9 +41,11 @@ import type { PinStore } from '../state/pin-store';
 import { EMPTY_STATE, sameState } from '../state/url';
 import type { Selection } from '../state/url';
 import type { UrlStore } from '../state/url-store';
+import { PUBLISHED_PATHS } from '../types/generated';
 import type { DistrictId, LocalDate, SchoolId, UtcInstant } from '../types/generated';
 import type { StatusCounts } from '../data/closings';
 import type { LaterRows, MapDays } from '../data/live';
+import type { DistrictPanelHost } from '../ui/district-host';
 import type { LaterHost } from '../ui/later-host';
 import type { DayLine } from '../ui/map-day-host';
 import { AREAS_INDEX_PATH } from '../data/areas-format';
@@ -58,6 +63,7 @@ import type { Menu } from '../ui/menu-host';
 import type { SchoolHint, SchoolView, WatchOptions } from './school';
 import type { AreaHint, AreaView, WatchAreaOptions } from './area';
 import type { AreaRecord } from '../data/areas';
+import type { WatchDistrictOptions } from './district';
 import type { Active, Controller, ReplayBar } from './replay';
 import { startDiagnostics } from './diagnostics';
 import { startLegal } from './legal';
@@ -249,20 +255,42 @@ export function boot(options: BootOptions): Services {
   const data = options.data ?? createAppData();
   /** Whether this build ships the schools around each ZIP code: a ZIP code opens a panel then. */
   const areas = data.files.has(AREAS_INDEX_PATH);
+  /** Whether this build ships the directory: a district opens its panel then. */
+  const districts =
+    data.files.has(PUBLISHED_PATHS.schoolDirectory) && data.files.has(DATA_PATHS.points);
+  /** The district panel, once its code is in (it loads when a district first opens). */
+  let districtHost: DistrictPanelHost | null = null;
+  /** The screen, with the district's panel as the panel shown over it while that one shows. */
+  const screenNow =
+    screen === undefined
+      ? undefined
+      : (): Screen => {
+          const shown = screen();
+          const panel = districtHost?.panel();
+          return panel === undefined ? shown : { ...shown, panel: panel.getBoundingClientRect() };
+        };
   const frame: Frame | undefined =
     options.frame ??
-    (screen === undefined
+    (screenNow === undefined
       ? undefined
       : (view, selection) =>
-          selection?.kind === 'school' || (selection?.kind === 'zip' && areas)
-            ? clearOfPanel(view, screen())
+          selection?.kind === 'school' ||
+          (selection?.kind === 'zip' && areas) ||
+          (selection?.kind === 'district' && districts)
+            ? clearOfPanel(view, screenNow())
             : view);
   /** The view that takes in a box of places beside the panel, where the page has a screen. */
   const fit =
-    screen === undefined
+    screenNow === undefined
       ? undefined
       : (box: readonly [number, number, number, number]) =>
-          fitClearOfPanel(box, screen(), ZOOM.areaMax);
+          fitClearOfPanel(box, screenNow(), ZOOM.areaMax);
+  /** The view that takes in a district's schools beside its panel, where it opens one. */
+  const fitDistrict =
+    screenNow === undefined || !districts
+      ? undefined
+      : (box: readonly [number, number, number, number]) =>
+          fitClearOfPanel(box, screenNow(), ZOOM.districtMax);
   const pins = createPinStore();
   /** The map from the moment it takes input. */
   let created: Basemap | undefined;
@@ -327,7 +355,7 @@ export function boot(options: BootOptions): Services {
     const selection = links.state.selection;
     if (selection === null || links.state.view !== null) return;
     if (selection.kind === 'zip' && areas && fit !== undefined) void goToArea(selection.id);
-    else void goToSelection(data, selection, search, options, frame);
+    else void goToSelection(data, selection, search, options, frame, fitDistrict);
   };
   if (options.addressOpens === undefined) open();
   else {
@@ -452,6 +480,8 @@ export function boot(options: BootOptions): Services {
           onReplay: (active, shown) => {
             replayOn = active;
             options.onReplay?.(shown);
+            // An open district's panel opens again for the day shown, as a school's does.
+            followDistrict();
           },
         }),
       (error: unknown) => {
@@ -643,12 +673,115 @@ export function boot(options: BootOptions): Services {
               .then(({ source }) => source.get(school.id))
               .catch(() => undefined);
           },
-          ...(screen === undefined ? {} : { area: () => mapInView(screen()) }),
+          ...(screenNow === undefined ? {} : { area: () => mapInView(screenNow()) }),
         });
         for (const click of clicks) taps.click(click);
       })
       .catch(() => undefined);
   }
+
+  /** The district panel's code and its view's reader, loaded when a district first opens. */
+  let districtCode: Promise<{
+    host: DistrictPanelHost;
+    watch: (watchOptions: WatchDistrictOptions) => () => void;
+  } | null> | null = null;
+  const loadDistrictCode = (): NonNullable<typeof districtCode> => {
+    districtCode ??= formats
+      .then(() => Promise.all([import('./district'), import('../ui/district-host')]))
+      .then(
+        ([{ watchDistrict }, { startDistrictPanel }]) => {
+          if (aborted()) return null;
+          const host = startDistrictPanel(
+            document.querySelector<HTMLElement>('.stage') ?? document.body,
+            {
+              onclose: () => {
+                links.select(null);
+              },
+              // A school of its list opens as a pick of it on the map would.
+              onschool: ({ id, name, lon, lat }) => {
+                if (options.onSchool !== undefined) options.onSchool({ id, name, lon, lat });
+                else services.pick({ kind: 'school', id, lon, lat });
+              },
+              onchange: () => {
+                basemap?.controlsChanged();
+              },
+            },
+          );
+          signal.addEventListener('abort', () => {
+            host.destroy();
+          });
+          districtHost = host;
+          return { host, watch: watchDistrict };
+        },
+        () => {
+          // Its code could not load (offline, a deploy in flight): the next district asks again.
+          districtCode = null;
+          return null;
+        },
+      );
+    return districtCode;
+  };
+  /** The district the panel shows, for the day shown, and the function that stops reading it. */
+  let districtOpen: { id: DistrictId; day: LocalDate | null; stop: () => void } | null = null;
+  /** The next district to open takes the focus: a pick's, not a link's. */
+  let focusDistrict = false;
+  /**
+   * The district the address holds: its panel, read and kept current while it is open, for the
+   * past day shown, if any; none once the address holds something else.
+   */
+  const followDistrict = (): void => {
+    const selection = links.state.selection;
+    const id = districts && selection?.kind === 'district' ? selection.id : null;
+    const day = replayOn?.day ?? null;
+    if (districtOpen?.id === id && districtOpen.day === day) return;
+    districtOpen?.stop();
+    districtOpen = null;
+    if (id === null) {
+      districtHost?.show(null);
+      return;
+    }
+    let stop: (() => void) | null = null;
+    let stopped = false;
+    let focus = focusDistrict;
+    focusDistrict = false;
+    districtOpen = {
+      id,
+      day,
+      stop: () => {
+        stopped = true;
+        stop?.();
+      },
+    };
+    // The school records' reader the school panel reads with, for what each school of it is.
+    void Promise.all([loadDistrictCode(), loadSchoolCode().catch(() => null), linkedDay]).then(
+      ([code, school]) => {
+        if (code === null || stopped || aborted()) return;
+        stop = code.watch({
+          files: data.files,
+          directory: async (stamp) => (await (await data.directories())?.get(stamp)) ?? null,
+          details: school?.source ?? null,
+          id,
+          onView: (view) => {
+            if (stopped) return;
+            code.host.show(view, focus);
+            focus = false;
+          },
+          // The day shown as it opens, if any: it opens again as that changes.
+          replay: replayOn,
+        });
+      },
+      () => undefined,
+    );
+  };
+  signal.addEventListener(
+    'abort',
+    links.subscribe(() => {
+      followDistrict();
+    }),
+  );
+  signal.addEventListener('abort', () => {
+    districtOpen?.stop();
+  });
 
   const services: Services = {
     searchable: data.files.has(DATA_PATHS.searchIndex),
@@ -840,6 +973,8 @@ export function boot(options: BootOptions): Services {
     pick(hit) {
       // Every pick is a step of its own, a city too: Back returns to the place before.
       const selection = selectionForHit(hit);
+      // A district picked: its panel takes the focus as it shows.
+      focusDistrict = selection?.kind === 'district' && districts;
       let view = frame?.(viewForHit(hit), selection) ?? viewForHit(hit);
       try {
         links.navigate({ selection, view });
@@ -850,9 +985,19 @@ export function boot(options: BootOptions): Services {
       }
       flight = view;
       options.show({ view });
-      // A ZIP code's schools, once read: the map takes them all in beside its panel, unless
-      // someone has moved it or gone somewhere else since.
-      if (selection?.kind !== 'zip' || !areas || fit === undefined) return;
+      // A ZIP code's schools, or a district's, once read: the map takes them all in beside its
+      // panel, unless someone has moved it or gone somewhere else since.
+      let box: Promise<readonly [number, number, number, number] | null>;
+      let fitted: (found: readonly [number, number, number, number]) => MapView;
+      if (selection?.kind === 'zip' && areas && fit !== undefined) {
+        box = areaBox(selection.id);
+        fitted = fit;
+      } else if (selection?.kind === 'district' && fitDistrict !== undefined) {
+        box = locate(data, selection, search).then((target) =>
+          target === null || 'view' in target ? null : target.bounds,
+        );
+        fitted = fitDistrict;
+      } else return;
       const going = view;
       // Someone moving the map with their own hands meanwhile keeps it where they put it.
       let handled = false;
@@ -861,12 +1006,12 @@ export function boot(options: BootOptions): Services {
         if (event.originalEvent !== undefined) handled = true;
       };
       map?.on('movestart', onMove);
-      void areaBox(selection.id)
-        .then((box) => {
+      void box
+        .then((found) => {
           const opened = links.state.selection;
-          if (box === null || flight !== going || handled || aborted()) return;
-          if (opened?.kind !== 'zip' || opened.id !== selection.id) return;
-          flight = fit(box);
+          if (found === null || flight !== going || handled || aborted()) return;
+          if (opened?.kind !== selection.kind || opened.id !== selection.id) return;
+          flight = fitted(found);
           options.show({ view: flight });
         })
         .catch(() => undefined)
@@ -919,20 +1064,28 @@ function unmarkMode(): void {
   }
 }
 
-/** A selection the app opened by itself (a link or the pin): go to it once it is placed. */
+/**
+ * A selection the app opened by itself (a link or the pin): go to it once it is placed. A
+ * district, where `fitDistrict` gives a view of its schools beside its panel, opens straight
+ * there; else the map fits its schools as it goes.
+ */
 async function goToSelection(
   data: AppData,
   selection: Selection,
   search: SearchController,
   options: BootOptions,
   frame: Frame | undefined,
+  fitDistrict?: (box: readonly [number, number, number, number]) => MapView,
 ): Promise<void> {
   const [target, map] = await Promise.all([locate(data, selection, search), options.map]);
   // Someone moved the map meanwhile, or opened something else: leave it.
   if (target === null || map === undefined || map.moved || options.signal.aborted) return;
   if (options.links.state.selection !== selection) return;
   if (!('view' in target)) {
-    options.show(target);
+    // Opened straight there, as a linked school is, with no flight on the way.
+    options.show(
+      fitDistrict === undefined ? target : { view: fitDistrict(target.bounds), open: true },
+    );
     return;
   }
   const view = frame?.(target.view, selection) ?? target.view;
