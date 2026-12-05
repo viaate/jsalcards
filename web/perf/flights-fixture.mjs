@@ -11,7 +11,12 @@
  * every view, so the map's tag placement does the most work it does on any day. `calm` gives
  * every airport the same low forecast, the usual day.
  *
- * `node perf/flights-fixture.mjs <dist> [--calm]` writes one into a build by hand.
+ * With it goes a SYNTHETIC track record (flights/track-record.json), which the mode reads as it
+ * loads and the live site always has: every chance passed the test at every airport and lead, of
+ * the made-up model the live file names, so it is the record of the map's chances
+ * (trackRecordFits), as the published one is. Its scores are made up too.
+ *
+ * `node perf/flights-fixture.mjs <dist> [--calm]` writes them into a build by hand.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -31,6 +36,9 @@ const inside = (box, airport) =>
   airport.lat <= box.north &&
   airport.lon >= box.west &&
   airport.lon <= box.east;
+
+/** The made-up model the live file and the track record both name, as a published pair does. */
+const FIT = '0123456789abcdef';
 
 /**
  * Writes the fixture into `dist`'s data folder, made now.
@@ -92,9 +100,48 @@ export async function writeFlightsFixture(dist, options = {}) {
     weather_at: at,
     observed_at: at,
     airports,
+    fit: FIT,
+  };
+  const tested = shipped.airports.length;
+  const track = {
+    schema_version: 1,
+    generated_at: at,
+    test_first: '2025-10-01',
+    test_last: '2026-09-30',
+    usual_first: '2022-10-01',
+    usual_last: '2025-09-30',
+    // Each target at each lead, passed everywhere.
+    tests: [0, 1, 2, 3, 4].flatMap((target) =>
+      [1, 2, 3].map((lead) => ({
+        target,
+        lead,
+        units: 1_000_000,
+        events: 20_000,
+        expected: 20_000,
+        brier: 0.018,
+        brier_usual: 0.02,
+        skill: 0.1,
+        skill_published: 0.1,
+        skill_confirmed: 0.08,
+        published: tested,
+        tested,
+        bins: [],
+        fallback_units: 0,
+        fallback_skill: null,
+        fallback_skill_confirmed: null,
+        fallback_bands: [],
+      })),
+    ),
+    airports: shipped.airports
+      .map((airport) => ({ code: airport.code, passed: [7, 7, 7, 7, 7] }))
+      .sort((a, b) => (a.code < b.code ? -1 : 1)),
+    months: [],
+    fallback: [],
+    fit: FIT,
   };
   await writeFile(join(folder, 'latest.json'), JSON.stringify(latest));
   await writeFile(join(folder, 'live/slot-0.json'), JSON.stringify(live));
+  await writeFile(join(folder, 'track-record.json'), JSON.stringify(track));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
