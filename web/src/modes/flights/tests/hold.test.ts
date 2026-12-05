@@ -95,6 +95,39 @@ describe('the labels and the held tags', () => {
     hold.release();
   });
 
+  it('keeps no box of a label a later placing on the map placed nowhere, as over open water', () => {
+    const repaint = vi.fn();
+    const placement: { collisionIndex: FakeIndex } = { collisionIndex: new FakeIndex() };
+    const map = {
+      on: vi.fn(),
+      off: vi.fn(),
+      triggerRepaint: repaint,
+      style: { placement },
+    } as unknown as MapLibreMap;
+    const hold = holdLabels(map, () => []);
+    // A placing that places a name: noted while it is under way, the one before still on the map.
+    const named = new FakeIndex();
+    expect(named.placeCollisionBox(inGrid(10, 10, 60, 24)).placeable).toBe(true);
+    const name = { x0: 10, y0: 10, x1: 60, y1: 24 };
+    expect(hold.placed()).toEqual([name]);
+    // It goes on the map: its name is still there.
+    placement.collisionIndex = named;
+    expect(hold.placed()).toEqual([name]);
+    // The next placing places no label at all (the view has moved out over the ocean) and goes
+    // on the map: the name is gone, and nothing is kept clear of where it stood.
+    placement.collisionIndex = new FakeIndex();
+    expect(hold.placed()).toEqual([]);
+    // A placing after that places a name again: noted as before.
+    const again = new FakeIndex();
+    expect(again.placeCollisionBox(inGrid(100, 50, 140, 64)).placeable).toBe(true);
+    const next = { x0: 100, y0: 50, x1: 140, y1: 64 };
+    expect(hold.placed()).toEqual([next]);
+    placement.collisionIndex = again;
+    expect(hold.placed()).toEqual([next]);
+    hold.release();
+    expect(hold.placed()).toEqual([]);
+  });
+
   it('places every label as MapLibre does once the tags are let go', () => {
     const { map, repaints } = fakeMap();
     const hold = holdLabels(map, () => [{ x0: 0, y0: 0, x1: 400, y1: 300 }]);

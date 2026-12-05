@@ -63,6 +63,13 @@ const heldOf = new WeakMap<object, readonly ScreenBox[]>();
 /** The placing the labels below were placed in, and each label's box, on the map's canvas. */
 let placedIndex: object | null = null;
 let placed: ScreenBox[] = [];
+/**
+ * The placing on the map when the first of those labels was placed: the one before it, while it
+ * is still under way. A later one on the map placed none of them (open water, as off Hawaii).
+ */
+let placedOver: object | null = null;
+/** What gives the placing on the map now, the one its labels show: one map's at a time. */
+let showing: (() => object | null) | null = null;
 /** The index classes already wrapped. */
 const wrapped = new WeakSet<object>();
 
@@ -91,6 +98,7 @@ function heldFor(index: IndexLike): readonly ScreenBox[] {
 function note(index: IndexLike, x0: number, y0: number, x1: number, y1: number): void {
   if (index !== placedIndex) {
     placedIndex = index;
+    placedOver = showing?.() ?? null;
     placed = [];
   }
   const shift = shiftOf(index);
@@ -153,16 +161,22 @@ export interface LabelHold {
  * page's controls), read afresh for each placing, and notes the labels each placing places.
  */
 export function holdLabels(map: MapLibreMap, boxes: () => readonly ScreenBox[]): LabelHold {
-  held = boxes;
-  placedIndex = null;
-  placed = [];
-  /** Once MapLibre has placed labels, its index is there to wrap. */
-  const onRender = (): void => {
+  /** The collision index of the placing on the map now, the one its labels show. */
+  const shownIndex = (): object | null => {
     const { style } = map as unknown as {
       style?: { placement?: { collisionIndex?: object } | null } | null;
     };
-    const index = style?.placement?.collisionIndex;
-    if (index === undefined) return;
+    return style?.placement?.collisionIndex ?? null;
+  };
+  held = boxes;
+  showing = shownIndex;
+  placedIndex = null;
+  placedOver = null;
+  placed = [];
+  /** Once MapLibre has placed labels, its index is there to wrap. */
+  const onRender = (): void => {
+    const index = shownIndex();
+    if (index === null) return;
     map.off('render', onRender);
     // The first placing went without the boxes: place the labels again with them.
     if (wrapPlacing(Object.getPrototypeOf(index) as object)) map.triggerRepaint();
@@ -170,12 +184,20 @@ export function holdLabels(map: MapLibreMap, boxes: () => readonly ScreenBox[]):
   map.on('render', onRender);
   onRender();
   return {
-    placed: () => placed,
+    // The labels noted, while the placing on the map is theirs (or the one before it, theirs
+    // still under way). A later placing that placed no label at all, over open water, notes
+    // none: the labels it took down are no longer there to keep clear of.
+    placed: () => {
+      const now = shownIndex();
+      return now === placedIndex || now === placedOver ? placed : [];
+    },
     release() {
       map.off('render', onRender);
       if (held === boxes) {
         held = null;
+        showing = null;
         placedIndex = null;
+        placedOver = null;
         placed = [];
       }
       map.triggerRepaint();
