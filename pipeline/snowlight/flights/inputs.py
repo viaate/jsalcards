@@ -81,9 +81,11 @@ _AIRPORT_CLOSED = re.compile(
 # "EXCEPTING", "WITH THE EXCEPTION OF", "WITH EXCEPTION OF", "WITH THE FOLLOWING EXCEPTIONS"), what
 # it includes ("TO ALL ACFT INCLUDING HEL" is every flight, whatever it includes), its reason ("DUE
 # SNOW", "FOR SNOW REMOVAL"; never what the flights come for, "FOR TNG", "FOR PARKING", "FOR
-# HIRE", which is the traffic's own kind), whom to call ("CTC AMGR"), its work ("WIP"), a
-# clearance ("WITHOUT PPR", "WITHOUT PRIOR APPROVAL", "WITHOUT AMGR APPROVAL", which are "EXC PPR"
-# in other words), its hours or its dates. "WITH NO EXCEPTIONS" is no exception, and goes.
+# HIRE", which is the traffic's own kind: _FOR_TRAFFIC), whom to call ("CTC AMGR"), its work
+# ("WIP"), a clearance ("WITHOUT PPR", "WITHOUT PRIOR APPROVAL", "WITHOUT AMGR APPROVAL", which are
+# "EXC PPR" in other words), its hours, its dates, or the sentence's end ("TO ALL ACFT SNOW
+# REMOVAL. TRANSIENT ACFT CTC FBO" is every flight). "WITH NO EXCEPTIONS" is no exception, and
+# goes.
 _EXC = (
     r"(?:EXC(?:EPT(?:ING)?)?|EXCL(?:UDING)?|"
     r"(?:WITH\s+(?:THE\s+(?:FOLLOWING\s+)?)?)?EXCEPTIONS?(?:\s+OF)?)"
@@ -97,31 +99,64 @@ _CLEARANCE = (
     r"(?:PERMISSION|APPROVAL|AUTH(?:ORIZATION)?))"
 )
 _WITHOUT_PPR = rf"(?:WITHOUT|WO|W/O)\s+{_CLEARANCE}"
-# What flights come for, after "FOR", is a kind of traffic, not the closure's reason: training,
-# practice and pattern work, parking, and flights for hire.
-_FOR_KIND = (
-    r"(?:TNG|TRAINING|PRACTICE|STUDENT|TOUCH\s+AND\s+GO|TGL|PATTERN|AEROBATIC\w*|BANNER\w*|"
-    r"(?:OVERNIGHT\s+)?PARKING|HIRE)"
-)
-_TRAFFIC_END = (
-    rf"(?:{_EXC}|{_WITHOUT_PPR}|INCL(?:UDING)?|DLY|DAILY|DUE|FOR(?!\s+{_FOR_KIND}\b)|CTC|WIP)\b"
-)
-_TRAFFIC = rf"(?P<traffic>.*?)(?=\s+{_TRAFFIC_END}|\s+\d{{4}}-\d{{4}}\b|\s+\d{{10}}\b|\s*$)"
-_CLOSED_TO = re.compile(rf"^\s*TO\s+{_TRAFFIC}", re.I | re.S)
-# A notice that names its traffic with no "TO" ("AD AP CLSD TRANSIENT ACFT", "AD AP CLSD FOR HEL
-# OPS", "AD AP CLSD ACFT MORE THAN 12500 LBS"): read as "CLSD TO" it, where its words name
-# aircraft (_AIRCRAFT) of a narrower kind or a size; any other words after "CLSD" ("FOR SNOW
-# REMOVAL", "SNOW REMOVAL OPS", "FOR MIL EXERCISE") are its reason, and leave it closed.
-_CLOSED_NAMED = re.compile(rf"^\s+(?:FOR\s+)?(?!TO\s|{_TRAFFIC_END})(?=\w){_TRAFFIC}", re.I | re.S)
-# The items of the traffic, each closed: "TO ALL CIV AND MIL ACFT" is closed to every civil flight
-# and every military one ("TOUCH AND GO" is one).
-_TO_ITEMS = re.compile(r"\s*&\s*|\s+AND(?!\s+GO\b)\s+", re.I)
 _FLIGHT_WORD = r"(?:ACFT|AIRCRAFT|TFC|TRAFFIC|OPS|OPERATIONS|FLTS?|FLIGHTS?)"
 _ARR = r"(?:ARR(?:IVALS?|IVING)?|INBOUND)"
 _DEP = r"(?:DEP(?:ARTURES?|ARTING)?|OUTBOUND)"
 _TKOF = r"(?:TKOF|TAKEOFFS?)"
 _LDG = r"(?:LDG|LANDINGS?)"
 _HOW = rf"(?:{_ARR}|{_DEP}|{_TKOF}|{_LDG}|IFR|VFR)"
+# What flights come for, after "FOR", is a kind of traffic, not the closure's reason: training,
+# practice and pattern work, parking, and flights for hire, with at most a word for the flights or
+# their work after it ("FOR TNG FLTS", "FOR PATTERN WORK", "FOR BANNER TOWING", "FOR STUDENT
+# SOLO"), several joined ("FOR TNG AND PATTERN WORK"). It is their kind only where it ends the
+# traffic: at the notice's end or a sentence's, or before an exception, a clearance, what the
+# traffic includes, a reason, whom to call, work, hours or dates ("FOR TNG EXC SKED ACR", "FOR TNG
+# DLY 0200-1000"). Any other words after it make it the closure's reason: "FOR TRAINING EXERCISE",
+# "FOR PRACTICE AIRSHOW", "FOR PARKING APRON REHABILITATION", "FOR PARKING LOT CONSTRUCTION".
+_FOR_KIND = (
+    r"(?:TNG|TRAINING|PRACTICE|STUDENT|TOUCH\s+AND\s+GO|TGL|PATTERN|AEROBATIC\w*|BANNER\w*|"
+    r"(?:OVERNIGHT\s+)?PARKING|HIRE(?:\s+OR\s+REWARD)?)"
+)
+_FOR_ONE = (
+    rf"{_FOR_KIND}(?:\s+(?:{_FLIGHT_WORD}|{_HOW}|APCH|APPROACH(?:ES)?|WORK|TOWING|SOLO|"
+    r"PURPOSES?))?"
+)
+_FOR_ENDS = (
+    rf"(?=[\s.,;]*$|\s*[.;]|[\s,]*(?:(?:{_EXC}|{_WITHOUT_PPR}|INCL(?:UDING)?|DLY|DAILY|DUE|CTC|"
+    r"WIP|AND\s+TO)\b|\d))"
+)
+_FOR_TRAFFIC = rf"{_FOR_ONE}(?:\s*(?:\bAND\b|\bOR\b|/|&)\s*{_FOR_ONE})*{_FOR_ENDS}"
+_TRAFFIC_END = (
+    rf"(?:{_EXC}|{_WITHOUT_PPR}|INCL(?:UDING)?|DLY|DAILY|DUE|FOR(?!\s+{_FOR_TRAFFIC})|CTC|WIP)\b"
+)
+_TRAFFIC = (
+    rf"(?P<traffic>.*?)(?=\s+{_TRAFFIC_END}|\s+\d{{4}}-\d{{4}}\b|\s+\d{{10}}\b|"
+    r"\s*[.;](?:\s|$)|\s*$)"
+)
+_CLOSED_TO = re.compile(rf"^\s*TO\s+{_TRAFFIC}", re.I | re.S)
+# A notice that names its traffic with no "TO" ("AD AP CLSD TRANSIENT ACFT", "AD AP CLSD FOR HEL
+# OPS", "AD AP CLSD ACFT MORE THAN 12500 LBS"): read as "CLSD TO" it, where its words name
+# aircraft (_AIRCRAFT) of a narrower kind or a size; any other words after "CLSD" ("FOR SNOW
+# REMOVAL", "SNOW REMOVAL OPS", "FOR MIL EXERCISE") are its reason, and leave it closed.
+_CLOSED_NAMED = re.compile(rf"^\s+(?:FOR\s+)?(?!TO\s|{_TRAFFIC_END})(?=\w){_TRAFFIC}", re.I | re.S)
+# Its words end, as after "TO", at the sentence's end ("AD AP CLSD SNOW REMOVAL. ACFT OVER 12500
+# LBS PPR"), and at its first comma ("AD AP CLSD SNOW REMOVAL, GA ACFT CTC FBO" is closed for snow
+# removal; never inside a number, "12,500"), unless the words before the comma are kinds alone,
+# the first of a list ("AD AP CLSD TRANSIENT, GA AND MIL ACFT").
+_COMMA = re.compile(r",\s")
+_KINDS_ALONE = re.compile(r"(?:\s|,|&|/|\bALL\b|\bAND\b)*", re.I)
+# And they name the traffic only when they end with the aircraft: nothing after the last word
+# for them, or only a size, how they fly or what they come for ("TRANSIENT ACFT", "ACFT MORE
+# THAN 12500 LBS", "GA ACFT ARR AND DEP", "TRANSIENT ACFT FOR PARKING"). Any other words after
+# them make the aircraft part of the closure's reason: "HEL CRASH ON RWY", "FOR HEL ACCIDENT
+# INVESTIGATION", "MIL ACFT ACTIVITY", "FOR MIL ACFT EXERCISE", and "MEDEVAC HEL ONLY", which
+# leaves only those flying, are closed.
+_NAMED_TAIL = re.compile(
+    rf"\s*(?:{_HOW}(?:\s*(?:\bAND\b|/|&)\s*{_HOW})*)?\s*(?:(?:FOR\s+)?{_FOR_TRAFFIC})?\s*", re.I
+)
+# The items of the traffic, each closed: "TO ALL CIV AND MIL ACFT" is closed to every civil flight
+# and every military one ("TOUCH AND GO" is one).
+_TO_ITEMS = re.compile(r"\s*&\s*|\s+AND(?!\s+GO\b)\s+", re.I)
 # A later item that is only a word for flights, or for how they fly (arriving, departing, taking
 # off, landing, IFR), takes the kind before it: "TO ALL TRANSIENT ACFT AND OPS" is transient
 # operations, "TO MIL ARR AND DEP" military departures, "TO TRANSIENT VFR AND IFR ACFT" transient
@@ -309,13 +344,16 @@ def closes_to_airlines(reason: str | None, now: datetime) -> bool:
     closing is not the airport's), and then:
 
     * "CLSD TO <traffic>" closes it to that traffic alone, the traffic ending at its exception,
-      what it includes ("INCLUDING"), its reason ("DUE", "FOR"; never what flights come for: "TO
-      ALL ACFT FOR TNG", "FOR PARKING" or "FOR HIRE" is that traffic alone), whom to call
-      ("CTC"), its work ("WIP"), a clearance ("WITHOUT PPR", "WITHOUT PRIOR APPROVAL", "WITHOUT
-      AMGR APPROVAL", as "EXC PPR"), its hours or its dates. Traffic named with no "TO" ("CLSD
-      TRANSIENT ACFT", "CLSD FOR HEL OPS", "CLSD ACFT MORE THAN 12500 LBS") is read as after "TO"
-      where it names aircraft of a narrower kind or a size; any other words there are the
-      closure's reason ("CLSD FOR SNOW REMOVAL"). Its items
+      what it includes ("INCLUDING"), its reason ("DUE", "FOR"; never what flights come for
+      where it ends the traffic: "TO ALL ACFT FOR TNG", "FOR PARKING" or "FOR HIRE" is that
+      traffic alone, "FOR TRAINING EXERCISE" or "FOR PARKING LOT CONSTRUCTION" a reason), whom to
+      call ("CTC"), its work ("WIP"), a clearance ("WITHOUT PPR", "WITHOUT PRIOR APPROVAL",
+      "WITHOUT AMGR APPROVAL", as "EXC PPR"), its hours, its dates or the sentence's end.
+      Traffic named with no "TO" ("CLSD TRANSIENT ACFT", "CLSD FOR HEL OPS", "CLSD ACFT MORE THAN
+      12500 LBS") is read as after "TO" where it names aircraft of a narrower kind or a size and
+      ends with them, before its first comma; any other words there are the closure's reason
+      ("CLSD FOR SNOW REMOVAL", "CLSD SNOW REMOVAL, GA ACFT CTC FBO", "CLSD HEL CRASH ON RWY",
+      "CLSD MEDEVAC HEL ONLY"). Its items
       ("AND", "&") are each closed, and it counts when one of them is every flight or airline
       flights (scheduled, air carrier, passenger) and names no narrower kind ("TO ALL CIV AND MIL
       ACFT", "TO SKED AND NON SKED ACFT"). A later item that is only a word for flights or for
@@ -455,6 +493,29 @@ def _some_flights(traffic: str) -> bool:
     return not any(_closes_item(item) for item in items)
 
 
+def _named_traffic(words: str) -> str:
+    """The words after "CLSD" with no "TO" that may name its traffic: up to the first comma
+    (_COMMA), unless the words before it are kinds alone ("TRANSIENT, GA AND MIL ACFT" is one
+    list)."""
+    clauses = _COMMA.split(words)
+    traffic = clauses[0]
+    for clause in clauses[1:]:
+        if not _narrow(traffic) or not _KINDS_ALONE.fullmatch(_NARROW_TRAFFIC.sub(" ", traffic)):
+            break
+        traffic = f"{traffic}, {clause}"
+    return traffic
+
+
+def _ends_with_aircraft(words: str) -> bool:
+    """Whether words name aircraft and end with them: after the last word for them, nothing, or
+    only a size, how they fly or what they come for (_NAMED_TAIL)."""
+    ends = [found.end() for found in _AIRCRAFT.finditer(words)]
+    if not ends:
+        return False
+    tail = words[ends[-1] :]
+    return _NAMED_TAIL.fullmatch(tail) is not None or _sized(tail)
+
+
 def _to_airlines(rest: str) -> bool:
     """Whether the words after "CLSD" leave the airport closed to airline flights."""
     rest = _NO_EXCEPTIONS.sub(" ", rest)
@@ -466,9 +527,9 @@ def _to_airlines(rest: str) -> bool:
         # Traffic named with no "TO": aircraft of a narrower kind or a size are that traffic
         # alone, as after "TO"; any other words are the closure's reason.
         named = _CLOSED_NAMED.match(rest)
-        traffic = "" if named is None else named.group("traffic")
+        traffic = "" if named is None else _named_traffic(named.group("traffic"))
         if (
-            _AIRCRAFT.search(traffic)
+            _ends_with_aircraft(traffic)
             and (_narrow(traffic) or _sized(traffic))
             and _some_flights(traffic)
         ):

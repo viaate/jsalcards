@@ -166,6 +166,22 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR PARKING", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ACFT FOR OVERNIGHT PARKING", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR HIRE", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR HIRE OR REWARD", False),
+        # With a word for the flights or their work after it, several joined, and up to an
+        # exception, a clearance, whom to call, hours, or the sentence's end.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR PATTERN WORK", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR BANNER TOWING", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR STUDENT SOLO", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG FLTS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TRAINING PURPOSES", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TOUCH AND GO LDG", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG AND PATTERN WORK", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TRAINING AND TO TRANSIENT ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT FOR HIRE EXC MEDEVAC", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG WITHOUT PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG, CTC AMGR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG DLY 0200-1000", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG. CTC AMGR 555-1212", False),
         # Unscheduled, however it is written, is not scheduled.
         ("!AAA 01/001 AAA AD AP CLSD TO UN-SKED ACR", False),
         ("!AAA 01/001 AAA AD AP CLSD TO UN SKED ACFT", False),
@@ -176,6 +192,17 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!AAA 01/001 AAA AD AP CLSD ACFT MORE THAN 12500 LBS", False),
         ("!AAA 01/001 AAA AD AP CLSD FOR ACFT WITH WINGSPAN MORE THAN 118FT", False),
         ("!AAA 01/001 AAA AD AP CLSD NON SKED TRANSIENT GA ACFT EXC PPR", False),
+        # Up to how they fly or what they come for after the aircraft, and a list of kinds
+        # before a comma.
+        ("!AAA 01/001 AAA AD AP CLSD GA ACFT ARR AND DEP", False),
+        ("!AAA 01/001 AAA AD AP CLSD TRANSIENT ACFT FOR PARKING", False),
+        ("!AAA 01/001 AAA AD AP CLSD FOR ACFT PARKING", False),
+        ("!AAA 01/001 AAA AD AP CLSD TRANSIENT, GA AND MIL ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD GA ACFT, SNOW REMOVAL", False),
+        ("!AAA 01/001 AAA AD AP CLSD ACFT OVER 12,500 LBS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT OVER 12.5 TONS", False),
+        # The traffic ends at the sentence's end, after "TO" too.
+        ("!AAA 01/001 AAA AD AP CLSD TO TRANSIENT ACFT. SNOW REMOVAL IN PROGRESS", False),
         # One kind's takeoffs or landings are that kind's alone.
         ("!AAA 01/001 AAA AD AP CLSD TO VFR TKOF", False),
         ("!AAA 01/001 AAA AD AP CLSD TO MIL LDG", False),
@@ -271,6 +298,30 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD SNOW REMOVAL OPS", True),
         ("!DDD 11/001 DDD AD AP CLSD FOR MIL EXERCISE", True),
         ("!DDD 11/001 DDD AD AP CLSD ALL ACFT AND HEL", True),
+        # What flights come for is their kind only where it ends the traffic; with other words
+        # after it, it is the closure's reason.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT FOR TRAINING EXERCISE", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT FOR TRAINING FIRE", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT FOR PRACTICE AIRSHOW", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT FOR PARKING APRON REHABILITATION", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT FOR PARKING LOT CONSTRUCTION", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT FOR TRAINING AND SNOW REMOVAL", True),
+        # With no "TO", aircraft named after the sentence's end or a comma, or with other words
+        # after them, are not its traffic but part of what it says: the airport stays closed.
+        ("!DDD 11/001 DDD AD AP CLSD SNOW REMOVAL IN PROGRESS, TRANSIENT ACFT CTC FBO", True),
+        ("!DDD 11/001 DDD AD AP CLSD SNOW REMOVAL, GA ACFT CTC FBO", True),
+        ("!DDD 11/001 DDD AD AP CLSD SNOW REMOVAL. ACFT OVER 12500 LBS PPR", True),
+        ("!DDD 11/001 DDD AD AP CLSD SNOW REMOVAL. ACFT MORE THAN 12500 LBS USE CAUTION", True),
+        ("!DDD 11/001 DDD AD AP CLSD MIL EXERCISE IN PROGRESS, CIV ACFT CTC TWR", True),
+        ("!DDD 11/001 DDD AD AP CLSD AIRSHOW. HEL RIDES AVBL", True),
+        ("!DDD 11/001 DDD AD AP CLSD MEDEVAC HEL ONLY", True),
+        ("!DDD 11/001 DDD AD AP CLSD HEL CRASH ON RWY", True),
+        ("!DDD 11/001 DDD AD AP CLSD FOR HEL ACCIDENT INVESTIGATION", True),
+        ("!DDD 11/001 DDD AD AP CLSD FOR MIL ACFT EXERCISE", True),
+        ("!DDD 11/001 DDD AD AP CLSD MIL ACFT ACTIVITY", True),
+        # After "TO", the traffic ends at the sentence's end too.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT SNOW REMOVAL. TRANSIENT ACFT CTC FBO", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT; TRANSIENT ACFT CTC FBO", True),
         # Every flight in other words: air traffic, every type, every one but emergencies.
         ("!DDD 11/001 DDD AD AP CLSD TO ALL AIR TRAFFIC", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL AERONAUTICAL OPS", True),
