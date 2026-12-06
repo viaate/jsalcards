@@ -301,6 +301,11 @@
   }
   /** The last one framed, framed again as the window changes size (onMount). */
   let framed: Framing | null = null;
+  /**
+   * How many times the page had sent the map home (Basemap homes) when it was framed: once the
+   * wordmark has sent it home since, a resize leaves it there.
+   */
+  let homesAtFrame = 0;
 
   /**
    * `framing` in the middle of the map left clear of the panel, as near as the map's limits
@@ -313,6 +318,7 @@
    */
   function frame(framing: Framing, instant = false): void {
     framed = framing;
+    homesAtFrame = map.homes;
     const room = panelPadding();
     const camera = map.map.cameraForBounds(framing.bounds, {
       padding: room,
@@ -569,9 +575,9 @@
     map.setReach(flightsReach());
     // A window that changes size (a phone turned) takes the map back to the whole country unless
     // someone has moved it (the basemap's own resize, which runs first): what the panel shows is
-    // framed again, at once.
+    // framed again, at once, unless the wordmark has sent the map home since, where it stays.
     const onResize = (): void => {
-      if (framed !== null && map.national) frame(framed, true);
+      if (framed !== null && map.national && map.homes === homesAtFrame) frame(framed, true);
     };
     map.map.on('resize', onResize);
     return () => {

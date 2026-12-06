@@ -220,6 +220,13 @@ export interface Basemap {
    */
   showHome(options?: { animate?: boolean }): void;
   /**
+   * How many times the page has sent the map home (showHome above, the
+   * wordmark's way back), not counting the map's own way home as the window
+   * changes size: a mode that keeps its own framing through a resize can tell
+   * a map sent home since it framed from one still at its framing.
+   */
+  readonly homes: number;
+  /**
    * Makes the area around `place` the home view, and glides there; false, and
    * nothing moves, for a place off the continental US.
    */
@@ -926,6 +933,8 @@ export async function createBasemap({
   };
   let moved = false;
   let national = start === null;
+  /** How many times the page has sent the map home (Basemap homes). */
+  let homes = 0;
   /** Whether the map opens on the national view, the one the inline still draws. */
   const opensNational = start === null && homeIsNational();
   let live = false;
@@ -2111,7 +2120,13 @@ export async function createBasemap({
       schoolKinds = { public: kinds.public, private: kinds.private };
       filterSchoolKinds();
     },
-    showHome,
+    showHome: (options) => {
+      homes += 1;
+      showHome(options);
+    },
+    get homes() {
+      return homes;
+    },
     showNear,
     goTo,
     flyTo,

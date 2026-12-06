@@ -3852,6 +3852,48 @@ test.describe('airports off the continent', () => {
     }
   });
 
+  test('stays on the whole country as the window changes size once the wordmark has sent the map home', async ({
+    page,
+  }) => {
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    // Guam, across the antimeridian, on a phone turned on its side; Denver on a desktop window
+    // made smaller: the panel stays open, and the map where the wordmark sent it.
+    for (const [code, [width, height], [toWidth, toHeight]] of [
+      ['GUM', [390, 844], [844, 390]],
+      ['DEN', [1280, 800], [1100, 760]],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/?mode=flights&airport=${code}`);
+      await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+      await expect
+        .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+        .toContain(code);
+      const [airportLon, airportLat] = PLACES.get(code) ?? [0, 0];
+      await expect
+        .poll(async () => {
+          const { lon, lat, zoom } = await offshoreView(page, []);
+          const across = Math.abs(((((lon - airportLon + 540) % 360) + 360) % 360) - 180);
+          return across < 4 && Math.abs(lat - airportLat) < 4 && zoom >= 5;
+        })
+        .toBe(true);
+      await page.locator('.wordmark').click();
+      const national = async (): Promise<boolean> => {
+        const { lon, lat, zoom } = await offshoreView(page, []);
+        return Math.abs(lon - -95.86) < 1 && Math.abs(lat - 40) < 3 && zoom < 4.5;
+      };
+      await expect.poll(national, { timeout: 15_000 }).toBe(true);
+      await page.setViewportSize({ width: toWidth, height: toHeight });
+      // The map has taken the window's new size, and come to rest.
+      await page.waitForFunction(
+        (wide) => document.querySelector('.maplibregl-canvas')?.clientWidth === wide,
+        toWidth,
+      );
+      await page.waitForTimeout(400);
+      expect(await national(), code).toBe(true);
+      await expect(page.locator('.mode-ui .detail')).toBeVisible();
+    }
+  });
+
   test('writes no view to the address over Hawaii, and the view over Kansas as before', async ({
     page,
   }) => {
