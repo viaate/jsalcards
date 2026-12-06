@@ -550,6 +550,16 @@
 }
 
 /*
+ * The airports' codes (layer.ts AIRPORT_TAGS) show with the map they are drawn for: until the
+ * map's first complete frame its canvas is hidden and the page's still of the whole country shows
+ * in its place (index.html), where codes placed for the map's own view (an island's, say) would
+ * stand over the wrong places.
+ */
+.maplibregl-map:not(.is-live) .flights-airport-tags {
+  visibility: hidden;
+}
+
+/*
  * Trips (flights spec D12, D18, D19): Save and the trip's other actions are Schools' pin and
  * share actions (DetailPanel.svelte .action), words with their marks and no boxes.
  */

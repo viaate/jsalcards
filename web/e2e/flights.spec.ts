@@ -4096,4 +4096,38 @@ test.describe('airports off the continent', () => {
     await expect(page).toHaveURL(/airport=HNL/);
     expect(await page.evaluate(() => history.length)).toBe(entries);
   });
+
+  test("draws the airports' codes only with the map they are for, never over the page's still", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    await page.goto('/?mode=flights&airport=HNL');
+    await expect
+      .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 60_000 })
+      .toContain('HNL');
+    await expect(page.locator('.maplibregl-map.is-live')).toHaveCount(1, { timeout: 30_000 });
+    const overlay = page.locator('canvas.flights-airport-tags');
+    const shown = (): Promise<string> =>
+      overlay.evaluate((node) => getComputedStyle(node).visibility);
+    expect(await shown()).toBe('visible');
+    // Until the map's first complete frame (no is-live), hidden with the map's own canvas, by a
+    // rule that comes with Flights' own styles, not the page's.
+    const rule = await page.evaluate(() => {
+      const map = document.querySelector('.maplibregl-map');
+      map?.classList.remove('is-live');
+      for (const sheet of Array.from(document.styleSheets)) {
+        for (const each of Array.from(sheet.cssRules)) {
+          if (each instanceof CSSStyleRule && each.selectorText.includes('flights-airport-tags'))
+            return { selector: each.selectorText, href: sheet.href };
+        }
+      }
+      return null;
+    });
+    expect(await shown()).toBe('hidden');
+    expect(rule?.selector).toContain(':not(.is-live)');
+    expect(rule?.href ?? '').toMatch(/\/assets\/[\w-]+\.css$/);
+    await page.evaluate(() => document.querySelector('.maplibregl-map')?.classList.add('is-live'));
+    expect(await shown()).toBe('visible');
+  });
 });
