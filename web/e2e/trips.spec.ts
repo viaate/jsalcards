@@ -18,6 +18,8 @@ async function open(page: Page, api: TripsApi, search: string, allUsual = false)
   await serveTripFlights(page, TRIPS_NOW, allUsual);
   await api.attach(page);
   await page.goto(`/${search}`);
+  // A slow runner can take seconds to start the app; each test's checks then wait on the mode.
+  await page.locator('.mode-ui').waitFor({ state: 'attached', timeout: 60_000 });
 }
 
 /**
