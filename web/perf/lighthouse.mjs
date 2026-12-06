@@ -41,11 +41,13 @@
  * same gates. `npm run perf:waitlist` runs both; CI's perf job runs it.
  *
  * --mode=flights measures the site opened in Flights mode (/?mode=flights), built into
- * dist-flights/ with a SYNTHETIC live file for every airport written into its data folder after
- * the build (perf/flights-fixture.mjs: made up for the run, never published), report in
- * perf/raw/lighthouse-flights.json. The file is a storm map, the costliest to draw: many
- * airports at risk, each tag at risk placed clear of the others, over the calm tags of every
- * view; --calm measures the usual day instead. The gates are the site's.
+ * dist-flights/ with a SYNTHETIC live file for every airport and a SYNTHETIC track record
+ * (flights/track-record.json, which the mode reads as it loads and the live site always has)
+ * written into its data folder after the build (perf/flights-fixture.mjs: both made up for the
+ * run, never published), report in perf/raw/lighthouse-flights.json. The live file is a storm
+ * map, the costliest to draw: many airports at risk, each tag at risk placed clear of the
+ * others, over the calm tags of every view; --calm measures the usual day instead. The gates
+ * are the site's.
  *
  * --theme=<id> measures the site with that theme kept on the device, as a
  * returning visitor who has put it on: built with VITE_THEMES_PREVIEW naming
