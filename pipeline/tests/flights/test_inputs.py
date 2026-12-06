@@ -182,6 +182,21 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG, CTC AMGR", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG DLY 0200-1000", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT FOR TNG. CTC AMGR 555-1212", False),
+        # Air tours are a kind of flight, and air carriers named with no "TO" are aircraft.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL AIR TOURS", False),
+        # Every-flight words with a narrower kind, or without "ALL" before a later item, are
+        # still that kind alone.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL MIL AIR TRAFFIC", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL OTHER TRANSIENT ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO HEL AND ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO TRANSIENT ACFT WITHOUT FAA APPROVAL", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL LIGHT ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD NON SKED ACR", False),
+        ("!AAA 01/001 AAA AD AP CLSD NON SKED AIR CARRIER OPS", False),
+        # An exception for landings and takeoffs on a runway lets airline flights in, as "EXC
+        # LDG AND TKOF" does.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC LDG AND TKOF ON RWY 09/27", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC CIV ACFT ON RWY 09/27", False),
         # Unscheduled, however it is written, is not scheduled.
         ("!AAA 01/001 AAA AD AP CLSD TO UN-SKED ACR", False),
         ("!AAA 01/001 AAA AD AP CLSD TO UN SKED ACFT", False),
@@ -330,6 +345,17 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD TO NON-EMERGENCY ACFT", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL NON EMERG TFC", True),
         ("!DDD 11/001 DDD AD AP CLSD TO NON-ESSENTIAL ACFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL CIV AIR TRAFFIC", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO GA AND ALL OTHER ACFT", True),
+        ("!DDD 11/001 DDD AD AP CLSD ALL ACFT OVER 12500 LBS AND ALL HEL AND ALL OTHER ACFT", True),
+        # A later item with its own "ALL" is its own, not the kind before it.
+        ("!DDD 11/001 DDD AD AP CLSD TO HEL AND ALL ACFT", True),
+        # Something out of service is a reason, not a size.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT RWY EDGE LIGHT OTS", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT ARFF INDEX NOT AVBL", True),
+        # One runway or one way alone in an exception leaves airline flights closed.
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC LDG ON RWY 09/27", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT EXC MEDEVAC ON RWY 09/27", True),
         # No exceptions is no exception.
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITH NO EXCEPTIONS", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT, NO EXCEPTIONS", True),
@@ -407,6 +433,8 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITHOUT PRIOR PERMISSION FROM AMGR", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT AND VEH WITHOUT AMGR APPROVAL", True),
         ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITH LESS THAN 24 HR PPR", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITHOUT FAA APPROVAL", True),
+        ("!DDD 11/001 DDD AD AP CLSD TO ALL ACFT WITHOUT ATC APPROVAL", True),
         # As are "NON PPR" and "WITH PPR".
         ("!DDD 11/001 DDD AD AP CLSD TO NON PPR ACFT", True),
         ("!DDD 11/001 DDD AD AP CLSD TO NON-PPR TFC", True),
