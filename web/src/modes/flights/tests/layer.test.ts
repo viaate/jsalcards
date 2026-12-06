@@ -196,12 +196,38 @@ function liveRead(): LiveRead {
 }
 
 describe('every airport’s dot, reckoned in turns', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('gives the same states as all at once', async () => {
     const read = liveRead();
     const zones = new Map(read.file.airports.map((entry) => [entry.code, 'America/Chicago']));
     const at = Date.parse('2026-01-05T14:00:00Z');
     expect(await dotStatesInTurns(read, zones, at)).toEqual(dotStates(read, zones, at));
     expect(await dotStatesInTurns(null, zones, at)).toEqual(new Map());
+  });
+
+  it('reckons no airport’s day in the task that read the file', async () => {
+    // The page's first time format starts the browser's date and time data, the longest piece of
+    // the work: in a task of its own, never with the read before it.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const read = liveRead();
+    const zones = new Map(read.file.airports.map((entry) => [entry.code, 'America/Chicago']));
+    const asked: string[] = [];
+    const watched = {
+      get(code: string): string | undefined {
+        asked.push(code);
+        return zones.get(code);
+      },
+    } as unknown as ReadonlyMap<string, string>;
+    const at = Date.parse('2026-01-05T14:00:00Z');
+    const states = dotStatesInTurns(read, watched, at);
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(asked).toEqual([]);
+    await vi.runAllTimersAsync();
+    expect(await states).toEqual(dotStates(read, zones, at));
+    expect(asked).toHaveLength(read.file.airports.length);
   });
 });
 
@@ -404,6 +430,30 @@ describe('the layer as it goes on the map', () => {
     expect(() => mount(map, new AbortController().signal)).toThrow();
     expect(map.container.querySelector(`.${AIRPORT_TAGS}`)).toBeNull();
     expect(map.repaints).toBe(0);
+  });
+
+  it('draws its first tags ahead, then goes on in one frame of the map that draws no tag anew', async () => {
+    const map = setUp();
+    const alive = new AbortController();
+    mount(map, alive.signal);
+    // Nothing on the map yet: the tags are being drawn ahead, in turns of their own.
+    expect(map.repaints).toBe(0);
+    await vi.runAllTimersAsync();
+    // On, in one frame.
+    expect(map.repaints).toBe(1);
+    const made = drawings.size;
+    map.fire('render');
+    const overlay = overlayOf(map);
+    expect(overlay.dataset.tags?.split(' ').sort()).toEqual([
+      'DEN:none',
+      'DFW:none',
+      'MCI:none',
+      'ORD:none',
+    ]);
+    // Every tag that frame drew was drawn ahead: it made no canvas of its own.
+    expect(drawings.size).toBe(made);
+    expect(drawings.get(overlay)?.images).toBe(4);
+    alive.abort();
   });
 
   it('draws its tags again only when they change, and asks for no new frame of the map', async () => {

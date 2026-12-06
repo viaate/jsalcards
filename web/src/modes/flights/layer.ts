@@ -31,6 +31,7 @@ import { BASEMAP_IDS } from '../../map/basemap/ids';
 import { yieldToMain } from '../../map/basemap/steps';
 import type { ScreenBox as Box } from '../../map/basemap/clearance';
 import { holdLabels } from './hold';
+import type { LabelHold } from './hold';
 import { nearCopy } from './reach';
 import { THEME_EVENT } from '../../theme/event';
 import { dayViews, todayView } from './chance';
@@ -102,11 +103,15 @@ function setDotState(
 
 /** How long each turn of dotStatesInTurns may run before the page gets the main thread back, ms. */
 const STATES_TURN_MS = 4;
+/** How long each turn of drawing the first tags ahead may run (mountFlightsLayer), ms. */
+const SPRITES_TURN_MS = 4;
 
 /**
  * dotStates in turns, each a task of its own: the first read reckons every airport's day in its
  * own zone, a time format each for the zones it has not met yet, so all at once it would hold
- * the page for one long task.
+ * the page for one long task. The first turn starts in a task of its own too, apart from the
+ * read that gave the file: the page's first time format starts the browser's date and time data,
+ * the longest piece of the work (some 15 ms on a fast machine, four times that on a slow phone).
  */
 export async function dotStatesInTurns(
   read: LiveRead | null,
@@ -114,6 +119,7 @@ export async function dotStatesInTurns(
   now: number,
 ): Promise<Map<string, DotState>> {
   const states = new Map<string, DotState>();
+  await yieldToMain();
   let turn = performance.now();
   for (const entry of read?.file.airports ?? []) {
     setDotState(states, entry, zones, now);
@@ -895,10 +901,15 @@ export function mountFlightsLayer(
 
   // An airport in trouble (LR-F12) or the open one: the map's names give way to its tag, as they
   // would to the map's own labels (hold.ts), and come back once it moves or goes. A calm
-  // tag gives way to the names instead: the basemap keeps its names on a calm day (D1).
-  const hold = holdLabels(map, () =>
-    signal.aborted ? [] : layout().held.map((spot) => spotBox(spot)),
-  );
+  // tag gives way to the names instead: the basemap keeps its names on a calm day (D1). Held
+  // from the frame the tags go on in (goOn).
+  let hold: LabelHold | null = null;
+  /** Whether the tags are on the map: once the first frame's are drawn ahead (below). */
+  let on = false;
+
+  /** A tag's look on the overlay: the open airport's with its ring, any other its own. */
+  const kindOf = (spot: TagSpot, point: Point): TagKind =>
+    spot.order < 0 ? (KIND_BY_ID.get(`${point.look}-picked`) ?? point.kind) : point.kind;
 
   /**
    * The tags drawn now: the held ones, then each calm one at the first spot about its airport
@@ -906,7 +917,7 @@ export function mountFlightsLayer(
    */
   const settle = (now: Laid): void => {
     const room = TAG_SPACE + AROUND_GAP / 2;
-    const names = hold.placed();
+    const names = hold?.placed() ?? [];
     const taken = [
       ...now.taken,
       ...names,
@@ -946,9 +957,7 @@ export function mountFlightsLayer(
     // The tags alone, where the layout put them: no dot for an airport with no tag (LR-F18.1).
     const tags: DrawnTag[] = [];
     for (const { spot, point } of shown) {
-      const kind =
-        spot.order < 0 ? (KIND_BY_ID.get(`${point.look}-picked`) ?? point.kind) : point.kind;
-      const sprite = spriteOf(kind, spot.code);
+      const sprite = spriteOf(kindOf(spot, point), spot.code);
       if (sprite === null) continue;
       const w = sprite.width * scale;
       const h = sprite.height * scale;
@@ -1011,7 +1020,7 @@ export function mountFlightsLayer(
     removeRoute();
     overlay.remove();
     // The names the tags held off come back.
-    hold.release();
+    hold?.release();
   };
 
   /** A tap this close to a tag's edge is on the tag, CSS px. */
@@ -1079,7 +1088,8 @@ export function mountFlightsLayer(
     }
     pointsDue = false;
     arcDue = false;
-    map.triggerRepaint();
+    // Before the tags go on, their first frame (goOn) takes what changed.
+    if (on) map.triggerRepaint();
   };
   const redraw = (next: boolean, line: boolean): void => {
     pointsDue ||= next;
@@ -1099,7 +1109,17 @@ export function mountFlightsLayer(
     if (overlay.dataset.boxes !== boxes) overlay.dataset.boxes = boxes;
   };
 
-  map.on('render', draw);
+  /** The tags go on, and the names give way to them, in one frame of the map. */
+  const goOn = (): void => {
+    if (signal.aborted) return;
+    on = true;
+    hold = holdLabels(map, () =>
+      signal.aborted ? [] : layout().held.map((spot) => spotBox(spot)),
+    );
+    map.on('render', draw);
+    map.triggerRepaint();
+  };
+
   map.on('click', onClick);
   map.on('styledata', onStyle);
   map.on('idle', onIdle);
@@ -1115,7 +1135,25 @@ export function mountFlightsLayer(
     },
     { once: true },
   );
-  map.triggerRepaint();
+  // The tags the first frame draws, drawn ahead in turns of their own (SPRITES_TURN_MS), each a
+  // canvas of its own: all made in that frame, they held a phone's main thread for about a tenth
+  // of a second in the perf run, on top of the map's own frame. Then the tags go on, all at once.
+  const stopped = (): boolean => signal.aborted;
+  void (async () => {
+    await yieldToMain();
+    if (stopped()) return;
+    const first = layout();
+    let turn = performance.now();
+    for (const spot of [...first.held, ...first.calm]) {
+      const point = first.byPlace.get(spot.code);
+      if (point !== undefined) spriteOf(kindOf(spot, point), spot.code);
+      if (performance.now() - turn < SPRITES_TURN_MS) continue;
+      await yieldToMain();
+      if (stopped()) return;
+      turn = performance.now();
+    }
+    goOn();
+  })();
 
   return {
     show(next, isStale) {

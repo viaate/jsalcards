@@ -986,6 +986,30 @@ a reach of its own once it needs one (`web/src/modes/flights/reach.ts`, the base
 Run `npm run build:geo` in `web/` after `public/flights/airports.json` changes: the land map takes
 in each airport off the continental land, and the build stops if one is left off it.
 
+## The map's first frames on a phone
+
+CI's perf job measures Flights opened on a phone (`web/perf/lighthouse.mjs --mode=flights`, a
+storm map) with the site's gates, Performance 90 or more among them. Its machine has no graphics
+card: each frame of the map is drawn in software and read back by the page before the page shows
+it, some 10 to 25 ms of the main thread on a fast machine, which Lighthouse's slow phone counts
+four times over. So the code tags go on in one frame of the map (`web/src/modes/flights/layer.ts`):
+
+- The tags that frame draws are drawn ahead, each its own small canvas, in turns of a few ms, and
+  then go on all at once, the names giving way to them in the same frame. Made in that frame, they
+  held a slow phone's main thread about a tenth of a second longer.
+- The route's source and line go on only with the first route: an empty source put on with the
+  tags was read by the map's worker all the same, and its read came back as a frame of its own.
+- A change of the tags shown asks for no new frame: the names give way to the held tags alone,
+  which the frame's placing works out before the tags are drawn.
+- A frame that leaves the tags as they are (a tile or a name coming in) does not draw them again.
+- Every airport's day is reckoned in turns, the first apart from the file's read: the page's first
+  time format starts the browser's date and time data, about 15 ms on a fast machine.
+
+Before, the load drew three frames of the map with the tags (the first making every tag), and a
+phone's blocking time sat close to what the 90 allows, so the runner's speed decided the gate (on
+Dec 6, 2026, CI's three phone runs scored 91, 87 and 89, the run before 97, 94 and 99). What is
+drawn is the same.
+
 ## Turning Flights on
 
 Flights shows to visitors only once the lead turns it on (Nov 30 2026: off for the launch, as it
