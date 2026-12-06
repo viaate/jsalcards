@@ -4204,6 +4204,51 @@ test.describe('airports off the continent', () => {
     expect(Math.abs(view.zoom - 4.4)).toBeLessThan(1e-6);
   });
 
+  test('puts their land on as a phone turned on its side brings San Juan on screen, where Schools left the map off Florida', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    // Schools off Florida by a view link on a phone held upright, then Flights by the switch:
+    // San Juan is more than half a tag's width off the screen, so the continent's map alone.
+    await page.goto('/?at=24,-75,4.2');
+    await expectSchoolsWhole(page);
+    await switchTo(page, 'Flights');
+    await expect
+      .poll(async () => (await shownTags(page)).length, { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    const upright = await offshoreView(page, []);
+    await page.waitForTimeout(1000);
+    const before = await screenPoint(page, 'SJU');
+    expect(before.x > 390 + 20 || before.y > 844 + 20).toBe(true);
+    expect(await reachState(page)).toEqual({ copies: false, reach: [] });
+    // Turned on its side, San Juan comes on screen: Puerto Rico's coast is drawn about its code,
+    // never the code alone on the water.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(
+      (wide) => document.querySelector('.maplibregl-canvas')?.clientWidth === wide,
+      844,
+    );
+    await expect
+      .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+      .toContain('SJU');
+    await expect
+      .poll(async () => (await reachState(page)).reach, { timeout: 15_000 })
+      .toEqual(expect.arrayContaining(REACHED));
+    expect((await reachState(page)).copies).toBe(true);
+    const view = await offshoreView(page, ['SJU']);
+    const point = view.points.SJU;
+    expect(point?.x).toBeGreaterThan(0);
+    expect(point?.x).toBeLessThan(844);
+    expect(point?.y).toBeGreaterThan(0);
+    expect(point?.y).toBeLessThan(390);
+    await expect
+      .poll(async () => (await offshoreView(page, ['SJU'])).points.SJU?.coast, { timeout: 15_000 })
+      .toBe(true);
+    // The zoom it had, not moved by the reach going on.
+    expect(Math.abs(view.zoom - upright.zoom)).toBeLessThan(1e-6);
+  });
+
   test('puts their land on as the keyboard comes to the map, before its first key, whose zoom in draws no frame zoomed out', async ({
     page,
   }) => {

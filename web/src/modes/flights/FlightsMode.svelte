@@ -308,10 +308,11 @@
    * Whether Alaska, Hawaii and the territories are on the map, their airports' land and the
    * limits that take it in (reach.ts): only once the map frames one of their airports or any
    * route (a link's, a pick's, Back's), the search takes the focus, a hand moves the map or the
-   * keyboard comes to it, which could take it there (onMount), or the mode starts on a view with
-   * one of their airports in it. Never at the mode's first view of the whole country, whose work
-   * is the continental map's alone, as quick as before on a phone, nor for an airport on the
-   * continent, framed under the continent's own limits. Off again as the mode goes.
+   * keyboard comes to it, which could take it there (onMount), or the map shows one of their
+   * airports as the mode starts or the window changes size. Never at the mode's first view of the
+   * whole country, whose work is the continental map's alone, as quick as before on a phone, nor
+   * for an airport on the continent, framed under the continent's own limits. Off again as the
+   * mode goes.
    */
   let reached = false;
   function reachOut(): void {
@@ -698,8 +699,12 @@
     // A window that changes size (a phone turned) takes the map back to the whole country unless
     // someone has moved it (the basemap's own resize, which runs first): what the panel shows is
     // framed again, at once, unless the wordmark has sent the map home since, where it stays.
+    // Where the map stays off the whole country, an airport off the continent that the new size
+    // brings on screen has its land drawn under its code, never the code alone on the water (San
+    // Juan's, off Florida, a phone turned on its side).
     const onResize = (): void => {
       if (framed !== null && map.national && map.homes === homesAtFrame) frame(framed, true);
+      if (!reached && airports !== null && offshoreOnScreen(airports)) reachOut();
     };
     map.map.on('resize', onResize);
     return () => {
