@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LIVE_FRESH_MINUTES,
+  WAIVERS_PUBLISHED,
   createFlightsFiles,
   faaLive,
   isStale,
@@ -190,6 +191,27 @@ describe('waivers (waivers spec W2)', () => {
   function withWaiver(change: Record<string, unknown>): ReturnType<typeof readWaivers> {
     return readWaivers({ ...file, waivers: [{ ...file.waivers[0], ...change }] });
   }
+
+  it('asks for no waivers file while none is published, and reads it once one is', async () => {
+    // No job publishes flights/waivers.json yet: a build that does not say VITE_WAIVERS=on asks
+    // for nothing, so no view fetches a file that is not there, and says nothing of waivers.
+    expect(WAIVERS_PUBLISHED).toBe(false);
+    const asked: string[] = [];
+    const fetcher = (url: string): Promise<Response> => {
+      asked.push(url);
+      return Promise.resolve(Response.json(file));
+    };
+    const root = 'https://live.invalid/v1/';
+    const shipped = 'https://site.invalid/flights/airports.json';
+    expect(await createFlightsFiles(fetcher, root, shipped).waivers()).toBeNull();
+    expect(await createFlightsFiles(fetcher, root, shipped, false).waivers()).toBeNull();
+    expect(asked).toEqual([]);
+    // Where a build says it is published, it is read afresh each time.
+    const files = createFlightsFiles(fetcher, root, shipped, true);
+    expect((await files.waivers())?.airlines.get('DL')?.state).toBe('checked');
+    expect(await files.waivers()).not.toBeNull();
+    expect(asked).toEqual([`${root}flights/waivers.json`, `${root}flights/waivers.json`]);
+  });
 
   it('says nothing of waivers with no file or an old one, never "just now"', () => {
     // No waivers file on the host (a 404 reads as null): no card, no line at all.

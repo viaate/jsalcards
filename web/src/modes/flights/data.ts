@@ -29,6 +29,17 @@ export const LIVE_FRESH_MINUTES = 60;
 export const FAA_FRESH_MINUTES = 30;
 /** A waivers read past 2 hours says nothing (waivers spec W2, W8). */
 export const WAIVERS_FRESH_MINUTES = 120;
+/**
+ * Whether this build asks for the waivers file. The file is the waivers checker's (waivers spec
+ * W7), and no job publishes it yet: a Flights pass has no waivers to write, and any file it wrote
+ * would be read as airlines' pages checked just now, each airline flying there named as one we
+ * could not check (W8). Until the checker publishes it and this says so, the page asks for
+ * nothing, so no airport, flight or trips view fetches a file that is not there (a 404 the
+ * browser logs as an error), and says nothing of waivers, as for a missing or old file. A test
+ * or local build may say VITE_WAIVERS=on, as every e2e build does (docs/flights.md, "The waivers
+ * file").
+ */
+export const WAIVERS_PUBLISHED: boolean = import.meta.env.VITE_WAIVERS === 'on';
 /** How often the page looks for a newer pass while Flights shows. */
 export const POLL_MS = 5 * 60_000;
 
@@ -679,6 +690,7 @@ export function createFlightsFiles(
   fetcher: Fetcher = (url, init) => fetch(url, init),
   root: string = flightsRoot(),
   shipped: string = shippedAirportsUrl(),
+  readsWaivers: boolean = WAIVERS_PUBLISHED,
 ): FlightsFiles {
   const kept = new Map<string, Promise<unknown>>();
   const once = <T>(key: string, read: () => Promise<T>): Promise<T> => {
@@ -724,8 +736,9 @@ export function createFlightsFiles(
         const value = await readJson(fetcher, at('flights/track-record.json'));
         return isTrackRecord(value) ? value : null;
       }),
-    // Read afresh each time: its age decides what it may say.
-    waivers: async () => readWaivers(await readJson(fetcher, at('flights/waivers.json'), true)),
+    // Read afresh each time: its age decides what it may say. None while none is published.
+    waivers: async () =>
+      readsWaivers ? readWaivers(await readJson(fetcher, at('flights/waivers.json'), true)) : null,
   };
 }
 

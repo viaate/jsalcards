@@ -32,6 +32,11 @@ interface ImportMetaEnv {
    * owner's screenshots and the e2e's own build, never the site's.
    */
   readonly VITE_THEMES_PREVIEW?: string;
+  /**
+   * "on" asks for the waivers file (modes/flights/data.ts WAIVERS_PUBLISHED), which no job
+   * publishes yet: set by the e2e's builds alone, never the site's.
+   */
+  readonly VITE_WAIVERS?: string;
 }
 
 interface ImportMeta {

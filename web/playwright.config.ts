@@ -18,6 +18,9 @@ import { GET_PORT, GET_URL } from './e2e/get-server';
 process.env.VITE_GET_REDIRECT = 'off';
 // Every e2e build shows Flights, whatever tools/flights-switch.ts says, so the flip changes no test.
 process.env.VITE_FLIGHTS = 'on';
+// Every e2e build asks for the waivers file, which no job publishes yet (src/modes/flights/data.ts
+// WAIVERS_PUBLISHED), so the specs serve one, or none, and check what the page says of it.
+process.env.VITE_WAIVERS = 'on';
 
 // Each agent or CI job picks its own port so parallel runs never share a server.
 const port = Number(process.env.E2E_PORT ?? '4173');

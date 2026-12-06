@@ -525,6 +525,18 @@ The host's tree is the site's, uploaded whole by every Schools deploy, so every 
 a budget (`live.HOST_BUDGET`, 200 MB): the archive 150 MB, the live files 1.5 MB, the monthly
 build 40 MB (a larger build is not published), each held by a test.
 
+## The waivers file
+
+`v1/flights/waivers.json`, the airlines' free-change waivers the airport, flight and trips views
+tell of (`web/src/modes/flights/data.ts`, waivers spec W2, W7, W8), is the waivers checker's: its
+schema and its job are the waivers lane's, which has not landed. No job publishes it yet, and the
+live pass does not write one: it has no waivers to say, and a file it wrote would be read as the
+airlines' pages checked just now, every airline flying from the airport named as one we could
+not check. So the page asks for it only in a build that says `VITE_WAIVERS=on`
+(`data.ts` `WAIVERS_PUBLISHED`; every e2e build does, and serves one or none), and otherwise asks
+for nothing and says nothing of waivers, as for a missing or old file, with no request for a
+file that is not there. The commit that publishes the checker's file turns it on for the site.
+
 ## The live loop
 
 `snowlight flights loop --until +300m` (`pipeline/snowlight/flights/loop.py`), the `live` job of
