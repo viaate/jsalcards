@@ -27,6 +27,17 @@
  *
  * The national and home views themselves are always allowed, so nothing
  * moves on load or when the map takes over from the inline still.
+ *
+ * A mode can widen these limits with a reach of its own (MapReach): Flights'
+ * airports in Alaska, Hawaii and the territories, on land the continental
+ * files leave out. Its land counts as land, held by the same leash, but no
+ * closer in than the reach's own zoom (street tiles there are cut away by the
+ * US mask, and the reach's outline is drawn for the national view); the map
+ * zooms out until all of it fits; and the center is free of CENTER_BOUNDS
+ * and reads in whichever copy of the world it is in, as Guam lies past the
+ * antimeridian. Links are still held to CENTER_BOUNDS: a view outside them is
+ * recorded as none (src/state/url-store.ts). With no reach (Schools, and
+ * every view a link opens on) the limits are exactly as above.
  * Everything here is plain math on Web Mercator world units (0..1, y
  * growing southward, as MapLibre uses), so the map, links and tests share
  * one implementation.
@@ -115,6 +126,46 @@ export const NEARBY_ZOOM = 10;
  */
 export const NEARBY_SLACK = 0.25;
 
+/**
+ * Land past the continental US a mode's map also shows (Flights' Alaska,
+ * Hawaii and territories: src/modes/flights/reach.ts), and how.
+ */
+export interface MapReach {
+  /**
+   * Where the land is, in US_LAND's shape (us-reach.ts): bands of `step`
+   * degrees from `start`, each with its pieces as west, east, south, north
+   * quadruples. Land past the antimeridian runs west of -180, so it is one
+   * span with the continental US.
+   */
+  readonly land: {
+    readonly start: number;
+    readonly step: number;
+    readonly runs: readonly (readonly number[])[];
+  };
+  /** West, south, east, north of that land, as its runs have it. */
+  readonly bounds: readonly [number, number, number, number];
+  /** The closest the map zooms in over that land. */
+  readonly maxZoom: number;
+  /** Its outline, GeoJSON, which the map draws as it draws the country's (index.ts). */
+  readonly outline: string;
+}
+
+/** A reach as the limits hold it, in world units. */
+export interface ReachLimits {
+  /** Its land as rectangles, as LAND has the continental US: x0, y0, x1, y1 in turn. */
+  readonly land: Float64Array;
+  /** The closest the map zooms in over that land. */
+  readonly maxZoom: number;
+  /** The rectangle the screen stays inside: the national view's area and room for all the land. */
+  readonly area: Box;
+  /**
+   * The middle of all the land across: a center is read in the copy of the
+   * world whose land is nearest it, so one MapLibre hands over wrapped comes
+   * back in the copy it came in.
+   */
+  readonly middle: number;
+}
+
 /** The limits for one screen. Recompute them whenever the screen or the frame changes size. */
 export interface ViewLimits {
   /** The screen, in CSS pixels. */
@@ -144,6 +195,11 @@ export interface ViewLimits {
     readonly dx: number;
     readonly dy: number;
   };
+  /**
+   * A mode's reach (MapReach), or null: then the limits are the continental
+   * US's alone, as Schools has them. With one, `minZoom` takes in its land too.
+   */
+  readonly reach: ReachLimits | null;
 }
 
 function clamp(value: number, low: number, high: number): number {
@@ -169,23 +225,28 @@ const US_BOX = boxOf(US_BOUNDS);
 const CENTER_BOX = boxOf(CENTER_BOUNDS);
 
 /**
- * The land map as rectangles in world units, one per piece of land in each
+ * A land map as rectangles in world units, one per piece of land in each
  * band of latitude: x0, y0, x1, y1 (north-west and south-east corners) in turn.
  */
-const LAND = Float64Array.from(
-  US_LAND.runs.flatMap((run) => {
-    const corners: number[] = [];
-    for (let i = 0; i + 3 < run.length; i += 4) {
-      corners.push(
-        mercatorXFromLng(item(run, i)),
-        mercatorYFromLat(item(run, i + 3)),
-        mercatorXFromLng(item(run, i + 1)),
-        mercatorYFromLat(item(run, i + 2)),
-      );
-    }
-    return corners;
-  }),
-);
+function landRects(runs: readonly (readonly number[])[]): Float64Array {
+  return Float64Array.from(
+    runs.flatMap((run) => {
+      const corners: number[] = [];
+      for (let i = 0; i + 3 < run.length; i += 4) {
+        corners.push(
+          mercatorXFromLng(item(run, i)),
+          mercatorYFromLat(item(run, i + 3)),
+          mercatorXFromLng(item(run, i + 1)),
+          mercatorYFromLat(item(run, i + 2)),
+        );
+      }
+      return corners;
+    }),
+  );
+}
+
+/** The continental land map (us-reach.ts) as rectangles. */
+const LAND = landRects(US_LAND.runs);
 
 /** SHORE_SLACK in world units, the same across and down, as a leash is. */
 const SLACK = SHORE_SLACK / 360;
@@ -194,9 +255,16 @@ const SLACK = SHORE_SLACK / 360;
  * The limits for a screen of `size` whose national view fits the US inside
  * `insets`, and whose home view is the area around `near`, centered in the
  * frame, when that is on the continental US (nearUs), else the national
- * view. A frame with no area falls back to the whole screen.
+ * view. A frame with no area falls back to the whole screen. With a `reach`,
+ * the map also shows that land (reachedLimits); without one, the limits are
+ * the continental US's alone.
  */
-export function viewLimits(size: Size, insets: Insets, near: Place | null = null): ViewLimits {
+export function viewLimits(
+  size: Size,
+  insets: Insets,
+  near: Place | null = null,
+  reach: MapReach | null = null,
+): ViewLimits {
   const width = Number.isFinite(size.width) ? Math.max(0, size.width) : 0;
   const height = Number.isFinite(size.height) ? Math.max(0, size.height) : 0;
   let innerWidth = width - insets.left - insets.right;
@@ -243,8 +311,9 @@ export function viewLimits(size: Size, insets: Insets, near: Place | null = null
       y1: fitY + halfHeight,
     },
     frame: { width: innerWidth, height: innerHeight, dx: offsetX, dy: offsetY },
+    reach: null,
   };
-  if (near === null || !nearUs(near)) return limits;
+  if (near === null || !nearUs(near)) return reach === null ? limits : reachedLimits(limits, reach);
   // The place at the frame's center: the screen's center that far back from it.
   const nearScale = TILE_SIZE * 2 ** NEARBY_ZOOM;
   const home = constrainView(limits, {
@@ -252,7 +321,62 @@ export function viewLimits(size: Size, insets: Insets, near: Place | null = null
     lon: lngFromMercatorX(mercatorXFromLng(near.lon) - offsetX / nearScale),
     zoom: NEARBY_ZOOM,
   });
-  return { ...limits, home };
+  const nearby = { ...limits, home };
+  return reach === null ? nearby : reachedLimits(nearby, reach);
+}
+
+/**
+ * `limits` widened to take in a reach's land. The widest zoom fits the
+ * continental US and the reach's land together into the frame, less
+ * ZOOM_SLACK, never so wide that the screen shows more than the world across
+ * (the US twice), nor narrower than the national view's widest. The screen
+ * stays inside that fit's screen at the widest zoom, grown by VIEW_MARGIN,
+ * and the national view's own area. Everything the continental limits allow,
+ * these allow too: the national and home views are still allowed exactly.
+ */
+function reachedLimits(limits: ViewLimits, reach: MapReach): ViewLimits {
+  const land = landRects(reach.land.runs);
+  const [west, south, east, north] = reach.bounds;
+  const box: Box = {
+    x0: Math.min(US_BOX.x0, mercatorXFromLng(west)),
+    y0: Math.min(US_BOX.y0, mercatorYFromLat(north)),
+    x1: Math.max(US_BOX.x1, mercatorXFromLng(east)),
+    y1: Math.max(US_BOX.y1, mercatorYFromLat(south)),
+  };
+  const { width, height, frame } = limits;
+  const fitScale =
+    frame.width > 0 && frame.height > 0
+      ? Math.min(frame.width / (box.x1 - box.x0), frame.height / (box.y1 - box.y0))
+      : TILE_SIZE * 2 ** MIN_ZOOM;
+  const fitZoom = Math.log2(fitScale / TILE_SIZE);
+  // The world once across the screen, at most.
+  const oneWorld = width > 0 ? Math.log2(width / TILE_SIZE) : MAPLIBRE_MIN_ZOOM;
+  const minZoom = clamp(
+    Math.max(fitZoom - ZOOM_SLACK, oneWorld),
+    MAPLIBRE_MIN_ZOOM,
+    limits.minZoom,
+  );
+  const scale = TILE_SIZE * 2 ** fitZoom;
+  const fitX = (box.x0 + box.x1) / 2 - frame.dx / scale;
+  const fitY = (box.y0 + box.y1) / 2 - frame.dy / scale;
+  const widest = TILE_SIZE * 2 ** minZoom;
+  const halfWidth = (width / 2 / widest) * (1 + VIEW_MARGIN);
+  const halfHeight = (height / 2 / widest) * (1 + VIEW_MARGIN);
+  return {
+    ...limits,
+    minZoom,
+    reach: {
+      land,
+      maxZoom: clamp(reach.maxZoom, minZoom, limits.maxZoom),
+      area: {
+        x0: Math.min(fitX - halfWidth, limits.area.x0),
+        y0: Math.min(fitY - halfHeight, limits.area.y0),
+        x1: Math.max(fitX + halfWidth, limits.area.x1),
+        y1: Math.max(fitY + halfHeight, limits.area.y1),
+      },
+      middle: (box.x0 + box.x1) / 2,
+    },
+  };
 }
 
 /**
@@ -269,6 +393,7 @@ export function viewLimits(size: Size, insets: Insets, near: Place | null = null
  * and reads each rectangle once.
  */
 export function constrainView(limits: ViewLimits, view: MapView): MapView {
+  if (limits.reach !== null) return constrainReach(limits, limits.reach, view);
   const zoom = clamp(
     Number.isFinite(view.zoom) ? view.zoom : limits.fit.zoom,
     limits.minZoom,
@@ -321,6 +446,101 @@ export function constrainView(limits: ViewLimits, view: MapView): MapView {
     lon: clamp(lngFromMercatorX(nearestX), west, east),
     zoom,
   };
+}
+
+/**
+ * The nearest allowed center constrainReach has found so far, held here so a
+ * frame allocates nothing: its distance (squared, world units), where it is
+ * and at what zoom.
+ */
+const found = { distance: Infinity, x: 0, y: 0, zoom: 0 };
+
+/**
+ * Looks through `rects` at `zoom` for the allowed center nearest (x, y), in
+ * world copy `copy` (x and y in that copy's own units), as constrainView does
+ * for the continental land, cut to the reach's area alone, and notes it in
+ * `found`. True, and it looks no further, when the view is inside one at the
+ * zoom it was given (`given`): the view is allowed as it is.
+ */
+function nearestIn(
+  limits: ViewLimits,
+  area: Box,
+  rects: Float64Array,
+  zoom: number,
+  given: number,
+  x: number,
+  y: number,
+  copy: number,
+): boolean {
+  const scale = TILE_SIZE * 2 ** zoom;
+  const halfWidth = limits.width / 2 / scale;
+  const halfHeight = limits.height / 2 / scale;
+  const { frame } = limits;
+  const leashX = Math.max((LEASH * frame.width) / 2 / scale, SLACK);
+  const leashY = Math.max((LEASH * frame.height) / 2 / scale, SLACK);
+  const shiftX = frame.dx / scale;
+  const shiftY = frame.dy / scale;
+  const boxX0 = area.x0 + halfWidth;
+  const boxX1 = area.x1 - halfWidth;
+  const boxY0 = area.y0 + halfHeight;
+  const boxY1 = area.y1 - halfHeight;
+  for (let i = 0; i < rects.length; i += 4) {
+    const x0 = Math.max((rects[i] ?? 0) - leashX - shiftX, boxX0);
+    const x1 = Math.min((rects[i + 2] ?? 0) + leashX - shiftX, boxX1);
+    if (x0 > x1) continue;
+    const y0 = Math.max((rects[i + 1] ?? 0) - leashY - shiftY, boxY0);
+    const y1 = Math.min((rects[i + 3] ?? 0) + leashY - shiftY, boxY1);
+    if (y0 > y1) continue;
+    const cx = x < x0 ? x0 : x > x1 ? x1 : x;
+    const cy = y < y0 ? y0 : y > y1 ? y1 : y;
+    const distance = (cx - x) ** 2 + (cy - y) ** 2;
+    if (distance <= EPSILON ** 2 && zoom === given) return true;
+    // Equally near (the view inside both), the closer zoom.
+    if (distance < found.distance || (distance === found.distance && zoom > found.zoom)) {
+      found.distance = distance;
+      found.x = cx + copy;
+      found.y = cy;
+      found.zoom = zoom;
+    }
+  }
+  return false;
+}
+
+/**
+ * constrainView with a reach: the continental land at the view's zoom and
+ * the reach's land no closer than its own zoom, each grown by the leash and
+ * cut to the reach's area, in the copy of the world the view is in and the
+ * copies either side. A view inside a piece at its own zoom comes back
+ * exactly as given; any other comes back at the nearest allowed center, at
+ * the zoom of the piece that holds it (over the reach's land, no closer in
+ * than its own zoom), in the copy it was given in.
+ */
+function constrainReach(limits: ViewLimits, reach: ReachLimits, view: MapView): MapView {
+  const zoom = clamp(
+    Number.isFinite(view.zoom) ? view.zoom : limits.fit.zoom,
+    limits.minZoom,
+    limits.maxZoom,
+  );
+  if (!Number.isFinite(view.lat) || !Number.isFinite(view.lon)) {
+    return { lat: limits.fit.lat, lon: limits.fit.lon, zoom };
+  }
+  const x = mercatorXFromLng(view.lon);
+  const y = mercatorYFromLat(view.lat);
+  const reachZoom = Math.min(zoom, reach.maxZoom);
+  const nearest = Math.round(x - reach.middle);
+  found.distance = Infinity;
+  found.x = mercatorXFromLng(limits.fit.lon) + nearest;
+  found.y = mercatorYFromLat(limits.fit.lat);
+  found.zoom = zoom;
+  for (let copy = nearest - 1; copy <= nearest + 1; copy++) {
+    if (
+      nearestIn(limits, reach.area, LAND, zoom, zoom, x - copy, y, copy) ||
+      nearestIn(limits, reach.area, reach.land, reachZoom, zoom, x - copy, y, copy)
+    ) {
+      return { lat: view.lat, lon: view.lon, zoom };
+    }
+  }
+  return { lat: latFromMercatorY(found.y), lon: lngFromMercatorX(found.x), zoom: found.zoom };
 }
 
 /**

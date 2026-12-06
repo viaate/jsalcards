@@ -1,0 +1,488 @@
+// @vitest-environment node
+/**
+ * Flights' reach (reach.ts): Alaska, Hawaii and the territories on the map while Flights shows,
+ * every airport it lists on land the map takes in, the outline the map draws them by, and the
+ * camera's ways about them: the fit beside the panel zoomed out until the limits allow it, the
+ * flight there checked frame by frame, a route fitted the short way across the antimeridian.
+ */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  OPEN_SETTLE_MS,
+  OPEN_SETTLE_ZOOM,
+  settleEasing as basemapSettle,
+} from '../../../map/basemap/flight';
+import type { MapView } from '../../../map/basemap/bounds';
+import { constrainView, nearUs, viewLimits } from '../../../map/basemap/limits';
+import type { Insets, ViewLimits } from '../../../map/basemap/limits';
+import { OPENFREEMAP_MIN_ZOOM } from '../../../map/basemap/openfreemap';
+import { PRECACHE_GLOBS } from '../../../pwa/config';
+import {
+  OFFSHORE_MAX_ZOOM,
+  SETTLE_MS,
+  SETTLE_ZOOM,
+  flightsReach,
+  flyPath,
+  nearCopy,
+  panelRoom,
+  pathAllowed,
+  routeBounds,
+  sameView,
+  settleEasing,
+  framedView,
+} from '../reach';
+import type { Room } from '../reach';
+import { US_OFFSHORE, US_OFFSHORE_BOUNDS, US_OFFSHORE_FILE } from '../us-offshore';
+
+const WEB = new URL('../../../../', import.meta.url);
+
+// The page's address, which the outline's is read against (reach.ts flightsReach).
+beforeEach(() => {
+  vi.stubGlobal('document', { baseURI: 'https://snowlight.test/' });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+interface Place {
+  readonly code: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly per_day: number;
+}
+const AIRPORTS = (
+  JSON.parse(readFileSync(fileURLToPath(new URL('public/flights/airports.json', WEB)), 'utf8')) as {
+    airports: Place[];
+  }
+).airports;
+const OFFSHORE = AIRPORTS.filter((airport) => !nearUs(airport, 0));
+/** Routes flown to and from the islands, each way: Hawaii's, Alaska's, the Caribbean's, Guam's. */
+const FLOWN = [
+  ...['LAX', 'SFO', 'SEA', 'PDX', 'SAN', 'DEN', 'PHX', 'LAS', 'SLC', 'ORD', 'DFW', 'IAH'].map(
+    (code) => `HNL-${code}`,
+  ),
+  ...['ATL', 'MSP', 'JFK', 'EWR', 'BOS', 'GUM', 'PPG', 'OGG', 'KOA', 'LIH', 'ITO', 'ANC'].map(
+    (code) => `HNL-${code}`,
+  ),
+  ...['OGG-LAX', 'OGG-SFO', 'KOA-LAX', 'LIH-LAX'],
+  ...['SEA', 'PDX', 'ORD', 'DEN', 'LAS', 'PHX', 'MSP', 'ATL', 'DFW', 'SLC'].map(
+    (code) => `ANC-${code}`,
+  ),
+  ...[
+    'FAI',
+    'JNU',
+    'KTN',
+    'BET',
+    'OME',
+    'OTZ',
+    'BRW',
+    'ADQ',
+    'CDV',
+    'AKN',
+    'DLG',
+    'ADK',
+    'SCC',
+  ].map((code) => `ANC-${code}`),
+  ...['FAI-SEA', 'JNU-SEA', 'KTN-SEA', 'SIT-SEA'],
+  ...['EWR', 'JFK', 'MCO', 'MIA', 'ATL', 'BOS', 'PHL', 'CLT', 'IAD', 'FLL', 'ORD', 'DFW'].map(
+    (code) => `SJU-${code}`,
+  ),
+  ...['SJU-STT', 'SJU-STX', 'BQN-JFK', 'BQN-MCO', 'PSE-JFK'],
+  ...['STT-MIA', 'STT-ATL', 'STT-CLT', 'STT-JFK', 'STT-EWR', 'STT-BOS', 'STX-MIA', 'STX-ATL'],
+];
+const BUSIEST = AIRPORTS.filter((airport) => nearUs(airport, 0))
+  .sort((a, b) => b.per_day - a.per_day)
+  .slice(0, 10);
+const byCode = (code: string): Place => {
+  const found = AIRPORTS.find((airport) => airport.code === code);
+  if (found === undefined) throw new Error(`No airport ${code}`);
+  return found;
+};
+
+/** Whether the offshore land map (us-offshore.ts) has a piece over a place. */
+function onOffshore(lat: number, lon: number): boolean {
+  const x = nearCopy(lon, -140);
+  const band = Math.floor((lat - US_OFFSHORE.start) / US_OFFSHORE.step);
+  for (let b = band - 1; b <= band + 1; b++) {
+    const run = US_OFFSHORE.runs[b] ?? [];
+    for (let i = 0; i + 3 < run.length; i += 4) {
+      const [west = 0, east = 0, south = 0, north = 0] = run.slice(i, i + 4);
+      if (x >= west && x <= east && lat >= south && lat <= north) return true;
+    }
+  }
+  return false;
+}
+
+/** The frame index.html lays out (as limits.test.ts has it). */
+function frameInsets(width: number): Insets {
+  const phone = width <= 719;
+  const top = phone ? 16 + 40 + 48 + 24 : 20 + 44 + 24;
+  const side = phone ? 16 : 48;
+  return { top, right: side, bottom: phone ? 68 : 48, left: side };
+}
+
+const SCREENS = [
+  { width: 1280, height: 800, phone: false },
+  { width: 390, height: 844, phone: true },
+] as const;
+
+const limitsOf = (screen: { width: number; height: number }): ViewLimits =>
+  viewLimits(screen, frameInsets(screen.width), null, flightsReach());
+
+const mercatorX = (lon: number): number => (lon + 180) / 360;
+const mercatorY = (lat: number): number =>
+  (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / 360;
+const latOf = (y: number): number =>
+  (360 / Math.PI) * Math.atan(Math.exp(((180 - y * 360) * Math.PI) / 180)) - 90;
+
+/**
+ * MapLibre's cameraForBounds, unrotated: the zoom that fits the bounds inside the room (no
+ * closer than `maxZoom`), the bounds' middle at the room's.
+ */
+function fitInRoom(
+  bounds: [[number, number], [number, number]],
+  screen: { width: number; height: number },
+  room: Room,
+  maxZoom: number,
+): MapView {
+  const [[west, south], [east, north]] = bounds;
+  const x0 = mercatorX(west);
+  const x1 = mercatorX(east);
+  const y0 = mercatorY(north);
+  const y1 = mercatorY(south);
+  const across = (screen.width - room.left - room.right) / ((x1 - x0) * 512);
+  const down = (screen.height - room.top - room.bottom) / ((y1 - y0) * 512);
+  const zoom = Math.min(maxZoom, Math.log2(Math.min(across, down)));
+  const scale = 512 * 2 ** zoom;
+  return {
+    lat: latOf((y0 + y1) / 2 - (room.top - room.bottom) / 2 / scale),
+    lon: ((x0 + x1) / 2 - (room.left - room.right) / 2 / scale) * 360 - 180,
+    zoom,
+  };
+}
+
+/** Where a place is on the screen at a view, in the copy of the world nearest it, CSS px. */
+function onScreen(
+  view: MapView,
+  place: { lat: number; lon: number },
+  screen: { width: number; height: number },
+): [number, number] {
+  const scale = 512 * 2 ** view.zoom;
+  return [
+    screen.width / 2 + (mercatorX(nearCopy(place.lon, view.lon)) - mercatorX(view.lon)) * scale,
+    screen.height / 2 + (mercatorY(place.lat) - mercatorY(view.lat)) * scale,
+  ];
+}
+
+/** A glob as the service worker's precache list reads it: * within a folder, {a,b} either. */
+function globMatches(glob: string, path: string): boolean {
+  const pattern = glob
+    .replace(/[.+^$()|[\]\\]/g, '\\$&')
+    .replace(/\{([^}]*)\}/g, (_, list: string) => `(?:${list.split(',').join('|')})`)
+    .replace(/\*/g, '[^/]*');
+  return new RegExp(`^${pattern}$`).test(path);
+}
+
+describe("Flights' reach", () => {
+  it('takes in every airport Flights lists off the continent, and only those', () => {
+    expect(OFFSHORE).toHaveLength(31);
+    for (const airport of AIRPORTS) {
+      const onLand = nearUs(airport, 0) || onOffshore(airport.lat, airport.lon);
+      expect(onLand, airport.code).toBe(true);
+    }
+    const [west, south, east, north] = US_OFFSHORE_BOUNDS;
+    for (const code of ['GUM', 'PPG', 'BRW', 'ADK', 'STX', 'HNL']) {
+      const { lat, lon } = byCode(code);
+      const x = nearCopy(lon, -140);
+      expect(x >= west && x <= east && lat >= south && lat <= north, code).toBe(true);
+    }
+    // Guam and the far Aleutians run on west of -180; Pago Pago is south of the equator.
+    expect(west).toBeLessThan(nearCopy(byCode('GUM').lon, -140));
+    expect(nearCopy(byCode('GUM').lon, -140)).toBeLessThan(-180);
+    expect(south).toBeLessThan(byCode('PPG').lat);
+  });
+
+  it('draws its land from an outline beside the continent’s, read by Flights alone', () => {
+    const reach = flightsReach();
+    expect(reach.land).toBe(US_OFFSHORE);
+    expect(reach.bounds).toBe(US_OFFSHORE_BOUNDS);
+    expect(reach.outline).toBe(`https://snowlight.test/${US_OFFSHORE_FILE}`);
+    const file = readFileSync(fileURLToPath(new URL(`public/${US_OFFSHORE_FILE}`, WEB)));
+    expect(gzipSync(file, { level: 9 }).length).toBeLessThan(30 * 1024);
+    const outline = JSON.parse(file.toString('utf8')) as {
+      features: { properties: { fips: string }; geometry: { type: string } }[];
+    };
+    // Alaska, Hawaii, American Samoa, Guam, the Northern Marianas, Puerto Rico, the Virgin Islands.
+    expect(outline.features.map(({ properties }) => properties.fips)).toEqual([
+      '02',
+      '15',
+      '60',
+      '66',
+      '69',
+      '72',
+      '78',
+    ]);
+    for (const { geometry } of outline.features) expect(geometry.type).toBe('MultiPolygon');
+    // Not precached: a visitor who never opens Flights never downloads it.
+    for (const glob of PRECACHE_GLOBS)
+      expect(globMatches(glob, US_OFFSHORE_FILE), glob).toBe(false);
+    expect(globMatches('geo/*.json', 'geo/us-lines.0123456789.json')).toBe(true);
+  });
+
+  it('zooms in short of the street tiles over its land, and settles in as the basemap does', () => {
+    expect(OFFSHORE_MAX_ZOOM).toBeLessThan(OPENFREEMAP_MIN_ZOOM);
+    expect(Math.floor(OFFSHORE_MAX_ZOOM)).toBeLessThan(OPENFREEMAP_MIN_ZOOM);
+    expect(flightsReach().maxZoom).toBe(OFFSHORE_MAX_ZOOM);
+    expect(SETTLE_ZOOM).toBe(OPEN_SETTLE_ZOOM);
+    expect(SETTLE_MS).toBe(OPEN_SETTLE_MS);
+    for (let t = -0.25; t <= 1.25; t += 0.05) expect(settleEasing(t)).toBe(basemapSettle(t));
+  });
+});
+
+describe('the camera beside the panel', () => {
+  it('fits each island route, and each island with the busiest airports, with both ends on screen', () => {
+    const failures: string[] = [];
+    let atFloor = 0;
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const room = panelRoom(screen.phone, screen.height);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      for (const from of OFFSHORE) {
+        for (const to of [...OFFSHORE, ...BUSIEST]) {
+          if (to === from) continue;
+          const fitted = fitInRoom(routeBounds(from, to), screen, room, 7);
+          const view = framedView(fitted, [from, to], allowed, limits.minZoom, room, screen);
+          const where = `${screen.phone ? 'phone' : 'desktop'} ${from.code}-${to.code}`;
+          if (!sameView(allowed(view), view)) failures.push(`${where}: not allowed`);
+          const floor = Math.abs(view.zoom - limits.minZoom) < 1e-9;
+          if (floor) atFloor++;
+          for (const end of [from, to]) {
+            const [x, y] = onScreen(view, end, screen);
+            if (!(x >= 0 && x <= screen.width && y >= 0 && y <= screen.height)) {
+              failures.push(`${where}: ${end.code} off screen at ${x.toFixed(0)},${y.toFixed(0)}`);
+            }
+            const inRoom =
+              x >= room.left - 1 &&
+              x <= screen.width - room.right + 1 &&
+              y >= room.top - 1 &&
+              y <= screen.height - room.bottom + 1;
+            if (!floor && !inRoom) {
+              failures.push(
+                `${where}: ${end.code} out of the room at ${x.toFixed(0)},${y.toFixed(0)}`,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+    // Only made-up pairs from one end of the reach to the other (Guam to Puerto Rico, Pago Pago
+    // to Alaska) are shown at the widest zoom, their ends still on screen.
+    expect(atFloor).toBeGreaterThan(0);
+  });
+
+  it('frames every route flown to and from the islands near its fit, both ends in the room', () => {
+    const failures: string[] = [];
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const room = panelRoom(screen.phone, screen.height);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      for (const route of FLOWN) {
+        const [a = '', b = ''] = route.split('-');
+        for (const [from, to] of [
+          [byCode(a), byCode(b)],
+          [byCode(b), byCode(a)],
+        ] as const) {
+          const fitted = fitInRoom(routeBounds(from, to), screen, room, 7);
+          const view = framedView(fitted, [from, to], allowed, limits.minZoom, room, screen);
+          const where = `${screen.phone ? 'phone' : 'desktop'} ${from.code}-${to.code}`;
+          if (!sameView(allowed(view), view)) failures.push(`${where}: not allowed`);
+          // At the fit, or a step or two further out (within the islands, no closer than 6.75).
+          const out = Math.min(fitted.zoom, OFFSHORE_MAX_ZOOM) - view.zoom;
+          if (!(out <= 0.5 + 1e-9)) failures.push(`${where}: ${out.toFixed(2)} levels out`);
+          for (const end of [from, to]) {
+            const [x, y] = onScreen(view, end, screen);
+            const inside =
+              x >= room.left - 1 &&
+              x <= screen.width - room.right + 1 &&
+              y >= room.top - 1 &&
+              y <= screen.height - room.bottom + 1;
+            if (!inside) failures.push(`${where}: ${end.code} out of the room`);
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it('frames Los Angeles to Honolulu and Seattle to Anchorage as near as the limits allow', () => {
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const room = panelRoom(screen.phone, screen.height);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      for (const [a, b] of [
+        ['LAX', 'HNL'],
+        ['SEA', 'ANC'],
+        ['HNL', 'GUM'],
+      ] as const) {
+        const fitted = fitInRoom(routeBounds(byCode(a), byCode(b)), screen, room, 7);
+        const view = framedView(
+          fitted,
+          [byCode(a), byCode(b)],
+          allowed,
+          limits.minZoom,
+          room,
+          screen,
+        );
+        // As close as the fit, or a few steps out from it, never at the widest.
+        expect(view.zoom, `${a}-${b}`).toBeGreaterThan(limits.minZoom);
+        expect(fitted.zoom - view.zoom, `${a}-${b}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('opens each island airport at zoom 6 or a step out, in the middle of the room', () => {
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const room = panelRoom(screen.phone, screen.height);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      for (const airport of OFFSHORE) {
+        const fitted = fitInRoom(
+          [
+            [airport.lon, airport.lat],
+            [airport.lon, airport.lat],
+          ],
+          screen,
+          room,
+          6,
+        );
+        const view = framedView(fitted, [airport], allowed, limits.minZoom, room, screen);
+        expect(sameView(allowed(view), view), airport.code).toBe(true);
+        expect(view.zoom, airport.code).toBeGreaterThanOrEqual(6 - 0.5);
+        // In the room, and no further from its middle than a quarter of its size either way.
+        const [x, y] = onScreen(view, airport, screen);
+        const wide = screen.width - room.left - room.right;
+        const tall = screen.height - room.top - room.bottom;
+        expect(Math.abs(x - (room.left + wide / 2)), airport.code).toBeLessThanOrEqual(wide / 4);
+        expect(Math.abs(y - (room.top + tall / 2)), airport.code).toBeLessThanOrEqual(tall / 4);
+      }
+    }
+  });
+
+  it('fits a route across the antimeridian the short way, Guam west of -180 from Honolulu', () => {
+    expect(routeBounds(byCode('HNL'), byCode('GUM'))[0][0]).toBeCloseTo(byCode('GUM').lon - 360, 9);
+    expect(routeBounds(byCode('GUM'), byCode('HNL'))[1][0]).toBeCloseTo(byCode('HNL').lon + 360, 9);
+    const lax = routeBounds(byCode('LAX'), byCode('JFK'));
+    expect(lax).toEqual([
+      [byCode('LAX').lon, byCode('LAX').lat],
+      [byCode('JFK').lon, byCode('JFK').lat],
+    ]);
+  });
+});
+
+describe('a flight there', () => {
+  const desktop = { width: 1280, height: 800 };
+
+  it('runs from where the map is to where it goes, rising no further out than the widest zoom', () => {
+    const from: MapView = { lat: 38.76, lon: -95.86, zoom: 3.85 };
+    const to: MapView = { lat: 21.42, lon: -160.34, zoom: 6 };
+    for (const minZoom of [1.68, 3.5]) {
+      const path = flyPath(from, to, desktop, minZoom);
+      expect(path[0]?.lat).toBeCloseTo(from.lat, 9);
+      expect(path[0]?.lon).toBeCloseTo(from.lon, 9);
+      expect(path[0]?.zoom).toBeCloseTo(from.zoom, 9);
+      expect(path.at(-1)).toEqual(to);
+      // MapLibre holds the curve to about the widest zoom (and the zoom itself to it exactly).
+      for (const view of path) expect(view.zoom).toBeGreaterThanOrEqual(minZoom - 0.1);
+      // Out and back in: lower in the middle than at either end.
+      const lowest = Math.min(...path.map((view) => view.zoom));
+      expect(lowest).toBeLessThan(from.zoom);
+      // Always on its way west, never back.
+      for (let i = 1; i < path.length; i++) {
+        expect(path[i]?.lon ?? 0).toBeLessThanOrEqual((path[i - 1]?.lon ?? 0) + 1e-9);
+      }
+    }
+  });
+
+  it('goes the short way round the world, from Honolulu west past -180 to Guam', () => {
+    const path = flyPath(
+      { lat: 21.3, lon: -157.9, zoom: 6 },
+      { lat: 13.5, lon: 144.8, zoom: 6 },
+      desktop,
+      1.68,
+    );
+    expect(path.at(-1)?.lon).toBeCloseTo(144.8 - 360, 9);
+    expect(Math.min(...path.map((view) => view.lon))).toBeCloseTo(144.8 - 360, 9);
+    expect(Math.max(...path.map((view) => view.lon))).toBeCloseTo(-157.9, 9);
+  });
+
+  it('is a zoom in place where it goes nowhere across', () => {
+    const path = flyPath(
+      { lat: 21, lon: -158, zoom: 5.3 },
+      { lat: 21, lon: -158, zoom: 6 },
+      desktop,
+      1,
+    );
+    for (const view of path) {
+      expect(view.lat).toBeCloseTo(21, 9);
+      expect(view.lon).toBeCloseTo(-158, 9);
+    }
+    expect(path.at(-1)?.zoom).toBe(6);
+  });
+
+  it('flies within the limits across the continent, and not across the water a phone cannot', () => {
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      const check = (from: MapView, to: MapView): boolean =>
+        pathAllowed(
+          flyPath(from, to, screen, limits.minZoom),
+          allowed,
+          limits.minZoom,
+          limits.maxZoom,
+        );
+      // Kansas City to Denver, and the national view to Chicago: as Flights always flew.
+      expect(check({ lat: 39.1, lon: -94.6, zoom: 6 }, { lat: 39.86, lon: -104.67, zoom: 6 })).toBe(
+        true,
+      );
+      expect(check(limits.fit, { lat: 41.98, lon: -87.9, zoom: 6 })).toBe(true);
+      // From Honolulu straight out to Guam at zoom 6: open ocean the limits hold no view over.
+      expect(check({ lat: 21.3, lon: -157.9, zoom: 6 }, { lat: 13.5, lon: 144.8, zoom: 6 })).toBe(
+        false,
+      );
+    }
+  });
+});
+
+describe('the room beside the panel', () => {
+  it('is beside the panel on a desktop, and above the sheet on a phone', () => {
+    expect(panelRoom(false, 800)).toEqual({ top: 100, bottom: 80, left: 520, right: 80 });
+    expect(panelRoom(true, 844)).toEqual({ top: 150, bottom: 464, left: 40, right: 40 });
+  });
+
+  it('keeps what it frames in its middle as the view zooms out', () => {
+    const room = panelRoom(true, 844);
+    const screen = { width: 390, height: 844 };
+    const fitted = fitInRoom(
+      [
+        [-157.9, 21.3],
+        [-157.9, 21.3],
+      ],
+      screen,
+      room,
+      6,
+    );
+    // Allowed only from zoom 4 out, and then only as it is.
+    const allowed = (view: MapView): MapView =>
+      view.zoom <= 4 ? view : { lat: 0, lon: 0, zoom: view.zoom };
+    const view = framedView(fitted, [{ lat: 21.3, lon: -157.9 }], allowed, 1, room, screen);
+    expect(view.zoom).toBe(4);
+    const [x, y] = onScreen(view, { lat: 21.3, lon: -157.9 }, screen);
+    expect(x).toBeCloseTo(195, 6);
+    expect(y).toBeCloseTo((150 + 844 - 464) / 2, 6);
+  });
+});

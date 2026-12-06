@@ -79,6 +79,8 @@ import {
   cityNameSize,
   metroRoadTone,
   mixColors,
+  REACH_IDS,
+  reachLayers,
   splitUsLines,
   stageStyle,
 } from '../style';
@@ -1731,5 +1733,65 @@ describe('staging the style', () => {
       new Set([BASEMAP_IDS.openFreeMapSource, BASEMAP_IDS.schoolsSource]),
     );
     expect(ids(staged.later)).toContain(BASEMAP_IDS.usOutline);
+  });
+});
+
+describe("a mode's reach on the map", () => {
+  const URL_OF = 'https://snowlight.test/geo/offshore/us-offshore.0123456789.json';
+  const LOOK = { hairline: 1, colors: COLORS };
+
+  it("is a valid source and layers, none of them the basemap style's own", () => {
+    const { source, fill, line } = reachLayers(LOOK, URL_OF);
+    const style: StyleSpecification = {
+      ...STYLE,
+      sources: { ...STYLE.sources, [REACH_IDS.source]: source },
+      layers: [...STYLE.layers, fill, line],
+    };
+    expect(validateStyleMin(style)).toEqual([]);
+    expect(source).toMatchObject({ type: 'geojson', data: URL_OF });
+    for (const built of [STYLE, WITH_SCHOOLS]) {
+      expect(Object.keys(built.sources)).not.toContain(REACH_IDS.source);
+      const ids = built.layers.map((each) => each.id);
+      expect(ids).not.toContain(REACH_IDS.fill);
+      expect(ids).not.toContain(REACH_IDS.line);
+    }
+    expect(Object.values(BASEMAP_IDS)).not.toContain(REACH_IDS.source);
+    expect(Object.values(BASEMAP_IDS)).not.toContain(REACH_IDS.fill);
+    expect(Object.values(BASEMAP_IDS)).not.toContain(REACH_IDS.line);
+  });
+
+  it('draws its land and coasts as the national view draws the continent', () => {
+    const { fill, line } = reachLayers(LOOK, URL_OF);
+    for (const zoom of [1, 4, 6.75]) {
+      expect(hex(channels(valueOf(line, 'paint', 'line-color', zoom)))).toBe(COLORS.outline);
+      expect(valueOf(line, 'paint', 'line-width', zoom)).toBe(1);
+      expect(valueOf(line, 'paint', 'line-opacity', zoom)).toBe(1);
+      expect(hex(channels(valueOf(fill, 'paint', 'fill-color', zoom)))).toBe(COLORS.land);
+      expect(valueOf(fill, 'paint', 'fill-opacity', zoom)).toBe(
+        valueOf(layer(BASEMAP_IDS.usLand), 'paint', 'fill-opacity', zoom),
+      );
+    }
+    // Gone by the handover, as the bundled lines are.
+    expect(valueOf(line, 'paint', 'line-opacity', BUNDLED_LINES_UNTIL)).toBe(0);
+    expect(line.maxzoom).toBe(BUNDLED_LINES_UNTIL);
+    // A theme's own outline width, as the continent's.
+    const wide = reachLayers(
+      { hairline: 1, colors: { ...COLORS, palette: { outlineWidth: 1.5 } } },
+      URL_OF,
+    );
+    expect(valueOf(wide.line, 'paint', 'line-width', 4)).toBe(1.5);
+  });
+
+  it("leaves its land undrawn where the land is the ground's own color, as the continent's", () => {
+    const flat = { hairline: 1, colors: { ...COLORS, land: COLORS.background } };
+    const built = buildBasemapStyle({ usLines: US_LINES, ...flat });
+    const usLand = built.layers.find((each) => each.id === BASEMAP_IDS.usLand);
+    expect((usLand?.layout as { visibility?: string } | undefined)?.visibility).toBe('none');
+    expect((reachLayers(flat, URL_OF).fill.layout as { visibility?: string }).visibility).toBe(
+      'none',
+    );
+    expect((reachLayers(LOOK, URL_OF).fill.layout as { visibility?: string }).visibility).toBe(
+      'visible',
+    );
   });
 });

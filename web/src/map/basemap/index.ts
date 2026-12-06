@@ -13,7 +13,12 @@ import { DATA_FILES } from 'virtual:snowlight/data-files';
 
 import { mapLocale } from '../../copy';
 import { DATA_PATHS, createDataFiles, dataRootFor } from '../../data/files';
-import { mercatorXFromLng, mercatorYFromLat } from '../glow/mercator';
+import {
+  latFromMercatorY,
+  lngFromMercatorX,
+  mercatorXFromLng,
+  mercatorYFromLat,
+} from '../glow/mercator';
 import { collapsedAttribution, TERRAIN_ATTRIBUTION } from './attribution';
 import { prepareCanvas, warmFirstPrograms, warmTilePrograms, withCanvas } from './warm-up';
 import { workerCount } from './workers';
@@ -29,10 +34,10 @@ import {
   OPENFREEMAP_MIN_ZOOM,
   prefetchOpenFreeMapTiles,
 } from './openfreemap';
-import { MAX_ZOOM } from './bounds';
+import { CENTER_BOUNDS, MAX_ZOOM, wrapLongitude } from './bounds';
 import type { MapView } from './bounds';
 import { constrainView, viewLimits } from './limits';
-import type { Insets, Place, Size, ViewLimits } from './limits';
+import type { Insets, MapReach, Place, Size, ViewLimits } from './limits';
 import {
   FLIGHT_DEADLINE_MS,
   FLIGHT_HOLD_MS,
@@ -87,9 +92,11 @@ import {
   CITY_NAME_PADDING,
   CITY_NAME_PHONE_PADDING,
   STATE_NAME_PADDING,
+  REACH_IDS,
   TOUCH_LAYERS,
   buildBasemapStyle,
   paletteTokens,
+  reachLayers,
   cityNameSize,
   cityNameFilter,
   cityNameLayerId,
@@ -115,7 +122,7 @@ export {
 } from './schools';
 export { US_BOUNDS } from './us-geo';
 export type { MapView } from './bounds';
-export type { Place, ViewLimits } from './limits';
+export type { MapReach, Place, ViewLimits } from './limits';
 
 export interface BasemapOptions {
   /** Element the map fills. */
@@ -263,6 +270,16 @@ export interface Basemap {
     bounds: readonly [number, number, number, number],
     options?: { maxZoom?: number },
   ): void;
+  /**
+   * Widens the limits to a mode's reach (limits.ts MapReach), and draws its
+   * land as the country's is drawn; or, with null, goes back to the
+   * continental limits and takes the land away, cutting to the home view
+   * first from a view those limits do not reach (over Hawaii, say). Only a
+   * mode that shows such land sets one (Flights); Schools never does.
+   */
+  setReach(reach: MapReach | null): void;
+  /** The view the limits allow nearest `view`, as the map would hold it there. */
+  allowed(view: MapView): MapView;
   destroy(): void;
 }
 
@@ -272,6 +289,9 @@ export interface Basemap {
  * a little past the edges.
  */
 export const ON_SCREEN_MARGIN = 0.125;
+
+/** Frames of a glide home checked against the limits, with a reach (showHome). */
+const EASE_CHECKS = 24;
 
 /** MapLibre's size for a container that has none yet. */
 const FALLBACK_SIZE: Size = { width: 400, height: 300 };
@@ -549,7 +569,9 @@ export async function createBasemap({
   };
   /** The viewer's place, whose area is the home view, or null for the national view. */
   let near: Place | null = nearAtStart;
-  let limits = viewLimits(size(), fitPadding(), near);
+  /** A mode's reach (setReach): land past the continental US the map shows too, or none. */
+  let reach: MapReach | null = null;
+  let limits = viewLimits(size(), fitPadding(), near, reach);
   /** Whether the home view is the national view, which MapLibre's own fitBounds places. */
   const homeIsNational = (): boolean => limits.home === limits.fit;
   /** MapLibre runs this on every change of view: wheel, drag, pinch, keys, animations, resizes. */
@@ -1270,6 +1292,13 @@ export async function createBasemap({
     const home: MapView = { lat: center.lat, lon: center.lng, zoom };
     // There already: nothing moves, and nothing is written.
     if (at(home) && map.getBearing() === 0 && map.getPitch() === 0) return;
+    // From a reach's land across open water the limits do not take in (Hawaii, Guam), a glide
+    // would be held back at every frame: it cuts home instead.
+    if (reach !== null && !easeAllowed(home)) {
+      if (homeNational) map.fitBounds(bounds, { padding: fitPadding(), animate: false });
+      else map.jumpTo({ center: [limits.home.lon, limits.home.lat], zoom: limits.home.zoom });
+      return;
+    }
     // One leg out, quick off the mark and slowing to a stop, with no flight's stops or waits on
     // the way: the street tiles it passes are drawn from those it has (MapLibre drops what it
     // asked for of each zoom it leaves behind), and the bundled lines draw the country.
@@ -1284,8 +1313,42 @@ export async function createBasemap({
       essential: false,
     });
   }
+  /**
+   * Whether every frame of MapLibre's easeTo from where the map is to `target`
+   * (no padding, no offset) is a view the limits allow: its zoom and center
+   * as MapLibre moves them, the center the short way round the world.
+   */
+  function easeAllowed(target: MapView, steps = EASE_CHECKS): boolean {
+    const startZoom = map.getZoom();
+    const start = map.getCenter();
+    const x0 = mercatorXFromLng(start.lng);
+    const y0 = mercatorYFromLat(start.lat);
+    let dx = mercatorXFromLng(target.lon) - x0;
+    if (map.getRenderWorldCopies()) dx -= Math.round(dx);
+    const dy = mercatorYFromLat(target.lat) - y0;
+    const finalScale = 2 ** (target.zoom - startZoom);
+    const base = target.zoom > startZoom ? Math.min(2, finalScale) : Math.max(0.5, finalScale);
+    for (let i = 1; i < steps; i++) {
+      const k = i / steps;
+      const along = k * base ** (1 - k);
+      const view: MapView = {
+        lat: latFromMercatorY(y0 + dy * along),
+        lon: lngFromMercatorX(x0 + dx * along),
+        zoom: startZoom + (target.zoom - startZoom) * k,
+      };
+      const held = constrainView(limits, view);
+      if (
+        Math.abs(held.zoom - view.zoom) > 1e-9 ||
+        Math.abs(held.lat - view.lat) > 1e-9 ||
+        Math.abs(held.lon - view.lon) > 1e-9
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
   function showNear(place: Place): boolean {
-    const next = viewLimits(size(), fitPadding(), place);
+    const next = viewLimits(size(), fitPadding(), place, reach);
     if (next.home === next.fit) return false;
     near = place;
     limits = next;
@@ -1826,7 +1889,7 @@ export async function createBasemap({
    * fitted afresh (a phone turned on its side goes to the national view).
    */
   const onResize = (): void => {
-    limits = viewLimits(size(), fitPadding(), near);
+    limits = viewLimits(size(), fitPadding(), near, reach);
     map.setTransformConstrain(constrainer(limits));
     map.setMinZoom(limits.minZoom);
     const wanted = phoneNamesWanted();
@@ -1901,9 +1964,98 @@ export async function createBasemap({
           ?.layout?.visibility;
         if (shown !== undefined) setLayoutProperty(id, 'visibility', shown);
       }
+      restyleReach();
       map.triggerRepaint();
     });
   };
+  /** A reach's land in the page's colors and widths now, as the country's is (restyle). */
+  function restyleReach(): void {
+    if (reach === null) return;
+    const { fill, line } = reachLayers(look(), reach.outline);
+    for (const layer of [fill, line]) {
+      if (map.getLayer(layer.id) === undefined) continue;
+      const paint = (layer as { paint?: Record<string, unknown> }).paint ?? {};
+      for (const [name, value] of Object.entries(paint)) {
+        map.setPaintProperty(
+          layer.id,
+          name as Parameters<MapLibreMap['setPaintProperty']>[1],
+          value as Parameters<MapLibreMap['setPaintProperty']>[2],
+          NOT_CHECKED,
+        );
+      }
+      const shown = (layer as { layout?: { visibility?: 'visible' | 'none' } }).layout?.visibility;
+      if (shown !== undefined) map.setLayoutProperty(layer.id, 'visibility', shown, NOT_CHECKED);
+    }
+  }
+  /** The layer the full style has next after `id` that is on the map now: what goes right after `id` goes before it. */
+  const layerAfter = (id: string): string | undefined => {
+    const index = staged.order.indexOf(id);
+    if (index < 0) return undefined;
+    return staged.order.slice(index + 1).find((next) => map.getLayer(next) !== undefined);
+  };
+  /** Takes a reach's land off the map, if it is on. */
+  function removeReachLand(): void {
+    for (const id of [REACH_IDS.line, REACH_IDS.fill]) {
+      if (map.getLayer(id) !== undefined) map.removeLayer(id);
+    }
+    if (map.getSource(REACH_IDS.source) !== undefined) map.removeSource(REACH_IDS.source);
+  }
+  /**
+   * Puts a reach's land on the map, as the country's is drawn: its land
+   * right over the country's, its coasts right over the country's outline.
+   */
+  function addReachLand(next: MapReach): void {
+    removeReachLand();
+    const { source, fill, line } = reachLayers(look(), next.outline);
+    map.style.addSource(REACH_IDS.source, source, NOT_CHECKED);
+    map.style.addLayer(fill, layerAfter(BASEMAP_IDS.usLand), NOT_CHECKED);
+    map.style.addLayer(line, layerAfter(BASEMAP_IDS.usOutline), NOT_CHECKED);
+    map._update(true);
+  }
+  function setReach(next: MapReach | null): void {
+    if (next === reach) return;
+    if (next === null) {
+      // Whatever the camera was doing, it does no more: the limits it was moving under narrow.
+      cancelFlight();
+      map.stop();
+      const continental = viewLimits(size(), fitPadding(), near);
+      const center = map.getCenter();
+      // Where the map is, in the world's own copy, which the continental limits read.
+      const here: MapView = {
+        lat: center.lat,
+        lon: wrapLongitude(center.lng),
+        zoom: map.getZoom(),
+      };
+      const held = constrainView(continental, here);
+      const [west, south, east, north] = CENTER_BOUNDS;
+      const moved =
+        here.lon !== center.lng ||
+        held.zoom !== here.zoom ||
+        held.lat !== here.lat ||
+        held.lon !== here.lon;
+      // Off the continent (Hawaii, Guam), the home view; near it, the nearest view it allows.
+      const off = here.lon < west || here.lon > east || here.lat < south || here.lat > north;
+      if (moved && off) showHome();
+      else if (moved) map.jumpTo({ center: [held.lon, held.lat], zoom: held.zoom });
+      reach = null;
+      limits = continental;
+      map.setTransformConstrain(constrainer(limits));
+      map.setMinZoom(limits.minZoom);
+      map.setRenderWorldCopies(false);
+      whenStyled(removeReachLand);
+      return;
+    }
+    reach = next;
+    limits = viewLimits(size(), fitPadding(), near, reach);
+    // Wider limits first, then the zoom they let the map out to: what the map shows now stays.
+    map.setRenderWorldCopies(true);
+    map.setTransformConstrain(constrainer(limits));
+    map.setMinZoom(limits.minZoom);
+    whenStyled(() => {
+      // A reach set and cleared again while the style was loading puts nothing on.
+      if (reach === next) addReachLand(next);
+    });
+  }
   document.removeEventListener(THEME_EVENT, onEarlyTheme);
   document.addEventListener(THEME_EVENT, restyle);
   if (early.themeChanged) restyle();
@@ -1996,6 +2148,8 @@ export async function createBasemap({
     fitBounds,
     prepareStreets,
     streetsAhead,
+    setReach,
+    allowed: (view) => constrainView(limits, view),
     destroy() {
       // A flight on its way goes no further.
       cancelFlight();

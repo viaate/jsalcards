@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -14,8 +15,11 @@ import {
 import { CENTER_BOUNDS, MAX_ZOOM, MIN_ZOOM } from '../bounds';
 import type { MapView } from '../bounds';
 import { NEARBY_ZOOM, ZOOM_SLACK, constrainView, nearUs, screenBox, viewLimits } from '../limits';
-import type { Box, Insets, Place, ViewLimits } from '../limits';
+import type { Box, Insets, MapReach, Place, ViewLimits } from '../limits';
 import { US_BOUNDS, US_LINES_FILE } from '../us-geo';
+import { US_LAND } from '../us-reach';
+import { OFFSHORE_MAX_ZOOM } from '../../../modes/flights/reach';
+import { US_OFFSHORE, US_OFFSHORE_BOUNDS } from '../../../modes/flights/us-offshore';
 
 /**
  * The frame index.html lays out: the top strip and a gap above it, the sides
@@ -689,5 +693,378 @@ describe('links', () => {
     const shown = screenBox(limits, view);
     expect(US_BOX.x0).toBeGreaterThanOrEqual(shown.x0);
     expect(US_BOX.x1).toBeLessThanOrEqual(shown.x1);
+  });
+});
+
+/** Flights' reach: Alaska, Hawaii and the territories (src/modes/flights/reach.ts). */
+const OFFSHORE: MapReach = {
+  land: US_OFFSHORE,
+  bounds: US_OFFSHORE_BOUNDS,
+  maxZoom: OFFSHORE_MAX_ZOOM,
+  outline: 'geo/offshore/us-offshore.json',
+};
+
+/** Every airport Flights lists, and those off the continental land map. */
+const AIRPORTS = (
+  JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL('../../../../public/flights/airports.json', import.meta.url)),
+      'utf8',
+    ),
+  ) as { airports: { code: string; lat: number; lon: number }[] }
+).airports;
+const OFF_AIRPORTS = AIRPORTS.filter((airport) => !nearUs(airport, 0));
+const airportAt = (code: string): { code: string; lat: number; lon: number } => {
+  const found = AIRPORTS.find((airport) => airport.code === code);
+  if (found === undefined) throw new Error(`No airport ${code}`);
+  return found;
+};
+
+/** The two screens Flights is checked on: a laptop and a phone held upright. */
+const FLIGHTS_SCREENS = [
+  [1280, 800],
+  [390, 844],
+] as const;
+
+const reachLimitsFor = ([width, height]: readonly [number, number]): ViewLimits =>
+  viewLimits({ width, height }, frameInsets(width), null, OFFSHORE);
+
+/** The view whose frame is centered on `place` at `zoom`, as the limits place the home view. */
+function frameOn(limits: ViewLimits, place: Place, zoom: number): MapView {
+  const scale = scaleAt(zoom);
+  return {
+    lat: latFromMercatorY(mercatorYFromLat(place.lat) - limits.frame.dy / scale),
+    lon: lngFromMercatorX(mercatorXFromLng(place.lon) - limits.frame.dx / scale),
+    zoom,
+  };
+}
+
+/** Whether `a` and `b` are the same view, within the round trip through world units. */
+const sameView = (a: MapView, b: MapView): boolean =>
+  Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lon - b.lon) < 1e-9 && a.zoom === b.zoom;
+
+/** Whether some land of the continental map or the reach is in the middle half of the frame. */
+function landInFrame(
+  limits: ViewLimits,
+  view: MapView,
+  lands: readonly MapReach['land'][] = [US_LAND, US_OFFSHORE],
+): boolean {
+  const scale = scaleAt(view.zoom);
+  const [x, y] = worldPoint(view);
+  const cx = x + limits.frame.dx / scale;
+  const cy = y + limits.frame.dy / scale;
+  const halfX = Math.max((0.5 * limits.frame.width) / 2 / scale, 0.04 / 360) + 1e-9;
+  const halfY = Math.max((0.5 * limits.frame.height) / 2 / scale, 0.04 / 360) + 1e-9;
+  const copy = Math.round(cx - (limits.reach?.middle ?? 0));
+  const pieces = lands.flatMap((land) => land.runs);
+  for (const run of pieces) {
+    for (let i = 0; i + 3 < run.length; i += 4) {
+      const [west = 0, east = 0, south = 0, north = 0] = run.slice(i, i + 4);
+      const x0 = mercatorXFromLng(west) + copy;
+      const x1 = mercatorXFromLng(east) + copy;
+      const y0 = mercatorYFromLat(north);
+      const y1 = mercatorYFromLat(south);
+      if (x0 <= cx + halfX && x1 >= cx - halfX && y0 <= cy + halfY && y1 >= cy - halfY) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Schools' limits, pinned: every view of a dense grid on five screens, with and without a
+ * viewer's place, held as the code before any mode had a reach held it (sha256 of each view to
+ * nine decimals). A reach can only ever widen Flights' limits; this keeps Schools' exactly.
+ */
+const SCHOOLS_LIMITS_SHA256 = 'aaa4090a85ab79a313d509373833023c5a1a2b437d8d76d5565b63fd69604745';
+
+describe("a mode's reach", () => {
+  it('leaves the limits without one exactly as they were, view for view', () => {
+    const hash = createHash('sha256');
+    let views = 0;
+    for (const [width, height] of [
+      [1280, 800],
+      [390, 844],
+      [1565, 957],
+      [844, 390],
+      [320, 568],
+    ] as const) {
+      for (const place of [null, KANSAS_CITY]) {
+        const limits = viewLimits({ width, height }, frameInsets(width), place);
+        expect(limits).toEqual(viewLimits({ width, height }, frameInsets(width), place, null));
+        expect(limits.reach).toBeNull();
+        hash.update(
+          JSON.stringify([
+            limits.fit,
+            limits.home,
+            limits.minZoom,
+            limits.maxZoom,
+            limits.area,
+            limits.frame,
+          ]),
+        );
+        for (let lat = 15; lat <= 60; lat += 1.5) {
+          for (let lon = -140; lon <= -55; lon += 1.5) {
+            for (const zoom of [-1, 1, 2.5, 3, 4, 6, 9, 12, 16, 18]) {
+              const view = constrainView(limits, { lat, lon, zoom });
+              hash.update(`${view.lat.toFixed(9)},${view.lon.toFixed(9)},${view.zoom.toFixed(9)};`);
+              views++;
+            }
+          }
+        }
+      }
+    }
+    expect(views).toBe(176_700);
+    expect(hash.digest('hex')).toBe(SCHOOLS_LIMITS_SHA256);
+  });
+
+  it('allows everything the continental limits allow, the national and home views exactly', () => {
+    const random = randomStream(23);
+    for (const screen of SCREENS) {
+      const [width, height] = screen;
+      for (const place of [null, KANSAS_CITY]) {
+        const continental = viewLimits({ width, height }, frameInsets(width), place);
+        const reached = viewLimits({ width, height }, frameInsets(width), place, OFFSHORE);
+        expect(reached.fit).toEqual(continental.fit);
+        expect(reached.home).toEqual(continental.home);
+        // The home view is the national view itself where the viewer is not known, as before.
+        expect(reached.home === reached.fit).toBe(continental.home === continental.fit);
+        expect(reached.minZoom).toBeLessThanOrEqual(continental.minZoom);
+        expect(constrainView(reached, reached.home)).toEqual(reached.home);
+        expect(constrainView(reached, reached.fit)).toEqual(reached.fit);
+        for (let i = 0; i < 200; i++) {
+          const view = constrainView(continental, {
+            lat: 15 + random() * 45,
+            lon: -135 + random() * 75,
+            zoom: random() * 17,
+          });
+          expect(constrainView(reached, view), `${String(screen)} ${JSON.stringify(view)}`).toEqual(
+            view,
+          );
+        }
+      }
+    }
+  });
+
+  it('holds a view over an island of its own at its zoom, and zooms in no closer there', () => {
+    // A made-up island in the Pacific, held no closer than zoom 6.
+    const island: MapReach = {
+      land: {
+        start: 30,
+        step: 0.25,
+        runs: [
+          [-150.5, -149.5, 30, 30.25],
+          [-150.5, -149.5, 30.25, 30.5],
+        ],
+      },
+      bounds: [-150.5, 30, -149.5, 30.5],
+      maxZoom: 6,
+      outline: 'island.json',
+    };
+    const limits = viewLimits({ width: 1280, height: 800 }, frameInsets(1280), null, island);
+    const over = frameOn(limits, { lat: 30.25, lon: -150 }, 5);
+    expect(constrainView(limits, over)).toEqual(over);
+    // Closer in, it stays where it is at the island's own zoom.
+    const close = constrainView(limits, { ...over, zoom: 9 });
+    expect(close.zoom).toBe(6);
+    expect(Math.abs(close.lat - over.lat)).toBeLessThan(1e-9);
+    expect(Math.abs(close.lon - over.lon)).toBeLessThan(1e-9);
+    // Out to sea beside it: back to its shore, not to California.
+    const sea = constrainView(limits, frameOn(limits, { lat: 30.25, lon: -140 }, 6));
+    expect(sea.lon).toBeLessThan(-145);
+    expect(landInFrame(limits, sea, [US_LAND, island.land])).toBe(true);
+    // The continent is held as before, every corner of it at street zoom.
+    for (const place of [
+      { lat: 48.3831, lon: -124.715, zoom: 16 }, // Cape Flattery
+      { lat: 24.5465, lon: -81.7975, zoom: 16 }, // Key West
+      { lat: 44.8151, lon: -66.9503, zoom: 16 }, // West Quoddy Head
+    ]) {
+      expect(constrainView(limits, place)).toEqual(place);
+    }
+  });
+
+  it('opens every airport off the continent centered in the frame, close in and out', () => {
+    // Hawaii, Alaska, Puerto Rico, the Virgin Islands, Guam and American Samoa.
+    expect(OFF_AIRPORTS.map(({ code }) => code).sort()).toEqual(
+      [
+        ...['HNL', 'OGG', 'KOA', 'LIH', 'ITO'],
+        ...['ANC', 'FAI', 'JNU', 'KTN', 'SIT', 'ADQ', 'CDV', 'PSG', 'WRG', 'YAK', 'BET', 'SCC'],
+        ...['OME', 'OTZ', 'BRW', 'AKN', 'DLG', 'ADK', 'GST'],
+        ...['SJU', 'BQN', 'PSE', 'STT', 'STX', 'GUM', 'PPG'],
+      ].sort(),
+    );
+    for (const screen of FLIGHTS_SCREENS) {
+      const limits = reachLimitsFor(screen);
+      for (const airport of OFF_AIRPORTS) {
+        for (const zoom of [4, 6, OFFSHORE_MAX_ZOOM]) {
+          const view = frameOn(limits, airport, zoom);
+          expect(
+            constrainView(limits, view),
+            `${airport.code} ${String(screen)} z${String(zoom)}`,
+          ).toEqual(view);
+        }
+      }
+    }
+  });
+
+  it('zooms in no closer than its own zoom over its land, and to street zoom on the continent', () => {
+    for (const screen of FLIGHTS_SCREENS) {
+      const limits = reachLimitsFor(screen);
+      for (const code of ['HNL', 'ANC', 'SJU', 'GUM', 'PPG']) {
+        const view = frameOn(limits, airportAt(code), 12);
+        const held = constrainView(limits, view);
+        expect(held.zoom, code).toBe(OFFSHORE_MAX_ZOOM);
+        expect(pixelsApart(held, view, held.zoom), code).toBeLessThan(1e-6);
+      }
+      for (const place of [
+        { lat: 47.6062, lon: -122.3321, zoom: 12 }, // Seattle
+        { lat: 48.3831, lon: -124.715, zoom: 16 }, // Cape Flattery
+        { lat: 25.7959, lon: -80.287, zoom: MAX_ZOOM }, // Miami's airport
+      ]) {
+        expect(constrainView(limits, place)).toEqual(place);
+      }
+    }
+  });
+
+  it('zooms out until all its land and the continent fit, every airport on screen wherever dragged', () => {
+    for (const screen of FLIGHTS_SCREENS) {
+      const limits = reachLimitsFor(screen);
+      const [width, height] = screen;
+      expect(limits.minZoom).toBeLessThan(limitsFor(screen).minZoom);
+      // Never so far out that the screen shows the world twice across.
+      expect(width / scaleAt(limits.minZoom)).toBeLessThanOrEqual(1 + 1e-9);
+      for (const dLat of [-60, 0, 60]) {
+        for (const dLon of [-150, 0, 150]) {
+          const view = constrainView(limits, {
+            lat: 30 + dLat,
+            lon: -140 + dLon,
+            zoom: 0,
+          });
+          expect(view.zoom).toBe(limits.minZoom);
+          const shown = screenBox(limits, view);
+          const where = `${String(screen)} dragged ${String(dLat)},${String(dLon)}`;
+          for (const airport of AIRPORTS) {
+            const x = mercatorXFromLng(airport.lon);
+            const near = x + Math.round((shown.x0 + shown.x1) / 2 - x);
+            const y = mercatorYFromLat(airport.lat);
+            expect(
+              near >= shown.x0 && near <= shown.x1 && y >= shown.y0 && y <= shown.y1,
+              `${where}: ${airport.code}`,
+            ).toBe(true);
+          }
+          // The screen is never more than the world across, nor wider than the area.
+          expect(((shown.x1 - shown.x0) * scaleAt(view.zoom)) / width).toBeCloseTo(1, 9);
+          expect(((shown.y1 - shown.y0) * scaleAt(view.zoom)) / height).toBeCloseTo(1, 9);
+        }
+      }
+    }
+  });
+
+  it('stops a hard drag from each island at its nearest shore, sliding without a jump', () => {
+    const failures: string[] = [];
+    for (const screen of FLIGHTS_SCREENS) {
+      const limits = reachLimitsFor(screen);
+      for (const code of ['HNL', 'ANC', 'SJU', 'GUM', 'PPG']) {
+        for (let angle = 0; angle < 360; angle += 30) {
+          const dx = Math.cos((angle * Math.PI) / 180) * 40;
+          const dy = Math.sin((angle * Math.PI) / 180) * 40;
+          let view = constrainView(limits, frameOn(limits, airportAt(code), 6));
+          const path: MapView[] = [view];
+          for (let frame = 0; frame < 300; frame++) {
+            view = drag(limits, view, dx, dy);
+            path.push(view);
+          }
+          const where = `${String(screen)} ${code} at ${String(angle)} degrees`;
+          for (let i = 1; i < path.length; i++) {
+            const previous = path[i - 1] ?? view;
+            const current = path[i] ?? view;
+            if (current.zoom !== 6)
+              failures.push(`${where}, frame ${String(i)}: zoom ${String(current.zoom)}`);
+            const moved = pixelsApart(current, previous, 6);
+            if (!(moved <= 80 + 1e-6))
+              failures.push(`${where}, frame ${String(i)}: jumps ${String(moved)} px`);
+            const before = path[i - 2];
+            if (before === undefined) continue;
+            const step = pixelsApart(previous, before, 6);
+            if (step > 1 && !(pixelsApart(current, before, 6) > step * 0.5)) {
+              failures.push(`${where}, frame ${String(i)}: shakes`);
+            }
+          }
+          if (!landInFrame(limits, view)) failures.push(`${where}: no land in the frame`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  }, 60_000);
+
+  it('reads a view in whichever copy of the world it is in, across the antimeridian', () => {
+    for (const screen of FLIGHTS_SCREENS) {
+      const limits = reachLimitsFor(screen);
+      // Guam, given west of the antimeridian or east of it, comes back as given.
+      const guam = airportAt('GUM');
+      for (const lon of [guam.lon, guam.lon - 360]) {
+        const view = frameOn(limits, { lat: guam.lat, lon }, 6);
+        expect(constrainView(limits, view)).toEqual(view);
+      }
+      // Pago Pago, south of the equator.
+      const pagoPago = frameOn(limits, airportAt('PPG'), 6);
+      expect(constrainView(limits, pagoPago)).toEqual(pagoPago);
+      // Between Honolulu and Guam, the same view in two copies is held the same in each.
+      for (const zoom of [2, 3, 4]) {
+        const west = constrainView(limits, { lat: 17.4, lon: -186.5, zoom });
+        const east = constrainView(limits, { lat: 17.4, lon: 173.5, zoom });
+        expect(east.lat).toBeCloseTo(west.lat, 9);
+        expect(east.lon - west.lon).toBeCloseTo(360, 9);
+        expect(east.zoom).toBe(west.zoom);
+        expect(constrainView(limits, west)).toEqual(west);
+        expect(constrainView(limits, east)).toEqual(east);
+      }
+    }
+  });
+
+  it('can be panned from Hawaii to California and back, with no water it cannot cross', () => {
+    for (const [screen, zoom] of [
+      [[1280, 800], 3.5],
+      [[390, 844], 1.9],
+    ] as const) {
+      const limits = reachLimitsFor(screen);
+      const honolulu = frameOn(limits, airportAt('HNL'), zoom);
+      const losAngeles = frameOn(limits, airportAt('LAX'), zoom);
+      expect(constrainView(limits, honolulu)).toEqual(honolulu);
+      expect(constrainView(limits, losAngeles)).toEqual(losAngeles);
+      // A drag straight for the other end, 20 px a frame, gets there.
+      const go = (from: MapView, to: MapView): MapView => {
+        let view = from;
+        for (let frame = 0; frame < 400 && pixelsApart(view, to, zoom) > 0.5; frame++) {
+          const [x, y] = worldPoint(view);
+          const [tx, ty] = worldPoint(to);
+          const scale = scaleAt(zoom);
+          const length = Math.hypot(tx - x, ty - y) * scale;
+          const step = Math.min(20, length) / length;
+          view = drag(limits, view, (tx - x) * scale * step, (ty - y) * scale * step);
+        }
+        return view;
+      };
+      expect(pixelsApart(go(honolulu, losAngeles), losAngeles, zoom), String(screen)).toBeLessThan(
+        1,
+      );
+      expect(pixelsApart(go(losAngeles, honolulu), honolulu, zoom), String(screen)).toBeLessThan(1);
+    }
+  });
+
+  it('comes back unchanged when asked twice', () => {
+    const random = randomStream(31);
+    for (const screen of [...FLIGHTS_SCREENS, [844, 390], [1920, 1080]] as const) {
+      const limits = reachLimitsFor(screen);
+      for (let i = 0; i < 400; i++) {
+        const view = constrainView(limits, {
+          lat: -60 + random() * 140,
+          lon: -400 + random() * 600,
+          zoom: random() * 18 - 1,
+        });
+        expect(sameView(constrainView(limits, view), view), JSON.stringify(view)).toBe(true);
+      }
+    }
   });
 });

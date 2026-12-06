@@ -3,7 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
 
   import { flightsCopy, flightName, routeName, sectionName, updated } from '../../copy-flights';
-  import type { Basemap } from '../../map/basemap';
+  import type { Basemap, MapView } from '../../map/basemap';
   import AirportPanel from './AirportPanel.svelte';
   import FlightPanel from './FlightPanel.svelte';
   import RecordPanel from './RecordPanel.svelte';
@@ -23,6 +23,20 @@
   import type { FlightsTrackRecord } from '../../types/generated';
   import { mountFlightsLayer } from './layer';
   import type { FlightsLayer } from './layer';
+  import {
+    SETTLE_MS,
+    SETTLE_ZOOM,
+    flightsReach,
+    flyPath,
+    framedView,
+    nearCopy,
+    panelRoom,
+    pathAllowed,
+    routeBounds,
+    sameView as sameMapView,
+    settleEasing,
+  } from './reach';
+  import type { Room } from './reach';
   import { searchFlights } from './search';
   import type { FlightsOption } from './search';
   import './flights.css';
@@ -267,39 +281,88 @@
     if (flight !== null) landing = { flight, to };
   }
 
-  /** The room the panel takes: beside it on a desktop, the phone's sheet below. */
-  function panelPadding(): { top: number; bottom: number; left: number; right: number } {
-    return window.matchMedia('(max-width: 719px)').matches
-      ? { top: 150, bottom: Math.round(window.innerHeight * 0.55), left: 40, right: 40 }
-      : { top: 100, bottom: 80, left: 520, right: 80 };
+  /** The room the panel leaves the map: beside it on a desktop, above the phone's sheet. */
+  function panelPadding(): Room {
+    return panelRoom(window.matchMedia('(max-width: 719px)').matches, window.innerHeight);
   }
 
   const motion = (): number =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
 
-  /** Both ends of a route in view, clear of the panel (beside it, or above the phone's sheet). */
-  function fitRoute(from: Airport, to: Airport): void {
-    map.map.fitBounds(
-      [
-        [Math.min(from.lon, to.lon), Math.min(from.lat, to.lat)],
-        [Math.max(from.lon, to.lon), Math.max(from.lat, to.lat)],
-      ],
-      { padding: panelPadding(), maxZoom: 7, duration: motion() },
-    );
+  /**
+   * What the map shows of the panel open: the places (an airport, a route's two ends, the far
+   * one in the copy of the world nearest the near one), their bounds and the closest it zooms
+   * in on them.
+   */
+  interface Framing {
+    readonly places: readonly { readonly lat: number; readonly lon: number }[];
+    readonly bounds: [[number, number], [number, number]];
+    readonly maxZoom: number;
   }
 
   /**
-   * An airport at zoom 6 in the middle of the map left clear of the panel, as a route's ends are:
-   * a fit, which leaves the map's own padding as it was (a flight with padding would keep it).
+   * `framing` in the middle of the map left clear of the panel, as near as the map's limits
+   * allow (reach.ts framedView): a little off the middle, or a little further out, where the
+   * middle of the fit is over open water they do not take in. The map flies there as before (a
+   * fit, which leaves the map's own padding as it was) wherever every frame of the flight is a
+   * view the limits allow; across the water they do not (to or from Hawaii, Alaska, the
+   * territories), it cuts to the place a little way out and settles in, as the map opens a place
+   * by itself. `instant`, or where reduced motion is preferred, it cuts straight there.
    */
+  function frame(framing: Framing, instant = false): void {
+    const room = panelPadding();
+    const camera = map.map.cameraForBounds(framing.bounds, {
+      padding: room,
+      maxZoom: framing.maxZoom,
+    });
+    if (camera?.center === undefined || camera.zoom === undefined) return;
+    const center = camera.center as { lng: number; lat: number };
+    const allowed = (view: MapView): MapView => map.allowed(view);
+    const { minZoom, maxZoom, width, height } = map.limits;
+    const target = framedView(
+      { lat: center.lat, lon: center.lng, zoom: camera.zoom },
+      framing.places,
+      allowed,
+      minZoom,
+      room,
+      { width, height },
+    );
+    const to = { center: [target.lon, target.lat] as [number, number], zoom: target.zoom };
+    const duration = motion();
+    if (instant || duration === 0) {
+      map.map.jumpTo(to);
+      return;
+    }
+    const path = flyPath(map.view, target, { width, height }, minZoom);
+    if (pathAllowed(path, allowed, minZoom, maxZoom)) {
+      map.map.flyTo({ ...to, duration });
+      return;
+    }
+    const start: MapView = { ...target, zoom: target.zoom - SETTLE_ZOOM };
+    if (!sameMapView(allowed(start), start)) {
+      map.map.jumpTo(to);
+      return;
+    }
+    map.map.jumpTo({ center: to.center, zoom: start.zoom });
+    map.map.easeTo({ ...to, duration: SETTLE_MS, easing: settleEasing });
+  }
+
+  /** Both ends of a route in view, clear of the panel (beside it, or above the phone's sheet). */
+  function fitRoute(from: Airport, to: Airport): void {
+    const bounds = routeBounds(from, to);
+    frame({ places: [from, { lat: to.lat, lon: nearCopy(to.lon, from.lon) }], bounds, maxZoom: 7 });
+  }
+
+  /** An airport at zoom 6 in the middle of the map left clear of the panel, as a route's ends are. */
   function showAirport(airport: Airport): void {
-    map.map.fitBounds(
-      [
+    frame({
+      places: [airport],
+      bounds: [
         [airport.lon, airport.lat],
         [airport.lon, airport.lat],
       ],
-      { padding: panelPadding(), maxZoom: 6, duration: motion() },
-    );
+      maxZoom: 6,
+    });
   }
 
   function openStorm(id: string | null): void {
@@ -492,6 +555,15 @@
     const states = dotStates(read, zones, Date.now());
     shownStates = states;
     layer.show(states, old);
+  });
+
+  onMount(() => {
+    // Alaska, Hawaii and the territories on the map, their airports' land (reach.ts): while
+    // Flights shows, and no longer once it goes.
+    map.setReach(flightsReach());
+    return () => {
+      map.setReach(null);
+    };
   });
 
   onMount(() => {

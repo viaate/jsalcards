@@ -15,6 +15,7 @@ import {
   boardRanks,
   dotStates,
   dotStatesInTurns,
+  greatCircle,
   tagBox,
   meets,
   placeTags,
@@ -24,6 +25,7 @@ import {
   tagOrder,
 } from '../layer';
 import type { Colors, TagSpot } from '../layer';
+import { nearCopy } from '../reach';
 import { airportLive, liveFile } from './fixtures';
 
 function airport(code: string, lat: number, lon: number, perDay: number): Airport {
@@ -250,5 +252,96 @@ describe('where each tag goes', () => {
     for (const a of settled)
       for (const b of settled) if (a !== b) expect(meets(spotBox(a), spotBox(b))).toBe(false);
     expect(settleTags(placeTags(spots, view), view, [panel])).toEqual(settled);
+  });
+});
+
+/** The arc's points as the formula gave them before arcs ran on past the antimeridian. */
+function plainCircle(
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+  steps = 64,
+): [number, number][] {
+  const rad = Math.PI / 180;
+  const [la1, lo1, la2, lo2] = [a.lat * rad, a.lon * rad, b.lat * rad, b.lon * rad];
+  const d =
+    2 *
+    Math.asin(
+      Math.sqrt(
+        Math.sin((la2 - la1) / 2) ** 2 +
+          Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2,
+      ),
+    );
+  const points: [number, number][] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const f = i / steps;
+    const s1 = Math.sin((1 - f) * d) / Math.sin(d);
+    const s2 = Math.sin(f * d) / Math.sin(d);
+    const x = s1 * Math.cos(la1) * Math.cos(lo1) + s2 * Math.cos(la2) * Math.cos(lo2);
+    const y = s1 * Math.cos(la1) * Math.sin(lo1) + s2 * Math.cos(la2) * Math.sin(lo2);
+    const z = s1 * Math.sin(la1) + s2 * Math.sin(la2);
+    points.push([Math.atan2(y, x) / rad, Math.atan2(z, Math.sqrt(x * x + y * y)) / rad]);
+  }
+  return points;
+}
+
+describe('a route’s arc', () => {
+  const LAX = { lat: 33.9425, lon: -118.4081 };
+  const JFK = { lat: 40.6398, lon: -73.7789 };
+  const HNL = { lat: 21.3187, lon: -157.9224 };
+  const GUM = { lat: 13.4834, lon: 144.796 };
+  const ANC = { lat: 61.1743, lon: -149.9963 };
+
+  it('is the great circle as before for a route that keeps to one side of the antimeridian', () => {
+    for (const [a, b] of [
+      [LAX, JFK],
+      [JFK, LAX],
+      [LAX, HNL],
+      [HNL, ANC],
+      [GUM, { lat: 15.119, lon: 145.729 }],
+    ] as const) {
+      expect(greatCircle(a, b)).toEqual(plainCircle(a, b));
+    }
+  });
+
+  it('runs on past -180 from Honolulu to Guam in one line, and back', () => {
+    for (const [a, b, end] of [
+      [HNL, GUM, GUM.lon - 360],
+      [GUM, HNL, HNL.lon + 360],
+    ] as const) {
+      const arc = greatCircle(a, b);
+      expect(arc[0]?.[0]).toBeCloseTo(a.lon, 9);
+      expect(arc.at(-1)?.[0]).toBeCloseTo(end, 9);
+      for (let i = 1; i < arc.length; i++) {
+        const step = Math.abs((arc[i]?.[0] ?? 0) - (arc[i - 1]?.[0] ?? 0));
+        expect(step).toBeLessThan(5);
+      }
+      // The same places as the plain formula, each in the copy of the world beside the last.
+      const plain = plainCircle(a, b);
+      arc.forEach(([lon, lat], i) => {
+        const [plainLon = 0, plainLat = 0] = plain[i] ?? [];
+        expect(lat).toBeCloseTo(plainLat, 9);
+        expect(nearCopy(plainLon, lon)).toBeCloseTo(lon, 9);
+      });
+    }
+  });
+});
+
+describe('the copy of the world a tag is drawn in', () => {
+  it('is the one nearest the view, and the place itself within half a turn of it', () => {
+    expect(nearCopy(-157.9, -96)).toBe(-157.9);
+    // Guam from the continent is nearer west across the Pacific than east across the Atlantic.
+    expect(nearCopy(144.8, -96)).toBeCloseTo(-215.2, 9);
+    expect(nearCopy(144.8, -170)).toBeCloseTo(-215.2, 9);
+    expect(nearCopy(-170.7, 160)).toBeCloseTo(189.3, 9);
+    expect(nearCopy(-66, 154.9)).toBeCloseTo(294, 9);
+    expect(nearCopy(-66, -150)).toBe(-66);
+    expect(nearCopy(10, 10 + 360 * 3)).toBe(10 + 360 * 3);
+    for (let lon = -180; lon < 180; lon += 7.5) {
+      for (const ref of [-215, -96, 0, 173.5]) {
+        const near = nearCopy(lon, ref);
+        expect(Math.abs(near - ref)).toBeLessThanOrEqual(180);
+        expect(Math.round((near - lon) / 360) * 360).toBeCloseTo(near - lon, 9);
+      }
+    }
   });
 });

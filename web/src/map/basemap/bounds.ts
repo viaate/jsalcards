@@ -2,7 +2,10 @@
  * The bounds every map view stays inside, whatever the screen: the zoom range
  * and the box the center of the map never leaves. The map (limits.ts) holds
  * each screen to tighter limits inside these; view links (src/state/url.ts)
- * are held to these, since a link does not know the screen it opens on.
+ * are held to these, since a link does not know the screen it opens on. A
+ * mode's reach (limits.ts MapReach: Flights' Alaska, Hawaii and territories)
+ * takes the map past them; a view out there is recorded as no view at all
+ * (src/state/url-store.ts), so every link still opens inside them.
  *
  * This module is tiny and ships in the entry chunk with the link code.
  */

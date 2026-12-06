@@ -27,6 +27,25 @@
  *                                      so it matches the WebGL map at the
  *                                      initial view.
  *
+ * And for Flights, which shows its airports in Alaska, Hawaii and the
+ * territories on their own land (src/modes/flights/reach.ts), from the same
+ * source:
+ *
+ *   public/geo/offshore/us-offshore.<hash>.json
+ *                                      GeoJSON of Alaska, Hawaii, Puerto Rico,
+ *                                      the Virgin Islands, Guam, the Northern
+ *                                      Mariana Islands and American Samoa, the
+ *                                      land the files above leave out,
+ *                                      simplified as their land is. In a folder
+ *                                      of its own: the service worker precaches
+ *                                      geo/*.json alone, and only Flights reads it.
+ *   src/modes/flights/us-offshore.ts   That file's name, and where that land is
+ *                                      band by band of latitude, as us-reach.ts
+ *                                      has the continental US, with every
+ *                                      airport Flights lists off the
+ *                                      continental land
+ *                                      (public/flights/airports.json) inside.
+ *
  * The reach also takes in every school in the school directory the pipeline
  * writes (site-data/schools/points.bin and meta.json), so the map can center
  * on each one at street zoom: the few the outline misses, such as Monhegan
@@ -46,7 +65,7 @@
  *                                                  (default ../pipeline/out/site-data)
  */
 import { createHash } from 'node:crypto';
-import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire, registerHooks } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
@@ -110,6 +129,22 @@ const DEFAULT_SITE_DATA = join(WEB, '../pipeline/out/site-data');
 
 /** Alaska, Hawaii and the territories: outside the continental view. */
 const EXCLUDED_FIPS = ['02', '15', '60', '66', '69', '72', '78'];
+/** Where Flights' outline of them goes, and the module that names it. */
+const OFFSHORE_DIR = join(GEO_DIR, 'offshore');
+const OFFSHORE_MODULE = join(WEB, 'src/modes/flights/us-offshore.ts');
+/** The airports Flights lists: those off the continental land are on the offshore land. */
+const AIRPORTS_FILE = join(WEB, 'public/flights/airports.json');
+/** Guam and the Northern Mariana Islands: wholly past the antimeridian, as Alaska's westernmost islands are. */
+const PAST_ANTIMERIDIAN_FIPS = ['66', '69'];
+/** Height of an offshore reach band, in degrees: about 28 km of latitude. */
+const OFFSHORE_STEP = 0.25;
+/** The offshore bands run from here, south of American Samoa, to north of Alaska. */
+const OFFSHORE_SOUTH = -15;
+const OFFSHORE_NORTH = 72;
+/** Degrees each way around an airport that count as land, should the outline leave its island out. */
+const OFFSHORE_AIRPORT_SLACK = 0.05;
+/** Budget for the offshore outline, which Flights reads as it starts. */
+const MAX_OFFSHORE_GZIP_BYTES = 30 * 1024;
 /** DC (11) is folded into Maryland (24) so it does not draw as a speck of lines. */
 const DC_FIPS = '11';
 const MD_FIPS = '24';
@@ -1470,11 +1505,14 @@ function landPieces(lines, bounds) {
 /**
  * The pieces of each band merged across gaps narrower than REACH_GAP (lakes,
  * bays, sounds, the water between a shore and its islands) and rounded
- * outward to the lines' grid, as flat west, east, south, north runs.
+ * outward to the lines' grid, as flat west, east, south, north runs. A band
+ * with no land is an error, unless `emptyBands` (the offshore land, which
+ * has open ocean between its parts).
  * @param {Piece[][]} pieces
+ * @param {boolean} [emptyBands]
  * @returns {number[][]}
  */
-function mergeRuns(pieces) {
+function mergeRuns(pieces, emptyBands = false) {
   return pieces.map((band) => {
     const sorted = [...band].sort((a, b) => a[0] - b[0]);
     /** @type {Piece[]} */
@@ -1489,7 +1527,9 @@ function mergeRuns(pieces) {
         merged.push([...piece]);
       }
     }
-    if (merged.length === 0) throw new Error('build-geo: a reach band holds no land');
+    if (merged.length === 0 && !emptyBands) {
+      throw new Error('build-geo: a reach band holds no land');
+    }
     return merged.flatMap(([west, east, low, high]) => [
       Math.floor(west / PRECISION) * PRECISION,
       Math.ceil(east / PRECISION) * PRECISION,
@@ -2269,6 +2309,248 @@ function spliceStill(html, svg) {
   return html.slice(0, start + STILL_START.length) + svg + html.slice(end);
 }
 
+/** One of the offshore states or territories: its FIPS code and its polygons' rings. @typedef {{ fips: string, polygons: Polygon[] }} OffshoreShape */
+/** @typedef {{ code: string, lon: number, lat: number }} AirportPlace */
+
+/**
+ * Alaska, Hawaii and the territories, as the continental land is drawn closer
+ * in (extractGeometry): simplified to SIMPLIFY_METERS, every island kept, on
+ * the lines' grid. Longitudes as the source has them, Guam's east of 0.
+ * @returns {Promise<OffshoreShape[]>}
+ */
+async function offshoreGeometry() {
+  const topology = await readFile(SOURCE, 'utf8');
+  const commands = [
+    '-i states.json id-field=fips',
+    '-target states',
+    `-filter '${JSON.stringify(EXCLUDED_FIPS)}.includes(fips)'`,
+    `-simplify dp interval=${String(SIMPLIFY_METERS)}m keep-shapes`,
+    '-o format=geojson',
+  ].join(' ');
+  const output = await mapshaper.applyCommands(commands, { 'states.json': topology });
+  const shapes =
+    /** @type {{ features: { properties: { fips: string }, geometry: { type: string, coordinates: number[][][] | number[][][][] } }[] }} */ (
+      parseOutput(output['states.json'])
+    );
+  /** @type {OffshoreShape[]} */
+  const offshore = [];
+  for (const { properties, geometry } of shapes.features) {
+    const polygons =
+      geometry.type === 'Polygon'
+        ? [/** @type {number[][][]} */ (geometry.coordinates)]
+        : /** @type {number[][][][]} */ (geometry.coordinates);
+    /** @type {Polygon[]} */
+    const kept = [];
+    for (const polygon of polygons) {
+      // A closed ring needs three corners and its closing point.
+      const rings = polygon.map(gridLine).filter((line) => line.length >= 4);
+      if (rings.length > 0) kept.push(rings);
+    }
+    offshore.push({ fips: properties.fips, polygons: kept });
+  }
+  if (offshore.length !== EXCLUDED_FIPS.length) {
+    throw new Error(
+      `build-geo: ${String(offshore.length)} offshore shapes, not ${String(EXCLUDED_FIPS.length)}`,
+    );
+  }
+  // Stable order regardless of mapshaper's internal ordering.
+  /** @param {Line} line */
+  const key = (line) => {
+    const [lng = NaN, lat = NaN] = line[0] ?? [];
+    return `${num(lng)},${num(lat)},${String(line.length)}`;
+  };
+  offshore.sort((a, b) => a.fips.localeCompare(b.fips));
+  for (const shape of offshore) {
+    shape.polygons.sort((a, b) => key(a[0] ?? []).localeCompare(key(b[0] ?? [])));
+  }
+  return offshore;
+}
+
+/**
+ * The offshore outline as GeoJSON: one feature for each state or territory,
+ * its FIPS code its one property, its longitudes as the source has them
+ * (MapLibre draws Guam where it is, in every copy of the world).
+ * @param {readonly OffshoreShape[]} shapes
+ */
+function offshoreText(shapes) {
+  /** @param {Line} line */
+  const coordinates = (line) =>
+    `[${line.map(([lng, lat]) => `[${num(lng)},${num(lat)}]`).join(',')}]`;
+  const features = shapes.map(
+    ({ fips, polygons }) =>
+      `{"type":"Feature","properties":{"fips":${JSON.stringify(fips)}},"geometry":{"type":"MultiPolygon","coordinates":[${polygons
+        .map((polygon) => `[${polygon.map(coordinates).join(',')}]`)
+        .join(',')}]}}`,
+  );
+  return `{"type":"FeatureCollection","features":[${features.join(',')}]}\n`;
+}
+
+/**
+ * A ring's longitudes moved west of -180 where it lies past the antimeridian
+ * (Guam, the Northern Marianas, Alaska's islands east of 180), so the
+ * offshore land is one span west of the continental US, Guam its far end.
+ * @param {string} fips
+ * @param {Line} ring
+ * @returns {Line}
+ */
+function unwrapRing(fips, ring) {
+  const east = ring.reduce((sum, [lng]) => sum + lng, 0) / Math.max(1, ring.length) > 0;
+  if (!PAST_ANTIMERIDIAN_FIPS.includes(fips) && !east) return ring;
+  return ring.map(([lng, lat]) => [round(lng - 360), lat]);
+}
+
+/**
+ * A longitude as the offshore land map has it: west of -180 past the antimeridian.
+ * @param {number} lon
+ */
+const unwrapLon = (lon) => (lon > 0 ? lon - 360 : lon);
+
+/**
+ * The airports Flights lists, with their places.
+ * @returns {Promise<AirportPlace[]>}
+ */
+async function readAirports() {
+  /** @type {unknown} */
+  const parsed = JSON.parse(await readFile(AIRPORTS_FILE, 'utf8'));
+  const airports = /** @type {{ airports?: unknown }} */ (parsed).airports;
+  if (!Array.isArray(airports)) throw new Error(`build-geo: ${AIRPORTS_FILE} lists no airports`);
+  return airports.map((entry) => {
+    const { code, lon, lat } = /** @type {Partial<AirportPlace>} */ (entry);
+    if (typeof code !== 'string' || typeof lon !== 'number' || typeof lat !== 'number') {
+      throw new Error(`build-geo: ${AIRPORTS_FILE} has an airport without code, lon and lat`);
+    }
+    return { code, lon, lat };
+  });
+}
+
+/** The offshore band `lat` falls in, of `count`. @param {number} count @param {number} lat */
+const offshoreBand = (count, lat) =>
+  Math.min(count - 1, Math.max(0, Math.floor((lat - OFFSHORE_SOUTH) / OFFSHORE_STEP)));
+
+/**
+ * Where the offshore land is, band by band of OFFSHORE_STEP degrees from
+ * OFFSHORE_SOUTH, as us-reach.ts has the continental US: the land along a few
+ * lines of latitude in each band and every vertex of its rings, unwrapped west
+ * of -180 past the antimeridian, merged across gaps under REACH_GAP (the
+ * Hawaiian chain and the Aleutians become runs), with `airports` inside, each
+ * OFFSHORE_AIRPORT_SLACK degrees each way. Bands of open ocean are empty.
+ * @param {readonly OffshoreShape[]} shapes
+ * @param {readonly AirportPlace[]} airports
+ * @returns {Reach & { bounds: Bounds }}
+ */
+function offshoreReach(shapes, airports) {
+  const count = Math.round((OFFSHORE_NORTH - OFFSHORE_SOUTH) / OFFSHORE_STEP);
+  const spacing = OFFSHORE_STEP / REACH_SCANLINES;
+  const rings = shapes.flatMap(({ fips, polygons }) =>
+    polygons.flat().map((ring) => unwrapRing(fips, ring)),
+  );
+  /** @type {Piece[][]} */
+  const pieces = Array.from({ length: count }, () => []);
+  for (let band = 0; band < count; band++) {
+    const bandSouth = OFFSHORE_SOUTH + band * OFFSHORE_STEP;
+    for (let line = 0; line < REACH_SCANLINES; line++) {
+      const lat = bandSouth + (line + 0.5) * spacing;
+      // A scanline stands for the strip of latitude around it.
+      const low = Math.max(bandSouth, lat - spacing / 2);
+      const high = Math.min(bandSouth + OFFSHORE_STEP, lat + spacing / 2);
+      for (const [west, east] of landAlong(rings, lat)) pieces[band]?.push([west, east, low, high]);
+    }
+  }
+  for (const ring of rings) {
+    for (const [lng = NaN, lat = NaN] of ring) {
+      pieces[offshoreBand(count, lat)]?.push([lng, lng, lat, lat]);
+    }
+  }
+  for (const { lon, lat } of airports) {
+    const west = unwrapLon(lon) - OFFSHORE_AIRPORT_SLACK;
+    const east = unwrapLon(lon) + OFFSHORE_AIRPORT_SLACK;
+    const south = lat - OFFSHORE_AIRPORT_SLACK;
+    const north = lat + OFFSHORE_AIRPORT_SLACK;
+    for (let band = offshoreBand(count, south); band <= offshoreBand(count, north); band++) {
+      const bandSouth = OFFSHORE_SOUTH + band * OFFSHORE_STEP;
+      pieces[band]?.push([
+        west,
+        east,
+        Math.max(south, bandSouth),
+        Math.min(north, bandSouth + OFFSHORE_STEP),
+      ]);
+    }
+  }
+  const runs = mergeRuns(pieces, true);
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const run of runs) {
+    for (let i = 0; i + 3 < run.length; i += 4) {
+      west = Math.min(west, run[i] ?? NaN);
+      east = Math.max(east, run[i + 1] ?? NaN);
+      south = Math.min(south, run[i + 2] ?? NaN);
+      north = Math.max(north, run[i + 3] ?? NaN);
+    }
+  }
+  /** @type {Bounds} */
+  const bounds = [Number(num(west)), Number(num(south)), Number(num(east)), Number(num(north))];
+  return { start: OFFSHORE_SOUTH, runs, bounds };
+}
+
+/**
+ * Whether a point lies inside the offshore reach, edges included, as Flights
+ * reads it: the runs' numbers as written to us-offshore.ts, the point's
+ * longitude unwrapped as the runs' are.
+ * @param {Reach} reach
+ * @param {number} lon
+ * @param {number} lat
+ */
+function offshoreReaches({ runs }, lon, lat) {
+  const band = offshoreBand(runs.length, lat);
+  const x = unwrapLon(lon);
+  for (let b = Math.max(0, band - 1); b <= Math.min(runs.length - 1, band + 1); b++) {
+    const run = (runs[b] ?? []).map((value) => Number(num(value)));
+    for (let i = 0; i + 3 < run.length; i += 4) {
+      const [w = NaN, e = NaN, s = NaN, n = NaN] = run.slice(i, i + 4);
+      if (x >= w && x <= e && lat >= s && lat <= n) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * src/modes/flights/us-offshore.ts: the outline's file and the offshore land map.
+ * @param {string} file the outline, under the site's base URL
+ * @param {Reach & { bounds: Bounds }} reach
+ */
+function offshoreModuleText(file, { start, runs, bounds }) {
+  const rows = runs.map((run) => `[${run.map((value) => num(value)).join(', ')}]`).join(', ');
+  return `// Generated by scripts/build-geo.mjs from us-atlas states-10m (Census Bureau
+// cartographic state boundaries, 2017 edition) and the airports in
+// public/flights/airports.json. Do not edit by hand: run "npm run build:geo".
+
+/**
+ * The outline of Alaska, Hawaii, Puerto Rico, the Virgin Islands, Guam, the
+ * Northern Mariana Islands and American Samoa, as GeoJSON, under the site's
+ * base URL: the land the continental files leave out, read only by Flights.
+ */
+export const US_OFFSHORE_FILE = ${JSON.stringify(file)};
+
+/**
+ * Where that land is, band by band of latitude, as US_LAND has the continental
+ * US (src/map/basemap/us-reach.ts): band i runs from start + i * step to
+ * start + (i + 1) * step degrees north; runs[i] lists the pieces of land in it
+ * as west, east, south, north quadruples in degrees, gaps under ${num(REACH_GAP)} degrees
+ * closed, none in a band of open ocean. Land past the antimeridian (Guam, the
+ * Northern Marianas, Alaska's westernmost islands) runs west of -180, so the
+ * whole of it is one span west of the continental US. Every airport Flights
+ * lists off the continental land lies inside a piece.
+ */
+export const US_OFFSHORE: {
+  readonly start: number;
+  readonly step: number;
+  readonly runs: readonly (readonly number[])[];
+} = { start: ${num(start)}, step: ${num(OFFSHORE_STEP)}, runs: [${rows}] };
+
+/** West, south, east, north of US_OFFSHORE, in degrees: its west past -180. */
+export const US_OFFSHORE_BOUNDS: readonly [number, number, number, number] = [${bounds.map((value) => num(value)).join(', ')}];
+`;
+}
+
 /**
  * Formats generated text the way "npm run format" would, so format:check stays clean.
  * @param {string} text
@@ -2372,6 +2654,36 @@ async function main() {
     throw new Error(`build-geo: the reach misses ${String(missed.length)} schools`);
   }
   const reach = await format(reachText(reachData), REACH_FILE);
+  // Flights' offshore land: its outline, and its land map, every airport off the continental
+  // land inside it.
+  const offshoreShapes = await offshoreGeometry();
+  const offshore = await format(
+    offshoreText(offshoreShapes),
+    join(OFFSHORE_DIR, 'us-offshore.json'),
+  );
+  const offshoreGzipBytes = gzipSync(offshore, { level: 9 }).length;
+  if (offshoreGzipBytes > MAX_OFFSHORE_GZIP_BYTES) {
+    throw new Error(
+      `build-geo: the offshore outline is ${String(offshoreGzipBytes)} B gzipped, over the ${String(MAX_OFFSHORE_GZIP_BYTES)} B budget`,
+    );
+  }
+  const offshoreFile = `us-offshore.${createHash('sha256').update(offshore).digest('hex').slice(0, 10)}.json`;
+  const offAirports = (await readAirports()).filter(
+    ({ lon, lat }) => !reaches(reachData, lon, lat),
+  );
+  const offshoreData = offshoreReach(offshoreShapes, offAirports);
+  const offshoreMissed = offAirports.filter(
+    ({ lon, lat }) => !offshoreReaches(offshoreData, lon, lat),
+  );
+  if (offshoreMissed.length > 0) {
+    throw new Error(
+      `build-geo: the offshore land misses ${offshoreMissed.map(({ code }) => code).join(', ')}`,
+    );
+  }
+  const offshoreModule = await format(
+    offshoreModuleText(`geo/offshore/${offshoreFile}`, offshoreData),
+    OFFSHORE_MODULE,
+  );
   const reachSchools = await format(reachSchoolsText(outlying), REACH_SCHOOLS_FILE);
   const citiesJson = await format(citiesText(cities), CITIES_FILE);
 
@@ -2382,6 +2694,9 @@ async function main() {
   const existing = (await readdir(GEO_DIR).catch(() => /** @type {string[]} */ ([]))).filter(
     (name) => /^us-(lines|names|states)\.[0-9a-f]+\.json$/.test(name),
   );
+  const existingOffshore = (
+    await readdir(OFFSHORE_DIR).catch(() => /** @type {string[]} */ ([]))
+  ).filter((name) => /^us-offshore\.[0-9a-f]+\.json$/.test(name));
   /** @type {[string, string][]} */
   const wanted = [
     [join(GEO_DIR, fileName), geojson],
@@ -2394,6 +2709,8 @@ async function main() {
       : [/** @type {[string, string]} */ ([REACH_SCHOOLS_FILE, reachSchools])]),
     ...(places === null ? [] : [/** @type {[string, string]} */ ([CITIES_FILE, citiesJson])]),
     [INDEX_HTML, html],
+    [join(OFFSHORE_DIR, offshoreFile), offshore],
+    [OFFSHORE_MODULE, offshoreModule],
   ];
   for (const [path, text] of wanted) {
     if ((await readOr(path)) !== text) stale.push(path);
@@ -2401,6 +2718,11 @@ async function main() {
   const extra = existing
     .filter((name) => name !== fileName && name !== namesFile && name !== areasFile)
     .map((name) => join(GEO_DIR, name));
+  extra.push(
+    ...existingOffshore
+      .filter((name) => name !== offshoreFile)
+      .map((name) => join(OFFSHORE_DIR, name)),
+  );
   stale.push(...extra);
 
   const schools =
@@ -2413,7 +2735,7 @@ async function main() {
       : `${String(cities.length)} cities`;
   const smallest = states.reduce((a, b) => (b.fit < a.fit ? b : a));
   const moved = offsets.filter(([ox, oy]) => ox !== 0 || oy !== 0).length;
-  const summary = `${String(points)} vertices, ${String(geojson.length)} B raw, ${String(gzipBytes)} B gzipped, states' shapes ${String(areaGzipBytes)} B gzipped, still ${String(svg.length)} B; ${schools}; ${named}, ${String(moved)} set off a line; ${String(states.length)} state names (${smallest.name} fits last)`;
+  const summary = `${String(points)} vertices, ${String(geojson.length)} B raw, ${String(gzipBytes)} B gzipped, states' shapes ${String(areaGzipBytes)} B gzipped, still ${String(svg.length)} B; ${schools}; ${named}, ${String(moved)} set off a line; ${String(states.length)} state names (${smallest.name} fits last); offshore outline ${String(offshoreGzipBytes)} B gzipped, ${String(offAirports.length)} airports on it`;
   if (check) {
     if (stale.length > 0) {
       process.stderr.write(
@@ -2425,6 +2747,7 @@ async function main() {
     return;
   }
   for (const path of extra) await rm(path);
+  await mkdir(OFFSHORE_DIR, { recursive: true });
   for (const [path, text] of wanted) {
     if (stale.includes(path)) await writeFile(path, text);
   }

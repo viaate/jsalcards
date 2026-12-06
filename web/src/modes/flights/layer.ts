@@ -31,6 +31,7 @@ import { BASEMAP_IDS } from '../../map/basemap/ids';
 import { yieldToMain } from '../../map/basemap/steps';
 import type { ScreenBox as Box } from '../../map/basemap/clearance';
 import { holdLabels } from './hold';
+import { nearCopy } from './reach';
 import { THEME_EVENT } from '../../theme/event';
 import { dayViews, todayView } from './chance';
 import type { Level } from './chance';
@@ -596,7 +597,11 @@ export function settleTags(
   return settled;
 }
 
-/** Points along the great circle from `a` to `b`, for the route's arc. */
+/**
+ * Points along the great circle from `a` to `b`, for the route's arc: each longitude within half
+ * a turn of the one before, so an arc across the antimeridian (Honolulu to Guam) runs on past
+ * -180 in one line, which MapLibre draws in each copy of the world.
+ */
 export function greatCircle(
   a: { lat: number; lon: number },
   b: { lat: number; lon: number },
@@ -621,7 +626,12 @@ export function greatCircle(
     const x = s1 * Math.cos(la1) * Math.cos(lo1) + s2 * Math.cos(la2) * Math.cos(lo2);
     const y = s1 * Math.cos(la1) * Math.sin(lo1) + s2 * Math.cos(la2) * Math.sin(lo2);
     const z = s1 * Math.sin(la1) + s2 * Math.sin(la2);
-    points.push([Math.atan2(y, x) / rad, Math.atan2(z, Math.sqrt(x * x + y * y)) / rad]);
+    const lon = Math.atan2(y, x) / rad;
+    const before = points.at(-1)?.[0];
+    points.push([
+      before === undefined ? lon : nearCopy(lon, before),
+      Math.atan2(z, Math.sqrt(x * x + y * y)) / rad,
+    ]);
   }
   return points;
 }
@@ -820,7 +830,10 @@ export function mountFlightsLayer(
     ].join(' ');
     if (laid?.key === key) return laid;
     const scale = textSize(zoom) / CODE_PX;
-    const at = points.map((point) => map.project([point.airport.lon, point.airport.lat]));
+    // Each airport where it is in the copy of the world nearest the view: Guam beside Honolulu.
+    const at = points.map((point) =>
+      map.project([nearCopy(point.airport.lon, center.lng), point.airport.lat]),
+    );
     const spots: TagSpot[] = [];
     const byPlace = new Map<string, Point>();
     points.forEach((point, i) => {
@@ -956,8 +969,9 @@ export function mountFlightsLayer(
     const { x, y } = event.point;
     const nearest = (among: readonly Airport[], reach: number): string | null => {
       let best: { code: string; d: number } | null = null;
+      const center = map.getCenter().lng;
       for (const airport of among) {
-        const p = map.project([airport.lon, airport.lat]);
+        const p = map.project([nearCopy(airport.lon, center), airport.lat]);
         const d = Math.hypot(p.x - x, p.y - y);
         if (d <= reach && (best === null || d < best.d)) best = { code: airport.code, d };
       }

@@ -9,6 +9,8 @@
  * waiver in them is SYNTHETIC, made up here and living only in this test. The airports are the
  * site's own (public/flights/airports.json).
  */
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
@@ -3471,4 +3473,348 @@ test('fills the screen with the sheet, with no strip beside it', async ({ page }
     expect(box?.x, `${String(width)} px`).toBe(0);
     expect(box?.width, `${String(width)} px`).toBe(width);
   }
+});
+
+// Airports off the continent (src/modes/flights/reach.ts): Hawaii, Alaska, Puerto Rico, the
+// Virgin Islands, Guam and American Samoa, each shown on its own land in the room the panel
+// leaves, a route to one with both its ends in view, and the map back on the continent, held to
+// its own limits, once Flights goes.
+
+/** Where public/flights/airports.json puts each airport: longitude, latitude. */
+const PLACES: ReadonlyMap<string, [number, number]> = new Map(
+  (
+    JSON.parse(
+      readFileSync(new URL('../public/flights/airports.json', import.meta.url), 'utf8'),
+    ) as { airports: { code: string; lat: number; lon: number }[] }
+  ).airports.map(({ code, lat, lon }) => [code, [lon, lat]]),
+);
+
+/** The map's own calls the offshore checks need. */
+interface ReachMap {
+  getCenter(): { lng: number; lat: number };
+  getZoom(): number;
+  getMinZoom(): number;
+  getRenderWorldCopies(): boolean;
+  getStyle(): { layers: { id: string }[]; sources: Record<string, unknown> };
+  getLayer(id: string): unknown;
+  project(lonLat: [number, number]): { x: number; y: number };
+  queryRenderedFeatures(
+    box: [[number, number], [number, number]],
+    options: { layers: string[] },
+  ): unknown[];
+  jumpTo(options: { center: [number, number]; zoom: number }): void;
+  on(event: string, listener: () => void): void;
+  once(event: string, listener: () => void): void;
+  isMoving(): boolean;
+}
+
+/** The room the open panel leaves the map (reach.ts panelRoom): beside it, or above the sheet. */
+function roomOf(width: number, height: number): { x0: number; y0: number; x1: number; y1: number } {
+  return width <= 719
+    ? { x0: 40, y0: 150, x1: width - 40, y1: height - Math.round(height * 0.55) }
+    : { x0: 520, y0: 100, x1: width - 80, y1: height - 80 };
+}
+
+/**
+ * Where the map is, once it has come to rest: its view, where each of `codes` is on the screen
+ * (in the copy of the world nearest the view), and whether the offshore outline is drawn
+ * within 60 px of each.
+ */
+async function offshoreView(
+  page: Page,
+  codes: readonly string[],
+): Promise<{
+  lon: number;
+  lat: number;
+  zoom: number;
+  points: Record<string, { x: number; y: number; coast: boolean }>;
+}> {
+  await page.waitForFunction(
+    () => {
+      const map = (window as unknown as { snowlightMap?: ReachMap }).snowlightMap;
+      return map !== undefined && !map.isMoving();
+    },
+    null,
+    { timeout: 30_000 },
+  );
+  const places = codes.map((code) => [code, PLACES.get(code) ?? [0, 0]] as const);
+  return page.evaluate(async (ends) => {
+    const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+    await new Promise<void>((resolve) => {
+      map.once('idle', resolve);
+      (map as unknown as { triggerRepaint(): void }).triggerRepaint();
+    });
+    const center = map.getCenter();
+    const points: Record<string, { x: number; y: number; coast: boolean }> = {};
+    for (const [code, [lon, lat]] of ends) {
+      const near = lon + 360 * Math.round((center.lng - lon) / 360);
+      const { x, y } = map.project([near, lat]);
+      const coast =
+        map.queryRenderedFeatures(
+          [
+            [x - 60, y - 60],
+            [x + 60, y + 60],
+          ],
+          { layers: ['reach-land-line'] },
+        ).length > 0;
+      points[code] = { x, y, coast };
+    }
+    return { lon: center.lng, lat: center.lat, zoom: map.getZoom(), points };
+  }, places);
+}
+
+/**
+ * A hand's drag on the map from one point to another, held still a moment before letting go so
+ * the map follows it exactly, with no fling; then the map at rest. A busy machine can lose a
+ * stroke: up to `strokes` of them until `moved` says the map has moved.
+ */
+async function handDrag(
+  page: Page,
+  [x0, y0]: readonly [number, number],
+  [x1, y1]: readonly [number, number],
+  moved: (view: { lon: number; lat: number }) => boolean,
+  strokes = 3,
+): Promise<{ lon: number; lat: number; zoom: number }> {
+  let view = await offshoreView(page, []);
+  for (let stroke = 0; stroke < strokes && !moved(view); stroke++) {
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move(x1, y1, { steps: 8 });
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    view = await offshoreView(page, []);
+  }
+  return view;
+}
+
+/** Requests for street tiles or the US mask, which the map never needs off the continent. */
+function streetAsks(page: Page): string[] {
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    if (url.includes('openfreemap') || url.includes('us-mask')) asked.push(url);
+  });
+  return asked;
+}
+
+test.describe('airports off the continent', () => {
+  // Each sets its own screen: run once.
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== 'desktop', 'Sets its own viewports; runs once.');
+  });
+
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+  ] as const) {
+    test(`shows each airport off the continent on its own land, at ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+      const asked = streetAsks(page);
+      const room = roomOf(width, height);
+      for (const code of ['HNL', 'ANC', 'SJU', 'GUM', 'PPG']) {
+        await page.goto(`/?mode=flights&airport=${code}`);
+        await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+        await expect
+          .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+          .toContain(code);
+        await expect
+          .poll(async () => (await offshoreView(page, [code])).points[code]?.coast, {
+            timeout: 30_000,
+          })
+          .toBe(true);
+        const view = await offshoreView(page, [code]);
+        const point = view.points[code];
+        // Zoomed in no closer than the street tiles start, the airport in the panel's room.
+        expect(view.zoom, code).toBeLessThanOrEqual(6.75);
+        expect(view.zoom, code).toBeGreaterThanOrEqual(5.5);
+        expect(point?.x, code).toBeGreaterThanOrEqual(room.x0);
+        expect(point?.x, code).toBeLessThanOrEqual(room.x1);
+        expect(point?.y, code).toBeGreaterThanOrEqual(room.y0);
+        expect(point?.y, code).toBeLessThanOrEqual(room.y1);
+        // The address names the airport, and no view no link could open.
+        expect(new URL(page.url()).searchParams.has('at'), code).toBe(false);
+      }
+      expect(asked).toEqual([]);
+    });
+
+    test(`shows both ends of a route to Hawaii, Alaska and across the antimeridian, at ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+      const room = roomOf(width, height);
+      for (const [from, to] of [
+        ['LAX', 'HNL'],
+        ['SEA', 'ANC'],
+        ['HNL', 'GUM'],
+      ] as const) {
+        await page.goto(`/?mode=flights&route=${from}-${to}`);
+        await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+        await expect
+          .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+          .toEqual(expect.arrayContaining([from, to]));
+        const view = await offshoreView(page, [from, to]);
+        for (const code of [from, to]) {
+          const point = view.points[code];
+          const where = `${from}-${to}: ${code}`;
+          expect(point?.x, where).toBeGreaterThanOrEqual(room.x0 - 1);
+          expect(point?.x, where).toBeLessThanOrEqual(room.x1 + 1);
+          expect(point?.y, where).toBeGreaterThanOrEqual(room.y0 - 1);
+          expect(point?.y, where).toBeLessThanOrEqual(room.y1 + 1);
+        }
+      }
+    });
+  }
+
+  test('cuts to Hawaii from a search, never passing a view held off the California coast', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    await page.goto('/?mode=flights');
+    const field = page.getByRole('combobox', { name: 'Search an airport, flight or route' });
+    await expect(field).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(async () => (await shownTags(page)).length, { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    // Every frame the map draws from here on.
+    await page.evaluate(() => {
+      const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+      const frames: [number, number, number][] = [];
+      (window as unknown as { frames: typeof frames }).frames = frames;
+      map.on('render', () => {
+        const center = map.getCenter();
+        frames.push([center.lng, center.lat, map.getZoom()]);
+      });
+    });
+    await field.fill('HNL');
+    await expect(page.getByRole('option', { name: /HNL/ }).first()).toBeVisible();
+    await field.press('Enter');
+    await expect(page).toHaveURL(/airport=HNL/);
+    const view = await offshoreView(page, ['HNL']);
+    expect(view.zoom).toBeGreaterThanOrEqual(5.5);
+    expect(Math.abs(view.lon - -157.9)).toBeLessThan(3);
+    const frames = await page.evaluate(
+      () => (window as unknown as { frames: [number, number, number][] }).frames,
+    );
+    expect(frames.length).toBeGreaterThan(1);
+    // No frame on the way shows the open ocean off California close in, as a glide held back by
+    // the continent's limits would: it cuts across.
+    expect(frames.filter(([lon, , zoom]) => lon > -150 && lon < -125 && zoom >= 5)).toEqual([]);
+  });
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`goes home to the whole country from Hawaii by the wordmark, motion ${reducedMotion}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+      await page.goto('/?mode=flights&airport=HNL');
+      await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+      await expect
+        .poll(async () => (await offshoreView(page, ['HNL'])).points.HNL?.coast, {
+          timeout: 30_000,
+        })
+        .toBe(true);
+      await page.getByRole('button', { name: 'Close' }).first().click();
+      await expect(page).not.toHaveURL(/airport=/);
+      await page.locator('.wordmark').click();
+      // The country fitted into the frame, as at the start.
+      await expect
+        .poll(async () => {
+          const { lon, lat, zoom } = await offshoreView(page, []);
+          return Math.abs(lon - -95.86) < 0.5 && Math.abs(lat - 38.76) < 0.5 && zoom > 3.5;
+        })
+        .toBe(true);
+      if (reducedMotion === 'reduce') return;
+      // From Hawaii, out a little, a drag across the water reaches California: stroke after
+      // stroke, the map follows the hand all the way, never held at the water's edge.
+      await page.evaluate(() => {
+        const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+        map.jumpTo({ center: [-158, 24], zoom: 3.4 });
+      });
+      let lon = -158;
+      for (let stroke = 0; stroke < 6 && lon <= -125; stroke++) {
+        const before = lon;
+        ({ lon } = await handDrag(page, [1100, 400], [800, 380], (view) => view.lon > before + 1));
+      }
+      expect(lon).toBeGreaterThan(-125);
+    });
+  }
+
+  test('leaves Hawaii for Schools on the continent, held to its own limits as a fresh load is', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    const limits = (): Promise<{ copies: boolean; minZoom: number; reach: string[] }> =>
+      page.evaluate(() => {
+        const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+        const style = map.getStyle();
+        return {
+          copies: map.getRenderWorldCopies(),
+          minZoom: map.getMinZoom(),
+          reach: [...style.layers.map(({ id }) => id), ...Object.keys(style.sources)].filter((id) =>
+            id.startsWith('reach-'),
+          ),
+        };
+      });
+    await page.goto('/');
+    await expectSchoolsWhole(page);
+    const fresh = await limits();
+    expect(fresh.copies).toBe(false);
+    expect(fresh.reach).toEqual([]);
+    await page.goto('/?mode=flights&airport=HNL');
+    await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(async () => (await offshoreView(page, ['HNL'])).points.HNL?.coast, { timeout: 30_000 })
+      .toBe(true);
+    const flights = await limits();
+    expect(flights.copies).toBe(true);
+    expect(flights.minZoom).toBeLessThan(fresh.minZoom);
+    await switchTo(page, 'Schools');
+    await expectSchoolsWhole(page);
+    const { lon, lat, zoom } = await offshoreView(page, []);
+    expect(Math.abs(lon - -95.86)).toBeLessThan(0.5);
+    expect(Math.abs(lat - 38.76)).toBeLessThan(0.5);
+    expect(zoom).toBeGreaterThanOrEqual(fresh.minZoom);
+    expect(await limits()).toEqual(fresh);
+    expect(new URL(page.url()).searchParams.has('at')).toBe(false);
+  });
+
+  test('writes no view to the address over Hawaii, and the view over Kansas as before', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    await page.goto('/?mode=flights');
+    await expect(page.locator('.flights-legend')).toBeVisible({ timeout: 60_000 });
+    const dragFrom = async (center: [number, number], zoom: number): Promise<void> => {
+      await page.evaluate(
+        ([at, z]) => {
+          const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+          map.jumpTo({ center: at, zoom: z });
+        },
+        [center, zoom] as const,
+      );
+      const view = await handDrag(
+        page,
+        [900, 420],
+        [940, 440],
+        (now) => Math.abs(now.lon - center[0]) > 0.1,
+      );
+      expect(Math.abs(view.lon - center[0])).toBeGreaterThan(0.1);
+    };
+    await dragFrom([-157.9, 21.3], 6);
+    await page.waitForTimeout(1000);
+    expect(new URL(page.url()).searchParams.has('at')).toBe(false);
+    await dragFrom([-98, 38.5], 6);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: 15_000 })
+      .toMatch(/^3[78]\.\d+,-9[78]\.\d+,6$/);
+  });
 });

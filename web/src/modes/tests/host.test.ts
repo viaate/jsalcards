@@ -45,7 +45,8 @@ function stubMap(): Basemap {
     getLayoutProperty: () => 'visible',
     setLayoutProperty: vi.fn(),
   };
-  return { map, controlsChanged: vi.fn() } as unknown as Basemap;
+  // Flights widens the map to its reach while it shows (modes/flights/reach.ts).
+  return { map, controlsChanged: vi.fn(), setReach: vi.fn() } as unknown as Basemap;
 }
 
 const SCHOOLS_STRIP = ['H1.wordmark', 'FORM.search', 'BUTTON.menu-button', 'DIV.mode-switch'];
@@ -129,7 +130,9 @@ describe('the switch with a mode this build does not have', () => {
   });
 
   it('leaves Schools whole after Flights, by the switch and by Back', async () => {
-    startModes({ map: stubMap(), signal: stop.signal, closeSchools, modes: [...MODES, boats] });
+    const map = stubMap();
+    const reaches = (map as unknown as { setReach: ReturnType<typeof vi.fn> }).setReach;
+    startModes({ map, signal: stop.signal, closeSchools, modes: [...MODES, boats] });
     for (const way of ['switch', 'back'] as const) {
       radio('flights').click();
       await vi.waitFor(
@@ -147,7 +150,11 @@ describe('the switch with a mode this build does not have', () => {
       expect(names(document.querySelector('header.bar'))).toEqual(SCHOOLS_STRIP);
       expect(names(document.querySelector('main.stage'))).toEqual(SCHOOLS_STAGE);
       expect(radio('schools').getAttribute('aria-checked')).toBe('true');
+      // The map took Flights' reach as it showed, and gave it back as it went.
+      expect(reaches.mock.calls.at(-2)?.[0]).toMatchObject({ maxZoom: 6.75 });
+      expect(reaches.mock.calls.at(-1)).toEqual([null]);
     }
+    expect(reaches).toHaveBeenCalledTimes(4);
   });
 
   it('writes the other mode before closing Schools’ school, so Back opens it again', () => {

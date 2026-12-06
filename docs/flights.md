@@ -853,6 +853,47 @@ test year.
 | arr_late | seen 35 kt or more, forecast 35 kt or more | 70 | 17 | 9.46% | 21.08% | 2.23 (1.54-3.28) | 0.5877 / 0.5877 | 0.17970 / 0.17970 |
 | arr_late | forecast 35 kt or more, seen under 30 kt | 8 | 5 | 10.21% | 27.82% | 2.72 (1.31-3.98) | 0.7250 / 0.7250 | 0.23137 / 0.23137 |
 
+## The map off the continent
+
+31 of the airports are off the continental US: Hawaii's five, Alaska's nineteen, Puerto Rico's
+three, the two in the Virgin Islands, Guam (past the antimeridian, at 144.8 E) and Pago Pago
+(south of the equator). Schools' map is held to the continental US (`web/src/map/basemap/limits.ts`,
+`us-reach.ts`, `bounds.ts` `CENTER_BOUNDS`) and draws nothing past it, so Flights gives the map
+a reach of its own while it shows (`web/src/modes/flights/reach.ts`, the basemap's `setReach`):
+
+- **Land.** `web/scripts/build-geo.mjs` writes the outline of Alaska, Hawaii, Puerto Rico, the
+  Virgin Islands, Guam, the Northern Mariana Islands and American Samoa from the same us-atlas
+  file as the continental lines (`web/public/geo/offshore/us-offshore.<hash>.json`, about 26 KB
+  gzipped, in a folder of its own so the service worker does not precache it for every visitor),
+  and the land map of it band by band (`web/src/modes/flights/us-offshore.ts`), every airport off
+  the continental land inside it. The map draws that outline as it draws the country's at the
+  national view, its land a step off the ground in themes whose land is.
+- **Limits.** That land counts as land, held by the same leash as the continent's; the map zooms
+  out until all of it and the continent fit (zoom 1.68 on a 1280 by 800 screen, 0.44 on a phone
+  held upright), never so far the screen shows the world twice; and it draws the copies of the
+  world either side, so Guam and Honolulu share a view. Over that land it zooms in no closer than
+  6.75 (`OFFSHORE_MAX_ZOOM`): the street tiles start at 7, and the US mask that cuts them to the
+  US is the continental US's, so there would be none there; the 1:10,000,000 outline reads as a
+  coast to about there.
+- **The camera.** An airport, a route or a flight is fitted beside the panel (above the sheet on
+  a phone) as on the continent; where the limits do not allow the fit's view as it is (its middle
+  over open water), it sits a little off the room's middle, or a quarter level further out at a
+  time, both ends kept in the room. It flies there as before when every frame of MapLibre's flight
+  is a view the limits allow, and otherwise cuts to the place 0.7 levels out and settles in over
+  600 ms, as the map opens a place it shows by itself; with reduced motion it cuts. A route is
+  fitted the short way round (Honolulu to Guam across the antimeridian), its arc drawn in one
+  line, each tag in the copy of the world nearest the view. The wordmark's way home from Hawaii
+  cuts to the country where the glide would cross water the limits do not take in.
+- **The address.** A view outside `CENTER_BOUNDS`, which every view link is held to, is written as
+  no `at=` (`web/src/state/url-store.ts`): a reload or a shared copy opens the country, or the
+  airport or route the address names, never the nearest coast.
+- **Schools.** It never sets a reach: its limits, style, geography and links are exactly as
+  before (`limits.test.ts` pins every view of a dense grid), and leaving Flights for Schools takes
+  the reach away, cutting to the country first from a view off the continent.
+
+Run `npm run build:geo` in `web/` after `public/flights/airports.json` changes: the land map takes
+in each airport off the continental land, and the build stops if one is left off it.
+
 ## Turning Flights on
 
 Flights is off for visitors at the launch (Nov 30 2026: it launches only once it is ready).

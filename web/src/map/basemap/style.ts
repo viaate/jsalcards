@@ -1,6 +1,7 @@
 import type {
   ExpressionSpecification,
   FilterSpecification,
+  GeoJSONSourceSpecification,
   LayerSpecification,
   StyleSpecification,
   SymbolLayerSpecification,
@@ -1134,6 +1135,60 @@ export function splitUsLines(
     { type: 'FeatureCollection', features: usLines.features.filter((f) => !isCity(f)) },
     { type: 'FeatureCollection', features: usLines.features.filter(isCity) },
   ];
+}
+
+/**
+ * The source and layer ids of a mode's reach (index.ts setReach): land past
+ * the continental US, drawn only while a mode shows it, so they are none of
+ * the basemap style's own (BASEMAP_IDS).
+ */
+export const REACH_IDS = {
+  source: 'reach-land',
+  /** The land a step off the ground, right over the continental land's (BASEMAP_IDS.usLand). */
+  fill: 'reach-land-fill',
+  /** Its coasts, right over the continental outline (BASEMAP_IDS.usOutline). */
+  line: 'reach-land-line',
+} as const;
+
+/** A reach's source and its two layers, in a look's colors (reachLayers). */
+export interface ReachLayers {
+  readonly source: GeoJSONSourceSpecification;
+  readonly fill: LayerSpecification;
+  readonly line: LayerSpecification;
+}
+
+/**
+ * A mode's reach drawn as the continental US is at the national view: its
+ * land from `url` (GeoJSON polygons) a step off the ground, not drawn where
+ * that is the ground's own color, as BASEMAP_IDS.usLand; its coasts in the
+ * outline's color and width. Both go at the handover, as the bundled lines
+ * do, though a reach's own zoom stops short of it (limits.ts).
+ */
+export function reachLayers({ hairline, colors }: BasemapLook, url: string): ReachLayers {
+  const palette = paletteOf(colors);
+  return {
+    source: { type: 'geojson', data: url, maxzoom: OPENFREEMAP_MIN_ZOOM, tolerance: 0.1 },
+    fill: {
+      id: REACH_IDS.fill,
+      type: 'fill',
+      source: REACH_IDS.source,
+      maxzoom: HANDOVER_END,
+      layout: { visibility: sameColor(colors.land, colors.background) ? 'none' : 'visible' },
+      paint: { 'fill-color': colors.land, 'fill-opacity': fadeOut, 'fill-antialias': false },
+    },
+    line: {
+      id: REACH_IDS.line,
+      type: 'line',
+      source: REACH_IDS.source,
+      maxzoom: BUNDLED_LINES_UNTIL,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': colors.outline,
+        'line-width': palette.outlineWidth ?? hairline,
+        'line-opacity': fadeOut,
+      },
+    },
+  };
 }
 
 /**
