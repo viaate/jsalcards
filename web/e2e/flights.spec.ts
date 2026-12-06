@@ -3786,6 +3786,42 @@ test.describe('airports off the continent', () => {
     expect(new URL(page.url()).searchParams.has('at')).toBe(false);
   });
 
+  test('keeps Hawaii framed beside the panel as the window changes size, a phone turned', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    await page.goto('/?mode=flights&airport=HNL');
+    await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(async () => (await offshoreView(page, ['HNL'])).points.HNL?.coast, { timeout: 30_000 })
+      .toBe(true);
+    for (const [width, height] of [
+      [844, 390],
+      [1280, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const room = roomOf(width, height);
+      await expect
+        .poll(
+          async () => {
+            const { zoom, points } = await offshoreView(page, ['HNL']);
+            const point = points.HNL;
+            return (
+              zoom >= 5.5 &&
+              point !== undefined &&
+              point.x >= room.x0 &&
+              point.x <= room.x1 &&
+              point.y >= room.y0 &&
+              point.y <= room.y1
+            );
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+    }
+  });
+
   test('writes no view to the address over Hawaii, and the view over Kansas as before', async ({
     page,
   }) => {

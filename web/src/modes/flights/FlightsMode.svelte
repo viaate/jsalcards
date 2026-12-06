@@ -299,6 +299,8 @@
     readonly bounds: [[number, number], [number, number]];
     readonly maxZoom: number;
   }
+  /** The last one framed, framed again as the window changes size (onMount). */
+  let framed: Framing | null = null;
 
   /**
    * `framing` in the middle of the map left clear of the panel, as near as the map's limits
@@ -310,6 +312,7 @@
    * by itself. `instant`, or where reduced motion is preferred, it cuts straight there.
    */
   function frame(framing: Framing, instant = false): void {
+    framed = framing;
     const room = panelPadding();
     const camera = map.map.cameraForBounds(framing.bounds, {
       padding: room,
@@ -525,6 +528,7 @@
     } else {
       layer.select(null);
       layer.route(null, null);
+      framed = null;
     }
   });
 
@@ -561,7 +565,15 @@
     // Alaska, Hawaii and the territories on the map, their airports' land (reach.ts): while
     // Flights shows, and no longer once it goes.
     map.setReach(flightsReach());
+    // A window that changes size (a phone turned) takes the map back to the whole country unless
+    // someone has moved it (the basemap's own resize, which runs first): what the panel shows is
+    // framed again, at once.
+    const onResize = (): void => {
+      if (framed !== null && map.national) frame(framed, true);
+    };
+    map.map.on('resize', onResize);
     return () => {
+      map.map.off('resize', onResize);
       map.setReach(null);
     };
   });
