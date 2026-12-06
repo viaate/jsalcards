@@ -1349,4 +1349,27 @@
       font-size: 12px;
     }
   }
+
+  /*
+    Flights' words are longer than Schools': on one line the key needs a phone about 410 px wide
+    to keep clear of the attribution button, so a narrower one (an iPhone's 375 to 393 px, a
+    Pixel's 412) sets it in two lines of two, as Schools' key is on the narrowest phones
+    (index.html): the lower line level with the button across from it. The update line moves up
+    to sit over its upper line.
+  */
+  @media (max-width: 419px) {
+    .flights-legend {
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: start;
+      padding-bottom: calc((var(--control-height) - 16px) / 2);
+    }
+
+    .fl-updated {
+      bottom: calc(
+        var(--inset-bottom) + var(--edge) + (var(--control-height) - 16px) / 2 + 2 * 16px + 8px +
+          8px
+      );
+    }
+  }
 </style>

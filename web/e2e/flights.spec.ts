@@ -1870,6 +1870,61 @@ test('fits a phone’s width with nothing running off the side', async ({ page }
   expect(widths.switcher).toBeLessThanOrEqual(widths.menu);
 });
 
+test.describe('the key on a phone', () => {
+  // Each sets its own screen: run once.
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== 'desktop', 'Sets its own viewports; runs once.');
+  });
+
+  // An iPhone's widths, a Pixel's, and the first that keeps the key on one line.
+  for (const width of [360, 375, 390, 393, 412, 420, 430]) {
+    test(`keeps the key clear of the attribution button and under the update line, at ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+      await page.goto('/?mode=flights');
+      const key = page.locator('.flights-legend');
+      const button = page.locator('.maplibregl-ctrl-attrib-button');
+      await expect(key).toBeVisible({ timeout: 60_000 });
+      await expect(button).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('.fl-updated')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const at = await page.evaluate(() => {
+        const box = (selector: string): DOMRect | undefined =>
+          document.querySelector(selector)?.getBoundingClientRect();
+        return {
+          key: box('.flights-legend'),
+          button: box('.maplibregl-ctrl-attrib-button'),
+          line: box('.fl-updated'),
+          rows: [...document.querySelectorAll('.flights-legend li')].map(
+            (item) => Math.round(item.getBoundingClientRect().top * 10) / 10,
+          ),
+          lastRow: box('.flights-legend li:last-child'),
+        };
+      });
+      if (at.key === undefined || at.button === undefined || at.line === undefined) {
+        throw new Error('no key, attribution button or update line');
+      }
+      // The key ends 8px or more before the button, at the foot of the screen.
+      expect(at.key.right).toBeLessThanOrEqual(at.button.left - 8);
+      expect(Math.abs(800 - 16 - at.key.bottom)).toBeLessThan(1);
+      // One line where it fits, two lines of two on a narrower phone, its lower line level with
+      // the button across from it.
+      const lines = [...new Set(at.rows)];
+      if (width >= 420) expect(lines).toHaveLength(1);
+      else {
+        expect(at.rows).toEqual([lines[0], lines[0], lines[1], lines[1]]);
+        if (at.lastRow === undefined) throw new Error('no last key');
+        const middle = (box: DOMRect): number => box.top + box.height / 2;
+        expect(Math.abs(middle(at.lastRow) - middle(at.button))).toBeLessThanOrEqual(1);
+      }
+      // The update line over the key, never on it.
+      expect(at.line.bottom).toBeLessThanOrEqual(at.key.top);
+    });
+  }
+});
+
 test('leaves Schools as it was: with the switch hidden, the page of a build with no modes', async ({
   page,
 }) => {
