@@ -3582,7 +3582,9 @@ async function offshoreView(
 /**
  * A hand's drag on the map from one point to another, held still a moment before letting go so
  * the map follows it exactly, with no fling; then the map at rest. A busy machine can lose a
- * stroke: up to `strokes` of them until `moved` says the map has moved.
+ * stroke: up to `strokes` of them until `moved` says the map has moved. It waits for the map's
+ * canvas to show first: until its first complete frame the still stands in for it, and a press
+ * there reaches nothing that moves the map.
  */
 async function handDrag(
   page: Page,
@@ -3591,6 +3593,7 @@ async function handDrag(
   moved: (view: { lon: number; lat: number }) => boolean,
   strokes = 3,
 ): Promise<{ lon: number; lat: number; zoom: number }> {
+  await expect(page.locator('.maplibregl-map.is-live')).toHaveCount(1, { timeout: 30_000 });
   let view = await offshoreView(page, []);
   for (let stroke = 0; stroke < strokes && !moved(view); stroke++) {
     await page.mouse.move(x0, y0);
