@@ -13,8 +13,18 @@ import {
   mercatorYFromLat,
 } from '../../glow/mercator';
 import { CENTER_BOUNDS, MAX_ZOOM, MIN_ZOOM } from '../bounds';
+import { easeWay } from '../flight';
 import type { MapView } from '../bounds';
-import { NEARBY_ZOOM, ZOOM_SLACK, constrainView, nearUs, screenBox, viewLimits } from '../limits';
+import {
+  NEARBY_ZOOM,
+  ZOOM_SLACK,
+  constrainView,
+  leeway,
+  nearUs,
+  screenBox,
+  viewLimits,
+  wayAllowed,
+} from '../limits';
 import type { Box, Insets, MapReach, Place, ViewLimits } from '../limits';
 import { US_BOUNDS, US_LINES_FILE } from '../us-geo';
 import { US_LAND } from '../us-reach';
@@ -1067,4 +1077,185 @@ describe("a mode's reach", () => {
       }
     }
   });
+});
+
+describe('leeway', () => {
+  /** `view` moved `across` and `down` CSS px at its zoom. */
+  const moved = (view: MapView, across: number, down: number): MapView => {
+    const scale = scaleAt(view.zoom);
+    return {
+      lat: latFromMercatorY(mercatorYFromLat(view.lat) + down / scale),
+      lon: lngFromMercatorX(mercatorXFromLng(view.lon) + across / scale),
+      zoom: view.zoom,
+    };
+  };
+
+  it('is at least 0 where the limits allow a view as it is, and below 0 where they do not', () => {
+    const random = randomStream(41);
+    for (const screen of [...FLIGHTS_SCREENS, [844, 390]] as const) {
+      for (const limits of [limitsFor(screen), reachLimitsFor(screen)]) {
+        let inside = 0;
+        let outside = 0;
+        for (let i = 0; i < 3000; i++) {
+          const view = {
+            lat: -20 + random() * 100,
+            lon: -260 + random() * 220,
+            zoom: limits.minZoom + random() * (limits.maxZoom - limits.minZoom),
+          };
+          const room = leeway(limits, view);
+          const allowed = sameView(constrainView(limits, view), view);
+          if (room > 1e-6) expect(allowed, JSON.stringify(view)).toBe(true);
+          if (room < -1e-6) expect(allowed, JSON.stringify(view)).toBe(false);
+          if (allowed) inside++;
+          else outside++;
+        }
+        expect(inside).toBeGreaterThan(100);
+        expect(outside).toBeGreaterThan(100);
+      }
+    }
+  });
+
+  it('lets a view move that far across and down at its zoom and still be allowed', () => {
+    const random = randomStream(43);
+    for (const screen of [...FLIGHTS_SCREENS, [844, 390]] as const) {
+      for (const limits of [limitsFor(screen), reachLimitsFor(screen)]) {
+        for (let i = 0; i < 1500; i++) {
+          const view = constrainView(limits, {
+            lat: -20 + random() * 100,
+            lon: -260 + random() * 220,
+            zoom: limits.minZoom + random() * (limits.maxZoom - limits.minZoom),
+          });
+          const room = leeway(limits, view);
+          expect(room, JSON.stringify(view)).toBeGreaterThanOrEqual(-1e-6);
+          for (const [a, b] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+            [1, 1],
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+          ] as const) {
+            const near = moved(view, a * room * random(), b * room * random());
+            expect(sameView(constrainView(limits, near), near), JSON.stringify([view, near])).toBe(
+              true,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it('holds a zoom the limits do not reach outside them, however central its center', () => {
+    for (const limits of [limitsFor([1280, 800]), reachLimitsFor([1280, 800])]) {
+      expect(leeway(limits, { ...limits.fit, zoom: limits.minZoom - 0.5 })).toBeLessThan(0);
+      expect(leeway(limits, { ...limits.fit, zoom: limits.maxZoom + 0.5 })).toBeLessThan(0);
+      expect(leeway(limits, limits.fit)).toBeGreaterThan(0);
+      expect(leeway(limits, { lat: Number.NaN, lon: 0, zoom: 4 })).toBe(-Infinity);
+    }
+    // Over Hawaii, no closer than the reach's own zoom.
+    const limits = reachLimitsFor([1280, 800]);
+    const hnl = frameOn(limits, airportAt('HNL'), OFFSHORE_MAX_ZOOM);
+    expect(leeway(limits, hnl)).toBeGreaterThan(0);
+    expect(leeway(limits, { ...hnl, zoom: OFFSHORE_MAX_ZOOM + 0.25 })).toBeLessThan(0);
+  });
+});
+
+describe("a camera's way", () => {
+  /** The most CSS px any view `along` the way is held back from where it is, its zoom held to the limits' range. */
+  function heldBack(limits: ViewLimits, at: (t: number) => MapView, steps = 1024): number {
+    let most = 0;
+    const along = new Set<number>();
+    for (let i = 0; i <= steps; i++) along.add(i / steps);
+    for (let k = 1; k <= 24; k++) {
+      along.add(2 ** -k);
+      along.add(1 - 2 ** -k);
+    }
+    for (const t of along) {
+      const view = at(t);
+      const zoom = Math.min(limits.maxZoom, Math.max(limits.minZoom, view.zoom));
+      const held = constrainView(limits, { ...view, zoom });
+      const across = (mercatorXFromLng(held.lon) - mercatorXFromLng(view.lon)) * scaleAt(zoom);
+      const down = (mercatorYFromLat(held.lat) - mercatorYFromLat(view.lat)) * scaleAt(zoom);
+      most = Math.max(most, Math.hypot(across, down), Math.abs(held.zoom - zoom) * 512);
+    }
+    return most;
+  }
+
+  it('eases as MapLibre does: the zoom evenly, the center faster the further it zooms', () => {
+    const from = { lat: 21.4, lon: -157.9, zoom: 6 };
+    const to = { lat: 38.8, lon: -95.9, zoom: 3.85 };
+    const at = easeWay(from, to, false);
+    expect(at(0).lat).toBeCloseTo(from.lat, 9);
+    expect(at(0).lon).toBeCloseTo(from.lon, 9);
+    expect(at(0).zoom).toBe(from.zoom);
+    expect(at(1).lat).toBeCloseTo(to.lat, 9);
+    expect(at(1).lon).toBeCloseTo(to.lon, 9);
+    expect(at(1).zoom).toBeCloseTo(to.zoom, 9);
+    expect(at(0.5).zoom).toBeCloseTo((from.zoom + to.zoom) / 2, 9);
+    // Zooming out more than a level: halfway in time, the center is three quarters of the way.
+    const half = mercatorXFromLng(at(0.5).lon) - mercatorXFromLng(from.lon);
+    const whole = mercatorXFromLng(to.lon) - mercatorXFromLng(from.lon);
+    expect(half / whole).toBeCloseTo(0.5 * 0.5 ** 0.5, 9);
+    // With the world's copies drawn, from Guam to Honolulu the short way, east past 180.
+    const across = easeWay(
+      { lat: 13.5, lon: 144.8, zoom: 5 },
+      { lat: 21.3, lon: -157.9, zoom: 5 },
+      true,
+    );
+    expect(across(1).lon).toBeCloseTo(-157.9 + 360, 9);
+    expect(across(0.5).lon).toBeGreaterThan(144.8);
+  });
+
+  it('allows a way inside the limits, and not one that leaves them, mid-way or at its end', () => {
+    const limits = reachLimitsFor([1280, 800]);
+    const kansasCity = frameOn(limits, KANSAS_CITY, 6);
+    const denver = frameOn(limits, { lat: 39.86, lon: -104.67 }, 6);
+    expect(wayAllowed(limits, easeWay(kansasCity, denver, true))).toBe(true);
+    // Honolulu to Guam at zoom 6: open ocean the whole way.
+    const honolulu = frameOn(limits, airportAt('HNL'), 6);
+    const guam = frameOn(limits, airportAt('GUM'), 6);
+    expect(wayAllowed(limits, easeWay(honolulu, guam, true))).toBe(false);
+    // From a step out over the ocean back to Honolulu: the start itself is held back.
+    expect(
+      wayAllowed(limits, easeWay({ ...honolulu, lon: honolulu.lon - 20 }, honolulu, true)),
+    ).toBe(false);
+  });
+
+  it('finds the frame held back on the way home from Anchorage on a phone', () => {
+    // Where Flights opens Anchorage on a phone, in the middle of the room above its sheet: the
+    // glide out to the country holds back a frame by 4 px early on, which 24 even checks missed.
+    const limits = reachLimitsFor([390, 844]);
+    const anchorage = { lat: 60.33645900232773, lon: -149.9926, zoom: 6 };
+    expect(sameView(constrainView(limits, anchorage), anchorage)).toBe(true);
+    const home = easeWay(anchorage, limits.fit, true);
+    expect(heldBack(limits, home)).toBeGreaterThan(1);
+    expect(wayAllowed(limits, home)).toBe(false);
+  });
+
+  it('holds back no frame, by half a pixel, of a way it allows', () => {
+    let allowed = 0;
+    let refused = 0;
+    for (const screen of FLIGHTS_SCREENS) {
+      const limits = reachLimitsFor(screen);
+      const starts = [
+        ...OFF_AIRPORTS.map((airport) => frameOn(limits, airport, 6)),
+        ...['LAX', 'SEA', 'MIA', 'BOS', 'DEN'].map((code) => frameOn(limits, airportAt(code), 6)),
+      ].map((view) => constrainView(limits, view));
+      for (const from of starts) {
+        for (const to of [limits.fit, ...starts.slice(0, 8)]) {
+          const way = easeWay(from, to, true);
+          if (wayAllowed(limits, way)) {
+            allowed++;
+            expect(heldBack(limits, way), JSON.stringify([from, to])).toBeLessThan(0.5);
+          } else {
+            refused++;
+          }
+        }
+      }
+    }
+    expect(allowed).toBeGreaterThan(20);
+    expect(refused).toBeGreaterThan(20);
+  }, 60_000);
 });

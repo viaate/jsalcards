@@ -24,6 +24,13 @@
  * the only street tiles a pick needs (prefetch.ts asks for them ahead).
  */
 
+import {
+  latFromMercatorY,
+  lngFromMercatorX,
+  mercatorXFromLng,
+  mercatorYFromLat,
+} from '../glow/mercator';
+import type { MapView } from './bounds';
 import { OPENFREEMAP_MIN_ZOOM } from './openfreemap';
 
 /**
@@ -96,6 +103,32 @@ export function homeEaseMs(from: number, to: number): number {
   const rise = Math.abs(from - to);
   if (!Number.isFinite(rise)) return HOME_MIN_MS;
   return Math.round(Math.min(HOME_MAX_MS, Math.max(HOME_MIN_MS, rise * HOME_MS_PER_ZOOM)));
+}
+
+/**
+ * The views MapLibre's easeTo passes through from `from` to `to`, with no
+ * padding or offset, as its own code works them out: the zoom moving evenly,
+ * the center the faster the further it zooms (at most twice as fast at the
+ * start, or half as fast); the view a share `t` of the way along, 0 to 1. With
+ * `copies` (the map draws the world's copies) the center goes the short way
+ * round the world. For limits.ts wayAllowed: the glide home (index.ts).
+ */
+export function easeWay(from: MapView, to: MapView, copies: boolean): (t: number) => MapView {
+  const x0 = mercatorXFromLng(from.lon);
+  const y0 = mercatorYFromLat(from.lat);
+  let dx = mercatorXFromLng(to.lon) - x0;
+  if (copies) dx -= Math.round(dx);
+  const dy = mercatorYFromLat(to.lat) - y0;
+  const finalScale = 2 ** (to.zoom - from.zoom);
+  const base = to.zoom > from.zoom ? Math.min(2, finalScale) : Math.max(0.5, finalScale);
+  return (t) => {
+    const along = t * base ** (1 - t);
+    return {
+      lat: latFromMercatorY(y0 + dy * along),
+      lon: lngFromMercatorX(x0 + dx * along),
+      zoom: from.zoom + (to.zoom - from.zoom) * t,
+    };
+  };
 }
 
 /** What a flight waiting on the way in for street tiles does next (holdVerdict). */

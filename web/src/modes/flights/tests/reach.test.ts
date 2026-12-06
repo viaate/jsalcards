@@ -17,7 +17,7 @@ import {
   settleEasing as basemapSettle,
 } from '../../../map/basemap/flight';
 import type { MapView } from '../../../map/basemap/bounds';
-import { constrainView, nearUs, viewLimits } from '../../../map/basemap/limits';
+import { constrainView, nearUs, viewLimits, wayAllowed } from '../../../map/basemap/limits';
 import type { Insets, ViewLimits } from '../../../map/basemap/limits';
 import { OPENFREEMAP_MIN_ZOOM } from '../../../map/basemap/openfreemap';
 import { PRECACHE_GLOBS } from '../../../pwa/config';
@@ -26,13 +26,12 @@ import {
   OFFSHORE_MAX_ZOOM,
   SETTLE_MS,
   SETTLE_ZOOM,
+  flight,
   flightsReach,
-  flyPath,
   inRoom,
   nearCopy,
   openZoom,
   panelRoom,
-  pathAllowed,
   routeBounds,
   sameView,
   settleEasing,
@@ -193,6 +192,48 @@ function globMatches(glob: string, path: string): boolean {
     .replace(/\{([^}]*)\}/g, (_, list: string) => `(?:${list.split(',').join('|')})`)
     .replace(/\*/g, '[^/]*');
   return new RegExp(`^${pattern}$`).test(path);
+}
+
+/** Views of a flight checked evenly along the way (flightChecks), as the map checks first. */
+const FLIGHT_CHECKS = 32;
+
+/**
+ * How far along a flight, 0 to 1, each view a test checks of it is: `steps` evenly, ends
+ * included, and `ends` toward each end, each half as far from it as the one before, where
+ * MapLibre's easing draws a flight's first and last frames; in order.
+ */
+function flightChecks(steps = FLIGHT_CHECKS, ends = 12): number[] {
+  const along = new Set<number>();
+  for (let i = 0; i <= steps; i++) along.add(i / steps);
+  for (let k = 1; k <= ends; k++) {
+    along.add(2 ** -k);
+    along.add(1 - 2 ** -k);
+  }
+  return [...along].sort((a, b) => a - b);
+}
+
+/** The views of MapLibre's flight from `from` to `to` (reach.ts flight) `along` the way. */
+function flyPath(
+  from: MapView,
+  to: MapView,
+  size: { readonly width: number; readonly height: number },
+  minZoom: number,
+  along: readonly number[] = flightChecks(),
+): MapView[] {
+  return along.map(flight(from, to, size, minZoom));
+}
+
+/** Whether the limits allow every view of `path` as it is, its zoom held to the map's range. */
+function pathAllowed(
+  path: readonly MapView[],
+  allowed: (view: MapView) => MapView,
+  minZoom: number,
+  maxZoom: number,
+): boolean {
+  return path.every((view) => {
+    const held = { ...view, zoom: Math.min(maxZoom, Math.max(minZoom, view.zoom)) };
+    return sameView(allowed(held), held);
+  });
 }
 
 /** The offshore outline's polygons, each its rings of [lon, lat] points (us-offshore.json). */
@@ -696,6 +737,171 @@ describe('a flight there', () => {
         false,
       );
     }
+  });
+});
+
+describe('a flight checked stride by stride (map/basemap/limits.ts wayAllowed)', () => {
+  /** Where the mode frames each of these on a screen: an airport, or a route's two ends. */
+  function framings(screen: (typeof SCREENS)[number]): Map<string, MapView> {
+    const limits = limitsOf(screen);
+    const room = panelRoom(screen.phone, screen.height);
+    const allowed = (view: MapView): MapView => constrainView(limits, view);
+    const views = new Map<string, MapView>();
+    for (const code of [
+      ...['HNL', 'KOA', 'ANC', 'FAI', 'BET', 'ADK', 'SJU', 'STX', 'GUM', 'PPG'],
+      ...['LAX', 'SEA', 'DEN', 'ORD', 'ATL', 'JFK', 'MIA'],
+    ]) {
+      const { lat, lon } = byCode(code);
+      const fitted = fitInRoom(
+        [
+          [lon, lat],
+          [lon, lat],
+        ],
+        screen,
+        room,
+        openZoom(code),
+      );
+      views.set(code, framedView(fitted, [{ lat, lon }], allowed, limits.minZoom, room, screen));
+    }
+    for (const route of ['SEA-ANC', 'LAX-HNL', 'JFK-SJU', 'HNL-OGG', 'ANC-FAI', 'HNL-GUM']) {
+      const [a = '', b = ''] = route.split('-');
+      const from = byCode(a);
+      const to = byCode(b);
+      const ends = [from, { lat: to.lat, lon: nearCopy(to.lon, from.lon) }];
+      const fitted = fitInRoom(routeBounds(from, to), screen, room, 7);
+      views.set(route, framedView(fitted, ends, allowed, limits.minZoom, room, screen));
+    }
+    return views;
+  }
+
+  /** The most CSS px any of `path` is held back from where it is, at its zoom held to the map's range. */
+  function heldBack(path: readonly MapView[], limits: ViewLimits): number {
+    let most = 0;
+    for (const view of path) {
+      const zoom = Math.min(limits.maxZoom, Math.max(limits.minZoom, view.zoom));
+      const held = constrainView(limits, { ...view, zoom });
+      const scale = 512 * 2 ** zoom;
+      const across = ((nearCopy(held.lon, view.lon) - view.lon) / 360) * scale;
+      const down = (mercatorY(held.lat) - mercatorY(view.lat)) * scale;
+      most = Math.max(most, Math.hypot(across, down), Math.abs(held.zoom - zoom) * 512);
+    }
+    return most;
+  }
+
+  /** Whether the map flies from `from` to `to` (FlightsMode.svelte frame), else cuts. */
+  const allowedOn = (screen: (typeof SCREENS)[number], from: MapView, to: MapView): boolean => {
+    const limits = limitsOf(screen);
+    return wayAllowed(limits, flight(from, to, screen, limits.minZoom));
+  };
+
+  it('checks a flight, for tests, evenly along the way and ever nearer each end', () => {
+    const along = flightChecks();
+    expect(along[0]).toBe(0);
+    expect(along.at(-1)).toBe(1);
+    for (let i = 1; i < along.length; i++) expect(along[i]).toBeGreaterThan(along[i - 1] ?? 1);
+    for (let i = 0; i <= FLIGHT_CHECKS; i++) expect(along).toContain(i / FLIGHT_CHECKS);
+    expect(along).toContain(2 ** -12);
+    expect(along).toContain(1 - 2 ** -12);
+    const views = flyPath(
+      { lat: 38.76, lon: -95.86, zoom: 3.85 },
+      { lat: 21.42, lon: -160.34, zoom: 6 },
+      { width: 1280, height: 800 },
+      1.68,
+    );
+    const at = flight(
+      { lat: 38.76, lon: -95.86, zoom: 3.85 },
+      { lat: 21.42, lon: -160.34, zoom: 6 },
+      { width: 1280, height: 800 },
+      1.68,
+    );
+    along.forEach((t, i) => {
+      expect(views[i]).toEqual(at(t));
+    });
+  });
+
+  it('cuts from Anchorage to Seattle and Anchorage on a phone, whose last frames would be held back', () => {
+    // The route is framed a little off its fit, on the limits' edge, which the flight from
+    // Anchorage comes to from outside them in its last 1/64 of the way: between 32 even checks.
+    const screen = SCREENS[1];
+    const limits = limitsOf(screen);
+    const allowed = (view: MapView): MapView => constrainView(limits, view);
+    const views = framings(screen);
+    const from = views.get('ANC');
+    const to = views.get('SEA-ANC');
+    if (from === undefined || to === undefined) throw new Error('No framing');
+    const even = Array.from({ length: 33 }, (_, i) => i / 32);
+    expect(
+      pathAllowed(flyPath(from, to, screen, limits.minZoom, even), allowed, limits.minZoom, 22),
+    ).toBe(true);
+    expect(heldBack(flyPath(from, to, screen, limits.minZoom), limits)).toBeGreaterThan(1);
+    expect(allowedOn(screen, from, to)).toBe(false);
+  });
+
+  it('cuts from Anchorage to Los Angeles on a desktop, whose middle crosses water the limits do not take in', () => {
+    // Over the Gulf of Alaska at zoom 4, between Alaska's leash and the continent's, for about a
+    // hundredth of the way: between 32 even checks too.
+    const screen = SCREENS[0];
+    const limits = limitsOf(screen);
+    const views = framings(screen);
+    const from = views.get('ANC');
+    const to = views.get('LAX');
+    if (from === undefined || to === undefined) throw new Error('No framing');
+    expect(
+      heldBack(flyPath(from, to, screen, limits.minZoom, flightChecks(1024)), limits),
+    ).toBeGreaterThan(1);
+    expect(allowedOn(screen, from, to)).toBe(false);
+  });
+
+  it('never flies where a frame would be held back, and settles in where it cuts', () => {
+    let flown = 0;
+    let cut = 0;
+    // Far finer than any frame rate: 1024 views evenly and 24 toward each end.
+    const fine = flightChecks(1024, 24);
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      const views = framings(screen);
+      for (const [fromName, from] of views) {
+        for (const [toName, to] of views) {
+          if (fromName === toName) continue;
+          const where = `${screen.phone ? 'phone' : 'desktop'} ${fromName} to ${toName}`;
+          if (allowedOn(screen, from, to)) {
+            flown++;
+            const path = flyPath(from, to, screen, limits.minZoom, fine);
+            // Held back no frame by as much as half a pixel.
+            expect(heldBack(path, limits), where).toBeLessThan(0.5);
+            continue;
+          }
+          // FlightsMode.svelte frame: a cut to the place SETTLE_ZOOM out, where the limits allow
+          // that, and a zoom in about the same center from there, every step of it allowed.
+          const start = { ...to, zoom: to.zoom - SETTLE_ZOOM };
+          if (!sameView(allowed(start), start)) continue;
+          cut++;
+          for (let i = 0; i <= 64; i++) {
+            const step = { ...to, zoom: start.zoom + (SETTLE_ZOOM * i) / 64 };
+            expect(sameView(allowed(step), step), `${where} settling, ${String(i)}`).toBe(true);
+          }
+        }
+      }
+    }
+    // Across the continent and within Hawaii and Alaska it flies; across the water it cuts.
+    expect(flown).toBeGreaterThan(50);
+    expect(cut).toBeGreaterThan(50);
+  }, 60_000);
+
+  it('decides quickly, a few milliseconds at most', () => {
+    const screen = SCREENS[1];
+    const views = [...framings(screen).values()];
+    const started = performance.now();
+    let flights = 0;
+    for (const from of views) {
+      for (const to of views) {
+        if (from === to) continue;
+        allowedOn(screen, from, to);
+        flights++;
+      }
+    }
+    expect((performance.now() - started) / flights).toBeLessThan(20);
   });
 });
 

@@ -6,10 +6,10 @@
  * sets a reach, so its map is held to the continental US as before.
  *
  * And the camera's ways about it, plain math the mode and its tests share: which copy of the
- * world a place is drawn in, how far out a view must be for the limits to allow it, and whether
- * MapLibre's flight from one view to another stays inside the limits at every frame (a flight
- * across open water the limits do not take in would be held back at each frame, so the mode cuts
- * there instead).
+ * world a place is drawn in, how far out a view must be for the limits to allow it, and the views
+ * MapLibre's flight from one view to another passes through, which the map checks against its
+ * limits (map/basemap/limits.ts wayAllowed: a flight across open water the limits do not take in
+ * would be held back, so the mode cuts there instead).
  */
 import type { MapReach, MapView } from '../../map/basemap';
 import {
@@ -185,28 +185,26 @@ export function framedView(
 
 /** MapLibre's flyTo curve (its `curve` option's default): how far out a flight rises. */
 const FLY_CURVE = 1.42;
-/** Frames of a flight checked against the limits (pathAllowed). */
-export const FLIGHT_CHECKS = 32;
-
 /**
  * The views MapLibre's flyTo passes through from `from` to `to` on a screen of `size`, with the
  * map's widest zoom `minZoom`, as its own code works them out (van Wijk and Nuij's smooth zoom
- * and pan, its curve held so it rises no further out than the widest zoom): `steps` of them,
- * evenly along the way, ends included. Easing changes when each comes, not which. The center
- * goes the short way round the world, as MapLibre's does where it draws copies of it.
+ * and pan, its curve held so it rises no further out than the widest zoom): the view a share
+ * `t` of the way along, 0 to 1, ends included. Easing changes when each comes, not which. The
+ * center goes the short way round the world, as MapLibre's does where it draws copies of it.
+ * The map checks the limits hold back none of them (map/basemap/limits.ts wayAllowed).
  */
-export function flyPath(
+export function flight(
   from: MapView,
   to: MapView,
   size: { readonly width: number; readonly height: number },
   minZoom: number,
-  steps = FLIGHT_CHECKS,
-): MapView[] {
+): (t: number) => MapView {
   const x0 = (from.lon + 180) / 360;
   const y0 = mercatorY(from.lat);
   let dx = (to.lon + 180) / 360 - x0;
   dx -= Math.round(dx);
   const dy = mercatorY(to.lat) - y0;
+  const end: MapView = { lat: to.lat, lon: (x0 + dx) * 360 - 180, zoom: to.zoom };
   const worldSize = 512 * 2 ** from.zoom;
   const w0 = Math.max(size.width, size.height);
   const w1 = w0 / 2 ** (to.zoom - from.zoom);
@@ -232,47 +230,26 @@ export function flyPath(
     u = () => 0;
     w = (s) => Math.exp(k * rho * s);
     if (!Number.isFinite(length) || length === 0) {
-      return Array.from({ length: steps + 1 }, (_, i) => {
-        const t = i / steps;
-        return {
-          lat: latOfMercatorY(y0 + dy * t),
-          lon: (x0 + dx * t) * 360 - 180,
-          zoom: from.zoom + (to.zoom - from.zoom) * t,
-        };
-      });
+      return (t) =>
+        t >= 1
+          ? end
+          : {
+              lat: latOfMercatorY(y0 + dy * t),
+              lon: (x0 + dx * t) * 360 - 180,
+              zoom: from.zoom + (to.zoom - from.zoom) * t,
+            };
     }
   }
-  const views: MapView[] = [];
-  for (let i = 0; i <= steps; i++) {
-    if (i === steps) {
-      views.push({ lat: to.lat, lon: (x0 + dx) * 360 - 180, zoom: to.zoom });
-      break;
-    }
-    const s = (i / steps) * length;
-    const along = u(s);
-    views.push({
-      lat: latOfMercatorY(y0 + dy * along),
-      lon: (x0 + dx * along) * 360 - 180,
+  return (t) => {
+    if (t >= 1) return end;
+    const s = t * length;
+    const moved = u(s);
+    return {
+      lat: latOfMercatorY(y0 + dy * moved),
+      lon: (x0 + dx * moved) * 360 - 180,
       zoom: from.zoom + Math.log2(1 / w(s)),
-    });
-  }
-  return views;
-}
-
-/**
- * Whether the limits (`allowed`) allow every view of `path` as it is, each at its zoom held to
- * the map's range as MapLibre holds it (`minZoom` to `maxZoom`).
- */
-export function pathAllowed(
-  path: readonly MapView[],
-  allowed: (view: MapView) => MapView,
-  minZoom: number,
-  maxZoom: number,
-): boolean {
-  return path.every((view) => {
-    const held = { ...view, zoom: Math.min(maxZoom, Math.max(minZoom, view.zoom)) };
-    return sameView(allowed(held), held);
-  });
+    };
+  };
 }
 
 /**

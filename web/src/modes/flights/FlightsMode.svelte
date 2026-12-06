@@ -26,13 +26,12 @@
   import {
     SETTLE_MS,
     SETTLE_ZOOM,
+    flight,
     flightsReach,
-    flyPath,
     framedView,
     nearCopy,
     openZoom,
     panelRoom,
-    pathAllowed,
     routeBounds,
     sameView as sameMapView,
     settleEasing,
@@ -322,7 +321,7 @@
     if (camera?.center === undefined || camera.zoom === undefined) return;
     const center = camera.center as { lng: number; lat: number };
     const allowed = (view: MapView): MapView => map.allowed(view);
-    const { minZoom, maxZoom, width, height } = map.limits;
+    const { minZoom, width, height } = map.limits;
     const target = framedView(
       { lat: center.lat, lon: center.lng, zoom: camera.zoom },
       framing.places,
@@ -337,8 +336,7 @@
       map.map.jumpTo(to);
       return;
     }
-    const path = flyPath(map.view, target, { width, height }, minZoom);
-    if (pathAllowed(path, allowed, minZoom, maxZoom)) {
+    if (map.wayAllowed(flight(map.view, target, { width, height }, minZoom))) {
       map.map.flyTo({ ...to, duration });
       return;
     }

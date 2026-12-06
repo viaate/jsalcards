@@ -544,6 +544,172 @@ function constrainReach(limits: ViewLimits, reach: ReachLimits, view: MapView): 
 }
 
 /**
+ * The most, over `rects` at `zoom`, of how far (x, y) is inside the piece of
+ * land grown by the leash and cut to the box that keeps the screen in `area`
+ * (and, with `center`, the center in CENTER_BOUNDS, as constrainView has it;
+ * else as nearestIn has it): its least distance to an edge across or down, in
+ * world units, below 0 outside; and `best` where that is more.
+ */
+function leewayIn(
+  limits: ViewLimits,
+  area: Box,
+  center: boolean,
+  rects: Float64Array,
+  zoom: number,
+  x: number,
+  y: number,
+  best: number,
+): number {
+  const scale = TILE_SIZE * 2 ** zoom;
+  const halfWidth = limits.width / 2 / scale;
+  const halfHeight = limits.height / 2 / scale;
+  const { frame } = limits;
+  const leashX = Math.max((LEASH * frame.width) / 2 / scale, SLACK);
+  const leashY = Math.max((LEASH * frame.height) / 2 / scale, SLACK);
+  const shiftX = frame.dx / scale;
+  const shiftY = frame.dy / scale;
+  const boxX0 = center ? Math.max(area.x0 + halfWidth, CENTER_BOX.x0) : area.x0 + halfWidth;
+  const boxX1 = center ? Math.min(area.x1 - halfWidth, CENTER_BOX.x1) : area.x1 - halfWidth;
+  const boxY0 = center ? Math.max(area.y0 + halfHeight, CENTER_BOX.y0) : area.y0 + halfHeight;
+  const boxY1 = center ? Math.min(area.y1 - halfHeight, CENTER_BOX.y1) : area.y1 - halfHeight;
+  let most = best;
+  for (let i = 0; i < rects.length; i += 4) {
+    const x0 = Math.max((rects[i] ?? 0) - leashX - shiftX, boxX0);
+    const x1 = Math.min((rects[i + 2] ?? 0) + leashX - shiftX, boxX1);
+    if (x0 > x1) continue;
+    const y0 = Math.max((rects[i + 1] ?? 0) - leashY - shiftY, boxY0);
+    const y1 = Math.min((rects[i + 3] ?? 0) + leashY - shiftY, boxY1);
+    if (y0 > y1) continue;
+    const inside = Math.min(x - x0, x1 - x, y - y0, y1 - y);
+    if (inside > most) most = inside;
+  }
+  return most;
+}
+
+/**
+ * How far inside the limits `view` is, in CSS px at its zoom: the most, over
+ * the pieces of land whose leash lets the center be there (constrainView), of
+ * its least distance across or down to an edge of the piece. A view no
+ * further than that from `view` across and down, at its zoom, is allowed as
+ * it is, so a camera's way can be checked a stride at a time (wayAllowed).
+ * Below 0 where the limits do not allow `view` as it is (a zoom outside their
+ * range among it); -Infinity where it is no view at all. Plain reads of each
+ * piece, as constrainView's.
+ */
+export function leeway(limits: ViewLimits, view: MapView): number {
+  if (!Number.isFinite(view.lat) || !Number.isFinite(view.lon) || !Number.isFinite(view.zoom)) {
+    return -Infinity;
+  }
+  const zoom = clamp(view.zoom, limits.minZoom, limits.maxZoom);
+  const scale = TILE_SIZE * 2 ** zoom;
+  const x = mercatorXFromLng(view.lon);
+  const y = mercatorYFromLat(view.lat);
+  const { reach } = limits;
+  let most = -Infinity;
+  if (reach === null) {
+    most = leewayIn(limits, limits.area, true, LAND, zoom, x, y, most);
+  } else {
+    // The reach's land lets the center be there no closer in than its own zoom (constrainReach).
+    const nearest = Math.round(x - reach.middle);
+    for (let copy = nearest - 1; copy <= nearest + 1; copy++) {
+      most = leewayIn(limits, reach.area, false, LAND, zoom, x - copy, y, most);
+      if (zoom <= reach.maxZoom) {
+        most = leewayIn(limits, reach.area, false, reach.land, zoom, x - copy, y, most);
+      }
+    }
+  }
+  // A zoom the limits hold the map from is outside them, however central its center.
+  return zoom === view.zoom ? most * scale : Math.min(-1, most * scale);
+}
+
+/**
+ * Views of a camera's way checked first, evenly, ends included (wayAllowed):
+ * most ways that cross open water fail there.
+ */
+const WAY_CHECKS = 32;
+/**
+ * A stride along a camera's way (wayAllowed) this short, in CSS px, is taken
+ * where the limits leave less room than that: a frame of it held back would be
+ * held less than half a pixel, which no one sees, and a way that comes to the
+ * limits' edge, as a view held a little off its fit, gets there in a few.
+ */
+const STRIDE_FLOOR = 0.5;
+/** Strides a way is walked in at most (wayAllowed); past that, it counts as held back. */
+const STRIDES = 512;
+/** A stride's length taken a little longer than its middle and end make it (wayAllowed). */
+const STRIDE_SLACK = 1.1;
+
+/** Whether the limits allow `view` as it is, within the round trip through world units. */
+function allowedAsIs(limits: ViewLimits, view: MapView): boolean {
+  const held = constrainView(limits, view);
+  return (
+    Math.abs(held.lat - view.lat) <= 1e-9 &&
+    Math.abs(held.lon - view.lon) <= 1e-9 &&
+    Math.abs(held.zoom - view.zoom) <= 1e-9
+  );
+}
+
+/**
+ * Whether the limits allow every view along a camera's way as it is, so the
+ * map holds back none of its frames: `at(t)` is the view a share `t` of the
+ * way along, 0 to 1 (MapLibre's easeTo or flyTo worked out: flight.ts
+ * easeWay, src/modes/flights/reach.ts flight), each at its zoom held to the
+ * limits' range, as the map holds it. Checked at WAY_CHECKS views first, then
+ * walked a stride at a time from its start, each stride reaching no further
+ * from where it starts, across or down, than that view's leeway, less the
+ * most a change of zoom on the way can move the limits' edges (the leash, the
+ * frame's offset and half the screen, each a share of the screen); and the
+ * end of each allowed in turn. So no frame is held back, between evenly
+ * spread checks or in the last few, which MapLibre draws close by the end.
+ */
+export function wayAllowed(limits: ViewLimits, at: (t: number) => MapView): boolean {
+  const held = (t: number): MapView => {
+    const view = at(t);
+    return { ...view, zoom: clamp(view.zoom, limits.minZoom, limits.maxZoom) };
+  };
+  for (let i = 0; i <= WAY_CHECKS; i++) {
+    if (!allowedAsIs(limits, held(i / WAY_CHECKS))) return false;
+  }
+  const { width, height, frame } = limits;
+  // CSS px the limits' edges move by, at most, for each share the zoom's scale changes by.
+  const edges = Math.max(
+    (LEASH * frame.width) / 2 + Math.abs(frame.dx) + width / 2,
+    (LEASH * frame.height) / 2 + Math.abs(frame.dy) + height / 2,
+  );
+  let t = 0;
+  let view = held(0);
+  let stride = 1 / WAY_CHECKS;
+  for (let strides = 0; strides < STRIDES; strides++) {
+    if (!allowedAsIs(limits, view)) return false;
+    if (t >= 1) return true;
+    const from = view;
+    const start = t;
+    const scale = TILE_SIZE * 2 ** from.zoom;
+    const room = Math.max(0, leeway(limits, from));
+    const x = mercatorXFromLng(from.lon);
+    const y = mercatorYFromLat(from.lat);
+    // How far a stride from here to `ahead` takes a frame from its start, CSS px at its zoom,
+    // with the limits' edges' own move: at its middle and its end, the way being smooth.
+    const reach = (ahead: number): number => {
+      let most = 0;
+      for (const point of [held(start + (ahead - start) / 2), held(ahead)]) {
+        let across = Math.abs(mercatorXFromLng(point.lon) - x);
+        across = Math.min(across, Math.abs(1 - across));
+        const down = Math.abs(mercatorYFromLat(point.lat) - y);
+        const zoomed = Math.abs(2 ** (from.zoom - point.zoom) - 1) * edges;
+        most = Math.max(most, Math.max(across, down) * scale * STRIDE_SLACK + zoomed);
+      }
+      return most;
+    };
+    stride = Math.min(stride * 2, 1 - start);
+    while (reach(start + stride) > Math.max(room, STRIDE_FLOOR) && stride > 2 ** -40) stride /= 2;
+    t = stride === 1 - start ? 1 : start + stride;
+    view = held(t);
+  }
+  return false;
+}
+
+/**
  * Whether a place is on the continental US as the land map has it
  * (us-reach.ts: its islands in, lakes and bays up to two degrees wide
  * closed), or within `slack` degrees of it.

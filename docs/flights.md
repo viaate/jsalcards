@@ -883,13 +883,20 @@ a reach of its own while it shows (`web/src/modes/flights/reach.ts`, the basemap
   off the continent, the closest zoom at which a phone's room (390 by 844 px) shows 100 px of the
   outline clear of the airport's tag, or the whole island it is on, and writes those under 6 to
   `us-offshore.ts` (`OFFSHORE_OPEN_ZOOM`): Fairbanks, inland, opens at 3.75 with Alaska's border
-  with Canada in view, and Bethel, up its river, at 5.5 with the coast. It flies there as before
-  when every frame of MapLibre's flight is a view the limits allow, and otherwise cuts to the
-  place 0.7 levels out and settles in over 600 ms, as the map opens a place it shows by itself;
-  with reduced motion it cuts. A route is fitted the short way round (Honolulu to Guam across the
-  antimeridian), its arc drawn in one line, each tag in the copy of the world nearest the view.
-  The wordmark's way home from Hawaii cuts to the country where the glide would cross water the
-  limits do not take in.
+  with Canada in view, and Bethel, up its river, at 5.5 with the coast. The map flies there as
+  before when the limits would hold back no frame of MapLibre's flight (`limits.ts`
+  `wayAllowed`): the flight is walked a stride at a time from where the map is, each stride no
+  longer than the view at its start is inside the limits (`leeway`), less what a change of zoom
+  on the way can move their edges, so no frame is held back between evenly spread checks or in
+  the last few, which MapLibre draws close by the end (Anchorage to Seattle and Anchorage on a
+  phone, whose route is framed on the limits' edge, and Anchorage to Los Angeles on a desktop,
+  which crosses the Gulf of Alaska between Alaska's leash and the continent's, both cut). Otherwise
+  it cuts to the place 0.7 levels out and settles in over 600 ms, as the map opens a place it
+  shows by itself; with reduced motion it cuts. A route is fitted the short way round (Honolulu to
+  Guam across the antimeridian), its arc drawn in one line, each tag in the copy of the world
+  nearest the view. The wordmark's way home is checked the same way and cuts to the country where
+  a frame of the glide would be held back: across the water from Hawaii, and from Anchorage on a
+  phone, early in the glide.
 - **What it leaves.** Two things the camera does not do, by choice. A made-up pair from one end of
   the reach to the other (Guam and Puerto Rico, Pago Pago and Barrow: the search makes any pair,
   though no flight joins them) is wider than the room at the widest zoom, which pans only a few

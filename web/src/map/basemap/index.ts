@@ -13,12 +13,7 @@ import { DATA_FILES } from 'virtual:snowlight/data-files';
 
 import { mapLocale } from '../../copy';
 import { DATA_PATHS, createDataFiles, dataRootFor } from '../../data/files';
-import {
-  latFromMercatorY,
-  lngFromMercatorX,
-  mercatorXFromLng,
-  mercatorYFromLat,
-} from '../glow/mercator';
+import { mercatorXFromLng, mercatorYFromLat } from '../glow/mercator';
 import { collapsedAttribution, TERRAIN_ATTRIBUTION } from './attribution';
 import { prepareCanvas, warmFirstPrograms, warmTilePrograms, withCanvas } from './warm-up';
 import { workerCount } from './workers';
@@ -36,7 +31,7 @@ import {
 } from './openfreemap';
 import { CENTER_BOUNDS, MAX_ZOOM, wrapLongitude } from './bounds';
 import type { MapView } from './bounds';
-import { constrainView, viewLimits } from './limits';
+import { constrainView, viewLimits, wayAllowed } from './limits';
 import type { Insets, MapReach, Place, Size, ViewLimits } from './limits';
 import {
   FLIGHT_DEADLINE_MS,
@@ -48,6 +43,7 @@ import {
   OPEN_SETTLE_MS,
   homeEaseMs,
   coverPoints,
+  easeWay,
   flightCeiling,
   flightEasing,
   holdVerdict,
@@ -280,6 +276,11 @@ export interface Basemap {
   setReach(reach: MapReach | null): void;
   /** The view the limits allow nearest `view`, as the map would hold it there. */
   allowed(view: MapView): MapView;
+  /**
+   * Whether the limits hold back no view along a camera's way: `at(t)` the
+   * view a share `t` of the way along, 0 to 1 (limits.ts wayAllowed).
+   */
+  wayAllowed(at: (t: number) => MapView): boolean;
   destroy(): void;
 }
 
@@ -289,9 +290,6 @@ export interface Basemap {
  * a little past the edges.
  */
 export const ON_SCREEN_MARGIN = 0.125;
-
-/** Frames of a glide home checked against the limits, with a reach (showHome). */
-const EASE_CHECKS = 24;
 
 /** MapLibre's size for a container that has none yet. */
 const FALLBACK_SIZE: Size = { width: 400, height: 300 };
@@ -1314,38 +1312,13 @@ export async function createBasemap({
     });
   }
   /**
-   * Whether every frame of MapLibre's easeTo from where the map is to `target`
-   * (no padding, no offset) is a view the limits allow: its zoom and center
-   * as MapLibre moves them, the center the short way round the world.
+   * Whether no frame of MapLibre's easeTo from where the map is to `target`
+   * (no padding, no offset) is held back by the limits (limits.ts wayAllowed).
    */
-  function easeAllowed(target: MapView, steps = EASE_CHECKS): boolean {
-    const startZoom = map.getZoom();
-    const start = map.getCenter();
-    const x0 = mercatorXFromLng(start.lng);
-    const y0 = mercatorYFromLat(start.lat);
-    let dx = mercatorXFromLng(target.lon) - x0;
-    if (map.getRenderWorldCopies()) dx -= Math.round(dx);
-    const dy = mercatorYFromLat(target.lat) - y0;
-    const finalScale = 2 ** (target.zoom - startZoom);
-    const base = target.zoom > startZoom ? Math.min(2, finalScale) : Math.max(0.5, finalScale);
-    for (let i = 1; i < steps; i++) {
-      const k = i / steps;
-      const along = k * base ** (1 - k);
-      const view: MapView = {
-        lat: latFromMercatorY(y0 + dy * along),
-        lon: lngFromMercatorX(x0 + dx * along),
-        zoom: startZoom + (target.zoom - startZoom) * k,
-      };
-      const held = constrainView(limits, view);
-      if (
-        Math.abs(held.zoom - view.zoom) > 1e-9 ||
-        Math.abs(held.lat - view.lat) > 1e-9 ||
-        Math.abs(held.lon - view.lon) > 1e-9
-      ) {
-        return false;
-      }
-    }
-    return true;
+  function easeAllowed(target: MapView): boolean {
+    const center = map.getCenter();
+    const here: MapView = { lat: center.lat, lon: center.lng, zoom: map.getZoom() };
+    return wayAllowed(limits, easeWay(here, target, map.getRenderWorldCopies()));
   }
   function showNear(place: Place): boolean {
     const next = viewLimits(size(), fitPadding(), place, reach);
@@ -2150,6 +2123,7 @@ export async function createBasemap({
     streetsAhead,
     setReach,
     allowed: (view) => constrainView(limits, view),
+    wayAllowed: (at) => wayAllowed(limits, at),
     destroy() {
       // A flight on its way goes no further.
       cancelFlight();
