@@ -3620,6 +3620,9 @@ function reachState(page: Page): Promise<{ copies: boolean; reach: string[] }> {
   });
 }
 
+/** The reach's source and its two layers, all on the map once it reaches out. */
+const REACHED = ['reach-land', 'reach-land-fill', 'reach-land-line'];
+
 /**
  * Where the airport `code` is on the screen, in the copy of the world nearest the view, with no
  * query of the reach's layers (none may be on the map yet).
@@ -4199,6 +4202,47 @@ test.describe('airports off the continent', () => {
     );
     // Where it started, not moved by the reach going on.
     expect(Math.abs(view.zoom - 4.4)).toBeLessThan(1e-6);
+  });
+
+  test('puts their land on as the keyboard comes to the map, before its first key, whose zoom in draws no frame zoomed out', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    await page.goto('/?mode=flights');
+    await expect(page.locator('.maplibregl-map.is-live')).toHaveCount(1, { timeout: 60_000 });
+    await expect
+      .poll(async () => (await shownTags(page)).length, { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    await offshoreView(page, []);
+    await page.waitForTimeout(1000);
+    expect(await reachState(page)).toEqual({ copies: false, reach: [] });
+    // Tab by Tab to the map: on as it takes the focus, before any key that moves it.
+    const onMap = (): Promise<boolean> =>
+      page.evaluate(() => document.activeElement?.classList.contains('maplibregl-canvas') === true);
+    for (let step = 0; step < 60 && !(await onMap()); step++) await page.keyboard.press('Tab');
+    expect(await onMap()).toBe(true);
+    await expect
+      .poll(async () => (await reachState(page)).reach, { timeout: 15_000 })
+      .toEqual(expect.arrayContaining(REACHED));
+    expect((await reachState(page)).copies).toBe(true);
+    // Every frame drawn for the first "=" is at the zoom it started from or closer in.
+    const start = await page.evaluate(() => {
+      const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+      const zooms: number[] = [];
+      (window as unknown as { drawnZooms: number[] }).drawnZooms = zooms;
+      map.on('render', () => zooms.push(map.getZoom()));
+      return map.getZoom();
+    });
+    await page.keyboard.press('Equal');
+    await expect
+      .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 15_000 })
+      .toBeGreaterThan(start + 0.9);
+    const drawn = await page.evaluate(
+      () => (window as unknown as { drawnZooms: number[] }).drawnZooms,
+    );
+    expect(drawn.length).toBeGreaterThan(2);
+    expect(Math.min(...drawn)).toBeGreaterThanOrEqual(start - 1e-6);
   });
 
   test('goes back to the airport open when it is picked again once the wordmark has sent the map home', async ({

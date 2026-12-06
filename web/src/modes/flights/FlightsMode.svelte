@@ -307,11 +307,11 @@
   /**
    * Whether Alaska, Hawaii and the territories are on the map, their airports' land and the
    * limits that take it in (reach.ts): only once the map frames one of their airports or any
-   * route (a link's, a pick's, Back's), the search takes the focus, a hand moves the map, which
-   * could take it there (onMount), or the mode starts on a view with one of their airports in it.
-   * Never at the mode's first view of the whole country, whose work is the continental map's
-   * alone, as quick as before on a phone, nor for an airport on the continent, framed under the
-   * continent's own limits. Off again as the mode goes.
+   * route (a link's, a pick's, Back's), the search takes the focus, a hand moves the map or the
+   * keyboard comes to it, which could take it there (onMount), or the mode starts on a view with
+   * one of their airports in it. Never at the mode's first view of the whole country, whose work
+   * is the continental map's alone, as quick as before on a phone, nor for an airport on the
+   * continent, framed under the continent's own limits. Off again as the mode goes.
    */
   let reached = false;
   function reachOut(): void {
@@ -658,9 +658,9 @@
   const MOVE_KEYS = /^(?:Arrow(?:Left|Right|Up|Down)|[-+=_])$/;
 
   onMount(() => {
-    // A hand on the map (a press, a touch, the wheel, a key that moves it, or a move of its own)
-    // could take it out to Alaska, Hawaii or a territory: their land and limits go on as it
-    // starts, before its first move is worked out, and stay (reachOut).
+    // A hand on the map (a press, a touch, the wheel, the keyboard coming to it, a key that moves
+    // it, or a move of its own) could take it out to Alaska, Hawaii or a territory: their land and
+    // limits go on as it starts, before its first move is worked out, and stay (reachOut).
     const keys = map.map.getCanvasContainer();
     const byHand = (): void => {
       reachOut();
@@ -672,19 +672,28 @@
     const onKey = (event: KeyboardEvent): void => {
       if (MOVE_KEYS.test(event.key)) byHand();
     };
+    // The keyboard coming to the map (Tab): on before any key arrives, so the first key's move
+    // starts with none of the reach's work in it. Not where a click or a tap on Close gives the map
+    // the focus (close), which moves nothing.
+    const onFocus = (event: FocusEvent): void => {
+      if (event.target instanceof Element && event.target.matches(':focus-visible')) byHand();
+    };
     const unwatch = (): void => {
       map.map.off('mousedown', byHand);
       map.map.off('touchstart', byHand);
       map.map.off('wheel', byHand);
       map.map.off('movestart', onMoveStart);
+      keys.removeEventListener('focusin', onFocus);
       keys.removeEventListener('keydown', onKey, true);
     };
     map.map.on('mousedown', byHand);
     map.map.on('touchstart', byHand);
     map.map.on('wheel', byHand);
     map.map.on('movestart', onMoveStart);
-    // The map's own key handler is on the same element, for a key on its way back up: this one,
-    // on its way down, comes first, so the first key's zoom out goes past the continent's too.
+    keys.addEventListener('focusin', onFocus);
+    // A key on a map that had the focus already: the map's own key handler is on the same element,
+    // for a key on its way back up; this one, on its way down, comes first, so the first key's
+    // zoom out goes past the continent's too.
     keys.addEventListener('keydown', onKey, true);
     // A window that changes size (a phone turned) takes the map back to the whole country unless
     // someone has moved it (the basemap's own resize, which runs first): what the panel shows is
