@@ -30,6 +30,7 @@ import {
   flightsReach,
   inRoom,
   nearCopy,
+  offshore,
   openZoom,
   panelRoom,
   routeBounds,
@@ -423,6 +424,27 @@ describe("Flights' reach", () => {
     expect(west).toBeLessThan(nearCopy(byCode('GUM').lon, -140));
     expect(nearCopy(byCode('GUM').lon, -140)).toBeLessThan(-180);
     expect(south).toBeLessThan(byCode('PPG').lat);
+  });
+
+  it('tells the airports on its land from those on the continent’s, as the mode puts it on for them', () => {
+    // The mode puts the reach on for a view of an airport on its land (FlightsMode.svelte).
+    for (const airport of AIRPORTS)
+      expect(offshore(airport), airport.code).toBe(!nearUs(airport, 0));
+    expect(AIRPORTS.filter((airport) => offshore(airport))).toHaveLength(31);
+    // In either copy of the world: Guam east of 180 as listed and west of -180, as a route from
+    // Honolulu frames it.
+    const guam = byCode('GUM');
+    expect(offshore(guam)).toBe(true);
+    expect(offshore({ lat: guam.lat, lon: guam.lon - 360 })).toBe(true);
+    // Open water and abroad, near the reach's land, are not on it.
+    for (const [lat, lon] of [
+      [30, -140],
+      [21.3, -150],
+      [64, -120],
+      [18.5, -72],
+      [35.7, 139.7],
+    ] as const)
+      expect(offshore({ lat, lon }), `${String(lat)}, ${String(lon)}`).toBe(false);
   });
 
   it('draws its land from an outline beside the continent’s, read by Flights alone', () => {

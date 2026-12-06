@@ -1,9 +1,10 @@
 /**
  * Flights' reach (map/basemap/limits.ts MapReach): Alaska, Hawaii, Puerto Rico, the Virgin
  * Islands, Guam, the Northern Mariana Islands and American Samoa, whose airports Flights lists
- * beside the continental ones. While Flights shows, the map takes in their land (us-offshore.ts),
- * draws its outline as it draws the country's, and zooms out until all of it fits; Schools never
- * sets a reach, so its map is held to the continental US as before.
+ * beside the continental ones. Once Flights shows one of them, or someone moves its map by hand,
+ * the map takes in their land (us-offshore.ts), draws its outline as it draws the country's, and
+ * zooms out until all of it fits; Schools never sets a reach, so its map is held to the
+ * continental US as before.
  *
  * And the camera's ways about it, plain math the mode and its tests share: which copy of the
  * world a place is drawn in, how far out a view must be for the limits to allow it, and the views
@@ -53,6 +54,24 @@ export function flightsReach(): MapReach {
 /** `lon` moved by whole turns to within half a turn of `ref`: the place in the copy of the world nearest it. */
 export function nearCopy(lon: number, ref: number): number {
   return lon + 360 * Math.round((ref - lon) / 360);
+}
+
+/**
+ * Whether `place` is on the reach's land (US_OFFSHORE), a band either side included: Alaska,
+ * Hawaii or a territory. Every airport Flights lists is on that land or on the continental US's,
+ * never both (reach.test.ts), so a view of any such airport needs the reach on the map.
+ */
+export function offshore(place: { readonly lat: number; readonly lon: number }): boolean {
+  const x = nearCopy(place.lon, -140);
+  const band = Math.floor((place.lat - US_OFFSHORE.start) / US_OFFSHORE.step);
+  for (let b = band - 1; b <= band + 1; b++) {
+    const run = US_OFFSHORE.runs[b] ?? [];
+    for (let i = 0; i + 3 < run.length; i += 4) {
+      const [west = 0, east = 0, south = 0, north = 0] = run.slice(i, i + 4);
+      if (x >= west && x <= east && place.lat >= south && place.lat <= north) return true;
+    }
+  }
+  return false;
 }
 
 /** Two views the same, within what the limits' own math leaves over. */

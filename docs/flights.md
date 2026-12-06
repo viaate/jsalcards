@@ -859,8 +859,18 @@ test year.
 three, the two in the Virgin Islands, Guam (past the antimeridian, at 144.8 E) and Pago Pago
 (south of the equator). Schools' map is held to the continental US (`web/src/map/basemap/limits.ts`,
 `us-reach.ts`, `bounds.ts` `CENTER_BOUNDS`) and draws nothing past it, so Flights gives the map
-a reach of its own while it shows (`web/src/modes/flights/reach.ts`, the basemap's `setReach`):
+a reach of its own once it needs one (`web/src/modes/flights/reach.ts`, the basemap's `setReach`):
 
+- **When.** Not at the mode's first view: its work is the continental map's alone, as before
+  (put on as the mode started, the reach's limits, world copies and outline about doubled a
+  phone's blocking time in the perf run's Lighthouse, and its score fell 3 to 7 points). It goes
+  on, and stays until Flights goes, at the first of: a view of an airport off the continent (an
+  airport, a route's or a flight's end, a trip, a past storm day), from a link as soon as the
+  airports are read, so the outline is in by the time the map gets there; the search taking the
+  focus; or a hand on the map (a press, a touch, the wheel, the arrow, plus and minus keys), before
+  its first move is worked out, so a hand's first drag or zoom out goes as far as any later one.
+  Every view the continental limits allow, the reach allows as it is (`limits.test.ts`), so the map
+  never moves as it goes on.
 - **Land.** `web/scripts/build-geo.mjs` writes the outline of Alaska, Hawaii, Puerto Rico, the
   Virgin Islands, Guam, the Northern Mariana Islands and American Samoa from the same us-atlas
   file as the continental lines (`web/public/geo/offshore/us-offshore.<hash>.json`, about 26 KB

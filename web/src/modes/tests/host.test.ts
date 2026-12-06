@@ -34,6 +34,7 @@ const boats: ModeEntry = {
 };
 
 const canvas = document.createElement('canvas');
+const canvasContainer = document.createElement('div');
 
 function stubMap(): Basemap {
   const map = {
@@ -42,10 +43,11 @@ function stubMap(): Basemap {
     getLayersOrder: () => [],
     getLayer: () => undefined,
     getCanvas: () => canvas,
+    getCanvasContainer: () => canvasContainer,
     getLayoutProperty: () => 'visible',
     setLayoutProperty: vi.fn(),
   };
-  // Flights widens the map to its reach while it shows (modes/flights/reach.ts).
+  // Flights widens the map to its reach once it needs it, while it shows (modes/flights/reach.ts).
   return { map, controlsChanged: vi.fn(), setReach: vi.fn() } as unknown as Basemap;
 }
 
@@ -132,8 +134,13 @@ describe('the switch with a mode this build does not have', () => {
   it('leaves Schools whole after Flights, by the switch and by Back', async () => {
     const map = stubMap();
     const reaches = (map as unknown as { setReach: ReturnType<typeof vi.fn> }).setReach;
+    const listeners = (map.map.on as unknown as ReturnType<typeof vi.fn>).mock.calls as [
+      string,
+      () => void,
+    ][];
+    const reached = (): number => reaches.mock.calls.filter(([reach]) => reach !== null).length;
     startModes({ map, signal: stop.signal, closeSchools, modes: [...MODES, boats] });
-    for (const way of ['switch', 'back'] as const) {
+    for (const [round, way] of (['switch', 'back'] as const).entries()) {
       radio('flights').click();
       await vi.waitFor(
         () => {
@@ -141,6 +148,13 @@ describe('the switch with a mode this build does not have', () => {
         },
         { timeout: 10_000 },
       );
+      // Not at the mode's first view: once a hand is on the map (a press, then the wheel), once.
+      expect(reached()).toBe(round);
+      const hand = listeners.filter(([type]) => type === (round === 0 ? 'mousedown' : 'wheel'));
+      hand.at(-1)?.[1]();
+      hand.at(-1)?.[1]();
+      expect(reached()).toBe(round + 1);
+      expect(reaches.mock.calls.at(-1)?.[0]).toMatchObject({ maxZoom: 6.75 });
       if (way === 'switch') radio('schools').click();
       else {
         history.replaceState(null, '', '/');
@@ -150,7 +164,7 @@ describe('the switch with a mode this build does not have', () => {
       expect(names(document.querySelector('header.bar'))).toEqual(SCHOOLS_STRIP);
       expect(names(document.querySelector('main.stage'))).toEqual(SCHOOLS_STAGE);
       expect(radio('schools').getAttribute('aria-checked')).toBe('true');
-      // The map took Flights' reach as it showed, and gave it back as it went.
+      // The map took Flights' reach as a hand came on it, and gave it back as Flights went.
       expect(reaches.mock.calls.at(-2)?.[0]).toMatchObject({ maxZoom: 6.75 });
       expect(reaches.mock.calls.at(-1)).toEqual([null]);
     }

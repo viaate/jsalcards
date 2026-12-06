@@ -30,6 +30,7 @@
     flightsReach,
     framedView,
     nearCopy,
+    offshore,
     openZoom,
     panelRoom,
     routeBounds,
@@ -301,6 +302,20 @@
   }
   /** The last one framed, framed again as the window changes size (onMount). */
   let framed: Framing | null = null;
+
+  /**
+   * Whether Alaska, Hawaii and the territories are on the map, their airports' land and the
+   * limits that take it in (reach.ts): only once a view of one of them opens (a link's, a pick's),
+   * the search takes the focus, or a hand moves the map, which could take it there (onMount).
+   * Never at the mode's first view, whose work is the continental map's alone, as quick as before
+   * on a phone. Off again as the mode goes.
+   */
+  let reached = false;
+  function reachOut(): void {
+    if (reached) return;
+    reached = true;
+    map.setReach(flightsReach());
+  }
   /**
    * How many times the page had sent the map home (Basemap homes) when it was framed: once the
    * wordmark has sent it home since, a resize leaves it there.
@@ -317,6 +332,8 @@
    * by itself. `instant`, or where reduced motion is preferred, it cuts straight there.
    */
   function frame(framing: Framing, instant = false): void {
+    // Their land and the limits that take it in first, so the camera is worked out under them.
+    if (framing.places.some(offshore)) reachOut();
     framed = framing;
     homesAtFrame = map.homes;
     const room = panelPadding();
@@ -497,6 +514,29 @@
     view.kind === 'storm' ? (byCode.get(view.id.split('-')[0] ?? '') ?? null) : null,
   );
 
+  // A link to an airport off the continent (its own, a route's or a flight's, a trip's, a past
+  // storm day's) puts its land on as soon as the airports are read, not once the map frames it:
+  // the outline is in by the time the map gets there, never an island's code alone.
+  $effect(() => {
+    const known = byCode;
+    const codes =
+      view.kind === 'airport'
+        ? [view.code]
+        : view.kind === 'route'
+          ? [view.from, view.to]
+          : view.kind === 'flight'
+            ? [view.from]
+            : view.kind === 'trips' && openTrip !== null
+              ? [openTrip.from, openTrip.to]
+              : pastAirport !== null
+                ? [pastAirport.code]
+                : [];
+    for (const code of codes) {
+      const airport = known.get(code);
+      if (airport !== undefined && offshore(airport)) reachOut();
+    }
+  });
+
   // The map follows what is open: the airport, or both ends of a flight or route.
   $effect(() => {
     const current = view;
@@ -569,10 +609,38 @@
     layer.show(states, old);
   });
 
+  /** The keys that move the map (MapLibre's keyboard handler): the arrows, plus and minus. */
+  const MOVE_KEYS = /^(?:Arrow(?:Left|Right|Up|Down)|[-+=_])$/;
+
   onMount(() => {
-    // Alaska, Hawaii and the territories on the map, their airports' land (reach.ts): while
-    // Flights shows, and no longer once it goes.
-    map.setReach(flightsReach());
+    // A hand on the map (a press, a touch, the wheel, a key that moves it, or a move of its own)
+    // could take it out to Alaska, Hawaii or a territory: their land and limits go on as it
+    // starts, before its first move is worked out, and stay (reachOut).
+    const keys = map.map.getCanvasContainer();
+    const byHand = (): void => {
+      reachOut();
+      unwatch();
+    };
+    const onMoveStart = (event: { originalEvent?: unknown }): void => {
+      if (event.originalEvent !== undefined) byHand();
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (MOVE_KEYS.test(event.key)) byHand();
+    };
+    const unwatch = (): void => {
+      map.map.off('mousedown', byHand);
+      map.map.off('touchstart', byHand);
+      map.map.off('wheel', byHand);
+      map.map.off('movestart', onMoveStart);
+      keys.removeEventListener('keydown', onKey, true);
+    };
+    map.map.on('mousedown', byHand);
+    map.map.on('touchstart', byHand);
+    map.map.on('wheel', byHand);
+    map.map.on('movestart', onMoveStart);
+    // The map's own key handler is on the same element, for a key on its way back up: this one,
+    // on its way down, comes first, so the first key's zoom out goes past the continent's too.
+    keys.addEventListener('keydown', onKey, true);
     // A window that changes size (a phone turned) takes the map back to the whole country unless
     // someone has moved it (the basemap's own resize, which runs first): what the panel shows is
     // framed again, at once, unless the wordmark has sent the map home since, where it stays.
@@ -581,6 +649,7 @@
     };
     map.map.on('resize', onResize);
     return () => {
+      unwatch();
       map.map.off('resize', onResize);
       map.setReach(null);
     };
@@ -733,7 +802,11 @@
         autocapitalize="characters"
         spellcheck="false"
         enterkeyhint="search"
-        onfocus={() => (focused = true)}
+        onfocus={() => {
+          focused = true;
+          // Someone searching may be after an island: its land is in by the time they pick it.
+          reachOut();
+        }}
         oninput={() => {
           active = -1;
           focused = true;

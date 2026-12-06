@@ -3931,7 +3931,13 @@ test.describe('airports off the continent', () => {
     await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
     await page.goto('/?mode=flights');
     await expect(page.locator('.flights-legend')).toBeVisible({ timeout: 60_000 });
-    const dragFrom = async (center: [number, number], zoom: number): Promise<void> => {
+    // A hand on the map first, as anyone's who takes it out to Hawaii: Hawaii's land and limits
+    // go on with it, so the map can be put there.
+    await handDrag(page, [700, 420], [740, 440], (now) => Math.abs(now.lon - -95.86) > 0.1);
+    const dragFrom = async (
+      center: [number, number],
+      zoom: number,
+    ): Promise<{ lon: number; lat: number }> => {
       await page.evaluate(
         ([at, z]) => {
           const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
@@ -3946,13 +3952,99 @@ test.describe('airports off the continent', () => {
         (now) => Math.abs(now.lon - center[0]) > 0.1,
       );
       expect(Math.abs(view.lon - center[0])).toBeGreaterThan(0.1);
+      return view;
     };
-    await dragFrom([-157.9, 21.3], 6);
+    // Dragged a little over Hawaii, not held off California.
+    expect((await dragFrom([-157.9, 21.3], 6)).lon).toBeLessThan(-150);
     await page.waitForTimeout(1000);
     expect(new URL(page.url()).searchParams.has('at')).toBe(false);
     await dragFrom([-98, 38.5], 6);
     await expect
       .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: 15_000 })
       .toMatch(/^3[78]\.\d+,-9[78]\.\d+,6$/);
+  });
+
+  test('puts their land on the map only once a hand moves it, a drag from California then reaching Hawaii', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    const reach = (): Promise<{ copies: boolean; minZoom: number; reach: string[] }> =>
+      page.evaluate(() => {
+        const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+        const style = map.getStyle();
+        return {
+          copies: map.getRenderWorldCopies(),
+          minZoom: map.getMinZoom(),
+          reach: [...style.layers.map(({ id }) => id), ...Object.keys(style.sources)].filter((id) =>
+            id.startsWith('reach-'),
+          ),
+        };
+      });
+    const reached = ['reach-land', 'reach-land-fill', 'reach-land-line'];
+    /** The mode's first view, at rest with its codes drawn: the continent's map alone. */
+    const opened = async (): Promise<{ copies: boolean; minZoom: number; reach: string[] }> => {
+      await page.goto('/?mode=flights');
+      await expect(page.locator('.maplibregl-map.is-live')).toHaveCount(1, { timeout: 60_000 });
+      await expect
+        .poll(async () => (await shownTags(page)).length, { timeout: 30_000 })
+        .toBeGreaterThan(0);
+      await offshoreView(page, []);
+      await page.waitForTimeout(1000);
+      const first = await reach();
+      expect(first.copies).toBe(false);
+      expect(first.reach).toEqual([]);
+      return first;
+    };
+    // The wheel's first turn, or the keys' first zoom out, goes on past the continent's widest
+    // zoom: the land and its limits went on before the map worked the move out.
+    for (const by of ['wheel', 'keys'] as const) {
+      const first = await opened();
+      if (by === 'wheel') {
+        await page.mouse.move(800, 420);
+        for (let turn = 0; turn < 4; turn++) {
+          await page.mouse.wheel(0, 240);
+          await page.waitForTimeout(60);
+        }
+      } else {
+        await page.locator('.maplibregl-canvas').focus();
+        await page.keyboard.press('Minus');
+      }
+      await expect
+        .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 15_000 })
+        .toBeLessThan(first.minZoom - 0.25);
+      const after = await reach();
+      expect(after.copies, by).toBe(true);
+      expect(after.reach, by).toEqual(expect.arrayContaining(reached));
+      expect(after.minZoom, by).toBeLessThan(first.minZoom);
+    }
+    // A drag, the first hand on the map, from California out over the water: stroke after
+    // stroke (out a level by the keys on the way), Hawaii comes into view, its coast drawn.
+    await opened();
+    const home = await offshoreView(page, []);
+    await handDrag(page, [300, 420], [700, 420], (view) => view.lon < home.lon - 1);
+    const after = await reach();
+    expect(after.copies).toBe(true);
+    expect(after.reach).toEqual(expect.arrayContaining(reached));
+    await page.locator('.maplibregl-canvas').focus();
+    await page.keyboard.press('Minus');
+    await expect
+      .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 15_000 })
+      .toBeLessThan(home.zoom - 0.5);
+    const inView = (point: { x: number; y: number } | undefined): boolean =>
+      point !== undefined && point.x >= 0 && point.x <= 1280 && point.y >= 0 && point.y <= 800;
+    let view = await offshoreView(page, ['HNL']);
+    for (let stroke = 0; stroke < 8 && !inView(view.points.HNL); stroke++) {
+      const before = view.lon;
+      await handDrag(page, [300, 420], [800, 420], (now) => now.lon < before - 1);
+      view = await offshoreView(page, ['HNL']);
+    }
+    expect(inView(view.points.HNL)).toBe(true);
+    await expect
+      .poll(async () => (await offshoreView(page, ['HNL'])).points.HNL?.coast, {
+        timeout: 15_000,
+      })
+      .toBe(true);
   });
 });
