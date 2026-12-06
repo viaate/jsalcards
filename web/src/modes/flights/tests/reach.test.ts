@@ -37,6 +37,7 @@ import {
   sameView,
   settleEasing,
   framedView,
+  ZOOM_OUT_STEP,
 } from '../reach';
 import type { Room } from '../reach';
 import {
@@ -558,6 +559,41 @@ describe('the camera beside the panel', () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  it('frames every route between the continent’s corners and busiest airports in the room, under the reach', () => {
+    // The mode puts the reach on before it frames a place on the continent too (FlightsMode
+    // frame): under the continent's own limits a phone's Seattle to Miami, or a desktop's Seattle
+    // to San Diego, beside the panel, has its fit's middle over the ocean they hold the map off.
+    const corners =
+      'SEA PDX SFO LAX SAN PHX ELP DEN MSP ORD DFW IAH ATL MIA EYW MCO JFK BOS BGR BLI GEG MFE';
+    const codes = corners.split(' ');
+    const failures: string[] = [];
+    let framed = 0;
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const room = panelRoom(screen.phone, screen.height);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      for (const a of codes) {
+        for (const b of codes) {
+          if (a === b) continue;
+          const [from, to] = [byCode(a), byCode(b)];
+          const ends = [from, { lat: to.lat, lon: nearCopy(to.lon, from.lon) }];
+          const fitted = fitInRoom(routeBounds(from, to), screen, room, 7);
+          const view = framedView(fitted, ends, allowed, limits.minZoom, room, screen);
+          const where = `${screen.phone ? 'phone' : 'desktop'} ${a}-${b}`;
+          framed++;
+          if (!sameView(allowed(view), view)) failures.push(`${where}: not allowed`);
+          if (!inRoom(view, ends, room, screen)) failures.push(`${where}: out of the room`);
+          // At the fit, or a step further out at most, nowhere near the widest zoom.
+          const out = fitted.zoom - view.zoom;
+          if (!(out <= ZOOM_OUT_STEP + 1e-9))
+            failures.push(`${where}: ${out.toFixed(2)} levels out`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(framed).toBe(2 * 22 * 21);
   });
 
   it('frames Los Angeles to Honolulu and Seattle to Anchorage as near as the limits allow', () => {

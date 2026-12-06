@@ -30,7 +30,6 @@
     flightsReach,
     framedView,
     nearCopy,
-    offshore,
     openZoom,
     panelRoom,
     routeBounds,
@@ -305,10 +304,10 @@
 
   /**
    * Whether Alaska, Hawaii and the territories are on the map, their airports' land and the
-   * limits that take it in (reach.ts): only once a view of one of them opens (a link's, a pick's),
-   * the search takes the focus, or a hand moves the map, which could take it there (onMount).
-   * Never at the mode's first view, whose work is the continental map's alone, as quick as before
-   * on a phone. Off again as the mode goes.
+   * limits that take it in (reach.ts): only once the map frames an airport or a route (a link's,
+   * a pick's, Back's), the search takes the focus, or a hand moves the map, which could take it
+   * there (onMount). Never at the mode's first view of the whole country, whose work is the
+   * continental map's alone, as quick as before on a phone. Off again as the mode goes.
    */
   let reached = false;
   function reachOut(): void {
@@ -332,8 +331,12 @@
    * by itself. `instant`, or where reduced motion is preferred, it cuts straight there.
    */
   function frame(framing: Framing, instant = false): void {
-    // Their land and the limits that take it in first, so the camera is worked out under them.
-    if (framing.places.some(offshore)) reachOut();
+    // Their land and the limits that take it in first, so the camera is worked out under them:
+    // for a place on the continent too, whose fit beside the panel can put the map's middle over
+    // the ocean, where the continent's own limits would hold it back (Seattle to Miami on a phone,
+    // Seattle to San Diego beside a desktop's panel: both ends in the room only under the reach's
+    // limits, reach.ts framedView).
+    reachOut();
     framed = framing;
     homesAtFrame = map.homes;
     const room = panelPadding();
@@ -523,9 +526,10 @@
     view.kind === 'storm' ? (byCode.get(view.id.split('-')[0] ?? '') ?? null) : null,
   );
 
-  // A link to an airport off the continent (its own, a route's or a flight's, a trip's, a past
-  // storm day's) puts its land on as soon as the airports are read, not once the map frames it:
-  // the outline is in by the time the map gets there, never an island's code alone.
+  // A link to an airport (its own, a route's or a flight's, a trip's, a past storm day's), or a
+  // step Back or Forward to one, puts the reach on as soon as the airports are read, not once the
+  // map frames it (frame, which puts it on for every airport and route): an island's outline is
+  // in by the time the map gets there, never its code alone.
   $effect(() => {
     const known = byCode;
     const codes =
@@ -540,10 +544,7 @@
               : pastAirport !== null
                 ? [pastAirport.code]
                 : [];
-    for (const code of codes) {
-      const airport = known.get(code);
-      if (airport !== undefined && offshore(airport)) reachOut();
-    }
+    if (codes.some((code) => known.has(code))) reachOut();
   });
 
   // The map follows what is open: the airport, or both ends of a flight or route.

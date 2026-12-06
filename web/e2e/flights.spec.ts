@@ -3705,6 +3705,42 @@ test.describe('airports off the continent', () => {
     });
   }
 
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test(`shows both ends of a route across the continent from a link in the room, at ${String(width)} px`, async ({
+      page,
+    }) => {
+      // Seattle to Miami on a phone, above the sheet; Seattle to San Diego beside a desktop's
+      // panel. Their fits put the map's middle over the ocean the continent's own limits hold the
+      // map off: framed under them, a phone's opened at its widest zoom with Miami under the
+      // sheet, and a desktop's at the whole country with both ends under the panel.
+      await page.setViewportSize({ width, height });
+      await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+      const room = roomOf(width, height);
+      for (const [from, to] of [
+        ['SEA', 'MIA'],
+        ['SEA', 'SAN'],
+      ] as const) {
+        await page.goto(`/?mode=flights&route=${from}-${to}`);
+        await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+        await expect
+          .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+          .toEqual(expect.arrayContaining([from, to]));
+        const view = await offshoreView(page, [from, to]);
+        for (const code of [from, to]) {
+          const point = view.points[code];
+          const where = `${from}-${to}: ${code}`;
+          expect(point?.x, where).toBeGreaterThanOrEqual(room.x0 - 1);
+          expect(point?.x, where).toBeLessThanOrEqual(room.x1 + 1);
+          expect(point?.y, where).toBeGreaterThanOrEqual(room.y0 - 1);
+          expect(point?.y, where).toBeLessThanOrEqual(room.y1 + 1);
+        }
+      }
+    });
+  }
+
   test("opens Fairbanks on a phone with Alaska's coast in the room, not its border with Canada alone", async ({
     page,
   }) => {

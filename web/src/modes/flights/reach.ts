@@ -168,6 +168,15 @@ const ROOM_SLACK = 1;
  * water the limits do not take in, is shown a little further out. It zooms out about the room's
  * middle, where the fit put the places, so they stay in the room. At `floor` it takes what the
  * limits allow there.
+ *
+ * The limits are the reach's (flightsReach), which the mode puts on before it frames anything
+ * (FlightsMode.svelte frame), a place on the continent too. Under the continent's own, held close
+ * about the country at their widest zoom, a route from coast to coast can have no view in the
+ * room at any zoom, and is left at `floor` with an end under the panel or a phone's sheet
+ * (Seattle to Miami on a phone); under the reach's, every route between the continent's corners
+ * and busiest airports is framed in the room (reach.test.ts). Taking the limits' nearest view to
+ * the fit instead, at `floor`, would put an end of some made-up pairs under the reach off a
+ * phone's screen (San Juan to Pago Pago), which this keeps on it.
  */
 export function framedView(
   fitted: MapView,
