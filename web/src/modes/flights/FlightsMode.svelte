@@ -29,7 +29,9 @@
     flight,
     flightsReach,
     framedView,
+    inRoom,
     nearCopy,
+    offshore,
     openZoom,
     panelRoom,
     routeBounds,
@@ -305,15 +307,37 @@
   /**
    * Whether Alaska, Hawaii and the territories are on the map, their airports' land and the
    * limits that take it in (reach.ts): only once the map frames an airport or a route (a link's,
-   * a pick's, Back's), the search takes the focus, or a hand moves the map, which could take it
-   * there (onMount). Never at the mode's first view of the whole country, whose work is the
-   * continental map's alone, as quick as before on a phone. Off again as the mode goes.
+   * a pick's, Back's), the search takes the focus, a hand moves the map, which could take it
+   * there (onMount), or the mode starts on a view with one of their airports in it. Never at the
+   * mode's first view of the whole country, whose work is the continental map's alone, as quick as
+   * before on a phone. Off again as the mode goes.
    */
   let reached = false;
   function reachOut(): void {
     if (reached) return;
     reached = true;
     map.setReach(flightsReach());
+  }
+  /**
+   * CSS px past the screen's edge an airport may be and still have its code's tag on it in part:
+   * half a tag's width, about (layer.ts).
+   */
+  const TAG_REACH = 20;
+  /**
+   * Whether the map, off its view of the whole country, has an airport off the continent (reach.ts
+   * offshore) on screen, or within half a tag's width of it. Never at that view, the mode's first,
+   * which takes none of the reach's work.
+   */
+  function offshoreOnScreen(rows: readonly Airport[]): boolean {
+    if (map.national) return false;
+    const { width, height } = map.limits;
+    const screen: Room = {
+      top: -TAG_REACH,
+      bottom: -TAG_REACH,
+      left: -TAG_REACH,
+      right: -TAG_REACH,
+    };
+    return rows.some((row) => offshore(row) && inRoom(map.view, [row], screen, { width, height }));
   }
   /**
    * How many times the page had sent the map home (Basemap homes) when it was framed: once the
@@ -689,6 +713,10 @@
     void files.airports().then((rows) => {
       if (stopped() || rows === null) return;
       airports = rows;
+      // The mode starting off the whole country (where Schools left the map, or a view link's
+      // place), an airport of theirs on screen puts their land on before its code is drawn, never
+      // the code alone over the water: San Juan's, off Florida.
+      if (offshoreOnScreen(rows)) reachOut();
       // The layer goes on once the first live read is in (or has failed), so the map takes the
       // points once, with their colors.
       const mountLayer = (read: LiveRead | null, states: ReturnType<typeof dotStates>): void => {

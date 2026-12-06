@@ -868,17 +868,19 @@ a reach of its own once it needs one (`web/src/modes/flights/reach.ts`, the base
   the continent or off it (an airport, a route's or a flight's ends, a trip, a past storm day),
   from a link or a step Back or Forward as soon as the airports are read, so an island's outline
   is in by the time the map gets there, and in any case before the map frames it; the search
-  taking the focus; or a hand on the map (a press, a touch, the wheel, the arrow, plus and minus
+  taking the focus; a hand on the map (a press, a touch, the wheel, the arrow, plus and minus
   keys), before its first move is worked out, so a hand's first drag or zoom out goes as far as
-  any later one. A route on the continent needs it too: its fit beside the panel can put the
-  map's middle over the ocean, which the continent's own limits hold the map off, and they would
-  leave it framed badly (Seattle to Miami on a phone at their widest zoom, Miami under the sheet;
-  Seattle to San Diego on a desktop at the whole country, both ends under the panel); under the
-  reach's, every route between the continent's corners and busiest airports is framed in the
-  room (`reach.test.ts`). Every view the continental limits allow, the reach allows as it is
-  (`limits.test.ts`), so the map never moves as it goes on. A phone's first touch at the whole
-  country draws a few px of Puerto Rico's outline at the screen's right edge, about 23 by 7; a
-  desktop's draws none.
+  any later one; or the mode starting off the whole country with an airport off the continent on
+  screen, or within half a tag's width of it (San Juan's, where Schools left the map off
+  Florida), as the airports are read, so no code is drawn alone on the water. A route on the
+  continent needs it too: its fit beside the panel can put the map's middle over the ocean, which
+  the continent's own limits hold the map off, and they would leave it framed badly (Seattle to
+  Miami on a phone at their widest zoom, Miami under the sheet; Seattle to San Diego on a desktop
+  at the whole country, both ends under the panel); under the reach's, every route between the
+  continent's corners and busiest airports is framed in the room (`reach.test.ts`). Every view
+  the continental limits allow, the reach allows as it is (`limits.test.ts`), so the map never
+  moves as it goes on. A phone's first touch at the whole country draws a few px of Puerto Rico's
+  outline at the screen's right edge, about 23 by 7; a desktop's draws none.
 - **Land.** `web/scripts/build-geo.mjs` writes the outline of Alaska, Hawaii, Puerto Rico, the
   Virgin Islands, Guam, the Northern Mariana Islands and American Samoa from the same us-atlas
   file as the continental lines (`web/public/geo/offshore/us-offshore.<hash>.json`, about 26 KB

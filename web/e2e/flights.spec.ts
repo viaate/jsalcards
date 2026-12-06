@@ -4084,6 +4084,58 @@ test.describe('airports off the continent', () => {
       .toBe(true);
   });
 
+  test('puts their land on as Flights starts where Schools left the map, San Juan on screen, and not at the whole country', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    const reach = (): Promise<{ copies: boolean; reach: string[] }> =>
+      page.evaluate(() => {
+        const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+        const style = map.getStyle();
+        return {
+          copies: map.getRenderWorldCopies(),
+          reach: [...style.layers.map(({ id }) => id), ...Object.keys(style.sources)].filter((id) =>
+            id.startsWith('reach-'),
+          ),
+        };
+      });
+    // Schools at the whole country, then Flights by the switch: the continent's map alone.
+    await page.goto('/');
+    await expectSchoolsWhole(page);
+    await switchTo(page, 'Flights');
+    await expect
+      .poll(async () => (await shownTags(page)).length, { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    await offshoreView(page, []);
+    await page.waitForTimeout(1000);
+    expect(await reach()).toEqual({ copies: false, reach: [] });
+    // Schools off Florida by a view link, San Juan in the screen's lower right, then Flights:
+    // Puerto Rico's coast is drawn about San Juan's code, never the code alone on the water.
+    await page.goto('/?at=26,-70,4.4');
+    await expectSchoolsWhole(page);
+    await switchTo(page, 'Flights');
+    await expect
+      .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+      .toContain('SJU');
+    const view = await offshoreView(page, ['SJU']);
+    const point = view.points.SJU;
+    expect(point?.x).toBeGreaterThan(0);
+    expect(point?.x).toBeLessThan(1280);
+    expect(point?.y).toBeGreaterThan(0);
+    expect(point?.y).toBeLessThan(800);
+    await expect
+      .poll(async () => (await offshoreView(page, ['SJU'])).points.SJU?.coast, { timeout: 15_000 })
+      .toBe(true);
+    const after = await reach();
+    expect(after.copies).toBe(true);
+    expect(after.reach).toEqual(
+      expect.arrayContaining(['reach-land', 'reach-land-fill', 'reach-land-line']),
+    );
+    // Where it started, not moved by the reach going on.
+    expect(Math.abs(view.zoom - 4.4)).toBeLessThan(1e-6);
+  });
+
   test('goes back to the airport open when it is picked again once the wordmark has sent the map home', async ({
     page,
   }) => {
