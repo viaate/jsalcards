@@ -3809,6 +3809,63 @@ test.describe('airports off the continent', () => {
     });
   }
 
+  test('puts their land on from a link to a flight from the continent to an island as its departure is read, before its panel finds where it lands', async ({
+    page,
+  }) => {
+    // Denver to Honolulu on a phone: as for a route there, Honolulu's outline is on its way before
+    // the map frames the flight, never its code alone on the water while the outline comes in.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await serveFlights(page, {
+      generatedAt: new Date(Date.now() - 5 * 60_000),
+      routes: {
+        DEN: [
+          {
+            carrier: 'UA',
+            number: 384,
+            to_airport: 'HNL',
+            leaves: 540,
+            lands: 840,
+            weekdays: 127,
+            days: 30,
+            cancelled: 0,
+            late: 2,
+          },
+        ],
+      },
+    });
+    // Denver's usual flights held back: until they are read, the panel has not found where the
+    // flight lands, and the map has not framed it.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = false;
+    await page.route('**/data/flights/routes/den.json', async (route) => {
+      asked = true;
+      await held;
+      await route.fallback();
+    });
+    await page.goto('/?mode=flights&flight=UA384-DEN');
+    await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+    await expect.poll(() => asked, { timeout: 30_000 }).toBe(true);
+    await expect
+      .poll(async () => (await reachState(page)).reach, { timeout: 15_000 })
+      .toEqual(expect.arrayContaining(REACHED));
+    expect((await reachState(page)).copies).toBe(true);
+    // On before Honolulu is on screen: the map is not at the flight yet.
+    const before = await screenPoint(page, 'HNL');
+    expect(before.x < 0 || before.x > 390 || before.y < 0 || before.y > 844).toBe(true);
+    release();
+    await expect
+      .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+      .toEqual(expect.arrayContaining(['DEN', 'HNL']));
+    await expect
+      .poll(async () => (await offshoreView(page, ['HNL'], roomOf(390, 844))).points.HNL?.coast, {
+        timeout: 30_000,
+      })
+      .toBe(true);
+  });
+
   test("opens Fairbanks on a phone with Alaska's coast in the room, not its border with Canada alone", async ({
     page,
   }) => {

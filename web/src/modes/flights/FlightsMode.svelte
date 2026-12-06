@@ -555,14 +555,19 @@
   );
 
   // A link to an airport off the continent (its own, a route's or a flight's end, a trip's, a
-  // past storm day's) or to a route or a trip anywhere, or a step Back or Forward to one, puts
-  // the reach on as soon as the airports are read, not once the map frames it (frame, which puts
-  // it on for the same): an island's outline is in by the time the map gets there, never its code
-  // alone. An airport on the continent, its own or a flight's before the flight's landing is
-  // known (frame), takes none of the reach's work.
+  // past storm day's) or to a route, a flight or a trip anywhere, or a step Back or Forward to
+  // one, puts the reach on as soon as the airports are read, not once the map frames it (frame,
+  // which puts it on for the same): an island's outline is in by the time the map gets there,
+  // never its code alone. A flight's is on as its departure is read, before its panel has found
+  // where it lands, so a flight from the continent to an island is no later than a route there
+  // (frame puts it on for the flight's two ends in any case). An airport on the continent, its
+  // own or a past storm day's, takes none of the reach's work.
   $effect(() => {
     const known = byCode;
-    const ends = view.kind === 'route' || (view.kind === 'trips' && openTrip !== null);
+    const ends =
+      view.kind === 'route' ||
+      view.kind === 'flight' ||
+      (view.kind === 'trips' && openTrip !== null);
     const codes =
       view.kind === 'airport'
         ? [view.code]
