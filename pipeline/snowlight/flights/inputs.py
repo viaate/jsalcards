@@ -299,6 +299,8 @@ _NARROW_TRAFFIC = re.compile(
     re.I,
 )
 _EXCEPT = re.compile(rf"\b{_EXC}\b(?P<what>.*)", re.I | re.S)
+# A sentence's end: a full stop or semicolon before a space or the end ("12.5 TONS" is no end).
+_SENTENCE_END = re.compile(r"\s*[.;](?:\s|$)")
 # The items of an exception: "EXC SKED ACR AND MIL" is two ("TOUCH AND GO" is one).
 _ITEMS = re.compile(r"\s*(?:,|;|/|\bAND\b(?!\s+GO\b)|\bOR\b)\s*", re.I)
 # An exception that keeps a runway open ("RWY ALL CLSD EXC RWY 09/27"): the airport is open.
@@ -402,13 +404,15 @@ def closes_to_airlines(reason: str | None, now: datetime) -> bool:
       counted. Any other exception keeps it closed to them: "CLSD EXC PPR" is closed to every
       flight not cleared in advance, and airline schedules do not fly on such a clearance; nor do
       they on "EXC LIFEGUARD", "EXC EMERG", "EXC NON SKED ACR" or "EXC UN-SKED ACR". "WITH NO
-      EXCEPTIONS" is none.
+      EXCEPTIONS" is none. An exception ends at its sentence's end ("EXC SKED ACR. GA ACFT CTC
+      FBO" lets scheduled carriers in), and any run of spaces reads as one.
     * Its own span (YYMMDDHHMM-YYMMDDHHMM) must hold ``now``, and its daily hours ("DLY
       0500-1300", "0500-1300 DLY", UTC) too. Only those are read: hours without a word for each
       day, several hours, and weekday lists and ranges ("SAT SUN", "MON-FRI"), sunrise or night
       are not, and a closure that cannot be placed in time is never said as now.
     """
-    closed = _AIRPORT_CLOSED.search(reason or "")
+    # One space for any run of them: the readers' lookaheads are slow on long runs.
+    closed = _AIRPORT_CLOSED.search(re.sub(r"\s+", " ", reason or ""))
     if closed is None:
         return False
     rest = closed.group("rest")
@@ -553,7 +557,11 @@ def _to_airlines(rest: str) -> bool:
         ):
             return False
     exception = _EXCEPT.search(rest)
-    return exception is None or not _lets_airlines_in(exception.group("what"))
+    # The exception ends at its sentence's end, as the traffic does ("EXC SKED ACR. GA ACFT CTC
+    # FBO" lets scheduled carriers in alone).
+    return exception is None or not _lets_airlines_in(
+        _SENTENCE_END.split(exception.group("what"), maxsplit=1)[0]
+    )
 
 
 def _in_force(rest: str, now: datetime) -> bool:

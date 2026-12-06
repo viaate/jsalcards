@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -532,6 +533,15 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!DDD 11/001 DDD AD AP CLSD 1700-1800 2612011200-2612311200", False),
         ("!DDD 11/001 DDD AD AP CLSD DLY 0500-0600 1700-1800", False),
         ("!DDD 11/001 DDD AD AP CLSD DLY 1700-1800 MON-FRI", False),
+        # An exception ends at its sentence's end, as the traffic does.
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC SKED ACR. GA ACFT CTC FBO", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC IFR ARR AND DEP. VFR ACFT PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC SKED ACR; GA ACFT PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC MEDEVAC. SKED ACR CTC AMGR", True),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC LIFEGUARD; SKED ACR CTC AMGR", True),
+        # Runs of spaces or line breaks read as one space.
+        ("!AAA 01/001 AAA AD AP CLSD   TO ALL\nACFT   EXC SKED   ACR", False),
+        ("!AAA 01/001 AAA AD AP\nCLSD  TO  ALL  ACFT", True),
         # Not the airport: a runway or a taxiway, or no closure at all.
         ("!DDD 11/001 DDD RWY 04L/22R CLSD", False),
         ("!DDD 11/001 DDD TWY A CLSD", False),
@@ -544,6 +554,34 @@ def test_a_closure_counts_only_when_it_closes_the_airport_to_airlines_now(
     reason: str | None, closed: bool
 ) -> None:
     assert inputs.closes_to_airlines(reason, DEC_5) is closed
+
+
+@pytest.mark.parametrize(
+    "notice",
+    [
+        "!AAA 01/001 AAA AD AP CLSD TO ALL ACFT{spaces}FOR SNOW REMOVAL",
+        "!AAA 01/001 AAA AD AP CLSD{spaces}TRANSIENT ACFT",
+        "!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC{spaces}SKED ACR",
+    ],
+)
+def test_a_notice_with_a_long_run_of_spaces_is_read_in_time_linear_in_its_length_speed(
+    notice: str,
+) -> None:
+    def took(length: int) -> float:
+        reason = notice.format(spaces=" " * length)
+        best = float("inf")
+        for _ in range(3):
+            began = time.perf_counter()
+            inputs.closes_to_airlines(reason, DEC_5)
+            best = min(best, time.perf_counter() - began)
+        return best
+
+    # four times as many spaces takes about four times as long, never the sixteen a reading over
+    # each run's every start would
+    assert took(4000) < 9 * took(1000) + 0.002  # linear, with room for noise
+    assert inputs.closes_to_airlines(notice.format(spaces=" " * 4000), DEC_5) is (
+        inputs.closes_to_airlines(notice.format(spaces=" "), DEC_5)
+    )
 
 
 def test_an_airport_closed_by_two_notices_is_one_program() -> None:
