@@ -145,6 +145,26 @@ const OFFSHORE_NORTH = 72;
 const OFFSHORE_AIRPORT_SLACK = 0.05;
 /** Budget for the offshore outline, which Flights reads as it starts. */
 const MAX_OFFSHORE_GZIP_BYTES = 30 * 1024;
+/**
+ * The room the open panel leaves the map on a phone 390 by 844 px
+ * (src/modes/flights/reach.ts panelRoom: 40 px in from each side, 150 from
+ * the top, the sheet over the lower 55%), as x0, y0, x1, y1 in CSS px: the
+ * room an airport opens in on a phone, a desktop's taking it in, the airport
+ * in the middle of each.
+ */
+const PHONE_ROOM = { x0: 40, y0: 150, x1: 390 - 40, y1: 844 - Math.round(844 * 0.55) };
+/** CSS px each way from an open airport's point that its tag covers (src/modes/flights/layer.ts). */
+const OPEN_TAG = { across: 32, down: 12 };
+/**
+ * CSS px of outline, clear of the tag, that an airport opens with in the
+ * phone's room at least, unless the whole island it is on is in the room: a
+ * coast or a border to read where it is by.
+ */
+const OPEN_OUTLINE_PX = 100;
+/** The zoom an airport opens at (src/modes/flights/reach.ts AIRPORT_ZOOM), the step out from it, and the furthest out. */
+const OPEN_ZOOM = 6;
+const OPEN_ZOOM_STEP = 0.25;
+const OPEN_ZOOM_LEAST = 3;
 /** DC (11) is folded into Maryland (24) so it does not draw as a speck of lines. */
 const DC_FIPS = '11';
 const MD_FIPS = '24';
@@ -2513,12 +2533,146 @@ function offshoreReaches({ runs }, lon, lat) {
 }
 
 /**
- * src/modes/flights/us-offshore.ts: the outline's file and the offshore land map.
+ * CSS px of the segment from (ax, ay) to (bx, by), CSS px, inside `box`.
+ * @param {number} ax @param {number} ay @param {number} bx @param {number} by
+ * @param {{ x0: number, y0: number, x1: number, y1: number }} box
+ */
+function lengthInside(ax, ay, bx, by, box) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  let low = 0;
+  let high = 1;
+  for (const [p, q] of [
+    [-dx, ax - box.x0],
+    [dx, box.x1 - ax],
+    [-dy, ay - box.y0],
+    [dy, box.y1 - ay],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return 0;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) low = Math.max(low, t);
+    else high = Math.min(high, t);
+    if (low > high) return 0;
+  }
+  return Math.hypot(dx, dy) * (high - low);
+}
+
+/**
+ * Whether a point is inside a ring, by the even-odd rule.
+ * @param {readonly number[][]} ring
+ * @param {number} lon
+ * @param {number} lat
+ */
+function insideRing(ring, lon, lat) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi = NaN, yi = NaN] = ring[i] ?? [];
+    const [xj = NaN, yj = NaN] = ring[j] ?? [];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * The zoom each airport off the continental land opens at, where it is not
+ * OPEN_ZOOM: the closest, OPEN_ZOOM_STEP at a time, at which the phone's room
+ * (PHONE_ROOM), the airport in its middle, shows OPEN_OUTLINE_PX of the
+ * outline clear of the airport's tag (OPEN_TAG), or the whole island it is on
+ * (the polygon whose outer ring holds it, else the one with the corner
+ * nearest it). An airport inland, as Fairbanks is, opens further out, a coast
+ * or a border in view; one on an island small enough to show whole opens at
+ * OPEN_ZOOM, as close as any.
+ * @param {readonly OffshoreShape[]} shapes
+ * @param {readonly AirportPlace[]} airports
+ * @returns {Record<string, number>}
+ */
+function offshoreOpenZooms(shapes, airports) {
+  const polygons = shapes.flatMap((shape) => shape.polygons);
+  const middleX = (PHONE_ROOM.x0 + PHONE_ROOM.x1) / 2;
+  const middleY = (PHONE_ROOM.y0 + PHONE_ROOM.y1) / 2;
+  const tag = {
+    x0: middleX - OPEN_TAG.across,
+    y0: middleY - OPEN_TAG.down,
+    x1: middleX + OPEN_TAG.across,
+    y1: middleY + OPEN_TAG.down,
+  };
+  /** @type {Record<string, number>} */
+  const zooms = {};
+  for (const { code, lon, lat } of [...airports].sort((a, b) => a.code.localeCompare(b.code))) {
+    /** A longitude in the copy of the world nearest the airport. @param {number} lng */
+    const near = (lng) => lng + 360 * Math.round((lon - lng) / 360);
+    /** @param {Polygon} polygon */
+    const outer = (polygon) => (polygon[0] ?? []).map(([lng = NaN, la = NaN]) => [near(lng), la]);
+    let island = polygons.find((polygon) => insideRing(outer(polygon), lon, lat));
+    if (island === undefined) {
+      let nearest = Infinity;
+      for (const polygon of polygons) {
+        for (const [lng = NaN, la = NaN] of outer(polygon)) {
+          const distance = Math.hypot(lng - lon, la - lat);
+          if (distance < nearest) {
+            nearest = distance;
+            island = polygon;
+          }
+        }
+      }
+    }
+    const ring = outer(island ?? []);
+    let open = NaN;
+    for (let zoom = OPEN_ZOOM; zoom >= OPEN_ZOOM_LEAST; zoom -= OPEN_ZOOM_STEP) {
+      const scale = 512 * 2 ** zoom;
+      /** Where a point is in the room, CSS px. @param {readonly number[]} point @returns {[number, number]} */
+      const px = ([lng = NaN, la = NaN]) => [
+        middleX + (mercatorX(near(lng)) - mercatorX(lon)) * scale,
+        middleY + (mercatorY(la) - mercatorY(lat)) * scale,
+      ];
+      const whole =
+        ring.length > 0 &&
+        ring.every((point) => {
+          const [x, y] = px(point);
+          return (
+            x >= PHONE_ROOM.x0 && x <= PHONE_ROOM.x1 && y >= PHONE_ROOM.y0 && y <= PHONE_ROOM.y1
+          );
+        });
+      let shown = 0;
+      for (const polygon of polygons) {
+        for (const line of polygon) {
+          for (let i = 1; i < line.length; i++) {
+            const [ax, ay] = px(line[i - 1] ?? []);
+            const [bx, by] = px(line[i] ?? []);
+            shown += lengthInside(ax, ay, bx, by, PHONE_ROOM) - lengthInside(ax, ay, bx, by, tag);
+          }
+        }
+      }
+      if (whole || shown >= OPEN_OUTLINE_PX) {
+        open = zoom;
+        break;
+      }
+    }
+    if (Number.isNaN(open)) {
+      throw new Error(
+        `build-geo: no zoom down to ${String(OPEN_ZOOM_LEAST)} shows the land about ${code}`,
+      );
+    }
+    if (open < OPEN_ZOOM) zooms[code] = open;
+  }
+  return zooms;
+}
+
+/**
+ * src/modes/flights/us-offshore.ts: the outline's file, the offshore land map
+ * and the zooms the airports on it open at.
  * @param {string} file the outline, under the site's base URL
  * @param {Reach & { bounds: Bounds }} reach
+ * @param {Record<string, number>} openZooms
  */
-function offshoreModuleText(file, { start, runs, bounds }) {
+function offshoreModuleText(file, { start, runs, bounds }, openZooms) {
   const rows = runs.map((run) => `[${run.map((value) => num(value)).join(', ')}]`).join(', ');
+  const opens = Object.entries(openZooms)
+    .map(([code, zoom]) => `${code}: ${num(zoom, 2)}`)
+    .join(', ');
   return `// Generated by scripts/build-geo.mjs from us-atlas states-10m (Census Bureau
 // cartographic state boundaries, 2017 edition) and the airports in
 // public/flights/airports.json. Do not edit by hand: run "npm run build:geo".
@@ -2548,6 +2702,16 @@ export const US_OFFSHORE: {
 
 /** West, south, east, north of US_OFFSHORE, in degrees: its west past -180. */
 export const US_OFFSHORE_BOUNDS: readonly [number, number, number, number] = [${bounds.map((value) => num(value)).join(', ')}];
+
+/**
+ * The zoom an airport on that land opens at where it is not ${num(OPEN_ZOOM, 2)}
+ * (src/modes/flights/reach.ts openZoom): the closest, a quarter level at a
+ * time, at which the room the panel leaves a phone's map (390 by 844 px), the
+ * airport in its middle, shows ${String(OPEN_OUTLINE_PX)} px of the outline clear of the
+ * airport's tag, or the whole island it is on. An airport inland opens
+ * further out, a coast or a border in view.
+ */
+export const OFFSHORE_OPEN_ZOOM: Readonly<Record<string, number>> = { ${opens} };
 `;
 }
 
@@ -2672,6 +2836,7 @@ async function main() {
     ({ lon, lat }) => !reaches(reachData, lon, lat),
   );
   const offshoreData = offshoreReach(offshoreShapes, offAirports);
+  const openZooms = offshoreOpenZooms(offshoreShapes, offAirports);
   const offshoreMissed = offAirports.filter(
     ({ lon, lat }) => !offshoreReaches(offshoreData, lon, lat),
   );
@@ -2681,7 +2846,7 @@ async function main() {
     );
   }
   const offshoreModule = await format(
-    offshoreModuleText(`geo/offshore/${offshoreFile}`, offshoreData),
+    offshoreModuleText(`geo/offshore/${offshoreFile}`, offshoreData, openZooms),
     OFFSHORE_MODULE,
   );
   const reachSchools = await format(reachSchoolsText(outlying), REACH_SCHOOLS_FILE);
@@ -2735,7 +2900,11 @@ async function main() {
       : `${String(cities.length)} cities`;
   const smallest = states.reduce((a, b) => (b.fit < a.fit ? b : a));
   const moved = offsets.filter(([ox, oy]) => ox !== 0 || oy !== 0).length;
-  const summary = `${String(points)} vertices, ${String(geojson.length)} B raw, ${String(gzipBytes)} B gzipped, states' shapes ${String(areaGzipBytes)} B gzipped, still ${String(svg.length)} B; ${schools}; ${named}, ${String(moved)} set off a line; ${String(states.length)} state names (${smallest.name} fits last); offshore outline ${String(offshoreGzipBytes)} B gzipped, ${String(offAirports.length)} airports on it`;
+  const summary = `${String(points)} vertices, ${String(geojson.length)} B raw, ${String(gzipBytes)} B gzipped, states' shapes ${String(areaGzipBytes)} B gzipped, still ${String(svg.length)} B; ${schools}; ${named}, ${String(moved)} set off a line; ${String(states.length)} state names (${smallest.name} fits last); offshore outline ${String(offshoreGzipBytes)} B gzipped, ${String(offAirports.length)} airports on it (${
+    Object.entries(openZooms)
+      .map(([code, zoom]) => `${code} opens at ${String(zoom)}`)
+      .join(', ') || 'each opens at 6'
+  })`;
   if (check) {
     if (stale.length > 0) {
       process.stderr.write(

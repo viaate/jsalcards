@@ -15,6 +15,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
+import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
 
 /** Schools' layers on the shared map (src/modes/schools-layers.ts SCHOOL_LAYER_IDS). */
 const SCHOOL_LAYER_IDS = [
@@ -3517,17 +3518,19 @@ function roomOf(width: number, height: number): { x0: number; y0: number; x1: nu
 
 /**
  * Where the map is, once it has come to rest: its view, where each of `codes` is on the screen
- * (in the copy of the world nearest the view), and whether the offshore outline is drawn
- * within 60 px of each.
+ * (in the copy of the world nearest the view), whether the offshore outline is drawn within
+ * 60 px of each, and how many of its shapes are drawn in `room` (CSS px), if given.
  */
 async function offshoreView(
   page: Page,
   codes: readonly string[],
+  room: { x0: number; y0: number; x1: number; y1: number } | null = null,
 ): Promise<{
   lon: number;
   lat: number;
   zoom: number;
   points: Record<string, { x: number; y: number; coast: boolean }>;
+  inRoom: number;
 }> {
   await page.waitForFunction(
     () => {
@@ -3538,29 +3541,42 @@ async function offshoreView(
     { timeout: 30_000 },
   );
   const places = codes.map((code) => [code, PLACES.get(code) ?? [0, 0]] as const);
-  return page.evaluate(async (ends) => {
-    const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
-    await new Promise<void>((resolve) => {
-      map.once('idle', resolve);
-      (map as unknown as { triggerRepaint(): void }).triggerRepaint();
-    });
-    const center = map.getCenter();
-    const points: Record<string, { x: number; y: number; coast: boolean }> = {};
-    for (const [code, [lon, lat]] of ends) {
-      const near = lon + 360 * Math.round((center.lng - lon) / 360);
-      const { x, y } = map.project([near, lat]);
-      const coast =
-        map.queryRenderedFeatures(
-          [
-            [x - 60, y - 60],
-            [x + 60, y + 60],
-          ],
-          { layers: ['reach-land-line'] },
-        ).length > 0;
-      points[code] = { x, y, coast };
-    }
-    return { lon: center.lng, lat: center.lat, zoom: map.getZoom(), points };
-  }, places);
+  return page.evaluate(
+    async ([ends, box]) => {
+      const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+      await new Promise<void>((resolve) => {
+        map.once('idle', resolve);
+        (map as unknown as { triggerRepaint(): void }).triggerRepaint();
+      });
+      const center = map.getCenter();
+      const points: Record<string, { x: number; y: number; coast: boolean }> = {};
+      for (const [code, [lon, lat]] of ends) {
+        const near = lon + 360 * Math.round((center.lng - lon) / 360);
+        const { x, y } = map.project([near, lat]);
+        const coast =
+          map.queryRenderedFeatures(
+            [
+              [x - 60, y - 60],
+              [x + 60, y + 60],
+            ],
+            { layers: ['reach-land-line'] },
+          ).length > 0;
+        points[code] = { x, y, coast };
+      }
+      const inRoom =
+        box === null
+          ? 0
+          : map.queryRenderedFeatures(
+              [
+                [box.x0, box.y0],
+                [box.x1, box.y1],
+              ],
+              { layers: ['reach-land-line'] },
+            ).length;
+      return { lon: center.lng, lat: center.lat, zoom: map.getZoom(), points, inRoom };
+    },
+    [places, room] as const,
+  );
 }
 
 /**
@@ -3587,6 +3603,12 @@ async function handDrag(
   return view;
 }
 
+/** The 31 airports Flights lists off the continent, a test for each part of them. */
+const OFFSHORE_GROUPS: readonly (readonly [string, readonly string[]])[] = [
+  ['Hawaii, the Caribbean and the Pacific', 'HNL OGG KOA LIH ITO SJU BQN PSE STT STX GUM PPG'],
+  ['Alaska', 'ANC FAI JNU KTN SIT ADQ CDV PSG WRG YAK BET SCC OME OTZ BRW AKN DLG ADK GST'],
+].map(([where = '', codes = '']) => [where, codes.split(' ')] as const);
+
 /** Requests for street tiles or the US mask, which the map never needs off the continent. */
 function streetAsks(page: Page): string[] {
   const asked: string[] = [];
@@ -3607,38 +3629,46 @@ test.describe('airports off the continent', () => {
     [1280, 800],
     [390, 844],
   ] as const) {
-    test(`shows each airport off the continent on its own land, at ${String(width)} px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height });
-      await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
-      const asked = streetAsks(page);
-      const room = roomOf(width, height);
-      for (const code of ['HNL', 'ANC', 'SJU', 'GUM', 'PPG']) {
-        await page.goto(`/?mode=flights&airport=${code}`);
-        await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
-        await expect
-          .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
-          .toContain(code);
-        await expect
-          .poll(async () => (await offshoreView(page, [code])).points[code]?.coast, {
-            timeout: 30_000,
-          })
-          .toBe(true);
-        const view = await offshoreView(page, [code]);
-        const point = view.points[code];
-        // Zoomed in no closer than the street tiles start, the airport in the panel's room.
-        expect(view.zoom, code).toBeLessThanOrEqual(6.75);
-        expect(view.zoom, code).toBeGreaterThanOrEqual(5.5);
-        expect(point?.x, code).toBeGreaterThanOrEqual(room.x0);
-        expect(point?.x, code).toBeLessThanOrEqual(room.x1);
-        expect(point?.y, code).toBeGreaterThanOrEqual(room.y0);
-        expect(point?.y, code).toBeLessThanOrEqual(room.y1);
-        // The address names the airport, and no view no link could open.
-        expect(new URL(page.url()).searchParams.has('at'), code).toBe(false);
-      }
-      expect(asked).toEqual([]);
-    });
+    for (const [where, codes] of OFFSHORE_GROUPS) {
+      test(`shows each airport in ${where} on its own land, a coast or border in view, at ${String(width)} px`, async ({
+        page,
+      }) => {
+        test.setTimeout(codes.length * 15_000 + 60_000);
+        await page.setViewportSize({ width, height });
+        await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+        const asked = streetAsks(page);
+        const room = roomOf(width, height);
+        for (const code of codes) {
+          await page.goto(`/?mode=flights&airport=${code}`);
+          await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+          await expect
+            .poll(async () => (await shownTags(page)).map(([shown]) => shown), {
+              timeout: 30_000,
+            })
+            .toContain(code);
+          // The outline drawn in the room the panel leaves, not only the airport's tag: a coast, a
+          // border or its whole island (Fairbanks, inland, opens further out for it).
+          await expect
+            .poll(async () => (await offshoreView(page, [code], room)).inRoom, {
+              timeout: 30_000,
+            })
+            .toBeGreaterThan(0);
+          const view = await offshoreView(page, [code], room);
+          const point = view.points[code];
+          // At the zoom it opens at, or a step out, never closer than the street tiles start.
+          const open = Math.min(6, OFFSHORE_OPEN_ZOOM[code] ?? 6);
+          expect(view.zoom, code).toBeLessThanOrEqual(open + 1e-6);
+          expect(view.zoom, code).toBeGreaterThanOrEqual(open - 0.5);
+          expect(point?.x, code).toBeGreaterThanOrEqual(room.x0);
+          expect(point?.x, code).toBeLessThanOrEqual(room.x1);
+          expect(point?.y, code).toBeGreaterThanOrEqual(room.y0);
+          expect(point?.y, code).toBeLessThanOrEqual(room.y1);
+          // The address names the airport, and no view no link could open.
+          expect(new URL(page.url()).searchParams.has('at'), code).toBe(false);
+        }
+        expect(asked).toEqual([]);
+      });
+    }
 
     test(`shows both ends of a route to Hawaii, Alaska and across the antimeridian, at ${String(width)} px`, async ({
       page,

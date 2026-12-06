@@ -12,7 +12,12 @@
  * there instead).
  */
 import type { MapReach, MapView } from '../../map/basemap';
-import { US_OFFSHORE, US_OFFSHORE_BOUNDS, US_OFFSHORE_FILE } from './us-offshore';
+import {
+  OFFSHORE_OPEN_ZOOM,
+  US_OFFSHORE,
+  US_OFFSHORE_BOUNDS,
+  US_OFFSHORE_FILE,
+} from './us-offshore';
 
 /**
  * The closest the map zooms in over Alaska, Hawaii and the territories: short of the street
@@ -21,6 +26,19 @@ import { US_OFFSHORE, US_OFFSHORE_BOUNDS, US_OFFSHORE_FILE } from './us-offshore
  * 1:10,000,000 outline draws as coasts up to about here.
  */
 export const OFFSHORE_MAX_ZOOM = 6.75;
+
+/** The zoom an airport opens at, in the middle of the room the panel leaves (FlightsMode.svelte). */
+export const AIRPORT_ZOOM = 6;
+
+/**
+ * The zoom the airport `code` opens at: AIRPORT_ZOOM, or further out where the room would show
+ * little or no land about it there (us-offshore.ts OFFSHORE_OPEN_ZOOM, worked out by
+ * scripts/build-geo.mjs from the outline): Fairbanks, inland, opens with Alaska's border in view,
+ * not on an empty map.
+ */
+export function openZoom(code: string): number {
+  return Math.min(AIRPORT_ZOOM, OFFSHORE_OPEN_ZOOM[code] ?? AIRPORT_ZOOM);
+}
 
 /** Flights' reach, its outline at the site's own address for it. */
 export function flightsReach(): MapReach {

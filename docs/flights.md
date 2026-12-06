@@ -878,12 +878,28 @@ a reach of its own while it shows (`web/src/modes/flights/reach.ts`, the basemap
 - **The camera.** An airport, a route or a flight is fitted beside the panel (above the sheet on
   a phone) as on the continent; where the limits do not allow the fit's view as it is (its middle
   over open water), it sits a little off the room's middle, or a quarter level further out at a
-  time, both ends kept in the room. It flies there as before when every frame of MapLibre's flight
-  is a view the limits allow, and otherwise cuts to the place 0.7 levels out and settles in over
-  600 ms, as the map opens a place it shows by itself; with reduced motion it cuts. A route is
-  fitted the short way round (Honolulu to Guam across the antimeridian), its arc drawn in one
-  line, each tag in the copy of the world nearest the view. The wordmark's way home from Hawaii
-  cuts to the country where the glide would cross water the limits do not take in.
+  time, both ends kept in the room. An airport opens at zoom 6, as on the continent, except where
+  the room would show little or no land about it there: `build-geo.mjs` finds, for each airport
+  off the continent, the closest zoom at which a phone's room (390 by 844 px) shows 100 px of the
+  outline clear of the airport's tag, or the whole island it is on, and writes those under 6 to
+  `us-offshore.ts` (`OFFSHORE_OPEN_ZOOM`): Fairbanks, inland, opens at 3.75 with Alaska's border
+  with Canada in view, and Bethel, up its river, at 5.5 with the coast. It flies there as before
+  when every frame of MapLibre's flight is a view the limits allow, and otherwise cuts to the
+  place 0.7 levels out and settles in over 600 ms, as the map opens a place it shows by itself;
+  with reduced motion it cuts. A route is fitted the short way round (Honolulu to Guam across the
+  antimeridian), its arc drawn in one line, each tag in the copy of the world nearest the view.
+  The wordmark's way home from Hawaii cuts to the country where the glide would cross water the
+  limits do not take in.
+- **What it leaves.** Two things the camera does not do, by choice. A made-up pair from one end of
+  the reach to the other (Guam and Puerto Rico, Pago Pago and Barrow: the search makes any pair,
+  though no flight joins them) is wider than the room at the widest zoom, which pans only a few
+  percent of the screen either way, so one end can sit under the panel or the phone's sheet; it
+  is shown as near the room as the limits allow there, which `reach.test.ts` checks against every
+  view they allow at that zoom. And on the smallest islands (Tutuila for Pago Pago, about 44 px
+  across even at 6.75, and St. Croix on a phone) the open airport's tag, about 58 by 20 px,
+  covers most of the island's outline: the outline is the only land drawn in the default theme,
+  whose land is the ground's own color as on the continent, and a tint for the offshore land
+  alone would set it apart from the country's.
 - **The address.** A view outside `CENTER_BOUNDS`, which every view link is held to, is written as
   no `at=` (`web/src/state/url-store.ts`): a reload or a shared copy opens the country, or the
   airport or route the address names, never the nearest coast.

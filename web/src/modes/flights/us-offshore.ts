@@ -397,3 +397,13 @@ export const US_OFFSHORE: {
 export const US_OFFSHORE_BOUNDS: readonly [number, number, number, number] = [
   -215.379, -14.381, -64.577, 71.375,
 ];
+
+/**
+ * The zoom an airport on that land opens at where it is not 6
+ * (src/modes/flights/reach.ts openZoom): the closest, a quarter level at a
+ * time, at which the room the panel leaves a phone's map (390 by 844 px), the
+ * airport in its middle, shows 100 px of the outline clear of the
+ * airport's tag, or the whole island it is on. An airport inland opens
+ * further out, a coast or a border in view.
+ */
+export const OFFSHORE_OPEN_ZOOM: Readonly<Record<string, number>> = { BET: 5.5, FAI: 3.75 };

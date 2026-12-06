@@ -30,6 +30,7 @@
     flyPath,
     framedView,
     nearCopy,
+    openZoom,
     panelRoom,
     pathAllowed,
     routeBounds,
@@ -356,7 +357,10 @@
     frame({ places: [from, { lat: to.lat, lon: nearCopy(to.lon, from.lon) }], bounds, maxZoom: 7 });
   }
 
-  /** An airport at zoom 6 in the middle of the map left clear of the panel, as a route's ends are. */
+  /**
+   * An airport at zoom 6 in the middle of the map left clear of the panel, as a route's ends are;
+   * further out where there would be no land in view about it (reach.ts openZoom).
+   */
   function showAirport(airport: Airport): void {
     frame({
       places: [airport],
@@ -364,7 +368,7 @@
         [airport.lon, airport.lat],
         [airport.lon, airport.lat],
       ],
-      maxZoom: 6,
+      maxZoom: openZoom(airport.code),
     });
   }
 

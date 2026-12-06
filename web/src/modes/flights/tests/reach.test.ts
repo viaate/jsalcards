@@ -22,12 +22,15 @@ import type { Insets, ViewLimits } from '../../../map/basemap/limits';
 import { OPENFREEMAP_MIN_ZOOM } from '../../../map/basemap/openfreemap';
 import { PRECACHE_GLOBS } from '../../../pwa/config';
 import {
+  AIRPORT_ZOOM,
   OFFSHORE_MAX_ZOOM,
   SETTLE_MS,
   SETTLE_ZOOM,
   flightsReach,
   flyPath,
+  inRoom,
   nearCopy,
+  openZoom,
   panelRoom,
   pathAllowed,
   routeBounds,
@@ -36,7 +39,12 @@ import {
   framedView,
 } from '../reach';
 import type { Room } from '../reach';
-import { US_OFFSHORE, US_OFFSHORE_BOUNDS, US_OFFSHORE_FILE } from '../us-offshore';
+import {
+  OFFSHORE_OPEN_ZOOM,
+  US_OFFSHORE,
+  US_OFFSHORE_BOUNDS,
+  US_OFFSHORE_FILE,
+} from '../us-offshore';
 
 const WEB = new URL('../../../../', import.meta.url);
 
@@ -185,6 +193,135 @@ function globMatches(glob: string, path: string): boolean {
     .replace(/\{([^}]*)\}/g, (_, list: string) => `(?:${list.split(',').join('|')})`)
     .replace(/\*/g, '[^/]*');
   return new RegExp(`^${pattern}$`).test(path);
+}
+
+/** The offshore outline's polygons, each its rings of [lon, lat] points (us-offshore.json). */
+const POLYGONS = (
+  JSON.parse(readFileSync(fileURLToPath(new URL(`public/${US_OFFSHORE_FILE}`, WEB)), 'utf8')) as {
+    features: { geometry: { coordinates: number[][][][] } }[];
+  }
+).features.flatMap(({ geometry }) => geometry.coordinates);
+
+/** CSS px each way from an open airport's point that its tag covers (build-geo.mjs OPEN_TAG). */
+const OPEN_TAG = { across: 32, down: 12 };
+/** CSS px of outline clear of the tag an airport opens with, or its whole island (build-geo.mjs). */
+const OPEN_OUTLINE_PX = 100;
+
+interface Box {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/** CSS px of the segment from a to b inside `box` (Liang and Barsky's clip). */
+function lengthInside([ax, ay]: [number, number], [bx, by]: [number, number], box: Box): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  let low = 0;
+  let high = 1;
+  for (const [p, q] of [
+    [-dx, ax - box.x0],
+    [dx, box.x1 - ax],
+    [-dy, ay - box.y0],
+    [dy, box.y1 - ay],
+  ] as const) {
+    if (p === 0) {
+      if (q < 0) return 0;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) low = Math.max(low, t);
+    else high = Math.min(high, t);
+    if (low > high) return 0;
+  }
+  return Math.hypot(dx, dy) * (high - low);
+}
+
+/** Whether a point is inside a ring of [lon, lat] points, by the even-odd rule. */
+function insideRing(ring: readonly number[][], lon: number, lat: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi = 0, yi = 0] = ring[i] ?? [];
+    const [xj = 0, yj = 0] = ring[j] ?? [];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * What the room shows of the land about `airport` at `view`: CSS px of the outline in the room,
+ * clear of the airport's tag, and whether the whole island it is on (the polygon whose outer ring
+ * holds it, else the one with the corner nearest it) is in the room.
+ */
+function landShown(
+  view: MapView,
+  airport: { lat: number; lon: number },
+  room: Room,
+  screen: { width: number; height: number },
+): { outline: number; island: boolean } {
+  const box: Box = {
+    x0: room.left,
+    y0: room.top,
+    x1: screen.width - room.right,
+    y1: screen.height - room.bottom,
+  };
+  const [x, y] = onScreen(view, airport, screen);
+  const tag: Box = {
+    x0: x - OPEN_TAG.across,
+    y0: y - OPEN_TAG.down,
+    x1: x + OPEN_TAG.across,
+    y1: y + OPEN_TAG.down,
+  };
+  const point = ([lon = 0, lat = 0]: number[]): [number, number] =>
+    onScreen(view, { lat, lon: nearCopy(lon, airport.lon) }, screen);
+  let outline = 0;
+  for (const polygon of POLYGONS) {
+    for (const ring of polygon) {
+      for (let i = 1; i < ring.length; i++) {
+        const a = point(ring[i - 1] ?? []);
+        const b = point(ring[i] ?? []);
+        outline += lengthInside(a, b, box) - lengthInside(a, b, tag);
+      }
+    }
+  }
+  const outer = (polygon: number[][][]): number[][] =>
+    (polygon[0] ?? []).map(([lon = 0, lat = 0]) => [nearCopy(lon, airport.lon), lat]);
+  let island = POLYGONS.find((polygon) => insideRing(outer(polygon), airport.lon, airport.lat));
+  if (island === undefined) {
+    let nearest = Infinity;
+    for (const polygon of POLYGONS) {
+      for (const [lon = 0, lat = 0] of outer(polygon)) {
+        const distance = Math.hypot(lon - airport.lon, lat - airport.lat);
+        if (distance < nearest) {
+          nearest = distance;
+          island = polygon;
+        }
+      }
+    }
+  }
+  const whole = outer(island ?? []).every((corner) => {
+    const [cx, cy] = point(corner);
+    return cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1;
+  });
+  return { outline, island: whole };
+}
+
+/** CSS px each of `places` lies outside `room` at `view`, added up: 0 with all of them in it. */
+function outsideRoom(
+  view: MapView,
+  places: readonly { lat: number; lon: number }[],
+  room: Room,
+  screen: { width: number; height: number },
+): number {
+  let outside = 0;
+  for (const place of places) {
+    const [x, y] = onScreen(view, place, screen);
+    const across = Math.max(0, room.left - x, x - (screen.width - room.right));
+    const down = Math.max(0, room.top - y, y - (screen.height - room.bottom));
+    outside += Math.hypot(across, down);
+  }
+  return outside;
 }
 
 describe("Flights' reach", () => {
@@ -345,7 +482,50 @@ describe('the camera beside the panel', () => {
     }
   });
 
-  it('opens each island airport at zoom 6 or a step out, in the middle of the room', () => {
+  it('shows a made-up pair from one end of the reach to the other as near the room as the limits allow', () => {
+    // Guam to Puerto Rico, Pago Pago to Barrow: wider than the room at the widest zoom, which
+    // pans only a few percent of the screen either way. An end may sit under the panel or the
+    // sheet there (docs/flights.md); no view the limits allow at that zoom shows more of the two
+    // in the room, nor brings them nearer it.
+    let floors = 0;
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const room = panelRoom(screen.phone, screen.height);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      const scale = 512 * 2 ** limits.minZoom;
+      for (const from of OFFSHORE) {
+        for (const to of OFFSHORE) {
+          if (to === from) continue;
+          const ends = [from, { lat: to.lat, lon: nearCopy(to.lon, from.lon) }];
+          const fitted = fitInRoom(routeBounds(from, to), screen, room, 7);
+          const view = framedView(fitted, ends, allowed, limits.minZoom, room, screen);
+          if (Math.abs(view.zoom - limits.minZoom) > 1e-9) continue;
+          floors++;
+          const where = `${screen.phone ? 'phone' : 'desktop'} ${from.code}-${to.code}`;
+          const shown = ends.filter((end) => inRoom(view, [end], room, screen)).length;
+          const outside = outsideRoom(view, ends, room, screen);
+          for (let dx = -screen.width / 2; dx <= screen.width / 2; dx += screen.width / 16) {
+            for (let dy = -screen.height / 2; dy <= screen.height / 2; dy += screen.height / 16) {
+              const other = allowed({
+                lat: latOf(mercatorY(view.lat) + dy / scale),
+                lon: view.lon + (dx / scale) * 360,
+                zoom: limits.minZoom,
+              });
+              const more = ends.filter((end) => inRoom(other, [end], room, screen)).length;
+              expect(more, `${where} ${dx.toFixed(0)},${dy.toFixed(0)}`).toBeLessThanOrEqual(shown);
+              expect(
+                outsideRoom(other, ends, room, screen),
+                `${where} ${dx.toFixed(0)},${dy.toFixed(0)}`,
+              ).toBeGreaterThanOrEqual(outside - 0.5);
+            }
+          }
+        }
+      }
+    }
+    expect(floors).toBeGreaterThan(0);
+  });
+
+  it('opens each island airport at its zoom or a step out, in the middle of the room', () => {
     for (const screen of SCREENS) {
       const limits = limitsOf(screen);
       const room = panelRoom(screen.phone, screen.height);
@@ -358,17 +538,78 @@ describe('the camera beside the panel', () => {
           ],
           screen,
           room,
-          6,
+          openZoom(airport.code),
         );
         const view = framedView(fitted, [airport], allowed, limits.minZoom, room, screen);
         expect(sameView(allowed(view), view), airport.code).toBe(true);
-        expect(view.zoom, airport.code).toBeGreaterThanOrEqual(6 - 0.5);
+        expect(view.zoom, airport.code).toBeLessThanOrEqual(openZoom(airport.code) + 1e-9);
+        expect(view.zoom, airport.code).toBeGreaterThanOrEqual(openZoom(airport.code) - 0.5);
         // In the room, and no further from its middle than a quarter of its size either way.
         const [x, y] = onScreen(view, airport, screen);
         const wide = screen.width - room.left - room.right;
         const tall = screen.height - room.top - room.bottom;
         expect(Math.abs(x - (room.left + wide / 2)), airport.code).toBeLessThanOrEqual(wide / 4);
         expect(Math.abs(y - (room.top + tall / 2)), airport.code).toBeLessThanOrEqual(tall / 4);
+      }
+    }
+  });
+
+  it('opens each island airport with land in view about it: a coast, a border or its whole island', () => {
+    const shown: string[] = [];
+    for (const screen of SCREENS) {
+      const limits = limitsOf(screen);
+      const room = panelRoom(screen.phone, screen.height);
+      const allowed = (view: MapView): MapView => constrainView(limits, view);
+      for (const airport of OFFSHORE) {
+        const fitted = fitInRoom(
+          [
+            [airport.lon, airport.lat],
+            [airport.lon, airport.lat],
+          ],
+          screen,
+          room,
+          openZoom(airport.code),
+        );
+        const view = framedView(fitted, [airport], allowed, limits.minZoom, room, screen);
+        const { outline, island } = landShown(view, airport, room, screen);
+        const where = `${screen.phone ? 'phone' : 'desktop'} ${airport.code}`;
+        if (!(island || outline >= OPEN_OUTLINE_PX)) {
+          shown.push(`${where}: ${outline.toFixed(0)} px of outline, not its whole island`);
+        }
+      }
+    }
+    expect(shown).toEqual([]);
+  });
+
+  it('opens an airport further out than zoom 6 only where the room there shows no land about it', () => {
+    // Fairbanks, inland, with Alaska's border in view; Bethel, up its river, with the coast.
+    expect(Object.keys(OFFSHORE_OPEN_ZOOM).sort()).toEqual(['BET', 'FAI']);
+    expect(OFFSHORE_OPEN_ZOOM.FAI).toBeLessThan(4.5);
+    expect(OFFSHORE_OPEN_ZOOM.BET).toBeGreaterThanOrEqual(5);
+    const screen = { width: 390, height: 844 };
+    const room = panelRoom(true, screen.height);
+    for (const airport of AIRPORTS) {
+      const zoom = openZoom(airport.code);
+      expect(zoom, airport.code).toBeLessThanOrEqual(AIRPORT_ZOOM);
+      if (zoom < AIRPORT_ZOOM) expect(nearUs(airport, 0), airport.code).toBe(false);
+      if (nearUs(airport, 0)) continue;
+      // Each the closest a quarter level at a time with land in view, the airport in the middle
+      // of a phone's room (scripts/build-geo.mjs): a quarter level closer there is none.
+      const middle = (zoomed: number): MapView =>
+        fitInRoom(
+          [
+            [airport.lon, airport.lat],
+            [airport.lon, airport.lat],
+          ],
+          screen,
+          room,
+          zoomed,
+        );
+      const at = landShown(middle(zoom), airport, room, screen);
+      expect(at.island || at.outline >= OPEN_OUTLINE_PX, airport.code).toBe(true);
+      if (zoom < AIRPORT_ZOOM) {
+        const closer = landShown(middle(zoom + 0.25), airport, room, screen);
+        expect(closer.island || closer.outline >= OPEN_OUTLINE_PX, airport.code).toBe(false);
       }
     }
   });
