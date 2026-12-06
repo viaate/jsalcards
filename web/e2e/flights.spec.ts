@@ -3606,6 +3606,36 @@ async function handDrag(
   return view;
 }
 
+/** Whether the map draws the copies of the world either side, and the reach's sources and layers on it. */
+function reachState(page: Page): Promise<{ copies: boolean; reach: string[] }> {
+  return page.evaluate(() => {
+    const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+    const style = map.getStyle();
+    return {
+      copies: map.getRenderWorldCopies(),
+      reach: [...style.layers.map(({ id }) => id), ...Object.keys(style.sources)].filter((id) =>
+        id.startsWith('reach-'),
+      ),
+    };
+  });
+}
+
+/**
+ * Where the airport `code` is on the screen, in the copy of the world nearest the view, with no
+ * query of the reach's layers (none may be on the map yet).
+ */
+function screenPoint(page: Page, code: string): Promise<{ x: number; y: number }> {
+  const [lon, lat] = PLACES.get(code) ?? [0, 0];
+  return page.evaluate(
+    ([at, on]) => {
+      const map = (window as unknown as { snowlightMap: ReachMap }).snowlightMap;
+      const center = map.getCenter();
+      return map.project([at + 360 * Math.round((center.lng - at) / 360), on]);
+    },
+    [lon, lat] as const,
+  );
+}
+
 /** The 31 airports Flights lists off the continent, a test for each part of them. */
 const OFFSHORE_GROUPS: readonly (readonly [string, readonly string[]])[] = [
   ['Hawaii, the Caribbean and the Pacific', 'HNL OGG KOA LIH ITO SJU BQN PSE STT STX GUM PPG'],
@@ -3737,7 +3767,42 @@ test.describe('airports off the continent', () => {
           expect(point?.y, where).toBeGreaterThanOrEqual(room.y0 - 1);
           expect(point?.y, where).toBeLessThanOrEqual(room.y1 + 1);
         }
+        // Framed under the reach's limits, on with the link.
+        expect((await reachState(page)).copies, `${from}-${to}`).toBe(true);
       }
+    });
+
+    test(`opens an airport on the continent from a link in the room with the continent's map alone, at ${String(width)} px`, async ({
+      page,
+    }) => {
+      // Denver at zoom 6 is in the room under the continent's own limits: its link takes none of
+      // the reach's land, limits or copies of the world, which would only slow a phone's opening.
+      await page.setViewportSize({ width, height });
+      await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+      await page.goto('/?mode=flights&airport=DEN');
+      await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+      await expect
+        .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+        .toContain('DEN');
+      const room = roomOf(width, height);
+      await expect
+        .poll(
+          async () => {
+            const { zoom } = await offshoreView(page, []);
+            const point = await screenPoint(page, 'DEN');
+            return (
+              zoom >= 5.5 &&
+              point.x >= room.x0 &&
+              point.x <= room.x1 &&
+              point.y >= room.y0 &&
+              point.y <= room.y1
+            );
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+      await page.waitForTimeout(1000);
+      expect(await reachState(page)).toEqual({ copies: false, reach: [] });
     });
   }
 

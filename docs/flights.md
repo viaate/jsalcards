@@ -864,23 +864,28 @@ a reach of its own once it needs one (`web/src/modes/flights/reach.ts`, the base
 - **When.** Not at the mode's first view of the whole country: its work is the continental map's
   alone, as before (put on as the mode started, the reach's limits, world copies and outline about
   doubled a phone's blocking time in the perf run's Lighthouse, and its score fell 3 to 7 points).
-  It goes on, and stays until Flights goes, at the first of: a view of any airport or route, on
-  the continent or off it (an airport, a route's or a flight's ends, a trip, a past storm day),
-  from a link or a step Back or Forward as soon as the airports are read, so an island's outline
-  is in by the time the map gets there, and in any case before the map frames it; the search
-  taking the focus; a hand on the map (a press, a touch, the wheel, the arrow, plus and minus
-  keys), before its first move is worked out, so a hand's first drag or zoom out goes as far as
-  any later one; or the mode starting off the whole country with an airport off the continent on
-  screen, or within half a tag's width of it (San Juan's, where Schools left the map off
-  Florida), as the airports are read, so no code is drawn alone on the water. A route on the
-  continent needs it too: its fit beside the panel can put the map's middle over the ocean, which
-  the continent's own limits hold the map off, and they would leave it framed badly (Seattle to
-  Miami on a phone at their widest zoom, Miami under the sheet; Seattle to San Diego on a desktop
-  at the whole country, both ends under the panel); under the reach's, every route between the
-  continent's corners and busiest airports is framed in the room (`reach.test.ts`). Every view
-  the continental limits allow, the reach allows as it is (`limits.test.ts`), so the map never
-  moves as it goes on. A phone's first touch at the whole country draws a few px of Puerto Rico's
-  outline at the screen's right edge, about 23 by 7; a desktop's draws none.
+  It goes on, and stays until Flights goes, at the first of: a view of an airport off the
+  continent (its own, a route's or a flight's end, a trip's, a past storm day's) or of any route
+  or trip with both its ends, on the continent or off it, from a link or a step Back or Forward
+  as soon as the airports are read, so an island's outline is in by the time the map gets there,
+  and in any case before the map frames it (a flight's two ends once its panel has found where it
+  lands); the search taking the focus; a hand on the map (a press, a touch, the wheel, the arrow,
+  plus and minus keys), before its first move is worked out, so a hand's first drag or zoom out
+  goes as far as any later one; or the mode starting off the whole country with an airport off
+  the continent on screen, or within half a tag's width of it (San Juan's, where Schools left the
+  map off Florida), as the airports are read, so no code is drawn alone on the water. A route on
+  the continent needs it too: its fit
+  beside the panel can put the map's middle over the ocean, which the continent's own limits hold
+  the map off, and they would leave it framed badly (Seattle to Miami on a phone at their widest
+  zoom, Miami under the sheet; Seattle to San Diego on a desktop at the whole country, both ends
+  under the panel); under the reach's, every route between the continent's corners and busiest
+  airports is framed in the room (`reach.test.ts`). An airport on the continent is not: at zoom
+  6 its fit is in the room under the continent's own limits, as before, and its link takes none
+  of the reach's work (with it, Denver's link blocked a phone's main thread about half a second
+  longer in Lighthouse, for the same view). Every view the continental limits allow, the reach
+  allows as it is (`limits.test.ts`), so the map never moves as it goes on. A phone's first touch
+  at the whole country draws a few px of Puerto Rico's outline at the screen's right edge, about
+  23 by 7; a desktop's draws none.
 - **Land.** `web/scripts/build-geo.mjs` writes the outline of Alaska, Hawaii, Puerto Rico, the
   Virgin Islands, Guam, the Northern Mariana Islands and American Samoa from the same us-atlas
   file as the continental lines (`web/public/geo/offshore/us-offshore.<hash>.json`, about 26 KB
@@ -936,7 +941,12 @@ a reach of its own once it needs one (`web/src/modes/flights/reach.ts`, the base
   airport or route the address names, never the nearest coast.
 - **Schools.** It never sets a reach: its limits, style, geography and links are exactly as
   before (`limits.test.ts` pins every view of a dense grid), and leaving Flights for Schools takes
-  the reach away, cutting to the country first from a view off the continent.
+  the reach away, cutting first to the country from a view off the continent, and to the nearest
+  view the continent's limits allow from any other view they hold the map off. A route across the
+  continent framed under the reach can be one: leaving it for Schools cuts the map once (Seattle
+  to San Diego on a desktop, about 270 px; Seattle to Miami, about 250 px on a desktop and to the
+  country on a phone, whose fit has its middle south of the continent). An airport on the
+  continent, framed under the continent's own limits, stays where it is.
 
 Run `npm run build:geo` in `web/` after `public/flights/airports.json` changes: the land map takes
 in each airport off the continental land, and the build stops if one is left off it.
