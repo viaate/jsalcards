@@ -156,11 +156,28 @@ const PHONE_ROOM = { x0: 40, y0: 150, x1: 390 - 40, y1: 844 - Math.round(844 * 0
 /** CSS px each way from an open airport's point that its tag covers (src/modes/flights/layer.ts). */
 const OPEN_TAG = { across: 32, down: 12 };
 /**
- * CSS px of outline, clear of the tag, that an airport opens with in the
- * phone's room at least, unless the whole island it is on is in the room: a
- * coast or a border to read where it is by.
+ * CSS px of coast, clear of the tag, that an airport opens with in the
+ * phone's room at least, unless the whole island it is on is in the room:
+ * enough of a coast to read where it is by. Alaska's border with Canada
+ * (alaskaBorder) is not counted: a straight line at the room's edge reads as
+ * no place.
  */
-const OPEN_OUTLINE_PX = 100;
+const OPEN_OUTLINE_PX = 250;
+/** Alaska's FIPS code, whose largest polygon runs along its border with Canada. */
+const ALASKA_FIPS = '02';
+/**
+ * The ends of Alaska's border with Canada on its outline, as [lon, lat]: the
+ * head of the Portland Canal, where it leaves the coast in the south, and the
+ * Beaufort Sea's shore at 141 degrees west, where it meets the coast in the
+ * north. The border is the shorter run of the outline between them, along the
+ * panhandle and the 141st meridian.
+ */
+const ALASKA_BORDER_ENDS = /** @type {const} */ ([
+  [-130.01, 55.92],
+  [-141.0, 69.65],
+]);
+/** Degrees a corner of the outline may be from each of those ends. */
+const ALASKA_BORDER_SLACK = 0.05;
 /** The zoom an airport opens at (src/modes/flights/reach.ts AIRPORT_ZOOM), the step out from it, and the furthest out. */
 const OPEN_ZOOM = 6;
 const OPEN_ZOOM_STEP = 0.25;
@@ -2577,20 +2594,71 @@ function insideRing(ring, lon, lat) {
 }
 
 /**
+ * Alaska's border with Canada on the offshore outline: its ring (the outer
+ * ring of Alaska's largest polygon) and the index of the first corner of each
+ * of its segments on the border, the shorter run of the ring between
+ * ALASKA_BORDER_ENDS, every corner of it at or east of 141 degrees west.
+ * @param {readonly OffshoreShape[]} shapes
+ * @returns {{ ring: Line, segments: Set<number> }}
+ */
+function alaskaBorder(shapes) {
+  const alaska = shapes.find((shape) => shape.fips === ALASKA_FIPS);
+  const ring = (alaska?.polygons ?? [])
+    .map((polygon) => polygon[0] ?? [])
+    .reduce((a, b) => (b.length > a.length ? b : a), []);
+  const ends = ALASKA_BORDER_ENDS.map(([lon, lat]) => {
+    let nearest = -1;
+    let distance = Infinity;
+    ring.forEach(([lng, la], i) => {
+      const d = Math.hypot(lng - lon, la - lat);
+      if (d < distance) {
+        distance = d;
+        nearest = i;
+      }
+    });
+    if (distance > ALASKA_BORDER_SLACK) {
+      throw new Error(`build-geo: Alaska's outline has no corner near ${String([lon, lat])}`);
+    }
+    return nearest;
+  });
+  const [from = 0, to = 0] = ends;
+  // The ring's last corner is its first: a run steps over it.
+  const corners = ring.length - 1;
+  /** @param {number} start @param {number} end @param {number} step */
+  const run = (start, end, step) => {
+    /** @type {number[]} */
+    const firsts = [];
+    for (let i = start; i !== end; i = (i + step + corners) % corners) {
+      firsts.push(step > 0 ? i : (i - 1 + corners) % corners);
+    }
+    return firsts;
+  };
+  const border = [run(from, to, 1), run(from, to, -1)].reduce((a, b) =>
+    b.length < a.length ? b : a,
+  );
+  const east = border.every((i) => (ring[i]?.[0] ?? -Infinity) >= -141.01);
+  if (border.length === 0 || border.length > corners / 4 || !east) {
+    throw new Error("build-geo: no run of Alaska's outline reads as its border with Canada");
+  }
+  return { ring, segments: new Set(border) };
+}
+
+/**
  * The zoom each airport off the continental land opens at, where it is not
  * OPEN_ZOOM: the closest, OPEN_ZOOM_STEP at a time, at which the phone's room
- * (PHONE_ROOM), the airport in its middle, shows OPEN_OUTLINE_PX of the
- * outline clear of the airport's tag (OPEN_TAG), or the whole island it is on
- * (the polygon whose outer ring holds it, else the one with the corner
- * nearest it). An airport inland, as Fairbanks is, opens further out, a coast
- * or a border in view; one on an island small enough to show whole opens at
- * OPEN_ZOOM, as close as any.
+ * (PHONE_ROOM), the airport in its middle, shows OPEN_OUTLINE_PX of coast
+ * clear of the airport's tag (OPEN_TAG), the outline less Alaska's border
+ * with Canada (alaskaBorder), or the whole island it is on (the polygon whose
+ * outer ring holds it, else the one with the corner nearest it). An airport
+ * inland, as Fairbanks is, opens further out, a coast in view; one on an
+ * island small enough to show whole opens at OPEN_ZOOM, as close as any.
  * @param {readonly OffshoreShape[]} shapes
  * @param {readonly AirportPlace[]} airports
  * @returns {Record<string, number>}
  */
 function offshoreOpenZooms(shapes, airports) {
   const polygons = shapes.flatMap((shape) => shape.polygons);
+  const border = alaskaBorder(shapes);
   const middleX = (PHONE_ROOM.x0 + PHONE_ROOM.x1) / 2;
   const middleY = (PHONE_ROOM.y0 + PHONE_ROOM.y1) / 2;
   const tag = {
@@ -2640,6 +2708,7 @@ function offshoreOpenZooms(shapes, airports) {
       for (const polygon of polygons) {
         for (const line of polygon) {
           for (let i = 1; i < line.length; i++) {
+            if (line === border.ring && border.segments.has(i - 1)) continue;
             const [ax, ay] = px(line[i - 1] ?? []);
             const [bx, by] = px(line[i] ?? []);
             shown += lengthInside(ax, ay, bx, by, PHONE_ROOM) - lengthInside(ax, ay, bx, by, tag);
@@ -2707,9 +2776,9 @@ export const US_OFFSHORE_BOUNDS: readonly [number, number, number, number] = [${
  * The zoom an airport on that land opens at where it is not ${num(OPEN_ZOOM, 2)}
  * (src/modes/flights/reach.ts openZoom): the closest, a quarter level at a
  * time, at which the room the panel leaves a phone's map (390 by 844 px), the
- * airport in its middle, shows ${String(OPEN_OUTLINE_PX)} px of the outline clear of the
- * airport's tag, or the whole island it is on. An airport inland opens
- * further out, a coast or a border in view.
+ * airport in its middle, shows ${String(OPEN_OUTLINE_PX)} px of coast clear of the airport's
+ * tag (the outline less Alaska's border with Canada), or the whole island it
+ * is on. An airport inland opens further out, a coast in view.
  */
 export const OFFSHORE_OPEN_ZOOM: Readonly<Record<string, number>> = { ${opens} };
 `;

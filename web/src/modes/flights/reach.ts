@@ -33,8 +33,8 @@ export const AIRPORT_ZOOM = 6;
 /**
  * The zoom the airport `code` opens at: AIRPORT_ZOOM, or further out where the room would show
  * little or no land about it there (us-offshore.ts OFFSHORE_OPEN_ZOOM, worked out by
- * scripts/build-geo.mjs from the outline): Fairbanks, inland, opens with Alaska's border in view,
- * not on an empty map.
+ * scripts/build-geo.mjs from the outline): Fairbanks, inland, opens with Alaska's coasts west
+ * and south in view, not on an empty map or by its border with Canada alone.
  */
 export function openZoom(code: string): number {
   return Math.min(AIRPORT_ZOOM, OFFSHORE_OPEN_ZOOM[code] ?? AIRPORT_ZOOM);

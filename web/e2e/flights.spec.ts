@@ -3630,7 +3630,7 @@ test.describe('airports off the continent', () => {
     [390, 844],
   ] as const) {
     for (const [where, codes] of OFFSHORE_GROUPS) {
-      test(`shows each airport in ${where} on its own land, a coast or border in view, at ${String(width)} px`, async ({
+      test(`shows each airport in ${where} on its own land, a coast in view, at ${String(width)} px`, async ({
         page,
       }) => {
         test.setTimeout(codes.length * 15_000 + 60_000);
@@ -3646,8 +3646,8 @@ test.describe('airports off the continent', () => {
               timeout: 30_000,
             })
             .toContain(code);
-          // The outline drawn in the room the panel leaves, not only the airport's tag: a coast, a
-          // border or its whole island (Fairbanks, inland, opens further out for it).
+          // The outline drawn in the room the panel leaves, not only the airport's tag: a coast or
+          // its whole island (Fairbanks and Bethel, inland, open further out for it).
           await expect
             .poll(async () => (await offshoreView(page, [code], room)).inRoom, {
               timeout: 30_000,
@@ -3655,6 +3655,9 @@ test.describe('airports off the continent', () => {
             .toBeGreaterThan(0);
           const view = await offshoreView(page, [code], room);
           const point = view.points[code];
+          // Its own coast or island drawn about it, not some other land elsewhere in the room;
+          // those that open further out have theirs a little way off.
+          if (OFFSHORE_OPEN_ZOOM[code] === undefined) expect(point?.coast, code).toBe(true);
           // At the zoom it opens at, or a step out, never closer than the street tiles start.
           const open = Math.min(6, OFFSHORE_OPEN_ZOOM[code] ?? 6);
           expect(view.zoom, code).toBeLessThanOrEqual(open + 1e-6);
@@ -3698,6 +3701,30 @@ test.describe('airports off the continent', () => {
       }
     });
   }
+
+  test("opens Fairbanks on a phone with Alaska's coast in the room, not its border with Canada alone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    const room = roomOf(390, 844);
+    await page.goto('/?mode=flights&airport=FAI');
+    await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
+      .toContain('FAI');
+    // Anchorage, on Cook Inlet's shore, in the room with the coast drawn about it.
+    const view = await offshoreView(page, ['FAI', 'ANC'], room);
+    expect(view.zoom).toBeLessThanOrEqual((OFFSHORE_OPEN_ZOOM.FAI ?? 6) + 1e-6);
+    for (const code of ['FAI', 'ANC']) {
+      const point = view.points[code];
+      expect(point?.x, code).toBeGreaterThanOrEqual(room.x0);
+      expect(point?.x, code).toBeLessThanOrEqual(room.x1);
+      expect(point?.y, code).toBeGreaterThanOrEqual(room.y0);
+      expect(point?.y, code).toBeLessThanOrEqual(room.y1);
+    }
+    expect(view.points.ANC?.coast).toBe(true);
+  });
 
   test('cuts to Hawaii from a search, never passing a view held off the California coast', async ({
     page,

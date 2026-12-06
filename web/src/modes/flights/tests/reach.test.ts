@@ -236,17 +236,54 @@ function pathAllowed(
   });
 }
 
-/** The offshore outline's polygons, each its rings of [lon, lat] points (us-offshore.json). */
-const POLYGONS = (
+/** The offshore outline's states and territories, each its FIPS code and its polygons' rings. */
+const FEATURES = (
   JSON.parse(readFileSync(fileURLToPath(new URL(`public/${US_OFFSHORE_FILE}`, WEB)), 'utf8')) as {
-    features: { geometry: { coordinates: number[][][][] } }[];
+    features: { properties: { fips: string }; geometry: { coordinates: number[][][][] } }[];
   }
-).features.flatMap(({ geometry }) => geometry.coordinates);
+).features;
+/** The outline's polygons, each its rings of [lon, lat] points (us-offshore.json). */
+const POLYGONS = FEATURES.flatMap(({ geometry }) => geometry.coordinates);
 
 /** CSS px each way from an open airport's point that its tag covers (build-geo.mjs OPEN_TAG). */
 const OPEN_TAG = { across: 32, down: 12 };
-/** CSS px of outline clear of the tag an airport opens with, or its whole island (build-geo.mjs). */
-const OPEN_OUTLINE_PX = 100;
+/** CSS px of coast clear of the tag an airport opens with, or its whole island (build-geo.mjs). */
+const OPEN_OUTLINE_PX = 250;
+
+/**
+ * Alaska's border with Canada on the outline, which counts as no coast (build-geo.mjs
+ * alaskaBorder): the outer ring of Alaska's largest polygon, and the first corner of each of its
+ * segments on the shorter run between the corners nearest the head of the Portland Canal and the
+ * Beaufort Sea's shore at 141 degrees west.
+ */
+const ALASKA_BORDER = ((): { ring: number[][]; segments: ReadonlySet<number> } => {
+  const alaska = FEATURES.find(({ properties }) => properties.fips === '02');
+  const ring = (alaska?.geometry.coordinates ?? [])
+    .map((polygon) => polygon[0] ?? [])
+    .reduce((a, b) => (b.length > a.length ? b : a), []);
+  const nearest = ([lon, lat]: readonly [number, number]): number => {
+    let best = -1;
+    let distance = Infinity;
+    ring.forEach(([x = 0, y = 0], i) => {
+      const d = Math.hypot(x - lon, y - lat);
+      if (d < distance) {
+        distance = d;
+        best = i;
+      }
+    });
+    return distance <= 0.05 ? best : -1;
+  };
+  const from = nearest([-130.01, 55.92]);
+  const to = nearest([-141.0, 69.65]);
+  const corners = ring.length - 1;
+  const ahead: number[] = [];
+  for (let i = from; from >= 0 && to >= 0 && i !== to; i = (i + 1) % corners) ahead.push(i);
+  const back: number[] = [];
+  for (let i = from; from >= 0 && to >= 0 && i !== to; i = (i - 1 + corners) % corners) {
+    back.push((i - 1 + corners) % corners);
+  }
+  return { ring, segments: new Set(ahead.length <= back.length ? ahead : back) };
+})();
 
 interface Box {
   readonly x0: number;
@@ -291,16 +328,17 @@ function insideRing(ring: readonly number[][], lon: number, lat: number): boolea
 }
 
 /**
- * What the room shows of the land about `airport` at `view`: CSS px of the outline in the room,
- * clear of the airport's tag, and whether the whole island it is on (the polygon whose outer ring
- * holds it, else the one with the corner nearest it) is in the room.
+ * What the room shows of the land about `airport` at `view`: CSS px of coast in the room, clear
+ * of the airport's tag (the outline less Alaska's border with Canada), CSS px of that border so
+ * shown, and whether the whole island it is on (the polygon whose outer ring holds it, else the
+ * one with the corner nearest it) is in the room.
  */
 function landShown(
   view: MapView,
   airport: { lat: number; lon: number },
   room: Room,
   screen: { width: number; height: number },
-): { outline: number; island: boolean } {
+): { outline: number; border: number; island: boolean } {
   const box: Box = {
     x0: room.left,
     y0: room.top,
@@ -317,12 +355,15 @@ function landShown(
   const point = ([lon = 0, lat = 0]: number[]): [number, number] =>
     onScreen(view, { lat, lon: nearCopy(lon, airport.lon) }, screen);
   let outline = 0;
+  let border = 0;
   for (const polygon of POLYGONS) {
     for (const ring of polygon) {
       for (let i = 1; i < ring.length; i++) {
         const a = point(ring[i - 1] ?? []);
         const b = point(ring[i] ?? []);
-        outline += lengthInside(a, b, box) - lengthInside(a, b, tag);
+        const shown = lengthInside(a, b, box) - lengthInside(a, b, tag);
+        if (ring === ALASKA_BORDER.ring && ALASKA_BORDER.segments.has(i - 1)) border += shown;
+        else outline += shown;
       }
     }
   }
@@ -345,7 +386,7 @@ function landShown(
     const [cx, cy] = point(corner);
     return cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1;
   });
-  return { outline, island: whole };
+  return { outline, border, island: whole };
 }
 
 /** CSS px each of `places` lies outside `room` at `view`, added up: 0 with all of them in it. */
@@ -595,7 +636,7 @@ describe('the camera beside the panel', () => {
     }
   });
 
-  it('opens each island airport with land in view about it: a coast, a border or its whole island', () => {
+  it('opens each island airport with land in view about it: a coast or its whole island', () => {
     const shown: string[] = [];
     for (const screen of SCREENS) {
       const limits = limitsOf(screen);
@@ -615,7 +656,7 @@ describe('the camera beside the panel', () => {
         const { outline, island } = landShown(view, airport, room, screen);
         const where = `${screen.phone ? 'phone' : 'desktop'} ${airport.code}`;
         if (!(island || outline >= OPEN_OUTLINE_PX)) {
-          shown.push(`${where}: ${outline.toFixed(0)} px of outline, not its whole island`);
+          shown.push(`${where}: ${outline.toFixed(0)} px of coast, not its whole island`);
         }
       }
     }
@@ -623,10 +664,12 @@ describe('the camera beside the panel', () => {
   });
 
   it('opens an airport further out than zoom 6 only where the room there shows no land about it', () => {
-    // Fairbanks, inland, with Alaska's border in view; Bethel, up its river, with the coast.
+    // Fairbanks, inland, with Alaska's coasts west and south in view; Bethel, up its river, with
+    // the coast.
     expect(Object.keys(OFFSHORE_OPEN_ZOOM).sort()).toEqual(['BET', 'FAI']);
-    expect(OFFSHORE_OPEN_ZOOM.FAI).toBeLessThan(4.5);
-    expect(OFFSHORE_OPEN_ZOOM.BET).toBeGreaterThanOrEqual(5);
+    expect(OFFSHORE_OPEN_ZOOM.FAI).toBeLessThanOrEqual(3.25);
+    expect(OFFSHORE_OPEN_ZOOM.BET).toBeGreaterThanOrEqual(4.75);
+    expect(OFFSHORE_OPEN_ZOOM.BET).toBeLessThan(5.5);
     const screen = { width: 390, height: 844 };
     const room = panelRoom(true, screen.height);
     for (const airport of AIRPORTS) {
@@ -653,6 +696,56 @@ describe('the camera beside the panel', () => {
         expect(closer.island || closer.outline >= OPEN_OUTLINE_PX, airport.code).toBe(false);
       }
     }
+  });
+
+  it("counts Alaska's border with Canada as no coast: Fairbanks opens with coast in view, not the border alone", () => {
+    // The border: the panhandle's inland side and the 141st meridian, nothing of the coast.
+    const { ring, segments } = ALASKA_BORDER;
+    expect(segments.size).toBeGreaterThan(40);
+    expect(segments.size).toBeLessThan(200);
+    for (const i of segments) {
+      const [lon = 0, lat = 0] = ring[i] ?? [];
+      expect(lon).toBeGreaterThanOrEqual(-141.01);
+      expect(lon).toBeLessThanOrEqual(-129.9);
+      expect(lat).toBeGreaterThanOrEqual(55.9);
+    }
+    const meridian = [...segments].filter((i) => {
+      const [a = 0] = ring[i] ?? [];
+      const [b = 0] = ring[i + 1] ?? [];
+      return Math.abs(a + 141) < 0.01 && Math.abs(b + 141) < 0.01;
+    });
+    const north = Math.max(
+      ...meridian.map((i) => Math.max(ring[i]?.[1] ?? 0, ring[i + 1]?.[1] ?? 0)),
+    );
+    const south = Math.min(
+      ...meridian.map((i) => Math.min(ring[i]?.[1] ?? 0, ring[i + 1]?.[1] ?? 0)),
+    );
+    expect(north).toBeGreaterThan(69.6);
+    expect(south).toBeLessThan(60.5);
+    // On a phone, Fairbanks a quarter level closer than it opens shows the border down the room's
+    // side and too little coast; where it opens, Alaska's coasts.
+    const screen = { width: 390, height: 844 };
+    const room = panelRoom(true, screen.height);
+    const fai = byCode('FAI');
+    const middle = (zoom: number): MapView =>
+      fitInRoom(
+        [
+          [fai.lon, fai.lat],
+          [fai.lon, fai.lat],
+        ],
+        screen,
+        room,
+        zoom,
+      );
+    const closer = landShown(middle(openZoom('FAI') + 0.25), fai, room, screen);
+    expect(closer.island).toBe(false);
+    expect(closer.outline).toBeLessThan(OPEN_OUTLINE_PX);
+    const old = landShown(middle(3.75), fai, room, screen);
+    expect(old.border).toBeGreaterThan(OPEN_OUTLINE_PX / 2);
+    expect(old.outline).toBeLessThan(OPEN_OUTLINE_PX / 2);
+    expect(landShown(middle(openZoom('FAI')), fai, room, screen).outline).toBeGreaterThanOrEqual(
+      OPEN_OUTLINE_PX,
+    );
   });
 
   it('fits a route across the antimeridian the short way, Guam west of -180 from Honolulu', () => {
