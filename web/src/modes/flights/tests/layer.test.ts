@@ -4,11 +4,15 @@
  */
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { Basemap } from '../../../map/basemap';
+import { BASEMAP_IDS } from '../../../map/basemap/ids';
 import type { Airport, LiveRead } from '../data';
 import {
+  AIRPORT_TAGS,
   LAYER_ORDER,
+  ROUTE_LINE,
   ROUTE_SOURCE,
   TAG_EDGE,
   airportLayers,
@@ -16,6 +20,8 @@ import {
   dotStates,
   dotStatesInTurns,
   greatCircle,
+  mountFlightsLayer,
+  sameTags,
   tagBox,
   meets,
   placeTags,
@@ -24,7 +30,7 @@ import {
   textSize,
   tagOrder,
 } from '../layer';
-import type { Colors, TagSpot } from '../layer';
+import type { Colors, DrawnTag, TagSpot } from '../layer';
 import { nearCopy } from '../reach';
 import { airportLive, liveFile } from './fixtures';
 
@@ -196,6 +202,265 @@ describe('every airport’s dot, reckoned in turns', () => {
     const at = Date.parse('2026-01-05T14:00:00Z');
     expect(await dotStatesInTurns(read, zones, at)).toEqual(dotStates(read, zones, at));
     expect(await dotStatesInTurns(null, zones, at)).toEqual(new Map());
+  });
+});
+
+describe('the tags on the overlay', () => {
+  const image = {} as CanvasImageSource;
+  const other = {} as CanvasImageSource;
+  const tag = (x: number, picture = image): DrawnTag => ({
+    image: picture,
+    x,
+    y: 40,
+    width: 30,
+    height: 16,
+  });
+
+  it('are the same only with the same images in the same boxes, in the same order', () => {
+    expect(sameTags([], [])).toBe(true);
+    expect(sameTags([tag(10), tag(60)], [tag(10), tag(60)])).toBe(true);
+    // A tag moved, drawn in another look, gone, come in, or set before another: drawn again.
+    expect(sameTags([tag(10), tag(60)], [tag(10), tag(61)])).toBe(false);
+    expect(sameTags([tag(10), tag(60)], [tag(10), tag(60, other)])).toBe(false);
+    expect(sameTags([tag(10), tag(60)], [tag(10)])).toBe(false);
+    expect(sameTags([tag(10)], [tag(10), tag(60)])).toBe(false);
+    expect(sameTags([tag(10), tag(60, other)], [tag(60, other), tag(10)])).toBe(false);
+    expect(sameTags([tag(10)], [{ ...tag(10), width: 31 }])).toBe(false);
+  });
+});
+
+/** What a 2D canvas was asked to draw, by canvas. */
+interface Drawing {
+  clears: number;
+  images: number;
+}
+
+/**
+ * Enough of a map for the layer: a style that is in or not, listeners to fire as the map would,
+ * the repaints asked for, and the route's source and line as they go on.
+ */
+class FakeMap {
+  loaded = true;
+  repaints = 0;
+  zoom = 3.5;
+  readonly center = { lng: -96, lat: 38 };
+  readonly container = document.createElement('div');
+  readonly canvas = document.createElement('canvas');
+  readonly sources = new Map<string, { data: unknown; setData(data: unknown): void }>();
+  readonly layers: { id: string; before: string | undefined }[] = [];
+  private readonly listeners = new Map<string, Set<(event?: unknown) => void>>();
+  readonly style = {
+    placement: null,
+    _checkLoaded: (): void => {
+      if (!this.loaded) throw new Error('Style is not done loading.');
+    },
+    addSource: (id: string, source: { data: unknown }): void => {
+      const added = {
+        data: source.data,
+        setData(data: unknown): void {
+          added.data = data;
+        },
+      };
+      this.sources.set(id, added);
+    },
+    addLayer: (layer: { id: string }, before: string | undefined): void => {
+      this.layers.push({ id: layer.id, before });
+    },
+  };
+
+  constructor() {
+    Object.defineProperty(this.canvas, 'clientWidth', { value: 400 });
+    Object.defineProperty(this.canvas, 'clientHeight', { value: 300 });
+    this.container.append(this.canvas);
+  }
+
+  on(event: string, listener: (event?: unknown) => void): void {
+    const set = this.listeners.get(event) ?? new Set();
+    set.add(listener);
+    this.listeners.set(event, set);
+  }
+  off(event: string, listener: (event?: unknown) => void): void {
+    this.listeners.get(event)?.delete(listener);
+  }
+  /** A frame of the map: its listeners for `event` called, as MapLibre calls them. */
+  fire(event: string): void {
+    for (const listener of [...(this.listeners.get(event) ?? [])]) listener({});
+  }
+  triggerRepaint(): void {
+    this.repaints += 1;
+  }
+  _update(): void {
+    // The style takes the new source and line at its next frame.
+  }
+  getCanvasContainer(): HTMLElement {
+    return this.container;
+  }
+  getCanvas(): HTMLCanvasElement {
+    return this.canvas;
+  }
+  getZoom(): number {
+    return this.zoom;
+  }
+  getCenter(): { lng: number; lat: number } {
+    return this.center;
+  }
+  getBearing(): number {
+    return 0;
+  }
+  getPitch(): number {
+    return 0;
+  }
+  project([lon, lat]: [number, number]): { x: number; y: number } {
+    return { x: 200 + (lon - this.center.lng) * 12, y: 150 - (lat - this.center.lat) * 12 };
+  }
+  getSource(id: string): { data: unknown; setData(data: unknown): void } | undefined {
+    return this.sources.get(id);
+  }
+  getLayersOrder(): string[] {
+    return [BASEMAP_IDS.schools];
+  }
+  getLayer(id: string): object | undefined {
+    return this.layers.find((layer) => layer.id === id);
+  }
+  removeLayer(id: string): void {
+    this.layers.splice(
+      this.layers.findIndex((layer) => layer.id === id),
+      1,
+    );
+  }
+  removeSource(id: string): void {
+    this.sources.delete(id);
+  }
+}
+
+describe('the layer as it goes on the map', () => {
+  const airports = [
+    airport('ORD', 41.98, -87.9, 1200),
+    airport('MCI', 39.3, -94.71, 250),
+    airport('DEN', 39.86, -104.67, 900),
+    airport('DFW', 32.9, -97.04, 1000),
+  ];
+  /** Each 2D canvas's drawing, and how many canvases were made for the tags. */
+  let drawings = new Map<HTMLCanvasElement, Drawing>();
+
+  function setUp(): FakeMap {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) =>
+      setTimeout(() => {
+        run(0);
+      }, 16),
+    );
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { check: () => true, load: () => Promise.resolve([]) },
+    });
+    drawings = new Map();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      const drawing: Drawing = { clears: 0, images: 0 };
+      drawings.set(this, drawing);
+      const nothing = (): void => undefined;
+      return {
+        canvas: this,
+        scale: nothing,
+        beginPath: nothing,
+        roundRect: nothing,
+        stroke: nothing,
+        fill: nothing,
+        fillText: nothing,
+        fillRect: nothing,
+        setTransform: nothing,
+        clearRect: () => {
+          drawing.clears += 1;
+        },
+        drawImage: () => {
+          drawing.images += 1;
+        },
+        measureText: () => ({ width: 20, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 }),
+        getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255]) }),
+      } as unknown as CanvasRenderingContext2D;
+    } as never);
+    return new FakeMap();
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const mount = (map: FakeMap, signal: AbortSignal) =>
+    mountFlightsLayer({ map } as unknown as Basemap, airports, () => undefined, signal);
+  const overlayOf = (map: FakeMap): HTMLCanvasElement => {
+    const overlay = map.container.querySelector<HTMLCanvasElement>(`.${AIRPORT_TAGS}`);
+    if (overlay === null) throw new Error('no overlay');
+    return overlay;
+  };
+
+  it('throws before the style is in, putting nothing on the map', () => {
+    const map = setUp();
+    map.loaded = false;
+    expect(() => mount(map, new AbortController().signal)).toThrow();
+    expect(map.container.querySelector(`.${AIRPORT_TAGS}`)).toBeNull();
+    expect(map.repaints).toBe(0);
+  });
+
+  it('draws its tags again only when they change, and asks for no new frame of the map', async () => {
+    const map = setUp();
+    const alive = new AbortController();
+    mount(map, alive.signal);
+    await vi.runAllTimersAsync();
+    const repaints = map.repaints;
+    map.fire('render');
+    const drawing = drawings.get(overlayOf(map));
+    expect(drawing).toEqual({ clears: 1, images: 4 });
+    // A frame of the map that leaves them as they are (a tile come in): the overlay stays.
+    map.fire('render');
+    map.fire('render');
+    expect(drawing).toEqual({ clears: 1, images: 4 });
+    // The tags shown came in on the frame the map drew: none asked for after them.
+    expect(map.repaints).toBe(repaints);
+    // The map zoomed in: every tag drawn again, at its new size.
+    map.zoom = 3.75;
+    map.fire('render');
+    expect(drawing).toEqual({ clears: 2, images: 8 });
+    alive.abort();
+  });
+
+  it('puts the route’s source and line on the map only once a route is drawn', async () => {
+    const map = setUp();
+    const alive = new AbortController();
+    const layer = mount(map, alive.signal);
+    await vi.runAllTimersAsync();
+    map.fire('render');
+    // The whole country with no route: nothing for the map's worker to read.
+    expect(map.sources.size).toBe(0);
+    expect(map.layers).toEqual([]);
+    const [ord, , den] = airports;
+    if (ord === undefined || den === undefined) throw new Error('no airports');
+    layer.route(ord, den);
+    await vi.runAllTimersAsync();
+    const source = map.sources.get(ROUTE_SOURCE);
+    expect(source?.data).toEqual({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: greatCircle(ord, den) },
+        },
+      ],
+    });
+    expect(map.layers).toEqual([{ id: ROUTE_LINE, before: BASEMAP_IDS.schools }]);
+    // Closed: the line stays on, empty, as it was before.
+    layer.route(null, null);
+    await vi.runAllTimersAsync();
+    expect(map.sources.get(ROUTE_SOURCE)).toBe(source);
+    expect(source?.data).toEqual({ type: 'FeatureCollection', features: [] });
+    alive.abort();
+    expect(map.sources.size).toBe(0);
+    expect(map.layers).toEqual([]);
   });
 });
 

@@ -478,6 +478,35 @@ function tagSprite(kind: TagKind, code: string, c: Colors, ratio: number): Sprit
   return { image, width: image.width / ratio, height: image.height / ratio };
 }
 
+/** A tag as the overlay draws it: its image, and its box on the map's canvas in CSS px. */
+export interface DrawnTag {
+  readonly image: CanvasImageSource;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Whether `next` is what the overlay holds already, `drawn`: the same images in the same order,
+ * each in the same box. Drawn again, they would come out the same.
+ */
+export function sameTags(drawn: readonly DrawnTag[], next: readonly DrawnTag[]): boolean {
+  return (
+    drawn.length === next.length &&
+    drawn.every((tag, i) => {
+      const other = next[i];
+      return (
+        tag.image === other?.image &&
+        tag.x === other.x &&
+        tag.y === other.y &&
+        tag.width === other.width &&
+        tag.height === other.height
+      );
+    })
+  );
+}
+
 /** A tag that may go on the map: where its airport is on screen, its size, its place in line. */
 export interface TagSpot {
   readonly code: string;
@@ -695,6 +724,9 @@ export function mountFlightsLayer(
   covers: () => Iterable<Element> = () => [],
 ): FlightsLayer {
   const map: MapLibreMap = basemap.map;
+  // The layer goes on once the map's style is in: before, this throws as MapLibre's own style
+  // edits do, and the mode tries again at the style's next event (FlightsMode).
+  map.style._checkLoaded();
   // Each airport's place on the board, and so the zoom its tag may show from.
   const rankOf = boardRanks(airports);
   const tagFrom = (rank: number): number =>
@@ -890,6 +922,9 @@ export function mountFlightsLayer(
     }
   };
 
+  /** The tags on the overlay now, and the pixel ratio they were drawn at: none drawn yet. */
+  let drawn: { readonly tags: readonly DrawnTag[]; readonly ratio: number } | null = null;
+
   const draw = (): void => {
     if (ctx === null || signal.aborted) return;
     const now = layout();
@@ -901,14 +936,15 @@ export function mountFlightsLayer(
     const pixelsW = Math.round(width * r);
     const pixelsH = Math.round(height * r);
     if (overlay.width !== pixelsW || overlay.height !== pixelsH) {
+      // A new size empties the canvas.
       overlay.width = pixelsW;
       overlay.height = pixelsH;
+      drawn = null;
     }
-    ctx.setTransform(r, 0, 0, r, 0, 0);
-    ctx.clearRect(0, 0, width, height);
     const zoom = map.getZoom();
     const scale = textSize(zoom) / CODE_PX;
     // The tags alone, where the layout put them: no dot for an airport with no tag (LR-F18.1).
+    const tags: DrawnTag[] = [];
     for (const { spot, point } of shown) {
       const kind =
         spot.order < 0 ? (KIND_BY_ID.get(`${point.look}-picked`) ?? point.kind) : point.kind;
@@ -916,15 +952,25 @@ export function mountFlightsLayer(
       if (sprite === null) continue;
       const w = sprite.width * scale;
       const h = sprite.height * scale;
-      ctx.drawImage(sprite.image, spot.x - w / 2, spot.y - h / 2, w, h);
+      tags.push({ image: sprite.image, x: spot.x - w / 2, y: spot.y - h / 2, width: w, height: h });
     }
-    // What the tags say, for the page's tests: written only when it changes. A change of the
-    // tags shown places the map's names again, clear of them.
+    // Drawn again only where they changed (sameTags): the map draws many frames that leave them
+    // as they are, a tile or a name coming in, and each canvas drawn again is one more picture
+    // the page hands over in that frame.
+    if (drawn?.ratio !== r || !sameTags(drawn.tags, tags)) {
+      ctx.setTransform(r, 0, 0, r, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      for (const tag of tags) ctx.drawImage(tag.image, tag.x, tag.y, tag.width, tag.height);
+      drawn = { tags, ratio: r };
+    }
+    // What the tags say, for the page's tests: written only when it changes. The map's names
+    // need no placing again for it: they give way to the held tags alone (hold), worked out in
+    // this frame's placing before the tags are drawn, and the calm tags here kept clear of the
+    // names that placing put down.
     const words = shown.map(({ point }) => `${point.airport.code}:${point.look}`).join(' ');
     if (words !== said) {
       said = words;
       overlay.dataset.tags = words;
-      map.triggerRepaint();
     }
   };
 
@@ -936,6 +982,13 @@ export function mountFlightsLayer(
         ? []
         : [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: arc } }],
   });
+
+  /**
+   * Whether the route's source and line go on the map: only once a route is first drawn. An empty
+   * source put on with the tags would be read by the map's worker all the same, and its read come
+   * back as one more frame of the whole map on a phone's start, for a line it does not draw.
+   */
+  let routed = false;
 
   /** The route's source and line on the map's style, once for each style it puts on. */
   const add = (): void => {
@@ -994,7 +1047,7 @@ export function mountFlightsLayer(
 
   // A theme puts on a new style: the route goes on again, the tags in its colors.
   const onStyle = (): void => {
-    if (signal.aborted || map.getSource(ROUTE_SOURCE) !== undefined) return;
+    if (!routed || signal.aborted || map.getSource(ROUTE_SOURCE) !== undefined) return;
     try {
       add();
     } catch {
@@ -1005,7 +1058,7 @@ export function mountFlightsLayer(
     c = colors();
     sprites.clear();
     removeRoute();
-    add();
+    if (routed) add();
     map.triggerRepaint();
   };
 
@@ -1018,7 +1071,12 @@ export function mountFlightsLayer(
     if (signal.aborted) return;
     if (pointsDue) points = pointsOf();
     version += 1;
-    if (arcDue) void map.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(arcData());
+    if (arcDue && routed) void map.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(arcData());
+    else if (arcDue && arc !== null) {
+      // The first route: its source and line go on with its arc, or once the style is in.
+      routed = true;
+      onStyle();
+    }
     pointsDue = false;
     arcDue = false;
     map.triggerRepaint();
@@ -1029,7 +1087,6 @@ export function mountFlightsLayer(
     frame ??= requestAnimationFrame(flush);
   };
 
-  add();
   // At rest: the tags' boxes, for the page's tests.
   const onIdle = (): void => {
     if (signal.aborted) return;

@@ -767,8 +767,8 @@
         layerUp = true;
       };
       // As soon as the style is in (its sources may still be loading): with the map's first
-      // frames, never drawing them again. Before the style is in, adding a layer throws; the next
-      // style event tries again.
+      // frames, never drawing them again. Before the style is in, the layer's mount throws; the
+      // next style event tries again.
       void firstRead.then(async () => {
         // Every airport's day, reckoned in turns of its own before the layer goes on.
         const read = live;
