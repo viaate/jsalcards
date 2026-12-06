@@ -14,7 +14,7 @@ describe('the Flights switch (tools/flights-switch.ts)', () => {
   });
 
   it('is where the lead set it: off for the launch, on once Flights is ready', () => {
-    expect(FLIGHTS_SWITCH).toBe('off');
+    expect(FLIGHTS_SWITCH).toBe('on');
   });
 
   it('is the status page’s too: it shows Flights exactly when the site does (docs/status.md)', () => {

@@ -15,7 +15,7 @@
  * tests/flights-switch.test.ts that pins it, in one commit (docs/flights.md, "Turning Flights
  * on").
  */
-export const FLIGHTS_SWITCH: FlightsSwitch = 'off';
+export const FLIGHTS_SWITCH: FlightsSwitch = 'on';
 
 export type FlightsSwitch = 'on' | 'off';
 
