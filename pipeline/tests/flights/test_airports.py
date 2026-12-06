@@ -107,6 +107,51 @@ def test_the_builder_joins_flights_names_and_stations(tmp_path: Path) -> None:
     assert airports.load(path) == tuple(built)
 
 
+def test_the_builder_names_each_pacific_territory_bts_writes_as_tt(tmp_path: Path) -> None:
+    # Two made-up fields, one on Guam and one on American Samoa, that BTS places alike in "TT".
+    named_path = tmp_path / "airports.csv"
+    named_path.write_text(
+        "\n".join(
+            (
+                HEADER,
+                "1,PGGG,medium_airport,Synthetic Field Guam,13.4,144.8,300,OC,GU,GU-U-A,"
+                "Synthetic Town,yes,PGGG,GGG,PGGG,,,,",
+                "2,NSSS,medium_airport,Synthetic Field Samoa,-14.3,-170.7,30,OC,AS,AS-U-A,"
+                "Synthetic Bay,yes,NSSS,SSS,NSSS,,,,",
+            )
+        )
+        + "\n"
+    )
+    named = airports.read_ourairports(named_path)
+    stations = {
+        "PGGG": {"tzname": "Pacific/Guam", "lat": 13.4, "lon": 144.8},
+        "NSSS": {"tzname": "Pacific/Pago_Pago", "lat": -14.3, "lon": -170.7},
+        "TTT": {"tzname": "Pacific/Guam", "lat": 15.1, "lon": 145.7},
+    }
+    day = [date(2026, 9, 1)]
+    dep = pl.DataFrame({"apt": ["GGG", "SSS", "TTT"], "day": day * 3, "n": [30, 20, 10]})
+    places = pl.DataFrame(
+        {
+            "apt": ["GGG", "SSS", "TTT"],
+            "city": ["Synthetic Town, TT", "Synthetic Bay, TT", "Nowhere, TT"],
+            "state": ["TT", "TT", "TT"],
+            "n": [1, 1, 1],
+        }
+    )
+    built, left = airports.build(dep, places, named, stations)
+    assert left == []
+    # Each by its own territory; one OurAirports does not list keeps BTS's word, as it cannot tell.
+    assert [(a.code, a.city, a.state) for a in built] == [
+        ("GGG", "Synthetic Town", "GU"),
+        ("SSS", "Synthetic Bay", "AS"),
+        ("TTT", "Nowhere", "TT"),
+    ]
+    assert airports.state_of("TT", "MP") == "MP"
+    assert airports.state_of("TT", "US") == "TT"
+    assert airports.state_of("HI", "US") == "HI"
+    assert airports.state_of("PR", "PR") == "PR"
+
+
 def test_the_committed_table() -> None:
     table = airports.load()
     codes = [a.code for a in table]
@@ -118,6 +163,10 @@ def test_the_committed_table() -> None:
         assert -90 <= a.lat <= 90
     assert "PBI" not in codes
     assert "DJT" in codes
+    # Guam and American Samoa by their own codes, never BTS's "TT" for both.
+    by_code = {a.code: a for a in table}
+    assert (by_code["GUM"].state, by_code["PPG"].state) == ("GU", "AS")
+    assert all(len(a.state) == 2 and a.state != "TT" for a in table)
     assert [a.per_day for a in table] == sorted((a.per_day for a in table), reverse=True)
 
 
@@ -198,17 +247,13 @@ def test_a_refresh_takes_the_nws_codes_and_keeps_those_it_cannot_read() -> None:
     assert out[0].zone == "AKZ217"
 
 
-# The state or territory each zone's code starts with, where it is not the airport's own: BTS
-# writes Guam and American Samoa as TT (Trust Territories).
-ZONE_STATE = {"TT": ("GU", "AS")}
-
-
 def test_every_airport_has_a_current_public_forecast_zone_shape() -> None:
     table = airports.load()
     for a in table:
         assert zones.ZONE.match(a.zone), a.code
         assert zones.COUNTY.match(a.county), a.code
-        assert a.zone[:2] in ZONE_STATE.get(a.state, (a.state,)), a.code
+        # Each zone's code starts with the airport's own state or territory, Guam's and Samoa's too.
+        assert a.zone[:2] == a.state, a.code
         assert a.county[:2] == a.zone[:2], a.code
     by_code = {a.code: a for a in table}
     # The NWS's codes as of Dec 5 2026 (snowlight.flights.zones): the alerts of Nov 30 at OME and

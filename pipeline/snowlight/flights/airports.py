@@ -28,6 +28,10 @@ AIRPORTS_FILE: Final = DATA_DIR / "airports.json"
 
 US_AREAS: Final = frozenset({"US", "PR", "VI", "GU", "AS", "MP"})
 
+PACIFIC_TERRITORIES: Final = frozenset({"GU", "AS", "MP"})
+"""Guam, American Samoa and the Northern Mariana Islands, which BTS writes alike as ``TT`` (U.S.
+Pacific Trust Territories and Possessions): an airport there takes its own (:func:`state_of`)."""
+
 RENAMED: Final[dict[str, str]] = {"PBI": "DJT"}
 """Airports whose code changed, old to new: the history under the old code is the same airport
 (BTS writes DJT from August 2026, PBI before)."""
@@ -102,6 +106,17 @@ class _Named:
     lat: float
     lon: float
     scheduled: bool
+    country: str
+    """OurAirports' country: ``US``, or a territory's own code (``PR``, ``GU``)."""
+
+
+def state_of(state: str, country: str | None) -> str:
+    """An airport's state or territory: BTS's, or for its ``TT`` the territory itself, OurAirports'
+    country for the airport (``GU`` for Guam, ``AS`` for American Samoa), where it names one of
+    :data:`PACIFIC_TERRITORIES`."""
+    if state == "TT" and country in PACIFIC_TERRITORIES:
+        return country
+    return state
 
 
 def read_ourairports(path: Path) -> dict[str, list[_Named]]:
@@ -117,6 +132,7 @@ def read_ourairports(path: Path) -> dict[str, list[_Named]]:
                 lat=float(row["latitude_deg"]),
                 lon=float(row["longitude_deg"]),
                 scheduled=row["scheduled_service"] == "yes",
+                country=row["iso_country"],
             )
             for key in {row["iata_code"], row["ident"]}:
                 if key:
@@ -204,7 +220,8 @@ def build(
             olds = [old for old, new in RENAMED.items() if new == code]
             ids = [icao, f"K{code}", *[f"K{old}" for old in olds], f"K{station}", station]
             icao = next((i for i in ids if i and i in bulletin), icao)
-        town, state = city_of.get(code, (code, ""))
+        town, bts_state = city_of.get(code, (code, ""))
+        state = state_of(bts_state, known.country if known else None)
         out.append(
             Airport(
                 code=code,
