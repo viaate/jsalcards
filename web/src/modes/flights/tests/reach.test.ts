@@ -690,7 +690,7 @@ describe('the camera beside the panel', () => {
     // the coast.
     expect(Object.keys(OFFSHORE_OPEN_ZOOM).sort()).toEqual(['BET', 'FAI']);
     expect(OFFSHORE_OPEN_ZOOM.FAI).toBeLessThanOrEqual(3.25);
-    expect(OFFSHORE_OPEN_ZOOM.BET).toBeGreaterThanOrEqual(4.75);
+    expect(OFFSHORE_OPEN_ZOOM.BET).toBeGreaterThanOrEqual(5);
     expect(OFFSHORE_OPEN_ZOOM.BET).toBeLessThan(5.5);
     const screen = { width: 390, height: 844 };
     const room = panelRoom(true, screen.height);
