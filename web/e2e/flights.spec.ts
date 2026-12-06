@@ -383,10 +383,12 @@ async function switchTo(page: Page, name: 'Schools' | 'Flights'): Promise<void> 
 
 /** Schools as a fresh load shows it: its search, menu, key and the switch, and nothing of Flights. */
 async function expectSchoolsWhole(page: Page): Promise<void> {
+  // Called right after a page load too: a slow runner can take seconds to start the app, whose
+  // switch comes in once it has, as the other checks after a load wait for it.
+  await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.stage > .legend')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Search a school, city, or ZIP' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
-  await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Schools' })).toHaveAttribute(
     'aria-checked',
     'true',
