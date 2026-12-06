@@ -4047,4 +4047,53 @@ test.describe('airports off the continent', () => {
       })
       .toBe(true);
   });
+
+  test('goes back to the airport open when it is picked again once the wordmark has sent the map home', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+    await page.goto('/?mode=flights&airport=HNL');
+    await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(async () => (await offshoreView(page, ['HNL'])).points.HNL?.coast, { timeout: 30_000 })
+      .toBe(true);
+    await page.locator('.wordmark').click();
+    await expect
+      .poll(async () => {
+        const { lon, lat, zoom } = await offshoreView(page, []);
+        return Math.abs(lon - -95.86) < 1 && Math.abs(lat - 40) < 3 && zoom < 4.5;
+      })
+      .toBe(true);
+    // The wordmark leaves Flights' panel open.
+    await expect(page.locator('.mode-ui .detail')).toBeVisible();
+    const entries = await page.evaluate(() => history.length);
+    const field = page.getByRole('combobox', { name: 'Search an airport, flight or route' });
+    await field.fill('HNL');
+    await expect(page.getByRole('option', { name: /HNL/ }).first()).toBeVisible();
+    await field.press('Enter');
+    // Back over Hawaii, its coast drawn about the airport, in the room beside the panel.
+    const room = roomOf(1280, 800);
+    await expect
+      .poll(
+        async () => {
+          const { lon, zoom, points } = await offshoreView(page, ['HNL']);
+          const point = points.HNL;
+          return (
+            Math.abs(lon - -157.9) < 4 &&
+            zoom >= 5.5 &&
+            point?.coast === true &&
+            point.x >= room.x0 &&
+            point.x <= room.x1 &&
+            point.y >= room.y0 &&
+            point.y <= room.y1
+          );
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    // The same panel, not a second entry for it.
+    await expect(page).toHaveURL(/airport=HNL/);
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+  });
 });

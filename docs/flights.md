@@ -908,7 +908,8 @@ a reach of its own once it needs one (`web/src/modes/flights/reach.ts`, the base
   across the antimeridian), its arc drawn in one line, each tag in the copy of the world nearest the
   view. The wordmark's way home is checked the same way and cuts to the country where a frame of the
   glide would be held back: across the water from Hawaii, and from Anchorage on a phone, early in
-  the glide.
+  the glide. The wordmark leaves the panel open; picking its airport or route again (in the search,
+  or by its code on the map) takes the map back to it.
 - **What it leaves.** Two things the camera does not do, by choice. A made-up pair from one end of
   the reach to the other (Guam and Puerto Rico, Pago Pago and Barrow: the search makes any pair,
   though no flight joins them) is wider than the room at the widest zoom, which pans only a few

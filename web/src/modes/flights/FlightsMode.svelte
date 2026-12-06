@@ -438,11 +438,20 @@
     inputElement?.blur();
     query = nameOf(option);
     fromRoute = null;
-    if (hit.kind === 'airport') go({ kind: 'airport', code: hit.code });
-    else if (hit.kind === 'route') go({ kind: 'route', from: hit.from, to: hit.to, day: 0 });
+    if (hit.kind === 'airport') show({ kind: 'airport', code: hit.code });
+    else if (hit.kind === 'route') show({ kind: 'route', from: hit.from, to: hit.to, day: 0 });
     else if (hit.from !== null)
-      go({ kind: 'flight', carrier: hit.carrier, number: hit.number, from: hit.from, day: 0 });
+      show({ kind: 'flight', carrier: hit.carrier, number: hit.number, from: hit.from, day: 0 });
     void focusPanel();
+  }
+
+  /**
+   * Opens `next`, picked in the search or tapped on the map. Already open, as once the wordmark
+   * has sent the map home with its panel still open, the map goes back to it.
+   */
+  function show(next: FlightsView): void {
+    if (!sameView(next, view)) go(next);
+    else if (framed !== null) frame(framed);
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -690,7 +699,7 @@
           map,
           rows,
           (code) => {
-            go({ kind: 'airport', code });
+            show({ kind: 'airport', code });
           },
           signal,
           { states, stale: isStale(read, Date.now()) },
