@@ -975,11 +975,12 @@ in each airport off the continental land, and the build stops if one is left off
 
 ## Turning Flights on
 
-Flights is off for visitors at the launch (Nov 30 2026: it launches only once it is ready).
-One switch turns it on: `FLIGHTS_SWITCH` in `web/tools/flights-switch.ts`, from `'off'` to
-`'on'`. The commit that flips it changes one more line, the expectation in
-`web/tests/flights-switch.test.ts` that pins it off for the launch, so the flip is never made by
-accident. Everything a visitor sees of Flights follows that one switch:
+Flights shows to visitors only once the lead turns it on (Nov 30 2026: off for the launch, as it
+launches only once it is ready). One switch turns it on: `FLIGHTS_SWITCH` in
+`web/tools/flights-switch.ts`, from `'off'` to `'on'`. The commit that flips it changes one more
+line, the expectation in `web/tests/flights-switch.test.ts` that pins the switch where the lead
+set it, so a flip is never made by accident. Everything a visitor sees of Flights follows that
+one switch:
 
 - The site: the mode switch, the Flights mode and its alert choices in Settings.
   `vite.config.ts` hands the switch to the page as `__FLIGHTS__` (`src/modes/registry.ts`

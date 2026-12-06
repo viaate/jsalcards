@@ -11,7 +11,7 @@ looks at five parts, and shows Flights only while the site does:
 - **Flights**: cancel and delay chances at airports.
 
 The page shows a part only while the site has it: Flights follows the site's one Flights switch,
-`FLIGHTS_SWITCH` in `web/tools/flights-switch.ts` (off for the launch). While it is off, the
+`FLIGHTS_SWITCH` in `web/tools/flights-switch.ts` (the lead's call). While it is off, the
 page, as built and as drawn, has the other four parts alone, its script holds no word of Flights
 (`page/src/copy.ts`, `STATUS_SCRIPT`; it keeps only the store's name for the part, which the
 shared summary code reads), and `/api/status` serves the summary without Flights

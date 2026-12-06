@@ -13,7 +13,7 @@ describe('the Flights switch (tools/flights-switch.ts)', () => {
     expect(() => flightsSwitch({ VITE_FLIGHTS: 'maybe' })).toThrow(/not on or off/u);
   });
 
-  it('is off for the launch: Flights shows only once the lead turns it on', () => {
+  it('is where the lead set it: off for the launch, on once Flights is ready', () => {
     expect(FLIGHTS_SWITCH).toBe('off');
   });
 

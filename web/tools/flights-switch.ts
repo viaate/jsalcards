@@ -10,9 +10,10 @@
  * (status/shared/types.ts SHOWN), and a change to this file deploys the status page as well as
  * the site (docs/status.md).
  *
- * Set "off" for the launch on the lead's call (Nov 30, 2026: Flights launches only when it is
- * ready). Turning Flights on is this line, with the line of tests/flights-switch.test.ts that
- * pins it off for the launch, in one commit (docs/flights.md, "Turning Flights on").
+ * It is the lead's call (Nov 30, 2026: off for the launch, as Flights launches only once it is
+ * ready). Turning Flights on, or off again, is this line, with the line of
+ * tests/flights-switch.test.ts that pins it, in one commit (docs/flights.md, "Turning Flights
+ * on").
  */
 export const FLIGHTS_SWITCH: FlightsSwitch = 'off';
 
