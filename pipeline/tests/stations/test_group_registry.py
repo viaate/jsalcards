@@ -75,8 +75,8 @@ SCRIPPS_NONE = {
 }  # fmt: skip
 SCRIPPS_FROM_GRAY = {"KKCO"}
 """A site Gray built that is Scripps' own by 2026-12-07: its old closings address leads to the
-Scripps closings module, read live since then (KJCT's, KKTV's and KMVT's sites, moved too, have
-no closings page at their old addresses)."""
+Scripps closings module, read live since then. KJCT's, KKTV's and KMVT's sites, moved too, have
+no list of their own: KJCT's and KMVT's have no closings page, and KKTV's shows KOAA's list."""
 MTN_NONE = {"KRTV", "KTVH", "KTVQ", "KXLF", "KXLH"}
 """The Montana stations' Brightspot /weather/closings pages (filed under ``scripps-typed``):
 nothing on them in any capture read, no endpoint."""
@@ -90,11 +90,10 @@ SCRIPPS_TYPED = {"KSTU"}
 RETIRED_NOTE = re.compile(r"Retired \d{4}-\d{2}-\d{2} \(piece [A-Z0-9-]+\): ")
 """A source read live until its list went away says so, dated: its captures were read as an
 active station's, under the archive addresses it keeps, not by the no-endpoint archive check."""
-ON_GRAY = {"tegna-kmsb": "gray-kold", "scripps-kktv": "gray-kktv", "scripps-kmvt": "gray-kmvt"}
-"""No-endpoint entries whose list a Gray entry reads. KMSB's site is KOLD's; KKTV's and KMVT's
-sites are Scripps' own by 2026-12-07, but gray-kktv and gray-kmvt still read the Gray exports their
-pages loaded, a follow-up in gaps.md."""
-FROM_GRAY = {"scripps-kjct": "gray-kjct", "scripps-kkco": "gray-kkco"}
+ON_GRAY = {"tegna-kmsb": "gray-kold"}
+"""No-endpoint entries whose list a Gray entry reads: KMSB's site is KOLD's."""
+GRAND_JUNCTION = {"scripps-kjct": "gray-kjct", "scripps-kkco": "gray-kkco"}
+FROM_GRAY = GRAND_JUNCTION | {"scripps-kktv": "gray-kktv", "scripps-kmvt": "gray-kmvt"}
 """Sites that were Gray's when first checked and are Scripps' own by 2026-12-07: their Gray-era
 captures are read for the Gray entry, which is retired."""
 
@@ -243,7 +242,7 @@ def test_grand_junction_sites_moved_from_gray_to_scripps() -> None:
     assert kjct.archive_urls == ()
     assert "https://www.kjct8.com/weather/school-closings-delays" in kjct.evidence
     assert "answer 404" in kjct.evidence
-    for station_id, gray_id in FROM_GRAY.items():
+    for station_id, gray_id in GRAND_JUNCTION.items():
         gray = stations[gray_id]
         assert gray_id in stations[station_id].evidence
         assert gray.status is StationStatus.NO_ENDPOINT
@@ -254,28 +253,129 @@ def test_grand_junction_sites_moved_from_gray_to_scripps() -> None:
         assert gray.counties.fips == kkco.counties.fips
         assert gray.archive_urls, gray_id
         assert not set(gray.archive_urls) & set(kkco.archive_urls), gray_id
+    # gray-kkco keeps both Gray-era closings addresses, the older nbc11news.com one and the
+    # kkco11news.com one its page had until the move, so captures of either come back to it.
+    index = archive.station_index(REGISTRY)
+    for url in (
+        "https://www.nbc11news.com/weather/closings/",
+        "https://www.kkco11news.com/weather/closings/",
+    ):
+        assert url in stations["gray-kkco"].archive_urls, url
+        assert index[archive.url_key(url)].id == "gray-kkco", url
 
 
-def test_kktv_and_kmvt_left_gray_with_their_exports_still_read() -> None:
+def test_kktv_and_kmvt_gray_entries_are_retired_for_their_sites_move() -> None:
     """By 2026-12-07 KKTV's and KMVT's sites were Scripps' own too: their old closings addresses
-    answer 404 and load no Gray export. The Gray entries still read the exports (active), each
-    dated look recorded, and the move to the Scripps pages is a follow-up in gaps.md."""
+    answer 404 and load no Gray export, so the Gray entries are retired with their Gray-era
+    captures. KKTV's Scripps closings page holds the closings module, filled from KOAA's feed, so
+    its list is read as scripps-koaa and gray-kktv is not queued. KMVT's site has no closings
+    page, so gray-kmvt is in the re-check queue, looked at sooner: the station's own story of
+    school closures on 2026-12-04 came after its list's last write. Each retirement note keeps the
+    last page check that saw the station's page load its export (the page check the retirement
+    cleared), so the move is dated between that check and 2026-12-07."""
     stations = REGISTRY.stations
-    queue = (DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md").read_text()
-    assert "**Follow-up: KKTV and KMVT (active, not retired; found 2026-12-07).**" in queue
+    gaps = (DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md").read_text()
+    assert "**Follow-up: KKTV and KMVT (found 2026-12-07; done 2026-12-07).**" in gaps
+    assert "active, not retired" not in gaps
+    last_seen_loading = {"gray-kktv": "2026-09-26T22:37:50Z", "gray-kmvt": "2026-11-11T23:59:13Z"}
     for station_id, gray_id in (("scripps-kktv", "gray-kktv"), ("scripps-kmvt", "gray-kmvt")):
-        gray = stations[gray_id]
-        assert gray.status is StationStatus.ACTIVE
+        gray, scripps = stations[gray_id], stations[station_id]
+        assert gray.status is StationStatus.NO_ENDPOINT
+        assert gray.page_check is None
         look = gray.evidence.split("Page looked at again 2026-12-07 (piece RETIRED-RECHECK): ", 1)
         assert len(look) == 2, gray_id
         assert "loads no Gray export" in look[1], gray_id
-        assert "is a follow-up (docs/research/firsthand/gaps.md, " in look[1], gray_id
-        assert "By 2026-12-07 (piece RETIRED-RECHECK) the site is Scripps' own" in (
-            stations[station_id].evidence
+        assert "is a follow-up" not in gray.evidence, gray_id
+        retired = look[1].split("Retired 2026-12-07 (piece KKTV-KMVT): ", 1)
+        assert len(retired) == 2, gray_id
+        seen = f"loaded it, with an empty closings area, when opened {last_seen_loading[gray_id]}"
+        assert seen in retired[1].split(";", 1)[0], gray_id
+        assert gray.export is not None
+        assert gray.export in gray.archive_urls, gray_id
+        assert not set(gray.archive_urls) & set(scripps.archive_urls), gray_id
+        assert gray.counties is not None
+        assert scripps.counties is not None
+        assert gray.counties.fips == scripps.counties.fips, gray_id
+        assert "By 2026-12-07 (piece RETIRED-RECHECK) the site is Scripps' own" in scripps.evidence
+        assert "is a follow-up" not in scripps.evidence, station_id
+        assert f"https://www.{station_id[8:]}.com/weather/school-closings-delays" in (
+            scripps.evidence
         )
     notes = REGISTRY.files["scripps"].platform.notes
     assert "still Gray Arc sites" not in notes
+    assert "still read Gray exports" not in notes
     assert "by 2026-12-07 all four are Scripps' own (Brightspot)" in notes
+    assert "gray-kktv and gray-kmvt are retired since 2026-12-07" in notes
+
+
+def test_kktvs_scripps_closings_page_shows_koaas_list() -> None:
+    """KKTV's Scripps closings page holds one closings module, filled from KOAA's feed: the
+    datasource of its JSON rendering, read 2026-12-07T18:49:51Z, is the one KOAA's page names. So
+    KKTV's closings are scripps-koaa's, read once as scripps-koaa: scripps-kktv has no endpoint, as
+    gray-kdlt (whose page is gray-ksfy's) and the Chicago stations that frame ecc-chicago's list
+    have none, and gray-kktv's retirement names scripps-koaa, not a source of KKTV's own."""
+    stations = REGISTRY.stations
+    gaps = (DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md").read_text()
+    kktv, koaa, gray = stations["scripps-kktv"], stations["scripps-koaa"], stations["gray-kktv"]
+    page = "https://www.kktv.com/weather/school-closings-delays"
+    feed = "https://api.ewscloud.com/prod/closings/v1/koaa/active-closings?temp_orgs=true"
+    assert kktv.status is StationStatus.NO_ENDPOINT
+    assert (kktv.page_url, kktv.data_url, kktv.archive_urls, kktv.robots) == (None, None, (), ())
+    assert skip_reason(REGISTRY, kktv) == "no known closings endpoint"
+    assert koaa.status is StationStatus.ACTIVE
+    assert koaa.page_url == "https://www.koaa.com/weather/school-closings-delays"
+    assert koaa.counties is not None
+    assert kktv.counties is not None
+    assert koaa.counties.fips == kktv.counties.fips
+    read = kktv.evidence.split("KKTV's list is KOAA's (piece KKTV-KMVT): ", 1)
+    assert len(read) == 2
+    assert "scripps-closings-module, empty, 0 rows" in read[1]
+    client = "read once with the pipeline's own client at 2026-12-07T18:49:51Z"
+    assert f"{page}?_renderer=json, {client}" in read[1]
+    module = "(scripps-closings-json, empty, 0 rows)"
+    assert f"{module} whose datasource is {feed}, KOAA's feed" in read[1]
+    assert f"{koaa.page_url}?_renderer=json, read the same way at 2026-12-07T18:49:51Z" in read[1]
+    shown = "closings are scripps-koaa's, read once as scripps-koaa"
+    assert f"has the same datasource. So KKTV's {shown}" in read[1]
+    retired = gray.evidence.split("Retired 2026-12-07 (piece KKTV-KMVT): ", 1)[1]
+    assert feed in retired
+    assert f"So the station's {shown}, whose county list is this one's" in retired
+    assert "this source is not queued" in retired
+    notes = REGISTRY.files["scripps"].platform.notes
+    assert f"KKTV's {shown} (scripps-kktv has no endpoint)" in notes
+    flat = " ".join(gaps.replace("`", "").split())  # one line, no code marks
+    assert f"KKTV's {shown}" in flat
+    assert "Colorado Springs - Pueblo has three lists read live over all 12 of its counties" in flat
+    # What the piece's earlier rounds said before the feed was read is gone everywhere.
+    for text in (kktv.evidence, gray.evidence, notes, flat):
+        assert "read live as scripps-kktv" not in text
+        assert "Seen, not decided" not in text
+        assert "whose list it shows is recorded as seen" not in text.lower()
+        assert "four live sources" not in text
+
+
+def test_kmvts_site_is_queued_for_a_look_this_school_week() -> None:
+    """KMVT's site has no closings page at either address, and its home page linked the station's
+    story of the market's school closures of 2026-12-04, after its list's last write: the idle
+    verdict is withdrawn and the site is looked at in the school week after the retirement. The
+    story was read once in the piece's review: published 2026-12-04. scripps-kmvt has nothing to
+    read and no captures of its own."""
+    stations = REGISTRY.stations
+    kmvt = stations["gray-kmvt"].evidence
+    retired = kmvt.split("Retired 2026-12-07", 1)[1]
+    assert "is read live as" not in retired
+    story = "https://www.kmvt.com/news/local-news/southern-idaho-snowstorm-prompts-friday-school-closures"
+    assert story in retired
+    assert f"{story}, published 2026-12-04 (read 2026-12-07T17:11:30Z)" in retired
+    assert "the story was not opened" not in kmvt
+    assert "Last-Modified 2025-08-23T18:00:12Z" in retired
+    assert "the idle verdict above stands" not in kmvt
+    assert "Re-check https://www.kmvt.com by 2026-12-11 (queue: " in retired
+    scripps = stations["scripps-kmvt"]
+    assert scripps.status is StationStatus.NO_ENDPOINT
+    assert scripps.archive_urls == ()
+    assert story in scripps.evidence
+    assert "answers 404 too" in scripps.evidence
 
 
 def test_archive_captures_of_these_urls_come_back_to_their_station() -> None:
