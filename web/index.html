@@ -2307,10 +2307,15 @@
         };
         // A page of an older build that a newer one's worker has taken over (src/pwa/config.ts,
         // FRESH_FILE): its own files are gone, so a script it has yet to load fails. It reloads
-        // into the newer build, whose worker it then started under: once.
+        // into the newer build, whose worker it then started under: once. Its own worker is the
+        // one it opened under, or on a first visit the first to take it over.
         var worker = null;
         try {
-          worker = navigator.serviceWorker.controller;
+          var container = navigator.serviceWorker;
+          worker = container.controller;
+          container.addEventListener('controllerchange', function () {
+            if (!worker) worker = container.controller;
+          });
         } catch (e) {}
         addEventListener('vite:preloadError', function () {
           try {
