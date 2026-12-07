@@ -1,0 +1,514 @@
+"""``snowlight competitor``: our competitor's formula beside our chances, at every ZIP code.
+
+* ``competitor run``: one issue's pair (or every missing issue since ``--backfill-from``): the
+  formula at every ZIP code from the blend, beside the chances our published file gave then,
+  written to ``v1/competitor/days/<day>-<issue>.json`` and listed in ``v1/competitor/index.json``.
+* ``competitor score``: every pair whose day is over, scored against what the districts did
+  (the live host's day timelines), with the archive backtest beside it, into
+  ``v1/competitor/scoreboard.json``, which the admin view's Competitor tab reads.
+* ``competitor backtest`` (internal): the archive's labeled days, our walk-forward chances
+  against the formula on the blend's archived forecasts; writes only aggregate scores.
+
+Nothing here changes a chance we publish. Exit codes: 0 done, 1 an error.
+"""
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Final, Protocol
+
+import httpx
+import numpy as np
+import polars as pl
+
+from snowlight.competitor import blend, mapping, pairs, places, score, served, truth
+from snowlight.competitor.pairs import Issue, PairFile
+from snowlight.competitor.places import Directory, Zctas, ZipPlaces
+from snowlight.competitor.rows import rows_of
+from snowlight.predict import nbm
+from snowlight.schemas.live import DayTimeline
+
+LIVE_ROOT: Final = "https://viaate.github.io/snowlight-live/"
+LIVE_REPOSITORY: Final = "viaate/snowlight-live"
+PREDICTIONS_KEY: Final = "v1/predictions/latest.json"
+LAUNCH: Final = date(2026, 10, 27)
+"""The first school day the live host holds a predictions file for."""
+PIPELINE_ROOT: Final = Path(__file__).resolve().parents[2]
+BACKTEST_PATH: Final = PIPELINE_ROOT / "data" / "competitor" / "backtest.json"
+DEFAULT_OUT: Final = PIPELINE_ROOT / "out" / "competitor"
+MAX_ISSUES: Final = 24
+FINAL_AFTER: Final = timedelta(hours=35)
+"""A day with no timeline is over everywhere once the day index is this long past its start
+(UTC midnight): past midnight in Hawaii."""
+
+
+def _out(text: str) -> None:
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+class Store(Protocol):
+    """Where pair files and the scoreboard are read and written (the live publisher)."""
+
+    def read(self, key: str) -> bytes | None: ...
+
+    def write(self, files: Mapping[str, bytes]) -> None: ...
+
+
+# --- one issue --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class World:
+    """What a pass reads, as callables (tests replace them)."""
+
+    directory: Directory
+    stamp: Mapping[str, Any]
+    zctas: Zctas
+    reader: blend.Reader
+    predictions_at: Callable[[datetime], bytes]
+    """Our published file as it stood at a moment."""
+
+
+def pair_for(
+    world: World, zips: ZipPlaces, day: date, issue: Issue, issued: datetime | None = None
+) -> PairFile:
+    """One issue's pair: the formula at every ZIP code and our chances, as both stood then
+    (``issued``: an earlier moment than the issue's own, for a day still ahead).
+
+    Raises:
+        served.ServedError: our file then did not hold the day.
+        blend.BlendError: the blend's files did not read.
+    """
+    issued = pairs.issued_at(day, issue) if issued is None else issued
+    found = served.parse(world.predictions_at(issued))
+    ours = served.ours_on(found, day)
+    hourly, plan_of = blend.forecast_or_older(world.reader, day, zips.zone, issued)
+    inputs = mapping.inputs_of(hourly)
+    value = mapping.values(inputs, day.isoweekday(), 0.0)
+    value[~np.isfinite(value)] = np.nan
+    return pairs.build(
+        day,
+        issue,
+        issued,
+        plan_of.newest,
+        world.zctas,
+        inputs,
+        value,
+        ours,
+        served.generated_at(found),
+        world.stamp,
+    )
+
+
+def missing_issues(
+    have: Iterable[tuple[str, str]], start: date, now: datetime, limit: int
+) -> list[tuple[date, Issue]]:
+    """The weekday issues from ``start`` up to ``now`` with no pair yet, oldest first, at most
+    ``limit``."""
+    held = set(have)
+    found: list[tuple[date, Issue]] = []
+    day = start
+    while day <= now.date():
+        if day.isoweekday() <= 5:  # noqa: PLR2004 - Monday to Friday
+            for issue in Issue:
+                if (
+                    pairs.issued_at(day, issue) <= now
+                    and (day.isoformat(), issue.value) not in held
+                ):
+                    found.append((day, issue))
+        day += timedelta(days=1)
+    return found[:limit]
+
+
+def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and the clock
+    world: World,
+    store: Store,
+    zips: ZipPlaces,
+    issues: Sequence[tuple[date, Issue]],
+    now: Callable[[], datetime],
+    write_local: Callable[[str, bytes], None] | None = None,
+    issued: datetime | None = None,
+) -> int:
+    """Make each issue's pair, then write them all with the index in one publish (one commit
+    on the live host). Returns how many were written."""
+    entries = pairs.index_entries(store.read(pairs.INDEX_KEY))
+    files: dict[str, bytes] = {}
+    for day, issue in issues:
+        try:
+            pair = pair_for(world, zips, day, issue, issued)
+        except (served.ServedError, blend.BlendError, httpx.HTTPError) as error:
+            _out(f"competitor: {day} {issue.value}: not made ({type(error).__name__}: {error})")
+            continue
+        key = pairs.key_of(day, issue)
+        data = pairs.to_bytes(pair, len(world.directory.district_ids))
+        entries.append({"day": day.isoformat(), "issue": issue.value, "key": key})
+        files[key] = data
+        if write_local is not None:
+            write_local(key, data)
+        storm = int(pair.theirs.storm.sum())
+        shown = np.nan_to_num(pair.theirs.value, nan=-1.0)
+        _out(
+            f"competitor: {day} {issue.value}: cycle {pair.cycle:%Y-%m-%d %H}Z, ours from "
+            f"{pair.predictions_at}, {storm} ZIP codes with a storm hour, "
+            f"{int((shown >= 55).sum())} at 55 or more"  # noqa: PLR2004 - the delay band
+        )
+    if files:
+        store.write({**files, pairs.INDEX_KEY: pairs.index_bytes(entries, now())})
+    return len(files)
+
+
+# --- scoring ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class LiveDays:
+    """The live host's day timelines and which days are over."""
+
+    timelines: Mapping[date, DayTimeline]
+    final: frozenset[date]
+    """The days that are over everywhere (a final timeline, or none once the day is past)."""
+
+
+def live_days(index: Any, read_timeline: Callable[[date], DayTimeline | None]) -> LiveDays:
+    """Every timeline the day index lists, and the days that are over."""
+    timelines: dict[date, DayTimeline] = {}
+    final: set[date] = set()
+    for entry in index.days:
+        found = read_timeline(entry.day)
+        if found is None:
+            continue
+        timelines[entry.day] = found
+        if entry.final and found.final:
+            final.add(entry.day)
+    generated: datetime = index.generated_at
+    day = LAUNCH
+    while day <= generated.date():
+        start = datetime(day.year, day.month, day.day, tzinfo=UTC)
+        if day not in timelines and generated >= start + FINAL_AFTER:
+            final.add(day)
+        day += timedelta(days=1)
+    return LiveDays(timelines=timelines, final=frozenset(final))
+
+
+def scored_rows(
+    found: Sequence[PairFile],
+    days: LiveDays,
+    directory: Directory,
+    zips: ZipPlaces,
+    zctas: Zctas,
+) -> pl.DataFrame:
+    """Every pair of a day that is over, scored against what the districts did."""
+    schools = truth.district_schools(directory)
+    shown_by_day = {day: truth.last_shown(t) for day, t in days.timelines.items()}
+    lit_days = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
+    audience = truth.carried(lit_days)
+    rows: list[dict[str, Any]] = []
+    for pair in found:
+        if pair.day not in days.final:
+            continue
+        outcomes = truth.outcomes(shown_by_day.get(pair.day, {}), schools, pair.day, audience)
+        rows.extend(
+            rows_of(
+                pair.day,
+                pair.issue.value,
+                outcomes,
+                pair.ours,
+                pair.theirs,
+                directory,
+                zips,
+                zctas,
+            )
+        )
+    return score.frame_of(rows)
+
+
+def scoreboard(
+    frame: pl.DataFrame, backtest: Mapping[str, Any] | None, generated: datetime
+) -> dict[str, Any]:
+    """The published scoreboard: the live board on every closing, the live board on winter
+    weather only (:func:`score.winter_only`) and the archive backtest's."""
+    live = score.board(frame)
+    winter = score.board(score.winter_only(frame))
+    for board in (live, winter):
+        if not frame.is_empty():
+            board["since"] = str(frame["day"].min())
+            board["through"] = str(frame["day"].max())
+    return {
+        "schema_version": pairs.SCHEMA_VERSION,
+        "generated_at": generated.isoformat().replace("+00:00", "Z"),
+        "live": live,
+        "live_winter": winter,
+        "backtest": dict(backtest) if backtest is not None else None,
+    }
+
+
+# --- the world --------------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class Http:  # pragma: no cover - the network
+    """GETs with two tries, through one client."""
+
+    client: httpx.Client
+
+    def get(self, url: str) -> bytes:
+        return self._get(url, None)
+
+    def get_range(self, url: str, offset: int, length: int | None) -> bytes:
+        end = "" if length is None else str(offset + length - 1)
+        return self._get(url, f"bytes={offset}-{end}")
+
+    def _get(self, url: str, span: str | None) -> bytes:
+        error: Exception | None = None
+        for _ in range(2):
+            try:
+                answer = self.client.get(url, headers={"Range": span} if span else None)
+                answer.raise_for_status()
+                if span is not None and answer.status_code != httpx.codes.PARTIAL_CONTENT:
+                    raise blend.BlendError(f"{url}: a range read answered {answer.status_code}")
+                return answer.content
+            except httpx.HTTPStatusError as caught:
+                if caught.response.status_code == httpx.codes.NOT_FOUND:
+                    raise blend.MissingFileError(f"{url}: not in the bucket") from caught
+                error = caught
+            except httpx.HTTPError as caught:
+                error = caught
+        assert error is not None  # noqa: S101 - two tries, each raised or returned
+        raise error
+
+
+def predictions_history(
+    http: Http, token: str | None
+) -> Callable[[datetime], bytes]:  # pragma: no cover - GitHub's API
+    """Our published file as it stood at a moment: the live host's last commit of it at or
+    before then."""
+    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    def at(moment: datetime) -> bytes:
+        until = moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        answer = http.client.get(
+            f"https://api.github.com/repos/{LIVE_REPOSITORY}/commits",
+            params={"path": PREDICTIONS_KEY, "until": until, "per_page": 1},
+            headers=headers,
+        )
+        answer.raise_for_status()
+        commits = answer.json()
+        if not commits:
+            raise served.ServedError(f"no predictions file before {until}")
+        sha = commits[0]["sha"]
+        raw = f"https://raw.githubusercontent.com/{LIVE_REPOSITORY}/{sha}/{PREDICTIONS_KEY}"
+        return http.get(raw)
+
+    return at
+
+
+@dataclass(frozen=True, slots=True)
+class PagesStore:  # pragma: no cover - the live host
+    """Reads the live host's public files; writes go to ``writer`` (or nowhere). The pair index
+    is read through the writer when there is one: the public copy can lag a deploy behind, and
+    an index read stale would drop the pairs of the run before."""
+
+    http: Http
+    root: str
+    writer: Store | None
+
+    def read(self, key: str) -> bytes | None:
+        if key == pairs.INDEX_KEY and self.writer is not None:
+            return self.writer.read(key)
+        try:
+            return self.http.get(self.root + key)
+        except blend.MissingFileError:
+            return None
+
+    def write(self, files: Mapping[str, bytes]) -> None:
+        if self.writer is not None:
+            self.writer.write(files)
+
+
+def _store(args: argparse.Namespace, http: Http) -> Store:  # pragma: no cover - the hosts
+    from snowlight.live.publishers import DirPublisher, GitHubPublisher  # noqa: PLC0415
+    from snowlight.predict import inputs  # noqa: PLC0415
+
+    if args.host == "dir":
+        if args.host_dir is None:
+            raise SystemExit("--host dir needs --host-dir")
+        return DirPublisher(args.host_dir)
+    writer: Store | None = None
+    if args.host == "github":
+        token = os.environ.get("LIVE_HOST_TOKEN", "")
+        if not token:
+            raise SystemExit("--host github needs LIVE_HOST_TOKEN in the environment")
+        writer = GitHubPublisher(
+            repository=LIVE_REPOSITORY,
+            token=token,
+            client=inputs.client(),
+            branch="main",
+            message="Publish the competitor comparison",
+            default_message="Publish the competitor comparison",
+        )
+    return PagesStore(http, args.live_root, writer)
+
+
+def _directory(args: argparse.Namespace) -> tuple[Directory, dict[str, Any]]:  # pragma: no cover
+    from snowlight.predict import inputs  # noqa: PLC0415
+
+    if args.site_data is not None:
+        meta = (args.site_data / "meta.json").read_bytes()
+        points = (args.site_data / "points.bin").read_bytes()
+        directory = places.read_directory(meta, points)
+    else:
+        deployed, found = inputs.read_deployed_meta(
+            args.site, args.repository, os.environ.get("GITHUB_TOKEN")
+        )
+        directory = places.directory_of(found, deployed.points)
+    stamp = {
+        "districts": len(directory.district_ids),
+        "generated_on": directory.generated_on,
+        "schools": len(directory),
+    }
+    return directory, stamp
+
+
+def _http() -> Http:  # pragma: no cover - the network
+    from snowlight.predict import inputs  # noqa: PLC0415
+
+    return Http(inputs.client())
+
+
+def _zips(world_dir: Directory, zctas: Zctas, latest: bytes) -> ZipPlaces:
+    found = served.parse(latest)
+    return places.zip_places(zctas, world_dir, served.school_zones(found, world_dir))
+
+
+def run_run(args: argparse.Namespace) -> int:  # pragma: no cover - the network
+    """Run ``competitor run``."""
+    http = _http()
+    store = _store(args, http)
+    directory, stamp = _directory(args)
+    zctas = places.load_zctas()
+    history = predictions_history(http, os.environ.get("GITHUB_TOKEN"))
+    if args.predictions is not None:
+        fixed = args.predictions.read_bytes()
+        history = lambda _moment: fixed  # noqa: E731 - one file for every issue
+    reader = blend.Reader(http.get, http.get_range, nbm.cells(zctas.lat, zctas.lon), workers=8)
+    world = World(directory, stamp, zctas, reader, history)
+    now = datetime.now(UTC) if args.now is None else datetime.fromisoformat(args.now)
+    zips = _zips(directory, zctas, history(now))
+    if args.backfill_from is not None:
+        have = [(e["day"], e["issue"]) for e in pairs.index_entries(store.read(pairs.INDEX_KEY))]
+        issues = missing_issues(have, date.fromisoformat(args.backfill_from), now, args.max_issues)
+    elif args.day is not None:
+        issues = [(date.fromisoformat(args.day), Issue(args.issue))]
+    else:
+        issues = [pairs.latest_issue(now)]
+    out: Path = args.out
+
+    def keep(key: str, data: bytes) -> None:
+        path = out / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    early = None if args.issued_at is None else datetime.fromisoformat(args.issued_at)
+    written = run_issues(world, store, zips, issues, lambda: datetime.now(UTC), keep, early)
+    _out(f"competitor: {written} of {len(issues)} issues written")
+    return 0
+
+
+def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the network
+    """Run ``competitor score``."""
+    from snowlight.predict import dark_reads, host_files  # noqa: PLC0415
+
+    http = _http()
+    store = _store(args, http)
+    directory, _stamp = _directory(args)
+    zctas = places.load_zctas()
+    reading = PagesStore(http, args.live_root, None)
+    latest = reading.read(PREDICTIONS_KEY)
+    if latest is None:
+        raise SystemExit("the live host holds no predictions file")
+    zips = _zips(directory, zctas, latest)
+    found: list[PairFile] = []
+    for entry in pairs.index_entries(store.read(pairs.INDEX_KEY)):
+        data = store.read(entry["key"])
+        if data is None:
+            continue
+        try:
+            found.append(pairs.from_bytes(data, zctas))
+        except pairs.PairError as error:
+            _out(f"competitor: {entry['key']}: {error}")
+    index_data = reading.read("v1/live/days/index.json")
+    if index_data is None:
+        raise SystemExit("the live host holds no day index")
+    index = host_files.index(index_data, where="live/days/index.json")
+
+    def timeline(day: date) -> DayTimeline | None:
+        data = reading.read(f"v1/live/days/{day.isoformat()}.json")
+        return None if data is None else dark_reads.timeline(data, where=f"live/days/{day}.json")
+
+    days = live_days(index, timeline)
+    frame = scored_rows(found, days, directory, zips, zctas)
+    if args.frame is not None:
+        frame.write_parquet(args.frame)
+    backtest = (
+        json.loads(args.backtest.read_text(encoding="utf-8")) if args.backtest.is_file() else None
+    )
+    board = scoreboard(frame, backtest, datetime.now(UTC))
+    data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
+    store.write({pairs.SCOREBOARD_KEY: data})
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "scoreboard.json").write_bytes(data)
+    _out("competitor: live " + score.summary_line(board["live"]))
+    return 0
+
+
+def _host_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--host",
+        choices=("none", "dir", "github"),
+        default="none",
+        help="where pair files and the scoreboard are written (none: read the live host only)",
+    )
+    parser.add_argument("--host-dir", type=Path, default=None)
+    parser.add_argument("--live-root", default=LIVE_ROOT, help="the live host's public root")
+    parser.add_argument("--site", default="https://snowlightmap.com")
+    parser.add_argument("--repository", default="viaate/jsalcards")
+    parser.add_argument(
+        "--site-data", type=Path, default=None, help="read meta.json and points.bin here instead"
+    )
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+
+
+def register(commands: Any) -> None:
+    """Add ``competitor`` and its subcommands."""
+    parser = commands.add_parser(
+        "competitor", help="our competitor's formula beside our chances, at every ZIP code"
+    )
+    actions = parser.add_subparsers(title="actions", metavar="<action>", required=True)
+    run = actions.add_parser("run", help="one issue's pair, or every missing one")
+    _host_options(run)
+    run.add_argument("--day", default=None, help="the school day (YYYY-MM-DD)")
+    run.add_argument("--issue", choices=[i.value for i in Issue], default=Issue.MORNING.value)
+    run.add_argument("--now", default=None, help="the clock (ISO time; default now)")
+    run.add_argument(
+        "--issued-at", default=None, help="take --day's issue this early (a day still ahead)"
+    )
+    run.add_argument("--backfill-from", default=None, help="make every missing issue since")
+    run.add_argument("--max-issues", type=int, default=MAX_ISSUES)
+    run.add_argument("--predictions", type=Path, default=None, help="our file, for every issue")
+    run.set_defaults(handler=run_run)
+    scored = actions.add_parser("score", help="score every pair whose day is over")
+    _host_options(scored)
+    scored.add_argument("--backtest", type=Path, default=BACKTEST_PATH)
+    scored.add_argument("--frame", type=Path, default=None, help="every scored row (parquet)")
+    scored.set_defaults(handler=run_score)
+    from snowlight.competitor import backtest  # noqa: PLC0415
+
+    backtest.register(actions)

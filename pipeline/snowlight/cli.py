@@ -4,6 +4,7 @@ import argparse
 from collections.abc import Callable, Sequence
 
 from snowlight import __version__
+from snowlight.competitor import cli as competitor_cli
 from snowlight.directory import cli as directory_cli
 from snowlight.elevation import cli as elevation_cli
 from snowlight.flights import cli as flights_cli
@@ -42,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     elevation_cli.register(commands)
     social_cli.register(commands)
     flights_cli.register(commands)
+    competitor_cli.register(commands)
     return parser
 
 

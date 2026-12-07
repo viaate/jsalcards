@@ -1,0 +1,86 @@
+# Our competitor's formula beside our chances at every ZIP code (docs/competitor.md).
+#
+# What it does: `snowlight competitor run --backfill-from 2026-10-27` makes every school day's
+# missing pairs (the evening before, 03:00 UTC, and the morning of, 11:00 UTC): the formula at
+# all 33,791 ZIP codes from NOAA's blend on AWS (free, no key: about 120 MB of range reads an
+# issue), beside the chances our published file gave at that moment (the live host's own commit
+# history of v1/predictions/latest.json). Then `competitor score` scores every pair whose day is
+# over against what the districts did (the live host's day timelines) and publishes
+# v1/competitor/scoreboard.json, which the admin view's Competitor tab reads.
+#
+# What starts it: each predict run that ends, and a schedule beside it (GitHub's schedule on this
+# repository can run hours late, so neither is relied on for the time: every issue is taken as
+# it stood at its own moment, whenever the job runs). Nothing here changes a chance we publish,
+# reads D1, or costs anything (a public repository's runners, public buckets).
+name: competitor
+
+on:
+  workflow_run:
+    workflows: [predict]
+    types: [completed]
+  schedule:
+    - cron: "41 4,12,20 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: competitor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # the Pages artifact the deployed directory is read from
+  deployments: read # the deployed directory's handshake
+
+jobs:
+  competitor:
+    if: >-
+      github.event_name == 'schedule'
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == github.event.repository.default_branch)
+      || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: live
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      LIVE_HOST_TOKEN: ${{ secrets.SNOWLIGHT_LIVE_TOKEN }}
+      GITHUB_TOKEN: ${{ github.token }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - id: token
+        name: Publish nothing without the live host token
+        working-directory: .
+        run: |
+          if [ -z "$LIVE_HOST_TOKEN" ]; then
+            echo "::notice::No SNOWLIGHT_LIVE_TOKEN in the live environment: nothing is published (docs/competitor.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.token.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - if: steps.token.outputs.ready == 'true'
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - if: steps.token.outputs.ready == 'true'
+        run: uv sync --locked --no-dev
+
+      - if: steps.token.outputs.ready == 'true'
+        name: Make every missing pair
+        timeout-minutes: 15
+        run: uv run snowlight competitor run --backfill-from 2026-10-27 --max-issues 24 --host github
+
+      - if: always() && steps.token.outputs.ready == 'true'
+        name: Score the days that are over
+        timeout-minutes: 8
+        run: uv run snowlight competitor score --host github
