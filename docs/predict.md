@@ -2399,7 +2399,14 @@ alert only within the heights it names.
 
 `serve.reasons` and `serve.announces` in `config/predict.yaml` are `false`: every chance is the
 base alone, byte for byte as before piece 3. The lead turns them on; nothing else changes then.
-The gate fails (below), so they stay off.
+The gate fails (below), so they stay off. So no district's closing moves the chance of the
+districts next door, and the How Snowlight guesses page says so ("When districts next door post a
+closing, that does not change the chance."; until Dec 7, 2026 it said one "can raise the chance",
+which no pass ever did). `tests/predict/test_why_steps.py` holds that line to `serve.reasons`:
+while it is off the page must carry the line, and no line of it on the districts next door may
+say "can raise the chance" (other lines may); turning the terms on fails the test until the page
+drops the line. On, a pass reads the districts next door only where the fitted terms hold a fit
+(`model.terms.fits`, known only at run time), so the words then are the lead's to write.
 
 - **What they add.** On top of the base, terms on the log-odds scale
   (`snowlight/predict/terms.py`), each a monotone step function of one level, 0 at its

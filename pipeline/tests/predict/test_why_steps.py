@@ -727,6 +727,25 @@ def test_the_rule_numbers_the_steps_state_are_the_config_s() -> None:
     assert "It is never under a third of the usual amount." in words
 
 
+NEXT_DOOR_OFF = "When districts next door post a closing, that does not change the chance."
+"""The How page's words on the districts next door while the reasons' terms are off."""
+
+
+def test_the_how_page_says_what_a_closing_next_door_does() -> None:
+    """While ``serve.reasons`` is off no pass reads the districts next door (cli._pass_file),
+    so the How Snowlight guesses page says their closings do not change the chance, and not
+    that they can raise it. Turned on, a pass reads them only where the fitted terms hold one
+    (``model.terms.fits``, known only at run time), so this fails until the page drops the
+    off line; what it says then is the lead's to write. Only the lines on the districts next
+    door are held to it: another line may say what else can raise the chance."""
+    words = (WEB / "copy-how.ts").read_text()
+    off = not CONFIG.serve.reasons
+    assert (NEXT_DOOR_OFF in words) is off
+    if off:
+        next_door = [line for line in words.splitlines() if "next door" in line]
+        assert not [line for line in next_door if "can raise the chance" in line]
+
+
 def test_a_shown_usual_snow_weighs_even_snow_at_one(model: ServeModel) -> None:
     """Wherever a panel shows u, its zone's even factor is 1.0 (the panel has no words for
     another: spec r5 2b); a zone off 1.0 makes the guard refuse the file."""

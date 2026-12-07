@@ -88,7 +88,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('What we do not count', [
       'We do not count the day of the week, wind or how high a school is. The only height that counts is for alerts for high places.',
-      'When districts next door post a closing, that can raise the chance. The school’s page says so when it does.',
+      'When districts next door post a closing, that does not change the chance.',
       'We do not count the hour by hour snow in the night chart. We count the forecast at 9 PM.',
     ]),
     section('When a school posts', [
