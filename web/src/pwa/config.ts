@@ -190,6 +190,18 @@ export const RETIRED_CACHES: readonly string[] = Object.freeze(['snowlight-tiles
 export const RETIRE_FILE = 'sw-retire.js';
 
 /**
+ * The script the worker imports that opens a newer version, installed and
+ * waiting, as a page is opened (freshPageScript; pwaHead writes it).
+ */
+export const FRESH_FILE = 'sw-fresh.js';
+
+/**
+ * The least time between two switches one worker asks for (freshPageScript),
+ * so a newer version that never takes over cannot keep a page reloading.
+ */
+export const FRESH_SWITCH_GAP_MS = 10_000;
+
+/**
  * The script the worker imports that shows notifications and opens a tapped
  * one's school (src/pwa/push.ts, docs/notify.md), bundled by
  * tools/push-worker.ts. It is precached too, so its revision is in the worker
@@ -226,6 +238,70 @@ export function retireCachesScript(names: readonly string[] = RETIRED_CACHES): s
   return `// Deletes the caches earlier builds kept that this one does not (src/pwa/config.ts).
 self.addEventListener('activate', (event) => {
   event.waitUntil(Promise.all(${JSON.stringify(names)}.map((name) => caches.delete(name))));
+});
+`;
+}
+
+/** How long the page the worker answers with waits for the newer version before it reloads. */
+export const FRESH_WAIT_MS = 3_000;
+
+/**
+ * What the worker answers a page with as it switches (freshPageScript): a black page, as the
+ * site's own background, that reloads once the newer version has taken over and claimed it, and
+ * at once when it already has; or after FRESH_WAIT_MS whatever happened, from whichever version
+ * is in place then. The old worker cannot simply answer with a reload: while an open page of the
+ * old version keeps it busy, the newer version takes over only once it is idle, so the reload
+ * could still reach the old one. It reloads at most once.
+ */
+export const FRESH_PAGE = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark"><style>html{background:#000}</style><script>
+(function () {
+  var done = false;
+  var go = function () {
+    if (done) return;
+    done = true;
+    location.reload();
+  };
+  setTimeout(go, ${String(FRESH_WAIT_MS)});
+  var container = navigator.serviceWorker;
+  if (!container || !container.controller) return go();
+  container.addEventListener('controllerchange', go);
+  container.getRegistration().then(function (registration) {
+    if (!registration || (!registration.waiting && registration.active === container.controller)) go();
+  }, go);
+})();
+</script>`;
+
+/**
+ * The source of FRESH_FILE. After a deploy, the worker that holds the old version keeps serving
+ * it while the new one installs, and the new one then waits for the page to switch
+ * (src/pwa/register.ts), which a reload alone never did: a returning visitor kept the old version,
+ * with whatever the deploy fixed still broken in it, until every Snowlight tab had closed.
+ *
+ * With this, as a page is opened or reloaded while a newer version is installed and waiting, the
+ * worker asks the newer version to take over and answers with FRESH_PAGE, which reloads into it.
+ * The old page is never drawn and no old code runs. Only a GET for a page: every other request
+ * goes on to Workbox's routes as before. Imported scripts run before Workbox adds its own
+ * listener, so this one is first, and stops Workbox's for the page it answers. At most once in
+ * FRESH_SWITCH_GAP_MS: should the newer version not take over, the next page comes from the old
+ * one, as before.
+ */
+export function freshPageScript(): string {
+  return `// Opens a newer version that is installed and waiting as a page is opened (src/pwa/config.ts).
+let lastSwitch = -Infinity;
+self.addEventListener('fetch', (event) => {
+  const waiting = self.registration.waiting;
+  if (waiting === null || event.request.mode !== 'navigate' || event.request.method !== 'GET') {
+    return;
+  }
+  if (Date.now() - lastSwitch < ${String(FRESH_SWITCH_GAP_MS)}) return;
+  lastSwitch = Date.now();
+  event.stopImmediatePropagation();
+  waiting.postMessage(${JSON.stringify(SKIP_WAITING_MESSAGE)});
+  event.respondWith(
+    new Response(${JSON.stringify(FRESH_PAGE)}, {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    }),
+  );
 });
 `;
 }
@@ -594,7 +670,8 @@ export function workboxOptions(
     disableDevLogs: true,
     // Deletes the caches earlier builds kept (RETIRED_CACHES), as this worker takes over.
     // The notifications (PUSH_FILE): shown in the site's words, a tap opens the school.
-    importScripts: [RETIRE_FILE, PUSH_FILE],
+    // A page opened while a newer version waits comes from that one (FRESH_FILE).
+    importScripts: [RETIRE_FILE, FRESH_FILE, PUSH_FILE],
     cleanupOutdatedCaches: true,
     // The first worker takes the open page at once, so this visit's data is cached for offline.
     clientsClaim: true,
@@ -665,8 +742,8 @@ export function workboxOptions(
 /**
  * Adds to index.html, under the site base: the manifest link, the home-screen
  * icon iOS reads (it ignores manifest icons), and a black iOS status bar for
- * the installed app; and writes the script the worker imports to delete
- * retired caches (RETIRE_FILE).
+ * the installed app; and writes the scripts the worker imports to delete
+ * retired caches (RETIRE_FILE) and to open a newer version that waits (FRESH_FILE).
  */
 export function pwaHead(): Plugin {
   let base = '/';
@@ -677,6 +754,7 @@ export function pwaHead(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: RETIRE_FILE, source: retireCachesScript() });
+      this.emitFile({ type: 'asset', fileName: FRESH_FILE, source: freshPageScript() });
     },
     transformIndexHtml(): HtmlTagDescriptor[] {
       return [

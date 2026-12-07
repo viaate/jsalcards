@@ -10,14 +10,20 @@ import {
   CACHE_NAMES,
   LIVE_ROOT_ENV,
   LIVE_TIMEOUT_SECONDS,
+  FRESH_FILE,
+  FRESH_PAGE,
+  FRESH_SWITCH_GAP_MS,
+  FRESH_WAIT_MS,
   RETIRED_CACHES,
   PUSH_FILE,
   RETIRE_FILE,
+  SKIP_WAITING_MESSAGE,
   isRangeRequest,
   keepNewerClosings,
   onlyTiles,
   pwaHead,
   pwaOptions,
+  freshPageScript,
   retireCachesScript,
   routePatterns,
   workboxOptions,
@@ -164,7 +170,7 @@ describe('workboxOptions', () => {
   it('deletes the tile cache an earlier build kept, as its worker takes over', async () => {
     expect(RETIRED_CACHES).toContain('snowlight-tiles-v1');
     expect(Object.values(CACHE_NAMES)).not.toContain('snowlight-tiles-v1');
-    expect(workboxOptions('/').importScripts).toEqual([RETIRE_FILE, PUSH_FILE]);
+    expect(workboxOptions('/').importScripts).toEqual([RETIRE_FILE, FRESH_FILE, PUSH_FILE]);
     const listeners: ((event: { waitUntil(done: Promise<unknown>): void }) => void)[] = [];
     const deleted: string[] = [];
     runInNewContext(retireCachesScript(), {
@@ -184,6 +190,184 @@ describe('workboxOptions', () => {
     for (const listener of listeners) listener({ waitUntil: (done) => waits.push(done) });
     await Promise.all(waits);
     expect(deleted).toEqual([...RETIRED_CACHES]);
+  });
+
+  describe('as a page is opened while a newer version waits (FRESH_FILE)', () => {
+    interface FakeFetchEvent {
+      readonly request: { mode: string; method: string };
+      readonly answers: Response[];
+      stopped: boolean;
+      respondWith(response: Response): void;
+      stopImmediatePropagation(): void;
+    }
+    /** The worker's global scope as the script sees it, at `clock` milliseconds. */
+    function worker(waiting: { messages: unknown[] } | null) {
+      const listeners: ((event: FakeFetchEvent) => void)[] = [];
+      const clock = { now: 1_000_000 };
+      const registration = {
+        waiting:
+          waiting === null
+            ? null
+            : { postMessage: (message: unknown) => waiting.messages.push(message) },
+      };
+      runInNewContext(freshPageScript(), {
+        self: {
+          registration,
+          addEventListener: (type: string, listener: (typeof listeners)[number]) => {
+            expect(type).toBe('fetch');
+            listeners.push(listener);
+          },
+        },
+        Date: { now: () => clock.now },
+        Response,
+      });
+      expect(listeners).toHaveLength(1);
+      const [listener] = listeners;
+      const fetch = (mode = 'navigate', method = 'GET'): FakeFetchEvent => {
+        const event: FakeFetchEvent = {
+          request: { mode, method },
+          answers: [],
+          stopped: false,
+          respondWith(response) {
+            this.answers.push(response);
+          },
+          stopImmediatePropagation() {
+            this.stopped = true;
+          },
+        };
+        listener?.(event);
+        return event;
+      };
+      return { fetch, clock, registration };
+    }
+
+    it('asks the newer version to take over and answers the page with one that reloads into it', async () => {
+      const waiting = { messages: [] as unknown[] };
+      const { fetch } = worker(waiting);
+      const event = fetch();
+      expect(waiting.messages).toEqual([SKIP_WAITING_MESSAGE]);
+      expect(event.stopped).toBe(true);
+      expect(event.answers).toHaveLength(1);
+      const [answer] = event.answers;
+      expect(answer?.status).toBe(200);
+      expect(answer?.headers.get('cache-control')).toBe('no-store');
+      expect(answer?.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(await answer?.text()).toBe(FRESH_PAGE);
+    });
+
+    it('leaves every other request, and every page with nothing waiting, to Workbox', () => {
+      const waiting = { messages: [] as unknown[] };
+      const { fetch, registration } = worker(waiting);
+      for (const event of [
+        fetch('cors'),
+        fetch('no-cors'),
+        fetch('same-origin'),
+        fetch('navigate', 'POST'),
+      ]) {
+        expect(event.answers).toEqual([]);
+        expect(event.stopped).toBe(false);
+      }
+      expect(waiting.messages).toEqual([]);
+      registration.waiting = null;
+      const page = fetch();
+      expect(page.answers).toEqual([]);
+      expect(page.stopped).toBe(false);
+    });
+
+    it('switches at most once in FRESH_SWITCH_GAP_MS, so a version that never takes over cannot loop', () => {
+      const waiting = { messages: [] as unknown[] };
+      const { fetch, clock } = worker(waiting);
+      expect(fetch().answers).toHaveLength(1);
+      clock.now += FRESH_SWITCH_GAP_MS - 1;
+      const again = fetch();
+      expect(again.answers).toEqual([]);
+      expect(again.stopped).toBe(false);
+      clock.now += 1;
+      expect(fetch().answers).toHaveLength(1);
+      expect(waiting.messages).toEqual([SKIP_WAITING_MESSAGE, SKIP_WAITING_MESSAGE]);
+    });
+
+    describe('the page it answers with', () => {
+      /** FRESH_PAGE's script, run in a page the old worker serves; `newer` is what it finds. */
+      function answered(found: 'waiting' | 'switched' | 'none' | 'unread', controlled = true) {
+        const script = /<script>([\s\S]*)<\/script>/.exec(FRESH_PAGE)?.[1];
+        expect(script).toBeDefined();
+        const reload = vi.fn();
+        const timers: { ms: number; run: () => void }[] = [];
+        const changes: (() => void)[] = [];
+        const old = { name: 'old' };
+        const container = {
+          controller: controlled ? old : null,
+          addEventListener: (type: string, listener: () => void) => {
+            expect(type).toBe('controllerchange');
+            changes.push(listener);
+          },
+          getRegistration: () =>
+            found === 'unread'
+              ? Promise.reject(new Error('denied'))
+              : Promise.resolve({
+                  waiting: found === 'waiting' ? { name: 'new' } : null,
+                  active: found === 'switched' ? container.controller : old,
+                }),
+        };
+        runInNewContext(script ?? '', {
+          navigator: { serviceWorker: container },
+          location: { reload },
+          setTimeout: (run: () => void, ms: number) => timers.push({ run, ms }),
+        });
+        return { reload, timers, changes, container };
+      }
+
+      it('waits for the newer version to claim it, then reloads once', async () => {
+        const { reload, timers, changes, container } = answered('waiting');
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(reload).not.toHaveBeenCalled();
+        expect(timers.map((timer) => timer.ms)).toEqual([FRESH_WAIT_MS]);
+        container.controller = { name: 'new' };
+        for (const change of changes) change();
+        expect(reload).toHaveBeenCalledOnce();
+        for (const timer of timers) timer.run();
+        expect(reload).toHaveBeenCalledOnce();
+      });
+
+      it('reloads after FRESH_WAIT_MS when the newer version never takes over', async () => {
+        const { reload, timers } = answered('waiting');
+        await Promise.resolve();
+        expect(reload).not.toHaveBeenCalled();
+        for (const timer of timers) timer.run();
+        expect(reload).toHaveBeenCalledOnce();
+      });
+
+      it('reloads at once when the newer version took over before it looked', async () => {
+        const { reload } = answered('switched');
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(reload).toHaveBeenCalledOnce();
+      });
+
+      it('reloads at once with no worker in control, or when it cannot read the registration', async () => {
+        expect(answered('none', false).reload).toHaveBeenCalledOnce();
+        const unread = answered('unread');
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(unread.reload).toHaveBeenCalledOnce();
+      });
+
+      it('is black, as the site, so the switch shows no white flash', () => {
+        expect(FRESH_PAGE).toContain('<meta name="color-scheme" content="dark">');
+        expect(FRESH_PAGE).toContain('html{background:#000}');
+      });
+    });
+
+    it('is written into the build next to the worker', () => {
+      const emitted: { fileName: string; source: string }[] = [];
+      const plugin = pwaHead();
+      (plugin.generateBundle as unknown as (this: unknown) => void).call({
+        emitFile: (file: { fileName: string; source: string }) => emitted.push(file),
+      });
+      expect(emitted.find((file) => file.fileName === FRESH_FILE)?.source).toBe(freshPageScript());
+    });
   });
 
   it('caches only successful responses, never opaque ones or parts of files', () => {

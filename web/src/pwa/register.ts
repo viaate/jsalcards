@@ -4,15 +4,15 @@
  *
  * Updates follow the browser's own lifecycle by default: a new version
  * installs in the background and takes over once every Snowlight tab has
- * closed, so a page never mixes old code with new files; or as the site is
- * next opened, before the page starts (fresh.ts). `onUpdateReady` hears
- * about it; `applyUpdate` switches at once and reloads; `applyWhenHidden`
- * switches the next time the tab is hidden, where the reload is not seen and
- * the address bar (src/state) brings back the same view and school. Never as
- * the page itself goes (a reload, or leaving the site): the switch would race
- * the next page, which could still come from the old version and start
- * before it saw the switch; that page switches before it starts instead
- * (fresh.ts).
+ * closed, so a page never mixes old code with new files; or as a page of the
+ * site is next opened, which the worker answers with a reload from the new
+ * version (config.ts, FRESH_FILE). `onUpdateReady` hears about it;
+ * `applyUpdate` switches at once and reloads; `applyWhenHidden` switches the
+ * next time the tab is hidden, where the reload is not seen and the address
+ * bar (src/state) brings back the same view and school. Never as the page
+ * itself goes (a reload, or leaving the site): that switch would race the
+ * next page, which could then still come from the old version; the worker
+ * switches as it answers that page instead.
  */
 
 import { SKIP_WAITING_MESSAGE, SW_FILE } from './config';
@@ -194,7 +194,7 @@ export async function registerServiceWorker(
   };
   const onVisibilityChange = (): void => {
     if (hidden()) {
-      // Going: the next page switches before it starts (fresh.ts), and needs no reload from here.
+      // Going: the worker switches as it answers the next page (FRESH_FILE); no reload from here.
       if (leaving) return;
       if (reloadWhenHidden) reload();
       else if (updateReady && options.applyWhenHidden === true) skipWaiting();

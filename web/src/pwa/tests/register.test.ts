@@ -170,7 +170,7 @@ describe('updates', () => {
     expect(win.location.reload).toHaveBeenCalledOnce();
   });
 
-  it('with applyWhenHidden, never switches as the page itself goes: the next page does (fresh.ts)', async () => {
+  it('with applyWhenHidden, never switches as the page itself goes: the worker does, answering the next (FRESH_FILE)', async () => {
     const { win } = await startControlled({ applyWhenHidden: true });
     const next = win.container.registration.found();
     win.container.registration.installed();
