@@ -50,7 +50,10 @@ export interface RegisterOptions {
   base?: string;
   /** Called once a new version is installed and waiting. */
   onUpdateReady?: () => void;
-  /** Switch to a waiting version the next time the tab is hidden. Default false. */
+  /**
+   * Switch to a waiting version the next time the tab is hidden, but not as the page itself goes
+   * (the old worker switches as it answers the next page). Default false.
+   */
   applyWhenHidden?: boolean;
   /** How often an open, visible page looks for a new version. Default one hour. */
   checkEveryMs?: number;

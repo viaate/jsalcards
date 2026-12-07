@@ -245,16 +245,36 @@ self.addEventListener('activate', (event) => {
 /** How long the page the worker answers with waits for the newer version before it reloads. */
 export const FRESH_WAIT_MS = 3_000;
 
+/** The device's kept theme (src/theme/event.ts THEME_STORAGE_KEY; a test holds them equal). */
+export const FRESH_THEME_KEY = 'snowlight:theme';
+
 /**
- * What the worker answers a page with as it switches (freshPageScript): a black page, as the
- * site's own background, that reloads once the newer version has taken over and claimed it, and
- * at once when it already has; or after FRESH_WAIT_MS whatever happened, from whichever version
- * is in place then. The old worker cannot simply answer with a reload: while an open page of the
- * old version keeps it busy, the newer version takes over only once it is idle, so the reload
+ * The background of each released theme with a light scheme (src/theme/themes.ts; a test holds
+ * them equal), for FRESH_PAGE: every other theme's is near black, as the page's own is.
+ */
+export const FRESH_LIGHT_BACKGROUNDS: Readonly<Record<string, string>> = Object.freeze({
+  daylight: '#e9ecef',
+});
+
+/**
+ * What the worker answers a page with as it switches (freshPageScript): a blank page in the
+ * site's background (the kept theme's, where that is light) that reloads once the newer version
+ * has taken over and claimed it, and at once when it already has; or after FRESH_WAIT_MS
+ * whatever happened. The old worker cannot simply answer with a reload: while it is busy with
+ * requests an open page made, the newer version takes over only once it is idle, so the reload
  * could still reach the old one. It reloads at most once.
  */
-export const FRESH_PAGE = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark"><style>html{background:#000}</style><script>
+export const FRESH_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Snowlight</title><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><style>html{background:#000}</style><script>
 (function () {
+  try {
+    var kept = JSON.parse(localStorage.getItem(${JSON.stringify(FRESH_THEME_KEY)}) || 'null');
+    var light = ${JSON.stringify(FRESH_LIGHT_BACKGROUNDS)};
+    if (kept && Object.prototype.hasOwnProperty.call(light, kept.id)) {
+      document.documentElement.style.background = light[kept.id];
+      document.querySelector('meta[name=theme-color]').content = light[kept.id];
+      document.querySelector('meta[name=color-scheme]').content = 'light';
+    }
+  } catch (e) {}
   var done = false;
   var go = function () {
     if (done) return;
@@ -281,28 +301,50 @@ export const FRESH_PAGE = `<!doctype html><meta charset="utf-8"><meta name="colo
  * worker asks the newer version to take over and answers with FRESH_PAGE, which reloads into it.
  * The old page is never drawn and no old code runs. Only a GET for a page: every other request
  * goes on to Workbox's routes as before. Imported scripts run before Workbox adds its own
- * listener, so this one is first, and stops Workbox's for the page it answers. At most once in
- * FRESH_SWITCH_GAP_MS: should the newer version not take over, the next page comes from the old
- * one, as before.
+ * listener, so this one is first, and stops Workbox's for the page it answers.
+ *
+ * At most one switch in FRESH_SWITCH_GAP_MS. A page opened again within it while the newer
+ * version still waits (FRESH_PAGE's own reload, once FRESH_WAIT_MS is up, when this worker is
+ * still busy with requests an open page made) comes from the network, where the newer version
+ * is deployed, rather than from the old copy; from the old copy only when the network fails. The
+ * newer version then takes over the page once this worker is idle.
  */
 export function freshPageScript(): string {
   return `// Opens a newer version that is installed and waiting as a page is opened (src/pwa/config.ts).
-let lastSwitch = -Infinity;
-self.addEventListener('fetch', (event) => {
-  const waiting = self.registration.waiting;
-  if (waiting === null || event.request.mode !== 'navigate' || event.request.method !== 'GET') {
-    return;
-  }
-  if (Date.now() - lastSwitch < ${String(FRESH_SWITCH_GAP_MS)}) return;
-  lastSwitch = Date.now();
-  event.stopImmediatePropagation();
-  waiting.postMessage(${JSON.stringify(SKIP_WAITING_MESSAGE)});
-  event.respondWith(
-    new Response(${JSON.stringify(FRESH_PAGE)}, {
-      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
-    }),
-  );
-});
+(() => {
+  let lastSwitch = -Infinity;
+  self.addEventListener('fetch', (event) => {
+    const waiting = self.registration.waiting;
+    if (waiting === null || event.request.mode !== 'navigate' || event.request.method !== 'GET') {
+      return;
+    }
+    event.stopImmediatePropagation();
+    if (Date.now() - lastSwitch < ${String(FRESH_SWITCH_GAP_MS)}) {
+      const scope = new URL(self.registration.scope);
+      const url = new URL(event.request.url);
+      const shell = url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html';
+      event.respondWith(
+        fetch(event.request)
+          .catch(() =>
+            shell ? caches.match(new URL('index.html', scope).href, { ignoreSearch: true }) : undefined,
+          )
+          .then((response) => response || Response.error()),
+      );
+      return;
+    }
+    lastSwitch = Date.now();
+    event.respondWith(
+      new Response(${JSON.stringify(FRESH_PAGE)}, {
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+      }),
+    );
+    try {
+      waiting.postMessage(${JSON.stringify(SKIP_WAITING_MESSAGE)});
+    } catch (error) {
+      // A worker that went redundant meanwhile: the page FRESH_PAGE reloads comes from this one.
+    }
+  });
+})();
 `;
 }
 
@@ -622,7 +664,10 @@ export function isCacheUpdatedMessage(data: unknown): data is CacheUpdatedMessag
   return typeof cacheName === 'string' && typeof updatedURL === 'string';
 }
 
-/** What the page posts to a waiting worker to make it take over (generateSW listens for it). */
+/**
+ * What the page (register.ts), or the old worker as it answers a page (FRESH_FILE), posts to a
+ * waiting worker to make it take over (generateSW listens for it).
+ */
 export const SKIP_WAITING_MESSAGE = Object.freeze({ type: 'SKIP_WAITING' });
 
 /** The home-screen icon iOS reads from a <link>. */
@@ -675,7 +720,8 @@ export function workboxOptions(
     cleanupOutdatedCaches: true,
     // The first worker takes the open page at once, so this visit's data is cached for offline.
     clientsClaim: true,
-    // Updates wait; the page decides when to switch (register.ts).
+    // Updates wait: the page decides when to switch (register.ts), or the old worker does as it
+    // answers a page (FRESH_FILE).
     skipWaiting: false,
     navigateFallback: 'index.html',
     navigateFallbackAllowlist: [patterns.navigation],

@@ -186,6 +186,15 @@ describe('updates', () => {
     expect(next.messages).toEqual([SKIP_WAITING_MESSAGE]);
   });
 
+  it('with applyWhenHidden, never switches for a version that finishes installing as the page goes', async () => {
+    const { win } = await startControlled({ applyWhenHidden: true });
+    win.dispatchEvent(new Event('pagehide'));
+    win.setVisibility('hidden');
+    const next = win.container.registration.found();
+    win.container.registration.installed();
+    expect(next.messages).toEqual([]);
+  });
+
   it('as the page goes, never reloads it for a switch another tab made', async () => {
     const { win } = await startControlled();
     const next = win.container.registration.found();

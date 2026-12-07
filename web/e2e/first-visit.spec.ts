@@ -596,6 +596,39 @@ async function switchToUpdate(page: Page): Promise<void> {
     .toBe(true);
 }
 
+/** The first script a build's page names: which build a page came from. */
+function entryOf(deploy: Deploy): string {
+  const html = readFileSync(path.join(deploy.root, 'index.html'), 'utf8');
+  const entry = /<script type="module"[^>]* src="([^"]+)"/.exec(html)?.[1];
+  if (entry === undefined) throw new Error(`no first script in ${deploy.root}/index.html`);
+  return entry;
+}
+
+/** The first script the page in `page` names. */
+async function runningEntry(page: Page): Promise<string | null> {
+  return page.evaluate(
+    () => document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null,
+  );
+}
+
+/** Resolves once the page is under the worker that is the registration's active one. */
+async function underActiveWorker(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          return (
+            registration?.waiting === null &&
+            registration.active !== null &&
+            navigator.serviceWorker.controller === registration.active
+          );
+        }),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+}
+
 /**
  * Once the worker has the page and has what the page read in its caches, and the network has
  * gone quiet: each data file read was asked of the server once, and nothing else was.
@@ -986,6 +1019,119 @@ test('after a deploy that renames the index and the directory, each new file is 
   } finally {
     await visit.context.close();
     await site.stop();
+  }
+});
+
+test('after a deploy, a reload opens the new build: the old worker switches as it answers it', async ({
+  browser,
+}) => {
+  const site = await serve();
+  const visit = await firstVisit(browser, site);
+  const { page } = visit;
+  try {
+    await settle(page);
+    await takenOver(page);
+    expect(await runningEntry(page)).toBe(entryOf(deployed));
+
+    // The deploy: the new worker installs and waits, as the page's own check finds it.
+    site.deploy(redeployed.root);
+    await installUpdate(page);
+    // A reload alone, the page never told to switch (src/pwa/config.ts, FRESH_FILE): the old
+    // worker answers it with the page that waits for the new one, then reloads into it.
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        asked.push(request.url());
+      }
+    });
+    await page.reload();
+    await settle(page);
+    expect(await runningEntry(page)).toBe(entryOf(redeployed));
+    expect(asked).toEqual([site.url(), site.url()]);
+    await underActiveWorker(page);
+    await zoomPast5(page);
+    await expectDust(page, redeployed);
+    expect(visit.problems).toEqual([]);
+  } finally {
+    await visit.context.close();
+    await site.stop();
+  }
+});
+
+test('after a deploy, a new tab opens the new build at its own address while an old tab stays open, and the old tab reloads once a script of its build cannot load', async ({
+  browser,
+}) => {
+  const site = await serve();
+  const visit = await firstVisit(browser, site);
+  const { context, page } = visit;
+  try {
+    await settle(page);
+    await takenOver(page);
+    site.deploy(redeployed.root);
+    await installUpdate(page);
+
+    const address = '?at=39.0,-94.6,6';
+    const next = await context.newPage();
+    const problems: string[] = [];
+    next.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
+    const asked: string[] = [];
+    next.on('request', (request) => {
+      if (request.isNavigationRequest() && request.frame() === next.mainFrame()) {
+        asked.push(request.url());
+      }
+    });
+    await next.goto(site.url(address));
+    await settle(next);
+    expect(await runningEntry(next)).toBe(entryOf(redeployed));
+    // The page that waits for the new worker, then its reload: both at the address asked for.
+    expect(asked).toEqual([site.url(address), site.url(address)]);
+    await underActiveWorker(next);
+    await expectDust(next, redeployed);
+    expect(problems).toEqual([]);
+
+    // The old tab, still open, is the new worker's now, and still runs the old build. A script of
+    // its build it has yet to load is gone with that build: it reloads into the new one.
+    expect(await runningEntry(page)).toBe(entryOf(deployed));
+    await underActiveWorker(page);
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError')));
+    await reloaded;
+    await settle(page);
+    expect(await runningEntry(page)).toBe(entryOf(redeployed));
+    // Once under the worker it started under, a script that cannot load reloads nothing.
+    let navigated = false;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) navigated = true;
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError')));
+    await page.waitForTimeout(1_000);
+    expect(navigated).toBe(false);
+  } finally {
+    await context.close();
+    await site.stop();
+  }
+});
+
+test('after a deploy, offline, a reload opens the new build from what its worker installed', async ({
+  browser,
+}) => {
+  const site = await serve();
+  const visit = await firstVisit(browser, site);
+  const { context, page } = visit;
+  try {
+    await settle(page);
+    await takenOver(page);
+    site.deploy(redeployed.root);
+    await installUpdate(page);
+    await site.stop();
+    await context.setOffline(true);
+    await page.reload();
+    await expect.poll(() => runningEntry(page), { timeout: 30_000 }).toBe(entryOf(redeployed));
+    await underActiveWorker(page);
+    await expect(page.locator('input.search-input')).toBeVisible();
+    expect(visit.problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+  } finally {
+    await context.close();
   }
 });
 

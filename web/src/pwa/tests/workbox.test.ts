@@ -11,8 +11,10 @@ import {
   LIVE_ROOT_ENV,
   LIVE_TIMEOUT_SECONDS,
   FRESH_FILE,
+  FRESH_LIGHT_BACKGROUNDS,
   FRESH_PAGE,
   FRESH_SWITCH_GAP_MS,
+  FRESH_THEME_KEY,
   FRESH_WAIT_MS,
   RETIRED_CACHES,
   PUSH_FILE,
@@ -29,6 +31,9 @@ import {
   workboxOptions,
 } from '../config';
 import { LIVE_AHEAD_MS, LIVE_AHEAD_OF_ANSWER_MS } from '../../data/live';
+import { copy } from '../../copy';
+import { THEME_STORAGE_KEY } from '../../theme/event';
+import { THEMES } from '../../theme/themes';
 
 const SITE = 'https://snow.test';
 
@@ -194,21 +199,30 @@ describe('workboxOptions', () => {
 
   describe('as a page is opened while a newer version waits (FRESH_FILE)', () => {
     interface FakeFetchEvent {
-      readonly request: { mode: string; method: string };
-      readonly answers: Response[];
+      readonly request: { mode: string; method: string; url: string };
+      readonly answers: (Response | Promise<Response>)[];
       stopped: boolean;
-      respondWith(response: Response): void;
+      respondWith(response: Response | Promise<Response>): void;
       stopImmediatePropagation(): void;
     }
-    /** The worker's global scope as the script sees it, at `clock` milliseconds. */
-    function worker(waiting: { messages: unknown[] } | null) {
+    const SCOPE = `${SITE}/`;
+    /** The worker's global scope as the script sees it, at `clock.now` milliseconds. */
+    function worker(waiting: { messages: unknown[]; fails?: boolean } | null) {
       const listeners: ((event: FakeFetchEvent) => void)[] = [];
       const clock = { now: 1_000_000 };
+      const network = { fails: false, asked: [] as string[] };
+      const cached: { url: string; options: unknown }[] = [];
       const registration = {
+        scope: SCOPE,
         waiting:
           waiting === null
             ? null
-            : { postMessage: (message: unknown) => waiting.messages.push(message) },
+            : {
+                postMessage: (message: unknown) => {
+                  if (waiting.fails === true) throw new DOMException('gone', 'InvalidStateError');
+                  waiting.messages.push(message);
+                },
+              },
       };
       runInNewContext(freshPageScript(), {
         self: {
@@ -219,13 +233,30 @@ describe('workboxOptions', () => {
           },
         },
         Date: { now: () => clock.now },
+        URL,
         Response,
+        fetch: (request: { url: string }) => {
+          network.asked.push(request.url);
+          return network.fails
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : Promise.resolve(new Response('from the network'));
+        },
+        caches: {
+          match: (url: string, options: unknown) => {
+            cached.push({ url, options });
+            return Promise.resolve(new Response('the old copy'));
+          },
+        },
       });
       expect(listeners).toHaveLength(1);
       const [listener] = listeners;
-      const fetch = (mode = 'navigate', method = 'GET'): FakeFetchEvent => {
+      const fetch = (
+        mode = 'navigate',
+        method = 'GET',
+        url = `${SITE}/?mode=flights`,
+      ): FakeFetchEvent => {
         const event: FakeFetchEvent = {
-          request: { mode, method },
+          request: { mode, method, url },
           answers: [],
           stopped: false,
           respondWith(response) {
@@ -238,7 +269,7 @@ describe('workboxOptions', () => {
         listener?.(event);
         return event;
       };
-      return { fetch, clock, registration };
+      return { fetch, clock, registration, network, cached };
     }
 
     it('asks the newer version to take over and answers the page with one that reloads into it', async () => {
@@ -248,7 +279,7 @@ describe('workboxOptions', () => {
       expect(waiting.messages).toEqual([SKIP_WAITING_MESSAGE]);
       expect(event.stopped).toBe(true);
       expect(event.answers).toHaveLength(1);
-      const [answer] = event.answers;
+      const answer = event.answers[0] as Response | undefined;
       expect(answer?.status).toBe(200);
       expect(answer?.headers.get('cache-control')).toBe('no-store');
       expect(answer?.headers.get('content-type')).toBe('text/html; charset=utf-8');
@@ -277,19 +308,62 @@ describe('workboxOptions', () => {
     it('switches at most once in FRESH_SWITCH_GAP_MS, so a version that never takes over cannot loop', () => {
       const waiting = { messages: [] as unknown[] };
       const { fetch, clock } = worker(waiting);
-      expect(fetch().answers).toHaveLength(1);
+      expect(fetch().answers[0]).toBeInstanceOf(Response);
       clock.now += FRESH_SWITCH_GAP_MS - 1;
       const again = fetch();
-      expect(again.answers).toEqual([]);
-      expect(again.stopped).toBe(false);
+      expect(again.answers[0]).toBeInstanceOf(Promise);
       clock.now += 1;
-      expect(fetch().answers).toHaveLength(1);
+      expect(fetch().answers[0]).toBeInstanceOf(Response);
       expect(waiting.messages).toEqual([SKIP_WAITING_MESSAGE, SKIP_WAITING_MESSAGE]);
     });
 
+    it('within the gap, while the newer version still waits, answers from the network, not the old copy', async () => {
+      const waiting = { messages: [] as unknown[] };
+      const { fetch, clock, network, cached } = worker(waiting);
+      fetch();
+      clock.now += FRESH_WAIT_MS;
+      const reload = fetch();
+      expect(reload.stopped).toBe(true);
+      expect(await (await reload.answers[0])?.text()).toBe('from the network');
+      expect(network.asked).toEqual([`${SITE}/?mode=flights`]);
+      expect(cached).toEqual([]);
+      expect(waiting.messages).toEqual([SKIP_WAITING_MESSAGE]);
+    });
+
+    it("within the gap, with no network, answers the site's own page from the old copy, any other with an error", async () => {
+      const waiting = { messages: [] as unknown[] };
+      const { fetch, network, cached } = worker(waiting);
+      fetch();
+      network.fails = true;
+      for (const url of [`${SITE}/`, `${SITE}/?at=39,-94.6,6`, `${SITE}/index.html`]) {
+        expect(await (await fetch('navigate', 'GET', url).answers[0])?.text()).toBe('the old copy');
+      }
+      expect(cached).toEqual(
+        Array.from({ length: 3 }, () => ({
+          url: `${SITE}/index.html`,
+          options: { ignoreSearch: true },
+        })),
+      );
+      const other = await fetch('navigate', 'GET', `${SITE}/privacy.html`).answers[0];
+      expect(other?.type).toBe('error');
+      expect(cached).toHaveLength(3);
+    });
+
+    it('answers the page even when the waiting worker cannot be told, as one gone redundant', async () => {
+      const waiting = { messages: [] as unknown[], fails: true };
+      const { fetch } = worker(waiting);
+      const event = fetch();
+      expect(event.stopped).toBe(true);
+      expect(await (event.answers[0] as Response).text()).toBe(FRESH_PAGE);
+    });
+
     describe('the page it answers with', () => {
-      /** FRESH_PAGE's script, run in a page the old worker serves; `newer` is what it finds. */
-      function answered(found: 'waiting' | 'switched' | 'none' | 'unread', controlled = true) {
+      /** FRESH_PAGE's script, run in a page the old worker serves; `found` is what it finds. */
+      function answered(
+        found: 'waiting' | 'activated' | 'switched' | 'none' | 'unread' | 'unregistered',
+        controlled = true,
+        theme: string | null = null,
+      ) {
         const script = /<script>([\s\S]*)<\/script>/.exec(FRESH_PAGE)?.[1];
         expect(script).toBeDefined();
         const reload = vi.fn();
@@ -302,20 +376,38 @@ describe('workboxOptions', () => {
             expect(type).toBe('controllerchange');
             changes.push(listener);
           },
-          getRegistration: () =>
-            found === 'unread'
-              ? Promise.reject(new Error('denied'))
-              : Promise.resolve({
-                  waiting: found === 'waiting' ? { name: 'new' } : null,
-                  active: found === 'switched' ? container.controller : old,
-                }),
+          getRegistration: () => {
+            if (found === 'unread') return Promise.reject(new Error('denied'));
+            if (found === 'unregistered') return Promise.resolve(undefined);
+            return Promise.resolve({
+              waiting: found === 'waiting' ? { name: 'new' } : null,
+              active:
+                found === 'activated'
+                  ? { name: 'new' }
+                  : found === 'switched'
+                    ? container.controller
+                    : old,
+            });
+          },
         };
+        const metas: Record<string, { content: string }> = {
+          'meta[name=theme-color]': { content: '#000000' },
+          'meta[name=color-scheme]': { content: 'dark' },
+        };
+        const root = { style: { background: '' } };
         runInNewContext(script ?? '', {
           navigator: { serviceWorker: container },
           location: { reload },
           setTimeout: (run: () => void, ms: number) => timers.push({ run, ms }),
+          localStorage: {
+            getItem: (key: string) =>
+              key === FRESH_THEME_KEY && theme !== null ? JSON.stringify({ id: theme }) : null,
+          },
+          document: { documentElement: root, querySelector: (selector: string) => metas[selector] },
+          JSON,
+          Object,
         });
-        return { reload, timers, changes, container };
+        return { reload, timers, changes, container, root, metas };
       }
 
       it('waits for the newer version to claim it, then reloads once', async () => {
@@ -346,6 +438,46 @@ describe('workboxOptions', () => {
         expect(reload).toHaveBeenCalledOnce();
       });
 
+      it('waits for a newer version that has activated but not yet claimed it', async () => {
+        const { reload, changes } = answered('activated');
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(reload).not.toHaveBeenCalled();
+        for (const change of changes) change();
+        expect(reload).toHaveBeenCalledOnce();
+      });
+
+      it('reloads at once when the page has no registration', async () => {
+        const { reload } = answered('unregistered');
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(reload).toHaveBeenCalledOnce();
+      });
+
+      it("takes a light kept theme's background, so the switch shows no flash in it", () => {
+        const light = answered('waiting', true, 'daylight');
+        expect(light.root.style.background).toBe('#e9ecef');
+        expect(light.metas['meta[name=theme-color]']?.content).toBe('#e9ecef');
+        expect(light.metas['meta[name=color-scheme]']?.content).toBe('light');
+        for (const theme of [null, 'midnight', 'aurora', 'constructor']) {
+          const dark = answered('waiting', true, theme);
+          expect(dark.root.style.background).toBe('');
+          expect(dark.metas['meta[name=color-scheme]']?.content).toBe('dark');
+        }
+      });
+
+      it('knows every light theme and the key the device keeps its theme under', () => {
+        expect(FRESH_THEME_KEY).toBe(THEME_STORAGE_KEY);
+        expect(FRESH_LIGHT_BACKGROUNDS).toEqual(
+          Object.fromEntries(
+            Object.values(THEMES)
+              .filter((theme): theme is NonNullable<typeof theme> => theme?.scheme === 'light')
+              .map((theme) => [theme.id, theme.tokens.bg]),
+          ),
+        );
+        expect(THEMES.midnight.tokens.bg).toBe('#000000');
+      });
+
       it('reloads at once with no worker in control, or when it cannot read the registration', async () => {
         expect(answered('none', false).reload).toHaveBeenCalledOnce();
         const unread = answered('unread');
@@ -354,9 +486,12 @@ describe('workboxOptions', () => {
         expect(unread.reload).toHaveBeenCalledOnce();
       });
 
-      it('is black, as the site, so the switch shows no white flash', () => {
+      it('is black, as the site, titled and in English, so the switch shows no flash', () => {
         expect(FRESH_PAGE).toContain('<meta name="color-scheme" content="dark">');
+        expect(FRESH_PAGE).toContain('<meta name="theme-color" content="#000000">');
         expect(FRESH_PAGE).toContain('html{background:#000}');
+        expect(FRESH_PAGE).toContain(`<title>${copy.appName}</title>`);
+        expect(FRESH_PAGE).toContain('<html lang="en">');
       });
     });
 

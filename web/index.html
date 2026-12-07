@@ -2305,7 +2305,18 @@
             }
           } catch (e) {}
         };
+        // A page of an older build that a newer one's worker has taken over (src/pwa/config.ts,
+        // FRESH_FILE): its own files are gone, so a script it has yet to load fails. It reloads
+        // into the newer build, whose worker it then started under: once.
+        var worker = null;
+        try {
+          worker = navigator.serviceWorker.controller;
+        } catch (e) {}
         addEventListener('vite:preloadError', function () {
+          try {
+            var now = navigator.serviceWorker.controller;
+            if (worker && now && now !== worker) return location.reload();
+          } catch (e) {}
           if (window.snowlightUnmark) window.snowlightUnmark();
         });
         try {
