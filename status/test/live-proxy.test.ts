@@ -69,6 +69,15 @@ test('an allowlisted file is read from the live host and passed on with its head
     'predictions/standing/7c4cc6e710a6.json',
     'live/season.json',
     'live/days/2026-01-12.json',
+    'flights/latest.json',
+    'flights/live/slot-0.json',
+    'flights/live/slot-2.json',
+    'flights/track-record.json',
+    'flights/waivers.json',
+    'flights/routes/mci.json',
+    'flights/records/den.json',
+    'flights/replays/index.json',
+    'flights/replays/den-2025-01-05.json',
   ]) {
     const live = host(() => ok());
     const response = await serveLive(ask(path), live.fetch);
@@ -114,6 +123,17 @@ test('any other path is a 404 that never reaches the live host', async () => {
     'predictions/standing/7C4CC6E710A6.json',
     'predictions/standing/7c4cc6e710a.json',
     'v1/live/closings.json',
+    'flights/',
+    'flights/live/slot-3.json',
+    'flights/live/slot-1.json.bak',
+    'flights/routes/MCI.json',
+    'flights/routes/kmci.json',
+    'flights/routes/mc.json',
+    'flights/records/den/x.json',
+    'flights/replays/den-2025-1-05.json',
+    'flights/replays/index.jsonx',
+    'flights/model.json',
+    'flights/latest.json/',
   ]) {
     const live = host(() => ok());
     const response = await serveLive(ask(path), live.fetch);

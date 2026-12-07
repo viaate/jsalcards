@@ -37,10 +37,13 @@ export const LIVE_PREFIX = '/api/live/v1/';
 /**
  * The files the map reads from the live root (web/src/data/files.ts withLiveRoot): the
  * closings, the chances and the season counts, a day's closings by its date, and the standing
- * file the chances name by its stamp (web/src/data/standing.ts, beside predictions/latest.json).
+ * file the chances name by its stamp (web/src/data/standing.ts, beside predictions/latest.json);
+ * and the files Flights reads (web/src/modes/flights/data.ts createFlightsFiles): the newest pass
+ * and the slot it names, the track record, the waivers, an airport's routes and record by its
+ * code, and the storm replays with their index.
  */
 export const LIVE_PATHS =
-  /^(?:live\/closings\.json|predictions\/latest\.json|predictions\/standing\/[0-9a-f]{12}\.json|live\/season\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json)$/;
+  /^(?:live\/closings\.json|predictions\/latest\.json|predictions\/standing\/[0-9a-f]{12}\.json|live\/season\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/(?:latest|track-record|waivers)\.json|flights\/live\/slot-[0-2]\.json|flights\/(?:routes|records)\/[a-z0-9]{3}\.json|flights\/replays\/(?:index|[a-z0-9]{3}-\d{4}-\d{2}-\d{2})\.json)$/;
 
 /** The longest an answer is kept at the edge: a minute. */
 export const LIVE_EDGE_TTL_SECONDS = 60;

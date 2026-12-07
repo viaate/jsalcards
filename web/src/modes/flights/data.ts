@@ -7,6 +7,7 @@
  */
 import { liveRootOf } from '../../pwa/config';
 import { dataRootFor } from '../../data/files';
+import { liveFetch } from '../../data/live-roots';
 import { clock, clockAt, faaEndedFact, faaFact } from '../../copy-flights';
 import type { Fact } from '../../copy-flights';
 import { addDays, localParts } from './chance';
@@ -687,7 +688,9 @@ export interface FlightsFiles {
 }
 
 export function createFlightsFiles(
-  fetcher: Fetcher = (url, init) => fetch(url, init),
+  // Through both live roots, as the Schools files are: a network that blocks the live host by
+  // name reads the same files through the site's own second root (data/live-roots.ts).
+  fetcher: Fetcher = liveFetch,
   root: string = flightsRoot(),
   shipped: string = shippedAirportsUrl(),
   readsWaivers: boolean = WAIVERS_PUBLISHED,

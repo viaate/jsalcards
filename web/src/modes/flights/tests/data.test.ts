@@ -23,6 +23,7 @@ import {
   testYearReadBefore,
   trackRecordFits,
 } from '../data';
+import { rootedFetch } from '../../../data/live-roots';
 import type { FlightsAirportLive, FlightsTrackRecord } from '../../../types/generated';
 import { airportLive, liveFile } from './fixtures';
 
@@ -97,6 +98,44 @@ describe('the live file', () => {
       'https://live.invalid/v1/flights/live/slot-0.json',
     ]);
     expect(asked.every(([, init]) => init?.cache === 'no-cache')).toBe(true);
+  });
+
+  it('reads through the second live root when a network blocks the live host by name', async () => {
+    // A school's filter closes every connection to the live host; the site's own root serves the
+    // same files (data/live-roots.ts), as the Schools files are read there.
+    const primary = 'https://live.invalid/v1/';
+    const fallback = 'https://site.invalid/api/live/v1/';
+    const routes = { schema_version: 1, code: 'MCI', months: [] };
+    const asked: string[] = [];
+    const fetch = (url: string): Promise<Response> => {
+      asked.push(url);
+      if (url.startsWith(primary)) return Promise.reject(new TypeError('Failed to fetch'));
+      const rest = url.slice(fallback.length);
+      const body =
+        rest === 'flights/latest.json'
+          ? latest
+          : rest === 'flights/live/slot-0.json'
+            ? file
+            : rest === 'flights/routes/mci.json'
+              ? routes
+              : null;
+      return Promise.resolve(
+        body === null ? new Response('', { status: 404 }) : Response.json(body),
+      );
+    };
+    const files = createFlightsFiles(
+      rootedFetch({ primary, fallback, fetch, store: null }),
+      primary,
+      'https://site.invalid/flights/airports.json',
+    );
+    const read = await files.live();
+    expect(read).not.toBeNull();
+    expect(isStale(read, MADE_MS)).toBe(false);
+    expect(read?.byCode.get('MCI')?.today).toBe('2026-01-05');
+    expect(await files.routes('MCI')).toEqual(routes);
+    expect(asked).toContain(`${fallback}flights/latest.json`);
+    expect(asked).toContain(`${fallback}flights/live/slot-0.json`);
+    expect(asked).toContain(`${fallback}flights/routes/mci.json`);
   });
 
   it('reads the site’s own airports, never the host’s', async () => {
