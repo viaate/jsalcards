@@ -19,10 +19,15 @@ describe('the competitor scoreboard', () => {
     expect(board).not.toBeNull();
     const live = board?.live;
     expect(live?.units.school_day?.winner).toBe('theirs');
-    expect(live?.units.school_day?.ours.brier).toBeCloseTo(0.15729, 5);
+    expect(live?.units.school_day?.ours.brier).toBeCloseTo(0.15244, 5);
     expect(live?.units.zip_day?.rows).toBe(6);
     expect(live?.units.district_day).toBeDefined();
     expect(live?.splits.alert?.map(([name]) => name)).toEqual(['alert', 'no_alert']);
+    expect(live?.splits.season?.map(([name]) => name)).toEqual(['2026-27']);
+    // Nothing closed in the upper midwest's rows: no side is called better there.
+    const midwest = live?.splits.region?.find(([name]) => name === 'upper_midwest');
+    expect(midwest?.[1].winner).toBe('none');
+    expect(live?.folds).toEqual({});
     expect(live?.bands.map((band) => band.band)).toEqual([
       'little_or_none',
       'delay_likely',
@@ -31,11 +36,21 @@ describe('the competitor scoreboard', () => {
     ]);
     expect(live?.days).toHaveLength(2);
     expect(live?.theirsMost.length).toBeGreaterThan(0);
-    expect(live?.worstOurs[0]?.zip).toBe('00002');
+    expect(live?.worstOurs[0]?.zip).toBe('00001');
     expect(live?.since).toBe('2026-12-03');
     expect(board?.live_winter?.units.school_day?.rows).toBe(5);
     expect(board?.backtest?.units.school_day?.winner).toBe('ours');
     expect(board?.backtest?.gains).toEqual([]);
+    expect(board?.backtest?.splits.season?.map(([name, row]) => [name, row.winner])).toEqual([
+      ['2020-21', 'theirs'],
+      ['2023-24', 'ours'],
+    ]);
+    expect(board?.backtest?.folds['2020-21']).toEqual({
+      trainingRows: 507,
+      trainingClosings: 316,
+      thin: true,
+    });
+    expect(board?.backtest?.folds['2023-24']?.thin).toBe(false);
   });
 
   it('refuses what does not read, and a board that scored nothing', () => {
@@ -66,6 +81,23 @@ describe('the competitor scoreboard', () => {
     expect(kept?.days).toEqual([]);
     expect(kept?.bands).toEqual([]);
     expect(kept?.worstOurs).toEqual([]);
+    const folded = boardOf({
+      units: {
+        school_day: {
+          rows: 1,
+          weight: 1,
+          winner: 'none',
+          margin: 0,
+          ours: { brier: 0.1, log_loss: 0.3, mean: 0.1 },
+          theirs: { brier: 0.1, log_loss: 0.3, mean: 0.1 },
+        },
+      },
+      folds: { '2020-21': { training_rows: 5, training_closings: 1 }, bad: { thin: true }, x: 3 },
+    });
+    expect(folded?.units.school_day?.winner).toBe('none');
+    expect(folded?.folds).toEqual({
+      '2020-21': { trainingRows: 5, trainingClosings: 1, thin: false },
+    });
   });
 
   it('sits beside the chances on the live root', () => {

@@ -1379,58 +1379,101 @@ test.describe('the admin view with a directory', () => {
     await expect(headline.getByText('Ahead', { exact: true })).toBeVisible();
     const liveShare = await headline.locator('.tile').last().locator('.value').textContent();
     await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Competitor');
-    await expect(headline.getByText('0.1573')).toBeVisible();
-    await expect(headline.getByText('0.0982')).toBeVisible();
+    await expect(headline.getByText('0.1524')).toBeVisible();
+    await expect(headline.getByText('0.0863')).toBeVisible();
     await expect(page.getByTestId('competitor-scores').getByRole('row')).toHaveCount(8);
     const breakdown = page.getByTestId('competitor-breakdown');
     await expect(breakdown.getByRole('rowheader', { name: 'No winter alert' })).toBeVisible();
+    await page.getByTestId('competitor-split').selectOption('region');
+    // Nothing closed in the upper midwest's rows: neither side is called ahead there.
+    await expect(
+      breakdown
+        .getByRole('row', { name: /Upper midwest/u })
+        .getByRole('cell')
+        .last(),
+    ).toHaveText('No closings');
     await page.getByTestId('competitor-split').selectOption('state');
     await expect(breakdown.getByRole('rowheader', { name: 'CO' })).toBeVisible();
+    await expect(page.getByTestId('competitor-calibration-title')).toHaveText(
+      'Calibration, school-days',
+    );
+    await expect(page.getByTestId('competitor-calibration').getByRole('columnheader')).toHaveCount(
+      7,
+    );
     await expect(page.getByTestId('competitor-days').getByRole('row')).toHaveCount(3);
     await expect(page.getByTestId('competitor-zips')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Our worst misses' })).toBeVisible();
     await page.getByLabel('Counted by').selectOption('zip_day');
     await expect(headline.getByText('ZIP code days')).toBeVisible();
+    await expect(page.getByTestId('competitor-calibration-title')).toHaveText(
+      'Calibration, ZIP code days',
+    );
     await page.getByRole('button', { name: 'Since launch, winter weather', exact: true }).click();
     // The winter board drops the delay on a day neither side saw winter weather.
     await expect(headline.locator('.tile').last().locator('.value')).not.toHaveText(
       liveShare ?? '',
     );
+    await expect(page.getByTestId('competitor-archive-rule')).toHaveCount(0);
     await page.getByRole('button', { name: 'Past winters', exact: true }).click();
     await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Ours');
+    await expect(page.getByTestId('competitor-archive-rule')).toBeVisible();
     // The archive's board holds aggregate scores only: no ZIP code day of any district.
     await expect(page.getByRole('heading', { name: 'Our worst misses' })).toHaveCount(0);
+    // Each past winter beside what its fit was trained on; the thin one is flagged.
+    await page.getByTestId('competitor-split').selectOption('season');
+    await expect(page.getByTestId('competitor-folds')).toBeVisible();
+    await expect(breakdown.getByRole('rowheader', { name: '2020-21, Thin fit' })).toBeVisible();
+    await expect(breakdown.getByRole('rowheader', { name: '2023-24', exact: true })).toBeVisible();
+    await expect(
+      breakdown
+        .getByRole('row', { name: /2020-21/u })
+        .getByRole('cell')
+        .first(),
+    ).toHaveText('507');
   });
 
   // With SNOWLIGHT_COMPETITOR_BOARD (a scoreboard file) and SNOWLIGHT_COMPETITOR_SHOTS (a folder)
-  // set, the tab is drawn with that scoreboard and photographed for the lead; skipped otherwise.
-  test('the Competitor tab with a given scoreboard, photographed', async ({ page }) => {
-    const board = process.env.SNOWLIGHT_COMPETITOR_BOARD ?? '';
-    const shots = process.env.SNOWLIGHT_COMPETITOR_SHOTS ?? '';
-    test.skip(board === '' || shots === '', 'only when a scoreboard and a folder are given');
-    const body = readFileSync(board, 'utf8');
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await openCompetitor(page, new StubApi(), (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body }),
-    );
-    await expect(page.getByTestId('competitor-headline')).toBeVisible();
-    const scroller = page.locator('.admin .body');
-    for (const [set, name] of [
-      ['Since launch', 'live'],
-      ['Since launch, winter weather', 'live-winter'],
-      ['Past winters', 'backtest'],
-    ] as const) {
-      await page.getByRole('button', { name: set, exact: true }).click();
-      await page.evaluate(() => {
-        const body = document.querySelector('.admin .body');
-        if (body instanceof HTMLElement) body.style.overflow = 'visible';
-        const admin = document.querySelector('.admin');
-        if (admin instanceof HTMLElement) admin.style.position = 'absolute';
-      });
-      await expect(scroller).toBeVisible();
-      await page.screenshot({ path: path.join(shots, `competitor-${name}.png`), fullPage: true });
-    }
-  });
+  // set, the tab is drawn with that scoreboard and photographed whole for the lead, at a desktop
+  // width and a phone's, in a viewport tall enough to hold every table; skipped otherwise.
+  for (const width of [1280, 390]) {
+    test(`the Competitor tab with a given scoreboard, photographed ${String(width)} px wide`, async ({
+      page,
+    }) => {
+      const board = process.env.SNOWLIGHT_COMPETITOR_BOARD ?? '';
+      const shots = process.env.SNOWLIGHT_COMPETITOR_SHOTS ?? '';
+      test.skip(board === '' || shots === '', 'only when a scoreboard and a folder are given');
+      const body = readFileSync(board, 'utf8');
+      await page.setViewportSize({ width, height: 7000 });
+      await openCompetitor(page, new StubApi(), (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body }),
+      );
+      await expect(page.getByTestId('competitor-headline')).toBeVisible();
+      const scroller = page.locator('.admin .body');
+      const shot = async (name: string): Promise<void> => {
+        await page.evaluate(() => {
+          const inner = document.querySelector('.admin .body');
+          if (inner instanceof HTMLElement) inner.style.overflow = 'visible';
+          const admin = document.querySelector('.admin');
+          if (admin instanceof HTMLElement) admin.style.position = 'absolute';
+        });
+        await expect(scroller).toBeVisible();
+        const file = `competitor-${name}-${String(width)}.png`;
+        await page.screenshot({ path: path.join(shots, file), fullPage: true });
+      };
+      for (const [set, name] of [
+        ['Since launch', 'live'],
+        ['Since launch, winter weather', 'live-winter'],
+        ['Past winters', 'backtest'],
+      ] as const) {
+        await page.getByRole('button', { name: set, exact: true }).click();
+        await shot(name);
+      }
+      await page.getByTestId('competitor-split').selectOption('season');
+      await shot('backtest-season');
+      await page.getByTestId('competitor-split').selectOption('region');
+      await shot('backtest-region');
+    });
+  }
 
   test('a scoreboard the live host does not hold reads as not readable', async ({ page }) => {
     await openCompetitor(page, new StubApi(), (route) => route.fulfill({ status: 404, body: '' }));

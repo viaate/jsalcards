@@ -4,6 +4,1320 @@
       {
         "band": "little_or_none",
         "delayed": 0.0,
+        "no_school": 0.0,
+        "weight": 6.0
+      },
+      {
+        "band": "delay_likely",
+        "delayed": 0.0,
+        "no_school": 1.0,
+        "weight": 8.0
+      },
+      {
+        "band": "possible_no_school",
+        "weight": 0.0
+      },
+      {
+        "band": "no_school",
+        "delayed": 0.0,
+        "no_school": 0.5455,
+        "weight": 11.0
+      }
+    ],
+    "breakdowns": {
+      "alert": {
+        "alert": {
+          "closed": 14.0,
+          "closed_share": 1.0,
+          "days": 2,
+          "margin": 0.16229,
+          "ours": {
+            "auc": null,
+            "brier": 0.2341,
+            "caught": 0.5714,
+            "false_alarms": 0.0,
+            "log_loss": 0.62135,
+            "mean": 0.63,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": null,
+            "brier": 0.07181,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.25806,
+            "mean": 0.79,
+            "precision": 1.0
+          },
+          "weight": 14.0,
+          "winner": "theirs"
+        },
+        "no_alert": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.35176,
+          "ours": {
+            "auc": null,
+            "brier": 0.00024,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01467,
+            "mean": 0.0145,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.352,
+            "caught": null,
+            "false_alarms": 5.0,
+            "log_loss": 0.96924,
+            "mean": 0.4,
+            "precision": 0.0
+          },
+          "weight": 11.0,
+          "winner": "none"
+        }
+      },
+      "issue": {
+        "evening": {
+          "closed": 8.0,
+          "closed_share": 1.0,
+          "days": 2,
+          "margin": 0.1914,
+          "ours": {
+            "auc": null,
+            "brier": 0.27145,
+            "caught": 0.5,
+            "false_alarms": 0.0,
+            "log_loss": 0.70735,
+            "mean": 0.585,
+            "precision": 1.0
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.08005,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.26044,
+            "mean": 0.795,
+            "precision": 1.0
+          },
+          "weight": 8.0,
+          "winner": "theirs"
+        },
+        "morning": {
+          "closed": 6.0,
+          "closed_share": 0.3529,
+          "days": 2,
+          "margin": -0.18404,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.0652,
+            "caught": 0.6667,
+            "false_alarms": 0.0,
+            "log_loss": 0.18832,
+            "mean": 0.2529,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.697,
+            "brier": 0.24924,
+            "caught": 1.0,
+            "false_alarms": 5.0,
+            "log_loss": 0.71711,
+            "mean": 0.5353,
+            "precision": 0.5455
+          },
+          "weight": 17.0,
+          "winner": "ours"
+        }
+      },
+      "month": {
+        "2020-12": {
+          "closed": 6.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.532,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0009,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.0238,
+            "mean": 0.9767,
+            "precision": 1.0
+          },
+          "weight": 6.0,
+          "winner": "theirs"
+        },
+        "2024-01": {
+          "closed": 8.0,
+          "closed_share": 0.4211,
+          "days": 1,
+          "margin": -0.25207,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.00435,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.05285,
+            "mean": 0.3874,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.5455,
+            "brier": 0.25642,
+            "caught": 1.0,
+            "false_alarms": 5.0,
+            "log_loss": 0.74377,
+            "mean": 0.5053,
+            "precision": 0.6154
+          },
+          "weight": 19.0,
+          "winner": "ours"
+        }
+      },
+      "region": {
+        "northeast": {
+          "closed": 6.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.532,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0009,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.0238,
+            "mean": 0.9767,
+            "precision": 1.0
+          },
+          "weight": 6.0,
+          "winner": "theirs"
+        },
+        "southwest": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 6.0,
+          "winner": "none"
+        },
+        "upper_midwest": {
+          "closed": 8.0,
+          "closed_share": 0.6154,
+          "days": 1,
+          "margin": -0.36846,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.00631,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.07261,
+            "mean": 0.5615,
+            "precision": 1.0
+          },
+          "rows": 3,
+          "theirs": {
+            "auc": 0.0,
+            "brier": 0.37477,
+            "caught": 1.0,
+            "false_alarms": 5.0,
+            "log_loss": 1.08241,
+            "mean": 0.7385,
+            "precision": 0.6154
+          },
+          "weight": 13.0,
+          "winner": "ours"
+        }
+      },
+      "season": {
+        "2020-21": {
+          "closed": 6.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.532,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0009,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.0238,
+            "mean": 0.9767,
+            "precision": 1.0
+          },
+          "weight": 6.0,
+          "winner": "theirs"
+        },
+        "2023-24": {
+          "closed": 8.0,
+          "closed_share": 0.4211,
+          "days": 1,
+          "margin": -0.25207,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.00435,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.05285,
+            "mean": 0.3874,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.5455,
+            "brier": 0.25642,
+            "caught": 1.0,
+            "false_alarms": 5.0,
+            "log_loss": 0.74377,
+            "mean": 0.5053,
+            "precision": 0.6154
+          },
+          "weight": 19.0,
+          "winner": "ours"
+        }
+      },
+      "state": {
+        "CO": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 6.0,
+          "winner": "none"
+        },
+        "MI": {
+          "closed": 8.0,
+          "closed_share": 0.6154,
+          "days": 1,
+          "margin": -0.36846,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.00631,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.07261,
+            "mean": 0.5615,
+            "precision": 1.0
+          },
+          "rows": 3,
+          "theirs": {
+            "auc": 0.0,
+            "brier": 0.37477,
+            "caught": 1.0,
+            "false_alarms": 5.0,
+            "log_loss": 1.08241,
+            "mean": 0.7385,
+            "precision": 0.6154
+          },
+          "weight": 13.0,
+          "winner": "ours"
+        },
+        "NY": {
+          "closed": 6.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.532,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0009,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.0238,
+            "mean": 0.9767,
+            "precision": 1.0
+          },
+          "weight": 6.0,
+          "winner": "theirs"
+        }
+      },
+      "storm": {
+        "calm": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 6.0,
+          "winner": "none"
+        },
+        "storm": {
+          "closed": 14.0,
+          "closed_share": 0.7368,
+          "days": 2,
+          "margin": -0.08411,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.1726,
+            "caught": 0.5714,
+            "false_alarms": 0.0,
+            "log_loss": 0.46315,
+            "mean": 0.4695,
+            "precision": 1.0
+          },
+          "rows": 5,
+          "theirs": {
+            "auc": 0.4286,
+            "brier": 0.25671,
+            "caught": 1.0,
+            "false_alarms": 5.0,
+            "log_loss": 0.74811,
+            "mean": 0.8137,
+            "precision": 0.7368
+          },
+          "weight": 19.0,
+          "winner": "ours"
+        }
+      }
+    },
+    "days": [
+      {
+        "closed": 4.0,
+        "day": "2020-12-17",
+        "issue": "evening",
+        "ours": 0.5329,
+        "ours_mean": 0.27,
+        "rows": 1,
+        "theirs": 0.0001,
+        "theirs_mean": 0.99,
+        "weight": 4.0
+      },
+      {
+        "closed": 2.0,
+        "day": "2020-12-17",
+        "issue": "morning",
+        "ours": 0.5329,
+        "ours_mean": 0.27,
+        "rows": 1,
+        "theirs": 0.0025,
+        "theirs_mean": 0.95,
+        "weight": 2.0
+      },
+      {
+        "closed": 4.0,
+        "day": "2024-01-16",
+        "issue": "evening",
+        "ours": 0.01,
+        "ours_mean": 0.9,
+        "rows": 1,
+        "theirs": 0.16,
+        "theirs_mean": 0.6,
+        "weight": 4.0
+      },
+      {
+        "closed": 4.0,
+        "day": "2024-01-16",
+        "issue": "morning",
+        "ours": 0.00284,
+        "ours_mean": 0.2507,
+        "rows": 3,
+        "theirs": 0.28213,
+        "theirs_mean": 0.48,
+        "weight": 15.0
+      }
+    ],
+    "folds": {
+      "2020-21": {
+        "thin": true,
+        "training_closings": 316,
+        "training_rows": 507
+      },
+      "2023-24": {
+        "thin": false,
+        "training_closings": 1120,
+        "training_rows": 2029
+      }
+    },
+    "generated_at": "2026-12-07T16:00:00Z",
+    "rule": "live_winter",
+    "since": "2020-12-17",
+    "through": "2024-01-16",
+    "units": {
+      "district_day": {
+        "closed": 4.0,
+        "closed_share": 0.6667,
+        "days": 2,
+        "margin": 0.00988,
+        "margin_interval": [-0.25098, 0.5316],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.18105,
+          "caught": 0.5,
+          "false_alarms": 0.0,
+          "log_loss": 0.47661,
+          "mean": 0.395,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.015,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.27,
+              "closed": 1.0,
+              "low": 0.2,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.9,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 2.0
+            }
+          ]
+        },
+        "rows": 6,
+        "theirs": {
+          "auc": 0.75,
+          "brier": 0.17117,
+          "caught": 1.0,
+          "false_alarms": 1.0,
+          "log_loss": 0.50986,
+          "mean": 0.6867,
+          "precision": 0.8,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.6,
+              "closed": 1.0,
+              "low": 0.6,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.7,
+              "closed": 1.0,
+              "low": 0.7,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.88,
+              "closed": 0.0,
+              "low": 0.8,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.97,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 2.0
+            }
+          ]
+        },
+        "weight": 6.0,
+        "winner": "theirs"
+      },
+      "school_day": {
+        "closed": 14.0,
+        "closed_share": 0.56,
+        "days": 2,
+        "margin": -0.0639,
+        "margin_interval": [-0.25207, 0.532],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.1312,
+          "caught": 0.5714,
+          "false_alarms": 0.0,
+          "log_loss": 0.35441,
+          "mean": 0.3592,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.0145,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 11.0
+            },
+            {
+              "chance": 0.27,
+              "closed": 1.0,
+              "low": 0.2,
+              "weight": 6.0
+            },
+            {
+              "chance": 0.9,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 8.0
+            }
+          ]
+        },
+        "rows": 6,
+        "theirs": {
+          "auc": 0.7403,
+          "brier": 0.1951,
+          "caught": 1.0,
+          "false_alarms": 5.0,
+          "log_loss": 0.57098,
+          "mean": 0.6184,
+          "precision": 0.7368,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 6.0
+            },
+            {
+              "chance": 0.6,
+              "closed": 1.0,
+              "low": 0.6,
+              "weight": 4.0
+            },
+            {
+              "chance": 0.7,
+              "closed": 1.0,
+              "low": 0.7,
+              "weight": 4.0
+            },
+            {
+              "chance": 0.88,
+              "closed": 0.0,
+              "low": 0.8,
+              "weight": 5.0
+            },
+            {
+              "chance": 0.9767,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 6.0
+            }
+          ]
+        },
+        "weight": 25.0,
+        "winner": "ours"
+      },
+      "school_day_any": {
+        "closed": 14.0,
+        "closed_share": 0.56,
+        "days": 2,
+        "margin": -0.08148,
+        "margin_interval": [-0.25294, 0.4615],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.11362,
+          "caught": 0.5714,
+          "false_alarms": 0.0,
+          "log_loss": 0.31924,
+          "mean": 0.4092,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.0645,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 11.0
+            },
+            {
+              "chance": 0.32,
+              "closed": 1.0,
+              "low": 0.3,
+              "weight": 6.0
+            },
+            {
+              "chance": 0.95,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 8.0
+            }
+          ]
+        },
+        "rows": 6,
+        "theirs": {
+          "auc": 0.7403,
+          "brier": 0.1951,
+          "caught": 1.0,
+          "false_alarms": 5.0,
+          "log_loss": 0.57098,
+          "mean": 0.6184,
+          "precision": 0.7368,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 6.0
+            },
+            {
+              "chance": 0.6,
+              "closed": 1.0,
+              "low": 0.6,
+              "weight": 4.0
+            },
+            {
+              "chance": 0.7,
+              "closed": 1.0,
+              "low": 0.7,
+              "weight": 4.0
+            },
+            {
+              "chance": 0.88,
+              "closed": 0.0,
+              "low": 0.8,
+              "weight": 5.0
+            },
+            {
+              "chance": 0.9767,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 6.0
+            }
+          ]
+        },
+        "weight": 25.0,
+        "winner": "ours"
+      },
+      "zip_day": {
+        "closed": 4.0,
+        "closed_share": 0.6667,
+        "days": 2,
+        "margin": 0.00988,
+        "margin_interval": [-0.25098, 0.5316],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.18105,
+          "caught": 0.5,
+          "false_alarms": 0.0,
+          "log_loss": 0.47661,
+          "mean": 0.395,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.015,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.27,
+              "closed": 1.0,
+              "low": 0.2,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.9,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 2.0
+            }
+          ]
+        },
+        "rows": 6,
+        "theirs": {
+          "auc": 0.75,
+          "brier": 0.17117,
+          "caught": 1.0,
+          "false_alarms": 1.0,
+          "log_loss": 0.50986,
+          "mean": 0.6867,
+          "precision": 0.8,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.6,
+              "closed": 1.0,
+              "low": 0.6,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.7,
+              "closed": 1.0,
+              "low": 0.7,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.88,
+              "closed": 0.0,
+              "low": 0.8,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.97,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 2.0
+            }
+          ]
+        },
+        "weight": 6.0,
+        "winner": "theirs"
+      }
+    },
+    "zip_breakdowns": {
+      "alert": {
+        "alert": {
+          "closed": 4.0,
+          "closed_share": 1.0,
+          "days": 2,
+          "margin": 0.2083,
+          "ours": {
+            "auc": null,
+            "brier": 0.27145,
+            "caught": 0.5,
+            "false_alarms": 0.0,
+            "log_loss": 0.70735,
+            "mean": 0.585,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": null,
+            "brier": 0.06315,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.23221,
+            "mean": 0.81,
+            "precision": 1.0
+          },
+          "weight": 4.0,
+          "winner": "theirs"
+        },
+        "no_alert": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.38695,
+          "ours": {
+            "auc": null,
+            "brier": 0.00025,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01513,
+            "mean": 0.015,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.3872,
+            "caught": null,
+            "false_alarms": 1.0,
+            "log_loss": 1.06516,
+            "mean": 0.44,
+            "precision": 0.0
+          },
+          "weight": 2.0,
+          "winner": "none"
+        }
+      },
+      "issue": {
+        "evening": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 2,
+          "margin": 0.1914,
+          "ours": {
+            "auc": null,
+            "brier": 0.27145,
+            "caught": 0.5,
+            "false_alarms": 0.0,
+            "log_loss": 0.70735,
+            "mean": 0.585,
+            "precision": 1.0
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.08005,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.26044,
+            "mean": 0.795,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        },
+        "morning": {
+          "closed": 2.0,
+          "closed_share": 0.5,
+          "days": 2,
+          "margin": -0.08088,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.13585,
+            "caught": 0.5,
+            "false_alarms": 0.0,
+            "log_loss": 0.36124,
+            "mean": 0.3,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.75,
+            "brier": 0.21673,
+            "caught": 1.0,
+            "false_alarms": 1.0,
+            "log_loss": 0.63457,
+            "mean": 0.6325,
+            "precision": 0.6667
+          },
+          "weight": 4.0,
+          "winner": "ours"
+        }
+      },
+      "month": {
+        "2020-12": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.5316,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.97,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        },
+        "2024-01": {
+          "closed": 2.0,
+          "closed_share": 0.5,
+          "days": 1,
+          "margin": -0.25098,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.00512,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.06024,
+            "mean": 0.4575,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.5,
+            "brier": 0.2561,
+            "caught": 1.0,
+            "false_alarms": 1.0,
+            "log_loss": 0.74945,
+            "mean": 0.545,
+            "precision": 0.6667
+          },
+          "weight": 4.0,
+          "winner": "ours"
+        }
+      },
+      "region": {
+        "northeast": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.5316,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.97,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        },
+        "southwest": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 1.0,
+          "winner": "none"
+        },
+        "upper_midwest": {
+          "closed": 2.0,
+          "closed_share": 0.6667,
+          "days": 1,
+          "margin": -0.33467,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.0068,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.07697,
+            "mean": 0.6067,
+            "precision": 1.0
+          },
+          "rows": 3,
+          "theirs": {
+            "auc": 0.0,
+            "brier": 0.34147,
+            "caught": 1.0,
+            "false_alarms": 1.0,
+            "log_loss": 0.99592,
+            "mean": 0.7267,
+            "precision": 0.6667
+          },
+          "weight": 3.0,
+          "winner": "ours"
+        }
+      },
+      "season": {
+        "2020-21": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.5316,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.97,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        },
+        "2023-24": {
+          "closed": 2.0,
+          "closed_share": 0.5,
+          "days": 1,
+          "margin": -0.25098,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.00512,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.06024,
+            "mean": 0.4575,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.5,
+            "brier": 0.2561,
+            "caught": 1.0,
+            "false_alarms": 1.0,
+            "log_loss": 0.74945,
+            "mean": 0.545,
+            "precision": 0.6667
+          },
+          "weight": 4.0,
+          "winner": "ours"
+        }
+      },
+      "state": {
+        "CO": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 1.0,
+          "winner": "none"
+        },
+        "MI": {
+          "closed": 2.0,
+          "closed_share": 0.6667,
+          "days": 1,
+          "margin": -0.33467,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.0068,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.07697,
+            "mean": 0.6067,
+            "precision": 1.0
+          },
+          "rows": 3,
+          "theirs": {
+            "auc": 0.0,
+            "brier": 0.34147,
+            "caught": 1.0,
+            "false_alarms": 1.0,
+            "log_loss": 0.99592,
+            "mean": 0.7267,
+            "precision": 0.6667
+          },
+          "weight": 3.0,
+          "winner": "ours"
+        },
+        "NY": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.5316,
+          "ours": {
+            "auc": null,
+            "brier": 0.5329,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.30933,
+            "mean": 0.27,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.97,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        }
+      },
+      "storm": {
+        "calm": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 1.0,
+          "winner": "none"
+        },
+        "storm": {
+          "closed": 4.0,
+          "closed_share": 0.8,
+          "days": 2,
+          "margin": 0.01184,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.21724,
+            "caught": 0.5,
+            "false_alarms": 0.0,
+            "log_loss": 0.56992,
+            "mean": 0.472,
+            "precision": 1.0
+          },
+          "rows": 5,
+          "theirs": {
+            "auc": 0.5,
+            "brier": 0.2054,
+            "caught": 1.0,
+            "false_alarms": 1.0,
+            "log_loss": 0.60982,
+            "mean": 0.824,
+            "precision": 0.8
+          },
+          "weight": 5.0,
+          "winner": "theirs"
+        }
+      }
+    },
+    "zip_wins": {
+      "ours": 2,
+      "theirs": 2,
+      "theirs_most": [],
+      "tie": 1,
+      "zips": 5
+    }
+  },
+  "generated_at": "2026-12-08T01:41:00Z",
+  "live": {
+    "bands": [
+      {
+        "band": "little_or_none",
+        "delayed": 0.4615,
         "no_school": 0.1538,
         "weight": 13.0
       },
@@ -15,72 +1329,70 @@
       },
       {
         "band": "possible_no_school",
-        "delayed": 0.0,
-        "no_school": 1.0,
-        "weight": 2.0
+        "weight": 0.0
       },
       {
         "band": "no_school",
         "delayed": 0.0,
         "no_school": 1.0,
-        "weight": 4.0
+        "weight": 6.0
       }
     ],
     "breakdowns": {
       "alert": {
         "alert": {
-          "closed": 6.0,
+          "closed": 8.0,
           "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.15257,
+          "days": 2,
+          "margin": 0.3249,
           "ours": {
             "auc": null,
-            "brier": 0.01503,
-            "caught": 1.0,
+            "brier": 0.41812,
+            "caught": 0.25,
             "false_alarms": 0.0,
-            "log_loss": 0.1117,
-            "mean": 0.8967,
+            "log_loss": 1.05244,
+            "mean": 0.3625,
             "precision": 1.0
           },
-          "rows": 2,
+          "rows": 3,
           "theirs": {
             "auc": null,
-            "brier": 0.1676,
-            "caught": 0.6667,
+            "brier": 0.09322,
+            "caught": 0.75,
             "false_alarms": 0.0,
-            "log_loss": 0.45691,
-            "mean": 0.7133,
+            "log_loss": 0.27328,
+            "mean": 0.8075,
             "precision": 1.0
           },
-          "weight": 6.0,
-          "winner": "ours"
+          "weight": 8.0,
+          "winner": "theirs"
         },
         "no_alert": {
-          "closed": 2.0,
-          "closed_share": 0.125,
-          "days": 1,
-          "margin": -0.02854,
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 2,
+          "margin": -0.08176,
           "ours": {
-            "auc": 1.0,
-            "brier": 0.0436,
-            "caught": 0.0,
+            "auc": null,
+            "brier": 0.00061,
+            "caught": null,
             "false_alarms": 0.0,
-            "log_loss": 0.12024,
-            "mean": 0.06,
+            "log_loss": 0.01889,
+            "mean": 0.0186,
             "precision": null
           },
-          "rows": 4,
+          "rows": 3,
           "theirs": {
-            "auc": 1.0,
-            "brier": 0.07214,
-            "caught": 1.0,
+            "auc": null,
+            "brier": 0.08237,
+            "caught": null,
             "false_alarms": 3.0,
-            "log_loss": 0.20823,
-            "mean": 0.22,
-            "precision": 0.4
+            "log_loss": 0.21524,
+            "mean": 0.1329,
+            "precision": 0.0
           },
-          "weight": 16.0,
-          "winner": "ours"
+          "weight": 14.0,
+          "winner": "none"
         }
       },
       "issue": {
@@ -88,24 +1400,24 @@
           "closed": 2.0,
           "closed_share": 0.25,
           "days": 1,
-          "margin": -0.1224,
+          "margin": -0.0393,
           "ours": {
             "auc": 1.0,
-            "brier": 0.0001,
+            "brier": 0.0507,
             "caught": 1.0,
             "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.255,
+            "log_loss": 0.157,
+            "mean": 0.145,
             "precision": 1.0
           },
           "rows": 2,
           "theirs": {
             "auc": 1.0,
-            "brier": 0.1225,
+            "brier": 0.09,
             "caught": 0.0,
             "false_alarms": 0.0,
-            "log_loss": 0.30853,
-            "mean": 0.075,
+            "log_loss": 0.23661,
+            "mean": 0.1,
             "precision": null
           },
           "weight": 8.0,
@@ -115,130 +1427,66 @@
           "closed": 6.0,
           "closed_share": 0.4286,
           "days": 1,
-          "margin": -0.02806,
+          "margin": 0.12636,
           "ours": {
             "auc": 1.0,
-            "brier": 0.05621,
-            "caught": 0.6667,
+            "brier": 0.21057,
+            "caught": 0.0,
             "false_alarms": 0.0,
-            "log_loss": 0.17955,
-            "mean": 0.3071,
-            "precision": 1.0
+            "log_loss": 0.53057,
+            "mean": 0.1429,
+            "precision": null
           },
           "rows": 4,
           "theirs": {
             "auc": 1.0,
-            "brier": 0.08427,
+            "brier": 0.08421,
             "caught": 1.0,
             "false_alarms": 3.0,
-            "log_loss": 0.25749,
-            "mean": 0.5143,
+            "log_loss": 0.23619,
+            "mean": 0.5371,
             "precision": 0.6667
           },
           "weight": 14.0,
-          "winner": "ours"
+          "winner": "theirs"
         }
       },
       "month": {
-        "2024-02": {
+        "2026-12": {
           "closed": 8.0,
           "closed_share": 0.3636,
-          "days": 1,
-          "margin": -0.06236,
+          "days": 2,
+          "margin": 0.06612,
           "ours": {
             "auc": 1.0,
-            "brier": 0.03581,
-            "caught": 0.75,
+            "brier": 0.15244,
+            "caught": 0.25,
             "false_alarms": 0.0,
-            "log_loss": 0.11791,
-            "mean": 0.2882,
+            "log_loss": 0.39472,
+            "mean": 0.1436,
             "precision": 1.0
           },
           "rows": 6,
           "theirs": {
             "auc": 0.9464,
-            "brier": 0.09817,
+            "brier": 0.08632,
             "caught": 0.75,
             "false_alarms": 3.0,
-            "log_loss": 0.27605,
-            "mean": 0.3545,
+            "log_loss": 0.23634,
+            "mean": 0.3782,
             "precision": 0.6667
           },
           "weight": 22.0,
-          "winner": "ours"
+          "winner": "theirs"
         }
       },
       "region": {
         "northeast": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 1,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.00018,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
-          },
-          "weight": 11.0,
-          "winner": "tie"
-        },
-        "southwest": {
           "closed": 6.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": -0.04348,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.08739,
-            "caught": 0.6667,
-            "false_alarms": 0.0,
-            "log_loss": 0.27371,
-            "mean": 0.4722,
-            "precision": 1.0
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.13087,
-            "caught": 1.0,
-            "false_alarms": 3.0,
-            "log_loss": 0.38932,
-            "mean": 0.7889,
-            "precision": 0.6667
-          },
-          "weight": 9.0,
-          "winner": "ours"
-        },
-        "upper_midwest": {
-          "closed": 2.0,
           "closed_share": 1.0,
           "days": 1,
-          "margin": -0.4899,
+          "margin": 0.4857,
           "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.99,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
             "auc": null,
             "brier": 0.49,
             "caught": 0.0,
@@ -247,54 +1495,164 @@
             "mean": 0.3,
             "precision": null
           },
-          "weight": 2.0,
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0043,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.05894,
+            "mean": 0.9433,
+            "precision": 1.0
+          },
+          "weight": 6.0,
+          "winner": "theirs"
+        },
+        "southwest": {
+          "closed": 2.0,
+          "closed_share": 0.25,
+          "days": 1,
+          "margin": -0.0393,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.0507,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.157,
+            "mean": 0.145,
+            "precision": 1.0
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": 1.0,
+            "brier": 0.09,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.23661,
+            "mean": 0.1,
+            "precision": null
+          },
+          "weight": 8.0,
           "winner": "ours"
+        },
+        "upper_midwest": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.14315,
+          "ours": {
+            "auc": null,
+            "brier": 0.001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.02552,
+            "mean": 0.025,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.14415,
+            "caught": null,
+            "false_alarms": 3.0,
+            "log_loss": 0.36913,
+            "mean": 0.2325,
+            "precision": 0.0
+          },
+          "weight": 8.0,
+          "winner": "none"
+        }
+      },
+      "season": {
+        "2026-27": {
+          "closed": 8.0,
+          "closed_share": 0.3636,
+          "days": 2,
+          "margin": 0.06612,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.15244,
+            "caught": 0.25,
+            "false_alarms": 0.0,
+            "log_loss": 0.39472,
+            "mean": 0.1436,
+            "precision": 1.0
+          },
+          "rows": 6,
+          "theirs": {
+            "auc": 0.9464,
+            "brier": 0.08632,
+            "caught": 0.75,
+            "false_alarms": 3.0,
+            "log_loss": 0.23634,
+            "mean": 0.3782,
+            "precision": 0.6667
+          },
+          "weight": 22.0,
+          "winner": "theirs"
         }
       },
       "state": {
         "CO": {
-          "closed": 6.0,
-          "closed_share": 0.6667,
+          "closed": 2.0,
+          "closed_share": 0.25,
           "days": 1,
-          "margin": -0.04348,
+          "margin": -0.0393,
           "ours": {
             "auc": 1.0,
-            "brier": 0.08739,
-            "caught": 0.6667,
+            "brier": 0.0507,
+            "caught": 1.0,
             "false_alarms": 0.0,
-            "log_loss": 0.27371,
-            "mean": 0.4722,
+            "log_loss": 0.157,
+            "mean": 0.145,
             "precision": 1.0
           },
-          "rows": 3,
+          "rows": 2,
           "theirs": {
             "auc": 1.0,
-            "brier": 0.13087,
-            "caught": 1.0,
-            "false_alarms": 3.0,
-            "log_loss": 0.38932,
-            "mean": 0.7889,
-            "precision": 0.6667
+            "brier": 0.09,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.23661,
+            "mean": 0.1,
+            "precision": null
           },
-          "weight": 9.0,
+          "weight": 8.0,
           "winner": "ours"
         },
         "MI": {
-          "closed": 2.0,
-          "closed_share": 1.0,
+          "closed": 0.0,
+          "closed_share": 0.0,
           "days": 1,
-          "margin": -0.4899,
+          "margin": -0.14315,
           "ours": {
             "auc": null,
-            "brier": 0.0001,
-            "caught": 1.0,
+            "brier": 0.001,
+            "caught": null,
             "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.99,
-            "precision": 1.0
+            "log_loss": 0.02552,
+            "mean": 0.025,
+            "precision": null
           },
-          "rows": 1,
+          "rows": 2,
           "theirs": {
+            "auc": null,
+            "brier": 0.14415,
+            "caught": null,
+            "false_alarms": 3.0,
+            "log_loss": 0.36913,
+            "mean": 0.2325,
+            "precision": 0.0
+          },
+          "weight": 8.0,
+          "winner": "none"
+        },
+        "NY": {
+          "closed": 6.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.4857,
+          "ours": {
             "auc": null,
             "brier": 0.49,
             "caught": 0.0,
@@ -303,43 +1661,26 @@
             "mean": 0.3,
             "precision": null
           },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "NY": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 1,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
           "rows": 2,
           "theirs": {
             "auc": null,
-            "brier": 0.00018,
-            "caught": null,
+            "brier": 0.0043,
+            "caught": 1.0,
             "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
+            "log_loss": 0.05894,
+            "mean": 0.9433,
+            "precision": 1.0
           },
-          "weight": 11.0,
-          "winner": "tie"
+          "weight": 6.0,
+          "winner": "theirs"
         }
       },
       "storm": {
         "calm": {
           "closed": 0.0,
           "closed_share": 0.0,
-          "days": 1,
-          "margin": -8e-5,
+          "days": 2,
+          "margin": 0.0001,
           "ours": {
             "auc": null,
             "brier": 0.0001,
@@ -352,128 +1693,130 @@
           "rows": 2,
           "theirs": {
             "auc": null,
-            "brier": 0.00018,
+            "brier": 0.0,
             "caught": null,
             "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
+            "log_loss": 0.01005,
+            "mean": 0.0,
             "precision": null
           },
           "weight": 11.0,
-          "winner": "tie"
+          "winner": "none"
         },
         "storm": {
           "closed": 8.0,
           "closed_share": 0.7273,
-          "days": 1,
-          "margin": -0.12464,
+          "days": 2,
+          "margin": 0.13213,
           "ours": {
             "auc": 1.0,
-            "brier": 0.07152,
-            "caught": 0.75,
+            "brier": 0.30477,
+            "caught": 0.25,
             "false_alarms": 0.0,
-            "log_loss": 0.22577,
-            "mean": 0.5664,
+            "log_loss": 0.7794,
+            "mean": 0.2773,
             "precision": 1.0
           },
           "rows": 4,
           "theirs": {
             "auc": 0.75,
-            "brier": 0.19616,
+            "brier": 0.17264,
             "caught": 0.75,
             "false_alarms": 3.0,
-            "log_loss": 0.53744,
-            "mean": 0.7,
+            "log_loss": 0.46263,
+            "mean": 0.7564,
             "precision": 0.6667
           },
           "weight": 11.0,
-          "winner": "ours"
+          "winner": "theirs"
         }
       }
     },
     "days": [
       {
-        "closed": 2.0,
-        "day": "2024-02-13",
-        "issue": "evening",
-        "ours": 0.0001,
-        "ours_mean": 0.255,
-        "rows": 2,
-        "theirs": 0.1225,
-        "theirs_mean": 0.075,
-        "weight": 8.0
+        "closed": 6.0,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.21057,
+        "ours_mean": 0.1429,
+        "rows": 4,
+        "theirs": 0.08421,
+        "theirs_mean": 0.5371,
+        "weight": 14.0
       },
       {
-        "closed": 6.0,
-        "day": "2024-02-13",
-        "issue": "morning",
-        "ours": 0.05621,
-        "ours_mean": 0.3071,
-        "rows": 4,
-        "theirs": 0.08427,
-        "theirs_mean": 0.5143,
-        "weight": 14.0
+        "closed": 2.0,
+        "day": "2026-12-04",
+        "issue": "evening",
+        "ours": 0.0507,
+        "ours_mean": 0.145,
+        "rows": 2,
+        "theirs": 0.09,
+        "theirs_mean": 0.1,
+        "weight": 8.0
       }
     ],
-    "since": "2024-02-13",
-    "through": "2024-02-13",
+    "since": "2026-12-03",
+    "theirs_gains": [
+      {
+        "closed": true,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.3,
+        "state": "NY",
+        "theirs": 0.99,
+        "zip": "00002"
+      },
+      {
+        "closed": true,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.3,
+        "state": "NY",
+        "theirs": 0.92,
+        "zip": "00001"
+      },
+      {
+        "closed": false,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.01,
+        "state": "MI",
+        "theirs": 0.0,
+        "zip": "00004"
+      },
+      {
+        "closed": false,
+        "day": "2026-12-04",
+        "issue": "evening",
+        "ours": 0.01,
+        "state": "CO",
+        "theirs": 0.0,
+        "zip": "00006"
+      }
+    ],
+    "through": "2026-12-04",
     "units": {
       "district_day": {
-        "closed": 3.0,
-        "closed_share": 0.5,
-        "days": 1,
-        "margin": -0.08699,
-        "margin_interval": null,
+        "closed": 2.0,
+        "closed_share": 0.4,
+        "days": 2,
+        "margin": -0.01048,
+        "margin_interval": [-0.0787, 0.035],
         "ours": {
           "auc": 1.0,
-          "brier": 0.06183,
-          "caught": 0.6667,
+          "brier": 0.13904,
+          "caught": 0.5,
           "false_alarms": 0.0,
-          "log_loss": 0.18239,
-          "mean": 0.38,
+          "log_loss": 0.37464,
+          "mean": 0.184,
           "precision": 1.0,
           "reliability": [
             {
-              "chance": 0.01,
+              "chance": 0.0233,
               "closed": 0.0,
               "low": 0.0,
               "weight": 3.0
-            },
-            {
-              "chance": 0.41,
-              "closed": 1.0,
-              "low": 0.4,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.85,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.99,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 1.0
-            }
-          ]
-        },
-        "rows": 6,
-        "theirs": {
-          "auc": 0.8889,
-          "brier": 0.14882,
-          "caught": 0.6667,
-          "false_alarms": 1.0,
-          "log_loss": 0.40744,
-          "mean": 0.4417,
-          "precision": 0.6667,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 2.0
             },
             {
               "chance": 0.3,
@@ -482,65 +1825,83 @@
               "weight": 1.0
             },
             {
-              "chance": 0.6,
+              "chance": 0.55,
+              "closed": 1.0,
+              "low": 0.5,
+              "weight": 1.0
+            }
+          ]
+        },
+        "rows": 5,
+        "theirs": {
+          "auc": 0.8333,
+          "brier": 0.14952,
+          "caught": 0.5,
+          "false_alarms": 1.0,
+          "log_loss": 0.39246,
+          "mean": 0.3927,
+          "precision": 0.5,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.4,
+              "closed": 1.0,
+              "low": 0.4,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.62,
               "closed": 0.0,
               "low": 0.6,
               "weight": 1.0
             },
             {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.92,
+              "chance": 0.9433,
               "closed": 1.0,
               "low": 0.9,
               "weight": 1.0
             }
           ]
         },
-        "weight": 6.0,
+        "weight": 5.0,
         "winner": "ours"
       },
       "school_day": {
         "closed": 8.0,
         "closed_share": 0.3636,
-        "days": 1,
-        "margin": -0.06236,
-        "margin_interval": null,
+        "days": 2,
+        "margin": 0.06612,
+        "margin_interval": [-0.0393, 0.12636],
         "ours": {
           "auc": 1.0,
-          "brier": 0.03581,
-          "caught": 0.75,
+          "brier": 0.15244,
+          "caught": 0.25,
           "false_alarms": 0.0,
-          "log_loss": 0.11791,
-          "mean": 0.2882,
+          "log_loss": 0.39472,
+          "mean": 0.1436,
           "precision": 1.0,
           "reliability": [
             {
-              "chance": 0.01,
+              "chance": 0.0186,
               "closed": 0.0,
               "low": 0.0,
               "weight": 14.0
             },
             {
-              "chance": 0.41,
+              "chance": 0.3,
               "closed": 1.0,
-              "low": 0.4,
-              "weight": 2.0
+              "low": 0.3,
+              "weight": 6.0
             },
             {
-              "chance": 0.85,
+              "chance": 0.55,
               "closed": 1.0,
-              "low": 0.8,
-              "weight": 4.0
-            },
-            {
-              "chance": 0.99,
-              "closed": 1.0,
-              "low": 0.9,
+              "low": 0.5,
               "weight": 2.0
             }
           ]
@@ -548,1208 +1909,36 @@
         "rows": 6,
         "theirs": {
           "auc": 0.9464,
-          "brier": 0.09817,
+          "brier": 0.08632,
           "caught": 0.75,
           "false_alarms": 3.0,
-          "log_loss": 0.27605,
-          "mean": 0.3545,
+          "log_loss": 0.23634,
+          "mean": 0.3782,
           "precision": 0.6667,
           "reliability": [
             {
-              "chance": 0.0091,
+              "chance": 0.0,
               "closed": 0.0,
               "low": 0.0,
               "weight": 11.0
             },
             {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.6,
-              "closed": 0.0,
-              "low": 0.6,
-              "weight": 3.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 4.0
-            }
-          ]
-        },
-        "weight": 22.0,
-        "winner": "ours"
-      },
-      "school_day_any": {
-        "closed": 11.0,
-        "closed_share": 0.5,
-        "days": 1,
-        "margin": 0.19257,
-        "margin_interval": null,
-        "ours": {
-          "auc": 0.7727,
-          "brier": 0.26347,
-          "caught": 0.5455,
-          "false_alarms": 0.0,
-          "log_loss": 1.04032,
-          "mean": 0.1782,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.02,
-              "closed": 0.3125,
-              "low": 0.0,
-              "weight": 16.0
-            },
-            {
-              "chance": 0.55,
-              "closed": 1.0,
-              "low": 0.5,
-              "weight": 4.0
-            },
-            {
-              "chance": 0.7,
-              "closed": 1.0,
-              "low": 0.7,
-              "weight": 2.0
-            }
-          ]
-        },
-        "rows": 6,
-        "theirs": {
-          "auc": 1.0,
-          "brier": 0.0709,
-          "caught": 0.8182,
-          "false_alarms": 0.0,
-          "log_loss": 0.22076,
-          "mean": 0.3545,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.0091,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 11.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.6,
-              "closed": 1.0,
-              "low": 0.6,
-              "weight": 3.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 4.0
-            }
-          ]
-        },
-        "weight": 22.0,
-        "winner": "theirs"
-      },
-      "zip_day": {
-        "closed": 3.0,
-        "closed_share": 0.5,
-        "days": 1,
-        "margin": -0.08699,
-        "margin_interval": null,
-        "ours": {
-          "auc": 1.0,
-          "brier": 0.06183,
-          "caught": 0.6667,
-          "false_alarms": 0.0,
-          "log_loss": 0.18239,
-          "mean": 0.38,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 3.0
-            },
-            {
-              "chance": 0.41,
+              "chance": 0.4,
               "closed": 1.0,
               "low": 0.4,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.85,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.99,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 1.0
-            }
-          ]
-        },
-        "rows": 6,
-        "theirs": {
-          "auc": 0.8889,
-          "brier": 0.14882,
-          "caught": 0.6667,
-          "false_alarms": 1.0,
-          "log_loss": 0.40744,
-          "mean": 0.4417,
-          "precision": 0.6667,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.0,
-              "low": 0.0,
               "weight": 2.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.6,
-              "closed": 0.0,
-              "low": 0.6,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 1.0
-            }
-          ]
-        },
-        "weight": 6.0,
-        "winner": "ours"
-      }
-    },
-    "zip_breakdowns": {
-      "alert": {
-        "alert": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.2369,
-          "ours": {
-            "auc": null,
-            "brier": 0.0113,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.08628,
-            "mean": 0.92,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.2482,
-            "caught": 0.5,
-            "false_alarms": 0.0,
-            "log_loss": 0.64368,
-            "mean": 0.61,
-            "precision": 1.0
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "no_alert": {
-          "closed": 1.0,
-          "closed_share": 0.25,
-          "days": 1,
-          "margin": -0.01202,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.0871,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.23044,
-            "mean": 0.11,
-            "precision": null
-          },
-          "rows": 4,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.09912,
-            "caught": 1.0,
-            "false_alarms": 1.0,
-            "log_loss": 0.28932,
-            "mean": 0.3575,
-            "precision": 0.5
-          },
-          "weight": 4.0,
-          "winner": "ours"
-        }
-      },
-      "issue": {
-        "evening": {
-          "closed": 1.0,
-          "closed_share": 0.5,
-          "days": 1,
-          "margin": -0.2449,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.0001,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.5,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.245,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.60701,
-            "mean": 0.15,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "morning": {
-          "closed": 2.0,
-          "closed_share": 0.5,
-          "days": 1,
-          "margin": -0.00802,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.0927,
-            "caught": 0.5,
-            "false_alarms": 0.0,
-            "log_loss": 0.26855,
-            "mean": 0.32,
-            "precision": 1.0
-          },
-          "rows": 4,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.10072,
-            "caught": 1.0,
-            "false_alarms": 1.0,
-            "log_loss": 0.30765,
-            "mean": 0.5875,
-            "precision": 0.6667
-          },
-          "weight": 4.0,
-          "winner": "ours"
-        }
-      },
-      "month": {
-        "2024-02": {
-          "closed": 3.0,
-          "closed_share": 0.5,
-          "days": 1,
-          "margin": -0.08699,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.06183,
-            "caught": 0.6667,
-            "false_alarms": 0.0,
-            "log_loss": 0.18239,
-            "mean": 0.38,
-            "precision": 1.0
-          },
-          "rows": 6,
-          "theirs": {
-            "auc": 0.8889,
-            "brier": 0.14882,
-            "caught": 0.6667,
-            "false_alarms": 1.0,
-            "log_loss": 0.40744,
-            "mean": 0.4417,
-            "precision": 0.6667
-          },
-          "weight": 6.0,
-          "winner": "ours"
-        }
-      },
-      "region": {
-        "northeast": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 1,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0002,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "southwest": {
-          "closed": 2.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": -0.0106,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.12357,
-            "caught": 0.5,
-            "false_alarms": 0.0,
-            "log_loss": 0.35472,
-            "mean": 0.4233,
-            "precision": 1.0
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.13417,
-            "caught": 1.0,
-            "false_alarms": 1.0,
-            "log_loss": 0.40346,
-            "mean": 0.7767,
-            "precision": 0.6667
-          },
-          "weight": 3.0,
-          "winner": "ours"
-        },
-        "upper_midwest": {
-          "closed": 1.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.4899,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.99,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 1.0,
-          "winner": "ours"
-        }
-      },
-      "state": {
-        "CO": {
-          "closed": 2.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": -0.0106,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.12357,
-            "caught": 0.5,
-            "false_alarms": 0.0,
-            "log_loss": 0.35472,
-            "mean": 0.4233,
-            "precision": 1.0
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.13417,
-            "caught": 1.0,
-            "false_alarms": 1.0,
-            "log_loss": 0.40346,
-            "mean": 0.7767,
-            "precision": 0.6667
-          },
-          "weight": 3.0,
-          "winner": "ours"
-        },
-        "MI": {
-          "closed": 1.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.4899,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.99,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 1.0,
-          "winner": "ours"
-        },
-        "NY": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 1,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0002,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        }
-      },
-      "storm": {
-        "calm": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 1,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0002,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "storm": {
-          "closed": 3.0,
-          "closed_share": 0.75,
-          "days": 1,
-          "margin": -0.13042,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.0927,
-            "caught": 0.6667,
-            "false_alarms": 0.0,
-            "log_loss": 0.26855,
-            "mean": 0.565,
-            "precision": 1.0
-          },
-          "rows": 4,
-          "theirs": {
-            "auc": 0.6667,
-            "brier": 0.22312,
-            "caught": 0.6667,
-            "false_alarms": 1.0,
-            "log_loss": 0.60359,
-            "mean": 0.6575,
-            "precision": 0.6667
-          },
-          "weight": 4.0,
-          "winner": "ours"
-        }
-      }
-    },
-    "zip_wins": {
-      "ours": 3,
-      "theirs": 2,
-      "theirs_most": [
-        {
-          "closed": 1,
-          "ours": 0.3481,
-          "rows": 1,
-          "state": "CO",
-          "theirs": 0.0361,
-          "zip": "00002"
-        },
-        {
-          "closed": 1,
-          "ours": 0.0225,
-          "rows": 1,
-          "state": "CO",
-          "theirs": 0.0064,
-          "zip": "00001"
-        }
-      ],
-      "tie": 1,
-      "zips": 6
-    }
-  },
-  "generated_at": "2026-12-07T16:41:00Z",
-  "live": {
-    "bands": [
-      {
-        "band": "little_or_none",
-        "delayed": 0.0,
-        "no_school": 0.1538,
-        "weight": 13.0
-      },
-      {
-        "band": "delay_likely",
-        "delayed": 1.0,
-        "no_school": 0.0,
-        "weight": 3.0
-      },
-      {
-        "band": "possible_no_school",
-        "delayed": 0.0,
-        "no_school": 1.0,
-        "weight": 2.0
-      },
-      {
-        "band": "no_school",
-        "delayed": 0.0,
-        "no_school": 1.0,
-        "weight": 4.0
-      }
-    ],
-    "breakdowns": {
-      "alert": {
-        "alert": {
-          "closed": 6.0,
-          "closed_share": 1.0,
-          "days": 2,
-          "margin": 0.0822,
-          "ours": {
-            "auc": null,
-            "brier": 0.2498,
-            "caught": 0.3333,
-            "false_alarms": 0.0,
-            "log_loss": 0.69168,
-            "mean": 0.5067,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.1676,
-            "caught": 0.6667,
-            "false_alarms": 0.0,
-            "log_loss": 0.45691,
-            "mean": 0.7133,
-            "precision": 1.0
-          },
-          "weight": 6.0,
-          "winner": "theirs"
-        },
-        "no_alert": {
-          "closed": 2.0,
-          "closed_share": 0.125,
-          "days": 2,
-          "margin": 0.05046,
-          "ours": {
-            "auc": 0.5,
-            "brier": 0.1226,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.58444,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 4,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.07214,
-            "caught": 1.0,
-            "false_alarms": 3.0,
-            "log_loss": 0.20823,
-            "mean": 0.22,
-            "precision": 0.4
-          },
-          "weight": 16.0,
-          "winner": "theirs"
-        }
-      },
-      "issue": {
-        "evening": {
-          "closed": 2.0,
-          "closed_share": 0.25,
-          "days": 1,
-          "margin": -0.08633,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.03617,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.12705,
-            "mean": 0.1625,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.1225,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.30853,
-            "mean": 0.075,
-            "precision": null
-          },
-          "weight": 8.0,
-          "winner": "ours"
-        },
-        "morning": {
-          "closed": 6.0,
-          "closed_share": 0.4286,
-          "days": 1,
-          "margin": 0.14223,
-          "ours": {
-            "auc": 0.8333,
-            "brier": 0.2265,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.89177,
-            "mean": 0.1357,
-            "precision": null
-          },
-          "rows": 4,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.08427,
-            "caught": 1.0,
-            "false_alarms": 3.0,
-            "log_loss": 0.25749,
-            "mean": 0.5143,
-            "precision": 0.6667
-          },
-          "weight": 14.0,
-          "winner": "theirs"
-        }
-      },
-      "month": {
-        "2026-12": {
-          "closed": 8.0,
-          "closed_share": 0.3636,
-          "days": 2,
-          "margin": 0.05912,
-          "ours": {
-            "auc": 0.875,
-            "brier": 0.15729,
-            "caught": 0.25,
-            "false_alarms": 0.0,
-            "log_loss": 0.61369,
-            "mean": 0.1455,
-            "precision": 1.0
-          },
-          "rows": 6,
-          "theirs": {
-            "auc": 0.9464,
-            "brier": 0.09817,
-            "caught": 0.75,
-            "false_alarms": 3.0,
-            "log_loss": 0.27605,
-            "mean": 0.3545,
-            "precision": 0.6667
-          },
-          "weight": 22.0,
-          "winner": "theirs"
-        }
-      },
-      "region": {
-        "northeast": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.00018,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
-          },
-          "weight": 11.0,
-          "winner": "tie"
-        },
-        "southwest": {
-          "closed": 6.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": 0.22141,
-          "ours": {
-            "auc": 0.8333,
-            "brier": 0.35228,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.38161,
-            "mean": 0.2056,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.13087,
-            "caught": 1.0,
-            "false_alarms": 3.0,
-            "log_loss": 0.38932,
-            "mean": 0.7889,
-            "precision": 0.6667
-          },
-          "weight": 9.0,
-          "winner": "theirs"
-        },
-        "upper_midwest": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.3456,
-          "ours": {
-            "auc": null,
-            "brier": 0.1444,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        }
-      },
-      "state": {
-        "CO": {
-          "closed": 6.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": 0.22141,
-          "ours": {
-            "auc": 0.8333,
-            "brier": 0.35228,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.38161,
-            "mean": 0.2056,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.13087,
-            "caught": 1.0,
-            "false_alarms": 3.0,
-            "log_loss": 0.38932,
-            "mean": 0.7889,
-            "precision": 0.6667
-          },
-          "weight": 9.0,
-          "winner": "theirs"
-        },
-        "MI": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.3456,
-          "ours": {
-            "auc": null,
-            "brier": 0.1444,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "NY": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.00018,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
-          },
-          "weight": 11.0,
-          "winner": "tie"
-        }
-      },
-      "storm": {
-        "calm": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.00018,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
-          },
-          "weight": 11.0,
-          "winner": "tie"
-        },
-        "storm": {
-          "closed": 8.0,
-          "closed_share": 0.7273,
-          "days": 2,
-          "margin": 0.11832,
-          "ours": {
-            "auc": 0.875,
-            "brier": 0.31448,
-            "caught": 0.25,
-            "false_alarms": 0.0,
-            "log_loss": 1.21733,
-            "mean": 0.2809,
-            "precision": 1.0
-          },
-          "rows": 4,
-          "theirs": {
-            "auc": 0.75,
-            "brier": 0.19616,
-            "caught": 0.75,
-            "false_alarms": 3.0,
-            "log_loss": 0.53744,
-            "mean": 0.7,
-            "precision": 0.6667
-          },
-          "weight": 11.0,
-          "winner": "theirs"
-        }
-      }
-    },
-    "days": [
-      {
-        "closed": 6.0,
-        "day": "2026-12-03",
-        "issue": "morning",
-        "ours": 0.2265,
-        "ours_mean": 0.1357,
-        "rows": 4,
-        "theirs": 0.08427,
-        "theirs_mean": 0.5143,
-        "weight": 14.0
-      },
-      {
-        "closed": 2.0,
-        "day": "2026-12-04",
-        "issue": "evening",
-        "ours": 0.03617,
-        "ours_mean": 0.1625,
-        "rows": 2,
-        "theirs": 0.1225,
-        "theirs_mean": 0.075,
-        "weight": 8.0
-      }
-    ],
-    "since": "2026-12-03",
-    "theirs_gains": [
-      {
-        "closed": true,
-        "day": "2026-12-03",
-        "issue": "morning",
-        "ours": 0.01,
-        "state": "CO",
-        "theirs": 0.81,
-        "zip": "00002"
-      },
-      {
-        "closed": true,
-        "day": "2026-12-03",
-        "issue": "morning",
-        "ours": 0.45,
-        "state": "CO",
-        "theirs": 0.92,
-        "zip": "00001"
-      },
-      {
-        "closed": false,
-        "day": "2026-12-04",
-        "issue": "evening",
-        "ours": 0.01,
-        "state": "NY",
-        "theirs": 0.0,
-        "zip": "00005"
-      }
-    ],
-    "through": "2026-12-04",
-    "units": {
-      "district_day": {
-        "closed": 3.0,
-        "closed_share": 0.5,
-        "days": 2,
-        "margin": 0.08906,
-        "margin_interval": [-0.17275, 0.21997],
-        "ours": {
-          "auc": 0.8333,
-          "brier": 0.23788,
-          "caught": 0.3333,
-          "false_alarms": 0.0,
-          "log_loss": 0.98531,
-          "mean": 0.185,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.25,
-              "low": 0.0,
-              "weight": 4.0
-            },
-            {
-              "chance": 0.45,
-              "closed": 1.0,
-              "low": 0.4,
-              "weight": 1.0
             },
             {
               "chance": 0.62,
-              "closed": 1.0,
-              "low": 0.6,
-              "weight": 1.0
-            }
-          ]
-        },
-        "rows": 6,
-        "theirs": {
-          "auc": 0.8889,
-          "brier": 0.14882,
-          "caught": 0.6667,
-          "false_alarms": 1.0,
-          "log_loss": 0.40744,
-          "mean": 0.4417,
-          "precision": 0.6667,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.6,
-              "closed": 0.0,
-              "low": 0.6,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 1.0
-            }
-          ]
-        },
-        "weight": 6.0,
-        "winner": "theirs"
-      },
-      "school_day": {
-        "closed": 8.0,
-        "closed_share": 0.3636,
-        "days": 2,
-        "margin": 0.05912,
-        "margin_interval": [-0.08632, 0.14223],
-        "ours": {
-          "auc": 0.875,
-          "brier": 0.15729,
-          "caught": 0.25,
-          "false_alarms": 0.0,
-          "log_loss": 0.61369,
-          "mean": 0.1455,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.125,
-              "low": 0.0,
-              "weight": 16.0
-            },
-            {
-              "chance": 0.45,
-              "closed": 1.0,
-              "low": 0.4,
-              "weight": 4.0
-            },
-            {
-              "chance": 0.62,
-              "closed": 1.0,
-              "low": 0.6,
-              "weight": 2.0
-            }
-          ]
-        },
-        "rows": 6,
-        "theirs": {
-          "auc": 0.9464,
-          "brier": 0.09817,
-          "caught": 0.75,
-          "false_alarms": 3.0,
-          "log_loss": 0.27605,
-          "mean": 0.3545,
-          "precision": 0.6667,
-          "reliability": [
-            {
-              "chance": 0.0091,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 11.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.6,
               "closed": 0.0,
               "low": 0.6,
               "weight": 3.0
             },
             {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.92,
+              "chance": 0.9433,
               "closed": 1.0,
               "low": 0.9,
-              "weight": 4.0
+              "weight": 6.0
             }
           ]
         },
@@ -1757,79 +1946,79 @@
         "winner": "theirs"
       },
       "school_day_any": {
-        "closed": 11.0,
-        "closed_share": 0.5,
+        "closed": 17.0,
+        "closed_share": 0.7727,
         "days": 2,
-        "margin": 0.19257,
-        "margin_interval": [-0.0997, 0.35959],
+        "margin": 0.15571,
+        "margin_interval": [-0.1373, 0.32314],
         "ours": {
-          "auc": 0.7727,
-          "brier": 0.26347,
-          "caught": 0.5455,
+          "auc": 0.8235,
+          "brier": 0.48203,
+          "caught": 0.1176,
           "false_alarms": 0.0,
-          "log_loss": 1.04032,
-          "mean": 0.1782,
+          "log_loss": 1.4281,
+          "mean": 0.1936,
           "precision": 1.0,
           "reliability": [
             {
-              "chance": 0.02,
-              "closed": 0.3125,
+              "chance": 0.06,
+              "closed": 0.5455,
               "low": 0.0,
-              "weight": 16.0
+              "weight": 11.0
             },
             {
-              "chance": 0.55,
+              "chance": 0.1,
               "closed": 1.0,
-              "low": 0.5,
-              "weight": 4.0
+              "low": 0.1,
+              "weight": 3.0
             },
             {
-              "chance": 0.7,
+              "chance": 0.35,
               "closed": 1.0,
-              "low": 0.7,
+              "low": 0.3,
+              "weight": 6.0
+            },
+            {
+              "chance": 0.6,
+              "closed": 1.0,
+              "low": 0.6,
               "weight": 2.0
             }
           ]
         },
         "rows": 6,
         "theirs": {
-          "auc": 1.0,
-          "brier": 0.0709,
-          "caught": 0.8182,
+          "auc": 0.8235,
+          "brier": 0.32632,
+          "caught": 0.5294,
           "false_alarms": 0.0,
-          "log_loss": 0.22076,
-          "mean": 0.3545,
+          "log_loss": 1.4228,
+          "mean": 0.3782,
           "precision": 1.0,
           "reliability": [
             {
-              "chance": 0.0091,
-              "closed": 0.0,
+              "chance": 0.0,
+              "closed": 0.5455,
               "low": 0.0,
               "weight": 11.0
             },
             {
-              "chance": 0.3,
+              "chance": 0.4,
               "closed": 1.0,
-              "low": 0.3,
+              "low": 0.4,
               "weight": 2.0
             },
             {
-              "chance": 0.6,
+              "chance": 0.62,
               "closed": 1.0,
               "low": 0.6,
               "weight": 3.0
             },
             {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.92,
+              "chance": 0.9433,
               "closed": 1.0,
               "low": 0.9,
-              "weight": 4.0
+              "weight": 6.0
             }
           ]
         },
@@ -1840,33 +2029,33 @@
         "closed": 3.0,
         "closed_share": 0.5,
         "days": 2,
-        "margin": 0.08906,
-        "margin_interval": [-0.17275, 0.21997],
+        "margin": 0.07238,
+        "margin_interval": [-0.0787, 0.14792],
         "ours": {
-          "auc": 0.8333,
-          "brier": 0.23788,
+          "auc": 1.0,
+          "brier": 0.19753,
           "caught": 0.3333,
           "false_alarms": 0.0,
-          "log_loss": 0.98531,
-          "mean": 0.185,
+          "log_loss": 0.51286,
+          "mean": 0.2033,
           "precision": 1.0,
           "reliability": [
             {
-              "chance": 0.01,
-              "closed": 0.25,
+              "chance": 0.0233,
+              "closed": 0.0,
               "low": 0.0,
-              "weight": 4.0
+              "weight": 3.0
             },
             {
-              "chance": 0.45,
+              "chance": 0.3,
               "closed": 1.0,
-              "low": 0.4,
-              "weight": 1.0
+              "low": 0.3,
+              "weight": 2.0
             },
             {
-              "chance": 0.62,
+              "chance": 0.55,
               "closed": 1.0,
-              "low": 0.6,
+              "low": 0.5,
               "weight": 1.0
             }
           ]
@@ -1874,42 +2063,36 @@
         "rows": 6,
         "theirs": {
           "auc": 0.8889,
-          "brier": 0.14882,
+          "brier": 0.12515,
           "caught": 0.6667,
           "false_alarms": 1.0,
-          "log_loss": 0.40744,
-          "mean": 0.4417,
+          "log_loss": 0.3329,
+          "mean": 0.4883,
           "precision": 0.6667,
           "reliability": [
             {
-              "chance": 0.01,
+              "chance": 0.0,
               "closed": 0.0,
               "low": 0.0,
               "weight": 2.0
             },
             {
-              "chance": 0.3,
+              "chance": 0.4,
               "closed": 1.0,
-              "low": 0.3,
+              "low": 0.4,
               "weight": 1.0
             },
             {
-              "chance": 0.6,
+              "chance": 0.62,
               "closed": 0.0,
               "low": 0.6,
               "weight": 1.0
             },
             {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.92,
+              "chance": 0.955,
               "closed": 1.0,
               "low": 0.9,
-              "weight": 1.0
+              "weight": 2.0
             }
           ]
         },
@@ -1923,36 +2106,36 @@
           "closed": true,
           "day": "2026-12-03",
           "issue": "morning",
-          "ours": 0.01,
-          "state": "CO",
-          "theirs": 0.81,
-          "zip": "00002"
-        },
-        {
-          "closed": true,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.45,
-          "state": "CO",
+          "ours": 0.3,
+          "state": "NY",
           "theirs": 0.92,
           "zip": "00001"
         },
         {
           "closed": true,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.3,
+          "state": "NY",
+          "theirs": 0.99,
+          "zip": "00002"
+        },
+        {
+          "closed": true,
           "day": "2026-12-04",
           "issue": "evening",
-          "ours": 0.62,
-          "state": "MI",
-          "theirs": 0.3,
-          "zip": "00006"
+          "ours": 0.55,
+          "state": "CO",
+          "theirs": 0.4,
+          "zip": "00005"
         },
         {
           "closed": false,
           "day": "2026-12-03",
           "issue": "morning",
-          "ours": 0.01,
-          "state": "CO",
-          "theirs": 0.6,
+          "ours": 0.05,
+          "state": "MI",
+          "theirs": 0.62,
           "zip": "00003"
         },
         {
@@ -1960,8 +2143,8 @@
           "day": "2026-12-03",
           "issue": "morning",
           "ours": 0.01,
-          "state": "NY",
-          "theirs": 0.02,
+          "state": "MI",
+          "theirs": 0.0,
           "zip": "00004"
         },
         {
@@ -1969,55 +2152,55 @@
           "day": "2026-12-04",
           "issue": "evening",
           "ours": 0.01,
-          "state": "NY",
+          "state": "CO",
           "theirs": 0.0,
-          "zip": "00005"
+          "zip": "00006"
         }
       ],
       "theirs": [
         {
-          "closed": true,
-          "day": "2026-12-04",
-          "issue": "evening",
-          "ours": 0.62,
-          "state": "MI",
-          "theirs": 0.3,
-          "zip": "00006"
-        },
-        {
           "closed": false,
           "day": "2026-12-03",
           "issue": "morning",
-          "ours": 0.01,
-          "state": "CO",
-          "theirs": 0.6,
+          "ours": 0.05,
+          "state": "MI",
+          "theirs": 0.62,
           "zip": "00003"
         },
         {
           "closed": true,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.01,
+          "day": "2026-12-04",
+          "issue": "evening",
+          "ours": 0.55,
           "state": "CO",
-          "theirs": 0.81,
-          "zip": "00002"
+          "theirs": 0.4,
+          "zip": "00005"
         },
         {
           "closed": true,
           "day": "2026-12-03",
           "issue": "morning",
-          "ours": 0.45,
-          "state": "CO",
+          "ours": 0.3,
+          "state": "NY",
           "theirs": 0.92,
           "zip": "00001"
+        },
+        {
+          "closed": true,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.3,
+          "state": "NY",
+          "theirs": 0.99,
+          "zip": "00002"
         },
         {
           "closed": false,
           "day": "2026-12-03",
           "issue": "morning",
           "ours": 0.01,
-          "state": "NY",
-          "theirs": 0.02,
+          "state": "MI",
+          "theirs": 0.0,
           "zip": "00004"
         },
         {
@@ -2025,67 +2208,67 @@
           "day": "2026-12-04",
           "issue": "evening",
           "ours": 0.01,
-          "state": "NY",
+          "state": "CO",
           "theirs": 0.0,
-          "zip": "00005"
+          "zip": "00006"
         }
       ]
     },
     "zip_breakdowns": {
       "alert": {
         "alert": {
-          "closed": 2.0,
+          "closed": 3.0,
           "closed_share": 1.0,
           "days": 2,
-          "margin": -0.02475,
+          "margin": 0.272,
           "ours": {
             "auc": null,
-            "brier": 0.22345,
-            "caught": 0.5,
+            "brier": 0.39417,
+            "caught": 0.3333,
             "false_alarms": 0.0,
-            "log_loss": 0.63827,
-            "mean": 0.535,
+            "log_loss": 1.00193,
+            "mean": 0.3833,
             "precision": 1.0
           },
-          "rows": 2,
+          "rows": 3,
           "theirs": {
             "auc": null,
-            "brier": 0.2482,
-            "caught": 0.5,
+            "brier": 0.12217,
+            "caught": 0.6667,
             "false_alarms": 0.0,
-            "log_loss": 0.64368,
-            "mean": 0.61,
+            "log_loss": 0.33657,
+            "mean": 0.77,
             "precision": 1.0
           },
-          "weight": 2.0,
-          "winner": "ours"
+          "weight": 3.0,
+          "winner": "theirs"
         },
         "no_alert": {
-          "closed": 1.0,
-          "closed_share": 0.25,
+          "closed": 0.0,
+          "closed_share": 0.0,
           "days": 2,
-          "margin": 0.14598,
+          "margin": -0.12723,
           "ours": {
-            "auc": 0.5,
-            "brier": 0.2451,
-            "caught": 0.0,
+            "auc": null,
+            "brier": 0.0009,
+            "caught": null,
             "false_alarms": 0.0,
-            "log_loss": 1.15883,
-            "mean": 0.01,
+            "log_loss": 0.0238,
+            "mean": 0.0233,
             "precision": null
           },
-          "rows": 4,
+          "rows": 3,
           "theirs": {
-            "auc": 1.0,
-            "brier": 0.09912,
-            "caught": 1.0,
+            "auc": null,
+            "brier": 0.12813,
+            "caught": null,
             "false_alarms": 1.0,
-            "log_loss": 0.28932,
-            "mean": 0.3575,
-            "precision": 0.5
+            "log_loss": 0.32923,
+            "mean": 0.2067,
+            "precision": 0.0
           },
-          "weight": 4.0,
-          "winner": "theirs"
+          "weight": 3.0,
+          "winner": "none"
         }
       },
       "issue": {
@@ -2093,24 +2276,24 @@
           "closed": 1.0,
           "closed_share": 0.5,
           "days": 1,
-          "margin": -0.17275,
+          "margin": -0.0787,
           "ours": {
             "auc": 1.0,
-            "brier": 0.07225,
+            "brier": 0.1013,
             "caught": 1.0,
             "false_alarms": 0.0,
-            "log_loss": 0.24404,
-            "mean": 0.315,
+            "log_loss": 0.30394,
+            "mean": 0.28,
             "precision": 1.0
           },
           "rows": 2,
           "theirs": {
             "auc": 1.0,
-            "brier": 0.245,
+            "brier": 0.18,
             "caught": 0.0,
             "false_alarms": 0.0,
-            "log_loss": 0.60701,
-            "mean": 0.15,
+            "log_loss": 0.46317,
+            "mean": 0.2,
             "precision": null
           },
           "weight": 2.0,
@@ -2120,24 +2303,24 @@
           "closed": 2.0,
           "closed_share": 0.5,
           "days": 1,
-          "margin": 0.21998,
+          "margin": 0.14792,
           "ours": {
-            "auc": 0.75,
-            "brier": 0.3207,
+            "auc": 1.0,
+            "brier": 0.24565,
             "caught": 0.0,
             "false_alarms": 0.0,
-            "log_loss": 1.35594,
-            "mean": 0.12,
+            "log_loss": 0.61732,
+            "mean": 0.165,
             "precision": null
           },
           "rows": 4,
           "theirs": {
             "auc": 1.0,
-            "brier": 0.10072,
+            "brier": 0.09773,
             "caught": 1.0,
             "false_alarms": 1.0,
-            "log_loss": 0.30765,
-            "mean": 0.5875,
+            "log_loss": 0.26777,
+            "mean": 0.6325,
             "precision": 0.6667
           },
           "weight": 4.0,
@@ -2149,24 +2332,24 @@
           "closed": 3.0,
           "closed_share": 0.5,
           "days": 2,
-          "margin": 0.08906,
+          "margin": 0.07238,
           "ours": {
-            "auc": 0.8333,
-            "brier": 0.23788,
+            "auc": 1.0,
+            "brier": 0.19753,
             "caught": 0.3333,
             "false_alarms": 0.0,
-            "log_loss": 0.98531,
-            "mean": 0.185,
+            "log_loss": 0.51286,
+            "mean": 0.2033,
             "precision": 1.0
           },
           "rows": 6,
           "theirs": {
             "auc": 0.8889,
-            "brier": 0.14882,
+            "brier": 0.12515,
             "caught": 0.6667,
             "false_alarms": 1.0,
-            "log_loss": 0.40744,
-            "mean": 0.4417,
+            "log_loss": 0.3329,
+            "mean": 0.4883,
             "precision": 0.6667
           },
           "weight": 6.0,
@@ -2175,75 +2358,11 @@
       },
       "region": {
         "northeast": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0002,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "southwest": {
           "closed": 2.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": 0.2934,
-          "ours": {
-            "auc": 0.75,
-            "brier": 0.42757,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.80458,
-            "mean": 0.1567,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.13417,
-            "caught": 1.0,
-            "false_alarms": 1.0,
-            "log_loss": 0.40346,
-            "mean": 0.7767,
-            "precision": 0.6667
-          },
-          "weight": 3.0,
-          "winner": "theirs"
-        },
-        "upper_midwest": {
-          "closed": 1.0,
           "closed_share": 1.0,
           "days": 1,
-          "margin": -0.3456,
+          "margin": 0.48675,
           "ours": {
-            "auc": null,
-            "brier": 0.1444,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
             "auc": null,
             "brier": 0.49,
             "caught": 0.0,
@@ -2252,54 +2371,164 @@
             "mean": 0.3,
             "precision": null
           },
-          "weight": 1.0,
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.00325,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.04672,
+            "mean": 0.955,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        },
+        "southwest": {
+          "closed": 1.0,
+          "closed_share": 0.5,
+          "days": 1,
+          "margin": -0.0787,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.1013,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.30394,
+            "mean": 0.28,
+            "precision": 1.0
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": 1.0,
+            "brier": 0.18,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.46317,
+            "mean": 0.2,
+            "precision": null
+          },
+          "weight": 2.0,
           "winner": "ours"
+        },
+        "upper_midwest": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.1909,
+          "ours": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.03,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.1922,
+            "caught": null,
+            "false_alarms": 1.0,
+            "log_loss": 0.48882,
+            "mean": 0.31,
+            "precision": 0.0
+          },
+          "weight": 2.0,
+          "winner": "none"
+        }
+      },
+      "season": {
+        "2026-27": {
+          "closed": 3.0,
+          "closed_share": 0.5,
+          "days": 2,
+          "margin": 0.07238,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.19753,
+            "caught": 0.3333,
+            "false_alarms": 0.0,
+            "log_loss": 0.51286,
+            "mean": 0.2033,
+            "precision": 1.0
+          },
+          "rows": 6,
+          "theirs": {
+            "auc": 0.8889,
+            "brier": 0.12515,
+            "caught": 0.6667,
+            "false_alarms": 1.0,
+            "log_loss": 0.3329,
+            "mean": 0.4883,
+            "precision": 0.6667
+          },
+          "weight": 6.0,
+          "winner": "theirs"
         }
       },
       "state": {
         "CO": {
-          "closed": 2.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": 0.2934,
-          "ours": {
-            "auc": 0.75,
-            "brier": 0.42757,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.80458,
-            "mean": 0.1567,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.13417,
-            "caught": 1.0,
-            "false_alarms": 1.0,
-            "log_loss": 0.40346,
-            "mean": 0.7767,
-            "precision": 0.6667
-          },
-          "weight": 3.0,
-          "winner": "theirs"
-        },
-        "MI": {
           "closed": 1.0,
-          "closed_share": 1.0,
+          "closed_share": 0.5,
           "days": 1,
-          "margin": -0.3456,
+          "margin": -0.0787,
           "ours": {
-            "auc": null,
-            "brier": 0.1444,
+            "auc": 1.0,
+            "brier": 0.1013,
             "caught": 1.0,
             "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
+            "log_loss": 0.30394,
+            "mean": 0.28,
             "precision": 1.0
           },
-          "rows": 1,
+          "rows": 2,
           "theirs": {
+            "auc": 1.0,
+            "brier": 0.18,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.46317,
+            "mean": 0.2,
+            "precision": null
+          },
+          "weight": 2.0,
+          "winner": "ours"
+        },
+        "MI": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.1909,
+          "ours": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.03,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.1922,
+            "caught": null,
+            "false_alarms": 1.0,
+            "log_loss": 0.48882,
+            "mean": 0.31,
+            "precision": 0.0
+          },
+          "weight": 2.0,
+          "winner": "none"
+        },
+        "NY": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.48675,
+          "ours": {
             "auc": null,
             "brier": 0.49,
             "caught": 0.0,
@@ -2308,35 +2537,18 @@
             "mean": 0.3,
             "precision": null
           },
-          "weight": 1.0,
-          "winner": "ours"
-        },
-        "NY": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
           "rows": 2,
           "theirs": {
             "auc": null,
-            "brier": 0.0002,
-            "caught": null,
+            "brier": 0.00325,
+            "caught": 1.0,
             "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
+            "log_loss": 0.04672,
+            "mean": 0.955,
+            "precision": 1.0
           },
           "weight": 2.0,
-          "winner": "ours"
+          "winner": "theirs"
         }
       },
       "storm": {
@@ -2344,7 +2556,7 @@
           "closed": 0.0,
           "closed_share": 0.0,
           "days": 2,
-          "margin": -0.0001,
+          "margin": 0.0001,
           "ours": {
             "auc": null,
             "brier": 0.0001,
@@ -2357,1270 +2569,41 @@
           "rows": 2,
           "theirs": {
             "auc": null,
-            "brier": 0.0002,
+            "brier": 0.0,
             "caught": null,
             "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
+            "log_loss": 0.01005,
+            "mean": 0.0,
             "precision": null
           },
           "weight": 2.0,
-          "winner": "ours"
+          "winner": "none"
         },
         "storm": {
           "closed": 3.0,
           "closed_share": 0.75,
           "days": 2,
-          "margin": 0.13366,
+          "margin": 0.10852,
           "ours": {
-            "auc": 0.8333,
-            "brier": 0.35678,
+            "auc": 1.0,
+            "brier": 0.29625,
             "caught": 0.3333,
             "false_alarms": 0.0,
-            "log_loss": 1.47294,
-            "mean": 0.2725,
+            "log_loss": 0.76427,
+            "mean": 0.3,
             "precision": 1.0
           },
           "rows": 4,
           "theirs": {
             "auc": 0.6667,
-            "brier": 0.22312,
+            "brier": 0.18773,
             "caught": 0.6667,
             "false_alarms": 1.0,
-            "log_loss": 0.60359,
-            "mean": 0.6575,
+            "log_loss": 0.49433,
+            "mean": 0.7325,
             "precision": 0.6667
           },
           "weight": 4.0,
-          "winner": "theirs"
-        }
-      }
-    },
-    "zip_wins": {
-      "ours": 3,
-      "theirs": 2,
-      "theirs_most": [
-        {
-          "closed": 1,
-          "ours": 0.9801,
-          "rows": 1,
-          "state": "CO",
-          "theirs": 0.0361,
-          "zip": "00002"
-        },
-        {
-          "closed": 1,
-          "ours": 0.3025,
-          "rows": 1,
-          "state": "CO",
-          "theirs": 0.0064,
-          "zip": "00001"
-        }
-      ],
-      "tie": 1,
-      "zips": 6
-    }
-  },
-  "live_winter": {
-    "bands": [
-      {
-        "band": "little_or_none",
-        "delayed": 0.0,
-        "no_school": 0.1538,
-        "weight": 13.0
-      },
-      {
-        "band": "delay_likely",
-        "weight": 0.0
-      },
-      {
-        "band": "possible_no_school",
-        "delayed": 0.0,
-        "no_school": 1.0,
-        "weight": 2.0
-      },
-      {
-        "band": "no_school",
-        "delayed": 0.0,
-        "no_school": 1.0,
-        "weight": 4.0
-      }
-    ],
-    "breakdowns": {
-      "alert": {
-        "alert": {
-          "closed": 6.0,
-          "closed_share": 1.0,
-          "days": 2,
-          "margin": 0.0822,
-          "ours": {
-            "auc": null,
-            "brier": 0.2498,
-            "caught": 0.3333,
-            "false_alarms": 0.0,
-            "log_loss": 0.69168,
-            "mean": 0.5067,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.1676,
-            "caught": 0.6667,
-            "false_alarms": 0.0,
-            "log_loss": 0.45691,
-            "mean": 0.7133,
-            "precision": 1.0
-          },
-          "weight": 6.0,
-          "winner": "theirs"
-        },
-        "no_alert": {
-          "closed": 2.0,
-          "closed_share": 0.1538,
-          "days": 2,
-          "margin": 0.14516,
-          "ours": {
-            "auc": 0.5,
-            "brier": 0.15087,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.71699,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.00571,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.04483,
-            "mean": 0.1323,
-            "precision": 1.0
-          },
-          "weight": 13.0,
-          "winner": "theirs"
-        }
-      },
-      "issue": {
-        "evening": {
-          "closed": 2.0,
-          "closed_share": 0.25,
-          "days": 1,
-          "margin": -0.08633,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.03617,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.12705,
-            "mean": 0.1625,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.1225,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.30853,
-            "mean": 0.075,
-            "precision": null
-          },
-          "weight": 8.0,
-          "winner": "ours"
-        },
-        "morning": {
-          "closed": 6.0,
-          "closed_share": 0.5455,
-          "days": 1,
-          "margin": 0.27918,
-          "ours": {
-            "auc": 0.8333,
-            "brier": 0.28825,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.13224,
-            "mean": 0.17,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.00907,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.07782,
-            "mean": 0.4909,
-            "precision": 1.0
-          },
-          "weight": 11.0,
-          "winner": "theirs"
-        }
-      },
-      "month": {
-        "2026-12": {
-          "closed": 8.0,
-          "closed_share": 0.4211,
-          "days": 2,
-          "margin": 0.12528,
-          "ours": {
-            "auc": 0.875,
-            "brier": 0.18211,
-            "caught": 0.25,
-            "false_alarms": 0.0,
-            "log_loss": 0.709,
-            "mean": 0.1668,
-            "precision": 1.0
-          },
-          "rows": 5,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.05683,
-            "caught": 0.75,
-            "false_alarms": 0.0,
-            "log_loss": 0.17496,
-            "mean": 0.3158,
-            "precision": 1.0
-          },
-          "weight": 19.0,
-          "winner": "theirs"
-        }
-      },
-      "region": {
-        "northeast": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.00018,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
-          },
-          "weight": 11.0,
-          "winner": "tie"
-        },
-        "southwest": {
-          "closed": 6.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": 0.51207,
-          "ours": {
-            "auc": null,
-            "brier": 0.52837,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 2.0674,
-            "mean": 0.3033,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0163,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.12583,
-            "mean": 0.8833,
-            "precision": 1.0
-          },
-          "weight": 6.0,
-          "winner": "theirs"
-        },
-        "upper_midwest": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.3456,
-          "ours": {
-            "auc": null,
-            "brier": 0.1444,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        }
-      },
-      "state": {
-        "CO": {
-          "closed": 6.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": 0.51207,
-          "ours": {
-            "auc": null,
-            "brier": 0.52837,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 2.0674,
-            "mean": 0.3033,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0163,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.12583,
-            "mean": 0.8833,
-            "precision": 1.0
-          },
-          "weight": 6.0,
-          "winner": "theirs"
-        },
-        "MI": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.3456,
-          "ours": {
-            "auc": null,
-            "brier": 0.1444,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "NY": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.00018,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
-          },
-          "weight": 11.0,
-          "winner": "tie"
-        }
-      },
-      "storm": {
-        "calm": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -8e-5,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.00018,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01467,
-            "mean": 0.0091,
-            "precision": null
-          },
-          "weight": 11.0,
-          "winner": "tie"
-        },
-        "storm": {
-          "closed": 8.0,
-          "closed_share": 1.0,
-          "days": 2,
-          "margin": 0.29766,
-          "ours": {
-            "auc": null,
-            "brier": 0.43238,
-            "caught": 0.25,
-            "false_alarms": 0.0,
-            "log_loss": 1.67006,
-            "mean": 0.3825,
-            "precision": 1.0
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": null,
-            "brier": 0.13472,
-            "caught": 0.75,
-            "false_alarms": 0.0,
-            "log_loss": 0.39536,
-            "mean": 0.7375,
-            "precision": 1.0
-          },
-          "weight": 8.0,
-          "winner": "theirs"
-        }
-      }
-    },
-    "days": [
-      {
-        "closed": 6.0,
-        "day": "2026-12-03",
-        "issue": "morning",
-        "ours": 0.28825,
-        "ours_mean": 0.17,
-        "rows": 3,
-        "theirs": 0.00907,
-        "theirs_mean": 0.4909,
-        "weight": 11.0
-      },
-      {
-        "closed": 2.0,
-        "day": "2026-12-04",
-        "issue": "evening",
-        "ours": 0.03617,
-        "ours_mean": 0.1625,
-        "rows": 2,
-        "theirs": 0.1225,
-        "theirs_mean": 0.075,
-        "weight": 8.0
-      }
-    ],
-    "since": "2026-12-03",
-    "theirs_gains": [
-      {
-        "closed": true,
-        "day": "2026-12-03",
-        "issue": "morning",
-        "ours": 0.01,
-        "state": "CO",
-        "theirs": 0.81,
-        "zip": "00002"
-      },
-      {
-        "closed": true,
-        "day": "2026-12-03",
-        "issue": "morning",
-        "ours": 0.45,
-        "state": "CO",
-        "theirs": 0.92,
-        "zip": "00001"
-      },
-      {
-        "closed": false,
-        "day": "2026-12-04",
-        "issue": "evening",
-        "ours": 0.01,
-        "state": "NY",
-        "theirs": 0.0,
-        "zip": "00005"
-      }
-    ],
-    "through": "2026-12-04",
-    "units": {
-      "district_day": {
-        "closed": 3.0,
-        "closed_share": 0.6,
-        "days": 2,
-        "margin": 0.17886,
-        "margin_interval": [-0.17275, 0.41327],
-        "ours": {
-          "auc": 0.8333,
-          "brier": 0.28544,
-          "caught": 0.3333,
-          "false_alarms": 0.0,
-          "log_loss": 1.18036,
-          "mean": 0.22,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.3333,
-              "low": 0.0,
-              "weight": 3.0
-            },
-            {
-              "chance": 0.45,
-              "closed": 1.0,
-              "low": 0.4,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.62,
-              "closed": 1.0,
-              "low": 0.6,
-              "weight": 1.0
-            }
-          ]
-        },
-        "rows": 5,
-        "theirs": {
-          "auc": 1.0,
-          "brier": 0.10658,
-          "caught": 0.6667,
-          "false_alarms": 0.0,
-          "log_loss": 0.30567,
-          "mean": 0.41,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 1.0
-            }
-          ]
-        },
-        "weight": 5.0,
-        "winner": "theirs"
-      },
-      "school_day": {
-        "closed": 8.0,
-        "closed_share": 0.4211,
-        "days": 2,
-        "margin": 0.12528,
-        "margin_interval": [-0.08632, 0.27917],
-        "ours": {
-          "auc": 0.875,
-          "brier": 0.18211,
-          "caught": 0.25,
-          "false_alarms": 0.0,
-          "log_loss": 0.709,
-          "mean": 0.1668,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.1538,
-              "low": 0.0,
-              "weight": 13.0
-            },
-            {
-              "chance": 0.45,
-              "closed": 1.0,
-              "low": 0.4,
-              "weight": 4.0
-            },
-            {
-              "chance": 0.62,
-              "closed": 1.0,
-              "low": 0.6,
-              "weight": 2.0
-            }
-          ]
-        },
-        "rows": 5,
-        "theirs": {
-          "auc": 1.0,
-          "brier": 0.05683,
-          "caught": 0.75,
-          "false_alarms": 0.0,
-          "log_loss": 0.17496,
-          "mean": 0.3158,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.0091,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 11.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 4.0
-            }
-          ]
-        },
-        "weight": 19.0,
-        "winner": "theirs"
-      },
-      "school_day_any": {
-        "closed": 8.0,
-        "closed_share": 0.4211,
-        "days": 2,
-        "margin": 0.0966,
-        "margin_interval": [-0.0997, 0.23936],
-        "ours": {
-          "auc": 0.875,
-          "brier": 0.15343,
-          "caught": 0.75,
-          "false_alarms": 0.0,
-          "log_loss": 0.58689,
-          "mean": 0.2032,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.02,
-              "closed": 0.1538,
-              "low": 0.0,
-              "weight": 13.0
-            },
-            {
-              "chance": 0.55,
-              "closed": 1.0,
-              "low": 0.5,
-              "weight": 4.0
-            },
-            {
-              "chance": 0.7,
-              "closed": 1.0,
-              "low": 0.7,
-              "weight": 2.0
-            }
-          ]
-        },
-        "rows": 5,
-        "theirs": {
-          "auc": 1.0,
-          "brier": 0.05683,
-          "caught": 0.75,
-          "false_alarms": 0.0,
-          "log_loss": 0.17496,
-          "mean": 0.3158,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.0091,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 11.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 4.0
-            }
-          ]
-        },
-        "weight": 19.0,
-        "winner": "theirs"
-      },
-      "zip_day": {
-        "closed": 3.0,
-        "closed_share": 0.6,
-        "days": 2,
-        "margin": 0.17886,
-        "margin_interval": [-0.17275, 0.41327],
-        "ours": {
-          "auc": 0.8333,
-          "brier": 0.28544,
-          "caught": 0.3333,
-          "false_alarms": 0.0,
-          "log_loss": 1.18036,
-          "mean": 0.22,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.3333,
-              "low": 0.0,
-              "weight": 3.0
-            },
-            {
-              "chance": 0.45,
-              "closed": 1.0,
-              "low": 0.4,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.62,
-              "closed": 1.0,
-              "low": 0.6,
-              "weight": 1.0
-            }
-          ]
-        },
-        "rows": 5,
-        "theirs": {
-          "auc": 1.0,
-          "brier": 0.10658,
-          "caught": 0.6667,
-          "false_alarms": 0.0,
-          "log_loss": 0.30567,
-          "mean": 0.41,
-          "precision": 1.0,
-          "reliability": [
-            {
-              "chance": 0.01,
-              "closed": 0.0,
-              "low": 0.0,
-              "weight": 2.0
-            },
-            {
-              "chance": 0.3,
-              "closed": 1.0,
-              "low": 0.3,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.81,
-              "closed": 1.0,
-              "low": 0.8,
-              "weight": 1.0
-            },
-            {
-              "chance": 0.92,
-              "closed": 1.0,
-              "low": 0.9,
-              "weight": 1.0
-            }
-          ]
-        },
-        "weight": 5.0,
-        "winner": "theirs"
-      }
-    },
-    "worst": {
-      "ours": [
-        {
-          "closed": true,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.01,
-          "state": "CO",
-          "theirs": 0.81,
-          "zip": "00002"
-        },
-        {
-          "closed": true,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.45,
-          "state": "CO",
-          "theirs": 0.92,
-          "zip": "00001"
-        },
-        {
-          "closed": true,
-          "day": "2026-12-04",
-          "issue": "evening",
-          "ours": 0.62,
-          "state": "MI",
-          "theirs": 0.3,
-          "zip": "00006"
-        },
-        {
-          "closed": false,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.01,
-          "state": "NY",
-          "theirs": 0.02,
-          "zip": "00004"
-        },
-        {
-          "closed": false,
-          "day": "2026-12-04",
-          "issue": "evening",
-          "ours": 0.01,
-          "state": "NY",
-          "theirs": 0.0,
-          "zip": "00005"
-        }
-      ],
-      "theirs": [
-        {
-          "closed": true,
-          "day": "2026-12-04",
-          "issue": "evening",
-          "ours": 0.62,
-          "state": "MI",
-          "theirs": 0.3,
-          "zip": "00006"
-        },
-        {
-          "closed": true,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.01,
-          "state": "CO",
-          "theirs": 0.81,
-          "zip": "00002"
-        },
-        {
-          "closed": true,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.45,
-          "state": "CO",
-          "theirs": 0.92,
-          "zip": "00001"
-        },
-        {
-          "closed": false,
-          "day": "2026-12-03",
-          "issue": "morning",
-          "ours": 0.01,
-          "state": "NY",
-          "theirs": 0.02,
-          "zip": "00004"
-        },
-        {
-          "closed": false,
-          "day": "2026-12-04",
-          "issue": "evening",
-          "ours": 0.01,
-          "state": "NY",
-          "theirs": 0.0,
-          "zip": "00005"
-        }
-      ]
-    },
-    "zip_breakdowns": {
-      "alert": {
-        "alert": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 2,
-          "margin": -0.02475,
-          "ours": {
-            "auc": null,
-            "brier": 0.22345,
-            "caught": 0.5,
-            "false_alarms": 0.0,
-            "log_loss": 0.63827,
-            "mean": 0.535,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.2482,
-            "caught": 0.5,
-            "false_alarms": 0.0,
-            "log_loss": 0.64368,
-            "mean": 0.61,
-            "precision": 1.0
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "no_alert": {
-          "closed": 1.0,
-          "closed_share": 0.3333,
-          "days": 2,
-          "margin": 0.3146,
-          "ours": {
-            "auc": 0.5,
-            "brier": 0.32677,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.54176,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.01217,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.08032,
-            "mean": 0.2767,
-            "precision": 1.0
-          },
-          "weight": 3.0,
-          "winner": "theirs"
-        }
-      },
-      "issue": {
-        "evening": {
-          "closed": 1.0,
-          "closed_share": 0.5,
-          "days": 1,
-          "margin": -0.17275,
-          "ours": {
-            "auc": 1.0,
-            "brier": 0.07225,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.24404,
-            "mean": 0.315,
-            "precision": 1.0
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.245,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.60701,
-            "mean": 0.15,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "morning": {
-          "closed": 2.0,
-          "closed_share": 0.6667,
-          "days": 1,
-          "margin": 0.41327,
-          "ours": {
-            "auc": 0.75,
-            "brier": 0.42757,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.80458,
-            "mean": 0.1567,
-            "precision": null
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.0143,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.10477,
-            "mean": 0.5833,
-            "precision": 1.0
-          },
-          "weight": 3.0,
-          "winner": "theirs"
-        }
-      },
-      "month": {
-        "2026-12": {
-          "closed": 3.0,
-          "closed_share": 0.6,
-          "days": 2,
-          "margin": 0.17886,
-          "ours": {
-            "auc": 0.8333,
-            "brier": 0.28544,
-            "caught": 0.3333,
-            "false_alarms": 0.0,
-            "log_loss": 1.18036,
-            "mean": 0.22,
-            "precision": 1.0
-          },
-          "rows": 5,
-          "theirs": {
-            "auc": 1.0,
-            "brier": 0.10658,
-            "caught": 0.6667,
-            "false_alarms": 0.0,
-            "log_loss": 0.30567,
-            "mean": 0.41,
-            "precision": 1.0
-          },
-          "weight": 5.0,
-          "winner": "theirs"
-        }
-      },
-      "region": {
-        "northeast": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0002,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "southwest": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": 0.62005,
-          "ours": {
-            "auc": null,
-            "brier": 0.6413,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 2.70184,
-            "mean": 0.23,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.02125,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.14705,
-            "mean": 0.865,
-            "precision": 1.0
-          },
-          "weight": 2.0,
-          "winner": "theirs"
-        },
-        "upper_midwest": {
-          "closed": 1.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.3456,
-          "ours": {
-            "auc": null,
-            "brier": 0.1444,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 1.0,
-          "winner": "ours"
-        }
-      },
-      "state": {
-        "CO": {
-          "closed": 2.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": 0.62005,
-          "ours": {
-            "auc": null,
-            "brier": 0.6413,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 2.70184,
-            "mean": 0.23,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.02125,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.14705,
-            "mean": 0.865,
-            "precision": 1.0
-          },
-          "weight": 2.0,
-          "winner": "theirs"
-        },
-        "MI": {
-          "closed": 1.0,
-          "closed_share": 1.0,
-          "days": 1,
-          "margin": -0.3456,
-          "ours": {
-            "auc": null,
-            "brier": 0.1444,
-            "caught": 1.0,
-            "false_alarms": 0.0,
-            "log_loss": 0.47804,
-            "mean": 0.62,
-            "precision": 1.0
-          },
-          "rows": 1,
-          "theirs": {
-            "auc": null,
-            "brier": 0.49,
-            "caught": 0.0,
-            "false_alarms": 0.0,
-            "log_loss": 1.20397,
-            "mean": 0.3,
-            "precision": null
-          },
-          "weight": 1.0,
-          "winner": "ours"
-        },
-        "NY": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0002,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        }
-      },
-      "storm": {
-        "calm": {
-          "closed": 0.0,
-          "closed_share": 0.0,
-          "days": 2,
-          "margin": -0.0001,
-          "ours": {
-            "auc": null,
-            "brier": 0.0001,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01005,
-            "mean": 0.01,
-            "precision": null
-          },
-          "rows": 2,
-          "theirs": {
-            "auc": null,
-            "brier": 0.0002,
-            "caught": null,
-            "false_alarms": 0.0,
-            "log_loss": 0.01513,
-            "mean": 0.01,
-            "precision": null
-          },
-          "weight": 2.0,
-          "winner": "ours"
-        },
-        "storm": {
-          "closed": 3.0,
-          "closed_share": 1.0,
-          "days": 2,
-          "margin": 0.29817,
-          "ours": {
-            "auc": null,
-            "brier": 0.47567,
-            "caught": 0.3333,
-            "false_alarms": 0.0,
-            "log_loss": 1.96057,
-            "mean": 0.36,
-            "precision": 1.0
-          },
-          "rows": 3,
-          "theirs": {
-            "auc": null,
-            "brier": 0.1775,
-            "caught": 0.6667,
-            "false_alarms": 0.0,
-            "log_loss": 0.49936,
-            "mean": 0.6767,
-            "precision": 1.0
-          },
-          "weight": 3.0,
           "winner": "theirs"
         }
       }
@@ -3631,17 +2614,1310 @@
       "theirs_most": [
         {
           "closed": 1,
-          "ours": 0.9801,
+          "ours": 0.49,
           "rows": 1,
-          "state": "CO",
-          "theirs": 0.0361,
+          "state": "NY",
+          "theirs": 0.0001,
           "zip": "00002"
         },
         {
           "closed": 1,
-          "ours": 0.3025,
+          "ours": 0.49,
           "rows": 1,
+          "state": "NY",
+          "theirs": 0.0064,
+          "zip": "00001"
+        }
+      ],
+      "tie": 2,
+      "zips": 6
+    }
+  },
+  "live_winter": {
+    "bands": [
+      {
+        "band": "little_or_none",
+        "delayed": 0.0,
+        "no_school": 0.2857,
+        "weight": 7.0
+      },
+      {
+        "band": "delay_likely",
+        "delayed": 1.0,
+        "no_school": 0.0,
+        "weight": 3.0
+      },
+      {
+        "band": "possible_no_school",
+        "weight": 0.0
+      },
+      {
+        "band": "no_school",
+        "delayed": 0.0,
+        "no_school": 1.0,
+        "weight": 6.0
+      }
+    ],
+    "breakdowns": {
+      "alert": {
+        "alert": {
+          "closed": 8.0,
+          "closed_share": 1.0,
+          "days": 2,
+          "margin": 0.3249,
+          "ours": {
+            "auc": null,
+            "brier": 0.41812,
+            "caught": 0.25,
+            "false_alarms": 0.0,
+            "log_loss": 1.05244,
+            "mean": 0.3625,
+            "precision": 1.0
+          },
+          "rows": 3,
+          "theirs": {
+            "auc": null,
+            "brier": 0.09322,
+            "caught": 0.75,
+            "false_alarms": 0.0,
+            "log_loss": 0.27328,
+            "mean": 0.8075,
+            "precision": 1.0
+          },
+          "weight": 8.0,
+          "winner": "theirs"
+        },
+        "no_alert": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.14315,
+          "ours": {
+            "auc": null,
+            "brier": 0.001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.02552,
+            "mean": 0.025,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.14415,
+            "caught": null,
+            "false_alarms": 3.0,
+            "log_loss": 0.36913,
+            "mean": 0.2325,
+            "precision": 0.0
+          },
+          "weight": 8.0,
+          "winner": "none"
+        }
+      },
+      "issue": {
+        "evening": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": -0.1575,
+          "ours": {
+            "auc": null,
+            "brier": 0.2025,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.59784,
+            "mean": 0.55,
+            "precision": 1.0
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.36,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.91629,
+            "mean": 0.4,
+            "precision": null
+          },
+          "weight": 2.0,
+          "winner": "ours"
+        },
+        "morning": {
+          "closed": 6.0,
+          "closed_share": 0.4286,
+          "days": 1,
+          "margin": 0.12636,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.21057,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.53057,
+            "mean": 0.1429,
+            "precision": null
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 1.0,
+            "brier": 0.08421,
+            "caught": 1.0,
+            "false_alarms": 3.0,
+            "log_loss": 0.23619,
+            "mean": 0.5371,
+            "precision": 0.6667
+          },
+          "weight": 14.0,
+          "winner": "theirs"
+        }
+      },
+      "month": {
+        "2026-12": {
+          "closed": 8.0,
+          "closed_share": 0.5,
+          "days": 2,
+          "margin": 0.09087,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.20956,
+            "caught": 0.25,
+            "false_alarms": 0.0,
+            "log_loss": 0.53898,
+            "mean": 0.1937,
+            "precision": 1.0
+          },
+          "rows": 5,
+          "theirs": {
+            "auc": 0.9062,
+            "brier": 0.11869,
+            "caught": 0.75,
+            "false_alarms": 3.0,
+            "log_loss": 0.3212,
+            "mean": 0.52,
+            "precision": 0.6667
+          },
+          "weight": 16.0,
+          "winner": "theirs"
+        }
+      },
+      "region": {
+        "northeast": {
+          "closed": 6.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.4857,
+          "ours": {
+            "auc": null,
+            "brier": 0.49,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.20397,
+            "mean": 0.3,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0043,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.05894,
+            "mean": 0.9433,
+            "precision": 1.0
+          },
+          "weight": 6.0,
+          "winner": "theirs"
+        },
+        "southwest": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": -0.1575,
+          "ours": {
+            "auc": null,
+            "brier": 0.2025,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.59784,
+            "mean": 0.55,
+            "precision": 1.0
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.36,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.91629,
+            "mean": 0.4,
+            "precision": null
+          },
+          "weight": 2.0,
+          "winner": "ours"
+        },
+        "upper_midwest": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.14315,
+          "ours": {
+            "auc": null,
+            "brier": 0.001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.02552,
+            "mean": 0.025,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.14415,
+            "caught": null,
+            "false_alarms": 3.0,
+            "log_loss": 0.36913,
+            "mean": 0.2325,
+            "precision": 0.0
+          },
+          "weight": 8.0,
+          "winner": "none"
+        }
+      },
+      "season": {
+        "2026-27": {
+          "closed": 8.0,
+          "closed_share": 0.5,
+          "days": 2,
+          "margin": 0.09087,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.20956,
+            "caught": 0.25,
+            "false_alarms": 0.0,
+            "log_loss": 0.53898,
+            "mean": 0.1937,
+            "precision": 1.0
+          },
+          "rows": 5,
+          "theirs": {
+            "auc": 0.9062,
+            "brier": 0.11869,
+            "caught": 0.75,
+            "false_alarms": 3.0,
+            "log_loss": 0.3212,
+            "mean": 0.52,
+            "precision": 0.6667
+          },
+          "weight": 16.0,
+          "winner": "theirs"
+        }
+      },
+      "state": {
+        "CO": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": -0.1575,
+          "ours": {
+            "auc": null,
+            "brier": 0.2025,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.59784,
+            "mean": 0.55,
+            "precision": 1.0
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.36,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.91629,
+            "mean": 0.4,
+            "precision": null
+          },
+          "weight": 2.0,
+          "winner": "ours"
+        },
+        "MI": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.14315,
+          "ours": {
+            "auc": null,
+            "brier": 0.001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.02552,
+            "mean": 0.025,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.14415,
+            "caught": null,
+            "false_alarms": 3.0,
+            "log_loss": 0.36913,
+            "mean": 0.2325,
+            "precision": 0.0
+          },
+          "weight": 8.0,
+          "winner": "none"
+        },
+        "NY": {
+          "closed": 6.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.4857,
+          "ours": {
+            "auc": null,
+            "brier": 0.49,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.20397,
+            "mean": 0.3,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0043,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.05894,
+            "mean": 0.9433,
+            "precision": 1.0
+          },
+          "weight": 6.0,
+          "winner": "theirs"
+        }
+      },
+      "storm": {
+        "calm": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 5.0,
+          "winner": "none"
+        },
+        "storm": {
+          "closed": 8.0,
+          "closed_share": 0.7273,
+          "days": 2,
+          "margin": 0.13213,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.30477,
+            "caught": 0.25,
+            "false_alarms": 0.0,
+            "log_loss": 0.7794,
+            "mean": 0.2773,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.75,
+            "brier": 0.17264,
+            "caught": 0.75,
+            "false_alarms": 3.0,
+            "log_loss": 0.46263,
+            "mean": 0.7564,
+            "precision": 0.6667
+          },
+          "weight": 11.0,
+          "winner": "theirs"
+        }
+      }
+    },
+    "days": [
+      {
+        "closed": 6.0,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.21057,
+        "ours_mean": 0.1429,
+        "rows": 4,
+        "theirs": 0.08421,
+        "theirs_mean": 0.5371,
+        "weight": 14.0
+      },
+      {
+        "closed": 2.0,
+        "day": "2026-12-04",
+        "issue": "evening",
+        "ours": 0.2025,
+        "ours_mean": 0.55,
+        "rows": 1,
+        "theirs": 0.36,
+        "theirs_mean": 0.4,
+        "weight": 2.0
+      }
+    ],
+    "since": "2026-12-03",
+    "theirs_gains": [
+      {
+        "closed": true,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.3,
+        "state": "NY",
+        "theirs": 0.99,
+        "zip": "00002"
+      },
+      {
+        "closed": true,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.3,
+        "state": "NY",
+        "theirs": 0.92,
+        "zip": "00001"
+      },
+      {
+        "closed": false,
+        "day": "2026-12-03",
+        "issue": "morning",
+        "ours": 0.01,
+        "state": "MI",
+        "theirs": 0.0,
+        "zip": "00004"
+      }
+    ],
+    "through": "2026-12-04",
+    "units": {
+      "district_day": {
+        "closed": 2.0,
+        "closed_share": 0.5,
+        "days": 2,
+        "margin": -0.01313,
+        "margin_interval": [-0.1575, 0.035],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.17377,
+          "caught": 0.5,
+          "false_alarms": 0.0,
+          "log_loss": 0.46579,
+          "mean": 0.2275,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.03,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.3,
+              "closed": 1.0,
+              "low": 0.3,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.55,
+              "closed": 1.0,
+              "low": 0.5,
+              "weight": 1.0
+            }
+          ]
+        },
+        "rows": 4,
+        "theirs": {
+          "auc": 0.75,
+          "brier": 0.1869,
+          "caught": 0.5,
+          "false_alarms": 1.0,
+          "log_loss": 0.48807,
+          "mean": 0.4908,
+          "precision": 0.5,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.4,
+              "closed": 1.0,
+              "low": 0.4,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.62,
+              "closed": 0.0,
+              "low": 0.6,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.9433,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 1.0
+            }
+          ]
+        },
+        "weight": 4.0,
+        "winner": "ours"
+      },
+      "school_day": {
+        "closed": 8.0,
+        "closed_share": 0.5,
+        "days": 2,
+        "margin": 0.09087,
+        "margin_interval": [-0.1575, 0.12636],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.20956,
+          "caught": 0.25,
+          "false_alarms": 0.0,
+          "log_loss": 0.53898,
+          "mean": 0.1937,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.025,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 8.0
+            },
+            {
+              "chance": 0.3,
+              "closed": 1.0,
+              "low": 0.3,
+              "weight": 6.0
+            },
+            {
+              "chance": 0.55,
+              "closed": 1.0,
+              "low": 0.5,
+              "weight": 2.0
+            }
+          ]
+        },
+        "rows": 5,
+        "theirs": {
+          "auc": 0.9062,
+          "brier": 0.11869,
+          "caught": 0.75,
+          "false_alarms": 3.0,
+          "log_loss": 0.3212,
+          "mean": 0.52,
+          "precision": 0.6667,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 5.0
+            },
+            {
+              "chance": 0.4,
+              "closed": 1.0,
+              "low": 0.4,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.62,
+              "closed": 0.0,
+              "low": 0.6,
+              "weight": 3.0
+            },
+            {
+              "chance": 0.9433,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 6.0
+            }
+          ]
+        },
+        "weight": 16.0,
+        "winner": "theirs"
+      },
+      "school_day_any": {
+        "closed": 11.0,
+        "closed_share": 0.6875,
+        "days": 2,
+        "margin": 0.25775,
+        "margin_interval": [-0.2, 0.32314],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.33144,
+          "caught": 0.1818,
+          "false_alarms": 0.0,
+          "log_loss": 0.90861,
+          "mean": 0.2437,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.06,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 5.0
+            },
+            {
+              "chance": 0.1,
+              "closed": 1.0,
+              "low": 0.1,
+              "weight": 3.0
+            },
+            {
+              "chance": 0.35,
+              "closed": 1.0,
+              "low": 0.3,
+              "weight": 6.0
+            },
+            {
+              "chance": 0.6,
+              "closed": 1.0,
+              "low": 0.6,
+              "weight": 2.0
+            }
+          ]
+        },
+        "rows": 5,
+        "theirs": {
+          "auc": 1.0,
+          "brier": 0.07369,
+          "caught": 0.8182,
+          "false_alarms": 0.0,
+          "log_loss": 0.22941,
+          "mean": 0.52,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 5.0
+            },
+            {
+              "chance": 0.4,
+              "closed": 1.0,
+              "low": 0.4,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.62,
+              "closed": 1.0,
+              "low": 0.6,
+              "weight": 3.0
+            },
+            {
+              "chance": 0.9433,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 6.0
+            }
+          ]
+        },
+        "weight": 16.0,
+        "winner": "theirs"
+      },
+      "zip_day": {
+        "closed": 3.0,
+        "closed_share": 0.6,
+        "days": 2,
+        "margin": 0.08684,
+        "margin_interval": [-0.1575, 0.14792],
+        "ours": {
+          "auc": 1.0,
+          "brier": 0.23702,
+          "caught": 0.3333,
+          "false_alarms": 0.0,
+          "log_loss": 0.61343,
+          "mean": 0.242,
+          "precision": 1.0,
+          "reliability": [
+            {
+              "chance": 0.03,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.3,
+              "closed": 1.0,
+              "low": 0.3,
+              "weight": 2.0
+            },
+            {
+              "chance": 0.55,
+              "closed": 1.0,
+              "low": 0.5,
+              "weight": 1.0
+            }
+          ]
+        },
+        "rows": 5,
+        "theirs": {
+          "auc": 0.8333,
+          "brier": 0.15018,
+          "caught": 0.6667,
+          "false_alarms": 1.0,
+          "log_loss": 0.39747,
+          "mean": 0.586,
+          "precision": 0.6667,
+          "reliability": [
+            {
+              "chance": 0.0,
+              "closed": 0.0,
+              "low": 0.0,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.4,
+              "closed": 1.0,
+              "low": 0.4,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.62,
+              "closed": 0.0,
+              "low": 0.6,
+              "weight": 1.0
+            },
+            {
+              "chance": 0.955,
+              "closed": 1.0,
+              "low": 0.9,
+              "weight": 2.0
+            }
+          ]
+        },
+        "weight": 5.0,
+        "winner": "theirs"
+      }
+    },
+    "worst": {
+      "ours": [
+        {
+          "closed": true,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.3,
+          "state": "NY",
+          "theirs": 0.92,
+          "zip": "00001"
+        },
+        {
+          "closed": true,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.3,
+          "state": "NY",
+          "theirs": 0.99,
+          "zip": "00002"
+        },
+        {
+          "closed": true,
+          "day": "2026-12-04",
+          "issue": "evening",
+          "ours": 0.55,
           "state": "CO",
+          "theirs": 0.4,
+          "zip": "00005"
+        },
+        {
+          "closed": false,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.05,
+          "state": "MI",
+          "theirs": 0.62,
+          "zip": "00003"
+        },
+        {
+          "closed": false,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.01,
+          "state": "MI",
+          "theirs": 0.0,
+          "zip": "00004"
+        }
+      ],
+      "theirs": [
+        {
+          "closed": false,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.05,
+          "state": "MI",
+          "theirs": 0.62,
+          "zip": "00003"
+        },
+        {
+          "closed": true,
+          "day": "2026-12-04",
+          "issue": "evening",
+          "ours": 0.55,
+          "state": "CO",
+          "theirs": 0.4,
+          "zip": "00005"
+        },
+        {
+          "closed": true,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.3,
+          "state": "NY",
+          "theirs": 0.92,
+          "zip": "00001"
+        },
+        {
+          "closed": true,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.3,
+          "state": "NY",
+          "theirs": 0.99,
+          "zip": "00002"
+        },
+        {
+          "closed": false,
+          "day": "2026-12-03",
+          "issue": "morning",
+          "ours": 0.01,
+          "state": "MI",
+          "theirs": 0.0,
+          "zip": "00004"
+        }
+      ]
+    },
+    "zip_breakdowns": {
+      "alert": {
+        "alert": {
+          "closed": 3.0,
+          "closed_share": 1.0,
+          "days": 2,
+          "margin": 0.272,
+          "ours": {
+            "auc": null,
+            "brier": 0.39417,
+            "caught": 0.3333,
+            "false_alarms": 0.0,
+            "log_loss": 1.00193,
+            "mean": 0.3833,
+            "precision": 1.0
+          },
+          "rows": 3,
+          "theirs": {
+            "auc": null,
+            "brier": 0.12217,
+            "caught": 0.6667,
+            "false_alarms": 0.0,
+            "log_loss": 0.33657,
+            "mean": 0.77,
+            "precision": 1.0
+          },
+          "weight": 3.0,
+          "winner": "theirs"
+        },
+        "no_alert": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.1909,
+          "ours": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.03,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.1922,
+            "caught": null,
+            "false_alarms": 1.0,
+            "log_loss": 0.48882,
+            "mean": 0.31,
+            "precision": 0.0
+          },
+          "weight": 2.0,
+          "winner": "none"
+        }
+      },
+      "issue": {
+        "evening": {
+          "closed": 1.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": -0.1575,
+          "ours": {
+            "auc": null,
+            "brier": 0.2025,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.59784,
+            "mean": 0.55,
+            "precision": 1.0
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.36,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.91629,
+            "mean": 0.4,
+            "precision": null
+          },
+          "weight": 1.0,
+          "winner": "ours"
+        },
+        "morning": {
+          "closed": 2.0,
+          "closed_share": 0.5,
+          "days": 1,
+          "margin": 0.14792,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.24565,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.61732,
+            "mean": 0.165,
+            "precision": null
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 1.0,
+            "brier": 0.09773,
+            "caught": 1.0,
+            "false_alarms": 1.0,
+            "log_loss": 0.26777,
+            "mean": 0.6325,
+            "precision": 0.6667
+          },
+          "weight": 4.0,
+          "winner": "theirs"
+        }
+      },
+      "month": {
+        "2026-12": {
+          "closed": 3.0,
+          "closed_share": 0.6,
+          "days": 2,
+          "margin": 0.08684,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.23702,
+            "caught": 0.3333,
+            "false_alarms": 0.0,
+            "log_loss": 0.61343,
+            "mean": 0.242,
+            "precision": 1.0
+          },
+          "rows": 5,
+          "theirs": {
+            "auc": 0.8333,
+            "brier": 0.15018,
+            "caught": 0.6667,
+            "false_alarms": 1.0,
+            "log_loss": 0.39747,
+            "mean": 0.586,
+            "precision": 0.6667
+          },
+          "weight": 5.0,
+          "winner": "theirs"
+        }
+      },
+      "region": {
+        "northeast": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.48675,
+          "ours": {
+            "auc": null,
+            "brier": 0.49,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.20397,
+            "mean": 0.3,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.00325,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.04672,
+            "mean": 0.955,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        },
+        "southwest": {
+          "closed": 1.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": -0.1575,
+          "ours": {
+            "auc": null,
+            "brier": 0.2025,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.59784,
+            "mean": 0.55,
+            "precision": 1.0
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.36,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.91629,
+            "mean": 0.4,
+            "precision": null
+          },
+          "weight": 1.0,
+          "winner": "ours"
+        },
+        "upper_midwest": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.1909,
+          "ours": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.03,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.1922,
+            "caught": null,
+            "false_alarms": 1.0,
+            "log_loss": 0.48882,
+            "mean": 0.31,
+            "precision": 0.0
+          },
+          "weight": 2.0,
+          "winner": "none"
+        }
+      },
+      "season": {
+        "2026-27": {
+          "closed": 3.0,
+          "closed_share": 0.6,
+          "days": 2,
+          "margin": 0.08684,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.23702,
+            "caught": 0.3333,
+            "false_alarms": 0.0,
+            "log_loss": 0.61343,
+            "mean": 0.242,
+            "precision": 1.0
+          },
+          "rows": 5,
+          "theirs": {
+            "auc": 0.8333,
+            "brier": 0.15018,
+            "caught": 0.6667,
+            "false_alarms": 1.0,
+            "log_loss": 0.39747,
+            "mean": 0.586,
+            "precision": 0.6667
+          },
+          "weight": 5.0,
+          "winner": "theirs"
+        }
+      },
+      "state": {
+        "CO": {
+          "closed": 1.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": -0.1575,
+          "ours": {
+            "auc": null,
+            "brier": 0.2025,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.59784,
+            "mean": 0.55,
+            "precision": 1.0
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.36,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.91629,
+            "mean": 0.4,
+            "precision": null
+          },
+          "weight": 1.0,
+          "winner": "ours"
+        },
+        "MI": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": -0.1909,
+          "ours": {
+            "auc": null,
+            "brier": 0.0013,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.03067,
+            "mean": 0.03,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.1922,
+            "caught": null,
+            "false_alarms": 1.0,
+            "log_loss": 0.48882,
+            "mean": 0.31,
+            "precision": 0.0
+          },
+          "weight": 2.0,
+          "winner": "none"
+        },
+        "NY": {
+          "closed": 2.0,
+          "closed_share": 1.0,
+          "days": 1,
+          "margin": 0.48675,
+          "ours": {
+            "auc": null,
+            "brier": 0.49,
+            "caught": 0.0,
+            "false_alarms": 0.0,
+            "log_loss": 1.20397,
+            "mean": 0.3,
+            "precision": null
+          },
+          "rows": 2,
+          "theirs": {
+            "auc": null,
+            "brier": 0.00325,
+            "caught": 1.0,
+            "false_alarms": 0.0,
+            "log_loss": 0.04672,
+            "mean": 0.955,
+            "precision": 1.0
+          },
+          "weight": 2.0,
+          "winner": "theirs"
+        }
+      },
+      "storm": {
+        "calm": {
+          "closed": 0.0,
+          "closed_share": 0.0,
+          "days": 1,
+          "margin": 0.0001,
+          "ours": {
+            "auc": null,
+            "brier": 0.0001,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.01,
+            "precision": null
+          },
+          "rows": 1,
+          "theirs": {
+            "auc": null,
+            "brier": 0.0,
+            "caught": null,
+            "false_alarms": 0.0,
+            "log_loss": 0.01005,
+            "mean": 0.0,
+            "precision": null
+          },
+          "weight": 1.0,
+          "winner": "none"
+        },
+        "storm": {
+          "closed": 3.0,
+          "closed_share": 0.75,
+          "days": 2,
+          "margin": 0.10852,
+          "ours": {
+            "auc": 1.0,
+            "brier": 0.29625,
+            "caught": 0.3333,
+            "false_alarms": 0.0,
+            "log_loss": 0.76427,
+            "mean": 0.3,
+            "precision": 1.0
+          },
+          "rows": 4,
+          "theirs": {
+            "auc": 0.6667,
+            "brier": 0.18773,
+            "caught": 0.6667,
+            "false_alarms": 1.0,
+            "log_loss": 0.49433,
+            "mean": 0.7325,
+            "precision": 0.6667
+          },
+          "weight": 4.0,
+          "winner": "theirs"
+        }
+      }
+    },
+    "zip_wins": {
+      "ours": 2,
+      "theirs": 2,
+      "theirs_most": [
+        {
+          "closed": 1,
+          "ours": 0.49,
+          "rows": 1,
+          "state": "NY",
+          "theirs": 0.0001,
+          "zip": "00002"
+        },
+        {
+          "closed": 1,
+          "ours": 0.49,
+          "rows": 1,
+          "state": "NY",
           "theirs": 0.0064,
           "zip": "00001"
         }

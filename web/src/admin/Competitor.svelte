@@ -34,6 +34,7 @@
   const copy = adminCopy.competitor;
   const shown = $derived<Board | null>(board === undefined || board === null ? null : board[set]);
   const scores = $derived(shown?.units[unit] ?? null);
+  const foldsShown = $derived(shown !== null && Object.keys(shown.folds).length > 0);
 
   async function load(services: Services): Promise<void> {
     board = undefined;
@@ -60,6 +61,7 @@
   });
 
   function ahead(winner: Winner): string {
+    if (winner === 'none') return copy.noClosings;
     return winner === 'ours' ? copy.ours : winner === 'theirs' ? copy.theirs : copy.even;
   }
 
@@ -108,6 +110,9 @@
       <span class="muted stamp">{copy.scored} {accountFormat.when(board.generatedAt)}</span>
     </div>
 
+    {#if set === 'backtest'}
+      <p class="muted intro" data-testid="competitor-archive-rule">{copy.archiveRule}</p>
+    {/if}
     {#if shown === null || scores === null}
       <p class="muted">{copy.none}</p>
     {:else}
@@ -214,11 +219,17 @@
           {/each}
         </select>
       </label>
+      {#if split === 'season' && foldsShown}
+        <p class="muted intro" data-testid="competitor-folds">{copy.folds}</p>
+      {/if}
       <div class="scroll">
         <table data-testid="competitor-breakdown">
           <thead>
             <tr>
               <th>{copy.group}</th>
+              {#if split === 'season' && foldsShown}
+                <th>{copy.trained}</th>
+              {/if}
               <th>{copy.weight}</th>
               <th>{copy.closedShare}</th>
               <th>{copy.ours}</th>
@@ -228,8 +239,15 @@
           </thead>
           <tbody>
             {#each shown.splits[split] ?? [] as [name, row] (name)}
+              {@const fold = split === 'season' ? shown.folds[name] : undefined}
               <tr>
-                <th scope="row">{group(name)}</th>
+                <th scope="row"
+                  >{group(name)}{#if fold?.thin === true}<span class="thin">, {copy.thin}</span
+                    >{/if}</th
+                >
+                {#if split === 'season' && foldsShown}
+                  <td>{fold === undefined ? '' : accountFormat.number(fold.trainingRows)}</td>
+                {/if}
                 <td>{accountFormat.number(Math.round(row.weight))}</td>
                 <td>{pct(row.closedShare)}</td>
                 <td>{accountFormat.score(row.ours.brier)}</td>
@@ -241,15 +259,17 @@
         </table>
       </div>
 
-      <h4>{copy.calibration}</h4>
+      <h4 data-testid="competitor-calibration-title">{copy.calibration[unit]}</h4>
       <div class="scroll">
-        <table>
+        <table data-testid="competitor-calibration">
           <thead>
             <tr>
               <th>{copy.chance}</th>
               <th>{copy.ours}, {copy.weight}</th>
+              <th>{copy.ours}, {copy.mean}</th>
               <th>{copy.ours}, {copy.closed}</th>
               <th>{copy.theirs}, {copy.weight}</th>
+              <th>{copy.theirs}, {copy.mean}</th>
               <th>{copy.theirs}, {copy.closed}</th>
             </tr>
           </thead>
@@ -260,10 +280,12 @@
               <tr>
                 <th scope="row">{accountFormat.percent(low)}</th>
                 <td>{ours === undefined ? '' : accountFormat.number(Math.round(ours.weight))}</td>
+                <td>{ours === undefined ? '' : pct(ours.chance)}</td>
                 <td>{ours === undefined ? '' : pct(ours.closed)}</td>
                 <td
                   >{theirs === undefined ? '' : accountFormat.number(Math.round(theirs.weight))}</td
                 >
+                <td>{theirs === undefined ? '' : pct(theirs.chance)}</td>
                 <td>{theirs === undefined ? '' : pct(theirs.closed)}</td>
               </tr>
             {/each}
@@ -432,6 +454,11 @@
 
   td.best {
     font-weight: 600;
+  }
+
+  .thin {
+    font-weight: 400;
+    color: var(--text-2);
   }
 
   .refresh {

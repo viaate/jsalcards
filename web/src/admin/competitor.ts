@@ -10,9 +10,10 @@ import { PUBLISHED_PATHS } from '../types/generated';
 export const SCOREBOARD_PATH = 'competitor/scoreboard.json';
 
 export type Side = 'ours' | 'theirs';
-export type Winner = Side | 'tie';
+/** `none`: nothing closed in the rows, so no side can be called better at calling a closing. */
+export type Winner = Side | 'tie' | 'none';
 export type UnitName = 'school_day' | 'zip_day' | 'district_day' | 'school_day_any';
-export type SplitName = 'issue' | 'region' | 'state' | 'month' | 'alert' | 'storm';
+export type SplitName = 'season' | 'issue' | 'region' | 'state' | 'month' | 'alert' | 'storm';
 export type BandName = 'no_school' | 'possible_no_school' | 'delay_likely' | 'little_or_none';
 
 export const UNITS: readonly UnitName[] = [
@@ -21,7 +22,15 @@ export const UNITS: readonly UnitName[] = [
   'district_day',
   'school_day_any',
 ];
-export const SPLITS: readonly SplitName[] = ['issue', 'region', 'state', 'month', 'alert', 'storm'];
+export const SPLITS: readonly SplitName[] = [
+  'season',
+  'issue',
+  'region',
+  'state',
+  'month',
+  'alert',
+  'storm',
+];
 export const BANDS: readonly BandName[] = [
   'no_school',
   'possible_no_school',
@@ -96,6 +105,14 @@ export interface ZipDay {
   readonly theirs: number;
 }
 
+/** A past winter's fold: what its walk-forward fit was trained on (the seasons before it). */
+export interface Fold {
+  readonly trainingRows: number;
+  readonly trainingClosings: number;
+  /** Fit on so few labeled days that its scores say more about them than about the model. */
+  readonly thin: boolean;
+}
+
 export interface Board {
   readonly units: Readonly<Partial<Record<UnitName, Scores>>>;
   readonly splits: Readonly<Partial<Record<SplitName, readonly (readonly [string, Scores])[]>>>;
@@ -108,6 +125,8 @@ export interface Board {
   readonly worstTheirs: readonly ZipDay[];
   readonly since: string | null;
   readonly through: string | null;
+  /** The archive's folds by school year (`2020-21`); empty on a live board. */
+  readonly folds: Readonly<Record<string, Fold>>;
 }
 
 export interface Scoreboard {
@@ -158,7 +177,9 @@ function side(raw: unknown): SideScores | null {
 }
 
 function winnerOf(value: unknown): Winner | null {
-  return value === 'ours' || value === 'theirs' || value === 'tie' ? value : null;
+  return value === 'ours' || value === 'theirs' || value === 'tie' || value === 'none'
+    ? value
+    : null;
 }
 
 /** One set of scores (a unit or a group), or null when it holds no rows or does not read. */
@@ -276,6 +297,14 @@ export function boardOf(raw: unknown): Board | null {
     return { zip, state: text(item.state), rows, ours, theirs };
   });
   const worst = isObject(raw.worst) ? raw.worst : {};
+  const folds: Record<string, Fold> = {};
+  for (const [name, item] of Object.entries(isObject(raw.folds) ? raw.folds : {})) {
+    if (!isObject(item)) continue;
+    const trainingRows = num(item.training_rows);
+    const trainingClosings = num(item.training_closings);
+    if (trainingRows === null || trainingClosings === null) continue;
+    folds[name] = { trainingRows, trainingClosings, thin: item.thin === true };
+  }
   return {
     units,
     splits,
@@ -288,6 +317,7 @@ export function boardOf(raw: unknown): Board | null {
     worstTheirs: kept(list(worst.theirs), zipDay),
     since: text(raw.since),
     through: text(raw.through),
+    folds,
   };
 }
 
