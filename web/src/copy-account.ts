@@ -127,6 +127,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     moderation: 'Moderation',
     audit: 'Audit',
     sources: 'Lists',
+    competitor: 'Competitor',
   },
   overview: {
     accounts: 'Accounts',
@@ -287,6 +288,99 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     yes: 'Yes',
     no: 'No',
   },
+  competitor: {
+    intro:
+      'Our chance beside our competitor’s formula, scored on the same school days against what the districts did. A lower score is better. Winter weather keeps a closing only on a day with a winter alert or snow or ice in the forecast.',
+    live: 'Since launch',
+    live_winter: 'Since launch, winter weather',
+    backtest: 'Past winters',
+    set: 'Which days',
+    ahead: 'Ahead',
+    ours: 'Ours',
+    theirs: 'Competitor',
+    even: 'Even',
+    gap: 'Brier gap, ours less theirs',
+    range: '95% range over days',
+    relative: 'Ours against theirs',
+    scores: 'Scores',
+    unit: 'Counted by',
+    units: {
+      school_day: 'School-days',
+      zip_day: 'ZIP code days',
+      district_day: 'District days',
+      school_day_any: 'School-days, a closing or a delay',
+    },
+    brier: 'Brier score',
+    logLoss: 'Log loss',
+    auc: 'Ranking, area under the curve',
+    caught: 'Closings caught at 50%',
+    precision: 'Calls at 50% that closed',
+    falseAlarms: 'Calls at 50% that stayed open',
+    mean: 'Mean chance',
+    weight: 'Schools',
+    rows: 'Rows',
+    days: 'Days',
+    closed: 'Closed',
+    closedShare: 'Share closed',
+    split: 'Split by',
+    splits: {
+      issue: 'When it was asked',
+      region: 'Region',
+      state: 'State',
+      month: 'Month',
+      alert: 'Winter alert',
+      storm: 'Storm hours',
+    },
+    groups: {
+      evening: 'Evening before',
+      morning: 'Morning of',
+      alert: 'Winter alert',
+      no_alert: 'No winter alert',
+      storm: 'Storm hours forecast',
+      calm: 'No storm hours',
+      other: 'Other',
+      northeast: 'Northeast',
+      upper_midwest: 'Upper midwest',
+      ohio_valley: 'Ohio valley',
+      southeast: 'Southeast',
+      northern_rockies: 'Northern plains',
+      south: 'South',
+      southwest: 'Southwest',
+      northwest: 'Northwest',
+      west: 'West',
+    },
+    group: 'Group',
+    calibration: 'Calibration, school-days',
+    chance: 'Chance',
+    bands: 'The competitor’s bands',
+    band: 'Number shown',
+    bandNames: {
+      no_school: '87 and up',
+      possible_no_school: '75 to 86',
+      delay_likely: '55 to 74',
+      little_or_none: 'Under 55',
+    },
+    noSchool: 'No school',
+    delayed: 'Delayed',
+    daily: 'Day by day',
+    day: 'Day',
+    issue: 'Asked',
+    zips: 'ZIP codes',
+    zipsAhead: 'ZIP codes where each side is ahead',
+    theirsMost: 'Where the competitor gains most',
+    gains: 'Its biggest wins, ZIP code days',
+    worstOurs: 'Our worst misses',
+    worstTheirs: 'The competitor’s worst misses',
+    zip: 'ZIP code',
+    state: 'State',
+    yes: 'Yes',
+    no: 'No',
+    none: 'Nothing scored yet.',
+    unread: 'Not readable right now.',
+    loading: 'Reading…',
+    refresh: 'Refresh',
+    scored: 'Scored',
+  },
   errors: {
     forbidden: 'This view is for the admin.',
     failed: 'That didn’t work. Try again.',
@@ -399,6 +493,32 @@ function percent(p: number): string {
   return `${format.number(Math.round(p * 100))}%`;
 }
 
+/** A Brier score or log loss to four places: "0.0612". */
+function score(n: number): string {
+  return n.toFixed(4);
+}
+
+/** A gap between two scores, signed: "-0.0123", "+0.0040". */
+function signedScore(n: number): string {
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(4)}`;
+}
+
+/** "−0.0210 to −0.0040": a range of gaps. */
+function scoreRange(low: number, high: number): string {
+  return `${signedScore(low)} to ${signedScore(high)}`;
+}
+
+/** A share as a percent to one place: "12.5%". */
+function share(p: number): string {
+  return `${(p * 100).toFixed(1)}%`;
+}
+
+/** "Ours 12.5% lower", "Ours 3.0% higher", "Even": our Brier score against theirs. */
+function relative(gap: number): string {
+  if (Math.abs(gap) < 0.0005) return 'Even';
+  return `Ours ${(Math.abs(gap) * 100).toFixed(1)}% ${gap > 0 ? 'lower' : 'higher'}`;
+}
+
 /** "3 accounts". */
 function accounts(n: number): string {
   return `${format.number(n)} ${n === 1 ? 'account' : 'accounts'}`;
@@ -459,6 +579,11 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   bothChoice,
   busyNetwork,
   number: (n: number): string => format.number(n),
+  score,
+  signedScore,
+  scoreRange,
+  share,
+  relative,
 });
 
 export type AccountCopy = typeof accountCopy;

@@ -1,5 +1,5 @@
 import { createHash, webcrypto } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
@@ -1345,6 +1345,96 @@ test.describe('the admin view with a directory', () => {
     await page.getByRole('button', { name: 'Back to the map' }).click();
     await expect(page.getByRole('heading', { name: 'Admin' })).toHaveCount(0);
     expect(new URL(page.url()).searchParams.has('admin')).toBe(false);
+  });
+
+  /** Logs the admin in on the site and opens the Competitor tab, the scoreboard answered by `answer`. */
+  async function openCompetitor(
+    page: Page,
+    api: StubApi,
+    answer: (route: Route) => Promise<void>,
+  ): Promise<void> {
+    test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin view');
+    api.users.push(await adminUser());
+    await api.attach(page);
+    await page.route('**/competitor/scoreboard.json', answer);
+    await page.goto(`${site}?admin`);
+    await page.getByRole('button', { name: 'Sign up or log in' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Username or email').fill('Olivia');
+    await sheet.getByLabel('Password').fill(PASSWORD);
+    await sheet.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('tab', { name: 'Competitor' }).click();
+  }
+
+  test('the admin reads the competitor scoreboard: who is ahead, by what, where and on which days', async ({
+    page,
+  }) => {
+    // SYNTHETIC: made-up rows scored by the pipeline's own scorer (snowlight.competitor.score).
+    const body = readFileSync(path.join(WEB, 'e2e/fixtures/competitor-scoreboard.json'), 'utf8');
+    await openCompetitor(page, new StubApi(), (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body }),
+    );
+    const headline = page.getByTestId('competitor-headline');
+    await expect(headline.getByText('Ahead', { exact: true })).toBeVisible();
+    const liveShare = await headline.locator('.tile').last().locator('.value').textContent();
+    await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Competitor');
+    await expect(headline.getByText('0.1573')).toBeVisible();
+    await expect(headline.getByText('0.0982')).toBeVisible();
+    await expect(page.getByTestId('competitor-scores').getByRole('row')).toHaveCount(8);
+    const breakdown = page.getByTestId('competitor-breakdown');
+    await expect(breakdown.getByRole('rowheader', { name: 'No winter alert' })).toBeVisible();
+    await page.getByTestId('competitor-split').selectOption('state');
+    await expect(breakdown.getByRole('rowheader', { name: 'CO' })).toBeVisible();
+    await expect(page.getByTestId('competitor-days').getByRole('row')).toHaveCount(3);
+    await expect(page.getByTestId('competitor-zips')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Our worst misses' })).toBeVisible();
+    await page.getByLabel('Counted by').selectOption('zip_day');
+    await expect(headline.getByText('ZIP code days')).toBeVisible();
+    await page.getByRole('button', { name: 'Since launch, winter weather', exact: true }).click();
+    // The winter board drops the delay on a day neither side saw winter weather.
+    await expect(headline.locator('.tile').last().locator('.value')).not.toHaveText(
+      liveShare ?? '',
+    );
+    await page.getByRole('button', { name: 'Past winters', exact: true }).click();
+    await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Ours');
+    // The archive's board holds aggregate scores only: no ZIP code day of any district.
+    await expect(page.getByRole('heading', { name: 'Our worst misses' })).toHaveCount(0);
+  });
+
+  // With SNOWLIGHT_COMPETITOR_BOARD (a scoreboard file) and SNOWLIGHT_COMPETITOR_SHOTS (a folder)
+  // set, the tab is drawn with that scoreboard and photographed for the lead; skipped otherwise.
+  test('the Competitor tab with a given scoreboard, photographed', async ({ page }) => {
+    const board = process.env.SNOWLIGHT_COMPETITOR_BOARD ?? '';
+    const shots = process.env.SNOWLIGHT_COMPETITOR_SHOTS ?? '';
+    test.skip(board === '' || shots === '', 'only when a scoreboard and a folder are given');
+    const body = readFileSync(board, 'utf8');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openCompetitor(page, new StubApi(), (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body }),
+    );
+    await expect(page.getByTestId('competitor-headline')).toBeVisible();
+    const scroller = page.locator('.admin .body');
+    for (const [set, name] of [
+      ['Since launch', 'live'],
+      ['Since launch, winter weather', 'live-winter'],
+      ['Past winters', 'backtest'],
+    ] as const) {
+      await page.getByRole('button', { name: set, exact: true }).click();
+      await page.evaluate(() => {
+        const body = document.querySelector('.admin .body');
+        if (body instanceof HTMLElement) body.style.overflow = 'visible';
+        const admin = document.querySelector('.admin');
+        if (admin instanceof HTMLElement) admin.style.position = 'absolute';
+      });
+      await expect(scroller).toBeVisible();
+      await page.screenshot({ path: path.join(shots, `competitor-${name}.png`), fullPage: true });
+    }
+  });
+
+  test('a scoreboard the live host does not hold reads as not readable', async ({ page }) => {
+    await openCompetitor(page, new StubApi(), (route) => route.fulfill({ status: 404, body: '' }));
+    await expect(page.getByText('Not readable right now.')).toBeVisible();
   });
 
   test('the admin view closes with Escape and takes ?admin out of the address', async ({

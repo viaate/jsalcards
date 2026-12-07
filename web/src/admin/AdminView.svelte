@@ -6,6 +6,7 @@
   import { adminCopy } from '../copy-account';
   import { adminCall } from './call';
   import Audit from './Audit.svelte';
+  import Competitor from './Competitor.svelte';
   import Moderation from './Moderation.svelte';
   import Overview from './Overview.svelte';
   import Sources from './Sources.svelte';
@@ -20,8 +21,16 @@
 
   let { store, services, onclose }: Props = $props();
 
-  type Tab = 'overview' | 'statuses' | 'sources' | 'users' | 'moderation' | 'audit';
-  const TABS: readonly Tab[] = ['overview', 'statuses', 'sources', 'users', 'moderation', 'audit'];
+  type Tab = 'overview' | 'statuses' | 'sources' | 'competitor' | 'users' | 'moderation' | 'audit';
+  const TABS: readonly Tab[] = [
+    'overview',
+    'statuses',
+    'sources',
+    'competitor',
+    'users',
+    'moderation',
+    'audit',
+  ];
 
   let tab = $state<Tab>('overview');
   let app = $state<Services | null>(null);
@@ -91,6 +100,8 @@
       <Statuses {call} {app} />
     {:else if tab === 'sources'}
       <Sources {call} {app} />
+    {:else if tab === 'competitor'}
+      <Competitor {app} />
     {:else if tab === 'users'}
       <Users {call} />
     {:else if tab === 'moderation'}
