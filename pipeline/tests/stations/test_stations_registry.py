@@ -73,7 +73,15 @@ RECHECK = re.compile(
     re.IGNORECASE,
 )
 """A retired source is never read again by itself, so it names the day it is looked at again by
-hand and the queue that holds it."""
+hand and the queue that holds it. A re-check that finds the list still unwritten names the next
+day after its own note, so the last such sentence names the day the queue holds."""
+RECHECKED = re.compile(r"Re-checked (\d{4}-\d{2}-\d{2}) \(piece [A-Z0-9-]+\): ")
+SUCCESSOR = re.compile(r"is read live as ([a-z0-9-]+) since (\d{4}-\d{2}-\d{2})")
+"""A retired source whose list a re-check found at a new address that another source reads (the
+same list on the station's new platform) names that source and the day, and leaves the queue."""
+MOVED_2026_12_07 = {"gray-kjct": "scripps-kkco", "gray-kkco": "scripps-kkco"}
+"""Grand Junction: by 2026-12-07 KKCO's and KJCT's sites were Scripps' own; KKCO's closings
+address leads to its Scripps closings module, and KJCT's site has no closings page."""
 RECHECK_QUEUE = DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md"
 THIN_VERDICT = "it rests on one closure event, and that event is a warning, not an observed closure"
 
@@ -140,6 +148,7 @@ def test_retired_sources_keep_their_reason_and_their_archive() -> None:
     registry = load_registry(DEFAULT_REGISTRY_DIR)
     retired = {}
     rechecks = {}
+    moved = {}
     for station in registry.stations.values():
         note = RETIRED_NOTE.search(station.evidence)
         if note is None:
@@ -148,21 +157,70 @@ def test_retired_sources_keep_their_reason_and_their_archive() -> None:
         assert station.status is StationStatus.NO_ENDPOINT, station.id
         assert (station.page_url, station.data_url, station.page_check) == (None, None, None)
         assert station.archive_urls, station.id
-        recheck = RECHECK.search(station.evidence, note.end())
-        assert recheck is not None, station.id
-        assert recheck.group(1) > note.group(1), station.id
-        rechecks[station.id] = recheck.group(1)
         if station.platform == "gray":
             assert station.export in station.archive_urls, station.id
+        # Every day it names is later than the one before, the first later than its retirement.
+        days = [found.group(1) for found in RECHECK.finditer(station.evidence, note.end())]
+        assert days, station.id
+        assert days == sorted(set(days)), station.id
+        assert days[0] > note.group(1), station.id
+        checked = [found.group(1) for found in RECHECKED.finditer(station.evidence, note.end())]
+        assert checked == sorted(set(checked)), station.id
+        assert all(day > note.group(1) for day in checked), station.id
+        successor = SUCCESSOR.search(station.evidence, note.end())
+        if successor is not None:
+            # Its list is read live under another source now: that source is active and covers
+            # every county this one did, and the move is dated by the last re-check.
+            assert checked, station.id
+            assert successor.group(2) == checked[-1], station.id
+            assert days[-1] <= checked[-1], station.id
+            follower = registry.stations[successor.group(1)]
+            assert follower.status is StationStatus.ACTIVE, station.id
+            assert station.counties is not None, station.id
+            assert follower.counties is not None, station.id
+            assert set(station.counties.fips) <= set(follower.counties.fips), station.id
+            moved[station.id] = follower.id
+            continue
+        if checked:
+            assert days[-1] > checked[-1], station.id  # the re-check named the next day
+        rechecks[station.id] = days[-1]
     assert {k for k, day in retired.items() if day == "2026-11-12"} == RETIRED_2026_11_12
-    # Every retired source is in the re-check queue once, under the day its entry names, and the
-    # verdicts that rest on one warning event come before the rest.
+    assert moved == MOVED_2026_12_07
+    # Every retired source whose list is not read elsewhere is in the re-check queue once, under
+    # the last day its entry names, and the verdicts that rest on one warning event come first,
+    # then the rest by re-check day.
     queue = _recheck_queue()
     assert dict(queue) == rechecks
     assert len(queue) == len(rechecks)
     thin = [THIN_VERDICT in registry.stations[source].evidence for source, _ in queue]
     assert thin == sorted(thin, reverse=True)
     assert [source for source, _ in queue][: sum(thin)] == ["gray-kgns", "abc-owned-kgo"]
+    rest = [day for (_, day), first in zip(queue, thin, strict=True) if not first]
+    assert rest == sorted(rest)
+
+
+def test_the_retired_lists_were_rechecked_on_2026_12_07() -> None:
+    """The re-check due by 2026-12-01 found every list unwritten (each Gray export's write time
+    and its page's GSync count recorded), KKCO's list at its Scripps closings module, and
+    wtvq.com still redirecting to LEX18."""
+    registry = load_registry(DEFAULT_REGISTRY_DIR)
+    for station_id in RETIRED_2026_11_12:
+        station = registry.stations[station_id]
+        assert "Re-checked 2026-12-07 (piece RETIRED-RECHECK): " in station.evidence, station_id
+        if station.platform == "gray" and station_id not in MOVED_2026_12_07:
+            assert "Last-Modified still " in station.evidence, station_id
+            assert "the page's GSync count was 0 (gray-fusion-count" in station.evidence
+    kkco = registry.stations["scripps-kkco"]
+    assert kkco.status is StationStatus.ACTIVE
+    assert kkco.page_url == "https://www.kkco11news.com/weather/school-closings-delays"
+    assert kkco.data_url is None
+    assert "Read live since 2026-12-07 (piece RETIRED-RECHECK)" in kkco.evidence
+    (raycom,) = registry.stations["gray-wafb"].list_files
+    assert (
+        raycom.url == "http://webpubcontent.raycommedia.com/wafb/NewsTicker/Closings/closings.html"
+    )
+    assert "the station's list from its Raycom Media years" in raycom.seen
+    assert "an earlier address of the list, not a current one" in raycom.seen
 
 
 def test_lists_closure_weather_passed_by_are_retired_as_dead() -> None:

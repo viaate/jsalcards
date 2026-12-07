@@ -54,14 +54,17 @@ platform:
     Brightspot sites serve https://www.{site}/weather/school-closings-delays rendered on the server with
     the Scripps closings module (read with the scripps adapter); KPAX serves it at /school-closings-delays
     and KGUN and KTNV at /weather/closings-and-delays (addresses found in the archive''s listings on 2026-09-28).
-    WTVQ (WordPress) frames a static SnoWatch file. KKTV, KKCO, KJCT and KMVT are still Gray Arc sites
-    whose Gray exports are registered in gray.yaml. KSTU''s /weather/closings page (typed by hand in storms)
-    and the Montana (MTN) sites'' /weather/closings pages (nothing on them in every capture read, winters
-    2021 to 2026) are filed in scripps-typed.yaml, the only Scripps stations read as typed pages: this
-    platform''s adapter never reads one, so a page here without its closings module, list file or list
-    frame is an error, not an empty list. KERO''s page frames Kern County''s AlertLine, whose TLS chain
-    could not be verified; it has no endpoint here. Each no-endpoint site''s archive check (listings and
-    storm-day captures asked for from 2026-09-28, and what they showed) is in its evidence.'
+    WTVQ (WordPress) framed a static SnoWatch file until wtvq.com began redirecting to LEX18 (retired
+    2026-11-12). KKTV and KMVT are still Gray Arc sites whose Gray exports are registered in gray.yaml;
+    KKCO''s and KJCT''s sites were Gray''s too and are Scripps'' own (Brightspot) by 2026-12-07: KKCO''s
+    closings address now leads to its Scripps closings module (scripps-kkco, read live since then) and
+    KJCT''s site has no closings page. KSTU''s /weather/closings page (typed by hand in storms) and the
+    Montana (MTN) sites'' /weather/closings pages (nothing on them in every capture read, winters 2021
+    to 2026) are filed in scripps-typed.yaml, the only Scripps stations read as typed pages: this platform''s
+    adapter never reads one, so a page here without its closings module, list file or list frame is an
+    error, not an empty list. KERO''s page frames Kern County''s AlertLine, whose TLS chain could not
+    be verified; it has no endpoint here. Each no-endpoint site''s archive check (listings and storm-day
+    captures asked for from 2026-09-28, and what they showed) is in its evidence.'
   shared_paths: []
 stations:
 - id: scripps-kero
@@ -283,7 +286,12 @@ stations:
     last modified 2022-02-24T22:08:03Z). Market: ''Grand Junction-Montrose'' (first-hand record) is the
     crosswalk''s ''Grand Junction - Montrose, CO DMA''. Since 2026-11-12 gray-kjct is retired as well
     (piece GRAY-STALE-RELOCATE: the Grand Junction export it read is dead), so this list is read live
-    under neither entry; its captures are still read for the Gray entry.'
+    under neither entry; its captures are still read for the Gray entry. Since 2026-12-07 (piece RETIRED-RECHECK)
+    the site is one of Scripps'' own (Brightspot), not Gray''s: https://www.kjct8.com/weather/closings/
+    (opened in Chromium at 2026-12-07T06:55:32Z) and the Scripps closings address https://www.kjct8.com/weather/school-closings-delays
+    (read once with the pipeline''s own client at 2026-12-07T06:59:05Z) both answer 404, so the station
+    has no closings page to read; the market''s list is KKCO''s, read live as scripps-kkco, whose county
+    list is this one''s.'
   list_files: []
   page_check: null
   robots: []
@@ -342,12 +350,13 @@ stations:
       via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Grand Junction
       - Montrose, CO DMA'''
     fips: [08033, 08077, 08085]
-  page_url: null
+  page_url: https://www.kkco11news.com/weather/school-closings-delays
   data_url: null
   export_url: null
-  archive_urls: []
+  archive_urls:
+  - https://www.kkco11news.com/weather/school-closings-delays
   poll_minutes: null
-  status: no_endpoint
+  status: active
   evidence: 'First-hand check 2026-09-26T17:43:42Z (docs/research/firsthand/nexstar-tegna-scripps.json,
     record KKCO): site https://www.kkco11news.com. The station''s site https://www.kkco11news.com is still
     a Gray Arc site whose list is the Gray export registered as gray-kkco in gray.yaml and read there,
@@ -357,10 +366,29 @@ stations:
     (its export last modified 2022-02-24T22:08:03Z). Market: ''Grand Junction-Montrose'' (first-hand record)
     is the crosswalk''s ''Grand Junction - Montrose, CO DMA''. Since 2026-11-12 gray-kkco is retired as
     well (piece GRAY-STALE-RELOCATE: the Grand Junction export it read is dead), so this list is read
-    live under neither entry; its captures are still read for the Gray entry.'
+    live under neither entry; its captures are still read for the Gray entry. Read live since 2026-12-07
+    (piece RETIRED-RECHECK): the site is now one of Scripps'' own (Brightspot), not Gray''s. Its former
+    closings address https://www.kkco11news.com/weather/closings/, opened 2026-12-07T06:55:35Z in Chromium
+    141 (Playwright 1.56.1, headless) with the project''s User-Agent, answers 301 twice, to https://www.kkco11news.com/weather/school-closings-delays,
+    which holds the Scripps closings module rendered on the server (read by this platform''s adapter as
+    scripps-closings-module, empty, 0 rows) and requests no other closings file; the poller reads the
+    page itself, as for the other Scripps stations (robots.txt allows it). The Gray export the old page
+    loaded (Last-Modified 2022-02-24T22:08:03Z, unchanged) and the Gray-era captures stay with gray-kkco,
+    which is retired; KJCT''s site has no closings page (scripps-kjct), so this is the Grand Junction
+    - Montrose market''s Scripps list.'
   list_files: []
   page_check: null
-  robots: []
+  robots:
+  - url: https://www.kkco11news.com/weather/school-closings-delays
+    checked_at: '2026-12-07T07:13:03Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - google-extended
+    - gptbot
+    sha256: f4e06eb9dd506cd171dc5625766992db37bdb6e6f576544e5f8de80706bc1b94
 - id: scripps-kktv
   platform: scripps
   call_sign: KKTV
@@ -1390,7 +1418,17 @@ stations:
     its captures were read while it was active (the SnoWatch file held 23 rows on 2025-01-21 and 27 on
     2026-02-06), under the archive addresses it keeps. The redirect is a 302, a temporary one, to a malformed
     address, so the move may not be final: re-check wtvq.com by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''), and if its own SnoWatch file answers again, return the source to active.'
+    ''Retired lists to re-check''), and if its own SnoWatch file answers again, return the source to active.
+    Re-checked 2026-12-07 (piece RETIRED-RECHECK): read once with the pipeline''s own client (no redirect
+    followed), https://www.wtvq.com/closings/ answered 302 at 2026-12-07T06:59:00Z to the malformed address
+    https://www.lex18.comclosings/, and a HEAD of the SnoWatch file at 2026-12-07T06:59:03Z answered 302
+    to https://www.lex18.comcontent/uploads/weather-images/SnoWatch.html; the client found wtvq.com''s
+    robots.txt unreachable. The site still serves no list of its own, so the source stays retired. LEX18
+    (WLEX, scripps-wlex, active) is registered with the same 39 counties of the Lexington, KY DMA, so
+    the market has a live list meanwhile. Re-check wtvq.com by 2027-01-08 (queue: docs/research/firsthand/gaps.md,
+    ''Retired lists to re-check''): the redirect is still a temporary one, and Lexington''s winter storms
+    come in January and February, so it is looked at in the first school week after the winter break.
+    If its own SnoWatch file answers again, return the source to active.'
   list_files:
   - url: https://www.wtvq.com/content/uploads/weather-images/SnoWatch.html
     loaded_by: frame

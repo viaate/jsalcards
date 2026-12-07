@@ -72,28 +72,81 @@ From `gate.json` of 2026-10-13T22:20:52Z (coverage of 2026-10-13T22:12:01Z). A s
 On 2026-11-12 fifteen sources were retired (`no_endpoint`, each with a dated reason in its registry entry):
 fourteen whose pages still load a list that closing weather in their markets passed by unwritten, and WTVQ,
 whose site now redirects every address to LEX18. A retired source is never read live, so nothing reads it
-fresh again by itself if its station writes its list again. Each is re-checked by hand by 2026-12-01, in
-this order (the thinnest verdicts first, then the snow markets, where winter comes first): open the page
-once with the project's User-Agent, note the list file it loads and that file's `Last-Modified` (or the
-list's own update time), and return the source to `active` if the list was written after its retirement.
+fresh again by itself if its station writes its list again. Each is re-checked by hand by the day the queue
+below names: open the page once with the project's User-Agent, note the list file it loads, that file's
+`Last-Modified` (or the list's own update time) and, on a Gray page, the page's own GSync count; return the
+source to `active` if the list was written after its retirement, and otherwise name the next day, before
+the weeks its market's closure weather comes. A source whose list a re-check finds at a new address that
+another source reads (the same list on the station's new platform) says so in its entry, dated, and leaves
+the queue. The queue runs the thinnest verdicts first, then by re-check day.
+
+**The re-check of 2026-12-07** (piece RETIRED-RECHECK; it was due by 2026-12-01). Each page was opened once in
+Chromium 141 with the project's User-Agent (06:55 to 06:57 UTC; robots.txt allowed each), each Gray export
+was asked once more with a HEAD (06:59 UTC), and the pipeline's own adapters read what the pages loaded.
+No list had been written since its retirement:
+
+| Source | List the page loads | Written (`Last-Modified`, or the list's own time) | Rows | The page's GSync count |
+|---|---|---|---|---|
+| `gray-kgns` | `closings_KGNS.json` | 2023-08-22T22:16:08Z | 0 | 0 (cache stamped 06:53:20Z) |
+| `abc-owned-kgo` | the page's own list | 2019-02-12T20:39:39Z | 0 | none on the page |
+| `gray-kjct` | none: the page answers 404 | (KKCO's export, which it loaded: 2022-02-24T22:08:03Z) | - | - |
+| `gray-kkco` | none of Gray's: the page answers 301 to the Scripps closings module | (its export: 2022-02-24T22:08:03Z) | 0 (the module) | - |
+| `gray-wafb` | `closings_WAFB.json` | 2024-05-17T15:32:15Z | 0 | 0 (06:53:40Z; the GSync route it asked: 0) |
+| `gray-wflx` | `closings_WFLX.json` | 2023-08-24T15:52:24Z | 0 | 0 (06:55:43Z) |
+| `gray-wvue` | `closings_WVUE.json` | 2024-01-16T18:56:38Z | 0 | 0 (06:54:16Z) |
+| `gray-wjhg` | `closings_WJHG.json` | 2024-04-11T16:00:06Z | 0 | 0 (06:53:07Z; the GSync route it asked: 0) |
+| `gray-kplc` | `closings_KPLC.json` | 2019-09-19T16:04:10Z | 0 | 0 (06:56:22Z) |
+| `gray-wect` | `closings_WECT.json` | 2022-01-21T16:00:13Z | 0 | 0 (06:54:57Z) |
+| `gray-wcjb` | `closings_WCJB.json` | 2019-09-19T16:04:09Z | 0 | 0 (06:56:46Z) |
+| `gray-wcsc` | `closings_WCSC.json` | 2021-03-18T15:12:05Z | 0 | 0 (06:56:48Z) |
+| `abc-owned-kabc` | the page's own list | 2019-02-12T20:39:39Z | 0 | none on the page |
+| `abc-owned-kfsn` | the page's own list | 2019-02-12T20:39:39Z | 0 | none on the page |
+| `scripps-wtvq` | none: 302 to the malformed address `https://www.lex18.comclosings/` | - | - | - |
+
+A GSync count of 0 says only that the station had posted nothing that morning; with nothing to post, a
+kept list and an abandoned one look the same, so the export's write time against the closure events since
+it is what decides, as at the retirement.
+
+Two of the sites have left Gray's platform since their pages were opened on 2026-11-11: KKCO's and
+KJCT's are now E.W. Scripps' own (Brightspot), not Gray's. KKCO's old closings address answers 301 to
+`https://www.kkco11news.com/weather/school-closings-delays`, the Scripps closings module (empty), which
+`scripps-kkco` reads live since 2026-12-07; KJCT's site has no closings page (404 at its old address and at
+`/weather/school-closings-delays`). Both Gray entries stay retired with their Gray-era captures and leave
+the queue: the Grand Junction - Montrose list is `scripps-kkco`'s. WTVQ's site still redirects to LEX18
+(`scripps-wlex`, active, registered with the same 39 counties).
+
+WAFB's older list file, `http://webpubcontent.raycommedia.com/wafb/NewsTicker/Closings/closings.html`, is the
+station's list from its Raycom Media years: a NewsTicker closings HTML file that its closings page framed in
+the captures of 2018-11-03 and 2019-01-03, held 71 rows in the capture of 2019-04-18, and has not been framed
+in any capture read since (by 2020-11-01 the page framed Raycom's GSync Web Embeds application, which reads
+the S3 export, and today it loads the export itself). It is an earlier address of the list, kept for its
+captures; that host's robots.txt disallows every path, so it was not asked for again.
+
+What this recovers: one list read live again (KKCO's, in one market, Grand Junction - Montrose, Colorado:
+3 counties, Dolores, Mesa and Montrose), and no county newly covered, since `nexstar-krex` is registered with
+the same three. The fourteen markets of the fifteen retired sources (126 counties in TX, CA, CO, LA, MS, FL,
+NC, SC and KY) each have every county in at least one other active source's county list, so none of these
+lists, read or not, changes which counties a source covers; and none held a row on 2026-12-07.
 
 | Order | Source | Re-check by | Why in this place |
 |---|---|---|---|
-| 1 | `gray-kgns` | 2026-12-01 | dead by one closure event, a warning (2025-01-21) |
-| 2 | `abc-owned-kgo` | 2026-12-01 | dead by one closure event, a warning (2023-02-24), and the update time it shares with KABC and KFSN |
-| 3 | `gray-kjct` | 2026-12-01 | snow market (Grand Junction-Montrose), 20 events missed |
-| 4 | `gray-kkco` | 2026-12-01 | snow market (Grand Junction-Montrose), 20 events missed |
-| 5 | `gray-wafb` | 2026-12-01 | 2 events missed |
-| 6 | `gray-wflx` | 2026-12-01 | 2 events missed |
-| 7 | `gray-wvue` | 2026-12-01 | 2 events missed |
-| 8 | `gray-wjhg` | 2026-12-01 | 3 events missed |
-| 9 | `gray-kplc` | 2026-12-01 | 5 events missed |
-| 10 | `gray-wect` | 2026-12-01 | 5 events missed |
-| 11 | `gray-wcjb` | 2026-12-01 | 6 events missed |
-| 12 | `gray-wcsc` | 2026-12-01 | 6 events missed |
-| 13 | `abc-owned-kabc` | 2026-12-01 | 27 events missed |
-| 14 | `abc-owned-kfsn` | 2026-12-01 | 46 events missed |
-| 15 | `scripps-wtvq` | 2026-12-01 | a temporary (302) redirect to a malformed LEX18 address |
+| 1 | `gray-kgns` | 2027-01-08 | dead by one closure event, a warning (2025-01-21); January is when Laredo's came |
+| 2 | `abc-owned-kgo` | 2027-01-08 | dead by one closure event, a warning (2023-02-24), and the update time it shares with KABC and KFSN |
+| 3 | `gray-wafb` | 2027-01-08 | 2 events missed, the last a winter storm (2025-01-21) |
+| 4 | `gray-wvue` | 2027-01-08 | 2 events missed, the last a winter storm (2025-01-21) |
+| 5 | `gray-wjhg` | 2027-01-08 | 3 events missed; the winter storm of 2025-01-21 to 2025-01-22 covered the markets beside it |
+| 6 | `gray-kplc` | 2027-01-08 | 5 events missed, the last a winter storm (2025-01-21) |
+| 7 | `gray-wect` | 2027-01-08 | 5 events missed, the last a winter storm (2025-01-22) |
+| 8 | `gray-wcjb` | 2027-01-08 | 6 events missed, the last a winter storm (2025-01-22) |
+| 9 | `gray-wcsc` | 2027-01-08 | 6 events missed, the last a winter storm (2025-01-22) |
+| 10 | `abc-owned-kabc` | 2027-01-08 | 27 events missed, winter storms |
+| 11 | `abc-owned-kfsn` | 2027-01-08 | 46 events missed, winter storms |
+| 12 | `scripps-wtvq` | 2027-01-08 | a temporary (302) redirect to a malformed LEX18 address; LEX18 covers its counties meanwhile |
+| 13 | `gray-wflx` | 2027-08-02 | 2 events missed, both tropical (2024-09-25, 2024-10-09): none comes in winter |
+
+2027-01-08 is the end of the first school week after the winter break, before the January and February weeks
+when winter storms came to these markets; 2027-08-02 is as West Palm Beach's school year and the hurricane
+season's peak begin.
 
 KMVT, WTOC, WWSB and KTXS stay active: their lists are idle (no closure event since their last write), and
 the live reader, which reads without closure seasons, reports them `stale` with 0 rows until they are written.
@@ -395,7 +448,9 @@ coast). The 18 lists the old rule called stale (KSTU was the 19th):
 | `sinclair-ktxs` | Abilene - Sweetwater, TX | 2025-06-09 | `empty` | no closure event since; the last before: 2023-01-30 to 2023-02-01 (IS.W, WS.W over 100% of its schools) | - |
 
 Since 2026-11-12 the fourteen of these marked `stale` above are retired (`no_endpoint`); see
-"Retired lists to re-check" near the top of this file for their re-check queue.
+"Retired lists to re-check" near the top of this file for their re-check queue. Re-checked on 2026-12-07,
+none had been written since; KKCO's site had moved to E.W. Scripps' own closings page, read as
+`scripps-kkco` since then.
 
 **Effect** (live reads merged as before, with a full fetch under the new rules, 2026-10-13 08:23 to 09:48 UTC:
 944 sources, 76 ok, 706 empty, 14 stale, 6 error, 142 skipped; WRCB and KOAM/KXLY, refused with 429 in it, were

@@ -1501,7 +1501,16 @@ stations:
     an empty list (gray-api-orgs) stamped with the minute it was served, not a write time. The station
     has no current list to read, so this source has no endpoint; its archive addresses stay, so its earlier
     captures are still read. Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''); if its list is written again, return the source to active.'
+    ''Retired lists to re-check''); if its list is written again, return the source to active. Re-checked
+    2026-12-07 (piece RETIRED-RECHECK): the page https://www.kgns.tv/weather/closings/, opened 2026-12-07T06:55:14Z
+    in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the
+    export https://s3.amazonaws.com/grayfilestore-kgns/closingsData/closings_KGNS.json: Last-Modified
+    still 2023-08-22T22:16:08Z (also at a HEAD at 2026-12-07T06:59:16Z), read by the gray adapter as the
+    empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
+    stamped 2026-12-07T06:53:20Z). Not written since its retirement, so the source stays retired. Re-check
+    the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
+    Laredo''s one closure event in the record came in January (2025-01-21), so it is looked at in the
+    first school week after the winter break. If its list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -1628,7 +1637,17 @@ stations:
     it, so its rows are never counted twice). The station has no current list to read, so this source
     has no endpoint; its archive addresses stay, so its earlier captures are still read. Re-check the
     station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check'');
-    if its list is written again, return the source to active.'
+    if its list is written again, return the source to active. Re-checked 2026-12-07 (piece RETIRED-RECHECK):
+    the station''s site is now one of E.W. Scripps'' own (Brightspot), not Gray''s: its page https://www.kjct8.com/weather/closings/,
+    opened 2026-12-07T06:55:32Z in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent,
+    answers 404, and so does the Scripps closings address https://www.kjct8.com/weather/school-closings-delays
+    (read once with the pipeline''s own client at 2026-12-07T06:59:05Z). The export the page loaded, KKCO''s
+    https://s3.amazonaws.com/grayfilestore-kkco/closingsData/closings_KKCO.json, is unchanged (Last-Modified
+    2022-02-24T22:08:03Z at a HEAD at 2026-12-07T06:59:18Z), and so is the station''s own https://s3.amazonaws.com/grayfilestore-kjct/closingsData/closings_KJCT.json
+    (Last-Modified 2020-10-26T21:32:03Z). KKCO''s site now sends its closings address to its Scripps closings
+    module, so the Grand Junction list this page showed, KKCO''s, is read live as scripps-kkco since 2026-12-07,
+    whose county list is this one''s; this source stays retired and leaves the re-check queue, and its
+    archive addresses stay, so its earlier captures are still read.'
   list_files: []
   page_check: null
   robots:
@@ -1710,7 +1729,17 @@ stations:
     to 2022-12-02 too (archived capture 2022-12-01T03:37:04Z). The station has no current list to read,
     so this source has no endpoint; its archive addresses stay, so its earlier captures are still read.
     Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md, ''Retired lists
-    to re-check''); if its list is written again, return the source to active.'
+    to re-check''); if its list is written again, return the source to active. Re-checked 2026-12-07 (piece
+    RETIRED-RECHECK): the station''s site is now one of E.W. Scripps'' own (Brightspot), not Gray''s:
+    its page https://www.kkco11news.com/weather/closings/, opened 2026-12-07T06:55:35Z in Chromium 141
+    (Playwright 1.56.1, headless) with the project''s User-Agent, answers 301 (by way of https://www.kkco11news.com/weather/closings)
+    to https://www.kkco11news.com/weather/school-closings-delays, which holds the Scripps closings module
+    (read by the scripps adapter as scripps-closings-module, empty, 0 rows) and loads no Gray file. The
+    export https://s3.amazonaws.com/grayfilestore-kkco/closingsData/closings_KKCO.json is unchanged (Last-Modified
+    2022-02-24T22:08:03Z at a HEAD at 2026-12-07T06:59:18Z; gray-s3-json, empty). The station''s list
+    is read live as scripps-kkco since 2026-12-07, whose county list is this one''s, so this source stays
+    retired and leaves the re-check queue; its archive addresses stay, so its earlier captures are still
+    read.'
   list_files: []
   page_check: null
   robots:
@@ -2746,7 +2775,17 @@ stations:
     an empty list (gray-api-orgs) stamped with the minute it was served, not a write time. The station
     has no current list to read, so this source has no endpoint; its archive addresses stay, so its earlier
     captures are still read. Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''); if its list is written again, return the source to active.'
+    ''Retired lists to re-check''); if its list is written again, return the source to active. Re-checked
+    2026-12-07 (piece RETIRED-RECHECK): the page https://www.kplctv.com/weather/closings/, opened 2026-12-07T06:56:29Z
+    in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the
+    export https://s3.amazonaws.com/grayfilestore-kplc/closingsData/closings_KPLC.json: Last-Modified
+    still 2019-09-19T16:04:10Z (also at a HEAD at 2026-12-07T06:59:31Z), read by the gray adapter as the
+    empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
+    stamped 2026-12-07T06:56:22Z). Not written since its retirement, so the source stays retired. Re-check
+    the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
+    its last closure event was the Blizzard and Winter Storm Warnings of 2025-01-21 (the others are tropical,
+    August to October), so it is looked at in the first school week after the winter break. If its list
+    is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -4376,12 +4415,32 @@ stations:
     of 2024-09-11 too (archived capture 2024-09-11T11:35:49Z). The station has no current list to read,
     so this source has no endpoint; its archive addresses stay, so its earlier captures are still read.
     Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md, ''Retired lists
-    to re-check''); if its list is written again, return the source to active.'
+    to re-check''); if its list is written again, return the source to active. Re-checked 2026-12-07 (piece
+    RETIRED-RECHECK): the page https://www.wafb.com/weather/closings/, opened 2026-12-07T06:55:51Z in
+    Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the export
+    https://s3.amazonaws.com/grayfilestore-wafb/closingsData/closings_WAFB.json: Last-Modified still 2024-05-17T15:32:15Z
+    (also at a HEAD at 2026-12-07T06:59:23Z), read by the gray adapter as the empty export (gray-s3-json,
+    0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache stamped 2026-12-07T06:53:40Z).
+    Not written since its retirement, so the source stays retired. Re-check the station''s page by 2027-01-08
+    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): its last closure event was
+    the Winter Storm Warning of 2025-01-21 (the others are tropical, August to October), so it is looked
+    at in the first school week after the winter break. If its list is written again, return the source
+    to active. Its list file below is the station''s Raycom-era list (see that file''s note).'
   list_files:
   - url: http://webpubcontent.raycommedia.com/wafb/NewsTicker/Closings/closings.html
     loaded_by: frame
-    seen: gray-frame page http://www.wafb.com:80/weather/closings/ captured 2018-11-03T11:36:03Z (and
-      1 more captures to 2019-01-03T19:20:36Z) frames it
+    seen: 'gray-frame page http://www.wafb.com:80/weather/closings/ captured 2018-11-03T11:36:03Z (and
+      1 more captures to 2019-01-03T19:20:36Z) frames it What the file is (2026-12-07, piece RETIRED-RECHECK):
+      the station''s list from its Raycom Media years, a NewsTicker closings HTML file on Raycom''s webpubcontent
+      host (closings.css and closings.js beside it). The Wayback Machine holds 2 captures of it, both
+      of 2019-04-18 (archive-captures run 36143837782); the first (2019-04-18T02:53:48Z) held 71 rows
+      (gray-file-newsticker; fixture gray/wafb-file-20190418025348.html). By the capture of 2020-11-01T04:00:51Z
+      the page framed Raycom''s GSync Web Embeds application instead (//webpubcontent.raycommedia.com/raycom/gsync/#/embed/closings/wafb,
+      which reads the S3 export: the platform''s shared_paths), and by 2024-09-11 the Arc page held the
+      GSync data itself (gray-fusion-orgs). No capture of the page read after 2019-01-03 frames the file,
+      and the page opened on 2026-12-07 loads only the export, so it is an earlier address of the list,
+      not a current one. That host''s robots.txt (read 2026-12-07) disallows every path to the project''s
+      User-Agent, so the file was not requested.'
   page_check: null
   robots:
   - url: https://www.wafb.com/weather/closings/
@@ -5571,7 +5630,17 @@ stations:
     an empty list (gray-api-orgs) stamped with the minute it was served, not a write time. The station
     has no current list to read, so this source has no endpoint; its archive addresses stay, so its earlier
     captures are still read. Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''); if its list is written again, return the source to active.'
+    ''Retired lists to re-check''); if its list is written again, return the source to active. Re-checked
+    2026-12-07 (piece RETIRED-RECHECK): the page https://www.wcjb.com/weather/closings/, opened 2026-12-07T06:56:48Z
+    in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the
+    export https://s3.amazonaws.com/grayfilestore-wcjb/closingsData/closings_WCJB.json: Last-Modified
+    still 2019-09-19T16:04:09Z (also at a HEAD at 2026-12-07T06:59:35Z), read by the gray adapter as the
+    empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
+    stamped 2026-12-07T06:56:46Z). Not written since its retirement, so the source stays retired. Re-check
+    the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
+    its last closure event was the Winter Storm Warning of 2025-01-22 (the others are tropical, August
+    to October), so it is looked at in the first school week after the winter break. If its list is written
+    again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -5648,7 +5717,17 @@ stations:
     an empty list (gray-api-orgs) stamped with the minute it was served, not a write time. The station
     has no current list to read, so this source has no endpoint; its archive addresses stay, so its earlier
     captures are still read. Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''); if its list is written again, return the source to active.'
+    ''Retired lists to re-check''); if its list is written again, return the source to active. Re-checked
+    2026-12-07 (piece RETIRED-RECHECK): the page https://www.live5news.com/weather/closings/, opened 2026-12-07T06:56:53Z
+    in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the
+    export https://s3.amazonaws.com/grayfilestore-wcsc/closingsData/closings_WCSC.json: Last-Modified
+    still 2021-03-18T15:12:05Z (also at a HEAD at 2026-12-07T06:59:37Z), read by the gray adapter as the
+    empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
+    stamped 2026-12-07T06:56:48Z). Not written since its retirement, so the source stays retired. Re-check
+    the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
+    its last closure event was the Winter Storm Warning of 2025-01-22 (the others are tropical, August
+    to October), so it is looked at in the first school week after the winter break. If its list is written
+    again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -6166,7 +6245,17 @@ stations:
     an empty list (gray-api-orgs) stamped with the minute it was served, not a write time. The station
     has no current list to read, so this source has no endpoint; its archive addresses stay, so its earlier
     captures are still read. Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''); if its list is written again, return the source to active.'
+    ''Retired lists to re-check''); if its list is written again, return the source to active. Re-checked
+    2026-12-07 (piece RETIRED-RECHECK): the page https://www.wect.com/weather/closings/, opened 2026-12-07T06:56:32Z
+    in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the
+    export https://s3.amazonaws.com/grayfilestore-wect/closingsData/closings_WECT.json: Last-Modified
+    still 2022-01-21T16:00:13Z (also at a HEAD at 2026-12-07T06:59:33Z), read by the gray adapter as the
+    empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
+    stamped 2026-12-07T06:54:57Z). Not written since its retirement, so the source stays retired. Re-check
+    the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
+    its last closure event was the Winter Storm Warning of 2025-01-22 (the others are tropical, August
+    to October), so it is looked at in the first school week after the winter break. If its list is written
+    again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -6432,7 +6521,17 @@ stations:
     stamped with the minute it was served, not a write time. The station has no current list to read,
     so this source has no endpoint; its archive addresses stay, so its earlier captures are still read.
     Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md, ''Retired lists
-    to re-check''); if its list is written again, return the source to active.'
+    to re-check''); if its list is written again, return the source to active. Re-checked 2026-12-07 (piece
+    RETIRED-RECHECK): the page https://www.wflx.com/weather/closings/, opened 2026-12-07T06:55:54Z in
+    Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the export
+    https://s3.amazonaws.com/grayfilestore-wflx/closingsData/closings_WFLX.json: Last-Modified still 2023-08-24T15:52:24Z
+    (also at a HEAD at 2026-12-07T06:59:25Z), read by the gray adapter as the empty export (gray-s3-json,
+    0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache stamped 2026-12-07T06:55:43Z).
+    Not written since its retirement, so the source stays retired. Re-check the station''s page by 2027-08-02
+    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): its closure weather in the
+    record is tropical only (2024-09-25 to 2024-09-26, 2024-10-09 to 2024-10-10), never in winter, so
+    it is looked at as the school year and the hurricane season''s peak begin. If its list is written
+    again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -7319,7 +7418,18 @@ stations:
     too (archived captures 2024-09-25T11:50:24Z and 2024-09-26T01:43:47Z). The station has no current
     list to read, so this source has no endpoint; its archive addresses stay, so its earlier captures
     are still read. Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''); if its list is written again, return the source to active.'
+    ''Retired lists to re-check''); if its list is written again, return the source to active. Re-checked
+    2026-12-07 (piece RETIRED-RECHECK): the page https://www.wjhg.com/weather/closings/, opened 2026-12-07T06:56:13Z
+    in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the
+    export https://s3.amazonaws.com/grayfilestore-wjhg/closingsData/closings_WJHG.json: Last-Modified
+    still 2024-04-11T16:00:06Z (also at a HEAD at 2026-12-07T06:59:29Z), read by the gray adapter as the
+    empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
+    stamped 2026-12-07T06:53:07Z). Not written since its retirement, so the source stays retired. Re-check
+    the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
+    the winter storm warnings of 2025-01-21 to 2025-01-22 covered the markets beside it (WAFB, WVUE, KPLC,
+    WCJB), so it is looked at with them, in the first school week after the winter break; its own first
+    and last closure events are hurricanes (2024-09-25, 2026-10-08). If its list is written again, return
+    the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -9894,7 +10004,17 @@ stations:
     an empty list (gray-api-orgs) stamped with the minute it was served, not a write time. The station
     has no current list to read, so this source has no endpoint; its archive addresses stay, so its earlier
     captures are still read. Re-check the station''s page by 2026-12-01 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''); if its list is written again, return the source to active.'
+    ''Retired lists to re-check''); if its list is written again, return the source to active. Re-checked
+    2026-12-07 (piece RETIRED-RECHECK): the page https://www.fox8live.com/weather/closings/, opened 2026-12-07T06:56:09Z
+    in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent, still loads only the
+    export https://s3.amazonaws.com/grayfilestore-wvue/closingsData/closings_WVUE.json: Last-Modified
+    still 2024-01-16T18:56:38Z (also at a HEAD at 2026-12-07T06:59:27Z), read by the gray adapter as the
+    empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
+    stamped 2026-12-07T06:54:16Z). Not written since its retirement, so the source stays retired. Re-check
+    the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
+    its last closure event was the Winter Storm Warning of 2025-01-21 (the others are tropical, August
+    to October), so it is looked at in the first school week after the winter break. If its list is written
+    again, return the source to active.'
   list_files: []
   page_check: null
   robots:

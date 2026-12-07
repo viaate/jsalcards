@@ -71,8 +71,11 @@ SCRIPPS_MODULE = {
     "WKBW", "WLEX", "WMAR", "WTKR", "WTMJ", "WTVF", "WTVR", "WXMI", "WXYZ",
 }  # fmt: skip
 SCRIPPS_NONE = {
-    "KERO", "KGTV", "KJCT", "KKCO", "KKTV", "KMVT", "KNXV", "KRIS", "WFTS", "WPTV", "WTXL",
+    "KERO", "KGTV", "KJCT", "KKTV", "KMVT", "KNXV", "KRIS", "WFTS", "WPTV", "WTXL",
 }  # fmt: skip
+SCRIPPS_FROM_GRAY = {"KKCO"}
+"""A site Gray built that is Scripps' own by 2026-12-07: its old closings address leads to the
+Scripps closings module, read live since then (KJCT's site, moved too, has no closings page)."""
 MTN_NONE = {"KRTV", "KTVH", "KTVQ", "KXLF", "KXLH"}
 """The Montana stations' Brightspot /weather/closings pages (filed under ``scripps-typed``):
 nothing on them in any capture read, no endpoint."""
@@ -86,8 +89,10 @@ SCRIPPS_TYPED = {"KSTU"}
 RETIRED_NOTE = re.compile(r"Retired \d{4}-\d{2}-\d{2} \(piece [A-Z0-9-]+\): ")
 """A source read live until its list went away says so, dated: its captures were read as an
 active station's, under the archive addresses it keeps, not by the no-endpoint archive check."""
-ON_GRAY = {"tegna-kmsb": "gray-kold", "scripps-kktv": "gray-kktv", "scripps-kkco": "gray-kkco"}
-ON_GRAY |= {"scripps-kjct": "gray-kjct", "scripps-kmvt": "gray-kmvt"}
+ON_GRAY = {"tegna-kmsb": "gray-kold", "scripps-kktv": "gray-kktv", "scripps-kmvt": "gray-kmvt"}
+FROM_GRAY = {"scripps-kjct": "gray-kjct", "scripps-kkco": "gray-kkco"}
+"""Sites that were Gray's when first checked and are Scripps' own by 2026-12-07: their Gray-era
+captures are read for the Gray entry, which is retired."""
 
 
 def _members(platform: str) -> dict[str, StationStatus]:
@@ -102,7 +107,7 @@ def test_every_site_is_registered_with_the_right_status() -> None:
         | dict.fromkeys(NEXSTAR_NONE, none),
         "nexstar-typed": dict.fromkeys(NEXSTAR_TYPED, active),
         "tegna": dict.fromkeys(TEGNA_MODULE | {"KGW"}, active) | dict.fromkeys(TEGNA_NONE, none),
-        "scripps": dict.fromkeys(SCRIPPS_MODULE | SCRIPPS_ELSEWHERE, active)
+        "scripps": dict.fromkeys(SCRIPPS_MODULE | SCRIPPS_ELSEWHERE | SCRIPPS_FROM_GRAY, active)
         | dict.fromkeys(SCRIPPS_NONE | {"WTVQ"}, none),
         "scripps-typed": dict.fromkeys(SCRIPPS_TYPED, active) | dict.fromkeys(MTN_NONE, none),
     }
@@ -197,8 +202,16 @@ def test_wtvq_is_retired_with_its_archive_kept() -> None:
     assert (wtvq.page_url, wtvq.data_url, wtvq.page_check) == (None, None, None)
     assert "Retired 2026-11-12 (piece GRAY-STALE-RELOCATE): " in wtvq.evidence
     assert "re-check wtvq.com by 2026-12-01 (queue: " in wtvq.evidence
+    # Re-checked on 2026-12-07: still the redirect, and LEX18 is registered with its counties.
+    recheck = wtvq.evidence.split("Re-checked 2026-12-07 (piece RETIRED-RECHECK): ", 1)[1]
+    assert "answered 302" in recheck
+    assert "Re-check wtvq.com by 2027-01-08 (queue: " in recheck
     assert "scripps-wlex" in wtvq.evidence
-    assert stations["scripps-wlex"].status is StationStatus.ACTIVE
+    wlex = stations["scripps-wlex"]
+    assert wlex.status is StationStatus.ACTIVE
+    assert wtvq.counties is not None
+    assert wlex.counties is not None
+    assert wtvq.counties.fips == wlex.counties.fips
     assert [item.url for item in wtvq.list_files] == [snowatch]
     assert {"https://www.wtvq.com/closings/", snowatch} <= set(wtvq.archive_urls)
 
@@ -210,6 +223,32 @@ def test_stations_on_gray_sites_point_to_the_gray_source(station_id: str, gray_i
     assert station.archive_urls == ()
     assert gray_id in station.evidence
     assert gray_id in REGISTRY.stations
+
+
+def test_grand_junction_sites_moved_from_gray_to_scripps() -> None:
+    """By 2026-12-07 KKCO's and KJCT's sites were Scripps' own: KKCO's closings address leads to
+    its Scripps closings module, read live as scripps-kkco; KJCT's site has no closings page. The
+    Gray entries stay retired with their Gray-era captures, and name the source that reads the
+    market's list now."""
+    stations = REGISTRY.stations
+    kkco, kjct = stations["scripps-kkco"], stations["scripps-kjct"]
+    page = "https://www.kkco11news.com/weather/school-closings-delays"
+    assert kkco.status is StationStatus.ACTIVE
+    assert (kkco.page_url, kkco.data_url, kkco.archive_urls) == (page, None, (page,))
+    assert kjct.status is StationStatus.NO_ENDPOINT
+    assert kjct.archive_urls == ()
+    assert "https://www.kjct8.com/weather/school-closings-delays" in kjct.evidence
+    assert "answer 404" in kjct.evidence
+    for station_id, gray_id in FROM_GRAY.items():
+        gray = stations[gray_id]
+        assert gray_id in stations[station_id].evidence
+        assert gray.status is StationStatus.NO_ENDPOINT
+        assert "is read live as scripps-kkco since 2026-12-07" in gray.evidence
+        assert gray.counties is not None
+        assert kkco.counties is not None
+        assert gray.counties.fips == kkco.counties.fips
+        assert gray.archive_urls, gray_id
+        assert not set(gray.archive_urls) & set(kkco.archive_urls), gray_id
 
 
 def test_archive_captures_of_these_urls_come_back_to_their_station() -> None:
@@ -393,8 +432,10 @@ def test_every_scripps_and_tegna_site_without_an_endpoint_was_checked_in_the_arc
             assert "Archive check:" in station.evidence, station.id
             if RETIRED_NOTE.search(station.evidence) and station.archive_urls:
                 continue  # read while active: its own archive addresses, kept
-            if station.id in ON_GRAY and station.id not in per_site:
-                # A Gray site: its captures are read for the Gray entry, named here.
-                assert ON_GRAY[station.id] in station.evidence.split("Archive check:")[1]
+            gray_era = ON_GRAY | FROM_GRAY
+            if station.id in gray_era and station.id not in per_site:
+                # A Gray site, now or when first checked: its captures are read for the Gray
+                # entry, named here.
+                assert gray_era[station.id] in station.evidence.split("Archive check:")[1]
             else:
                 assert station.id in per_site, station.id
