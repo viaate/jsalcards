@@ -604,11 +604,19 @@ function entryOf(deploy: Deploy): string {
   return entry;
 }
 
-/** The first script the page in `page` names. */
+/**
+ * The first script the page in `page` names; null while it is between pages, as when the page
+ * that waits for a new worker reloads (src/pwa/config.ts, FRESH_PAGE), so a poll asks again.
+ */
 async function runningEntry(page: Page): Promise<string | null> {
-  return page.evaluate(
-    () => document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null,
-  );
+  return page
+    .evaluate(
+      () => document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null,
+    )
+    .catch((error: unknown) => {
+      if (String(error).includes('Execution context was destroyed')) return null;
+      throw error;
+    });
 }
 
 /** Resolves once the page is under the worker that is the registration's active one. */
