@@ -78,6 +78,11 @@ def test_the_basic_scores() -> None:
     assert score.winner(0.1, 0.10005) == "tie"
     assert score.winner(0.1, 0.2) == "ours"
     assert score.winner(0.3, 0.2) == "theirs"
+    # Our 1% floor against the competitor's 0 on rows that stayed open: 0.01 squared is even.
+    assert score.winner(0.01**2, 0.0) == "tie"
+    assert score.winner(0.0002, 0.0) == "theirs"
+    # Nothing closed: no side can be called better at calling closings.
+    assert score.winner(0.0004, 0.0, closed=0.0) == "none"
 
 
 def test_the_margin_interval_resamples_days() -> None:
@@ -124,7 +129,16 @@ def test_the_board_holds_every_part() -> None:
         "theirs_gains",
         "worst",
     }
-    assert set(found["breakdowns"]) == {"issue", "region", "state", "month", "alert", "storm"}
+    assert set(found["breakdowns"]) == {
+        "season",
+        "issue",
+        "region",
+        "state",
+        "month",
+        "alert",
+        "storm",
+    }
+    assert set(found["breakdowns"]["season"]) == {"2026-27"}
     assert set(found["breakdowns"]["alert"]) == {"alert", "no_alert"}
     assert "reliability" not in found["breakdowns"]["state"]["NY"]["ours"]
     bands = {b["band"]: b for b in found["bands"]}
@@ -155,3 +169,27 @@ def test_the_winter_board_drops_closings_with_no_winter_weather_either_side_saw(
     )
     assert score.winter_only(frame)["district"].to_list() == [0, 3]
     assert score.winter_only(score.frame_of([])).is_empty()
+
+
+def test_the_school_year_runs_july_to_june() -> None:
+    frame = score.frame_of(
+        [_row(day=date(2021, 6, 30)), _row(day=date(2021, 7, 1)), _row(day=date(2020, 12, 17))]
+    )
+    assert score.season_of(frame).to_list() == ["2020-21", "2021-22", "2020-21"]
+    assert score.season_label(1999) == "1999-00"
+
+
+def test_a_group_with_no_closing_has_no_winner_and_a_floor_gap_is_even() -> None:
+    frame = score.frame_of(
+        [
+            _row(district=0, zip="10001", ours=0.01, theirs=0.0),
+            _row(district=1, zip="55401", state="MN", region="upper_midwest", y=1.0, ours=0.9),
+            _row(district=2, zip="55402", state="MN", region="upper_midwest", ours=0.01),
+        ]
+    )
+    found = score.board(frame)
+    assert found["breakdowns"]["region"]["northeast"]["winner"] == "none"
+    assert found["breakdowns"]["region"]["upper_midwest"]["winner"] == "ours"
+    # Each open ZIP code: ours 1% against 0 is a gap of 0.0001, even.
+    wins = found["zip_wins"]
+    assert (wins["ours"], wins["theirs"], wins["tie"]) == (1, 0, 2)

@@ -17,7 +17,7 @@ import json
 import os
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final, Protocol
@@ -68,7 +68,6 @@ class World:
     """What a pass reads, as callables (tests replace them)."""
 
     directory: Directory
-    stamp: Mapping[str, Any]
     zctas: Zctas
     reader: blend.Reader
     predictions_at: Callable[[datetime], bytes]
@@ -82,12 +81,16 @@ def pair_for(
     (``issued``: an earlier moment than the issue's own, for a day still ahead).
 
     Raises:
-        served.ServedError: our file then did not hold the day.
+        served.ServedError: our file then did not hold the day, or was of another directory
+            edition than ``world``'s (its district indexes point elsewhere).
         blend.BlendError: the blend's files did not read.
     """
     issued = pairs.issued_at(day, issue) if issued is None else issued
     found = served.parse(world.predictions_at(issued))
-    ours = served.ours_on(found, day)
+    other = world.directory.edition_of(found.get("directory"))
+    if other:
+        raise served.ServedError(f"our file then was of another edition: {other}")
+    ours = served.ours_on(found, day, len(world.directory.district_ids))
     hourly, plan_of = blend.forecast_or_older(world.reader, day, zips.zone, issued)
     inputs = mapping.inputs_of(hourly)
     value = mapping.values(inputs, day.isoweekday(), 0.0)
@@ -102,7 +105,7 @@ def pair_for(
         value,
         ours,
         served.generated_at(found),
-        world.stamp,
+        world.directory.stamp(),
     )
 
 
@@ -136,19 +139,36 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
     issued: datetime | None = None,
 ) -> int:
     """Make each issue's pair, then write them all with the index in one publish (one commit
-    on the live host). Returns how many were written."""
-    entries = pairs.index_entries(store.read(pairs.INDEX_KEY))
+    on the live host). Returns how many were made.
+
+    An issue our file cannot pair, ever (it did not hold the day, or was of another directory
+    edition: :class:`served.ServedError`), is recorded in the index as skipped, so it is not
+    asked for again; one the blend or the network failed is asked for again next run. An early
+    issue (``issued``: a day still ahead, taken before its moment) is a preview: it goes to
+    ``write_local`` only, never to the store, so the issue itself is still made at its moment."""
+    held = store.read(pairs.INDEX_KEY)
+    entries = pairs.index_entries(held)
+    skipped = pairs.index_skipped(held)
     files: dict[str, bytes] = {}
+    newly_skipped = made = 0
     for day, issue in issues:
         try:
             pair = pair_for(world, zips, day, issue, issued)
-        except (served.ServedError, blend.BlendError, httpx.HTTPError) as error:
+            key = pairs.key_of(day, issue)
+            data = pairs.to_bytes(pair, len(world.directory.district_ids))
+        except served.ServedError as error:
+            _out(f"competitor: {day} {issue.value}: skipped for good ({error})")
+            if issued is None:
+                skipped.append({"day": day.isoformat(), "issue": issue.value, "why": str(error)})
+                newly_skipped += 1
+            continue
+        except (blend.BlendError, httpx.HTTPError, pairs.PairError) as error:
             _out(f"competitor: {day} {issue.value}: not made ({type(error).__name__}: {error})")
             continue
-        key = pairs.key_of(day, issue)
-        data = pairs.to_bytes(pair, len(world.directory.district_ids))
-        entries.append({"day": day.isoformat(), "issue": issue.value, "key": key})
-        files[key] = data
+        made += 1
+        if issued is None:
+            entries.append({"day": day.isoformat(), "issue": issue.value, "key": key})
+            files[key] = data
         if write_local is not None:
             write_local(key, data)
         storm = int(pair.theirs.storm.sum())
@@ -158,9 +178,9 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
             f"{pair.predictions_at}, {storm} ZIP codes with a storm hour, "
             f"{int((shown >= 55).sum())} at 55 or more"  # noqa: PLR2004 - the delay band
         )
-    if files:
-        store.write({**files, pairs.INDEX_KEY: pairs.index_bytes(entries, now())})
-    return len(files)
+    if files or newly_skipped:
+        store.write({**files, pairs.INDEX_KEY: pairs.index_bytes(entries, now(), skipped)})
+    return made
 
 
 # --- scoring ----------------------------------------------------------------------------------
@@ -173,15 +193,28 @@ class LiveDays:
     timelines: Mapping[date, DayTimeline]
     final: frozenset[date]
     """The days that are over everywhere (a final timeline, or none once the day is past)."""
+    other_edition: frozenset[date] = frozenset()
+    """Days whose timeline is of another directory edition: never scored, never open."""
 
 
-def live_days(index: Any, read_timeline: Callable[[date], DayTimeline | None]) -> LiveDays:
-    """Every timeline the day index lists, and the days that are over."""
+def live_days(
+    index: Any, read_timeline: Callable[[date], DayTimeline | None], directory: Directory
+) -> LiveDays:
+    """Every timeline the day index lists that is of ``directory``'s edition (its school
+    indexes point into it), and the days that are over. A day whose timeline is of another
+    edition is left out, and is not over: it is neither scored nor read as a day with no
+    status shown."""
     timelines: dict[date, DayTimeline] = {}
     final: set[date] = set()
+    other: set[date] = set()
     for entry in index.days:
         found = read_timeline(entry.day)
         if found is None:
+            continue
+        why = directory.edition_of(found.directory.model_dump(mode="json"), found.content_sha256)
+        if why:
+            _out(f"competitor: the timeline of {entry.day} is left out: {why}")
+            other.add(entry.day)
             continue
         timelines[entry.day] = found
         if entry.final and found.final:
@@ -190,10 +223,10 @@ def live_days(index: Any, read_timeline: Callable[[date], DayTimeline | None]) -
     day = LAUNCH
     while day <= generated.date():
         start = datetime(day.year, day.month, day.day, tzinfo=UTC)
-        if day not in timelines and generated >= start + FINAL_AFTER:
+        if day not in timelines and day not in other and generated >= start + FINAL_AFTER:
             final.add(day)
         day += timedelta(days=1)
-    return LiveDays(timelines=timelines, final=frozenset(final))
+    return LiveDays(timelines=timelines, final=frozenset(final), other_edition=frozenset(other))
 
 
 def scored_rows(
@@ -203,14 +236,23 @@ def scored_rows(
     zips: ZipPlaces,
     zctas: Zctas,
 ) -> pl.DataFrame:
-    """Every pair of a day that is over, scored against what the districts did."""
+    """Every pair of a day that is over, scored against what the districts did. The audience
+    (which districts some list is known to carry) is read from the days that are over only, so
+    a day still in progress never changes an earlier day's rows; a pair of another directory
+    edition than ``directory`` is left out."""
     schools = truth.district_schools(directory)
-    shown_by_day = {day: truth.last_shown(t) for day, t in days.timelines.items()}
+    shown_by_day = {
+        day: truth.last_shown(t) for day, t in days.timelines.items() if day in days.final
+    }
     lit_days = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
     audience = truth.carried(lit_days)
     rows: list[dict[str, Any]] = []
     for pair in found:
         if pair.day not in days.final:
+            continue
+        why = directory.edition_of(pair.directory)
+        if why:
+            _out(f"competitor: the pair of {pair.day} {pair.issue.value} is left out: {why}")
             continue
         outcomes = truth.outcomes(shown_by_day.get(pair.day, {}), schools, pair.day, audience)
         rows.extend(
@@ -246,6 +288,23 @@ def scoreboard(
         "live_winter": winter,
         "backtest": dict(backtest) if backtest is not None else None,
     }
+
+
+def scoreboard_changed(held: bytes | None, board: Mapping[str, Any]) -> bool:
+    """Whether ``board`` says anything the published scoreboard ``held`` does not (its time
+    aside): a run with nothing new writes nothing, so it makes no commit and no deploy."""
+    if held is None:
+        return True
+    try:
+        before = json.loads(held)
+    except ValueError:
+        return True
+    if not isinstance(before, dict):
+        return True
+    after = json.loads(json.dumps(board, sort_keys=True, default=str))
+    before.pop("generated_at", None)
+    after.pop("generated_at", None)
+    return bool(before != after)
 
 
 # --- the world --------------------------------------------------------------------------------
@@ -357,24 +416,23 @@ def _store(args: argparse.Namespace, http: Http) -> Store:  # pragma: no cover -
     return PagesStore(http, args.live_root, writer)
 
 
-def _directory(args: argparse.Namespace) -> tuple[Directory, dict[str, Any]]:  # pragma: no cover
+def _directory(args: argparse.Namespace) -> Directory:  # pragma: no cover - the live site
+    """The directory in use, with its content digest: the deployed edition's, or that of the
+    ``--site-data`` files given."""
     from snowlight.predict import inputs  # noqa: PLC0415
+    from snowlight.schemas.directory import written_edition  # noqa: PLC0415
 
     if args.site_data is not None:
         meta = (args.site_data / "meta.json").read_bytes()
         points = (args.site_data / "points.bin").read_bytes()
-        directory = places.read_directory(meta, points)
-    else:
-        deployed, found = inputs.read_deployed_meta(
-            args.site, args.repository, os.environ.get("GITHUB_TOKEN")
-        )
-        directory = places.directory_of(found, deployed.points)
-    stamp = {
-        "districts": len(directory.district_ids),
-        "generated_on": directory.generated_on,
-        "schools": len(directory),
-    }
-    return directory, stamp
+        digest = written_edition(meta, points).content_sha256
+        return replace(places.read_directory(meta, points), content_sha256=digest)
+    deployed, found = inputs.read_deployed_meta(
+        args.site, args.repository, os.environ.get("GITHUB_TOKEN")
+    )
+    return replace(
+        places.directory_of(found, deployed.points), content_sha256=deployed.content_sha256
+    )
 
 
 def _http() -> Http:  # pragma: no cover - the network
@@ -383,27 +441,47 @@ def _http() -> Http:  # pragma: no cover - the network
     return Http(inputs.client())
 
 
-def _zips(world_dir: Directory, zctas: Zctas, latest: bytes) -> ZipPlaces:
+def zips_of(directory: Directory, zctas: Zctas, latest: bytes) -> ZipPlaces:
+    """Each school's ZIP code, and each ZIP code's time zone from our file ``latest`` (its
+    districts' zones, by index).
+
+    Raises:
+        served.ServedError: ``latest`` does not read, or is of another directory edition
+            (as for a few minutes after a directory deploy): no run reads it then.
+    """
     found = served.parse(latest)
-    return places.zip_places(zctas, world_dir, served.school_zones(found, world_dir))
+    other = directory.edition_of(found.get("directory"))
+    if other:
+        raise served.ServedError(f"our file is of another edition: {other}")
+    return places.zip_places(zctas, directory, served.school_zones(found, directory))
+
+
+def _zips(directory: Directory, zctas: Zctas, latest: bytes) -> ZipPlaces:  # pragma: no cover
+    try:
+        return zips_of(directory, zctas, latest)
+    except served.ServedError as error:
+        raise SystemExit(f"competitor: {error}; nothing done this run") from error
 
 
 def run_run(args: argparse.Namespace) -> int:  # pragma: no cover - the network
     """Run ``competitor run``."""
     http = _http()
     store = _store(args, http)
-    directory, stamp = _directory(args)
+    directory = _directory(args)
     zctas = places.load_zctas()
     history = predictions_history(http, os.environ.get("GITHUB_TOKEN"))
     if args.predictions is not None:
         fixed = args.predictions.read_bytes()
         history = lambda _moment: fixed  # noqa: E731 - one file for every issue
     reader = blend.Reader(http.get, http.get_range, nbm.cells(zctas.lat, zctas.lon), workers=8)
-    world = World(directory, stamp, zctas, reader, history)
+    world = World(directory, zctas, reader, history)
     now = datetime.now(UTC) if args.now is None else datetime.fromisoformat(args.now)
     zips = _zips(directory, zctas, history(now))
     if args.backfill_from is not None:
-        have = [(e["day"], e["issue"]) for e in pairs.index_entries(store.read(pairs.INDEX_KEY))]
+        held = store.read(pairs.INDEX_KEY)
+        have = [
+            (e["day"], e["issue"]) for e in [*pairs.index_entries(held), *pairs.index_skipped(held)]
+        ]
         issues = missing_issues(have, date.fromisoformat(args.backfill_from), now, args.max_issues)
     elif args.day is not None:
         issues = [(date.fromisoformat(args.day), Issue(args.issue))]
@@ -428,7 +506,7 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
 
     http = _http()
     store = _store(args, http)
-    directory, _stamp = _directory(args)
+    directory = _directory(args)
     zctas = places.load_zctas()
     reading = PagesStore(http, args.live_root, None)
     latest = reading.read(PREDICTIONS_KEY)
@@ -453,7 +531,7 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
         data = reading.read(f"v1/live/days/{day.isoformat()}.json")
         return None if data is None else dark_reads.timeline(data, where=f"live/days/{day}.json")
 
-    days = live_days(index, timeline)
+    days = live_days(index, timeline, directory)
     frame = scored_rows(found, days, directory, zips, zctas)
     if args.frame is not None:
         frame.write_parquet(args.frame)
@@ -462,7 +540,10 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
     )
     board = scoreboard(frame, backtest, datetime.now(UTC))
     data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
-    store.write({pairs.SCOREBOARD_KEY: data})
+    if scoreboard_changed(store.read(pairs.SCOREBOARD_KEY), board):
+        store.write({pairs.SCOREBOARD_KEY: data})
+    else:
+        _out("competitor: the scoreboard is unchanged; not written")
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "scoreboard.json").write_bytes(data)
     _out("competitor: live " + score.summary_line(board["live"]))

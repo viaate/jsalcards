@@ -138,9 +138,16 @@ def build(  # noqa: PLR0913, PLR0917 - the issue, its forecast and our file
 
 
 def to_bytes(pair: PairFile, districts: int) -> bytes:
-    """The pair file's JSON (``districts``: the directory's district count)."""
+    """The pair file's JSON (``districts``: the directory's district count).
+
+    Raises:
+        PairError: our side names a district index the directory does not have.
+    """
     ours: list[int | None] = [None] * districts
     delay: list[int | None] = [None] * districts
+    outside = [k for k in pair.ours.p if not 0 <= k < districts]
+    if outside:
+        raise PairError(f"our side names district {max(outside)} of a directory of {districts}")
     for k, p in pair.ours.p.items():
         ours[k] = round(p * 100)
         delay[k] = round(pair.ours.delay.get(k, 0.0) * 100)
@@ -220,17 +227,27 @@ def from_bytes(data: bytes, zctas: Zctas) -> PairFile:
         raise PairError(f"the pair file does not read: {type(error).__name__}") from error
 
 
-def index_bytes(entries: Sequence[Mapping[str, str]], generated: datetime) -> bytes:
-    """``v1/competitor/index.json``: every pair file, newest first."""
-    ordered = sorted(
+def _newest_first(entries: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
+    return sorted(
         {(e["day"], e["issue"]): dict(e) for e in entries}.values(),
         key=lambda e: (e["day"], e["issue"]),
         reverse=True,
     )
+
+
+def index_bytes(
+    entries: Sequence[Mapping[str, str]],
+    generated: datetime,
+    skipped: Sequence[Mapping[str, str]] = (),
+) -> bytes:
+    """``v1/competitor/index.json``: every pair file, newest first, and every issue skipped
+    for good (``skipped``: day, issue and why; never asked for again)."""
+    made = {(e["day"], e["issue"]) for e in entries}
     body = {
         "schema_version": SCHEMA_VERSION,
         "generated_at": generated.isoformat().replace("+00:00", "Z"),
-        "pairs": ordered,
+        "pairs": _newest_first(entries),
+        "skipped": [e for e in _newest_first(skipped) if (e["day"], e["issue"]) not in made],
     }
     return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
 
@@ -246,4 +263,19 @@ def index_entries(data: bytes | None) -> list[dict[str, str]]:
             for e in body["pairs"]
         ]
     except (KeyError, TypeError, ValueError):
+        return []
+
+
+def index_skipped(data: bytes | None) -> list[dict[str, str]]:
+    """The issues an index file records as skipped for good (none when there is none, it does
+    not read, or it is from before skips were recorded)."""
+    if data is None:
+        return []
+    try:
+        body = json.loads(data)
+        return [
+            {"day": str(e["day"]), "issue": str(e["issue"]), "why": str(e.get("why", ""))}
+            for e in body.get("skipped", [])
+        ]
+    except (AttributeError, KeyError, TypeError, ValueError):
         return []

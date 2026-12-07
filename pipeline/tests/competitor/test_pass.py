@@ -1,6 +1,7 @@
 """One issue's pair, the index, the live scoring and the backtest's parts (every value made up)."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ import pytest
 
 from competitor import test_places_truth as fixtures
 from competitor.fakes import FakeReader
-from snowlight.competitor import backtest, cli, pairs, places, score
+from snowlight.competitor import backtest, cli, pairs, places, score, served
 from snowlight.competitor.pairs import Issue
 from snowlight.competitor.rows import Ours, Theirs
 from snowlight.competitor.truth import Outcome
@@ -27,7 +28,6 @@ def _world(predictions: dict[str, Any]) -> cli.World:
     data = json.dumps(predictions).encode()
     return cli.World(
         directory=directory,
-        stamp={"districts": 2, "generated_on": "2026-10-14", "schools": 7},
         zctas=fixtures._zctas(),
         reader=FakeReader(3),  # type: ignore[arg-type]
         predictions_at=lambda _moment: data,
@@ -134,7 +134,7 @@ def test_live_scoring_counts_only_days_that_are_over() -> None:
         [("2026-12-07", True), ("2026-11-18", True), ("2026-11-17", True)],
         "2026-12-08T12:00:00Z",
     )
-    days = cli.live_days(index, timelines.get)
+    days = cli.live_days(index, timelines.get, world.directory)
     assert date(2026, 12, 7) in days.final
     assert date(2026, 12, 2) in days.final  # no timeline, and long over
     pair = cli.pair_for(world, zips, DAY, Issue.MORNING)
@@ -227,3 +227,253 @@ def test_rows_skip_unknown_districts_and_values_off_the_grid() -> None:
         zctas,
     )
     assert [(r["zip"], r["delayed"], r["theirs"]) for r in found] == [("55401", 1.0, 0.6)]
+
+
+def _other_edition(predictions: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **predictions,
+        "directory": {"districts": 3, "generated_on": "2026-12-01", "schools": 9},
+    }
+
+
+def test_a_file_of_another_directory_edition_is_never_paired(tmp_path: Path) -> None:
+    world = _world(_other_edition(fixtures._predictions()))
+    zips = _zips(_world(fixtures._predictions()))
+    with pytest.raises(served.ServedError, match="another edition"):
+        cli.pair_for(world, zips, DAY, Issue.MORNING)
+    with pytest.raises(served.ServedError, match="another edition"):
+        cli.zips_of(
+            world.directory,
+            world.zctas,
+            json.dumps(_other_edition(fixtures._predictions())).encode(),
+        )
+    store = DirPublisher(tmp_path / "host")
+    clock = lambda: datetime(2026, 12, 7, 16, tzinfo=UTC)  # noqa: E731
+    assert cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], clock) == 0
+    held = store.read(pairs.INDEX_KEY)
+    # Skipped for good: recorded, so the backfill does not ask for it again.
+    assert pairs.index_entries(held) == []
+    assert [(e["day"], e["issue"]) for e in pairs.index_skipped(held)] == [
+        ("2026-12-07", "morning")
+    ]
+    assert "another edition" in pairs.index_skipped(held)[0]["why"]
+    have = [(e["day"], e["issue"]) for e in pairs.index_skipped(held)]
+    assert cli.missing_issues(have, DAY, datetime(2026, 12, 7, 16, tzinfo=UTC), 10) == [
+        (DAY, Issue.EVENING)
+    ]
+    # An early (preview) issue that fails is not recorded either.
+    other = DirPublisher(tmp_path / "other")
+    early = datetime(2026, 12, 6, 16, tzinfo=UTC)
+    assert cli.run_issues(world, other, zips, [(DAY, Issue.EVENING)], clock, None, early) == 0
+    assert other.read(pairs.INDEX_KEY) is None
+    assert pairs.index_skipped(None) == []
+    assert pairs.index_skipped(b"[]") == []
+
+
+def test_an_early_issue_is_a_preview_kept_off_the_live_host(tmp_path: Path) -> None:
+    world = _world(fixtures._predictions())
+    store = DirPublisher(tmp_path / "host")
+    kept: dict[str, bytes] = {}
+    clock = lambda: datetime(2026, 12, 6, 16, tzinfo=UTC)  # noqa: E731
+    early = datetime(2026, 12, 6, 16, tzinfo=UTC)
+    made = cli.run_issues(
+        world, store, _zips(world), [(DAY, Issue.EVENING)], clock, kept.__setitem__, early
+    )
+    assert made == 1
+    assert list(kept) == [pairs.key_of(DAY, Issue.EVENING)]
+    # The issue itself is still made at its moment.
+    assert store.read(pairs.INDEX_KEY) is None
+    assert store.read(pairs.key_of(DAY, Issue.EVENING)) is None
+
+
+def test_a_pair_naming_a_district_past_the_directory_does_not_write() -> None:
+    world = _world(fixtures._predictions())
+    pair = cli.pair_for(world, _zips(world), DAY, Issue.MORNING)
+    with pytest.raises(pairs.PairError, match="district 1 of a directory of 1"):
+        pairs.to_bytes(pair, 1)
+
+
+def test_scoring_leaves_out_pairs_and_timelines_of_another_edition() -> None:
+    world = _world(fixtures._predictions())
+    zips = _zips(world)
+    pair = cli.pair_for(world, zips, DAY, Issue.MORNING)
+    closed = fixtures._timeline(
+        "2026-12-07", [(0, [(Status.CLOSED, 0)]), (1, [(Status.CLOSED, 0)])]
+    )
+    moved = closed.model_copy(
+        update={"directory": closed.directory.model_copy(update={"schools": 9})}
+    )
+    index = _index([("2026-12-07", True)], "2026-12-09T12:00:00Z")
+    days = cli.live_days(index, {DAY: moved}.get, world.directory)
+    # Neither scored nor read as a day with nothing shown (everyone open).
+    assert DAY in days.other_edition
+    assert DAY not in days.final
+    assert cli.scored_rows([pair], days, world.directory, zips, world.zctas).is_empty()
+    same = cli.live_days(index, {DAY: closed}.get, world.directory)
+    stale = replace(pair, directory={**pair.directory, "generated_on": "2026-01-01"})
+    assert cli.scored_rows([stale], same, world.directory, zips, world.zctas).is_empty()
+    assert cli.scored_rows([pair], same, world.directory, zips, world.zctas).height == 1
+
+
+def test_the_audience_is_read_from_days_that_are_over_only() -> None:
+    world = _world(fixtures._predictions())
+    zips = _zips(world)
+    open_day = fixtures._timeline("2026-12-07", [])
+    earlier = fixtures._timeline("2026-12-04", [(4, [(Status.CLOSED, 0)])])
+    later = fixtures._timeline("2026-12-08", [(4, [(Status.CLOSED, 0)])])
+    timelines = {DAY: open_day, date(2026, 12, 4): earlier, date(2026, 12, 8): later}
+    pair = cli.pair_for(world, zips, date(2026, 12, 8), Issue.MORNING)
+    stays = replace(pair, day=DAY)
+    # Dec 8 still in progress: district 0 was shown on one day that is over, not yet carried.
+    index = _index(
+        [("2026-12-08", False), ("2026-12-07", True), ("2026-12-04", True)],
+        "2026-12-08T15:00:00Z",
+    )
+    days = cli.live_days(index, timelines.get, world.directory)
+    assert cli.scored_rows([stays], days, world.directory, zips, world.zctas).is_empty()
+    over = _index(
+        [("2026-12-08", True), ("2026-12-07", True), ("2026-12-04", True)],
+        "2026-12-10T15:00:00Z",
+    )
+    days = cli.live_days(over, timelines.get, world.directory)
+    found = cli.scored_rows([stays], days, world.directory, zips, world.zctas)
+    assert found["district"].to_list() == [0]
+    assert found["y"].to_list() == [0.0]
+
+
+def test_a_scoreboard_with_nothing_new_is_not_written_again() -> None:
+    board = {"schema_version": 1, "generated_at": "2026-12-08T01:00:00Z", "live": {"rows": 0}}
+    held = json.dumps({**board, "generated_at": "2026-12-07T01:00:00Z"}).encode()
+    assert not cli.scoreboard_changed(held, board)
+    assert cli.scoreboard_changed(held, {**board, "live": {"rows": 1}})
+    assert cli.scoreboard_changed(None, board)
+    assert cli.scoreboard_changed(b"{", board)
+    assert cli.scoreboard_changed(b"[]", board)
+
+
+def test_the_archive_truth_counts_unnamed_winter_statuses_on_any_day() -> None:
+    from snowlight.predict import labels  # noqa: PLC0415
+    from snowlight.predict.labels import LitStatus  # noqa: PLC0415
+    from snowlight.predict.situations import WeatherClass  # noqa: PLC0415
+    from snowlight.schemas.vocab import Reason  # noqa: PLC0415
+
+    unnamed = LitStatus(Status.CLOSED, None)
+    flood = LitStatus(Status.CLOSED, Reason.FLOODING)
+    assert not labels.weather_positive(unnamed, WeatherClass.NONE)
+    assert backtest.live_positive(unnamed, WeatherClass.NONE)
+    assert backtest.live_positive(LitStatus(Status.DELAYED, Reason.ICE), WeatherClass.NONE)
+    assert not backtest.live_positive(flood, WeatherClass.SNOW_WARNING)
+    assert not backtest.live_positive(LitStatus(Status.EARLY_DISMISSAL, None), WeatherClass.NONE)
+    saved = labels.weather_positive
+    with backtest.live_rule():
+        shares = labels.shares(["a", "b"], {"a": unnamed, "b": unnamed}, WeatherClass.NONE)
+        assert shares.no_school == 1.0
+    assert labels.weather_positive is saved
+    assert labels.shares(["a"], {"a": unnamed}, WeatherClass.NONE).no_school == 0.0
+
+
+def test_each_fold_s_training_and_its_thin_flag() -> None:
+    from snowlight.predict.pool import Rows  # noqa: PLC0415
+
+    rows = Rows(
+        district=np.zeros(1500, dtype=np.int64),
+        situation=np.zeros(1500, dtype=np.int64),
+        season=np.array([2018] * 600 + [2020] * 900, dtype=np.int64),
+        y=np.array([1.0] * 100 + [0.0] * 1400),
+    )
+    found = backtest.folds_of(rows, [2020, 2021])
+    assert found == {
+        "2020-21": {"training_rows": 600, "training_closings": 100, "thin": True},
+        "2021-22": {"training_rows": 1500, "training_closings": 100, "thin": False},
+    }
+
+
+def test_rows_our_rule_left_unknown_take_their_fold_s_chance() -> None:
+    from snowlight.predict.pool import Rows  # noqa: PLC0415
+
+    scored = pl.DataFrame(
+        {"district": ["A"], "day": [DAY], "p": [0.3], "q": [0.1], "outcome": ["open"]}
+    )
+    truth = pl.DataFrame(
+        {
+            "district": ["A", "B", "C", "A"],
+            "day": [DAY, DAY, DAY, date(2019, 1, 7)],
+            "outcome": ["no_school", "no_school", "unknown", "open"],
+        }
+    )
+    labels = pl.DataFrame(
+        {
+            "district": ["A", "B", "C", "A"],
+            "day": [DAY, DAY, DAY, date(2019, 1, 7)],
+            "season": [2026, 2026, 2026, 2018],
+            "weather": [0, 0, 0, 0],
+            "after": [False, False, False, False],
+        }
+    )
+    asked: list[pl.DataFrame] = []
+
+    def chances(cells: pl.DataFrame) -> pl.DataFrame:
+        asked.append(cells)
+        return cells.with_columns(pl.lit(0.02).alias("p"), pl.lit(0.0).alias("q"))
+
+    found = backtest.truth_rows(scored, truth, labels, chances)
+    # A keeps its walk-forward chance with the truth's outcome; B (unknown under our rule) asks
+    # its fold; C stays unknown; a day before the blend's archive is left out.
+    assert found.select("district", "outcome", "p").rows() == [
+        ("A", "no_school", 0.3),
+        ("B", "no_school", 0.02),
+    ]
+    assert asked[0]["district"].to_list() == ["B"]
+
+    class Known:
+        def position(self) -> dict[str, int]:
+            return {"A": 0, "B": 1}
+
+    rows = Rows(
+        np.array([0, 1], dtype=np.int64),
+        np.zeros(2, dtype=np.int64),
+        np.array([2025, 2026], dtype=np.int64),
+        np.array([1.0, 0.0]),
+    )
+    seen: list[list[int]] = []
+
+    def fit(*args: Any) -> tuple[Any, Any, Any, Any, Any]:
+        seen.append(list(args[4]))
+        n = len(args[2])
+        return None, None, None, np.full(n, 0.07), np.full(n, 0.01)
+
+    cells = pl.DataFrame(
+        {"district": ["B", "A", "Z"], "situation": [0, 0, 0], "season": [2026, 2025, 2026]}
+    )
+    out = backtest.fold_chances(rows, rows, Known(), cells, None, fit=fit)  # type: ignore[arg-type]
+    # 2025 has nothing before it; Z is no district the places know.
+    assert out.select("district", "p").rows() == [("B", 0.07)]
+    assert seen == [[2025]]
+
+
+def test_the_archive_board_scores_the_live_rule_s_rows_with_their_folds() -> None:
+    from competitor.test_score import _row  # noqa: PLC0415
+
+    frame = score.frame_of(
+        [
+            _row(day=date(2021, 1, 5), y=1.0, ours=0.3, theirs=0.9, winter=True, alert=True),
+            _row(day=date(2021, 1, 5), district=1, y=1.0, ours=0.01, theirs=0.0),
+            _row(day=date(2024, 1, 9), district=2, zip="55401", y=0.0, ours=0.1, theirs=0.6),
+        ]
+    )
+    kept = backtest.archive_rows(frame, live=True)
+    # An unnamed closing where neither side saw winter weather is unknown, as on the winter board.
+    assert kept["district"].to_list() == [0, 2]
+    assert backtest.archive_rows(frame, live=False).height == 3
+    folds = {
+        "2020-21": {"training_rows": 507, "training_closings": 316, "thin": True},
+        "2021-22": {"training_rows": 757, "training_closings": 497, "thin": True},
+        "2023-24": {"training_rows": 1860, "training_closings": 640, "thin": False},
+    }
+    board = backtest.archive_board(kept, folds, live=True)
+    assert board["rule"] == "live_winter"
+    assert set(board["folds"]) == {"2020-21", "2023-24"}
+    assert set(board["breakdowns"]["season"]) == {"2020-21", "2023-24"}
+    assert (board["since"], board["through"]) == ("2021-01-05", "2024-01-09")
+    assert backtest.archive_board(kept.clear(), folds, live=True) == {"rows": 0}
+    assert backtest.archive_board(frame, folds, live=False)["rule"] == "labels"

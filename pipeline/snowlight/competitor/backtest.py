@@ -2,9 +2,17 @@
 
 **Ours** is the walk-forward backtest's chance (``predict backtest``'s, :mod:`snowlight.predict.
 backtest`): each test season fit on the seasons before it only, on the labels' whole-archive
-rule (the per-fold label files are not kept). It is the pooled chance per weather situation the
-backtest gates; the chances served since Oct 27, 2026 add the class levels and the forecast
-adjustment, which only the live comparison scores.
+rule (the per-fold label files are not kept). It is the chain's chance per district and weather
+situation the backtest gates (no snow amount, no forecast); the chances served since Oct 27,
+2026 add the class levels and the forecast adjustment, which only the live comparison scores.
+
+**The truth** (``--truth-labels``) is the archive labeled under the live truth's rule
+(:func:`live_positive`, built by ``competitor truth-labels``): a closing or delay that names no
+reason counts on a day with no alert class too, where the labels' own rule leaves it unknown
+(so every no-alert row it labels is open). Then, as on the live winter-weather board, a closing
+or delay counts only where either side could see winter weather (:func:`score.winter_only`).
+A row our rule left unknown has no chance in the walk-forward frame; it takes the same fold's
+chance for its district and situation (:func:`fold_chances`), fit on the seasons before it.
 
 **Theirs** is the formula on the blend's archived forecasts (AWS keeps every cycle from May 18,
 2020), issued as a live pair is: the evening before (03:00 UTC) and the morning of (11:00 UTC).
@@ -20,7 +28,8 @@ repository: it holds labels.
 import argparse
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -28,11 +37,26 @@ from typing import Any, Final
 import numpy as np
 import polars as pl
 
-from snowlight.competitor import blend, mapping, pairs, places, score, served
+from snowlight.competitor import blend, mapping, pairs, places, score, served, truth
 from snowlight.competitor.pairs import Issue
 from snowlight.competitor.places import Directory, Zctas, ZipPlaces
 from snowlight.competitor.rows import Ours, Theirs, rows_of, wintry_of
 from snowlight.competitor.truth import Outcome
+from snowlight.predict import labels as label_rules
+from snowlight.predict.config import ModelSettings
+from snowlight.predict.labels import NO_SCHOOL, LitStatus
+from snowlight.predict.pool import SITUATION_INDEX, Places, Rows, situation_of
+from snowlight.predict.situations import WeatherClass
+from snowlight.schemas.vocab import Status
+
+WINTER_CLASSES: Final = frozenset(
+    c for c in WeatherClass if c not in {WeatherClass.NONE, WeatherClass.TROPICAL}
+)
+"""The alert classes of winter weather (a tropical day's alert is not one)."""
+
+THIN_TRAINING_ROWS: Final = 1000
+"""A test season whose training seasons hold fewer labeled district-days than this is a thin
+fold: its chances say more about the little it was fit on than about the model."""
 
 STRICT_WINTRY_SHARE: Final = 60.0
 """A stricter reading of the mapping's wintry hour, kept beside the published one for study."""
@@ -50,6 +74,45 @@ OUTCOMES: Final[Mapping[str, Outcome]] = {
 def _out(text: str) -> None:
     sys.stdout.write(text + "\n")
     sys.stdout.flush()
+
+
+# --- the live truth's rule on the archive --------------------------------------------------
+
+
+def live_positive(lit: LitStatus, weather: WeatherClass) -> bool:
+    """The live truth's rule (:attr:`snowlight.competitor.truth.Shown.winter`) in the labels'
+    terms: a closing, remote day or delay that names a winter reason (a winter storm, ice,
+    extreme cold) or none counts, whatever the day's alert class; one named for a flood, a
+    storm, a hurricane or anything else does not. The labels' own rule
+    (:func:`snowlight.predict.labels.weather_positive`) counts an unnamed status only on a day
+    with an alert class, so every no-alert row it labels is open or unknown."""
+    del weather
+    if lit.status not in (*NO_SCHOOL, Status.DELAYED):
+        return False
+    return lit.reason is None or lit.reason in truth.WINTER_REASONS
+
+
+@contextmanager
+def live_rule() -> Iterator[None]:
+    """``predict labels`` run with :func:`live_positive` in place of its weather rule (the
+    archive's truth for the comparison; nothing a model reads), restored on the way out."""
+    saved = label_rules.weather_positive
+    vars(label_rules)["weather_positive"] = live_positive
+    try:
+        yield
+    finally:
+        vars(label_rules)["weather_positive"] = saved
+
+
+def run_truth_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real archive
+    """Run ``competitor truth-labels``: ``predict labels`` under :func:`live_rule`."""
+    from snowlight import cli  # noqa: PLC0415 - the top-level parser, at run time
+
+    forwarded = list(args.labels_args)
+    if forwarded[:1] == ["--"]:
+        forwarded = forwarded[1:]
+    with live_rule():
+        return cli.main(["predict", "labels", *forwarded])
 
 
 def theirs_of(cached: Mapping[str, Any]) -> Theirs:
@@ -123,11 +186,126 @@ def ours_by_day(
                 continue
             outcomes[k] = outcome
             p[k] = float(row["p"])
-            alert[k] = int(row["weather"]) > 0
+            alert[k] = WeatherClass(int(row["weather"])) in WINTER_CLASSES
             q = row.get("q")
             delay[k] = 0.0 if q is None else (1.0 - float(row["p"])) * float(q)
         found[day] = (outcomes, Ours(p=p, alert=alert, delay=delay))
     return found
+
+
+def folds_of(rows: Rows, seasons: Iterable[int]) -> dict[str, dict[str, Any]]:
+    """Each test season's training, by its school year's name: the labeled district-days and
+    closings of the seasons before it, and whether that is thin (:data:`THIN_TRAINING_ROWS`)."""
+    found: dict[str, dict[str, Any]] = {}
+    for season in sorted(seasons):
+        before = rows.season < season
+        n = int(before.sum())
+        found[score.season_label(season)] = {
+            "training_rows": n,
+            "training_closings": int(rows.y[before].sum()),
+            "thin": n < THIN_TRAINING_ROWS,
+        }
+    return found
+
+
+def fold_chances(  # noqa: PLR0913 - the rows, the places, the cells, the settings
+    rows: Rows,
+    delay_rows: Rows,
+    places_of: Places,
+    cells: pl.DataFrame,
+    settings: ModelSettings,
+    *,
+    fit: Callable[..., tuple[Any, Any, Any, Any, Any]] | None = None,
+) -> pl.DataFrame:
+    """``cells`` (district, situation, season) with the walk-forward chance ``p`` and delay
+    chance ``q`` of each: one fit per season on the seasons before it, as
+    :func:`snowlight.predict.backtest.walk_forward` fits its test rows (``fit``: its
+    ``fit_predict``, by default). A cell of a season nothing comes before, of a district the
+    places do not know, or one the fit cannot publish is left out."""
+    from snowlight.predict import backtest as walk  # noqa: PLC0415
+
+    fit = walk.fit_predict if fit is None else fit
+    position = places_of.position()
+    known = cells.filter(pl.col("district").is_in(list(position)))
+    parts: list[pl.DataFrame] = []
+    seasons = sorted(set(rows.season.tolist()))
+    for (season,), part in sorted(known.group_by("season"), key=lambda item: int(item[0][0])):
+        before = [s for s in seasons if s < int(season)]
+        if not before:
+            continue
+        test = Rows(
+            np.array([position[d] for d in part["district"].to_list()], dtype=np.int64),
+            part["situation"].to_numpy().astype(np.int64),
+            np.full(part.height, int(season), dtype=np.int64),
+            np.full(part.height, np.nan),
+        )
+        _s, _d, _raw, p, q = fit(rows, delay_rows, test, places_of, before, settings)
+        parts.append(part.with_columns(pl.Series("p", p), pl.Series("q", q)))
+    if not parts:
+        return cells.clear().with_columns(pl.lit(0.0).alias("p"), pl.lit(0.0).alias("q"))
+    return pl.concat(parts).filter(pl.col("p").is_not_nan())
+
+
+def truth_rows(
+    scored: pl.DataFrame,
+    truth: pl.DataFrame,
+    labels: pl.DataFrame,
+    chances: Callable[[pl.DataFrame], pl.DataFrame],
+) -> pl.DataFrame:
+    """The rows :func:`ours_by_day` reads, with the truth's outcomes (``truth``: the labels
+    under the live rule) in place of our rule's: our chance from the walk-forward frame
+    ``scored`` where our rule labeled the row too, else from ``chances`` of its cell (district,
+    situation, season; its situation from our ``labels``' weather class and day-after flag, as
+    our model saw the day)."""
+    known = truth.filter(
+        pl.col("outcome").is_in(list(OUTCOMES)) & (pl.col("day") >= BLEND_FROM)
+    ).select("district", "day", "outcome")
+    seen = labels.select("district", "day", "season", "weather", "after")
+    joined = known.join(seen, on=["district", "day"], how="inner")
+    have = scored.select("district", "day", "p", "q")
+    found = joined.join(have, on=["district", "day"], how="left")
+    missing = found.filter(pl.col("p").is_null()).drop("p", "q")
+    columns = ["district", "day", "outcome", "p", "q", "weather"]
+    kept = found.filter(pl.col("p").is_not_null()).select(columns)
+    if missing.is_empty():
+        return kept
+    cells = missing.with_columns(
+        pl.struct("weather", "after")
+        .map_elements(
+            lambda r: SITUATION_INDEX[situation_of(int(r["weather"]), bool(r["after"])).key],
+            return_dtype=pl.Int64,
+        )
+        .alias("situation")
+    )
+    unique = cells.select("district", "situation", "season").unique()
+    fitted = chances(unique)
+    added = cells.join(fitted, on=["district", "situation", "season"], how="inner").select(columns)
+    return pl.concat([kept, added.cast(kept.schema)]).sort("day", "district")
+
+
+def archive_rows(frame: pl.DataFrame, *, live: bool) -> pl.DataFrame:
+    """The rows the archive's board scores: under the live winter-weather rule (``live``: the
+    truth is the labels under :func:`live_positive`, so a closing or delay counts only where
+    either side saw winter weather, :func:`score.winter_only`), or every row (the labels'
+    own rule)."""
+    return score.winter_only(frame) if live else frame
+
+
+def archive_board(
+    rows: pl.DataFrame, folds: Mapping[str, Mapping[str, Any]], *, live: bool
+) -> dict[str, Any]:
+    """The archive's whole board of ``rows`` (:func:`archive_rows`), with its rule and each
+    scored season's fold (:func:`folds_of`)."""
+    board = score.board(rows)
+    if rows.is_empty():
+        return board
+    board["since"] = str(rows["day"].min())
+    board["through"] = str(rows["day"].max())
+    board["rule"] = "live_winter" if live else "labels"
+    tested = set(score.season_of(rows).unique().to_list())
+    board["folds"] = {name: dict(fold) for name, fold in folds.items() if name in tested}
+    board["generated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    return board
 
 
 PUBLIC_MIN_ROWS: Final = 6
@@ -190,11 +368,21 @@ def run_backtest(args: argparse.Namespace) -> int:  # pragma: no cover - the rea
     )
     scored = backtest.scored_frame(folds, rows, places_of, usable)
     scored = scored.filter(pl.col("day") >= BLEND_FROM)
+    if args.truth_labels is not None:
+        truth = pl.read_parquet(args.truth_labels / "labels.parquet")
+
+        def chances(cells: pl.DataFrame) -> pl.DataFrame:
+            return fold_chances(rows, delay_rows, places_of, cells, config.model)
+
+        scored = truth_rows(scored, truth, labels, chances)
     directory = places.read_directory(
         (args.site_data / "meta.json").read_bytes(), (args.site_data / "points.bin").read_bytes()
     )
     zctas = places.load_zctas()
     found = served.parse(args.predictions.read_bytes())
+    other = directory.edition_of(found.get("directory"))
+    if other:
+        raise SystemExit(f"competitor backtest: the predictions file is of {other}")
     zips = places.zip_places(zctas, directory, served.school_zones(found, directory))
     labeled = ours_by_day(scored, directory)
     http = Http(inputs.client())
@@ -214,15 +402,13 @@ def run_backtest(args: argparse.Namespace) -> int:  # pragma: no cover - the rea
     frame = frame_for(labeled, issues, directory, zips, zctas)
     if args.frame is not None:
         frame.write_parquet(args.frame)
-    board = score.board(frame)
-    board["since"] = str(frame["day"].min())
-    board["through"] = str(frame["day"].max())
-    board["rule"] = "walk-forward, whole-archive labels"
-    board["generated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    live = args.truth_labels is not None
+    kept = archive_rows(frame, live=live)
+    board = archive_board(kept, folds_of(rows, config.backtest.test_seasons), live=live)
     if args.details is not None:
         args.details.write_text(json.dumps(board, indent=1, default=str), encoding="utf-8")
     args.out.write_text(
-        json.dumps(public_board(board, frame), indent=1, sort_keys=True, default=str) + "\n",
+        json.dumps(public_board(board, kept), indent=1, sort_keys=True, default=str) + "\n",
         encoding="utf-8",
     )
     _out("competitor backtest: " + score.summary_line(board))
@@ -230,9 +416,23 @@ def run_backtest(args: argparse.Namespace) -> int:  # pragma: no cover - the rea
 
 
 def register(actions: Any) -> None:
-    """Add ``competitor backtest``."""
+    """Add ``competitor backtest`` and ``competitor truth-labels``."""
+    rule = actions.add_parser(
+        "truth-labels",
+        help="predict labels under the live truth's rule (internal; the archive's truth)",
+    )
+    rule.add_argument(
+        "labels_args", nargs=argparse.REMAINDER, help="-- and then predict labels' options"
+    )
+    rule.set_defaults(handler=run_truth_labels)
     parser = actions.add_parser("backtest", help="the archive's labeled days (internal)")
     parser.add_argument("--labels", type=Path, required=True, help="predict labels' folder")
+    parser.add_argument(
+        "--truth-labels",
+        type=Path,
+        default=None,
+        help="the labels under the live rule (competitor truth-labels' folder): the truth",
+    )
     parser.add_argument("--internal-directory", type=Path, required=True)
     parser.add_argument("--site-data", type=Path, required=True, help="meta.json, points.bin")
     parser.add_argument("--predictions", type=Path, required=True, help="a predictions file")

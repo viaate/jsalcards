@@ -94,30 +94,62 @@ moment, from the live host's own commit history of that file (the last commit at
 every file since Oct 27, 2026 is kept there). Whether its day counted an alert class
 (`why.base.kind` is `class`) splits alert from no-alert days.
 
-**Live truth**: the live host's day timelines (`live/days/<day>.json`), final days only. A
-district had no school when at least half its eligible schools were shown closed or remote for
+**Live truth**: the live host's day timelines (`live/days/<day>.json`) of the days that are over.
+A district had no school when at least half its eligible schools were shown closed or remote for
 winter weather (a winter storm, ice, extreme cold, or no reason named), was delayed when at least
 half were delayed, and was open when at most a tenth showed any status and a list is known to
-carry it: shown on two or more live days, from the first of them (the archive's audience rule;
-the private record of which lists were read each morning never leaves the live job). Closings named
-for flooding, storms, a power outage or fog count neither way.
+carry it: shown on two or more days that are over, from the first of them (the archive's audience
+rule; the private record of which lists were read each morning never leaves the live job). The
+audience is read from the days that are over only, so a day still in progress never changes an
+earlier day's rows. Closings named for flooding, storms, a power outage or fog count neither way.
 
 **Two live boards.** The lists name no reason for almost every status (Oct 27 to Dec 4, only a
 handful name one: a power outage), so a closing after a flood or a squall line reads like a snow
 day. The live board counts every closing; the winter-weather board (`score.winter_only`) keeps a
 closing or delay only where either side could see winter weather that day: a winter alert class on
 our side, or a storm hour bringing 0.1 in of snow or 0.01 in of ice in the blend's forecast at the
-ZIP code. Elsewhere such a closing is unknown, as the archive's labels make a closing that names no
-reason on a day with no winter alert.
+ZIP code. Elsewhere such a closing is unknown.
+
+**Directory editions.** Every file read by index is read only in the directory edition it was
+written in: our published file (its `directory` stamp), a pair (the stamp of the directory it was
+made with, and its content digest when known) and a day timeline (its stamp and `content_sha256`)
+must match the directory in use (`Directory.edition_of`: date, school and district counts, and the
+content digest where both sides know one). A pair or timeline of another edition is left out and
+logged; a day whose timeline is of another edition is not over (never read as a day nothing was
+shown). A run whose current file is of another edition (a few minutes after a directory deploy)
+does nothing; an issue whose file then was of another edition is recorded as skipped.
 
 **The archive backtest** (`snowlight competitor backtest`, internal): the labeled days of the
-archive from 2020-21 on (the blend's archive starts May 2020), our walk-forward chance (each test
-season fit on the seasons before it, the labels' whole-archive rule: `predict backtest`'s pooled
-chance per weather situation, before the class levels and the forecast adjustment that serve
-since Oct 27) against the formula on the archived blend at both issues. The archive's lists were
-picked from storm mornings, so its closing share is far above a normal winter's. Only aggregate
-scores are committed (`pipeline/data/competitor/backtest.json`): no ZIP-day row and no count of
-the days any ZIP code closed.
+archive from 2020-21 on (the blend's archive starts May 2020), our walk-forward chance against the
+formula on the archived blend at both issues. The archive's lists were picked from storm mornings,
+so its closing share is far above a normal winter's. Only aggregate scores are committed
+(`pipeline/data/competitor/backtest.json`): no ZIP-day row and no count of the days any ZIP code
+closed.
+
+- **Ours** is `predict backtest`'s walk-forward chance: each test season fit on the seasons before
+  it only, on the labels' whole-archive rule. It is the chain's chance per district and weather
+  situation (alert class and day after): no snow amount and no forecast, unlike the chances served
+  since Oct 27, which add the class levels and the forecast adjustment (only the live boards score
+  those). Its weather class is taken at 21:00 the evening before, local, which is 1 to 2 hours
+  after the evening issue in Mountain and Pacific time, a small edge to ours; the labels' settings
+  and the model's were tuned on the whole archive, a mild in-sample edge to ours too.
+- **The truth is the live winter-weather rule** (`--truth-labels`). The labels' own rule counts a
+  status that names no reason only on a day with an alert class, so every no-alert row it labels
+  is open and a no-alert closing is unknown. `snowlight competitor truth-labels -- <predict labels
+  options>` runs `predict labels` with the live truth's rule instead (`backtest.live_positive`: a
+  closing, remote day or delay naming a winter reason or none counts on any day; one named for a
+  flood, a storm or a hurricane does not). On the Nov 29 archive it changed only no-alert rows:
+  200 unknown district-days became known (141 no school, 59 delayed), 128 of them since the blend's
+  archive began (89 and 39, on 11 days). Of the 326 no-alert district-days since May 2020 with half
+  or more of their schools shown, the rest stay unknown: their statuses were mixed (neither half
+  closed nor half delayed) or named another cause. Then, as on the live winter board, a closing or
+  delay counts only where either side saw winter weather (`score.winter_only`; a tropical alert
+  class is not winter weather). A row our rule left unknown has no chance in the walk-forward
+  frame; it takes its fold's chance for its district and situation (`backtest.fold_chances`).
+- **Folds.** Each scored season is listed with what its fit was trained on (`folds`: labeled
+  district-days and closings of the seasons before it). A fold of fewer than 1,000 labeled
+  district-days is flagged thin: 2020-21 (507; its last training season, 2019-20, has no labeled
+  closing), 2021-22 (757) and 2022-23 (923). The served model is fit on every season.
 
 ## Scoring
 
@@ -125,12 +157,19 @@ the days any ZIP code closed.
 day at one issue. Three units score the same rows: school-days (each row weighted by its
 schools), ZIP-days (one row per ZIP code: closed when at least half its labeled schools' districts
 closed, our chance the school-weighted mean) and district-days (the competitor's chance the
-school-weighted mean over the district's ZIP codes). Each unit gets the Brier score, the log loss
-(chances held to 1% to 99%), reliability in tenths, the share of closings caught at 50%, the share
-of 50% calls that closed, the AUC and the counts; the Brier gap's 95% range resamples whole days.
-The breakdowns split by issue, region, state, month, winter alert or not, and storm hours forecast
-or not; per ZIP code the side with the lower Brier score over its days; and the worst misses and
-the competitor's largest wins.
+school-weighted mean over the district's ZIP codes). A school's ZIP code is the ZCTA whose
+internal point is nearest it, not the ZCTA polygon that holds it. Each unit gets the Brier score,
+the log loss (chances held to 1% to 99%), reliability in tenths (each tenth's weight, mean chance
+and share closed), the share of closings caught at 50%, the share of 50% calls that closed, the
+AUC and the counts; the Brier gap's 95% range resamples whole days. The breakdowns split by school
+year, issue, region, state, month, winter alert or not, and storm hours forecast or not; per ZIP
+code the side with the lower Brier score over its days; and the worst misses and the competitor's
+largest wins.
+
+**Who is ahead.** The side with the lower Brier score, or even when the gap is 0.0001 or less
+(our published floor of 1% against the competitor's 0 on a row that stayed open is 0.0001). Rows
+where nothing closed name no winner ("No closings"): they cannot say which side calls a closing
+better, and there our floor alone would hand the competitor the lower score.
 
 ## Live, from now on
 
@@ -143,14 +182,21 @@ is taken as it stood at its own moment). Each run:
    chances then, written in one commit to the live host:
    `v1/competitor/days/<day>-<issue>.json` (the formula's value in tenths per ZIP code, its storm
    inputs where it had a storm hour, the 7 AM temperature, our chance per district in whole
-   percent, about 330 KB) and `v1/competitor/index.json`.
+   percent, about 330 KB) and `v1/competitor/index.json`. An issue our file can never pair (it
+   did not hold the day, or was of another directory edition) is recorded in the index's
+   `skipped` list and not asked for again; one the blend or the network failed is asked for
+   again next run. Nothing new, nothing written.
 2. `snowlight competitor score --host github`: every pair whose day is over, scored, with the
-   committed backtest, into `v1/competitor/scoreboard.json`.
+   committed backtest, into `v1/competitor/scoreboard.json`, written only when it says something
+   the published one does not (its time aside), so a run with nothing new makes no commit and no
+   deploy.
 
 It needs `SNOWLIGHT_LIVE_TOKEN` in the `live` environment (the predict job's) and publishes
 nothing without it. It costs nothing: a public repository's runners, public buckets, public
 files. Run by hand (no token, nothing published):
-`snowlight competitor run --day 2026-12-08 --issue morning --host dir --host-dir <folder>`.
+`snowlight competitor run --day 2026-12-08 --issue morning --host dir --host-dir <folder>`. With
+`--issued-at` (a day still ahead, taken early) the pair is a preview: it is written to `--out`
+only, never to the host, so the issue itself is still made at its moment.
 
 ## The admin view
 
@@ -159,6 +205,8 @@ admin code loads only for the admin, outside the page's first script): who is ah
 much (the Brier scores, their gap and its 95% range, the days and schools), each side's scores per
 unit, the breakdowns, calibration, the competitor's bands, how many ZIP codes each side wins and
 where the competitor gains most, the day-by-day table, and the worst misses. "Since launch" is the
-live board, "Since launch, winter weather" the winter-weather board, "Past winters" the archive's.
-"School-days, a closing or a delay" scores our chance of either against the competitor's one
-number, whose bands mix delays and closings.
+live board, "Since launch, winter weather" the winter-weather board, "Past winters" the archive's
+(with its rule in a line under the buttons; split by winter, each past winter shows what its fit
+was trained on, and a thin fit is flagged). "School-days, a closing or a delay" scores our chance
+of either against the competitor's one number, whose bands mix delays and closings. The
+calibration table is of the unit picked.

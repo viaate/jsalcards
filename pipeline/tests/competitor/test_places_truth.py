@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from dataclasses import replace
 from datetime import date
 
 import numpy as np
@@ -47,6 +48,22 @@ def test_the_zip_codes_read_and_a_bad_code_is_refused() -> None:
     with pytest.raises(ValueError, match="not a ZIP code"):
         places.read_zctas(gzip.compress(b"zcta,lat,lon\n1234,1,2\n"))
     assert len(places.load_zctas()) == 33791
+
+
+def test_a_file_is_read_by_index_only_in_the_directory_s_own_edition() -> None:
+    directory = _directory()
+    stamp = {"districts": 2, "generated_on": "2026-10-14", "schools": 7}
+    assert directory.stamp() == stamp
+    assert directory.edition_of(stamp) == ""
+    assert directory.edition_of({**stamp, "schools": 8}).startswith("directory 2026-10-14 (8")
+    assert directory.edition_of({**stamp, "generated_on": "2026-12-01"}) != ""
+    assert directory.edition_of(None) == "no directory stamp"
+    digested = replace(directory, content_sha256="a" * 64)
+    assert digested.stamp() == {**stamp, "content_sha256": "a" * 64}
+    assert digested.edition_of(stamp) == ""  # no digest on the file: the stamp decides
+    assert digested.edition_of(stamp, "a" * 64) == ""
+    assert digested.edition_of(stamp, "b" * 64) == "directory 2026-10-14 of other content"
+    assert digested.edition_of({**stamp, "content_sha256": "b" * 64}) != ""
 
 
 def test_the_directory_and_its_eligible_schools() -> None:
@@ -96,6 +113,7 @@ def _predictions() -> dict[str, object]:
     return {
         "days": ["2026-12-07", "2026-12-08"],
         "generated_at": "2026-12-07T10:37:00Z",
+        "directory": {"districts": 2, "generated_on": "2026-10-14", "schools": 7},
         "zones": ["America/New_York", "America/Denver"],
         "districts": [
             {
@@ -125,6 +143,9 @@ def test_our_side_reads_the_day_asked() -> None:
     assert zones == ["America/New_York"] * 4 + ["America/Chicago"] * 2 + ["America/Denver"]
     with pytest.raises(served.ServedError, match="not 2026-12-09"):
         served.ours_on(found, date(2026, 12, 9))
+    # A file of a directory with more districts than ours names an index past it.
+    with pytest.raises(served.ServedError, match="district 1 of 1"):
+        served.ours_on(found, date(2026, 12, 7), 1)
     with pytest.raises(served.ServedError, match="does not read"):
         served.parse(b"{")
     with pytest.raises(served.ServedError, match="no days"):

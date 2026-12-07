@@ -40,6 +40,9 @@ SEED: Final = 20261207
 TOP: Final = 25
 MIN_GROUP_WEIGHT: Final = 1.0
 TIE: Final = 1e-4
+"""A Brier gap this small or smaller is even: it is our published floor (1%) against the
+competitor's 0 on a row that stayed open (0.01 squared)."""
+SLACK: Final = 1e-12
 
 ROW_COLUMNS: Final = (
     "day",
@@ -179,7 +182,7 @@ def metrics(pair: Pair, *, interval: bool = False) -> dict[str, Any]:
         "closed": round(float(np.sum(pair.w * pair.y)), 1),
         "closed_share": round(float(np.sum(pair.w * pair.y) / np.sum(pair.w)), 4),
         **sides,
-        "winner": winner(ours, theirs),
+        "winner": winner(ours, theirs, float(np.sum(pair.w * pair.y))),
         "margin": round(ours - theirs, 5),
     }
     if interval:
@@ -187,9 +190,14 @@ def metrics(pair: Pair, *, interval: bool = False) -> dict[str, Any]:
     return result
 
 
-def winner(ours: float, theirs: float) -> str:
-    """Who has the lower Brier score: ``ours``, ``theirs`` or ``tie``."""
-    if abs(ours - theirs) < TIE:
+def winner(ours: float, theirs: float, closed: float = 1.0) -> str:
+    """Who has the lower Brier score: ``ours``, ``theirs``, ``tie`` (a gap of :data:`TIE` or
+    less), or ``none`` when nothing closed (``closed``: the closings' weight): rows that all
+    stayed open cannot say which side calls a closing better, and there our 1% floor alone
+    would hand the competitor's 0 the lower score."""
+    if closed <= 0:
+        return "none"
+    if abs(ours - theirs) <= TIE + SLACK:
         return "tie"
     return "ours" if ours < theirs else "theirs"
 
@@ -267,7 +275,20 @@ def _month(frame: pl.DataFrame) -> pl.Series:
     return frame["day"].cast(pl.Date).dt.strftime("%Y-%m")
 
 
+def season_label(year: int) -> str:
+    """A school year's name from its first calendar year: 2020 is ``2020-21``."""
+    return f"{year}-{(year + 1) % 100:02d}"
+
+
+def season_of(frame: pl.DataFrame) -> pl.Series:
+    """Each row's school year (July to June), named as :func:`season_label` names it."""
+    day = frame["day"].cast(pl.Date)
+    start = day.dt.year() - (day.dt.month() < 7).cast(pl.Int32)  # noqa: PLR2004 - July
+    return start.map_elements(season_label, return_dtype=pl.String)
+
+
 GROUPS: Final[Mapping[str, Callable[[pl.DataFrame], pl.Series]]] = {
+    "season": season_of,
     "issue": lambda f: f["issue"],
     "region": lambda f: f["region"].fill_null("other"),
     "state": lambda f: f["state"].fill_null("other"),
@@ -279,8 +300,9 @@ GROUPS: Final[Mapping[str, Callable[[pl.DataFrame], pl.Series]]] = {
         lambda a: "storm" if a else "calm", return_dtype=pl.String
     ),
 }
-"""How each breakdown splits the rows: by issue, region, state, month, whether the district
-had a winter alert at the issue, and whether the competitor's forecast had a storm hour."""
+"""How each breakdown splits the rows: by school year, issue, region, state, month, whether the
+district had a winter alert at the issue, and whether the competitor's forecast had a storm
+hour."""
 
 
 def breakdowns(frame: pl.DataFrame) -> dict[str, dict[str, Any]]:
@@ -345,8 +367,8 @@ def zip_wins(zips: pl.DataFrame, top: int = TOP, min_rows: int = 1) -> dict[str,
         )
         .with_columns((pl.col("ours") - pl.col("theirs")).alias("gain"))
     )
-    theirs = per.filter(pl.col("gain") > TIE)
-    ours = per.filter(pl.col("gain") < -TIE)
+    theirs = per.filter(pl.col("gain") > TIE + SLACK)
+    ours = per.filter(pl.col("gain") < -(TIE + SLACK))
     best = (
         theirs.filter(pl.col("rows") >= min_rows)
         .sort(["gain", "zip"], descending=[True, False])

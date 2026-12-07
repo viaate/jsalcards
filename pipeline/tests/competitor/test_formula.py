@@ -101,3 +101,19 @@ def test_the_display_the_chance_and_the_bands() -> None:
     assert formula.band(74.9) is formula.Band.POSSIBLE
     assert formula.band(86.6) is formula.Band.NO_SCHOOL
     assert formula.band(150.0) is formula.Band.NO_SCHOOL
+
+
+def test_a_storm_ended_by_2_am_takes_nothing_and_one_ended_by_1_am_takes_its_hour() -> None:
+    # With no storm (st 0) f moves only the ended-before term: f < -2 adds f, f = -2 adds 0.
+    calm = _one(-10, 0, formula.STORM_TYPES["none"], 0, 30, 3, 0, 0.0)
+    assert _one(-10, -2, formula.STORM_TYPES["none"], 0, 30, 3, 0, 0.0) == pytest.approx(
+        calm, abs=1e-12
+    )
+    assert _one(-10, -3, formula.STORM_TYPES["none"], 0, 30, 3, 0, 0.0) == pytest.approx(
+        calm - 3.0, abs=1e-12
+    )
+    # Worked by hand: base 2.297368, start |0.004318 e^(-7.303) - 2/215| = -0.009299, early
+    # 0.1089 x 12.5^2 = -17.015625, ended -3, Wednesday 0, 30 F +1.109576.
+    assert _one(-10, -3, formula.STORM_TYPES["none"], 0, 30, 3, 0, 0.0) == pytest.approx(
+        -16.617980, abs=1e-6
+    )

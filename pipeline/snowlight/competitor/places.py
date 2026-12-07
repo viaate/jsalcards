@@ -14,10 +14,10 @@ and state of the school nearest its point.
 import csv
 import gzip
 import io
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 import numpy.typing as npt
@@ -102,9 +102,42 @@ class Directory:
     """Each school's district index, -1 for none."""
     kind: npt.NDArray[np.uint8]
     generated_on: str
+    content_sha256: str | None = None
+    """The edition's content digest (two contents can share one stamp), when it is known."""
 
     def __len__(self) -> int:
         return len(self.school_ids)
+
+    def stamp(self) -> dict[str, Any]:
+        """The directory's stamp as a file carries it (with the content digest when known)."""
+        found: dict[str, Any] = {
+            "districts": len(self.district_ids),
+            "generated_on": self.generated_on,
+            "schools": len(self),
+        }
+        if self.content_sha256 is not None:
+            found["content_sha256"] = self.content_sha256
+        return found
+
+    def edition_of(self, stamp: Mapping[str, Any] | None, content_sha256: str | None = None) -> str:
+        """Why a file stamped ``stamp`` (and ``content_sha256``) is not of this directory's
+        edition, or ``""`` when it is: its school and district indexes point into this
+        directory only when its date and counts are this directory's, and its content digest
+        too where both are known. A file of another edition is never read by index."""
+        if not isinstance(stamp, Mapping):
+            return "no directory stamp"
+        found = (
+            str(stamp.get("generated_on")),
+            stamp.get("schools"),
+            stamp.get("districts"),
+        )
+        mine = (self.generated_on, len(self), len(self.district_ids))
+        if found != mine:
+            return f"directory {found[0]} ({found[1]} schools, {found[2]} districts), not {mine[0]}"
+        digest = content_sha256 if content_sha256 is not None else stamp.get("content_sha256")
+        if digest is not None and self.content_sha256 is not None and digest != self.content_sha256:
+            return f"directory {mine[0]} of other content"
+        return ""
 
     @property
     def private(self) -> npt.NDArray[np.bool_]:

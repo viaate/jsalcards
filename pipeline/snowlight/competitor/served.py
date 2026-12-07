@@ -37,11 +37,12 @@ def parse(data: bytes) -> dict[str, Any]:
     return found
 
 
-def ours_on(found: Mapping[str, Any], day: date) -> Ours:
-    """Each district's chance and alert on ``day``.
+def ours_on(found: Mapping[str, Any], day: date, districts: int | None = None) -> Ours:
+    """Each district's chance and alert on ``day`` (``districts``: the directory's district
+    count, which every index must be under).
 
     Raises:
-        ServedError: the file does not hold ``day``.
+        ServedError: the file does not hold ``day``, or names a district past ``districts``.
     """
     days = [str(item) for item in found["days"]]
     if day.isoformat() not in days:
@@ -55,6 +56,8 @@ def ours_on(found: Mapping[str, Any], day: date) -> Ours:
         if entry.get("state") != FORECAST:
             continue
         k = int(item["district"])
+        if districts is not None and not 0 <= k < districts:
+            raise ServedError(f"the predictions file names district {k} of {districts}")
         p[k] = float(entry["p_no_school"])
         delay[k] = float(entry.get("p_delay", 0.0))
         base = entry.get("why", {}).get("base", {})
