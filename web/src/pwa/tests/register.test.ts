@@ -170,6 +170,32 @@ describe('updates', () => {
     expect(win.location.reload).toHaveBeenCalledOnce();
   });
 
+  it('with applyWhenHidden, never switches as the page itself goes: the next page does (fresh.ts)', async () => {
+    const { win } = await startControlled({ applyWhenHidden: true });
+    const next = win.container.registration.found();
+    win.container.registration.installed();
+    // A reload, or leaving the site: pagehide, then hidden.
+    win.dispatchEvent(new Event('pagehide'));
+    win.setVisibility('hidden');
+    expect(next.messages).toEqual([]);
+    expect(win.location.reload).not.toHaveBeenCalled();
+    // Back from the back-forward cache, then hidden as a tab is: it switches as before.
+    win.dispatchEvent(new Event('pageshow'));
+    win.setVisibility('visible');
+    win.setVisibility('hidden');
+    expect(next.messages).toEqual([SKIP_WAITING_MESSAGE]);
+  });
+
+  it('as the page goes, never reloads it for a switch another tab made', async () => {
+    const { win } = await startControlled();
+    const next = win.container.registration.found();
+    win.container.registration.installed();
+    win.container.control(next);
+    win.dispatchEvent(new Event('pagehide'));
+    win.setVisibility('hidden');
+    expect(win.location.reload).not.toHaveBeenCalled();
+  });
+
   it('when another tab switches while this one is in view, reloads once it is hidden', async () => {
     const { win } = await startControlled();
     const next = win.container.registration.found();

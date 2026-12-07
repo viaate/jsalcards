@@ -1,6 +1,7 @@
 import { flushSync, mount } from 'svelte';
 
 import App from './App.svelte';
+import { switchToWaitingVersion } from './pwa/fresh';
 import { takeStaticShell } from './shell/static-shell';
 
 /*
@@ -30,8 +31,15 @@ function start(root: HTMLElement): void {
   flushSync();
   staticShell?.retire(root);
 }
+/*
+ * A newer version an earlier visit downloaded takes over first, the page reloading into it before
+ * anything has started (pwa/fresh.ts); asked now, so the answer is mostly in by the next task.
+ */
+const fresh = switchToWaitingVersion();
 setTimeout(() => {
-  start(target);
+  void fresh.then((switched) => {
+    if (!switched) start(target);
+  });
 }, 0);
 
 /*

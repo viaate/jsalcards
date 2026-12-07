@@ -5,6 +5,7 @@
  */
 import { vi } from 'vitest';
 
+import type { FreshHost } from '../fresh';
 import type { RegisterHost } from '../register';
 
 export class FakeWorker extends EventTarget {
@@ -57,6 +58,15 @@ export class FakeContainer extends EventTarget {
   readonly registration = new FakeRegistration();
   readonly calls: [string, RegistrationOptions | undefined][] = [];
   failRegister = false;
+  /** False: getRegistration finds none, as before the first visit registers one. */
+  registered = true;
+  failGetRegistration = false;
+
+  getRegistration(): Promise<FakeRegistration | undefined> {
+    if (this.failGetRegistration)
+      return Promise.reject(new DOMException('Denied', 'SecurityError'));
+    return Promise.resolve(this.registered ? this.registration : undefined);
+  }
 
   register(url: string, options?: RegistrationOptions): Promise<FakeRegistration> {
     this.calls.push([url, options]);
@@ -88,9 +98,9 @@ export class FakeDocument extends EventTarget {
   visibilityState: DocumentVisibilityState = 'visible';
 }
 
-export class FakeWindow extends EventTarget implements RegisterHost {
+export class FakeWindow extends EventTarget implements RegisterHost, FreshHost {
   readonly container = new FakeContainer();
-  readonly navigator: RegisterHost['navigator'] & { onLine: boolean };
+  readonly navigator: RegisterHost['navigator'] & FreshHost['navigator'] & { onLine: boolean };
   readonly document = new FakeDocument();
   readonly location = { href: 'https://snow.test/?school=010000500870', reload: vi.fn() };
   readonly performance: Pick<Performance, 'getEntriesByType'>;
@@ -121,6 +131,10 @@ export class FakeWindow extends EventTarget implements RegisterHost {
 
   setTimeout(handler: () => void, timeout: number): number {
     return setTimeout(handler, timeout) as unknown as number;
+  }
+
+  clearTimeout(id: number | undefined): void {
+    clearTimeout(id);
   }
 
   setInterval(handler: () => void, timeout: number): number {

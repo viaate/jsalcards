@@ -4,10 +4,15 @@
  *
  * Updates follow the browser's own lifecycle by default: a new version
  * installs in the background and takes over once every Snowlight tab has
- * closed, so a page never mixes old code with new files. `onUpdateReady` hears
+ * closed, so a page never mixes old code with new files; or as the site is
+ * next opened, before the page starts (fresh.ts). `onUpdateReady` hears
  * about it; `applyUpdate` switches at once and reloads; `applyWhenHidden`
  * switches the next time the tab is hidden, where the reload is not seen and
- * the address bar (src/state) brings back the same view and school.
+ * the address bar (src/state) brings back the same view and school. Never as
+ * the page itself goes (a reload, or leaving the site): the switch would race
+ * the next page, which could still come from the old version and start
+ * before it saw the switch; that page switches before it starts instead
+ * (fresh.ts).
  */
 
 import { SKIP_WAITING_MESSAGE, SW_FILE } from './config';
@@ -129,6 +134,8 @@ export async function registerServiceWorker(
   let updateReady = false;
   let reloadWhenHidden = false;
   let reloading = false;
+  // From pagehide to pageshow: the page is going, or kept in the back-forward cache.
+  let leaving = false;
   let lastCheck = Date.now();
   const hidden = (): boolean => host.document.visibilityState === 'hidden';
 
@@ -144,7 +151,7 @@ export async function registerServiceWorker(
     if (updateReady) return;
     updateReady = true;
     options.onUpdateReady?.();
-    if (options.applyWhenHidden === true && hidden()) skipWaiting();
+    if (options.applyWhenHidden === true && hidden() && !leaving) skipWaiting();
   };
   /** A worker that finishes installing while an older one controls the page is an update. */
   const track = (worker: ServiceWorker | null): void => {
@@ -179,8 +186,16 @@ export async function registerServiceWorker(
       // Offline or the server is unreachable; the next check tries again.
     }
   };
+  const onPageHide = (): void => {
+    leaving = true;
+  };
+  const onPageShow = (): void => {
+    leaving = false;
+  };
   const onVisibilityChange = (): void => {
     if (hidden()) {
+      // Going: the next page switches before it starts (fresh.ts), and needs no reload from here.
+      if (leaving) return;
       if (reloadWhenHidden) reload();
       else if (updateReady && options.applyWhenHidden === true) skipWaiting();
     } else if (Date.now() - lastCheck >= checkEveryMs) {
@@ -193,6 +208,8 @@ export async function registerServiceWorker(
   registration.addEventListener('updatefound', onUpdateFound);
   container.addEventListener('controllerchange', onControllerChange);
   host.document.addEventListener('visibilitychange', onVisibilityChange);
+  host.addEventListener('pagehide', onPageHide);
+  host.addEventListener('pageshow', onPageShow);
   const interval = host.setInterval(() => {
     if (!hidden()) void checkForUpdate();
   }, checkEveryMs);
@@ -214,6 +231,8 @@ export async function registerServiceWorker(
       registration.removeEventListener('updatefound', onUpdateFound);
       container.removeEventListener('controllerchange', onControllerChange);
       host.document.removeEventListener('visibilitychange', onVisibilityChange);
+      host.removeEventListener('pagehide', onPageHide);
+      host.removeEventListener('pageshow', onPageShow);
     },
   };
 }
