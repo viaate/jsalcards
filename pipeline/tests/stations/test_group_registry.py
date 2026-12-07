@@ -75,7 +75,8 @@ SCRIPPS_NONE = {
 }  # fmt: skip
 SCRIPPS_FROM_GRAY = {"KKCO"}
 """A site Gray built that is Scripps' own by 2026-12-07: its old closings address leads to the
-Scripps closings module, read live since then (KJCT's site, moved too, has no closings page)."""
+Scripps closings module, read live since then (KJCT's, KKTV's and KMVT's sites, moved too, have
+no closings page at their old addresses)."""
 MTN_NONE = {"KRTV", "KTVH", "KTVQ", "KXLF", "KXLH"}
 """The Montana stations' Brightspot /weather/closings pages (filed under ``scripps-typed``):
 nothing on them in any capture read, no endpoint."""
@@ -90,6 +91,9 @@ RETIRED_NOTE = re.compile(r"Retired \d{4}-\d{2}-\d{2} \(piece [A-Z0-9-]+\): ")
 """A source read live until its list went away says so, dated: its captures were read as an
 active station's, under the archive addresses it keeps, not by the no-endpoint archive check."""
 ON_GRAY = {"tegna-kmsb": "gray-kold", "scripps-kktv": "gray-kktv", "scripps-kmvt": "gray-kmvt"}
+"""No-endpoint entries whose list a Gray entry reads. KMSB's site is KOLD's; KKTV's and KMVT's
+sites are Scripps' own by 2026-12-07, but gray-kktv and gray-kmvt still read the Gray exports their
+pages loaded, a follow-up in gaps.md."""
 FROM_GRAY = {"scripps-kjct": "gray-kjct", "scripps-kkco": "gray-kkco"}
 """Sites that were Gray's when first checked and are Scripps' own by 2026-12-07: their Gray-era
 captures are read for the Gray entry, which is retired."""
@@ -228,8 +232,8 @@ def test_stations_on_gray_sites_point_to_the_gray_source(station_id: str, gray_i
 def test_grand_junction_sites_moved_from_gray_to_scripps() -> None:
     """By 2026-12-07 KKCO's and KJCT's sites were Scripps' own: KKCO's closings address leads to
     its Scripps closings module, read live as scripps-kkco; KJCT's site has no closings page. The
-    Gray entries stay retired with their Gray-era captures, and name the source that reads the
-    market's list now."""
+    Gray entries stay retired with their Gray-era captures; KKCO's names the source that reads its
+    list now, and KJCT's stays in the re-check queue until its site shows a list."""
     stations = REGISTRY.stations
     kkco, kjct = stations["scripps-kkco"], stations["scripps-kjct"]
     page = "https://www.kkco11news.com/weather/school-closings-delays"
@@ -243,12 +247,35 @@ def test_grand_junction_sites_moved_from_gray_to_scripps() -> None:
         gray = stations[gray_id]
         assert gray_id in stations[station_id].evidence
         assert gray.status is StationStatus.NO_ENDPOINT
-        assert "is read live as scripps-kkco since 2026-12-07" in gray.evidence
+        moved = "is read live as scripps-kkco since 2026-12-07" in gray.evidence
+        assert moved is (gray_id == "gray-kkco"), gray_id
         assert gray.counties is not None
         assert kkco.counties is not None
         assert gray.counties.fips == kkco.counties.fips
         assert gray.archive_urls, gray_id
         assert not set(gray.archive_urls) & set(kkco.archive_urls), gray_id
+
+
+def test_kktv_and_kmvt_left_gray_with_their_exports_still_read() -> None:
+    """By 2026-12-07 KKTV's and KMVT's sites were Scripps' own too: their old closings addresses
+    answer 404 and load no Gray export. The Gray entries still read the exports (active), each
+    dated look recorded, and the move to the Scripps pages is a follow-up in gaps.md."""
+    stations = REGISTRY.stations
+    queue = (DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md").read_text()
+    assert "**Follow-up: KKTV and KMVT (active, not retired; found 2026-12-07).**" in queue
+    for station_id, gray_id in (("scripps-kktv", "gray-kktv"), ("scripps-kmvt", "gray-kmvt")):
+        gray = stations[gray_id]
+        assert gray.status is StationStatus.ACTIVE
+        look = gray.evidence.split("Page looked at again 2026-12-07 (piece RETIRED-RECHECK): ", 1)
+        assert len(look) == 2, gray_id
+        assert "loads no Gray export" in look[1], gray_id
+        assert "is a follow-up (docs/research/firsthand/gaps.md, " in look[1], gray_id
+        assert "By 2026-12-07 (piece RETIRED-RECHECK) the site is Scripps' own" in (
+            stations[station_id].evidence
+        )
+    notes = REGISTRY.files["scripps"].platform.notes
+    assert "still Gray Arc sites" not in notes
+    assert "by 2026-12-07 all four are Scripps' own (Brightspot)" in notes
 
 
 def test_archive_captures_of_these_urls_come_back_to_their_station() -> None:

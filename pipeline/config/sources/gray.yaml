@@ -1509,8 +1509,9 @@ stations:
     empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
     stamped 2026-12-07T06:53:20Z). Not written since its retirement, so the source stays retired. Re-check
     the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
-    Laredo''s one closure event in the record came in January (2025-01-21), so it is looked at in the
-    first school week after the winter break. If its list is written again, return the source to active.'
+    the one event it missed since its list was last written was the Winter Storm Warning of 2025-01-21,
+    in January, so it is looked at in the first school week after the winter break. If its list is written
+    again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -1641,13 +1642,17 @@ stations:
     the station''s site is now one of E.W. Scripps'' own (Brightspot), not Gray''s: its page https://www.kjct8.com/weather/closings/,
     opened 2026-12-07T06:55:32Z in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent,
     answers 404, and so does the Scripps closings address https://www.kjct8.com/weather/school-closings-delays
-    (read once with the pipeline''s own client at 2026-12-07T06:59:05Z). The export the page loaded, KKCO''s
-    https://s3.amazonaws.com/grayfilestore-kkco/closingsData/closings_KKCO.json, is unchanged (Last-Modified
-    2022-02-24T22:08:03Z at a HEAD at 2026-12-07T06:59:18Z), and so is the station''s own https://s3.amazonaws.com/grayfilestore-kjct/closingsData/closings_KJCT.json
-    (Last-Modified 2020-10-26T21:32:03Z). KKCO''s site now sends its closings address to its Scripps closings
-    module, so the Grand Junction list this page showed, KKCO''s, is read live as scripps-kkco since 2026-12-07,
-    whose county list is this one''s; this source stays retired and leaves the re-check queue, and its
-    archive addresses stay, so its earlier captures are still read.'
+    (read once with the pipeline''s own client at 2026-12-07T06:59:05Z). KKCO''s export, which the page
+    loaded, is unchanged (Last-Modified 2022-02-24T22:08:03Z at a HEAD at 2026-12-07T06:59:18Z), and so
+    is the station''s own export (Last-Modified 2020-10-26T21:32:03Z). KKCO''s closings address now leads
+    to its Scripps closings module (scripps-kkco, read live since 2026-12-07, with the same three counties),
+    but whether KJCT''s Scripps site will show that list or its own is not known while it has no closings
+    page, so this source stays retired and stays in the queue; its archive addresses stay, so its earlier
+    captures are still read. Re-check https://www.kjct8.com by 2027-01-08 (queue: docs/research/firsthand/gaps.md,
+    ''Retired lists to re-check''): the site left Gray''s platform between 2026-11-11 and 2026-12-07 and
+    may add a closings page, and the last of the 20 events its list missed came in February (2026-02-17
+    to 2026-02-18), so it is looked at in the first school week after the winter break. A closings page
+    there is read as scripps-kjct unless it shows the list scripps-kkco reads.'
   list_files: []
   page_check: null
   robots:
@@ -1816,7 +1821,13 @@ stations:
     2014-01-04 to 2026-05-06. The export in the Wayback Machine: 4 captures of the export (fetched by
     the station page with a cache-busting query), 2024-01-17 to 2026-01-16 (CDX inventory of s3.amazonaws.com/grayfilestore-*,
     archive-captures run 36089770410). Export captures read with the gray adapter: 2025-02-21 16:00Z (populated,
-    49 rows; run 36108881203).'
+    49 rows; run 36108881203). Page looked at again 2026-12-07 (piece RETIRED-RECHECK): https://www.kktv.com/weather/closings/,
+    opened 2026-12-07T08:11:52Z in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent
+    (robots.txt, read 2026-12-07T08:11:40Z, allows it), answers 301 to https://www.kktv.com/weather/closings,
+    a 404 page on the site, now Scripps'' own (Brightspot), that loads no Gray export and links to https://www.kktv.com/weather/school-closings-delays
+    (not opened). This source still reads the export, which its page no longer loads: whether the station
+    still writes it, and whether that Scripps page is its list now, is a follow-up (docs/research/firsthand/gaps.md,
+    ''Retired lists to re-check'').'
   list_files: []
   page_check:
     checked_at: '2026-09-26T22:37:50Z'
@@ -2108,7 +2119,12 @@ stations:
     written (2025-08-23T18:00:12Z), so it stays active; it reads stale only where a read has no closure
     seasons. scripps-kmvt lists KMVT among Scripps'' stations and finds its site still on Gray''s Arc;
     if kmvt.com leaves Arc this export can go dead with no signal, so re-check the page before the first
-    winter storm of 2026-27.'
+    winter storm of 2026-27. Page looked at again 2026-12-07 (piece RETIRED-RECHECK): https://www.kmvt.com/weather/closings/,
+    opened 2026-12-07T08:11:52Z in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent
+    (robots.txt, read 2026-12-07T08:11:40Z, allows it), answers 404 on the site, now Scripps'' own (Brightspot),
+    loads no Gray export and links to no closings page. This source still reads the export, which its
+    page no longer loads: whether the station still writes it, and where its list is on the Scripps site,
+    is a follow-up (docs/research/firsthand/gaps.md, ''Retired lists to re-check'').'
   list_files: []
   page_check:
     checked_at: '2026-11-11T23:59:13Z'
@@ -2783,9 +2799,9 @@ stations:
     empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
     stamped 2026-12-07T06:56:22Z). Not written since its retirement, so the source stays retired. Re-check
     the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
-    its last closure event was the Blizzard and Winter Storm Warnings of 2025-01-21 (the others are tropical,
-    August to October), so it is looked at in the first school week after the winter break. If its list
-    is written again, return the source to active.'
+    the last of the 5 events it missed since its list was last written was the Blizzard and Winter Storm
+    Warnings of 2025-01-21, in January, so it is looked at in the first school week after the winter break.
+    If its list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -4422,15 +4438,16 @@ stations:
     (also at a HEAD at 2026-12-07T06:59:23Z), read by the gray adapter as the empty export (gray-s3-json,
     0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache stamped 2026-12-07T06:53:40Z).
     Not written since its retirement, so the source stays retired. Re-check the station''s page by 2027-01-08
-    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): its last closure event was
-    the Winter Storm Warning of 2025-01-21 (the others are tropical, August to October), so it is looked
-    at in the first school week after the winter break. If its list is written again, return the source
-    to active. Its list file below is the station''s Raycom-era list (see that file''s note).'
+    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): the last of the 2 events
+    it missed since its list was last written was the Winter Storm Warning of 2025-01-21, in January,
+    so it is looked at in the first school week after the winter break. If its list is written again,
+    return the source to active. Its list file below is the station''s Raycom-era list (see that file''s
+    note).'
   list_files:
   - url: http://webpubcontent.raycommedia.com/wafb/NewsTicker/Closings/closings.html
     loaded_by: frame
     seen: 'gray-frame page http://www.wafb.com:80/weather/closings/ captured 2018-11-03T11:36:03Z (and
-      1 more captures to 2019-01-03T19:20:36Z) frames it What the file is (2026-12-07, piece RETIRED-RECHECK):
+      1 more captures to 2019-01-03T19:20:36Z) frames it. What the file is (2026-12-07, piece RETIRED-RECHECK):
       the station''s list from its Raycom Media years, a NewsTicker closings HTML file on Raycom''s webpubcontent
       host (closings.css and closings.js beside it). The Wayback Machine holds 2 captures of it, both
       of 2019-04-18 (archive-captures run 36143837782); the first (2019-04-18T02:53:48Z) held 71 rows
@@ -5638,9 +5655,9 @@ stations:
     empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
     stamped 2026-12-07T06:56:46Z). Not written since its retirement, so the source stays retired. Re-check
     the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
-    its last closure event was the Winter Storm Warning of 2025-01-22 (the others are tropical, August
-    to October), so it is looked at in the first school week after the winter break. If its list is written
-    again, return the source to active.'
+    the last of the 6 events it missed since its list was last written was the Winter Storm Warning of
+    2025-01-22, in January, so it is looked at in the first school week after the winter break. If its
+    list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -5725,9 +5742,9 @@ stations:
     empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
     stamped 2026-12-07T06:56:48Z). Not written since its retirement, so the source stays retired. Re-check
     the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
-    its last closure event was the Winter Storm Warning of 2025-01-22 (the others are tropical, August
-    to October), so it is looked at in the first school week after the winter break. If its list is written
-    again, return the source to active.'
+    the last of the 6 events it missed since its list was last written was the Winter Storm Warning of
+    2025-01-22, in January, so it is looked at in the first school week after the winter break. If its
+    list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -6253,9 +6270,9 @@ stations:
     empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
     stamped 2026-12-07T06:54:57Z). Not written since its retirement, so the source stays retired. Re-check
     the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
-    its last closure event was the Winter Storm Warning of 2025-01-22 (the others are tropical, August
-    to October), so it is looked at in the first school week after the winter break. If its list is written
-    again, return the source to active.'
+    the last of the 5 events it missed since its list was last written was the Winter Storm Warning of
+    2025-01-22, in January, so it is looked at in the first school week after the winter break. If its
+    list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -6527,11 +6544,13 @@ stations:
     https://s3.amazonaws.com/grayfilestore-wflx/closingsData/closings_WFLX.json: Last-Modified still 2023-08-24T15:52:24Z
     (also at a HEAD at 2026-12-07T06:59:25Z), read by the gray adapter as the empty export (gray-s3-json,
     0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache stamped 2026-12-07T06:55:43Z).
-    Not written since its retirement, so the source stays retired. Re-check the station''s page by 2027-08-02
-    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): its closure weather in the
-    record is tropical only (2024-09-25 to 2024-09-26, 2024-10-09 to 2024-10-10), never in winter, so
-    it is looked at as the school year and the hurricane season''s peak begin. If its list is written
-    again, return the source to active.'
+    Not written since its retirement, so the source stays retired. Re-check the station''s page by 2027-01-08
+    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): both events it missed since
+    its list was last written were tropical (the Tropical Storm Warning of 2024-09-25 to 2024-09-26, the
+    Hurricane and Tropical Storm Warnings of 2024-10-09 to 2024-10-10); it is looked at with the rest
+    of the queue, in the first school week after the winter break, since a re-check also finds a site
+    that has left Gray''s platform, as KKCO''s and KJCT''s had between their looks of 2026-11-11 and 2026-12-07.
+    If its list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -7426,10 +7445,11 @@ stations:
     empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
     stamped 2026-12-07T06:53:07Z). Not written since its retirement, so the source stays retired. Re-check
     the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
-    the winter storm warnings of 2025-01-21 to 2025-01-22 covered the markets beside it (WAFB, WVUE, KPLC,
-    WCJB), so it is looked at with them, in the first school week after the winter break; its own first
-    and last closure events are hurricanes (2024-09-25, 2026-10-08). If its list is written again, return
-    the source to active.'
+    the first and the last of the 3 events it missed since its list was last written were Hurricane and
+    Tropical Storm Warnings (2024-09-25 to 2024-09-26; 2026-10-08 to 2026-10-09); it is looked at with
+    the rest of the queue, in the first school week after the winter break, since a re-check also finds
+    a site that has left Gray''s platform, as KKCO''s and KJCT''s had between their looks of 2026-11-11
+    and 2026-12-07. If its list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -10012,9 +10032,9 @@ stations:
     empty export (gray-s3-json, 0 rows); the page''s GSync count was 0 (gray-fusion-count, content cache
     stamped 2026-12-07T06:54:16Z). Not written since its retirement, so the source stays retired. Re-check
     the station''s page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''):
-    its last closure event was the Winter Storm Warning of 2025-01-21 (the others are tropical, August
-    to October), so it is looked at in the first school week after the winter break. If its list is written
-    again, return the source to active.'
+    the last of the 2 events it missed since its list was last written was the Winter Storm Warning of
+    2025-01-21, in January, so it is looked at in the first school week after the winter break. If its
+    list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:

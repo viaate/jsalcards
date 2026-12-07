@@ -380,10 +380,10 @@ stations:
     list, read by the abc-owned adapter as abc-otv-list, empty, 0 rows, last updated 2019-02-12T20:39:39Z
     by the page state (unchanged; the same at KABC, KFSN and KGO), and loads no other closings list. Not
     written since its retirement, so the source stays retired. Re-check the station''s page by 2027-01-08
-    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): its closure weather in the
-    record is winter storms (27 events, 2019-03-12 to 2026-02-19), so it is looked at in the first school
-    week after the winter break, before the January and February storms. If its list is written again,
-    return the source to active.'
+    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): the last of the 27 events
+    it missed since its list was last written was the Winter Storm Warning of 2026-02-16 to 2026-02-19,
+    in February, so it is looked at in the first school week after the winter break, before February.
+    If its list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -465,10 +465,10 @@ stations:
     still renders its own list, read by the abc-owned adapter as abc-otv-list, empty, 0 rows, last updated
     2019-02-12T20:39:39Z by the page state (unchanged; the same at KABC, KFSN and KGO), and loads no other
     closings list. Not written since its retirement, so the source stays retired. Re-check the station''s
-    page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): its one
-    closure event in the record is a February Winter Storm Warning (2023-02-24), so it is looked at in
-    the first school week after the winter break, before the January and February storms. If its list
-    is written again, return the source to active.'
+    page by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): the one
+    event it missed since its list was last written was the Winter Storm Warning of 2023-02-24, in February,
+    so it is looked at in the first school week after the winter break, before February. If its list is
+    written again, return the source to active.'
   list_files: []
   page_check: null
   robots:
@@ -548,10 +548,10 @@ stations:
     list, read by the abc-owned adapter as abc-otv-list, empty, 0 rows, last updated 2019-02-12T20:39:39Z
     by the page state (unchanged; the same at KABC, KFSN and KGO), and loads no other closings list. Not
     written since its retirement, so the source stays retired. Re-check the station''s page by 2027-01-08
-    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): its closure weather in the
-    record is winter storms (46 events, 2019-05-16 to 2026-04-22), so it is looked at in the first school
-    week after the winter break, before the January and February storms. If its list is written again,
-    return the source to active.'
+    (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check''): the first and the last of
+    the 46 events it missed since its list was last written were Winter Storm Warnings (2019-05-16; 2026-04-21
+    to 2026-04-22), so it is looked at in the first school week after the winter break, before April.
+    If its list is written again, return the source to active.'
   list_files: []
   page_check: null
   robots:

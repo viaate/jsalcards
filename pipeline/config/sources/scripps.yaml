@@ -55,16 +55,18 @@ platform:
     the Scripps closings module (read with the scripps adapter); KPAX serves it at /school-closings-delays
     and KGUN and KTNV at /weather/closings-and-delays (addresses found in the archive''s listings on 2026-09-28).
     WTVQ (WordPress) framed a static SnoWatch file until wtvq.com began redirecting to LEX18 (retired
-    2026-11-12). KKTV and KMVT are still Gray Arc sites whose Gray exports are registered in gray.yaml;
-    KKCO''s and KJCT''s sites were Gray''s too and are Scripps'' own (Brightspot) by 2026-12-07: KKCO''s
-    closings address now leads to its Scripps closings module (scripps-kkco, read live since then) and
-    KJCT''s site has no closings page. KSTU''s /weather/closings page (typed by hand in storms) and the
-    Montana (MTN) sites'' /weather/closings pages (nothing on them in every capture read, winters 2021
-    to 2026) are filed in scripps-typed.yaml, the only Scripps stations read as typed pages: this platform''s
-    adapter never reads one, so a page here without its closings module, list file or list frame is an
-    error, not an empty list. KERO''s page frames Kern County''s AlertLine, whose TLS chain could not
-    be verified; it has no endpoint here. Each no-endpoint site''s archive check (listings and storm-day
-    captures asked for from 2026-09-28, and what they showed) is in its evidence.'
+    2026-11-12). KKTV, KKCO, KJCT and KMVT were Gray Arc sites when first checked (2026-09-26), their
+    Gray exports registered in gray.yaml; by 2026-12-07 all four are Scripps'' own (Brightspot): KKCO''s
+    closings address leads to its Scripps closings module (scripps-kkco, read live since then), KJCT''s
+    and KMVT''s old closings addresses answer 404, and KKTV''s answers 404 (after a 301) on a page that
+    links to /weather/school-closings-delays. gray-kktv and gray-kmvt still read Gray exports their pages
+    no longer load (a follow-up in docs/research/firsthand/gaps.md). KSTU''s /weather/closings page (typed
+    by hand in storms) and the Montana (MTN) sites'' /weather/closings pages (nothing on them in every
+    capture read, winters 2021 to 2026) are filed in scripps-typed.yaml, the only Scripps stations read
+    as typed pages: this platform''s adapter never reads one, so a page here without its closings module,
+    list file or list frame is an error, not an empty list. KERO''s page frames Kern County''s AlertLine,
+    whose TLS chain could not be verified; it has no endpoint here. Each no-endpoint site''s archive check
+    (listings and storm-day captures asked for from 2026-09-28, and what they showed) is in its evidence.'
   shared_paths: []
 stations:
 - id: scripps-kero
@@ -290,8 +292,10 @@ stations:
     the site is one of Scripps'' own (Brightspot), not Gray''s: https://www.kjct8.com/weather/closings/
     (opened in Chromium at 2026-12-07T06:55:32Z) and the Scripps closings address https://www.kjct8.com/weather/school-closings-delays
     (read once with the pipeline''s own client at 2026-12-07T06:59:05Z) both answer 404, so the station
-    has no closings page to read; the market''s list is KKCO''s, read live as scripps-kkco, whose county
-    list is this one''s.'
+    has no closings page to read yet. KKCO''s closings address leads to its Scripps closings module (scripps-kkco,
+    read live since 2026-12-07, with this entry''s three counties); KJCT''s Gray page loaded KKCO''s export,
+    but whether its Scripps site will show that list or one of its own is not known until it has a closings
+    page, so gray-kjct stays in the re-check queue (docs/research/firsthand/gaps.md).'
   list_files: []
   page_check: null
   robots: []
@@ -374,8 +378,8 @@ stations:
     scripps-closings-module, empty, 0 rows) and requests no other closings file; the poller reads the
     page itself, as for the other Scripps stations (robots.txt allows it). The Gray export the old page
     loaded (Last-Modified 2022-02-24T22:08:03Z, unchanged) and the Gray-era captures stay with gray-kkco,
-    which is retired; KJCT''s site has no closings page (scripps-kjct), so this is the Grand Junction
-    - Montrose market''s Scripps list.'
+    which is retired. KJCT''s site, Scripps'' own too, has no closings page yet (scripps-kjct; gray-kjct
+    stays in the re-check queue).'
   list_files: []
   page_check: null
   robots:
@@ -416,7 +420,11 @@ stations:
     page is on the Gray site, so its Wayback captures are read for gray-kktv (gray.yaml, whose evidence
     lists them) and not asked for again here; gray-kktv was read empty at 2026-09-28T01:45:14Z (its export
     last modified 2026-05-21T03:00:07Z). Market: ''Colorado Springs-Pueblo'' (first-hand record) is the
-    crosswalk''s ''Colorado Springs - Pueblo, CO DMA''.'
+    crosswalk''s ''Colorado Springs - Pueblo, CO DMA''. By 2026-12-07 (piece RETIRED-RECHECK) the site
+    is Scripps'' own (Brightspot), not Gray''s: its old closings address answers 404 (after a 301), on
+    a page that links to https://www.kktv.com/weather/school-closings-delays; gray-kktv''s evidence has
+    the look, and whether that page is the list to read here is a follow-up (docs/research/firsthand/gaps.md,
+    ''Retired lists to re-check'').'
   list_files: []
   page_check: null
   robots: []
@@ -535,7 +543,10 @@ stations:
     page is on the Gray site, so its Wayback captures are read for gray-kmvt (gray.yaml, whose evidence
     lists them) and not asked for again here; gray-kmvt was read stale at 2026-09-28T01:45:29Z (its export
     last modified 2025-08-23T18:00:12Z). Market: ''Twin Falls'' (first-hand record) is the crosswalk''s
-    ''Twin Falls, ID DMA''.'
+    ''Twin Falls, ID DMA''. By 2026-12-07 (piece RETIRED-RECHECK) the site is Scripps'' own (Brightspot),
+    not Gray''s: its old closings address answers 404 and the page links to no closings page; gray-kmvt''s
+    evidence has the look, and where its list is now is a follow-up (docs/research/firsthand/gaps.md,
+    ''Retired lists to re-check'').'
   list_files: []
   page_check: null
   robots: []
@@ -1426,9 +1437,9 @@ stations:
     robots.txt unreachable. The site still serves no list of its own, so the source stays retired. LEX18
     (WLEX, scripps-wlex, active) is registered with the same 39 counties of the Lexington, KY DMA, so
     the market has a live list meanwhile. Re-check wtvq.com by 2027-01-08 (queue: docs/research/firsthand/gaps.md,
-    ''Retired lists to re-check''): the redirect is still a temporary one, and Lexington''s winter storms
-    come in January and February, so it is looked at in the first school week after the winter break.
-    If its own SnoWatch file answers again, return the source to active.'
+    ''Retired lists to re-check''): the redirect is still a temporary one, so it is looked at with the
+    rest of the queue, in the first school week after the winter break. If its own SnoWatch file answers
+    again, return the source to active.'
   list_files:
   - url: https://www.wtvq.com/content/uploads/weather-images/SnoWatch.html
     loaded_by: frame

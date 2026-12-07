@@ -79,9 +79,13 @@ RECHECKED = re.compile(r"Re-checked (\d{4}-\d{2}-\d{2}) \(piece [A-Z0-9-]+\): ")
 SUCCESSOR = re.compile(r"is read live as ([a-z0-9-]+) since (\d{4}-\d{2}-\d{2})")
 """A retired source whose list a re-check found at a new address that another source reads (the
 same list on the station's new platform) names that source and the day, and leaves the queue."""
-MOVED_2026_12_07 = {"gray-kjct": "scripps-kkco", "gray-kkco": "scripps-kkco"}
-"""Grand Junction: by 2026-12-07 KKCO's and KJCT's sites were Scripps' own; KKCO's closings
-address leads to its Scripps closings module, and KJCT's site has no closings page."""
+LEFT_GRAY_2026_12_07 = {"gray-kjct", "gray-kkco"}
+"""Grand Junction: by 2026-12-07 KKCO's and KJCT's sites were Scripps' own, so neither page loads
+a Gray export any more."""
+MOVED_2026_12_07 = {"gray-kkco": "scripps-kkco"}
+"""KKCO's closings address leads to its Scripps closings module, read live as scripps-kkco. KJCT's
+site has no closings page, and its Gray page's list (KKCO's export) is not shown to be the one
+KKCO's Scripps page shows for it, so gray-kjct stays in the queue."""
 RECHECK_QUEUE = DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md"
 THIN_VERDICT = "it rests on one closure event, and that event is a warning, not an observed closure"
 
@@ -207,9 +211,15 @@ def test_the_retired_lists_were_rechecked_on_2026_12_07() -> None:
     for station_id in RETIRED_2026_11_12:
         station = registry.stations[station_id]
         assert "Re-checked 2026-12-07 (piece RETIRED-RECHECK): " in station.evidence, station_id
-        if station.platform == "gray" and station_id not in MOVED_2026_12_07:
+        if station.platform == "gray" and station_id not in LEFT_GRAY_2026_12_07:
             assert "Last-Modified still " in station.evidence, station_id
-            assert "the page's GSync count was 0 (gray-fusion-count" in station.evidence
+            assert "the page's GSync count was 0 (gray-fusion-count" in station.evidence, station_id
+    # KJCT's site has no closings page yet: it stays queued, to be looked at again, and names no
+    # source that reads its list.
+    kjct = registry.stations["gray-kjct"].evidence.split("Re-checked 2026-12-07", 1)[1]
+    assert "Re-check https://www.kjct8.com by 2027-01-08 (queue: " in kjct
+    assert SUCCESSOR.search(kjct) is None
+    assert ("gray-kjct", "2027-01-08") in _recheck_queue()
     kkco = registry.stations["scripps-kkco"]
     assert kkco.status is StationStatus.ACTIVE
     assert kkco.page_url == "https://www.kkco11news.com/weather/school-closings-delays"
