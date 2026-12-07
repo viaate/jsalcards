@@ -154,7 +154,7 @@ The "events missed" are those the closure-season record (`closure-days.json` of 
 list's last write, as each entry's retirement note gives them: their number, the first and the last; the
 events between are not recorded here. 2027-01-08 is the end of the first school week after the winter break.
 Eleven of the fourteen last missed a winter storm warning (seven in January, three in February, KFSN's in
-April), so the look comes before that month. WFLX's and WJHG's recorded events are tropical and WTVQ's
+April), so the look comes before those dates. WFLX's and WJHG's recorded events are tropical and WTVQ's
 reason is a redirect; they are looked at on the same day because a re-check also finds a site that has left
 Gray's platform, as KKCO's and KJCT's had between their looks of 2026-11-11 and 2026-12-07, and a later day
 would leave that unseen for months.
