@@ -366,7 +366,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       'Each past winter is scored by a fit on the winters before it only. A thin fit had fewer than 1,000 labeled district days to learn from, so its scores say more about that than about our chances.',
     trained: 'Fit on',
     archiveRule:
-      'Past winters: the lists were read on storm mornings, so far more closed than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board.',
+      'Past winters: the lists were read on storm mornings, so far more closed than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board. Our side here is the walk-forward chain alone, without the forecast adjustment and the snow amount term the chance we serve adds, so only the boards since launch score the chance we serve.',
     chance: 'Chance',
     bands: 'The competitor’s bands',
     band: 'Number shown',

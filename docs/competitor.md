@@ -130,13 +130,20 @@ so its closing share is far above a normal winter's. Only aggregate scores are c
 (`pipeline/data/competitor/backtest.json`): no ZIP-day row and no count of the days any ZIP code
 closed.
 
+**The archive does not score the chance we serve.** Its "ours" is the walk-forward chain alone:
+it lacks the served forecast adjustment and the snow amount term (`docs/predict.md`, "The
+forecast adjustment" and "The snow amount term"), so it says how the chain's chance compares, not
+how the served chance does. The live boards are the only measure of the chance we serve; the
+admin view's past winters' rule line says the same.
+
 - **Ours** is `predict backtest`'s walk-forward chance: each test season fit on the seasons before
   it only, on the labels' whole-archive rule. It is the chain's chance per district and weather
   situation (alert class and day after): no snow amount and no forecast, unlike the chances served
-  since Oct 27, which add the class levels and the forecast adjustment (only the live boards score
-  those). Its weather class is taken at 21:00 the evening before, local, which is 1 to 2 hours
-  after the evening issue in Mountain and Pacific time, a small edge to ours; the labels' settings
-  and the model's were tuned on the whole archive, a mild in-sample edge to ours too.
+  since Oct 27, which add the class levels, the forecast adjustment and the snow amount term (only
+  the live boards score those). Its weather class is taken at 21:00 the evening before, local,
+  which is 1 to 2 hours after the evening issue in Mountain and Pacific time, a small edge to
+  ours; the labels' settings and the model's were tuned on the whole archive, a mild in-sample
+  edge to ours too.
 - **The truth is the live winter-weather rule** (`--truth-labels`). The labels' own rule counts a
   status that names no reason only on a day with an alert class, so every no-alert row it labels
   is open and a no-alert closing is unknown. `snowlight competitor truth-labels -- <predict labels
@@ -234,7 +241,8 @@ much (the Brier scores, their gap and its 95% range, the days and schools), each
 unit, the breakdowns, calibration, the competitor's bands, how many ZIP codes each side wins and
 where the competitor gains most, the day-by-day table, and the worst misses. "Since launch" is the
 live board, "Since launch, winter weather" the winter-weather board, "Past winters" the archive's
-(with its rule in a line under the buttons; split by winter, each past winter shows what its fit
-was trained on, and a thin fit is flagged). "School-days, a closing or a delay" scores our chance
-of either against the competitor's one number, whose bands mix delays and closings. The
-calibration table is of the unit picked.
+(with its rule in a line under the buttons, which also says that our side there is the
+walk-forward chain without the served forecast terms; split by winter, each past winter shows
+what its fit was trained on, and a thin fit is flagged). "School-days, a closing or a delay"
+scores our chance of either against the competitor's one number, whose bands mix delays and
+closings. The calibration table is of the unit picked.
