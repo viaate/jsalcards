@@ -1397,9 +1397,8 @@ test.describe('the admin view with a directory', () => {
     await expect(page.getByTestId('competitor-calibration-title')).toHaveText(
       'Calibration, school-days',
     );
-    await expect(page.getByTestId('competitor-calibration').getByRole('columnheader')).toHaveCount(
-      7,
-    );
+    // Each side's weight, mean chance and share closed per tenth.
+    await expect(page.getByTestId('competitor-calibration').locator('thead th')).toHaveCount(7);
     await expect(page.getByTestId('competitor-days').getByRole('row')).toHaveCount(3);
     await expect(page.getByTestId('competitor-zips')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Our worst misses' })).toBeVisible();
