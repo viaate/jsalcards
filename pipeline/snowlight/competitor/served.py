@@ -22,18 +22,22 @@ class ServedError(ValueError):
     """A predictions file that does not hold the day asked, or does not read."""
 
 
+class UnreadableError(ServedError):
+    """A predictions file whose body does not read (it may have come back cut short)."""
+
+
 def parse(data: bytes) -> dict[str, Any]:
     """A predictions file's JSON.
 
     Raises:
-        ServedError: it is not a JSON object with ``days`` and ``districts``.
+        UnreadableError: it is not a JSON object with ``days`` and ``districts``.
     """
     try:
         found = json.loads(data)
     except ValueError as error:
-        raise ServedError(f"the predictions file does not read: {error}") from error
+        raise UnreadableError(f"the predictions file does not read: {error}") from error
     if not isinstance(found, dict) or "days" not in found or "districts" not in found:
-        raise ServedError("the predictions file has no days or districts")
+        raise UnreadableError("the predictions file has no days or districts")
     return found
 
 

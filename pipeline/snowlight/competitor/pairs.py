@@ -27,6 +27,23 @@ SCHEMA_VERSION: Final = 1
 ROOT: Final = "v1/competitor"
 INDEX_KEY: Final = f"{ROOT}/index.json"
 SCOREBOARD_KEY: Final = f"{ROOT}/scoreboard.json"
+KEPT_COLUMNS: Final = (
+    "district",
+    "zip",
+    "state",
+    "region",
+    "alert",
+    "storm",
+    "winter",
+    "y",
+    "delayed",
+    "ours",
+    "ours_any",
+    "theirs",
+    "value",
+    "weight",
+)
+"""A kept row's values, in order (with its issue's day and issue, every scored column)."""
 
 
 class Issue(StrEnum):
@@ -279,3 +296,73 @@ def index_skipped(data: bytes | None) -> list[dict[str, str]]:
         ]
     except (AttributeError, KeyError, TypeError, ValueError):
         return []
+
+
+# --- kept rows --------------------------------------------------------------------------------
+
+
+def kept_key(month: str) -> str:
+    """The key of one month's kept rows (``month``: ``YYYY-MM``) on the live host."""
+    return f"{ROOT}/rows/{month}.json"
+
+
+@dataclass(frozen=True, slots=True)
+class KeptIssue:
+    """One issue's scored rows as they were last scored, with the directory edition they were
+    scored in (their district indexes point into it only)."""
+
+    day: date
+    issue: str
+    directory: Mapping[str, Any]
+    rows: tuple[tuple[Any, ...], ...]
+    """Each row's :data:`KEPT_COLUMNS` values."""
+
+
+def kept_bytes(kept: Sequence[KeptIssue]) -> bytes:
+    """``v1/competitor/rows/<month>.json``: every issue's kept rows, oldest first."""
+    body = {
+        "schema_version": SCHEMA_VERSION,
+        "columns": list(KEPT_COLUMNS),
+        "issues": [
+            {
+                "day": k.day.isoformat(),
+                "issue": k.issue,
+                "directory": dict(k.directory),
+                "rows": [list(row) for row in k.rows],
+            }
+            for k in sorted(kept, key=lambda k: (k.day, k.issue))
+        ],
+    }
+    return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
+
+
+def kept_from(data: bytes) -> list[KeptIssue]:
+    """A month's kept rows.
+
+    Raises:
+        PairError: the file does not read, or its columns are not :data:`KEPT_COLUMNS`.
+    """
+    try:
+        body = json.loads(data)
+        if not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION:
+            raise PairError("the kept rows do not read: not an object of this schema")
+        if tuple(body["columns"]) != KEPT_COLUMNS:
+            raise PairError(f"the kept rows hold columns {body['columns']!r}")
+        found: list[KeptIssue] = []
+        for item in body["issues"]:
+            rows = tuple(tuple(row) for row in item["rows"])
+            if any(len(row) != len(KEPT_COLUMNS) for row in rows):
+                raise PairError("a kept row does not hold every column")
+            found.append(
+                KeptIssue(
+                    day=date.fromisoformat(item["day"]),
+                    issue=Issue(item["issue"]).value,
+                    directory=dict(item["directory"]),
+                    rows=rows,
+                )
+            )
+    except (KeyError, TypeError, ValueError) as error:
+        if isinstance(error, PairError):
+            raise
+        raise PairError(f"the kept rows do not read: {type(error).__name__}") from error
+    return found

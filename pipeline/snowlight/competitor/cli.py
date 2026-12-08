@@ -45,6 +45,10 @@ MAX_ISSUES: Final = 24
 FINAL_AFTER: Final = timedelta(hours=35)
 """A day with no timeline is over everywhere once the day index is this long past its start
 (UTC midnight): past midnight in Hawaii."""
+GIVE_UP_AFTER: Final = timedelta(days=2)
+"""An issue the blend's bucket holds no file for (every cycle tried), or whose predictions file
+did not read, is asked for again each run until its moment is this far past; then it is
+recorded as skipped. A network failure is always asked for again."""
 
 
 def _out(text: str) -> None:
@@ -143,8 +147,10 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
 
     An issue our file cannot pair, ever (it did not hold the day, or was of another directory
     edition: :class:`served.ServedError`), is recorded in the index as skipped, so it is not
-    asked for again; one the blend or the network failed is asked for again next run. An early
-    issue (``issued``: a day still ahead, taken before its moment) is a preview: it goes to
+    asked for again; one the blend or the network failed is asked for again next run, except
+    that a blend file the bucket does not hold or a predictions file that did not read is given
+    up on (recorded as skipped) once the issue is :data:`GIVE_UP_AFTER` old. An early issue
+    (``issued``: a day still ahead, taken before its moment) is a preview: it goes to
     ``write_local`` only, never to the store, so the issue itself is still made at its moment."""
     held = store.read(pairs.INDEX_KEY)
     entries = pairs.index_entries(held)
@@ -156,6 +162,15 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
             pair = pair_for(world, zips, day, issue, issued)
             key = pairs.key_of(day, issue)
             data = pairs.to_bytes(pair, len(world.directory.district_ids))
+        except (served.UnreadableError, blend.MissingFileError) as error:
+            if issued is None and now() - pairs.issued_at(day, issue) > GIVE_UP_AFTER:
+                _out(f"competitor: {day} {issue.value}: given up ({error})")
+                why = f"given up after {GIVE_UP_AFTER.days} days: {error}"
+                skipped.append({"day": day.isoformat(), "issue": issue.value, "why": why})
+                newly_skipped += 1
+            else:
+                _out(f"competitor: {day} {issue.value}: not made ({type(error).__name__}: {error})")
+            continue
         except served.ServedError as error:
             _out(f"competitor: {day} {issue.value}: skipped for good ({error})")
             if issued is None:
@@ -268,6 +283,90 @@ def scored_rows(
             )
         )
     return score.frame_of(rows)
+
+
+type Key = tuple[date, str]
+"""An issue: its school day and ``evening`` or ``morning``."""
+
+
+def fresh_issues(found: Sequence[PairFile], days: LiveDays, directory: Directory) -> set[Key]:
+    """The issues :func:`scored_rows` scores: a pair of ``directory``'s edition on a day that
+    is over."""
+    return {
+        (pair.day, pair.issue.value)
+        for pair in found
+        if pair.day in days.final and not directory.edition_of(pair.directory)
+    }
+
+
+def kept_months(start: date, through: date) -> list[str]:
+    """Every month (``YYYY-MM``) from ``start``'s to ``through``'s."""
+    months: list[str] = []
+    year, month = start.year, start.month
+    while (year, month) <= (through.year, through.month):
+        months.append(f"{year:04d}-{month:02d}")
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)  # noqa: PLR2004
+    return months
+
+
+def _read_kept(
+    held: Mapping[str, bytes | None],
+) -> tuple[dict[str, dict[Key, pairs.KeptIssue]], set[str]]:
+    """Each month's kept issues, and the months whose file does not read."""
+    by_month: dict[str, dict[Key, pairs.KeptIssue]] = {}
+    unread: set[str] = set()
+    for month, data in held.items():
+        try:
+            kept = [] if data is None else pairs.kept_from(data)
+        except pairs.PairError as error:
+            _out(f"competitor: the kept rows of {month} are left as they are: {error}")
+            unread.add(month)
+            continue
+        by_month[month] = {(k.day, k.issue): k for k in kept}
+    return by_month, unread
+
+
+def kept_rows(
+    frame: pl.DataFrame,
+    fresh: set[Key],
+    directory: Directory,
+    held: Mapping[str, bytes | None],
+) -> tuple[pl.DataFrame, dict[str, bytes]]:
+    """The board's rows and the month files of kept rows that changed.
+
+    Every issue scored now (``fresh``: its pair and its day's timeline of ``directory``'s
+    edition) is kept as it was scored, with that edition's stamp; an issue kept before and not
+    scored now (its pair or timeline of an earlier edition, whose indexes no longer read, or its
+    pair gone) is scored from its kept rows, so a directory deploy never empties the live board.
+    ``held``: each month's file as the host holds it, by month; a month whose file does not read
+    is neither used nor written (it is logged and left as it is)."""
+    by_month, unread = _read_kept(held)
+    columns = list(pairs.KEPT_COLUMNS)
+    for key in sorted(fresh):
+        month = key[0].isoformat()[:7]
+        if month in unread:
+            continue
+        part = frame.filter((pl.col("day") == key[0]) & (pl.col("issue") == key[1]))
+        rows = tuple(tuple(row) for row in part.select(columns).iter_rows())
+        kept = pairs.KeptIssue(key[0], key[1], directory.stamp(), rows)
+        by_month.setdefault(month, {})[key] = kept
+    old = [
+        {"day": k.day, "issue": k.issue, **dict(zip(columns, row, strict=True))}
+        for issues in by_month.values()
+        for key, k in issues.items()
+        if key not in fresh
+        for row in k.rows
+    ]
+    files = {
+        pairs.kept_key(month): data
+        for month, issues in sorted(by_month.items())
+        if issues and (data := pairs.kept_bytes(list(issues.values()))) != held.get(month)
+    }
+    if not old:
+        return frame, files
+    _out(f"competitor: {len(old)} kept rows of issues no longer read by index are scored")
+    merged = pl.concat([frame, score.frame_of(old)]).sort("day", "issue", maintain_order=True)
+    return merged, files
 
 
 def scoreboard(
@@ -532,18 +631,27 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
         return None if data is None else dark_reads.timeline(data, where=f"live/days/{day}.json")
 
     days = live_days(index, timeline, directory)
-    frame = scored_rows(found, days, directory, zips, zctas)
+    now = datetime.now(UTC)
+    held = {m: store.read(pairs.kept_key(m)) for m in kept_months(LAUNCH, now.date())}
+    frame, files = kept_rows(
+        scored_rows(found, days, directory, zips, zctas),
+        fresh_issues(found, days, directory),
+        directory,
+        held,
+    )
     if args.frame is not None:
         frame.write_parquet(args.frame)
     backtest = (
         json.loads(args.backtest.read_text(encoding="utf-8")) if args.backtest.is_file() else None
     )
-    board = scoreboard(frame, backtest, datetime.now(UTC))
+    board = scoreboard(frame, backtest, now)
     data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
     if scoreboard_changed(store.read(pairs.SCOREBOARD_KEY), board):
-        store.write({pairs.SCOREBOARD_KEY: data})
+        files[pairs.SCOREBOARD_KEY] = data
     else:
         _out("competitor: the scoreboard is unchanged; not written")
+    if files:
+        store.write(files)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "scoreboard.json").write_bytes(data)
     _out("competitor: live " + score.summary_line(board["live"]))

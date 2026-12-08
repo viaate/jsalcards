@@ -117,7 +117,10 @@ must match the directory in use (`Directory.edition_of`: date, school and distri
 content digest where both sides know one). A pair or timeline of another edition is left out and
 logged; a day whose timeline is of another edition is not over (never read as a day nothing was
 shown). A run whose current file is of another edition (a few minutes after a directory deploy)
-does nothing; an issue whose file then was of another edition is recorded as skipped.
+does nothing; an issue whose file then was of another edition is recorded as skipped. So that a
+directory deploy does not empty the live board, every issue's scored rows are kept as they were
+last scored, with the edition they were scored in (`v1/competitor/rows/<YYYY-MM>.json`, see
+below): an issue that no longer reads by index is scored from its kept rows (`cli.kept_rows`).
 
 **The archive backtest** (`snowlight competitor backtest`, internal): the labeled days of the
 archive from 2020-21 on (the blend's archive starts May 2020), our walk-forward chance against the
@@ -169,7 +172,10 @@ largest wins.
 **Who is ahead.** The side with the lower Brier score, or even when the gap is 0.0001 or less
 (our published floor of 1% against the competitor's 0 on a row that stayed open is 0.0001). Rows
 where nothing closed name no winner ("No closings"): they cannot say which side calls a closing
-better, and there our floor alone would hand the competitor the lower score.
+better, and there our floor alone would hand the competitor the lower score. The admin view's
+headline names a side only when the gap's 95% range over days leaves out 0; when it holds 0 the
+headline reads "Not clear" and says which side's score is lower. The day-by-day table marks the
+lower score of a day only when something closed that day and the gap is more than 0.0001.
 
 ## Live, from now on
 
@@ -183,14 +189,32 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    chances then, written in one commit to the live host:
    `v1/competitor/days/<day>-<issue>.json` (the formula's value in tenths per ZIP code, its storm
    inputs where it had a storm hour, the 7 AM temperature, our chance per district in whole
-   percent, about 330 KB) and `v1/competitor/index.json`. An issue our file can never pair (it
+   percent, about 350 KB) and `v1/competitor/index.json`. An issue our file can never pair (it
    did not hold the day, or was of another directory edition) is recorded in the index's
    `skipped` list and not asked for again; one the blend or the network failed is asked for
-   again next run. Nothing new, nothing written.
+   again next run. A blend file the bucket answers it does not hold (every cycle tried) or a
+   predictions file whose body did not read is asked for again until the issue is two days old
+   (`cli.GIVE_UP_AFTER`), then recorded as skipped with why; a network failure is always asked
+   for again. Nothing new, nothing written.
 2. `snowlight competitor score --host github`: every pair whose day is over, scored, with the
-   committed backtest, into `v1/competitor/scoreboard.json`, written only when it says something
-   the published one does not (its time aside), so a run with nothing new makes no commit and no
-   deploy.
+   committed backtest, into `v1/competitor/scoreboard.json`, and each issue's scored rows into
+   its month's `v1/competitor/rows/<YYYY-MM>.json` (a few KB a day: the rows only, with the
+   directory edition they were scored in). An issue whose pair or timeline no longer reads by
+   index (a later directory edition) is scored from those kept rows; a month file that does not
+   read is neither used nor written. Each file is written only when it says something the
+   published one does not (the scoreboard's time aside), all in one commit, so a run with
+   nothing new makes no commit and no deploy.
+
+**Rounding.** A pair keeps the formula's value in tenths, so the number shown, and with it the
+band, can differ from the unrounded value's at a band's edge (by at most 0.05: a stored 86.5
+shows 87, an unrounded 86.46 would show 86). Our chances are kept in whole percent, as
+published.
+
+**Size.** Two pairs a school day, about 350 KB each: about 125 MB a school year on the live
+host, whose site limit is 1 GB. The kept rows hold everything the board scores, so the pairs of
+a finished school year can be pruned once the publisher can delete a file (it writes text files
+only and deletes none today); until then the pairs stay, and the next school year's start is the
+time to prune.
 
 It needs `SNOWLIGHT_LIVE_TOKEN` in the `live` environment (the predict job's) and publishes
 nothing without it. It costs nothing: a public repository's runners, public buckets, public

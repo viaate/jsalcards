@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +12,7 @@ import pytest
 
 from competitor import test_places_truth as fixtures
 from competitor.fakes import FakeReader
-from snowlight.competitor import backtest, cli, pairs, places, score, served
+from snowlight.competitor import backtest, blend, cli, pairs, places, score, served
 from snowlight.competitor.pairs import Issue
 from snowlight.competitor.rows import Ours, Theirs
 from snowlight.competitor.truth import Outcome
@@ -339,6 +339,104 @@ def test_the_audience_is_read_from_days_that_are_over_only() -> None:
     found = cli.scored_rows([stays], days, world.directory, zips, world.zctas)
     assert found["district"].to_list() == [0]
     assert found["y"].to_list() == [0.0]
+
+
+class _GoneReader(FakeReader):
+    """A bucket that holds no file of any cycle asked."""
+
+    def read(self, wanted: Any) -> Any:  # noqa: ARG002 - nothing is held, whatever is asked
+        raise blend.MissingFileError("not in the bucket")
+
+
+def test_a_blend_file_gone_or_a_file_that_does_not_read_is_given_up_after_two_days(
+    tmp_path: Path,
+) -> None:
+    gone = replace(_world(fixtures._predictions()), reader=_GoneReader(3))  # type: ignore[arg-type]
+    cut = replace(_world(fixtures._predictions()), predictions_at=lambda _moment: b'{"days": [')
+    zips = _zips(gone)
+    issue_at = pairs.issued_at(DAY, Issue.MORNING)
+    for world in (gone, cut):
+        store = DirPublisher(tmp_path / f"host-{id(world)}")
+        # A day later: asked for again next run, nothing recorded.
+        soon = lambda: issue_at + cli.GIVE_UP_AFTER  # noqa: E731
+        assert cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], soon) == 0
+        assert store.read(pairs.INDEX_KEY) is None
+        # Past two days: recorded as skipped, so the backfill stops asking.
+        late = lambda: issue_at + cli.GIVE_UP_AFTER + timedelta(minutes=1)  # noqa: E731
+        assert cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], late) == 0
+        skipped = pairs.index_skipped(store.read(pairs.INDEX_KEY))
+        assert [(e["day"], e["issue"]) for e in skipped] == [("2026-12-07", "morning")]
+        assert skipped[0]["why"].startswith("given up after 2 days")
+    with pytest.raises(served.UnreadableError):
+        served.parse(b"[]")
+
+
+def _scored(world: cli.World, pair: pairs.PairFile) -> tuple[cli.LiveDays, pl.DataFrame]:
+    zips = _zips(world)
+    closed = fixtures._timeline(
+        "2026-12-07", [(0, [(Status.CLOSED, 0)]), (1, [(Status.CLOSED, 0)])]
+    )
+    index = _index([("2026-12-07", True)], "2026-12-09T12:00:00Z")
+    days = cli.live_days(index, {DAY: closed}.get, world.directory)
+    return days, cli.scored_rows([pair], days, world.directory, zips, world.zctas)
+
+
+def test_kept_rows_score_an_issue_whose_pair_is_of_another_edition() -> None:
+    world = _world(fixtures._predictions())
+    pair = cli.pair_for(world, _zips(world), DAY, Issue.MORNING)
+    days, frame = _scored(world, pair)
+    fresh = cli.fresh_issues([pair], days, world.directory)
+    assert fresh == {(DAY, "morning")}
+    rows, files = cli.kept_rows(frame, fresh, world.directory, {"2026-12": None})
+    assert rows.equals(frame)
+    key = pairs.kept_key("2026-12")
+    assert list(files) == [key] == ["v1/competitor/rows/2026-12.json"]
+    kept = pairs.kept_from(files[key])
+    assert [(k.day, k.issue, len(k.rows)) for k in kept] == [(DAY, "morning", 1)]
+    assert kept[0].directory == world.directory.stamp()
+    # Nothing new: nothing written.
+    held = {"2026-12": files[key]}
+    assert cli.kept_rows(frame, fresh, world.directory, held)[1] == {}
+    # After a directory deploy the pair no longer reads by index: its kept rows score it.
+    stale = replace(pair, directory={**pair.directory, "generated_on": "2026-01-01"})
+    days, gone = _scored(world, stale)
+    assert gone.is_empty()
+    assert cli.fresh_issues([stale], days, world.directory) == set()
+    rows, files = cli.kept_rows(gone, set(), world.directory, held)
+    assert files == {}
+    assert rows.select(sorted(rows.columns)).equals(frame.select(sorted(frame.columns)))
+    board = cli.scoreboard(rows, None, datetime(2026, 12, 9, 12, tzinfo=UTC))
+    assert board["live"]["units"]["school_day"]["rows"] == 1
+
+
+def test_kept_rows_of_a_month_that_does_not_read_are_left_as_they_are() -> None:
+    world = _world(fixtures._predictions())
+    pair = cli.pair_for(world, _zips(world), DAY, Issue.MORNING)
+    days, frame = _scored(world, pair)
+    fresh = cli.fresh_issues([pair], days, world.directory)
+    rows, files = cli.kept_rows(frame, fresh, world.directory, {"2026-12": b"{"})
+    assert files == {}
+    assert rows.equals(frame)
+    with pytest.raises(pairs.PairError, match="columns"):
+        pairs.kept_from(b'{"schema_version": 1, "columns": ["day"], "issues": []}')
+    with pytest.raises(pairs.PairError, match="every column"):
+        pairs.kept_from(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "columns": list(pairs.KEPT_COLUMNS),
+                    "issues": [
+                        {"day": "2026-12-07", "issue": "morning", "directory": {}, "rows": [[1]]}
+                    ],
+                }
+            ).encode()
+        )
+    assert cli.kept_months(date(2026, 10, 27), date(2027, 1, 4)) == [
+        "2026-10",
+        "2026-11",
+        "2026-12",
+        "2027-01",
+    ]
 
 
 def test_a_scoreboard_with_nothing_new_is_not_written_again() -> None:
