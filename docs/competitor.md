@@ -185,6 +185,37 @@ headline names a side only when the gap's 95% range over days leaves out 0; when
 headline reads "Not clear" and says which side's score is lower. The day-by-day table marks the
 lower score of a day only when something closed that day and the gap is more than 0.0001.
 
+### Calibration
+
+`snowlight/competitor/calibration.py`, `snowlight competitor calibrate --frame <parquet>
+[--models A=ours,B=theirs,C=<column>] --out <json> [--html <file>] [--reps 1000] [--seed N]
+[--winter-only]`. It reads a scored frame (`competitor backtest --frame` or `competitor score
+--frame`; `--winter-only` keeps the rows the archive board scores under the live rule) and scores
+every named model, each a column of chances on the frame: A is ours, B the competitor's, and a
+further model is one more column. The units are the board's own (district-day, school-day,
+school-day on any disruption, ZIP-day) with the board's rows and weights; a further model's chance
+on a district-day or ZIP-day is its value where all the group's rows share it, else the
+school-weighted mean, and on the any-disruption unit its `<column>_any` column where there is one
+(ours: `ours_any`; the competitor's one number otherwise). Within a unit every model is scored on
+the same rows: a row any model has no chance for is left out for all, and the report counts it.
+
+Per unit and model: a calibration table in bins of 5%, finer at the top (90-95%, 95-97%,
+97-98%, 98-99%, 99-99.5%, 99.5-100%), each bin's rows, weight, weighted mean chance, share that
+closed and their gap; the expected calibration error (the weight-share-weighted mean gap) and the
+maximum (the largest gap over non-empty bins, and over bins of weight 30 or more); the
+calibration slope and intercept (a weighted logistic fit of the outcome on the logit of the
+chance, held to 1e-6 to 1 - 1e-6) and calibration-in-the-large (the intercept with the slope held
+at 1); the calls at or above 50%, 60%, 70%, 80%, 85%, 90%, 95%, 97%, 98%, 99% and 99.5%
+(precision, recall, false alarms, rows and weight); and, for 95%, 99% and 99.5% precision, the
+lowest threshold whose calls closed at that rate (searched over every chance of 50% or more), and
+the lowest from which every higher threshold's calls also did. The 95% intervals resample whole
+dates (1000 times by default): the frame holds no storm id, and one date's closings are mostly one
+storm's. Every model is scored on the same resampled rows, so the report also gives the
+differences from the first model (ECE and slope). A threshold interval's upper end is empty when
+more than 2.5% of resamples never reach the target. Our published chances and the competitor's
+both stop at 99%, so for A and B the 99.5-100% bin and the 99.5% threshold hold no rows. `--html`
+writes the reliability diagrams (the whole range and 90% up, per unit, with a table view).
+
 ## Live, from now on
 
 `.github/workflows/competitor.yml` runs after each predict run and on its own schedule (4:41,

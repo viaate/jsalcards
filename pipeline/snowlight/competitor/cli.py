@@ -8,6 +8,8 @@
   ``v1/competitor/scoreboard.json``, which the admin view's Competitor tab reads.
 * ``competitor backtest`` (internal): the archive's labeled days, our walk-forward chances
   against the formula on the blend's archived forecasts; writes only aggregate scores.
+* ``competitor calibrate``: each model's calibration (tables, ECE, MCE, intercept and slope,
+  cumulative calls, precision targets, intervals over dates) on a scored frame (``--frame``).
 
 Nothing here changes a chance we publish. Exit codes: 0 done, 1 an error.
 """
@@ -702,6 +704,7 @@ def register(commands: Any, name: str, summary: str) -> None:
     scored.add_argument("--backtest", type=Path, default=BACKTEST_PATH)
     scored.add_argument("--frame", type=Path, default=None, help="every scored row (parquet)")
     scored.set_defaults(handler=run_score)
-    from snowlight.competitor import backtest  # noqa: PLC0415
+    from snowlight.competitor import backtest, calibration  # noqa: PLC0415
 
     backtest.register(actions)
+    calibration.register(actions)
