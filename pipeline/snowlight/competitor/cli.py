@@ -469,17 +469,21 @@ def predictions_history(
 
 
 @dataclass(frozen=True, slots=True)
-class PagesStore:  # pragma: no cover - the live host
+class PagesStore:
     """Reads the live host's public files; writes go to ``writer`` (or nowhere). The pair index
-    is read through the writer when there is one: the public copy can lag a deploy behind, and
-    an index read stale would drop the pairs of the run before."""
+    and the month files of kept rows are read through the writer when there is one: the public
+    copy can lag a deploy behind (Pages caches a file up to about 10 minutes), an index read
+    stale would drop the pairs of the run before, and a month file read stale would drop the
+    rows kept the run before and be written back without them."""
 
     http: Http
     root: str
     writer: Store | None
 
     def read(self, key: str) -> bytes | None:
-        if key == pairs.INDEX_KEY and self.writer is not None:
+        if self.writer is not None and (
+            key == pairs.INDEX_KEY or key.startswith(pairs.KEPT_PREFIX)
+        ):
             return self.writer.read(key)
         try:
             return self.http.get(self.root + key)

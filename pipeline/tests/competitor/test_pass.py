@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 import polars as pl
 import pytest
@@ -447,6 +448,39 @@ def test_a_scoreboard_with_nothing_new_is_not_written_again() -> None:
     assert cli.scoreboard_changed(None, board)
     assert cli.scoreboard_changed(b"{", board)
     assert cli.scoreboard_changed(b"[]", board)
+
+
+def test_the_index_and_the_kept_months_are_read_through_the_writer(tmp_path: Path) -> None:
+    # The public copy (made up, offline) still holds the run before's files, as Pages can for a
+    # few minutes after a deploy; the writer holds the last run's. The index and the month files
+    # of kept rows are read from the writer, so a stale month never drops the rows kept the run
+    # before; every other file is read from the public copy.
+    december = pairs.kept_key("2026-12")
+    public = {
+        pairs.INDEX_KEY: b"index before",
+        december: b"rows before",
+        cli.PREDICTIONS_KEY: b"our file",
+    }
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        found = public.get(request.url.path.removeprefix("/"))
+        return httpx.Response(404) if found is None else httpx.Response(200, content=found)
+
+    writer = DirPublisher(tmp_path)
+    writer.write({pairs.INDEX_KEY: b"index now", december: b"rows now"})
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        http = cli.Http(client)
+        store = cli.PagesStore(http, "https://live.invalid/", writer)
+        assert store.read(december) == b"rows now"
+        assert store.read(pairs.INDEX_KEY) == b"index now"
+        assert store.read(pairs.kept_key("2026-11")) is None
+        assert store.read(cli.PREDICTIONS_KEY) == b"our file"
+        assert store.read("v1/live/days/index.json") is None
+        store.write({december: b"rows next"})
+        public_only = cli.PagesStore(http, "https://live.invalid/", None)
+        assert public_only.read(december) == b"rows before"
+        public_only.write({december: b"nowhere"})
+    assert writer.read(december) == b"rows next"
 
 
 def test_the_archive_truth_counts_unnamed_winter_statuses_on_any_day() -> None:

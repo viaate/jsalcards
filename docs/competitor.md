@@ -201,9 +201,11 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    its month's `v1/competitor/rows/<YYYY-MM>.json` (a few KB a day: the rows only, with the
    directory edition they were scored in). An issue whose pair or timeline no longer reads by
    index (a later directory edition) is scored from those kept rows; a month file that does not
-   read is neither used nor written. Each file is written only when it says something the
-   published one does not (the scoreboard's time aside), all in one commit, so a run with
-   nothing new makes no commit and no deploy.
+   read is neither used nor written. The index and the month files are read through the
+   publisher, as both steps write them, never through the public site, whose copy can lag a
+   deploy by minutes: a month file read stale would lose the rows the run before kept. Each
+   file is written only when it says something the published one does not (the scoreboard's
+   time aside), all in one commit, so a run with nothing new makes no commit and no deploy.
 
 **Rounding.** A pair keeps the formula's value in tenths, so the number shown, and with it the
 band, can differ from the unrounded value's at a band's edge (by at most 0.05: a stored 86.5

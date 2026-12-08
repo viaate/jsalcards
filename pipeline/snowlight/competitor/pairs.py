@@ -301,9 +301,13 @@ def index_skipped(data: bytes | None) -> list[dict[str, str]]:
 # --- kept rows --------------------------------------------------------------------------------
 
 
+KEPT_PREFIX: Final = f"{ROOT}/rows/"
+"""Where the month files of kept rows are on the live host."""
+
+
 def kept_key(month: str) -> str:
     """The key of one month's kept rows (``month``: ``YYYY-MM``) on the live host."""
-    return f"{ROOT}/rows/{month}.json"
+    return f"{KEPT_PREFIX}{month}.json"
 
 
 @dataclass(frozen=True, slots=True)
