@@ -5703,7 +5703,10 @@ The full report is internal (`report.md`, `metrics.json`).
 `PREDICT_OUTLOOK` (the predict workflow's environment, `vars.PREDICT_OUTLOOK`, default
 `shadow` there; unset is `off`) switches it. The owner chose to test it quietly first: it runs
 in shadow until it proves itself on real storms (300 or more live storm rows on 8 or more
-dates) and the owner approves its words; the lead then sets it `on`.
+dates) and the owner approves its words; the lead then sets it `on`. Its words include the How
+page's: with the outlook on, a no-alert day's chance follows the forecast, so the line "On these
+days, the snow forecast does not change the chance." (`web/src/copy-how.ts`) changes with it (its
+test reads the config, not the Actions variable).
 
 - **off**: the pass is S7-L's, byte for byte (`tests/predict/test_outlook_serve.py` holds a
   synthetic night of 44 passes to the bytes the pass wrote before this piece,
@@ -6192,21 +6195,29 @@ serve; it failed two of its gates. What shipped is words: the panel's step on a 
 its step on the day after a day off, and three lines on the How page (the panel's headline,
 above). The owner asked three things on Dec 7; the answers, with the numbers below:
 
-1. **Ours against our competitor's formula, every ZIP code, live.** Ours wins on the served
-   chance: school-days 0.0641 against 0.1024, winter closings 0.0156 against 0.0611, live
-   alert rows 0.0868 against 0.3592 (the Competitor board, Oct 28 to Dec 4). On the bench's 78
-   archive days with forecasts, the served chance (rebuilt below) ranks closings better than
-   our competitor's (AUC 0.961 against 0.951), and its raw Brier is worse only because those
-   lists were read on storm mornings (below).
+1. **Ours against our competitor's formula, every ZIP code, live** (the Competitor board, Oct 28
+   to Dec 4; every unit in the table below). Ours is better calibrated: its Brier score is lower
+   in all 8 of the board's units (every closing by school-day, 0.0641 against 0.1024; winter
+   closings by school-day, 0.0156 against 0.0611) and its log loss in 7 of 8. Our competitor's
+   ranks closings better: its AUC is higher in 6 of 8 units, every unit of the winter board
+   among them (school-days 0.958 against 0.930, district-days 0.974 against 0.823).
 2. **Why every school read 1% on Dec 7.** 1% is the floor for a day with no winter warning or
    advisory. The record behind it holds 0 closings in 616 labeled no-alert district-days,
    because a closing that names no reason counts as unknown on such a day
    (`labels.weather_positive`), and almost no list names a reason. 28 of Dec 7's 37 posted
    districts were under flood, thunderstorm, tornado, wind or fog alerts, which make no class
-   (`situations.CLASS_BY_CODE`).
-3. **Is their formula better?** Not on the served chance, by any live measure. Its edge sits on
-   a few district-days: no-alert snow days, where ours is the floor by construction, and
-   heavy-snow alert days where much of the snow fell before our 9 PM read.
+   (`situations.CLASS_BY_CODE`). Both of Dec 7's files put all 18,227 districts on a no-alert
+   base, none above 1%.
+3. **Is their formula better?** Not on the whole: ours has the lower Brier in all 8 board
+   units, and on alert days it also ranks better (school-days AUC 0.862 against 0.753; Brier
+   0.0868 against 0.3592). But theirs is better where ours is blind. On no-alert days ours is 1%
+   everywhere, so it cannot rank them at all (AUC 0.500), while theirs reads higher on the few
+   that closed (the winter board's 9 closed no-alert school-days: AUC 0.983); that alone gives
+   it the winter board's AUC (below). And on alert days with the most snow forecast (6 in or
+   more, 55% closed) ours reads 0.24 against its 0.99, partly because much of that snow fell
+   before our 9 PM read. On the 78 archive days with forecasts the no-alert gap holds too
+   (below). No change in this build closes it: a no-alert term needs a labeled record of
+   no-alert snow closings that the archive does not hold ("Out", below).
 
 Everything here is aggregates. The plan (registry, gates, predictions) was fixed before any
 score and kept with its sha256 in the build's ledger; the forms in it were chosen with live
@@ -6225,7 +6236,43 @@ and archive figures in view (the disclosure, below).
 - **Reproduced exactly.** Through `cli._pass_file` with the served classes, NDFD re-read from
   AWS by the pass's own reader and the live host as it stood, all 14 replayed files (both
   issues of every board alert date, and two Eastern evening files) equal the published file in
-  every district-day cell (36,454 a file; max gap 0.00).
+  every district-day cell: 455,675 cells, 36,454 in each two-day file and 18,227 in each of the
+  three Friday-morning files, which carry one day (max gap 0.00).
+
+### Ours against our competitor on the live board, every unit
+
+The repo's own scorer (`snowlight.competitor.score`) on the board's frame (Oct 28 to Dec 4, 1,906
+rows). The winter board keeps a closing or delay only where winter weather could be seen (a
+winter alert, or snow or ice in either side's forecast), and every open row. **Bold**: our
+competitor's is better.
+
+| Board, unit | Brier, ours / theirs | Log loss, ours / theirs | AUC, ours / theirs |
+|---|---|---|---|
+| Every closing, school-days | 0.06413 / 0.10237 | 0.2929 / 0.4144 | 0.5625 / 0.5234 |
+| Every closing, ZIP-days | 0.08144 / 0.11484 | 0.3692 / 0.4809 | 0.5754 / **0.5786** |
+| Every closing, district-days | 0.11195 / 0.12112 | 0.5170 / **0.5125** | 0.5574 / **0.5973** |
+| Every closing, closed or delayed | 0.18700 / 0.19774 | 0.8449 / 0.8500 | 0.5729 / **0.5784** |
+| Winter, school-days | 0.01556 / 0.06109 | 0.0618 / 0.2204 | 0.9296 / **0.9583** |
+| Winter, ZIP-days | 0.02051 / 0.06238 | 0.0780 / 0.2461 | 0.9016 / **0.9545** |
+| Winter, district-days | 0.02495 / 0.03687 | 0.1019 / 0.1474 | 0.8230 / **0.9737** |
+| Winter, closed or delayed | 0.03098 / 0.04357 | 0.1051 / 0.1667 | 0.9628 / 0.9568 |
+
+Where the AUC gap comes from (school-days unless named):
+
+| Rows | School-days (closed) | Brier, ours / theirs | AUC, ours / theirs |
+|---|---|---|---|
+| Alert days (both boards) | 724 (88) | 0.08683 / 0.35924 | 0.8621 / 0.7526 |
+| No-alert days, every closing | 4,818 (298) | 0.06071 / 0.06377 | 0.5000 / 0.4260 |
+| No-alert days, winter | 3,907 (9) | 0.00236 / 0.00584 | 0.5000 / **0.9828** |
+| No-alert days, winter, district-days | 515 (7) | 0.01342 / **0.00746** | 0.5000 / **0.9941** |
+
+Ours is one number on every no-alert day, so it ranks none of them. Within alert days ours ranks
+better in every unit (district-days 0.905 against 0.545). Ordering only our no-alert days the
+way theirs does, with no published value changed (ours plus a millionth of theirs on those rows),
+puts ours above theirs in every unit of the winter board: school-days 0.968, ZIP-days 0.968 and
+district-days 0.979, against 0.958, 0.955 and 0.974. On the every-closing board their order
+would not help ours (school-days 0.5625 to 0.512): 289 of the 298 closed no-alert school-days
+there had no snow or ice forecast at all, and theirs ranks those days worse than chance (0.426).
 
 ### The registry: one candidate, A1, the evening read
 
@@ -6248,7 +6295,7 @@ older than the 9 PM calibration serves), so it needed the lead's ruling besides 
 | C2-L against the walk-forward chain (archive) | chain 0.0658 | 0.1956 | **fail** (the capture gap; 3 winters wholly worse) |
 | C2-S against the same served engine (archive) | 0.19681, cll −283.02 | 0.19204, cll −281.01 | pass (no winter wholly worse) |
 | C3 calm days (no-alert cells with a calm read / no read) | 0.0100 / 0.0100, max 0.01 | identical, cell for cell | pass |
-| C5 no-alert cells with snow or ice read (7,629) | 0.01, delay 0 | identical | pass |
+| C5 no-alert cells with snow or ice read (7,629) | 0.01, delay 0 | identical | pass, by construction (below) |
 
 Every prediction written before scoring held: C1 pass, T1 borderline (Dec 3-4), T3 fail, C4
 fail on the 6+ in bin, C2-L fail, C2-S pass, C3 and C5 identical.
@@ -6271,11 +6318,12 @@ fail on the 6+ in bin, C2-L fail, C2-S pass, C3 and C5 identical.
 - Eastern 6-9 PM, the only Eastern alert day on the board (Nov 13, New York, every district
   delayed, none closed): in the 6:37 and 7:37 PM files A1 gives 0.07 where 0.06 served (the
   9 PM file's own value). Brier 0.0036 to 0.0050; closed-or-delayed 0.706 to 0.689.
-- The frame is the board's Oct 28 to Dec 4 (Dec 7 was not yet final at the first score), so no
-  day after Dec 4 was scored; none of those days had a winter alert anyway.
-- Time: A1's extra read is one NDFD run a zone a night, 6.4 s on average (most 9.4 s) in the
-  replay; a pass reads each zone at most once a day either way, so the largest pass does not
-  grow, and the 60 s budget is unchanged.
+- The frame is the board's Oct 28 to Dec 4. It was fixed once, at the first score, when Dec 7
+  was not yet final, and it is not extended again in this build (D5), so no day after Dec 4 was
+  scored. Neither Dec 7 file holds an alert day, so A1 could not change Dec 7.
+- Time was not measured: no production code was written (the plan's step 7, which times the
+  pass, was skipped), so the predict run is unchanged. In the replay, A1's 23 extra evening
+  reads took 5.0 s on average (most 9.4 s).
 
 ### The archive engine (C2)
 
@@ -6296,8 +6344,9 @@ within 3.7e-7 (the solve's tolerance is 1e-6), in every build. The design-time a
   and 2,723 training labels for the six test winters.
 - **Slopes walk forward:** each winter's snow slope per class is picked on its own fold labels
   by within-date conditional log-likelihood on the grid 0.8 to 3.0, and used in both arms:
-  (advisory, warning) 2.0/3.0, 2.0/3.0, 2.0/1.65, 0.8/3.0, 0.8/2.5, 1.0/2.5. The registered
-  1.65/3.0, in-sample, give 0.19593 against 0.18874 (cll −280.13 against −277.46).
+  (advisory, warning) 2.0/3.0, 2.0/3.0, 2.0/1.65, 0.8/3.0, 0.8/2.5, 1.0/2.5. With the
+  registered 1.65/3.0 instead (in-sample), today's evening arm scores 0.19593 and A1's 0.18874
+  (cll −280.13 and −277.46).
 - **Every winter is thin** (fewer than 3 informative class dates in a class, or under 1,000
   fold labels), so each winter's 95% date interval is close to a sign test. A1 minus today,
   by winter: 0.0000, −0.0006, +0.0001, −0.0232, +0.0088 (95% −0.0008 to +0.0278), −0.0010.
@@ -6332,8 +6381,9 @@ lake effect, ice, blizzard and tropical days, which share that level, move with 
 advisory weight 0.25, 2,153 districts lose more than 5 points. G6 holds in every cell; up to
 11 districts stop being adjusted for `district_max`. Live (both issues of every alert date,
 delta method): every cell that moves the warning weight lowers the board Brier (best 0.06320
-and 0.01445 at 0.5 / 0, against 0.06413 and 0.01556), and every cell fails C4: the light-snow
-bin rises (0.104 to 0.108-0.119, away from 0.008). With Nov 18-20 left out, every cell is
+and 0.01445 at 0.5 / 0, against 0.06413 and 0.01556), and every cell fails C4, with T4 or
+without: the 2-6 in bin moves away from 0.164 in every cell (0.229 to 0.229-0.283), and the
+light-snow bin moves away from 0.008 in all but 0.25 / 0.5. With Nov 18-20 left out, every cell is
 worse than served on both boards (by up to +0.0010 and +0.0013), and the folds pick a
 different cell almost every winter (advisory 0.5, 0.5, 0.5, 0, 0.25, 0.25; warning 0.5, 0, 0,
 0, 0.25, 0).
@@ -6357,8 +6407,13 @@ come fall under half their level (PHYS-R3-S2, the lead's ruling of Nov 1, holds 
 half), and at −1.4, 1.5% fall to 1%. Archive advisory days held at the bound closed 30% at
 −0.7, 13% at −1.0 and 8% at −1.4; the archive's 9 PM codes count a period under way whole, so
 "snow already down, none to come" does not exist there, which favours a deeper bound. Live:
-the board moves by at most 0.00015, every cell fails C4, and the folds pick an advisory bound
-of −1.4, the grid's edge, in every winter.
+the board moves by at most 0.00015, and the folds pick an advisory bound of −1.4, the grid's
+edge, in every winter. With the design's T4 (closer by half a point) every cell fails C4. As the
+lead wrote C1 and C4, one cell meets them: −1.4 / −0.4 lowers the every-closing Brier by
+0.000016 and the winter Brier by 0.000019 (AUC unchanged), passes T1 and T3, and moves its bins
+toward the observed rates by 0.0054, 0.0008 and 0.0008 (0.099 / 0.228 / 0.238). It could not
+ship in this build: it is report-only, it reverses PHYS-R3-S2, its pick sits at the grid's edge,
+its C2 was not run as a gate, and its live effect is under a published point in two bins.
 
 **Q1, the delay share.** On the archive (today's rule, since 2018-08) not-closed class days
 were delayed often enough to put `q` at 0.359 (advisory) and 0.354 (warning), against today's
@@ -6381,13 +6436,27 @@ the NWS product log as it stood and a forecast read at each pass, more than the 
 | All (AUC) | 0.1783 (0.961) | 0.0614 | 0.0980 (0.944) | 0.1015 (0.951) |
 | Class days, 85% closed (AUC) | 0.3555 (0.808) | 0.1049 | 0.1833 (0.661) | 0.2026 (0.675) |
 | No-alert days, 2.4% closed (AUC) | 0.0234 (0.50) | 0.0234 | 0.0234 (0.50) | 0.0132 (0.871) |
+| Advisory days, 62% closed (AUC) | 0.4987 (0.579) | 0.2294 | 0.3122 (0.232) | 0.2768 (0.602) |
+| Warning days, 93% closed (AUC) | 0.2871 (0.712) | 0.0664 | 0.1578 (0.556) | 0.1944 (0.574) |
+
+The served chance ranks all closings and warning-day closings better than our competitor's, and
+its raw Brier is worse (0.178 against 0.102). Most of that gap is class days, where the archive's
+storm-picked lists close far more often than the served levels say; mapped to the archive's
+scale, the served chance scores 0.061. Not all of it: on no-alert days, which the map leaves
+alone, our competitor wins both Brier (0.0132 against 0.0234) and AUC (0.871 against 0.50), and
+on advisory days its AUC is higher (0.602 against 0.579).
 
 ### Out, with the reason
 
 - **Any term on no-alert days, and any label change.** No source meets G-W1 (300 rows, 30
   dates, 3 regions with 5 dates each). Counting every no-reason closing (rule a) would put every
-  calm day at 7.3% (live, calm days close about 0.02%). The only fair rule (b) is bounded by 247
-  rows on 20 dates in 2 qualifying regions, so it cannot reach the floor whatever it finds.
+  calm day at 7.3%. On the board's calm no-alert rows (no winter alert, no snow or ice
+  forecast) 6.3% of school-days closed (289 of 4,556); the lists rarely say why, so the winter
+  board leaves them all out, and its no-alert rows closed 0.23% (9 of 3,907 school-days, each
+  with snow or ice forecast). Across the nation, about 0.02% of districts posted a closing on a
+  live calm day (42 in 11 days over 18,227 districts, a count of posts, not a rate). The only
+  fair rule (b) is bounded by 247 rows on 20 dates in 2 qualifying regions, so it cannot reach
+  the floor whatever it finds.
 - **Flood, storm and wind situations:** no record, no label rule (the owner's reason rule 3),
   no count of districts under the same alert that stayed open.
 - **The day after a closing** (one storm), **cold** (nothing measurable to fix), **NBM as the
@@ -6400,14 +6469,50 @@ Every form in the plan was chosen with live and archive figures in view (design-
 05:32 to 06:34 UTC Dec 8, listed in the ledger), and A2 and A3 were moved to report-only after
 seeing their design-time scores. The live gates confirm direction and no harm; they are not an
 independent test of gain. C1's two boards share their alert rows, so "each board no worse" is
-one test counted twice. Nothing was chosen after a build score. The first screen run had a
+one test counted twice. No model form was chosen after a build score. The first screen run had a
 harness bug (it skipped the evening files); it was voided in the ledger and rerun unchanged.
+
+**Every candidate looked at live before the registry was fixed** (design time, approximate:
+evening rows given the morning's 9 PM read, Nov 13 and Nov 18 kept as published; each against
+the look's own recomputed served chance, every 0.06418, winter 0.01562, AUC 0.929 to 0.930, bins
+0.104 / 0.229 / 0.235 against observed 0.008 / 0.164 / 0.547). K1 is A1; K2 the bounds −1.4 /
+−1.0 (advisory / warning); K3 the warning's standing weight 0.
+
+| Look (06:06 and 06:11 UTC) | Bins 0.1-2 / 2-6 / 6+ in | Every closing | Winter (AUC) | C1 | C4 as written | With T4 |
+|---|---|---|---|---|---|---|
+| K1, A1 | 0.084 / 0.201 / 0.218 | 0.06331 | 0.01458 (0.935) | yes | no (6+ in moves away) | no |
+| K3 | 0.113 / 0.280 / 0.318 | 0.06342 | 0.01471 (0.934) | yes | no | no |
+| K1+K3 | 0.093 / 0.250 / 0.307 | 0.06209 | 0.01313 (0.945) | yes | no (2-6 in moves away) | no |
+| K2 | 0.103 / 0.239 / 0.277 | 0.06387 | 0.01525 (0.931) | yes | no | no |
+| **K1+K2** | 0.083 / 0.225 / 0.297 | 0.06268 | 0.01384 (0.939) | yes | **yes** | no (2-6 in closer by 0.004) |
+| A2 (0.25 / 0) | 0.113 / 0.280 / 0.319 | 0.06342 | 0.01472 (0.935) | yes | no | no |
+| **A3 (−1.4 / −0.4)** | 0.099 / 0.228 / 0.236 | 0.06416 | 0.01561 (0.930) | yes | **yes** | no |
+| A1+A2 | 0.093 / 0.250 / 0.307 | 0.06209 | 0.01313 (0.946) | yes | no | no |
+| A1+A3 | 0.075 / 0.199 / 0.219 | 0.06328 | 0.01455 (0.935) | yes | no | no |
+| A2+A3 | 0.108 / 0.279 / 0.320 | 0.06341 | 0.01470 (0.935) | yes | no | no |
+| A1+A2+A3 | 0.084 / 0.248 / 0.308 | 0.06206 | 0.01309 (0.946) | yes | no | no |
+
+Two looks met C1 and C4 as the lead wrote them. K1+K2 was set aside because its bounds reverse
+PHYS-R3-S2 (the lead's ruling of Nov 1 that a 9 PM read cannot see snow already down) for both
+classes, and its warning bound of −1.0 scored worst on the archive's warning grid. A3 was kept
+as a report-only arm for the same ruling; its exact screen (above) also meets C1 and C4 as
+written. Neither was registered, so neither could ship, and neither passes the design's T4.
+These looks were not rerun exactly; their numbers are the design's approximation.
+
+**After the scores (Dec 8, round 2, after an adversarial review):** the How page's line on what a
+no-alert day counts said "for the weather"; a closing listed for a flood, a severe storm or a
+hurricane does not count on such a day, so it now says "for snow, ice or cold", with a test
+that holds it to `labels.weather_positive`. This section's answers 1 and 3 were corrected: they
+said ours was better "by any live measure", which is false on AUC. No chance changed.
 
 ### Rulings asked of the lead (none given before the scores, so the gates applied as written)
 
 R1, C2's baseline (the literal chain, like for like, or capture-mapped); R2, C4's reading (ZIP
-bins or district bins); R3, whether G-W1 governs C5's "shows" (read here as yes, so 1% stays);
-R4, A1's reversal of turn-on items 8 and 10. A1 fails C4 and T3 under any of R1 or R2.
+bins or district bins); R3, whether G-W1 governs C5's "shows"; R4, A1's reversal of turn-on
+items 8 and 10. None was ruled. The plan read R3 as yes until a ruling (D11), so 1% stays; that
+is the plan's reading, not a ruling. C5 passes by construction: under today's label rule the
+record holds 0 no-alert closings in 616, so it can never show one above 1%. A1 fails C4 and T3
+under any of R1 or R2.
 
 ### What would let a change pass
 
