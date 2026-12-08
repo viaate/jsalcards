@@ -175,7 +175,8 @@ better, and there our floor alone would hand the competitor the lower score.
 
 `.github/workflows/competitor.yml` runs after each predict run and on its own schedule (4:41,
 12:41 and 20:41 UTC; GitHub's schedule here can be hours late, and it does not matter: every issue
-is taken as it stood at its own moment). Each run:
+is taken as it stood at its own moment). A predict run started by another workflow's own token
+starts no run here (GitHub does not chain those); the schedule covers it. Each run:
 
 1. `snowlight competitor run --backfill-from 2026-10-27 --host github`: every weekday issue up to
    now without a pair yet (24 at most a run), each the formula at every ZIP code beside our

@@ -10,8 +10,10 @@
 #
 # What starts it: each predict run that ends, and a schedule beside it (GitHub's schedule on this
 # repository can run hours late, so neither is relied on for the time: every issue is taken as
-# it stood at its own moment, whenever the job runs). Nothing here changes a chance we publish,
-# reads D1, or costs anything (a public repository's runners, public buckets).
+# it stood at its own moment, whenever the job runs). A predict run started by another
+# workflow's own token starts no workflow_run here (GitHub's rule); the schedule covers those.
+# A run with nothing new writes nothing. Nothing here changes a chance we publish, reads D1, or
+# costs anything (a public repository's runners, public buckets).
 name: competitor
 
 on:
