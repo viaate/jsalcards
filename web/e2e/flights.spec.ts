@@ -3001,6 +3001,14 @@ test('says a live FAA ground stop under a flight with no forecast for its day', 
   await expect(flight).not.toContainText('this chance');
 });
 
+/**
+ * How long a focus may take to show once a panel opens or closes: the map's next frame is drawn in
+ * software here (SwiftShader), and Chrome's read of it (GLES2::ReadPixels) has held a phone's page
+ * for 6 s and more at its 2.6x screen, so the page could not answer a check within the default
+ * 5 s while the focus was already where it belongs (CI run 48073987638).
+ */
+const REDRAW = { timeout: 30_000 };
+
 test('gives a keyboard its focus back when a panel closes, never to the page itself', async ({
   page,
 }) => {
@@ -3012,25 +3020,25 @@ test('gives a keyboard its focus back when a panel closes, never to the page its
   await close.focus();
   await page.keyboard.press('Enter');
   const field = page.getByRole('combobox', { name: 'Search an airport, flight or route' });
-  await expect(field).toBeFocused();
+  await expect(field).toBeFocused(REDRAW);
   // Opened from the search field: back to it.
   await field.fill('MCI');
   await expect(page.getByRole('option').first()).toBeVisible();
   await field.press('Enter');
-  await expect(page.locator('.mode-ui .detail')).toBeFocused();
+  await expect(page.locator('.mode-ui .detail')).toBeFocused(REDRAW);
   await close.focus();
   await page.keyboard.press('Enter');
-  await expect(field).toBeFocused();
+  await expect(field).toBeFocused(REDRAW);
   // Escape inside an open panel closes it, as in Schools, and the focus goes back the same way.
   await field.fill('MCI');
   await expect(page.getByRole('option').first()).toBeVisible();
   await field.press('Enter');
-  await expect(page.locator('.mode-ui .detail')).toBeFocused();
+  await expect(page.locator('.mode-ui .detail')).toBeFocused(REDRAW);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Escape');
-  await expect(page.locator('.mode-ui .detail')).toHaveCount(0);
+  await expect(page.locator('.mode-ui .detail')).toHaveCount(0, REDRAW);
   expect(new URL(page.url()).searchParams.get('airport')).toBeNull();
-  await expect(field).toBeFocused();
+  await expect(field).toBeFocused(REDRAW);
   // The menu, opened from the keyboard, takes the focus, so its items come next in Tab order, and
   // Escape gives its button the focus back, as Schools' menu does (TRAV-R8-S1, S2).
   const menuButton = page.getByRole('button', { name: 'Flights menu' });
