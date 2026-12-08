@@ -233,33 +233,43 @@ def school_pair(frame: pl.DataFrame) -> Pair:
 
 
 def zip_frame(frame: pl.DataFrame) -> pl.DataFrame:
-    """One row per ZIP code, day and issue (see the module)."""
-    return frame.group_by("day", "issue", "zip").agg(
-        (((pl.col("y") * pl.col("weight")).sum() / pl.col("weight").sum()) >= 0.5)  # noqa: PLR2004
-        .cast(pl.Float64)
-        .alias("y"),
-        ((pl.col("ours") * pl.col("weight")).sum() / pl.col("weight").sum()).alias("ours"),
-        pl.col("theirs").first(),
-        pl.col("value").first(),
-        pl.col("state").first(),
-        pl.col("region").first(),
-        pl.col("alert").any(),
-        pl.col("storm").first(),
-        pl.lit(1.0).alias("weight"),
+    """One row per ZIP code, day and issue (see the module), in that order: a group's order
+    would otherwise change from run to run, and with it the ties of the lists and the last
+    digit of a sum, so a run with nothing new would rewrite the scoreboard."""
+    return (
+        frame.group_by("day", "issue", "zip")
+        .agg(
+            (((pl.col("y") * pl.col("weight")).sum() / pl.col("weight").sum()) >= 0.5)  # noqa: PLR2004
+            .cast(pl.Float64)
+            .alias("y"),
+            ((pl.col("ours") * pl.col("weight")).sum() / pl.col("weight").sum()).alias("ours"),
+            pl.col("theirs").first(),
+            pl.col("value").first(),
+            pl.col("state").first(),
+            pl.col("region").first(),
+            pl.col("alert").any(),
+            pl.col("storm").first(),
+            pl.lit(1.0).alias("weight"),
+        )
+        .sort("day", "issue", "zip")
     )
 
 
 def district_frame(frame: pl.DataFrame) -> pl.DataFrame:
-    """One row per district, day and issue (see the module)."""
-    return frame.group_by("day", "issue", "district").agg(
-        pl.col("y").first(),
-        pl.col("ours").first(),
-        ((pl.col("theirs") * pl.col("weight")).sum() / pl.col("weight").sum()).alias("theirs"),
-        pl.col("state").first(),
-        pl.col("region").first(),
-        pl.col("alert").first(),
-        pl.col("storm").any(),
-        pl.lit(1.0).alias("weight"),
+    """One row per district, day and issue (see the module), in that order."""
+    return (
+        frame.group_by("day", "issue", "district")
+        .agg(
+            pl.col("y").first(),
+            pl.col("ours").first(),
+            ((pl.col("theirs") * pl.col("weight")).sum() / pl.col("weight").sum()).alias("theirs"),
+            pl.col("state").first(),
+            pl.col("region").first(),
+            pl.col("alert").first(),
+            pl.col("storm").any(),
+            pl.lit(1.0).alias("weight"),
+        )
+        .sort("day", "issue", "district")
     )
 
 
@@ -396,7 +406,9 @@ def zip_wins(zips: pl.DataFrame, top: int = TOP, min_rows: int = 1) -> dict[str,
 def worst(zips: pl.DataFrame, side: str, top: int = TOP) -> list[dict[str, Any]]:
     """The ZIP-days a side missed by most (its squared error, largest first)."""
     error = ((pl.col(side) - pl.col("y")) ** 2).alias("_e")
-    rows = zips.with_columns(error).sort(["_e", "day", "zip"], descending=[True, False, False])
+    rows = zips.with_columns(error).sort(
+        ["_e", "day", "issue", "zip"], descending=[True, False, False, False]
+    )
     return [
         {
             "day": str(row["day"]),
@@ -417,7 +429,8 @@ def gains(zips: pl.DataFrame, top: int = TOP) -> list[dict[str, Any]]:
         "_g"
     )
     rows = zips.with_columns(gain).filter(pl.col("_g") > 0)
-    rows = rows.sort(["_g", "day", "zip"], descending=[True, False, False]).head(top)
+    rows = rows.sort(["_g", "day", "issue", "zip"], descending=[True, False, False, False])
+    rows = rows.head(top)
     return [
         {
             "day": str(row["day"]),

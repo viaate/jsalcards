@@ -193,3 +193,28 @@ def test_a_group_with_no_closing_has_no_winner_and_a_floor_gap_is_even() -> None
     # Each open ZIP code: ours 1% against 0 is a gap of 0.0001, even.
     wins = found["zip_wins"]
     assert (wins["ours"], wins["theirs"], wins["tie"]) == (1, 0, 2)
+
+
+def test_the_board_does_not_hang_on_the_order_of_its_rows() -> None:
+    # Ties in the lists (the same error at both issues) and sums of halves and quarters, so
+    # a board scored from any order of the same rows is the same board, to the last digit.
+    rows = [
+        _row(issue=issue, district=k, zip=f"1000{k}", y=y, ours=ours, theirs=theirs, weight=w)
+        for issue in ("evening", "morning")
+        for k, (y, ours, theirs, w) in enumerate(
+            [(1.0, 0.25, 0.5, 2.0), (0.0, 0.5, 0.75, 1.0), (1.0, 0.75, 0.25, 4.0)]
+        )
+    ] + [_row(day=date(2026, 12, 4), district=4, zip="10004", y=1.0, ours=0.5, theirs=0.5)]
+    frame = score.frame_of(rows)
+    board = score.board(frame)
+    for seed in range(5):
+        assert score.board(frame.sample(fraction=1.0, shuffle=True, seed=seed)) == board
+    worst = board["worst"]["ours"]
+    assert [(w["day"], w["issue"], w["zip"]) for w in worst[:2]] == [
+        ("2026-12-03", "evening", "10000"),
+        ("2026-12-03", "morning", "10000"),
+    ]
+    zips = score.zip_frame(frame.reverse())
+    assert zips.select("day", "issue", "zip").rows() == sorted(
+        zips.select("day", "issue", "zip").rows()
+    )
