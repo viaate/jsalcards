@@ -103,8 +103,10 @@ def test_the_display_the_chance_and_the_bands() -> None:
     assert formula.band(150.0) is formula.Band.NO_SCHOOL
 
 
-def test_a_storm_ended_by_2_am_takes_nothing_and_one_ended_by_1_am_takes_its_hour() -> None:
-    # With no storm (st 0) f moves only the ended-before term: f < -2 adds f, f = -2 adds 0.
+def test_a_storm_ended_at_10_pm_takes_nothing_and_one_ended_at_9_pm_takes_its_hour() -> None:
+    # f is the hour after the storm's last, from midnight of the school day: f = -2 is a storm
+    # over at 10 PM the evening before, f = -3 one over at 9 PM. With no storm (st 0) f moves
+    # only the ended-before term: f < -2 adds f, f = -2 adds 0.
     calm = _one(-10, 0, formula.STORM_TYPES["none"], 0, 30, 3, 0, 0.0)
     assert _one(-10, -2, formula.STORM_TYPES["none"], 0, 30, 3, 0, 0.0) == pytest.approx(
         calm, abs=1e-12
