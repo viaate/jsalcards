@@ -751,9 +751,13 @@ HAZARDS_OFF = "Alerts for floods, thunderstorms, tornadoes, high wind and fog do
 CALM_NO_FORECAST = "On these days, the snow forecast does not change the chance."
 """The How page's words on a no-alert day while its situations are served from the chain."""
 CALM_LABEL_RULE = (
-    "On these days, we count a past closing only when the list says it was for the weather."
+    "On these days, we count a past closing only when the list says it was for snow, ice or cold."
 )
 """The How page's words on the label rule of a no-alert day (labels.weather_positive)."""
+SNOW_ICE_COLD = frozenset({Reason.WINTER_STORM, Reason.ICE, Reason.EXTREME_COLD})
+"""The reasons the How page's "snow, ice or cold" names."""
+DAY_AFTER_CALM = "School was off the day before. No winter alert is out now"
+"""The panel's step on the day after a day off (web/src/copy-chance.ts, ``after``)."""
 HAZARD_CODES = ("FF.W", "FA.W", "FL.W", "FA.Y", "FL.Y", "SV.W", "TO.W", "HW.W", "WI.Y", "FG.Y")
 """The flood, thunderstorm, tornado, high wind and fog alerts the How page names."""
 
@@ -770,21 +774,57 @@ def test_the_how_page_says_which_hazard_alerts_do_not_count() -> None:
 
 
 def test_the_how_page_says_what_a_no_alert_day_counts() -> None:
-    """A no-alert day (``none``, ``none_after``) is served from the chain, which takes no
-    forecast term (live_score.classes), so the How page says the snow forecast does not change
-    it; and the label rule counts a closing with no reason on such a day as unknown, never as
-    one (labels.weather_positive), so it says only a closing the list names for the weather is
-    counted. Either fails here once the code changes, until the words do."""
+    """A no-alert day (``none``, ``none_after``) is served from the chain (live_score.classes),
+    which takes no forecast term while the reasons' terms are off (``serve.reasons``: piece 3's
+    forecast amounts move the chain's chance), so the How page says the snow forecast does not
+    change it, and fails here once either changes, until the words do. The outlook
+    (``PREDICT_OUTLOOK`` on, an Actions variable no test reads) would serve a forecast-driven
+    chance on these days with no code change, so its turn-on names this line (docs/predict.md,
+    "The night-before outlook on the passes")."""
     words = (WEB / "copy-how.ts").read_text()
     classes = CONFIG.live_score["classes"]
     chain = all(classes[key] == "chain" for key in ("none", "none_after"))
-    assert (CALM_NO_FORECAST in words) is chain
-    unnamed = labels.LitStatus(Status.CLOSED, None)
-    named = labels.LitStatus(Status.CLOSED, Reason.WINTER_STORM)
-    rule = not labels.weather_positive(unnamed, WeatherClass.NONE) and labels.weather_positive(
-        named, WeatherClass.NONE
-    )
-    assert (CALM_LABEL_RULE in words) is rule
+    assert (CALM_NO_FORECAST in words) is (chain and not CONFIG.serve.reasons)
+
+
+def test_the_how_page_says_which_closings_a_no_alert_day_counts() -> None:
+    """On a no-alert day the label rule (labels.weather_positive) counts a closing, a remote day
+    or a delay only when its list names a winter storm, ice or extreme cold: one that names no
+    reason is unknown, one named for flooding, severe storms or a hurricane counts only on a
+    tropical day (reason rule 2), and heat and a power outage never count. So the How page says
+    "snow, ice or cold", never "the weather" (floods and storms are weather in plain words, and
+    Dec 7 was a flood and storm day); this fails once the rule changes, until the words do."""
+    words = (WEB / "copy-how.ts").read_text()
+    said = CALM_LABEL_RULE in words
+    for status in (Status.CLOSED, Status.REMOTE, Status.DELAYED):
+        counted = frozenset(
+            reason
+            for reason in Reason
+            if labels.weather_positive(labels.LitStatus(status, reason), WeatherClass.NONE)
+        )
+        unnamed = labels.weather_positive(labels.LitStatus(status, None), WeatherClass.NONE)
+        assert said is (counted == SNOW_ICE_COLD and not unnamed), (status, sorted(counted))
+    if said:  # by name: what the words leave out, and what they count
+        for reason in (Reason.FLOODING, Reason.SEVERE_STORMS, Reason.HURRICANE):
+            lit = labels.LitStatus(Status.CLOSED, reason)
+            assert not labels.weather_positive(lit, WeatherClass.NONE), reason
+        for reason in SNOW_ICE_COLD:
+            lit = labels.LitStatus(Status.CLOSED, reason)
+            assert labels.weather_positive(lit, WeatherClass.NONE), reason
+
+
+def test_the_day_after_step_says_no_winter_alert_while_alert_days_after_are_classed() -> None:
+    """The panel's day-after step (a ``day_after`` base, why.base_for: a day after a day off on
+    its recorded days) says no winter alert is out. That holds while an alert day after a day
+    off is served from its class (``serve.anchor`` on and ``advisory_after`` scored in a class:
+    why.why_for's ``classed`` base), so only ``none_after`` takes this base; with either off,
+    ``advisory_after`` takes it too, and this fails until the words change."""
+    words = (WEB / "copy-chance.ts").read_text()
+    classes = CONFIG.live_score["classes"]
+    after = [key for key in SITUATION_KEYS if key.endswith("_after") and key != "none_after"]
+    assert after
+    classed = CONFIG.serve.anchor and all(classes[key] != "chain" for key in after)
+    assert (DAY_AFTER_CALM in words) is classed
 
 
 def test_a_shown_usual_snow_weighs_even_snow_at_one(model: ServeModel) -> None:

@@ -86,7 +86,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
       'On these days, the snow forecast does not change the chance.',
-      'On these days, we count a past closing only when the list says it was for the weather. Few lists say why, so the chance stays low.',
+      'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [
