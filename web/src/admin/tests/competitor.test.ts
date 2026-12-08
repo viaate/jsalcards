@@ -125,5 +125,7 @@ describe('the competitor scoreboard', () => {
     expect(accountFormat.signedScore(0)).toBe('0.0000');
     expect(accountFormat.scoreRange(-0.02, 0.01)).toBe('−0.0200 to +0.0100');
     expect(accountFormat.share(0.125)).toBe('12.5%');
+    // Past winters span years: a scored day carries its year.
+    expect(accountFormat.scoredDay('2024-01-16')).toBe('Tue, Jan 16, 2024');
   });
 });

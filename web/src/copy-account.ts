@@ -486,6 +486,11 @@ function listedDay(localDate: string): string {
   return format.day(localDate);
 }
 
+/** "Tue, Jan 16, 2024": a scored day of the Competitor tab, whose past winters span years. */
+function scoredDay(localDate: string): string {
+  return format.replayDay(localDate);
+}
+
 /** "203.0.113.0/24: 7 sign-ups on Tue, Oct 20": a network that made many accounts in one UTC day. */
 function busyNetwork(network: string, count: number, utcDate: string): string {
   return `${network}: ${format.number(count)} sign-ups on ${format.day(utcDate)}`;
@@ -588,6 +593,7 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   percent,
   when,
   listedDay,
+  scoredDay,
   dayChoice,
   bothChoice,
   busyNetwork,

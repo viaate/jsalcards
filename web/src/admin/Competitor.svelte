@@ -384,7 +384,7 @@
             <tbody>
               {#each [...shown.days].reverse() as row (`${row.day}|${row.issue}`)}
                 <tr>
-                  <td>{accountFormat.listedDay(row.day)}</td>
+                  <td>{accountFormat.scoredDay(row.day)}</td>
                   <td>{issueName(row.issue)}</td>
                   <td>{accountFormat.number(Math.round(row.weight))}</td>
                   <td>{accountFormat.number(Math.round(row.closed))}</td>

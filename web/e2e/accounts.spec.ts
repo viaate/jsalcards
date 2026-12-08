@@ -1442,7 +1442,7 @@ test.describe('the admin view with a directory', () => {
       const shots = process.env.SNOWLIGHT_COMPETITOR_SHOTS ?? '';
       test.skip(board === '' || shots === '', 'only when a scoreboard and a folder are given');
       const body = readFileSync(board, 'utf8');
-      await page.setViewportSize({ width, height: 7000 });
+      await page.setViewportSize({ width, height: 14_000 });
       await openCompetitor(page, new StubApi(), (route) =>
         route.fulfill({ status: 200, contentType: 'application/json', body }),
       );

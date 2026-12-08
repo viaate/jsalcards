@@ -35,7 +35,7 @@
       <tbody>
         {#each rows as row (`${row.day}|${row.issue}|${row.zip}`)}
           <tr>
-            <td>{accountFormat.listedDay(row.day)}</td>
+            <td>{accountFormat.scoredDay(row.day)}</td>
             <td>{issueName(row.issue)}</td>
             <td>{row.zip}</td>
             <td>{row.state ?? ''}</td>
