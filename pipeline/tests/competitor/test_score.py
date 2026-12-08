@@ -196,8 +196,12 @@ def test_a_group_with_no_closing_has_no_winner_and_a_floor_gap_is_even() -> None
 
 
 def test_the_board_does_not_hang_on_the_order_of_its_rows() -> None:
-    # Ties in the lists (the same error at both issues) and sums of halves and quarters, so
-    # a board scored from any order of the same rows is the same board, to the last digit.
+    # Ties in the lists (the same error at both issues), and values in halves and quarters,
+    # whose sums are exact in any order: a shuffle can then change only the board's own order
+    # (its groups, and the ties of its lists, broken by issue), and this holds that it does not.
+    # It does not hold that a sum of other values comes out the same to the last digit in any
+    # order of the rows; that is not needed, since the score command builds its rows in one
+    # fixed order from the same files (the index's pairs, then the kept months by day and issue).
     rows = [
         _row(issue=issue, district=k, zip=f"1000{k}", y=y, ours=ours, theirs=theirs, weight=w)
         for issue in ("evening", "morning")
