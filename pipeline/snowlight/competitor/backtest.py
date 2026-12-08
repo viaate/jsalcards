@@ -97,11 +97,11 @@ def live_rule() -> Iterator[None]:
     """``predict labels`` run with :func:`live_positive` in place of its weather rule (the
     archive's truth for the comparison; nothing a model reads), restored on the way out."""
     saved = label_rules.weather_positive
-    vars(label_rules)["weather_positive"] = live_positive
+    label_rules.weather_positive = live_positive
     try:
         yield
     finally:
-        vars(label_rules)["weather_positive"] = saved
+        label_rules.weather_positive = saved
 
 
 def run_truth_labels(args: argparse.Namespace) -> int:  # pragma: no cover - the real archive
