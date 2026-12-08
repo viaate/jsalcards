@@ -679,11 +679,11 @@ def _host_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
 
 
-def register(commands: Any) -> None:
-    """Add ``competitor`` and its subcommands."""
-    parser = commands.add_parser(
-        "competitor", help="our competitor's formula beside our chances, at every ZIP code"
-    )
+def register(commands: Any, name: str, summary: str) -> None:
+    """Add ``competitor`` (``name``, with its help line ``summary``) and its subcommands. The
+    top-level parser calls this only for a competitor command (``snowlight.cli.build_parser``),
+    so no other command imports this package."""
+    parser = commands.add_parser(name, help=summary)
     actions = parser.add_subparsers(title="actions", metavar="<action>", required=True)
     run = actions.add_parser("run", help="one issue's pair, or every missing one")
     _host_options(run)
