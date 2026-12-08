@@ -103,6 +103,47 @@ def test_the_recalibration_fit_on_calibrated_and_overconfident_chances() -> None
     assert calibration.logit(np.array([0.0]))[0] == pytest.approx(math.log(1e-6 / (1 - 1e-6)))
 
 
+def _grid_fit(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> tuple[float, float]:
+    """The logistic fit by brute force: the loss's least point on a grid, narrowed six times."""
+    a0, b0, half_a, half_b = 0.0, 1.0, 4.0, 2.0
+    for _ in range(6):
+        aa, bb = np.meshgrid(
+            np.linspace(a0 - half_a, a0 + half_a, 81), np.linspace(b0 - half_b, b0 + half_b, 81)
+        )
+        z = aa[..., None] + bb[..., None] * x
+        loss = np.sum(w * (np.logaddexp(0.0, z) - y * z), axis=-1)
+        i = np.unravel_index(int(np.argmin(loss)), loss.shape)
+        a0, b0 = float(aa[i]), float(bb[i])
+        half_a, half_b = half_a / 8, half_b / 8
+    return a0, b0
+
+
+def test_the_recalibration_fit_converges_on_an_overconfident_resample() -> None:
+    # A resample of whole dates (most weights 0, some 2 or 3) of chances twice as sharp as the
+    # outcome (slope about 0.45), published in whole percent and capped at 99%: the logit of the
+    # 0% rows is -13.8, and a full Newton step from slope 1 overshoots until the fit breaks.
+    rng = np.random.default_rng(0)
+    day = np.repeat(np.arange(60), 40)
+    t = rng.normal(-1.5, 1.5, 60)[day] + rng.normal(0.0, 1.0, day.size)
+    y = (rng.uniform(size=day.size) < 1 / (1 + np.exp(-t))).astype(np.float64)
+    p = np.clip(np.round(1 / (1 + np.exp(-t / 0.45)), 2), 0.0, 0.99)
+    w = np.bincount(rng.integers(0, 60, 60), minlength=60)[day].astype(np.float64)
+    x = calibration.logit(p)
+    a, b = calibration.recalibration(x, y, w)
+    assert math.isfinite(a)
+    assert math.isfinite(b)
+    grid_a, grid_b = _grid_fit(x, y, w)
+    assert a == pytest.approx(grid_a, abs=2e-3)
+    assert b == pytest.approx(grid_b, abs=2e-3)
+    assert 0.2 < b < 0.6
+    mu = 1 / (1 + np.exp(-(a + b * x)))
+    assert float(np.sum(w * (y - mu))) == pytest.approx(0.0, abs=1e-6)
+    assert float(np.sum(w * (y - mu) * x)) == pytest.approx(0.0, abs=1e-6)
+    start = calibration.in_the_large(x, y, w)
+    assert math.isfinite(start)
+    assert float(np.sum(w * (y - 1 / (1 + np.exp(-(start + x)))))) == pytest.approx(0.0, abs=1e-6)
+
+
 def test_the_cumulative_calls_and_the_precision_targets() -> None:
     p = np.array([0.3, 0.55, 0.65, 0.75, 0.85, 0.95, 0.99])
     y = np.array([1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0])
@@ -217,6 +258,11 @@ def test_the_bootstrap_draws_whole_dates_and_repeats_with_its_seed() -> None:
     assert unit["clusters"] == 6
     assert one["inputs"]["clusters"]["by"] == "date"
     assert unit["models"]["A"]["ece"]["ci"][0] <= unit["models"]["A"]["ece"]["ci"][1]
+    # 4 of the 40 resamples draw only dates with no closing: no slope to fit, and said so.
+    assert unit["models"]["A"]["slope"]["nan_draws"] == 4
+    assert unit["models"]["A"]["ece"]["nan_draws"] == 0
+    assert unit["differences"]["B-A"]["slope"]["nan_draws"] == 4
+    assert unit["models"]["A"]["thresholds"][0]["precision_nan_draws"] == 0
     assert "B-A" in unit["differences"]
 
 

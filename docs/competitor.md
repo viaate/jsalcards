@@ -212,9 +212,12 @@ the lowest from which every higher threshold's calls also did. The 95% intervals
 dates (1000 times by default): the frame holds no storm id, and one date's closings are mostly one
 storm's. Every model is scored on the same resampled rows, so the report also gives the
 differences from the first model (ECE and slope). A threshold interval's upper end is empty when
-more than 2.5% of resamples never reach the target. Our published chances and the competitor's
-both stop at 99%, so for A and B the 99.5-100% bin and the 99.5% threshold hold no rows. `--html`
-writes the reliability diagrams (the whole range and 90% up, per unit, with a table view).
+more than 2.5% of resamples never reach the target, and its lower end too when more than 97.5%
+never do. Each interval's `nan_draws` counts the resamples with nothing to measure (no closing, no
+calls) or a fit that failed, which the interval leaves out. Our published chances and the
+competitor's both stop at 99%, so for A and B the 99.5-100% bin and the 99.5% threshold hold no
+rows. `--html` writes the reliability diagrams (the whole range and 90% up, per unit, with a table
+view).
 
 ## Live, from now on
 

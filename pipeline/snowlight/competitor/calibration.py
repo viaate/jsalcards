@@ -73,8 +73,10 @@ SLACK: Final = 1e-12
 TOL: Final = 1e-9
 """A chance this close under a bin edge or a threshold counts as on it: a mean of equal chances
 (a ZIP-day of 99% districts) can land a last digit under them."""
-NEWTON_STEPS: Final = 100
+NEWTON_STEPS: Final = 200
 NEWTON_TOL: Final = 1e-10
+HALVINGS: Final = 60
+"""A Newton step is halved at most this often while the fit's loss would rise."""
 ROUND: Final = 6
 
 
@@ -268,10 +270,19 @@ def _sigmoid(x: Floats) -> Floats:
     return np.asarray(0.5 * (1 + np.tanh(0.5 * x)), dtype=np.float64)
 
 
+def _loss(x: Floats, y: Floats, w: Floats, a: float, b: float) -> float:
+    """The weighted negative log-likelihood of ``y ~ a + b * x``."""
+    z = a + b * x
+    return float(np.sum(w * (np.logaddexp(0.0, z) - y * z)))
+
+
 def recalibration(x: Floats, y: Floats, w: Floats) -> tuple[float, float]:
     """The weighted logistic fit ``y ~ a + b * x`` (``x`` the logit of the chance), by Newton's
-    method: ``(a, b)``, NaN where it does not converge."""
-    a, b = 0.0, 1.0
+    method from calibration-in-the-large and slope 1, each step halved until the loss does not
+    rise: ``(a, b)``, NaN where the fit has no finite optimum or does not converge."""
+    start = in_the_large(x, y, w)
+    a, b = (start if math.isfinite(start) else 0.0), 1.0
+    loss = _loss(x, y, w, a, b)
     for _ in range(NEWTON_STEPS):
         mu = _sigmoid(a + b * x)
         r = w * (y - mu)
@@ -283,22 +294,39 @@ def recalibration(x: Floats, y: Floats, w: Floats) -> tuple[float, float]:
             return math.nan, math.nan
         da = (h11 * g0 - h01 * g1) / det
         db = (h00 * g1 - h01 * g0) / det
-        a, b = a + da, b + db
-        if abs(da) < NEWTON_TOL and abs(db) < NEWTON_TOL:
+        step = 1.0
+        for _ in range(HALVINGS):
+            new = _loss(x, y, w, a + step * da, b + step * db)
+            if new <= loss:
+                break
+            step /= 2
+        else:
+            return a, b  # no step lowers the loss: the optimum, to the float's precision
+        a, b, loss = a + step * da, b + step * db, new
+        if abs(step * da) < NEWTON_TOL and abs(step * db) < NEWTON_TOL:
             return a, b
     return math.nan, math.nan
 
 
 def in_the_large(x: Floats, y: Floats, w: Floats) -> float:
-    """Calibration-in-the-large: ``a`` in ``y ~ a + x`` (the slope held at 1)."""
+    """Calibration-in-the-large: ``a`` in ``y ~ a + x`` (the slope held at 1), by Newton's
+    method with the step halved until the loss does not rise."""
     a = 0.0
+    loss = _loss(x, y, w, a, 1.0)
     for _ in range(NEWTON_STEPS):
         mu = _sigmoid(a + x)
         g, h = float(np.sum(w * (y - mu))), float(np.sum(w * mu * (1 - mu)))
         if not h > 0:
             return math.nan
         step = g / h
-        a += step
+        for _ in range(HALVINGS):
+            new = _loss(x, y, w, a + step, 1.0)
+            if new <= loss:
+                break
+            step /= 2
+        else:
+            return a
+        a, loss = a + step, new
         if abs(step) < NEWTON_TOL:
             return a
     return math.nan
@@ -537,8 +565,14 @@ def bootstrap(
 # --- the report -------------------------------------------------------------------------------
 
 
+def nan_draws(values: Sequence[float]) -> int:
+    """How many resamples gave no number (nothing to measure, or a fit that failed): they are
+    left out of the interval, so the report says how many."""
+    return int(np.sum(np.isnan(np.asarray(values, dtype=np.float64))))
+
+
 def _with(value: float, draws: Sequence[float]) -> dict[str, Any]:
-    return {"value": _r(value), "ci": interval(draws)}
+    return {"value": _r(value), "ci": interval(draws), "nan_draws": nan_draws(draws)}
 
 
 def evaluate_unit(unit: Unit, reps: int = REPS, seed: int = SEED) -> dict[str, Any]:
@@ -567,18 +601,22 @@ def evaluate_unit(unit: Unit, reps: int = REPS, seed: int = SEED) -> dict[str, A
         def ci(key: str, drawn: list[dict[str, float]] = drawn) -> list[float | None] | None:
             return interval([d[key] for d in drawn]) if drawn else None
 
+        def nans(key: str, drawn: list[dict[str, float]] = drawn) -> int:
+            return nan_draws([d[key] for d in drawn])
+
         rows_thresholds = thresholds(model, unit.y, unit.w)
         for entry in rows_thresholds:
             t = entry["threshold"]
-            entry["precision_ci"] = ci(f"precision@{t}")
-            entry["recall_ci"] = ci(f"recall@{t}")
-            entry["false_alarms_ci"] = ci(f"false_alarms@{t}")
+            for stat in ("precision", "recall", "false_alarms"):
+                entry[f"{stat}_ci"] = ci(f"{stat}@{t}")
+                entry[f"{stat}_nan_draws"] = nans(f"{stat}@{t}")
         reached_at = targets(model, unit.y, unit.w)
         for target, entry in reached_at.items():
             for kind in ("lowest", "stable"):
                 key = f"{kind}@{float(target)}"
                 values = [d[key] for d in drawn]
                 entry[f"{kind}_ci"] = ci(key)
+                entry[f"{kind}_nan_draws"] = nans(key)
                 entry[f"{kind}_reached_share"] = (
                     _r(float(np.mean(np.isfinite(values))), 4) if values else None
                 )
@@ -586,7 +624,7 @@ def evaluate_unit(unit: Unit, reps: int = REPS, seed: int = SEED) -> dict[str, A
             "brier": _r(score.brier(model.p, unit.y, unit.w)),
             "mean_predicted": _r(float(np.sum(unit.w * model.p) / np.sum(unit.w))),
             **{
-                key: {"value": _r(here[key]), "ci": ci(key)}
+                key: {"value": _r(here[key]), "ci": ci(key), "nan_draws": nans(key)}
                 for key in ("ece", "mce", "mce_thick", "intercept", "slope", "in_the_large")
             },
             "bins": table(model, unit.y, unit.w),
