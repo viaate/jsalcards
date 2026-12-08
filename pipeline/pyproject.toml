@@ -20,6 +20,7 @@ dependencies = [
     "pyyaml>=6.0.3",
     "rapidfuzz>=3.14.6",
     "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
     "selectolax>=0.4.12",
     "shapely>=2.1.2",
 ]
