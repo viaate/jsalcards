@@ -371,6 +371,23 @@ async function keepTheme(port, id) {
   }
 }
 
+/**
+ * Whether the run never got the page's document: Chrome aborted the navigation
+ * before the page arrived (CI run 47999586191, the chrome waitlist's desktop #3,
+ * with every score 0 and every timing NaN). Such a run measured nothing, so it is
+ * taken again once; the retakes have a gate of their own.
+ *
+ * @param {import('lighthouse').Result} lhr
+ */
+function pageNeverLoaded(lhr) {
+  const error = lhr.runtimeError;
+  return (
+    error !== undefined &&
+    error.code === 'FAILED_DOCUMENT_REQUEST' &&
+    error.message.includes('net::ERR_ABORTED')
+  );
+}
+
 /** @param {import('lighthouse').Result} lhr */
 function summarize(lhr) {
   /** @param {string} id */
@@ -580,6 +597,8 @@ async function main() {
   const server = await startPreview();
   /** @type {Record<string, ReturnType<typeof summarize>[]>} */
   const results = { mobile: [], desktop: [], devtools4g: [] };
+  /** @type {string[]} The runs taken again because the page never loaded, with Lighthouse's reason. */
+  const retaken = [];
   try {
     const plans = [
       ...Array.from({ length: RUNS }, () => ({
@@ -596,11 +615,18 @@ async function main() {
     ];
     for (const plan of plans) {
       const runs = results[plan.preset] ?? [];
-      const lhr = await audit(plan.config, plan.settings);
-      await writeFile(
-        join(RAW_DIR, `${plan.preset}-${String(runs.length + 1)}.json`),
-        JSON.stringify(lhr),
-      );
+      const name = `${plan.preset}-${String(runs.length + 1)}`;
+      let lhr = await audit(plan.config, plan.settings);
+      if (pageNeverLoaded(lhr)) {
+        const reason = lhr.runtimeError?.message ?? '';
+        await writeFile(join(RAW_DIR, `${name}-not-loaded.json`), JSON.stringify(lhr));
+        retaken.push(`${name}: ${reason}`);
+        process.stdout.write(
+          `${plan.preset} #${String(runs.length + 1)}: the page never loaded (${reason}); taking the run again\n`,
+        );
+        lhr = await audit(plan.config, plan.settings);
+      }
+      await writeFile(join(RAW_DIR, `${name}.json`), JSON.stringify(lhr));
       const summary = summarize(lhr);
       runs.push(summary);
       process.stdout.write(
@@ -650,6 +676,12 @@ async function main() {
     value: devtools?.fcpMs ?? NaN,
     limit: `< ${String(MAX_FCP_MS)} ms`,
     pass: devtools !== undefined && devtools.fcpMs < MAX_FCP_MS,
+  });
+  gates.push({
+    gate: 'runs taken again because the page never loaded',
+    value: retaken.length,
+    limit: '<= 1',
+    pass: retaken.length <= 1,
   });
   const worstCls = Math.max(...allRuns.map((r) => r.cls));
   gates.push({ gate: 'CLS, every run', value: worstCls, limit: '0', pass: worstCls === 0 });
@@ -741,6 +773,7 @@ async function main() {
       desktop: { throttling: 'simulated desktop dense 4G', median: desktop, runs: results.desktop },
       devtools4g: { throttling: 'applied (devtools) slow 4G, 4x CPU', runs: results.devtools4g },
     },
+    retaken,
     consoleErrors,
     foreignRequests: foreign,
     liveRoot: LIVE_ROOT,
