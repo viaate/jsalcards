@@ -19,8 +19,10 @@ any score and the same at every ZIP code and on every day:
 * With no storm hour the storm type is "none" (0), ``c`` is 0 and ``s`` and ``f`` are 0, so the
   value is the formula's calm-day base (its day of the week and temperature terms).
 * ``t`` is the forecast temperature at 7 AM on the school day.
-* The school type is public for a district and private for a private school; the snow days
-  used are 0 (the calculator asks its user; nothing in the forecast says).
+* The school type is public (0) everywhere: only public schools are scored (the labels'
+  eligible schools: public, in a district, not a charter and not wholly virtual), so each ZIP
+  code takes one value, the public one. The snow days used are 0 (the calculator asks its user;
+  nothing in the forecast says).
 """
 
 from dataclasses import dataclass

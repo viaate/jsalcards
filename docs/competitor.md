@@ -60,8 +60,9 @@ everywhere and on every day:
   storm hour with 30% or more of its precipitation liquid makes a lighter storm a mix (1.5).
 - No storm hour: `st` 0, `c` 0, `s` = `f` = 0 (the formula's calm-day base: its day and
   temperature terms, 0 to about 6).
-- `t` the forecast temperature at 7 AM on the day. Public for a district, private for a private
-  school; snow days used 0 (the calculator asks its user).
+- `t` the forecast temperature at 7 AM on the day. The school type is public (0) everywhere: only
+  public schools are scored, so each ZIP code takes one value, the public one. Snow days used 0
+  (the calculator asks its user).
 
 ## The forecast at every ZIP code
 
