@@ -343,6 +343,34 @@ export function scoreboardUrl(files: DataFiles): string | null {
   return predictions === null ? null : new URL(`../${SCOREBOARD_PATH}`, predictions).href;
 }
 
+/**
+ * What the headline says: a side only when the 95% range of the Brier gap over days leaves out
+ * 0; `unclear` when the range holds 0 (the side with the lower score is still `scores.winner`).
+ */
+export type Verdict = Winner | 'unclear';
+
+export function verdictOf(scores: Scores): Verdict {
+  const range = scores.interval;
+  if ((scores.winner === 'ours' || scores.winner === 'theirs') && range !== null) {
+    if (range[0] <= 0 && range[1] >= 0) return 'unclear';
+  }
+  return scores.winner;
+}
+
+/** A Brier gap this small or smaller is even (the pipeline's `score.TIE`: our 1% floor). */
+export const TIE = 1e-4;
+
+/**
+ * The side with the lower Brier score on one day, or null when nothing closed that day (our
+ * floor alone would hand the competitor the lower score) or the gap is even.
+ */
+export function dayAhead(row: DayRow): Side | null {
+  if (row.closed <= 0) return null;
+  const gap = row.theirs - row.ours;
+  if (Math.abs(gap) <= TIE + 1e-12) return null;
+  return gap > 0 ? 'ours' : 'theirs';
+}
+
 /** The relative gap of the competitor's Brier score over ours (positive: ours is lower). */
 export function relativeGap(scores: Scores): number {
   return scores.theirs.brier === 0

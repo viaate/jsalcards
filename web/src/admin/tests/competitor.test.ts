@@ -5,7 +5,17 @@ import { describe, expect, it } from 'vitest';
 
 import { accountFormat } from '../../copy-account';
 import { createDataFiles } from '../../data/files';
-import { boardOf, parseScoreboard, relativeGap, scoreboardUrl, scoresOf } from '../competitor';
+import {
+  boardOf,
+  dayAhead,
+  parseScoreboard,
+  relativeGap,
+  scoreboardUrl,
+  scoresOf,
+  verdictOf,
+  type DayRow,
+  type Scores,
+} from '../competitor';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** A SYNTHETIC scoreboard: made-up rows, scored by the pipeline's own scorer. */
@@ -127,5 +137,37 @@ describe('the competitor scoreboard', () => {
     expect(accountFormat.share(0.125)).toBe('12.5%');
     // Past winters span years: a scored day carries its year.
     expect(accountFormat.scoredDay('2024-01-16')).toBe('Tue, Jan 16, 2024');
+  });
+
+  it('names a side ahead only when the 95% range of the gap leaves out 0', () => {
+    const live = parseScoreboard(FIXTURE)?.live?.units.school_day;
+    expect(live).toBeDefined();
+    if (live === undefined) return;
+    const clear: Scores = { ...live, winner: 'ours', margin: -0.03, interval: [-0.07, -0.01] };
+    expect(verdictOf(clear)).toBe('ours');
+    expect(verdictOf({ ...clear, winner: 'theirs', interval: [0.01, 0.07] })).toBe('theirs');
+    expect(verdictOf({ ...clear, interval: [-0.07, 0.01] })).toBe('unclear');
+    expect(verdictOf({ ...clear, interval: [-0.07, 0] })).toBe('unclear');
+    expect(verdictOf({ ...clear, interval: null })).toBe('ours');
+    expect(verdictOf({ ...clear, winner: 'tie', interval: [-0.07, 0.01] })).toBe('tie');
+    expect(verdictOf({ ...clear, winner: 'none', interval: [-0.07, 0.01] })).toBe('none');
+  });
+
+  it('marks a day’s lower score only when something closed and the gap is past a tie', () => {
+    const day: DayRow = {
+      day: '2026-12-03',
+      issue: 'morning',
+      weight: 10,
+      closed: 2,
+      ours: 0.05,
+      theirs: 0.09,
+      oursMean: 0.1,
+      theirsMean: 0.2,
+    };
+    expect(dayAhead(day)).toBe('ours');
+    expect(dayAhead({ ...day, ours: 0.2 })).toBe('theirs');
+    // Nothing closed: our 1% floor against the competitor's 0 is no call either way.
+    expect(dayAhead({ ...day, closed: 0, ours: 0.0001, theirs: 0 })).toBeNull();
+    expect(dayAhead({ ...day, ours: 0.09005 })).toBeNull();
   });
 });

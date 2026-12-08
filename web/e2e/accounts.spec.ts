@@ -1376,9 +1376,14 @@ test.describe('the admin view with a directory', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body }),
     );
     const headline = page.getByTestId('competitor-headline');
-    await expect(headline.getByText('Ahead', { exact: true })).toBeVisible();
+    const lead = headline.locator('.tile').first();
+    // The made-up board's gap has a 95% range that holds 0: no side is named ahead, and the
+    // side whose score is lower is said beside it.
+    await expect(lead.locator('.value')).toHaveText('Not clear');
+    await expect(lead.locator('.label')).toHaveText(
+      'Ahead: the competitor scores lower, but the 95% range holds 0',
+    );
     const liveShare = await headline.locator('.tile').last().locator('.value').textContent();
-    await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Competitor');
     await expect(headline.getByText('0.1524')).toBeVisible();
     await expect(headline.getByText('0.0863')).toBeVisible();
     await expect(page.getByTestId('competitor-scores').getByRole('row')).toHaveCount(8);
@@ -1399,7 +1404,10 @@ test.describe('the admin view with a directory', () => {
     );
     // Each side's weight, mean chance and share closed per tenth.
     await expect(page.getByTestId('competitor-calibration').locator('thead th')).toHaveCount(7);
-    await expect(page.getByTestId('competitor-days').getByRole('row')).toHaveCount(3);
+    const daily = page.getByTestId('competitor-days');
+    await expect(daily.getByRole('row')).toHaveCount(3);
+    // Each day's lower score is marked: both days had closings and a gap past a tie.
+    await expect(daily.locator('td.best')).toHaveCount(2);
     await expect(page.getByTestId('competitor-zips')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Our worst misses' })).toBeVisible();
     await page.getByLabel('Counted by').selectOption('zip_day');
@@ -1416,9 +1424,14 @@ test.describe('the admin view with a directory', () => {
     await page.getByRole('button', { name: 'Past winters', exact: true }).click();
     // As in the real archive, the units can disagree: the competitor ahead by ZIP code days,
     // ours by school-days.
-    await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Competitor');
+    await expect(lead.locator('.label')).toHaveText(
+      'Ahead: the competitor scores lower, but the 95% range holds 0',
+    );
     await page.getByLabel('Counted by').selectOption('school_day');
-    await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Ours');
+    await expect(lead.locator('.value')).toHaveText('Not clear');
+    await expect(lead.locator('.label')).toHaveText(
+      'Ahead: ours scores lower, but the 95% range holds 0',
+    );
     await expect(page.getByTestId('competitor-archive-rule')).toBeVisible();
     // The archive's board holds aggregate scores only: no ZIP code day of any district.
     await expect(page.getByRole('heading', { name: 'Our worst misses' })).toHaveCount(0);

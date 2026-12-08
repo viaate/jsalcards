@@ -5,9 +5,11 @@
     BANDS,
     SPLITS,
     UNITS,
+    dayAhead,
     parseScoreboard,
     relativeGap,
     scoreboardUrl,
+    verdictOf,
     type Board,
     type Scoreboard,
     type SplitName,
@@ -34,6 +36,7 @@
   const copy = adminCopy.competitor;
   const shown = $derived<Board | null>(board === undefined || board === null ? null : board[set]);
   const scores = $derived(shown?.units[unit] ?? null);
+  const verdict = $derived(scores === null ? null : verdictOf(scores));
   const foldsShown = $derived(shown !== null && Object.keys(shown.folds).length > 0);
 
   async function load(services: Services): Promise<void> {
@@ -118,7 +121,13 @@
     {:else}
       <div class="tiles" data-testid="competitor-headline">
         <div class="tile">
-          <span class="value">{ahead(scores.winner)}</span><span class="label">{copy.ahead}</span>
+          {#if verdict === 'unclear'}
+            <span class="value">{copy.unclear}</span><span class="label"
+              >{scores.winner === 'ours' ? copy.unclearOurs : copy.unclearTheirs}</span
+            >
+          {:else}
+            <span class="value">{ahead(scores.winner)}</span><span class="label">{copy.ahead}</span>
+          {/if}
         </div>
         <div class="tile">
           <span class="value">{accountFormat.score(scores.ours.brier)}</span><span class="label"
@@ -388,8 +397,8 @@
                   <td>{issueName(row.issue)}</td>
                   <td>{accountFormat.number(Math.round(row.weight))}</td>
                   <td>{accountFormat.number(Math.round(row.closed))}</td>
-                  <td class:best={row.ours < row.theirs}>{accountFormat.score(row.ours)}</td>
-                  <td class:best={row.theirs < row.ours}>{accountFormat.score(row.theirs)}</td>
+                  <td class:best={dayAhead(row) === 'ours'}>{accountFormat.score(row.ours)}</td>
+                  <td class:best={dayAhead(row) === 'theirs'}>{accountFormat.score(row.theirs)}</td>
                   <td>{pct(row.oursMean)}</td>
                   <td>{pct(row.theirsMean)}</td>
                 </tr>
