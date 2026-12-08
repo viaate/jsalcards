@@ -29,6 +29,8 @@ whole and atomically by every pass (:meth:`MorningLog.record`). Per 30-minute UT
   of the slot inside :data:`READ_BAND` (the share the pass's gate read,
   :meth:`snowlight.live.ingest.Ingest.gate_share`); absent when no such pass recorded one
   (every slot recorded before 2026-10-31).
+* ``left_out`` (from the landing day): the most standing blocks a shown band pass of the slot
+  left out of that share (docs/live.md, Standing blocks); absent when none.
 * ``stale`` (advisory-sane L1): from the same passes, the sources whose whole read was an
   ``empty`` the reader judged from old rows (a list typed by hand last changed more than 36
   hours before, a feed of old posts, page text not yet dated, a list last written before
@@ -194,6 +196,9 @@ class Slot:
     named: dict[str, Naming] = field(default_factory=dict)
     health: int | None = None
     """The lowest healthy share (thousandths) of the slot's shown passes in the read band."""
+    left_out: int | None = None
+    """The most sources a shown band pass of the slot left out of its share as standing
+    blocks (G12b); ``None``: none did (or the slot was recorded before they were counted)."""
     by: dict[str, set[str]] = field(default_factory=dict)
     """Each source read whole by those passes, with the districts its own rows named for the
     UTC day or every day (stored per day, :func:`by_json`)."""
@@ -219,6 +224,8 @@ class Slot:
             value["health"] = self.health
         if self.stale:
             value["stale"] = list[JSONValue](sorted(self.stale))
+        if self.left_out:
+            value["left_out"] = self.left_out
         return value
 
     @classmethod
@@ -235,6 +242,11 @@ class Slot:
             not isinstance(health, int) or isinstance(health, bool) or not 0 <= health <= PERMILLE
         ):
             raise ValueError("a slot's health is thousandths")
+        left_out = value.get("left_out")
+        if left_out is not None and (
+            not isinstance(left_out, int) or isinstance(left_out, bool) or left_out < 0
+        ):
+            raise ValueError("a slot's left_out is a count")
         return cls(
             shown={str(item) for item in value["shown"]},
             reads=reads,
@@ -242,6 +254,7 @@ class Slot:
             named={str(k): _naming(days) for k, days in dict(value["named"]).items()},
             health=health,
             stale={str(item) for item in value.get("stale", ())},
+            left_out=left_out,
         )
 
 
@@ -361,11 +374,13 @@ class MorningLog:
         health: float | None = None,
         by: Mapping[str, Collection[str]] | None = None,
         stale: Collection[str] = (),
+        left_out: int = 0,
     ) -> None:
         """Fold one pass into its UTC day's file (see the module docstring): ``health`` is
         the pass's healthy share (0 to 1), ``by`` the districts each source it read whole
-        named for the day, and ``stale`` the sources read whole as an empty judged from old
-        rows or a list naming only earlier days (:func:`old_lists`), all kept only for a
+        named for the day, ``stale`` the sources read whole as an empty judged from old
+        rows or a list naming only earlier days (:func:`old_lists`), and ``left_out`` how many
+        standing blocks its share left out (the slot keeps the most), all kept only for a
         shown pass inside the read band."""
         moment = at.astimezone(UTC)
         found = self.day(moment.date()) or MorningDay(moment.date())
@@ -378,6 +393,8 @@ class MorningLog:
                 if health is not None:
                     share = min(PERMILLE, max(0, math.floor(health * PERMILLE)))
                     slot.health = share if slot.health is None else min(slot.health, share)
+                if left_out:
+                    slot.left_out = max(slot.left_out or 0, left_out)
                 for source, leaids in (by or {}).items():
                     if source in reads:
                         slot.by.setdefault(source, set()).update(leaids)

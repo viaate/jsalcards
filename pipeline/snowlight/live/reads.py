@@ -67,7 +67,9 @@ def no_tick() -> None:
 
 def due_sources(registry: Registry) -> frozenset[str]:
     """The sources each pass reads: the stations S4's reader does not skip (active, with a
-    URL, on a platform whose terms permit polling). G12b's share counts over them."""
+    URL, on a platform whose terms permit polling). They are what G12b's 15% cap on blocks is
+    a share of (:meth:`~snowlight.live.cadence.Cadence.blocks`); the share itself counts over
+    the cadence's recently due sources."""
     return frozenset(
         station.id
         for station in registry.stations.values()
@@ -189,7 +191,8 @@ def live_pool(
 class LiveReads:
     """The live reads (a :data:`ReadsFn`): each pass reads the sources the cadence says are
     due (or the ids given) through the pool, keeps the cadence, and tells the ingest which
-    sources G12b counts (:meth:`~snowlight.live.cadence.Cadence.recently_due`)."""
+    sources G12b counts (recently due, less the standing blocks:
+    :meth:`~snowlight.live.cadence.Cadence.blocks`)."""
 
     registry: Registry
     directory: LiveDirectory
@@ -240,6 +243,7 @@ class LiveReads:
         return self.cadence.passed_in_slot(now)
 
     def __call__(self, now: datetime, only: Sequence[str], tick: Tick) -> Sequence[SourceRead]:
+        polled = due_sources(self.registry)
         if only:
             due = [
                 self.registry.stations[sid]
@@ -248,9 +252,9 @@ class LiveReads:
             ]
             # Every source the ingest polls stays due, so G12b refuses a pass that read only
             # some of them: ``--only`` is for looking, not for publishing.
-            self.cadence.note(now, due_sources(self.registry))
+            self.cadence.note(now, polled)
         else:
-            due = self.cadence.due(now, due_sources(self.registry))
+            due = self.cadence.due(now, polled)
             picked = {station.id for station in due}
             first = [
                 station
@@ -278,7 +282,9 @@ class LiveReads:
             }
         self._tell_holds(before)
         if self.ingest is not None:
-            self.ingest.due = self.cadence.recently_due(now)
+            blocks = self.cadence.blocks(now, len(polled))
+            self.ingest.due = self.cadence.recently_due(now) - blocks.left_out
+            self.ingest.blocks = blocks
         found = []
         for item in result.sources:
             station = self.registry.stations[item.source_id]

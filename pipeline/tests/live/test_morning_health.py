@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from live.test_ingest import CLOSED, A, _ingest, _warm, _world
 from live.world import at
 from snowlight.live.ingest import SourceRead
@@ -58,6 +60,43 @@ def test_a_slot_written_before_the_share_reads_with_none() -> None:
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+def test_the_most_blocks_a_shown_band_pass_left_out_is_kept(tmp_path: Path) -> None:
+    log = MorningLog(tmp_path / "morning")
+    morning = at("2026-11-17 13:05")
+    for minutes, left_out in ((0, 97), (5, 95)):
+        log.record(morning + timedelta(minutes=minutes), shown="v1", reads={"tv": (4, 4, 0)},
+                   unknown=(), named={}, health=0.98, left_out=left_out)  # fmt: skip
+    # A refused pass's count is not kept (it was never on the map), nor a night pass's.
+    log.record(morning + timedelta(minutes=10), shown=None, reads={"tv": (4, 4, 0)},
+               unknown=(), named={}, health=0.4, left_out=400)  # fmt: skip
+    night = at("2026-11-17 03:10")
+    log.record(night, shown="v1", reads={"tv": (1, 1, 0)}, unknown=(), named={}, health=0.98,
+               left_out=5)  # fmt: skip
+    # A pass that left nothing out writes no key.
+    quiet = at("2026-11-17 14:05")
+    log.record(quiet, shown="v1", reads={"tv": (4, 4, 0)}, unknown=(), named={}, health=0.98)
+    found = log.day(DAY)
+    assert found is not None
+    assert found.slots[slot_of(morning)].left_out == 97
+    assert found.slots[slot_of(night)].left_out is None
+    assert found.slots[slot_of(quiet)].left_out is None
+    body = json.loads(log.path(DAY).read_bytes())
+    assert body["slots"][slot_of(morning)]["left_out"] == 97
+    assert "left_out" not in body["slots"][slot_of(night)]
+    assert "left_out" not in body["slots"][slot_of(quiet)]
+    assert MorningDay.from_bytes(log.path(DAY).read_bytes()) == found
+
+
+def test_a_slot_s_left_out_is_a_count() -> None:
+    old = {"shown": ["v1"], "reads": {"tv": [[4, 4, 0]]}, "unknown": [], "named": {}}
+    for bad in (-1, True, 0.5, "97"):
+        with pytest.raises(ValueError, match="left_out"):
+            Slot.from_json({**old, "left_out": bad})
+    slot = Slot.from_json(old)
+    assert slot.left_out is None
+    assert json.dumps(slot.to_json(), sort_keys=True) == json.dumps(old, sort_keys=True)
 
 
 def test_a_pass_records_its_gate_share_and_what_each_read_source_named(tmp_path: Path) -> None:

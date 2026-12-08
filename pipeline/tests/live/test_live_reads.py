@@ -2,6 +2,7 @@
 answers served in memory for real registry ids."""
 
 import json
+import math
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ import httpx
 import pytest
 
 from live import world
-from snowlight.live.cadence import AlertWatch, Cadence
+from snowlight.live.cadence import STANDING_CAP, AlertWatch, Blocks, Cadence
 from snowlight.live.ledger import Outcome
 from snowlight.live.pool import PassResult, Request, RequestLog, SourceResult
 from snowlight.live.reads import LiveReads, alerts_reader, due_sources, live_pool, pool_read
@@ -145,6 +146,44 @@ def test_live_reads_tell_the_ingest_what_was_due(tmp_path: Path) -> None:
     reads(NOW, (sid,), lambda: None)
     assert sink.due == due_sources(registry)  # a pass of a few still counts every source due
     assert cadence.recently_due(NOW + timedelta(minutes=16)) == frozenset()
+
+
+def test_live_reads_leave_standing_blocks_out_of_what_was_due(tmp_path: Path) -> None:
+    registry = load_registry()
+    polled = due_sources(registry)
+    ids = sorted(sid for sid in polled if not sid.endswith("x"))
+    old, new, first, second = ids[:4]
+    state = tmp_path / "state"
+    fresh_robots(state, [registry.stations[sid].poll_url or "" for sid in (first, second)])
+    pool = live_pool(
+        tmp_path / "cache",
+        state,
+        http=httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200))),
+    )
+    cadence = Cadence(registry.stations, {}, registry.poll_minutes)
+    cadence.record(NOW - timedelta(hours=13), [(old, Outcome.BLOCKED, None)])
+    cadence.record(NOW - timedelta(hours=1), [(new, Outcome.BLOCKED, None)])
+    reads = LiveReads(registry, world.directory(), pool, cadence, reader=fake_reader)
+
+    class Sink:
+        due: frozenset[str] | None = None
+        blocks: Blocks = Blocks()
+
+    sink = Sink()
+    reads.ingest = sink  # type: ignore[assignment]
+    reads(NOW, (first,), lambda: None)
+    cap = math.floor(STANDING_CAP * len(polled))
+    assert sink.blocks.blocked == {old, new}
+    assert sink.blocks.standing == sink.blocks.left_out == {old}
+    assert sink.blocks.cap == cap
+    assert sink.due == polled - {old}  # the block refused for 13 hours is left out
+    # past the cap, every block counts again
+    more = ids[4 : 4 + cap]
+    cadence.record(NOW - timedelta(hours=13), [(sid, Outcome.BLOCKED, None) for sid in more])
+    reads(NOW + timedelta(minutes=5), (second,), lambda: None)
+    assert len(sink.blocks.blocked) == cap + 2
+    assert sink.blocks.left_out == frozenset()
+    assert sink.due == polled
 
 
 def test_a_read_that_raised_is_an_error_read() -> None:

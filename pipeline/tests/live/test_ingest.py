@@ -2,6 +2,7 @@
 read in this process, orphans darken only, the healthy share, and the read conversion."""
 
 import json
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -11,9 +12,11 @@ from live.github_fake import GitHubFake
 from live.test_cli import Clock
 from live.test_edition import OWN, Source
 from live.world import ALPHA_SCHOOL, World, at, row, station
+from snowlight.live.cadence import Blocks
 from snowlight.live.edition import EditionState, EditionWatch
 from snowlight.live.ingest import Ingest, SourceRead
 from snowlight.live.ledger import Outcome as ReadOutcome
+from snowlight.live.morning import MorningLog, slot_of
 from snowlight.live.publish import Exit, LivePublisher
 from snowlight.live.publishers import DirPublisher
 from snowlight.live.reads import source_read
@@ -220,6 +223,29 @@ def test_a_pass_with_nothing_healthy_is_refused(tmp_path: Path) -> None:
     ingest = _ingest(world, tmp_path)
     report = ingest.run_pass([SourceRead(A, ReadOutcome.ERROR, now)], now)
     assert (report.exit, report.refusals) == (Exit.REFUSED, ("health",))
+
+
+def test_a_pass_counts_the_blocks_its_share_left_out(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    world = _world()
+    now = at("2026-11-17 13:05")
+    _warm(world, A, now)
+    ingest = _ingest(world, tmp_path)
+    ingest.morning = MorningLog(tmp_path / "state" / "morning")
+    ingest.blocks = Blocks(
+        frozenset({"synthetic-held", "synthetic-new"}), frozenset({"synthetic-held"}), 10
+    )
+    with caplog.at_level(logging.INFO, logger="snowlight.live.ingest"):
+        report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, CLOSED)], now)
+    assert report.exit is Exit.OK
+    health = json.loads((tmp_path / "run" / "health.json").read_text())
+    assert health["blocks"] == {"blocked": 2, "standing": 1, "left_out": 1, "cap": 10}
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("pass:"))
+    assert line.endswith("; blocks: 2 blocked, 1 standing, 1 left out (cap 10)")
+    found = ingest.morning.day(now.date())
+    assert found is not None
+    assert found.slots[slot_of(now)].left_out == 1
 
 
 def _health(status: HealthStatus, **extra: object) -> SourceHealth:

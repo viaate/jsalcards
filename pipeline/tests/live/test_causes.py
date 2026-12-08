@@ -83,6 +83,9 @@ def test_keep_pass_keeps_each_cause_in_the_cadence(tmp_path: Path) -> None:
     # read again, the cause survives, and an old file without causes still reads
     again = Cadence({}, {}, lambda _station: 30, path=path)
     assert again.clocks["tv"].cause == "refused_401"
+    # and so does the start of its run of refusals (G12b's standing blocks)
+    assert again.clocks["tv"].refused_since == NOW
+    assert again.clocks["radio"].refused_since is None
     document = json.loads(path.read_text())
     for value in document["sources"].values():
         del value["cause"]

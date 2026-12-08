@@ -20,7 +20,9 @@
   failed connection, or a list judged stale on a good answer; ``partial``) keeps its
   cadence: the next pass in a window or an alert, else its calm interval, so a throttled
   host is never read more often than the owner's cadence allows. A ``deferred`` source
-  is due once its ``Retry-After`` has passed, a ``blocked`` one (403) after 24 hours.
+  is due once its ``Retry-After`` has passed, a ``blocked`` one (403) after 24 hours. A
+  source refused on every read for 12 hours is a standing block: G12b leaves it out while no
+  more than 15% of the polled sources are blocked (:meth:`Cadence.blocks`).
 * **Grid.** Passes start on a 5-minute grid; a source is due when its cadence's number of
   grid slots lies between the slot of the pass that last read it and this pass's slot,
   and at least its cadence less a minute's grace has passed (grid jitter only). So a
@@ -37,13 +39,14 @@
   so a handover changes nothing shown and asks nothing more of any server.
 
 :class:`Cadence` keeps each source's last pass, outcome, its cause
-(:mod:`snowlight.live.causes`) and earliest next read in ``cadence.json`` in the private state
-(ids, codes and times only).
+(:mod:`snowlight.live.causes`), since when its reads have been refused (a block's run) and
+earliest next read in ``cadence.json`` in the private state (ids, codes and times only).
 """
 
 import contextlib
 import json
 import logging
+import math
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -71,6 +74,26 @@ ALERT_KEEP: Final = timedelta(hours=2)
 BLOCKED_FOR: Final = timedelta(hours=24)
 DUE_WINDOW: Final = timedelta(minutes=15)
 """G12b counts the sources due in passes of the last 15 minutes."""
+STANDING_AFTER: Final = timedelta(hours=12)
+"""How long a source's reads must all have been refused (a 401 or 403) before it is a
+standing block, which G12b may leave out (:meth:`Cadence.blocks`). It is the morning record's
+read band (09:00-21:00 UTC, 12 hours), so a block first refused at any hour counts as not
+healthy in every pass the read labels look at for the next 12 hours, whatever the zone (6
+hours would let one first refused overnight leave before the western morning windows). It is
+longer than a zone's whole 04:00-09:00 reading window, :data:`DUE_WINDOW` and the health
+alarm's 3 passes, and under :data:`BLOCKED_FOR`: the Dec 1 2026 onset (first refused
+15:15-21:00 UTC) would have stood by 03:15-09:00 UTC Dec 2, before the first morning window
+at 11:30 UTC, where 24 hours would have stood only at its re-reads, after the Eastern and
+Central windows."""
+STANDING_CAP: Final = 0.15
+"""The most blocked sources, new and standing together, as a share of the polled sources
+(:func:`~snowlight.live.reads.due_sources`, 853 at the landing: 127), under which G12b leaves
+the standing blocks out; past it every block counts (all or nothing). A share of the polled
+sources, not of the due set, which swings from about 850 (mornings) to 150-240 (day passes).
+Before the Dec 1 2026 onset 7 sources were held (0.8%); since Dec 2 97 to 102 (11.4-12.0%),
+which leaves 25-30 to spare. The largest platform's polled lists (158, 18.5%; the next 106,
+90 and 85) can never leave, nor a second event the size of Dec 1's on top of it (about 165),
+nor a block of 300; 20% (170) would let the largest platform alone leave."""
 CADENCE_VERSION: Final = 1
 _UNREAD: Final = frozenset({Outcome.LATE})
 """Outcomes of a pass that did not get to read the source: it is due at the next pass."""
@@ -243,6 +266,37 @@ class SourceClock:
     cause: str | None = None
     """Why the last read went so (:class:`snowlight.live.causes.Cause`: a 401 apart from a
     403, a 429, a timeout, ...); ``None``: not known (a clock kept before causes were)."""
+    refused_since: datetime | None = None
+    """The start of the first pass of the source's current unbroken run of refused reads (a
+    401 or 403: ``blocked``), kept while every read is refused and cleared by any other
+    outcome; ``None`` when its last read was not refused (G12b's standing blocks,
+    :meth:`Cadence.blocks`)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Blocks:
+    """The sources blocked at a pass, as G12b counts them (:meth:`Cadence.blocks`)."""
+
+    blocked: frozenset[str] = frozenset()
+    """Every source blocked now (the blocked part of :meth:`Cadence.recently_due`)."""
+    standing: frozenset[str] = frozenset()
+    """Those whose reads have all been refused for :data:`STANDING_AFTER` or more."""
+    cap: int = 0
+    """The most blocked sources under which the standing ones are left out
+    (:data:`STANDING_CAP` of the polled sources)."""
+
+    @property
+    def left_out(self) -> frozenset[str]:
+        """The standing blocks G12b leaves out: all of them while no more than :attr:`cap`
+        sources are blocked, else none (all or nothing, so a broad block counts in full)."""
+        return self.standing if len(self.blocked) <= self.cap else frozenset()
+
+    def line(self) -> str:
+        """The counts, as a pass's log line ends."""
+        return (
+            f"{len(self.blocked)} blocked, {len(self.standing)} standing, "
+            f"{len(self.left_out)} left out (cap {self.cap})"
+        )
 
 
 class Cadence:
@@ -360,15 +414,26 @@ class Cadence:
         """Keep each source's ``(id, outcome, wait)`` from the pass started at ``started``;
         ``wait`` is, for a deferred source, the seconds from ``started`` until the end of the
         wait its server asked for (when it answered plus its ``Retry-After``); ``causes``: each
-        source's cause (:func:`snowlight.live.causes.cause_of`)."""
+        source's cause (:func:`snowlight.live.causes.cause_of`). A refused read keeps the start
+        of its source's run of refusals (:attr:`SourceClock.refused_since`; this pass's start
+        when the read before was not refused), and any other outcome ends the run."""
         for source_id, outcome, wait in results:
+            previous = self.clocks.get(source_id)
             not_before = None
+            refused_since = None
             if outcome is Outcome.BLOCKED:
                 not_before = started + BLOCKED_FOR
+                refused_since = (
+                    previous.refused_since
+                    if previous is not None
+                    and previous.outcome is Outcome.BLOCKED
+                    and previous.refused_since is not None
+                    else started
+                )
             elif outcome is Outcome.DEFERRED:
                 not_before = started + timedelta(seconds=wait or GRID.total_seconds())
             cause = (causes or {}).get(source_id)
-            self.clocks[source_id] = SourceClock(started, outcome, not_before, cause)
+            self.clocks[source_id] = SourceClock(started, outcome, not_before, cause, refused_since)
 
     def passed_in_slot(self, now: datetime) -> bool:
         """Whether a pass (this process's or the run's before, from the saved clocks) read
@@ -382,21 +447,42 @@ class Cadence:
 
     def recently_due(self, now: datetime) -> frozenset[str]:
         """The sources due in the passes of the last 15 minutes, and every source blocked
-        now (G12b counts over them: a blocked source is not read healthy)."""
+        now (a blocked source is not read healthy; G12b counts over these less
+        :attr:`Blocks.left_out`, the standing blocks)."""
         while self._picked and now - self._picked[0][0] > DUE_WINDOW:
             self._picked.popleft()
         found: set[str] = set()
         for _, ids in self._picked:
             found |= ids
-        found |= {
+        found |= self._blocked(now)
+        return frozenset(found)
+
+    def _blocked(self, now: datetime) -> frozenset[str]:
+        """The sources blocked at ``now`` (a 401 or 403 still holds them)."""
+        return frozenset(
             sid
             for sid, clock in self.clocks.items()
             if clock.outcome is Outcome.BLOCKED
             and clock.not_before is not None
             and now < clock.not_before
             and sid in self.stations
-        }
-        return frozenset(found)
+        )
+
+    def blocks(self, now: datetime, polled: int) -> Blocks:
+        """The sources blocked at ``now`` and the standing blocks among them: those whose
+        every read has been refused for :data:`STANDING_AFTER` or more, so a new block counts
+        as not healthy for its first 12 hours. ``polled`` is how many sources the passes read
+        (the cap is :data:`STANDING_CAP` of it): a pass with more blocked sources than the cap
+        counts every one, as before (:attr:`Blocks.left_out`). A refused re-read of a standing
+        block keeps its run, so it stays out; any other answer ends the run."""
+        blocked = self._blocked(now)
+        standing = frozenset(
+            sid
+            for sid in blocked
+            if (since := self.clocks[sid].refused_since) is not None
+            and now - since >= STANDING_AFTER
+        )
+        return Blocks(blocked, standing, math.floor(STANDING_CAP * polled))
 
     # Keeping it --------------------------------------------------------------------------
 
@@ -416,11 +502,15 @@ class Cadence:
             try:
                 after = value.get("not_before")
                 cause = value.get("cause")
+                last_pass = datetime.fromisoformat(value["last_pass"])
+                outcome = Outcome(value["outcome"])
+                not_before = datetime.fromisoformat(after) if after else None
                 clocks[str(sid)] = SourceClock(
-                    datetime.fromisoformat(value["last_pass"]),
-                    Outcome(value["outcome"]),
-                    datetime.fromisoformat(after) if after else None,
+                    last_pass,
+                    outcome,
+                    not_before,
                     cause if isinstance(cause, str) else None,
+                    _refused_since(value.get("refused_since"), outcome, not_before, last_pass),
                 )
             except (AttributeError, KeyError, TypeError, ValueError):
                 continue
@@ -438,11 +528,37 @@ class Cadence:
                 if clock.not_before is not None
                 else None,
                 **({"cause": clock.cause} if clock.cause is not None else {}),
+                **(
+                    {"refused_since": clock.refused_since.astimezone(UTC).isoformat()}
+                    if clock.refused_since is not None
+                    else {}
+                ),
             }
             for sid, clock in sorted(self.clocks.items())
         }
         text = json.dumps({"version": CADENCE_VERSION, "sources": sources}, sort_keys=True)
         write_bytes_atomic(self.path, (text + "\n").encode("utf-8"))
+
+
+def _refused_since(
+    raw: object, outcome: Outcome, not_before: datetime | None, last_pass: datetime
+) -> datetime | None:
+    """A kept clock's :attr:`SourceClock.refused_since`: ``None`` unless it is blocked; a
+    block kept before the run was (no ``refused_since``) counts from its last refusal, the
+    start of the pass that set its hold (``not_before`` less :data:`BLOCKED_FOR`; its last
+    pass when it has none), never earlier than the truth.
+
+    Raises:
+        TypeError: the kept value is not a string.
+        ValueError: it is not a time.
+    """
+    if outcome is not Outcome.BLOCKED:
+        return None
+    if raw is not None:
+        if not isinstance(raw, str):
+            raise TypeError("refused_since is a time")
+        return datetime.fromisoformat(raw)
+    return not_before - BLOCKED_FOR if not_before is not None else last_pass
 
 
 def active_holds(path: Path, now: datetime) -> list[tuple[str, datetime, str]]:
@@ -460,7 +576,10 @@ def active_holds(path: Path, now: datetime) -> list[tuple[str, datetime, str]]:
 def merge_holds(path: Path, holds: Iterable[tuple[str, datetime, str]], now: datetime) -> int:
     """Fold the holds kept in the state database (``(source id, until, why)``: a block or a
     ``Retry-After`` wait) into ``cadence.json``: the later ``not_before`` wins. Returns how
-    many sources it held longer. A file that does not read is replaced by the holds alone.
+    many sources it held longer. A file that does not read is replaced by the holds alone. A
+    block taken from the database starts its own run of refusals at the start of the pass
+    that set it (``until`` less :data:`BLOCKED_FOR`): a read between the file's and that one
+    may have been good, so the file's run is never extended.
     """
     clocks = Cadence._load(path)
     changed = 0
@@ -472,7 +591,10 @@ def merge_holds(path: Path, holds: Iterable[tuple[str, datetime, str]], now: dat
             continue
         outcome = Outcome.BLOCKED if why == Outcome.BLOCKED.value else Outcome.DEFERRED
         clocks[source_id] = SourceClock(
-            clock.last_pass if clock is not None else now, outcome, until
+            clock.last_pass if clock is not None else now,
+            outcome,
+            until,
+            refused_since=until - BLOCKED_FOR if outcome is Outcome.BLOCKED else None,
         )
         changed += 1
     if changed:

@@ -4156,7 +4156,9 @@ timeline is not known), and `unplaced` whether a qualifying read held rows the m
 placed nowhere (the district's own row may be among them; the hand audit checks those
 lists' unmatched rows for an `unnamed` row so marked).
 
-The morning record keeps each slot's lowest healthy share (`health`), the lists read whole
+The morning record keeps each slot's lowest healthy share (`health`; from the landing of
+standing blocks, the share the live gate read with standing 401/403 blocks left out, with how
+many in `left_out`: `docs/live.md`, "Standing blocks"), the lists read whole
 as an empty judged from old rows or as a populated list whose rows name only days before
 the day before (`stale`) and, per day, the districts each list read whole named for that
 day (`by`, one run of changes a list) from the landing on (`snowlight.live.morning`). A slot
@@ -4165,7 +4167,10 @@ head before landing records no `health`, `by` or `stale` at all, so **every day 
 to the landing labels nothing** (review E-R6-4): 0 read rows, every alerted row
 `not_covered` or `health_unrecorded` (and no counted day either, since a counted day needs a
 healthy slot and `by`). The first runs' audit is all not read for those 8 to 10 school days,
-as expected; the mornings of Oct 27-29 give `not_covered` (below).
+as expected; the mornings of Oct 27-29 give `not_covered` (below). Dec 2 2026 up to the
+landing of standing blocks stay `unhealthy`: no morning slot reached 900 (the best passes
+read 0.84 to 0.88) while one platform's new 401/403 refusals of the runner still counted, and
+the record keeps too little to recompute them.
 
 **Real slot health** (the round-4 review's count from the public live-read job logs of Oct
 26-30, 10:00-18:00 UTC, the slot's share taken as the lowest of its exit-0 passes, as the

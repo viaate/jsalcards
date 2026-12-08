@@ -34,8 +34,9 @@
 5. merges, checks the directory handshake against the stamps the public files carry
    (read back from the host), and publishes through the gate
    (:class:`~snowlight.live.publish.LivePublisher`), with the share of the sources
-   due (the registry's active, pollable stations) whose latest read in the last 15
-   minutes was healthy (G12b; both windows counted from the passes' starts);
+   due (the cadence's recently due sources, less the standing 401/403 blocks it leaves out
+   while blocks are no more than 15% of the polled sources) whose latest read in the last
+   15 minutes was healthy (G12b; both windows counted from the passes' starts);
 6. queues the listings the matcher did not accept (private) and writes
    ``health.json``: counts, codes and source ids only (a failed write is logged by its
    type and leaves the pass's exit as it was);
@@ -62,6 +63,7 @@ from pathlib import Path
 from typing import Final
 
 from snowlight.listed.matching import Query
+from snowlight.live.cadence import Blocks
 from snowlight.live.carry import (
     Carried,
     carry_key,
@@ -93,12 +95,12 @@ LOG: Final = logging.getLogger(__name__)
 HEALTH_WINDOW: Final = timedelta(minutes=15)
 """G12b counts the sources due in the last 15 minutes."""
 OWN_READS_MIN: Final = 10
-"""A pass that read at least this many sources also counts its own reads alone in G12b
-(:meth:`Ingest.gate_share`): an outage that starts at a pass is refused at that pass, while
-the window still holds the reads of the passes before it. (Each of the 1261 uploaded passes
-of Oct 25-29 with 10 reads or more had 84% or more of them good.) A broad degradation that
-keeps a pass's own reads under 60% so refuses every pass, not only the passes whose window
-holds no good sweep (docs/live.md, Health share)."""
+"""A pass that read at least this many sources (standing blocks left out) also counts its own
+reads alone in G12b (:meth:`Ingest.gate_share`): an outage that starts at a pass is refused at
+that pass, while the window still holds the reads of the passes before it. (Each of the 1261
+uploaded passes of Oct 25-29 with 10 reads or more had 84% or more of them good.) A broad
+degradation that keeps a pass's own reads under 60% so refuses every pass, not only the
+passes whose window holds no good sweep (docs/live.md, Health share)."""
 FALLBACK_ZONE: Final = "America/Chicago"
 EDITION_EVERY: Final = timedelta(seconds=60)
 """How often the directory handshake runs, between passes and while the reads run."""
@@ -260,7 +262,11 @@ class Ingest:
     """Keeps the listings the matcher did not accept (the private queue)."""
     due: frozenset[str] | None = None
     """The sources due each pass (G12b counts over them); ``None``: the active stations.
-    S8-B's cadence replaces it."""
+    S8-B's cadence replaces it with its recently due sources less the standing blocks."""
+    blocks: Blocks = field(default_factory=Blocks)
+    """This pass's blocked sources as the cadence counts them and the standing blocks G12b
+    left out of :attr:`due` and of the pass's own reads (counted on the pass's line, in
+    ``health.json`` and in the morning record)."""
     present: dict[str, tuple[SeenRow, ...]] = field(default_factory=dict)
     boost_from: dict[str, tuple[datetime, datetime | None]] = field(default_factory=dict)
     """For each source read in this process (:attr:`present`): its last good read's time and
@@ -383,15 +389,20 @@ class Ingest:
         due = self.due_sources()
         return sum(latest.get(source_id, False) for source_id in due) / len(due) if due else 0.0
 
-    def gate_share(self, reads: Sequence[SourceRead], now: datetime) -> float:
+    def gate_share(
+        self, reads: Sequence[SourceRead], now: datetime, left_out: Collection[str] = ()
+    ) -> float:
         """The share G12b gates on: :meth:`healthy_share` at ``now`` (the pass's start), and
         no more than the share of this pass's own reads that were good when it read at
         least :data:`OWN_READS_MIN` sources. A pass whose every read fails is so refused at
         once, not only once the window holds nothing but failing reads (up to two passes
-        later after the half-hourly sweep)."""
+        later after the half-hourly sweep). The standing blocks the cadence left out
+        (``left_out``: :attr:`Blocks.left_out`; a read of one here is a refused re-read) are
+        not counted among the own reads."""
         share = self.healthy_share(now)
-        if len(reads) >= OWN_READS_MIN:
-            share = min(share, sum(read.outcome in GOOD for read in reads) / len(reads))
+        own = [read for read in reads if read.source_id not in left_out]
+        if len(own) >= OWN_READS_MIN:
+            share = min(share, sum(read.outcome in GOOD for read in own) / len(own))
         return share
 
     def holding(self) -> frozenset[str]:
@@ -709,7 +720,7 @@ class Ingest:
         share: float | None = None,
     ) -> None:
         """Add this pass to the morning record (a failed write is logged by its type), with
-        the healthy share its gate read."""
+        the healthy share its gate read and how many standing blocks it left out."""
         if self.morning is None:
             return
         prefix = self.publisher.prefix
@@ -725,6 +736,7 @@ class Ingest:
                 health=share,
                 by=named_by(whole, resolved, day),
                 stale=(self.stale | old_lists(whole, resolved, day)) & whole,
+                left_out=len(self.blocks.left_out),
             )
         except (OSError, ValueError) as error:
             LOG.error("morning record: %s", type(error).__name__)
@@ -856,7 +868,9 @@ class Ingest:
         unmatched = [query for source in resolved for query in source.unmatched]
         if self.queue is not None and unmatched:
             self.queue(unmatched, now)
-        share = self.gate_share(reads, now if started is None else started)
+        share = self.gate_share(
+            reads, now if started is None else started, left_out=self.blocks.left_out
+        )
         edition = self.check_edition(now)
         began = now if started is None else started
         self.publisher.summary = PassSummary(
@@ -887,17 +901,19 @@ class Ingest:
                     merged=merged,
                     report=report,
                     edition=edition.state.value,
+                    blocks=self.blocks,
                 ),
             )
         except OSError as error:
             LOG.error("health.json: %s", type(error).__name__)
         self.record_morning(now, resolved, unknown, report, share)
         LOG.info(
-            "pass: %d reads, healthy share %.2f, %d statuses, exit %d",
+            "pass: %d reads, healthy share %.2f, %d statuses, exit %d; blocks: %s",
             len(reads),
             share,
             len(merged.closings),
             int(report.exit),
+            self.blocks.line(),
         )
         return report
 
@@ -926,8 +942,10 @@ def health(  # noqa: PLR0913 - one pass's parts
     merged: Merged,
     report: PassReport,
     edition: str,
+    blocks: Blocks,
 ) -> dict[str, JSONValue]:
-    """The pass's health (spec 11): counts, codes and source ids only."""
+    """The pass's health (spec 11): counts, codes and source ids only (``blocks``: the
+    blocked sources, the standing ones and those G12b left out, and the cap)."""
     resolve_counts: Counter[str] = Counter()
     for source in resolved:
         resolve_counts.update(source.counts)
@@ -938,6 +956,12 @@ def health(  # noqa: PLR0913 - one pass's parts
         "at": now.astimezone(UTC).isoformat(),
         "reads": dict(sorted(outcomes.items())),
         "healthy_share": round(share, 4),
+        "blocks": {
+            "blocked": len(blocks.blocked),
+            "standing": len(blocks.standing),
+            "left_out": len(blocks.left_out),
+            "cap": blocks.cap,
+        },
         "sources": len(resolved),
         "resolve": dict(sorted(resolve_counts.items())),
         "withheld": dict(merged.withheld),
