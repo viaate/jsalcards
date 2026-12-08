@@ -324,7 +324,7 @@ describe('the why in plain words', () => {
     } as unknown as WhyDetail;
     const view = stepsView(input(after, 0.01));
     expect(view?.headline).toBe(
-      'School was off the day before. No winter alert is out now, so the chance is low.',
+      'School was off the day before. No winter warning or advisory is out now, so the chance is low.',
     );
     if (view !== null) readsPlain(view);
   });

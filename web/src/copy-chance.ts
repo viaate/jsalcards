@@ -1574,8 +1574,8 @@ const headline = {
    * schools stay closed (the record holds 1 such day of 2). */
   after: (p: number) =>
     p <= LOW_POINTS
-      ? 'School was off the day before. No winter alert is out now, so the chance is low.'
-      : 'School was off the day before. No winter alert is out now.',
+      ? 'School was off the day before. No winter warning or advisory is out now, so the chance is low.'
+      : 'School was off the day before. No winter warning or advisory is out now.',
   alertDays: (alert: string, p: number) =>
     `${anAlert(alertOf(alert))} is out. Schools here ${oftenWords(p)[0]} on days like this.`,
 };

@@ -6199,7 +6199,7 @@ above). The owner asked three things on Dec 7; the answers, with the numbers bel
    to Dec 4; every unit in the table below). Ours is better calibrated: its Brier score is lower
    in all 8 of the board's units (every closing by school-day, 0.0641 against 0.1024; winter
    closings by school-day, 0.0156 against 0.0611) and its log loss in 7 of 8. Our competitor's
-   ranks closings better: its AUC is higher in 6 of 8 units, every unit of the winter board
+   ranks closings better: its AUC is higher in 6 of 8 units, three of the winter board's four
    among them (school-days 0.958 against 0.930, district-days 0.974 against 0.823).
 2. **Why every school read 1% on Dec 7.** 1% is the floor for a day with no winter warning or
    advisory. The record behind it holds 0 closings in 616 labeled no-alert district-days,
@@ -6316,8 +6316,9 @@ fail on the 6+ in bin, C2-L fail, C2-S pass, C3 and C5 identical.
   observed 0.000 / 0.107 / 0.852, served 0.081 / 0.215 / 0.273, A1 0.058 / 0.191 / 0.258).
   No alert row had 0.01 in of ice.
 - Eastern 6-9 PM, the only Eastern alert day on the board (Nov 13, New York, every district
-  delayed, none closed): in the 6:37 and 7:37 PM files A1 gives 0.07 where 0.06 served (the
-  9 PM file's own value). Brier 0.0036 to 0.0050; closed-or-delayed 0.706 to 0.689.
+  delayed, none closed): in the 6:37 and 7:37 PM files A1 gives 0.06 to 0.10 (mean 0.07)
+  where 0.06 served (the 9 PM file's own value). Brier 0.0036 to 0.0050; closed-or-delayed
+  0.706 to 0.689.
 - The frame is the board's Oct 28 to Dec 4. It was fixed once, at the first score, when Dec 7
   was not yet final, and it is not extended again in this build (D5), so no day after Dec 4 was
   scored. Neither Dec 7 file holds an alert day, so A1 could not change Dec 7.

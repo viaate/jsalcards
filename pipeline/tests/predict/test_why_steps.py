@@ -756,7 +756,7 @@ CALM_LABEL_RULE = (
 """The How page's words on the label rule of a no-alert day (labels.weather_positive)."""
 SNOW_ICE_COLD = frozenset({Reason.WINTER_STORM, Reason.ICE, Reason.EXTREME_COLD})
 """The reasons the How page's "snow, ice or cold" names."""
-DAY_AFTER_CALM = "School was off the day before. No winter alert is out now"
+DAY_AFTER_CALM = "School was off the day before. No winter warning or advisory is out now"
 """The panel's step on the day after a day off (web/src/copy-chance.ts, ``after``)."""
 HAZARD_CODES = ("FF.W", "FA.W", "FL.W", "FA.Y", "FL.Y", "SV.W", "TO.W", "HW.W", "WI.Y", "FG.Y")
 """The flood, thunderstorm, tornado, high wind and fog alerts the How page names."""
