@@ -76,7 +76,8 @@ def sweep_plan(
 def keep_holds(cadence: Cadence, result: PassResult) -> None:
     """Keep in the cadence (and save) only the sources of the sweep whose server asked it to
     wait (``deferred``) or refused it (``blocked``); every other source's kept clock stays
-    as it was."""
+    as it was, so a good read here does not end a source's run of refusals
+    (:attr:`~snowlight.live.cadence.SourceClock.refused_since`: G12b's standing blocks)."""
     held = (Outcome.DEFERRED, Outcome.BLOCKED)
     keep_pass(
         cadence, replace(result, sources=tuple(i for i in result.sources if i.outcome in held))

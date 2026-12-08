@@ -268,7 +268,8 @@ class SourceClock:
     403, a 429, a timeout, ...); ``None``: not known (a clock kept before causes were)."""
     refused_since: datetime | None = None
     """The start of the first pass of the source's current unbroken run of refused reads (a
-    401 or 403: ``blocked``), kept while every read is refused and cleared by any other
+    401 or 403: ``blocked``), kept while every read is refused (each within
+    :data:`STANDING_AFTER` of the end of the hold the one before set) and cleared by any other
     outcome; ``None`` when its last read was not refused (G12b's standing blocks,
     :meth:`Cadence.blocks`)."""
 
@@ -416,20 +417,15 @@ class Cadence:
         wait its server asked for (when it answered plus its ``Retry-After``); ``causes``: each
         source's cause (:func:`snowlight.live.causes.cause_of`). A refused read keeps the start
         of its source's run of refusals (:attr:`SourceClock.refused_since`; this pass's start
-        when the read before was not refused), and any other outcome ends the run."""
+        when the read before was not refused, or when the hold it set ended more than
+        :data:`STANDING_AFTER` before: :func:`_run_start`), and any other outcome ends the
+        run."""
         for source_id, outcome, wait in results:
-            previous = self.clocks.get(source_id)
             not_before = None
             refused_since = None
             if outcome is Outcome.BLOCKED:
                 not_before = started + BLOCKED_FOR
-                refused_since = (
-                    previous.refused_since
-                    if previous is not None
-                    and previous.outcome is Outcome.BLOCKED
-                    and previous.refused_since is not None
-                    else started
-                )
+                refused_since = _run_start(self.clocks.get(source_id), started)
             elif outcome is Outcome.DEFERRED:
                 not_before = started + timedelta(seconds=wait or GRID.total_seconds())
             cause = (causes or {}).get(source_id)
@@ -540,6 +536,24 @@ class Cadence:
         write_bytes_atomic(self.path, (text + "\n").encode("utf-8"))
 
 
+def _run_start(previous: SourceClock | None, started: datetime) -> datetime:
+    """The start of the run of refusals a source refused in the pass started at ``started``
+    is in: the run of ``previous`` (its kept clock) when that read was refused too and this
+    one came no more than :data:`STANDING_AFTER` after the hold it set ended (the live loop
+    reads a source again within minutes of its hold's end); else ``started``. So a refusal
+    after a longer time unread (the runs stopped, a station paused and put back) is a new
+    block that counts as not healthy for its first 12 hours again."""
+    if (
+        previous is not None
+        and previous.outcome is Outcome.BLOCKED
+        and previous.refused_since is not None
+        and previous.not_before is not None
+        and started - previous.not_before <= STANDING_AFTER
+    ):
+        return previous.refused_since
+    return started
+
+
 def _refused_since(
     raw: object, outcome: Outcome, not_before: datetime | None, last_pass: datetime
 ) -> datetime | None:
@@ -550,14 +564,17 @@ def _refused_since(
 
     Raises:
         TypeError: the kept value is not a string.
-        ValueError: it is not a time.
+        ValueError: it is not a time with its zone.
     """
     if outcome is not Outcome.BLOCKED:
         return None
     if raw is not None:
         if not isinstance(raw, str):
             raise TypeError("refused_since is a time")
-        return datetime.fromisoformat(raw)
+        since = datetime.fromisoformat(raw)
+        if since.utcoffset() is None:
+            raise ValueError("refused_since has no zone")
+        return since
     return not_before - BLOCKED_FOR if not_before is not None else last_pass
 
 

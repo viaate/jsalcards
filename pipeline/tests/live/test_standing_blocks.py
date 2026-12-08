@@ -69,6 +69,28 @@ def test_a_refusal_run_keeps_its_first_refusal_until_any_other_outcome(other: Ou
     assert fresh.clocks[sid].refused_since is None
 
 
+def test_a_refusal_long_after_its_hold_ended_starts_a_new_run() -> None:
+    clock = cadence(station("synthetic-a"), station("synthetic-b"))
+    first = at("2026-03-10 15:00:01")
+    clock.record(
+        first, [("synthetic-a", Outcome.BLOCKED, None), ("synthetic-b", Outcome.BLOCKED, None)]
+    )
+    ended = first + BLOCKED_FOR
+    # read again 12 hours after its hold ended: still the same run
+    clock.record(ended + STANDING_AFTER, [("synthetic-a", Outcome.BLOCKED, None)])
+    assert clock.clocks["synthetic-a"].refused_since == first
+    # 30 days unread, then refused: a new block, not standing for its first 12 hours
+    later = ended + timedelta(days=30)
+    clock.record(later, [("synthetic-b", Outcome.BLOCKED, None)])
+    assert clock.clocks["synthetic-b"].refused_since == later
+    assert "synthetic-b" not in clock.blocks(later + timedelta(hours=1), 100).standing
+    assert "synthetic-b" in clock.blocks(later + STANDING_AFTER, 100).standing
+    # one second past 12 hours after the hold's end starts a new run too
+    past = ended + STANDING_AFTER + BLOCKED_FOR + STANDING_AFTER + timedelta(seconds=1)
+    clock.record(past, [("synthetic-a", Outcome.BLOCKED, None)])
+    assert clock.clocks["synthetic-a"].refused_since == past
+
+
 def test_a_block_stands_twelve_hours_after_its_first_refusal() -> None:
     clock = cadence(station("synthetic-a"), station("synthetic-b"), station("synthetic-c"))
     refused = at("2026-12-08 15:20:01")
@@ -108,10 +130,12 @@ def test_past_the_cap_every_block_counts_again_at_once() -> None:
     clock.record(now, [(new, Outcome.BLOCKED, None)])
     over = clock.blocks(now, 100)
     assert (len(over.blocked), len(over.standing), over.left_out) == (16, 15, frozenset())
-    # its re-read answers (and the 15 are refused again at theirs): back under the cap
+    # the 15 are refused again at their re-reads (when their holds end), and the new one
+    # answers at its own: back under the cap
+    held = now + timedelta(hours=11, minutes=5)
+    clock.record(held, [(sid, Outcome.BLOCKED, None) for sid in standing])
     reread = now + BLOCKED_FOR
     clock.record(reread, [(new, Outcome.OK, None)])
-    clock.record(reread, [(sid, Outcome.BLOCKED, None) for sid in standing])
     assert clock.blocks(reread, 100).left_out == frozenset(standing)
     assert math.floor(STANDING_CAP * 853) == 127  # the polled sources at the landing
     nothing = clock.blocks(reread, 0)
@@ -204,8 +228,8 @@ def test_refused_since_is_kept_and_an_older_cadence_json_reads_it_from_its_last_
     # a run kept on a clock that is not blocked is no run
     on_ok = reload(outcome="ok", not_before=None, refused_since=first.isoformat())
     assert on_ok.clocks["synthetic-a"].refused_since is None
-    # a run that does not read drops that clock only
-    for bad in ("soon", 5):
+    # a run that does not read, or reads without its zone, drops that clock only
+    for bad in ("soon", 5, "2026-12-08T15:20:01"):
         dropped = reload(refused_since=bad)
         assert set(dropped.clocks) == {"synthetic-b", "synthetic-c"}
 
@@ -375,6 +399,8 @@ def test_standing_blocks_leave_the_share_and_a_new_or_broad_block_still_counts(
     assert share == 1.0
 
     # a new run: its first pass reads 3 sources, and the standing blocks do not refuse it
+    # (``only`` stands for a cadence pass that picked these 3, not the CLI's ``--only``,
+    # which counts every polled source due)
     restart = onset + STANDING_AFTER + timedelta(minutes=5)
     successor = Rig(tmp_path / "cadence.json")
     share, padded, blocks = successor.run(restart, answering(set()), only=rig.ids[60:63])

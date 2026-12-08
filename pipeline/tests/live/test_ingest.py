@@ -248,6 +248,40 @@ def test_a_pass_counts_the_blocks_its_share_left_out(
     assert found.slots[slot_of(now)].left_out == 1
 
 
+def test_a_pass_leaves_the_refused_re_reads_of_its_standing_blocks_out_of_its_own_reads(
+    tmp_path: Path,
+) -> None:
+    good = [f"gray-synthetic-ok-{n}" for n in range(10)]
+    held = [f"gray-synthetic-held-{n}" for n in range(8)]
+    now = at("2026-11-17 13:05")
+
+    def run(blocks: Blocks, name: str) -> tuple[Exit, float]:
+        world = World()
+        for sid in good + held:
+            world.stations[sid] = station(sid)
+            _warm(world, sid, now)
+        ingest = _ingest(world, tmp_path / name, due=frozenset(good))
+        ingest.blocks = blocks
+        reads = [SourceRead(sid, ReadOutcome.OK, now, ()) for sid in good] + [
+            SourceRead(sid, ReadOutcome.BLOCKED, now) for sid in held
+        ]
+        report = ingest.run_pass(reads, now)
+        health = json.loads((tmp_path / name / "run" / "health.json").read_text())
+        return report.exit, health["healthy_share"]
+
+    # 8 standing blocks, refused again at their re-reads, under the cap: out of the own reads
+    standing = frozenset(held)
+    assert run(Blocks(standing, standing, 10), "under") == (Exit.OK, 1.0)
+    # the same pass with nothing left out counts them: 10 good of 18, refused
+    refused, share = run(Blocks(), "none")
+    assert refused is Exit.REFUSED
+    assert share == round(10 / 18, 4)  # health.json keeps 4 places
+    # and over the cap (8 blocked, cap 7) every block counts, as before
+    refused, share = run(Blocks(standing, standing, 7), "over")
+    assert refused is Exit.REFUSED
+    assert share == round(10 / 18, 4)  # health.json keeps 4 places
+
+
 def _health(status: HealthStatus, **extra: object) -> SourceHealth:
     return SourceHealth.model_validate(
         {
