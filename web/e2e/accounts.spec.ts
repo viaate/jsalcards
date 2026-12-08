@@ -1414,6 +1414,10 @@ test.describe('the admin view with a directory', () => {
     );
     await expect(page.getByTestId('competitor-archive-rule')).toHaveCount(0);
     await page.getByRole('button', { name: 'Past winters', exact: true }).click();
+    // As in the real archive, the units can disagree: the competitor ahead by ZIP code days,
+    // ours by school-days.
+    await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Competitor');
+    await page.getByLabel('Counted by').selectOption('school_day');
     await expect(headline.locator('.tile').first().locator('.value')).toHaveText('Ours');
     await expect(page.getByTestId('competitor-archive-rule')).toBeVisible();
     // The archive's board holds aggregate scores only: no ZIP code day of any district.
