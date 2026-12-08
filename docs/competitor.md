@@ -139,11 +139,11 @@ admin view's past winters' rule line says the same.
 - **Ours** is `predict backtest`'s walk-forward chance: each test season fit on the seasons before
   it only, on the labels' whole-archive rule. It is the chain's chance per district and weather
   situation (alert class and day after): no snow amount and no forecast, unlike the chances served
-  since Oct 27, which add the class levels, the forecast adjustment and the snow amount term (only
-  the live boards score those). Its weather class is taken at 21:00 the evening before, local,
-  which is 1 to 2 hours after the evening issue in Mountain and Pacific time, a small edge to
-  ours; the labels' settings and the model's were tuned on the whole archive, a mild in-sample
-  edge to ours too.
+  since Oct 27, which add the class levels, the forecast adjustment and, from Nov 4, the snow
+  amount term (only the live boards score those). Its weather class is taken at 21:00 the
+  evening before, local, which is 1 to 2 hours after the evening issue in Mountain and Pacific
+  time, a small edge to ours; the labels' settings and the model's were tuned on the whole
+  archive, a mild in-sample edge to ours too.
 - **The truth is the live winter-weather rule** (`--truth-labels`). The labels' own rule counts a
   status that names no reason only on a day with an alert class, so every no-alert row it labels
   is open and a no-alert closing is unknown. `snowlight competitor truth-labels -- <predict labels
