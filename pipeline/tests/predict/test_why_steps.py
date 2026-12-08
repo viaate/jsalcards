@@ -746,6 +746,47 @@ def test_the_how_page_says_what_a_closing_next_door_does() -> None:
         assert not [line for line in next_door if "can raise the chance" in line]
 
 
+HAZARDS_OFF = "Alerts for floods, thunderstorms, tornadoes, high wind and fog do not count."
+"""The How page's words on the non-winter hazard alerts while no class reads them."""
+CALM_NO_FORECAST = "On these days, the snow forecast does not change the chance."
+"""The How page's words on a no-alert day while its situations are served from the chain."""
+CALM_LABEL_RULE = (
+    "On these days, we count a past closing only when the list says it was for the weather."
+)
+"""The How page's words on the label rule of a no-alert day (labels.weather_positive)."""
+HAZARD_CODES = ("FF.W", "FA.W", "FL.W", "FA.Y", "FL.Y", "SV.W", "TO.W", "HW.W", "WI.Y", "FG.Y")
+"""The flood, thunderstorm, tornado, high wind and fog alerts the How page names."""
+
+
+def test_the_how_page_says_which_hazard_alerts_do_not_count() -> None:
+    """No flood, thunderstorm, tornado, high wind or fog alert makes a class
+    (situations.CLASS_BY_CODE), so the How page says they do not count; a class built from one
+    fails this until the line goes (what it says then is the lead's to write)."""
+    from snowlight.predict.situations import CLASS_BY_CODE  # noqa: PLC0415
+
+    words = (WEB / "copy-how.ts").read_text()
+    read = [code for code in HAZARD_CODES if code in CLASS_BY_CODE]
+    assert (HAZARDS_OFF in words) is (not read)
+
+
+def test_the_how_page_says_what_a_no_alert_day_counts() -> None:
+    """A no-alert day (``none``, ``none_after``) is served from the chain, which takes no
+    forecast term (live_score.classes), so the How page says the snow forecast does not change
+    it; and the label rule counts a closing with no reason on such a day as unknown, never as
+    one (labels.weather_positive), so it says only a closing the list names for the weather is
+    counted. Either fails here once the code changes, until the words do."""
+    words = (WEB / "copy-how.ts").read_text()
+    classes = CONFIG.live_score["classes"]
+    chain = all(classes[key] == "chain" for key in ("none", "none_after"))
+    assert (CALM_NO_FORECAST in words) is chain
+    unnamed = labels.LitStatus(Status.CLOSED, None)
+    named = labels.LitStatus(Status.CLOSED, Reason.WINTER_STORM)
+    rule = not labels.weather_positive(unnamed, WeatherClass.NONE) and labels.weather_positive(
+        named, WeatherClass.NONE
+    )
+    assert (CALM_LABEL_RULE in words) is rule
+
+
 def test_a_shown_usual_snow_weighs_even_snow_at_one(model: ServeModel) -> None:
     """Wherever a panel shows u, its zone's even factor is 1.0 (the panel has no words for
     another: spec r5 2b); a zone off 1.0 makes the guard refuse the file."""

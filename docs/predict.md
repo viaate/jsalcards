@@ -1402,8 +1402,13 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   absolute amount; ties in this order): the standing part, the region part, the held parts
   together, snow, ice, cold, said open. Its sentence follows that part's own sign; "more (or
   fewer) than a typical district" follows the district's days a winter against `ref`. Every part
-  0: "A winter storm warning is out for Thursday. That sets this chance." Ordinary days say how
-  often schools close on days like this, by the published base.
+  0: "A winter storm warning is out for Thursday. That sets this chance." An alert day served
+  from the chain says how often schools close on days like this, by the published base. A day
+  with no winter alert (and the day after a day off) says what the chance leaves out instead,
+  never how often schools close: "No winter warning or advisory is out, so the chance is low.
+  Snow with no winter alert, floods, thunderstorms, wind and fog do not change it." ("so the
+  chance is low" only at 5% or under). The record counts a closing that names no reason on such
+  a day as unknown, so its 1% is the floor, not a measured rate (modelfix, Dec 8, 2026).
 * **The habit box**, titled "Does {district} close easily or hold out?", reads the standing
   file's `record` for the kind of day the chance is counted over: the day's class, or on an
   ordinary day the class of the base's alert or weather (storm warnings where it names none).

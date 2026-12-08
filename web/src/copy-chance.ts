@@ -1492,6 +1492,9 @@ function shareStart(points: number): string {
   return capital(more ? `more than ${share}` : share);
 }
 
+/** At or under this many points a calm day's chance is said to be low. */
+const LOW_POINTS = 5;
+
 /** How often, by the published percent: an ordinary day's headline. */
 function oftenWords(points: number): readonly [close: string, stay: string] {
   if (points <= 1) return ['almost never close', 'almost never stay closed'];
@@ -1558,10 +1561,21 @@ const headline = {
    * come, against the side its sign takes): never that the alert alone sets the chance. */
   parts: (alert: string, day: string) =>
     `${anAlert(alertOf(alert))} is out for ${day}. The parts below add up to this chance.`,
+  /** A day with no winter alert (the chain's ``none``): what the chance leaves out, never how
+   * often schools close (the record counts a no-reason closing on such a day as unknown, so
+   * its 1% is the floor, not a measured rate; docs/predict.md, "Alert-day candidates against
+   * our competitor's board (modelfix)"). "Low" only where it is. */
   calm: (p: number) =>
-    `No winter warning or advisory is out. Schools ${oftenWords(p)[0]} on days like this.`,
+    p <= LOW_POINTS
+      ? 'No winter warning or advisory is out, so the chance is low. Snow with no winter alert, floods, thunderstorms, wind and fog do not change it.'
+      : 'No winter warning or advisory is out. Snow with no winter alert, floods, thunderstorms, wind and fog do not change this chance.',
+  /** The day after a day off (``none_after``: with ``serve.anchor`` on, an advisory day after a
+   * day off is a class day, so only a no-alert day takes this base), with no claim of how often
+   * schools stay closed (the record holds 1 such day of 2). */
   after: (p: number) =>
-    `School was off the day before. Schools here ${oftenWords(p)[1]} the next day.`,
+    p <= LOW_POINTS
+      ? 'School was off the day before. No winter alert is out now, so the chance is low.'
+      : 'School was off the day before. No winter alert is out now.',
   alertDays: (alert: string, p: number) =>
     `${anAlert(alertOf(alert))} is out. Schools here ${oftenWords(p)[0]} on days like this.`,
 };

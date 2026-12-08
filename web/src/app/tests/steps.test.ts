@@ -308,10 +308,24 @@ describe('the why in plain words', () => {
       },
     ]);
     expect(view?.total).toEqual({ label: 'All together', number: '1%' });
+    // What the chance leaves out, never how often schools close (the record counts a closing
+    // with no reason on a no-alert day as unknown, so its 1% is the floor).
     expect(view?.headline).toBe(
-      'No winter warning or advisory is out. Schools almost never close on days like this.',
+      'No winter warning or advisory is out, so the chance is low. Snow with no winter alert, floods, thunderstorms, wind and fog do not change it.',
     );
     expect(view?.habit.end).toBe('Thursday’s 1% does not come from storm warning days.');
+    if (view !== null) readsPlain(view);
+  });
+
+  it('says of the day after a day off what is out, never how often schools stay closed', () => {
+    const after = {
+      base: { kind: 'day_after', points: 1, live: false },
+      reasons: [],
+    } as unknown as WhyDetail;
+    const view = stepsView(input(after, 0.01));
+    expect(view?.headline).toBe(
+      'School was off the day before. No winter alert is out now, so the chance is low.',
+    );
     if (view !== null) readsPlain(view);
   });
 

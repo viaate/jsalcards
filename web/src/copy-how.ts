@@ -51,6 +51,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     section('Which alerts count', [
       'Storm warnings are winter storm, ice storm, blizzard and lake effect snow warnings. Where they happen, hurricane and tropical storm warnings count too.',
       'Winter advisories are winter weather, freezing rain and lake effect snow advisories. Cold warnings are extreme cold and wind chill warnings.',
+      'Alerts for floods, thunderstorms, tornadoes, high wind and fog do not count.',
       'An alert counts for a district when it covers at least half of its main schools. An alert for high places counts at schools up high, and at schools up to 500 feet below. It also counts where we do not know a school’s height.',
       'A district’s main schools are its schools that are not charter or online schools. A district of only charter or online schools uses all of them.',
     ]),
@@ -84,6 +85,8 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
+      'On these days, the snow forecast does not change the chance.',
+      'On these days, we count a past closing only when the list says it was for the weather. Few lists say why, so the chance stays low.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [
