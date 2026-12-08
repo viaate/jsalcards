@@ -246,13 +246,25 @@ def test_a_pass_counts_the_blocks_its_share_left_out(
     found = ingest.morning.day(now.date())
     assert found is not None
     assert found.slots[slot_of(now)].left_out == 1
+    # over the cap (2 blocked, cap 1) the standing block counts: none left out
+    ingest.blocks = Blocks(
+        frozenset({"synthetic-held", "synthetic-new"}), frozenset({"synthetic-held"}), 1
+    )
+    caplog.clear()
+    later = now + timedelta(minutes=5)
+    with caplog.at_level(logging.INFO, logger="snowlight.live.ingest"):
+        ingest.run_pass([SourceRead(A, ReadOutcome.OK, later, CLOSED)], later)
+    health = json.loads((tmp_path / "run" / "health.json").read_text())
+    assert health["blocks"] == {"blocked": 2, "standing": 1, "left_out": 0, "cap": 1}
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("pass:"))
+    assert line.endswith("; blocks: 2 blocked, 1 standing, 0 left out (cap 1)")
 
 
 def test_a_pass_leaves_the_refused_re_reads_of_its_standing_blocks_out_of_its_own_reads(
     tmp_path: Path,
 ) -> None:
-    good = [f"gray-synthetic-ok-{n}" for n in range(10)]
-    held = [f"gray-synthetic-held-{n}" for n in range(8)]
+    good = [f"synthetic-ok-{n}" for n in range(10)]
+    held = [f"synthetic-held-{n}" for n in range(8)]
     now = at("2026-11-17 13:05")
 
     def run(blocks: Blocks, name: str) -> tuple[Exit, float]:

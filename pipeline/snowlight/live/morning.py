@@ -247,6 +247,8 @@ class Slot:
             not isinstance(left_out, int) or isinstance(left_out, bool) or left_out < 0
         ):
             raise ValueError("a slot's left_out is a count")
+        if left_out == 0:  # none left out: kept as absent, as record and to_json keep it
+            left_out = None
         return cls(
             shown={str(item) for item in value["shown"]},
             reads=reads,

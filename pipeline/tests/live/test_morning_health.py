@@ -97,6 +97,10 @@ def test_a_slot_s_left_out_is_a_count() -> None:
     slot = Slot.from_json(old)
     assert slot.left_out is None
     assert json.dumps(slot.to_json(), sort_keys=True) == json.dumps(old, sort_keys=True)
+    # a 0 is none left out: read as absent and written back without the key
+    zero = Slot.from_json({**old, "left_out": 0})
+    assert zero.left_out is None
+    assert json.dumps(zero.to_json(), sort_keys=True) == json.dumps(old, sort_keys=True)
 
 
 def test_a_pass_records_its_gate_share_and_what_each_read_source_named(tmp_path: Path) -> None:
