@@ -434,7 +434,9 @@ shadow is never fresher than the pass could be.
   locked before any C was scored.
 - Nothing in C can stop a pair: any failure is caught per issue and logged, and the pair is still
   written; the backfill asks again next run. A missing or other `trial.json` makes no C at all,
-  one line. An index or fits file that does not read is never written over.
+  one line. An index or fits file that does not read is never written over. A read of either
+  that fails (the host answering with an error) makes no C that run, rather than a C made with
+  the wrong fit; the backfill makes it the next run.
 
 ### A and C on the same rows
 

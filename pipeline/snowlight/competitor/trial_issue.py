@@ -597,17 +597,21 @@ class Maker:
 
 def maker_of(store: Store, read: Read | None = None) -> Maker | None:
     """The run's maker (``read``: C's own blend read), or ``None`` with one line when C cannot
-    be made this run (the model or the settings do not hold, or the index does not read: then it
-    is never written over)."""
+    be made this run: the model or the settings do not hold, the index does not read (it is then
+    never written over), or a read of the index or the fits failed (the host answered with an
+    error: no C rather than a C made with the wrong fit; the backfill makes it next run with the
+    fit made by the paired file's time, so the same one). A fits file that reads but does not
+    parse makes C from the committed base, logged (it is never written over)."""
     try:
         settings = trial.load_settings()
         model = trial.load_model(settings.model.sha256)
         index = index_of(store.read(INDEX_KEY))
-    except (trial.TrialError, TrialFileError, OSError) as error:
+        held_fits = store.read(FITS_KEY)
+    except Exception as error:  # nothing in C may stop a pair: no C this run
         _out(f"competitor: trial: no C this run ({error})")
         return None
     try:
-        fits = tuple(fits_of(store.read(FITS_KEY)))
+        fits = tuple(fits_of(held_fits))
     except TrialFileError as error:
         _out(f"competitor: trial: C from the committed base this run ({error})")
         fits = ()

@@ -23,7 +23,7 @@ from snowlight.competitor import (
     trial_issue,
 )
 from snowlight.competitor.pairs import Issue, PairFile
-from snowlight.live.publishers import DirPublisher
+from snowlight.live.publishers import DirPublisher, PublishError
 from snowlight.predict import trial
 
 START = datetime(2026, 12, 7, 3, tzinfo=UTC)
@@ -358,6 +358,36 @@ def test_no_c_without_the_model_and_a_failure_in_c_never_stops_the_pair(
     assert store.read(trial_issue.key_of(DAY, Issue.MORNING)) is None
     assert store.read(trial_issue.INDEX_KEY) is None
     assert "no C (ValueError" in capsys.readouterr().out
+
+
+class Failing(DirPublisher):
+    """A folder host whose reads of some keys fail as the live writer's do (HTTP 502)."""
+
+    def __init__(self, root: Path, bad: set[str]) -> None:
+        super().__init__(root)
+        object.__setattr__(self, "bad", bad)
+
+    def read(self, key: str) -> bytes | None:
+        if key in self.bad:  # type: ignore[attr-defined]
+            raise PublishError(f"read {key}: HTTP 502")
+        return super().read(key)
+
+
+def test_a_failed_read_of_the_trial_s_index_or_fits_makes_no_c_and_never_stops_the_pairs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = _world(_predictions())
+    at = datetime(2026, 12, 7, 16, tzinfo=UTC)
+    for bad in (trial_issue.INDEX_KEY, trial_issue.FITS_KEY):
+        store = Failing(tmp_path / bad.replace("/", "-"), {bad})
+        store.write({trial_issue.FITS_KEY: trial_issue.fits_bytes([])})
+        assert trial_issue.maker_of(store) is None  # not C from the base fit: C waits a run
+        assert "no C this run (read v1/competitor/trial/" in capsys.readouterr().out
+        made = cli.run_issues(
+            world, store, _zips(world), [(DAY, Issue.MORNING)], _clock(at), trial=None
+        )
+        assert made == 1
+        assert store.read(pairs.key_of(DAY, Issue.MORNING)) is not None
 
 
 def test_an_index_that_does_not_read_is_never_written_over(tmp_path: Path) -> None:
