@@ -184,12 +184,12 @@ def test_chance_reproduces_the_fitted_model() -> None:
     keys = np.array([fixture["keys"][f"{r['state']}|{r['winter']}"] for r in rows])
     # Inactive rows keep the chance without C (model2's C_before); active rows take C.
     plain = np.where(active, trial.chance(model, a, snow, ice, warning, morning), a)
-    np.testing.assert_allclose(plain, _inputs(rows, "p_globals"), rtol=0, atol=1e-9)
+    np.testing.assert_allclose(plain, _inputs(rows, "p_globals"), rtol=0, atol=1e-12)
     keyed = np.where(active, trial.chance(model, a, snow, ice, warning, morning, keys), a)
-    np.testing.assert_allclose(keyed, _inputs(rows, "p_keys"), rtol=0, atol=1e-9)
+    np.testing.assert_allclose(keyed, _inputs(rows, "p_keys"), rtol=0, atol=1e-12)
     eta = trial.design(model, a, snow, ice, warning, morning) @ model.beta + keys
     lin = np.where(active, eta, trial.logit(a, model.offset_clip))
-    np.testing.assert_allclose(lin, _inputs(rows, "eta_keys"), rtol=0, atol=1e-9)
+    np.testing.assert_allclose(lin, _inputs(rows, "eta_keys"), rtol=0, atol=1e-12)
     assert active.sum() > 300
     assert (~active).sum() > 20
     assert len({r["state"] for r in rows}) > 5

@@ -337,7 +337,7 @@ district, no day, no outcome. Its sha256 is pinned in `pipeline/config/trial.yam
 a test holds it), and a file of another sha256 makes no C (one line). A parity fixture
 (`tests/predict/fixtures/trial_parity.json`: 400 frame rows' inputs, stratified by source and
 active, with round 2's own predictions under the committed globals, with and without the fit's
-state keys; no district, day or outcome) is reproduced by `trial.chance` to 1e-9.
+state keys; no district, day or outcome) is reproduced by `trial.chance` to 1e-12.
 
 **Where it applies** (`trial.active`, one predicate the job uses and stage 2's pass will): a
 district's own storm-class day at the issue (advisory, cold, lake snow, snow warning, ice storm or
