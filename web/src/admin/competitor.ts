@@ -1,7 +1,8 @@
 /**
  * The admin's Competitor tab: the scoreboard the competitor job publishes on the live host
  * (v1/competitor/scoreboard.json, docs/competitor.md), read and checked. Our chance and our
- * competitor's formula are scored on the same rows; nothing here moves a published chance.
+ * competitor's formula are scored on the same rows, and with them C, the trial (A the public
+ * chance, B the competitor's formula); nothing here moves a published chance.
  */
 
 import type { DataFiles } from '../data/files';
@@ -136,6 +137,116 @@ export interface Scoreboard {
   /** Only the closings and delays of days with winter weather either side could see. */
   readonly live_winter: Board | null;
   readonly backtest: Board | null;
+  /** A, B and C on the trial's rows (docs/competitor.md, "C, the trial"), or null without it. */
+  readonly trial: Trial | null;
+}
+
+/** The trial's 8 measures, in the rule's order. */
+export type TrialMeasure =
+  'auc' | 'brier' | 'ece' | 'prec50' | 'fa_at_a_recall' | 'prec90' | 'prec99' | 'log_loss';
+export const TRIAL_MEASURES: readonly TrialMeasure[] = [
+  'auc',
+  'brier',
+  'ece',
+  'prec50',
+  'fa_at_a_recall',
+  'prec90',
+  'prec99',
+  'log_loss',
+];
+/** Where a higher value is the better one; lower is better for the rest. */
+export const HIGHER_IS_BETTER: ReadonlySet<TrialMeasure> = new Set([
+  'auc',
+  'prec50',
+  'prec90',
+  'prec99',
+]);
+export type TrialVerdict = 'pass' | 'block' | 'neutral';
+export type TrialRuleName =
+  | 'closing_storms'
+  | 'closed_district_days'
+  | 'mo_closing_storms'
+  | 'measures'
+  | 'gain_storms'
+  | 'gain_days'
+  | 'missouri'
+  | 'last6';
+
+/** One chance's 8 measures (null: no calls, or one class only) and its calls' weight. */
+export interface TrialSide {
+  readonly values: Readonly<Record<TrialMeasure, number | null>>;
+  readonly calls50: number;
+  readonly calls90: number;
+  readonly calls99: number;
+}
+
+export interface TrialRuleLine {
+  readonly name: TrialRuleName;
+  readonly met: boolean;
+  /** A count, a score, or [A, C] Brier scores; null where nothing is measured yet. */
+  readonly value: number | readonly [number | null, number | null] | null;
+  /** The count it needs, where the condition is a count. */
+  readonly need: number | null;
+  /** The measures that block, on the measures line. */
+  readonly blocks: readonly string[];
+}
+
+export interface TrialHistory {
+  readonly at: string;
+  readonly action: string;
+  readonly through: string | null;
+}
+
+export interface TrialStorm {
+  readonly region: string;
+  readonly first: string;
+}
+
+export interface Trial {
+  readonly start: string | null;
+  readonly checkedThrough: string | null;
+  readonly held: boolean;
+  readonly gaveUp: readonly string[];
+  readonly rows: number;
+  readonly schools: number | null;
+  readonly closedDistrictDays: number;
+  readonly closingStorms: readonly TrialStorm[];
+  readonly moClosingStorms: number;
+  readonly a: TrialSide | null;
+  readonly c: TrialSide | null;
+  readonly verdicts: Readonly<Partial<Record<TrialMeasure, TrialVerdict>>>;
+  readonly gain: {
+    readonly value: number | null;
+    readonly storms: readonly [number, number] | null;
+    readonly days: readonly [number, number] | null;
+  } | null;
+  readonly missouri: {
+    readonly rows: number;
+    readonly closedDistrictDays: number;
+    readonly closingStorms: number;
+    readonly a: number | null;
+    readonly c: number | null;
+  } | null;
+  readonly last6: {
+    readonly storms: readonly TrialStorm[];
+    readonly a: number | null;
+    readonly c: number | null;
+  } | null;
+  readonly rule: readonly TrialRuleLine[];
+  /** A, B and C on the board's own rows (B is compared there only). */
+  readonly board: {
+    readonly rows: number;
+    readonly a: TrialSide;
+    readonly b: TrialSide;
+    readonly c: TrialSide;
+  } | null;
+  /** What switch.json says (null: it does not read). Stage 1 serves A whatever it says. */
+  readonly served: 'A' | 'C' | null;
+  readonly since: string | null;
+  readonly history: readonly TrialHistory[];
+  readonly killSwitch: 'auto' | 'off' | null;
+  /** The trial's part of the score run did not read or failed. */
+  readonly failed: boolean;
 }
 
 type Raw = Record<string, unknown>;
@@ -331,7 +442,137 @@ export function parseScoreboard(raw: unknown): Scoreboard | null {
     live: boardOf(raw.live),
     live_winter: boardOf(raw.live_winter),
     backtest: boardOf(raw.backtest),
+    trial: trialOf(raw.trial),
   };
+}
+
+function trialSide(raw: unknown): TrialSide | null {
+  if (!isObject(raw)) return null;
+  const values: Partial<Record<TrialMeasure, number | null>> = {};
+  for (const name of TRIAL_MEASURES) values[name] = num(raw[name]);
+  if (values.brier === null || values.brier === undefined) return null;
+  return {
+    values: values as Record<TrialMeasure, number | null>,
+    calls50: num(raw.calls50) ?? 0,
+    calls90: num(raw.calls90) ?? 0,
+    calls99: num(raw.calls99) ?? 0,
+  };
+}
+
+const RULE_NAMES: readonly TrialRuleName[] = [
+  'closing_storms',
+  'closed_district_days',
+  'mo_closing_storms',
+  'measures',
+  'gain_storms',
+  'gain_days',
+  'missouri',
+  'last6',
+];
+
+/** A region storm's id, `region:YYYY-MM-DD`, or null. */
+export function stormOf(raw: unknown): TrialStorm | null {
+  const id = text(raw);
+  if (id === null) return null;
+  const at = id.lastIndexOf(':');
+  if (at <= 0) return null;
+  const first = id.slice(at + 1);
+  return /^\d{4}-\d{2}-\d{2}$/.test(first) ? { region: id.slice(0, at), first } : null;
+}
+
+function pairOf(raw: unknown): readonly [number, number] | null {
+  const items = list(raw);
+  const low = num(items[0]);
+  const high = num(items[1]);
+  return low !== null && high !== null ? [low, high] : null;
+}
+
+function ruleLine(raw: unknown): TrialRuleLine | null {
+  if (!isObject(raw)) return null;
+  const name = RULE_NAMES.find((item) => item === raw.name);
+  if (name === undefined) return null;
+  const items = list(raw.value);
+  let value: TrialRuleLine['value'] = num(raw.value);
+  if (Array.isArray(raw.value)) value = [num(items[0]), num(items[1])];
+  const blocks = isObject(raw.value)
+    ? kept(list(raw.value.blocks), (item) => text(item))
+    : ([] as string[]);
+  return { name, met: raw.met === true, value, need: num(raw.need), blocks };
+}
+
+/** The scoreboard's `trial` key, or null when there is none (an older scoreboard). */
+export function trialOf(raw: unknown): Trial | null {
+  if (!isObject(raw)) return null;
+  const verdicts: Partial<Record<TrialMeasure, TrialVerdict>> = {};
+  const rawVerdicts = isObject(raw.verdicts) ? raw.verdicts : {};
+  for (const name of TRIAL_MEASURES) {
+    const found = rawVerdicts[name];
+    if (found === 'pass' || found === 'block' || found === 'neutral') verdicts[name] = found;
+  }
+  const measures = isObject(raw.measures) ? raw.measures : {};
+  const gain = isObject(raw.gain) ? raw.gain : null;
+  const mo = isObject(raw.missouri) ? raw.missouri : null;
+  const last6 = isObject(raw.last6) ? raw.last6 : null;
+  const board = isObject(raw.board) ? raw.board : null;
+  const boardA = board === null ? null : trialSide(board.A);
+  const boardB = board === null ? null : trialSide(board.B);
+  const boardC = board === null ? null : trialSide(board.C);
+  const served = raw.served === 'A' || raw.served === 'C' ? raw.served : null;
+  const killSwitch =
+    raw.kill_switch === 'auto' || raw.kill_switch === 'off' ? raw.kill_switch : null;
+  return {
+    start: text(raw.start),
+    checkedThrough: text(raw.checked_through),
+    held: typeof raw.hold === 'string',
+    gaveUp: kept(list(raw.gave_up), (item) => text(item)),
+    rows: num(raw.rows) ?? 0,
+    schools: num(raw.schools),
+    closedDistrictDays: num(raw.closed_district_days) ?? 0,
+    closingStorms: kept(list(raw.closing_storms), stormOf),
+    moClosingStorms: list(raw.mo_closing_storms).length,
+    a: trialSide(measures.A),
+    c: trialSide(measures.C),
+    verdicts,
+    gain:
+      gain === null
+        ? null
+        : { value: num(gain.value), storms: pairOf(gain.storms90), days: pairOf(gain.days90) },
+    missouri:
+      mo === null
+        ? null
+        : {
+            rows: num(mo.rows) ?? 0,
+            closedDistrictDays: num(mo.closed_district_days) ?? 0,
+            closingStorms: num(mo.closing_storms) ?? 0,
+            a: num(mo.A),
+            c: num(mo.C),
+          },
+    last6:
+      last6 === null
+        ? null
+        : { storms: kept(list(last6.storms), stormOf), a: num(last6.A), c: num(last6.C) },
+    rule: kept(list(raw.rule), ruleLine),
+    board:
+      board !== null && boardA !== null && boardB !== null && boardC !== null
+        ? { rows: num(board.rows) ?? 0, a: boardA, b: boardB, c: boardC }
+        : null,
+    served,
+    since: text(raw.since),
+    history: kept(list(raw.history), (item): TrialHistory | null => {
+      if (!isObject(item)) return null;
+      const at = text(item.at);
+      const action = text(item.action);
+      return at === null || action === null ? null : { at, action, through: text(item.through) };
+    }),
+    killSwitch,
+    failed: typeof raw.error === 'string' || typeof raw.switch_error === 'string',
+  };
+}
+
+/** Which of two values is better on a measure, or null where either is missing or they tie. */
+export function better(name: TrialMeasure, one: number | null, other: number | null): boolean {
+  if (one === null || other === null) return false;
+  return HIGHER_IS_BETTER.has(name) ? one > other : one < other;
 }
 
 /**

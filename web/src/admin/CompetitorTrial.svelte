@@ -1,0 +1,319 @@
+<script lang="ts">
+  import { accountFormat, adminCopy } from '../copy-account';
+  import {
+    TRIAL_MEASURES,
+    better,
+    type Trial,
+    type TrialMeasure,
+    type TrialRuleLine,
+    type TrialSide,
+    type TrialStorm,
+  } from './competitor';
+
+  interface Props {
+    trial: Trial;
+  }
+
+  let { trial }: Props = $props();
+
+  const copy = adminCopy.competitor.trial;
+  const groups = adminCopy.competitor.groups as Readonly<Record<string, string>>;
+  const measureNames = copy.measures as Readonly<Record<string, string>>;
+  const COUNTS = ['calls50', 'calls90', 'calls99'] as const;
+  const PERCENTS: ReadonlySet<TrialMeasure> = new Set(['prec50', 'prec90', 'prec99']);
+
+  function value(name: TrialMeasure, side: TrialSide): string {
+    const found = side.values[name];
+    if (found === null) return '';
+    if (PERCENTS.has(name)) return accountFormat.share(found);
+    if (name === 'fa_at_a_recall') return accountFormat.number(Math.round(found));
+    return accountFormat.score(found);
+  }
+
+  function region(name: string): string {
+    return groups[name] ?? name;
+  }
+
+  function storm(item: TrialStorm): string {
+    return `${region(item.region)} · ${accountFormat.scoredDay(item.first)}`;
+  }
+
+  function action(name: string): string {
+    if (name === 'switch') return copy.actions.switch;
+    if (name === 'revert') return copy.actions.revert;
+    return name.endsWith('served A') ? copy.fresh : name;
+  }
+
+  function brier(found: number | null): string {
+    return found === null ? '' : accountFormat.score(found);
+  }
+
+  function now(line: TrialRuleLine): string {
+    const found = line.value;
+    if (line.name === 'measures') {
+      return line.blocks.length === 0
+        ? copy.noBlock
+        : line.blocks.map((name) => measureNames[name] ?? name).join(' · ');
+    }
+    if (found === null) return '';
+    if (typeof found === 'number') {
+      return line.name.startsWith('gain')
+        ? accountFormat.signedScore(found)
+        : accountFormat.number(found);
+    }
+    return `${copy.a} ${brier(found[0])} · ${copy.c} ${brier(found[1])}`;
+  }
+</script>
+
+<section class="trial" data-testid="competitor-trial">
+  <h4>{copy.title}</h4>
+  <p class="legend" data-testid="competitor-trial-legend">{copy.legend}</p>
+  <p class="muted intro">{copy.intro}</p>
+  {#if trial.failed}
+    <p class="muted">{copy.failed}</p>
+  {/if}
+  <div class="tiles">
+    <div class="tile">
+      <span class="value">{trial.served ?? ''}</span><span class="label">{copy.switchSays}</span>
+    </div>
+    {#if trial.since !== null}
+      <div class="tile">
+        <span class="value small">{accountFormat.when(trial.since)}</span><span class="label"
+          >{copy.since}</span
+        >
+      </div>
+    {/if}
+    <div class="tile">
+      <span class="value small"
+        >{trial.checkedThrough === null ? '' : accountFormat.scoredDay(trial.checkedThrough)}</span
+      ><span class="label">{copy.checked}</span>
+    </div>
+    <div class="tile">
+      <span class="value small">{trial.killSwitch === 'off' ? copy.killOff : copy.killAuto}</span
+      ><span class="label">{copy.killSwitch}</span>
+    </div>
+  </div>
+  {#if trial.served === 'C'}
+    <p class="note" data-testid="competitor-trial-stage">{copy.ruleMet}</p>
+  {/if}
+  {#if trial.held}
+    <p class="muted">{copy.held}</p>
+  {/if}
+  {#if trial.gaveUp.length > 0}
+    <p class="muted">
+      {copy.gaveUp}: {trial.gaveUp.map((day) => accountFormat.scoredDay(day)).join(' · ')}
+    </p>
+  {/if}
+
+  {#if trial.a === null || trial.c === null}
+    <p class="muted">{trial.checkedThrough === null ? copy.notChecked : copy.none}</p>
+  {:else}
+    {@const a = trial.a}
+    {@const c = trial.c}
+    <h4>{copy.ruleRows}</h4>
+    <div class="scroll">
+      <table data-testid="competitor-trial-measures">
+        <thead>
+          <tr><th>{copy.measure}</th><th>{copy.a}</th><th>{copy.c}</th><th>{copy.verdict}</th></tr>
+        </thead>
+        <tbody>
+          {#each TRIAL_MEASURES as name (name)}
+            {@const verdict = trial.verdicts[name]}
+            <tr>
+              <th scope="row">{copy.measures[name]}</th>
+              <td class:best={better(name, a.values[name], c.values[name])}>{value(name, a)}</td>
+              <td class:best={better(name, c.values[name], a.values[name])}>{value(name, c)}</td>
+              <td>{verdict === undefined ? '' : copy.verdicts[verdict]}</td>
+            </tr>
+          {/each}
+          {#each COUNTS as name (name)}
+            <tr>
+              <th scope="row">{copy[name]}</th>
+              <td>{accountFormat.number(Math.round(a[name]))}</td>
+              <td>{accountFormat.number(Math.round(c[name]))}</td>
+              <td></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tiles">
+      <div class="tile">
+        <span class="value">{accountFormat.number(trial.rows)}</span><span class="label"
+          >{copy.rows}</span
+        >
+      </div>
+      <div class="tile">
+        <span class="value">{accountFormat.number(trial.closingStorms.length)}</span><span
+          class="label">{copy.closingStorms}</span
+        >
+      </div>
+      <div class="tile">
+        <span class="value">{accountFormat.number(trial.closedDistrictDays)}</span><span
+          class="label">{copy.closedDistrictDays}</span
+        >
+      </div>
+      {#if trial.gain !== null && trial.gain.value !== null}
+        <div class="tile">
+          <span class="value">{accountFormat.signedScore(trial.gain.value)}</span><span
+            class="label">{copy.gain}</span
+          >
+        </div>
+      {/if}
+      {#if trial.gain?.storms}
+        <div class="tile">
+          <span class="value small"
+            >{accountFormat.scoreRange(trial.gain.storms[0], trial.gain.storms[1])}</span
+          ><span class="label">{copy.stormRange}</span>
+        </div>
+      {/if}
+      {#if trial.gain?.days}
+        <div class="tile">
+          <span class="value small"
+            >{accountFormat.scoreRange(trial.gain.days[0], trial.gain.days[1])}</span
+          ><span class="label">{copy.dayRange}</span>
+        </div>
+      {/if}
+    </div>
+
+    <div class="scroll">
+      <table data-testid="competitor-trial-groups">
+        <thead>
+          <tr>
+            <th></th>
+            <th>{copy.rows}</th>
+            <th>{copy.closingStorms}</th>
+            <th>{copy.a}</th>
+            <th>{copy.c}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#if trial.missouri !== null}
+            <tr>
+              <th scope="row">{copy.missouri}</th>
+              <td>{accountFormat.number(trial.missouri.rows)}</td>
+              <td>{accountFormat.number(trial.missouri.closingStorms)}</td>
+              <td>{brier(trial.missouri.a)}</td>
+              <td>{brier(trial.missouri.c)}</td>
+            </tr>
+          {/if}
+          {#if trial.last6 !== null}
+            <tr>
+              <th scope="row">{copy.last6}</th>
+              <td></td>
+              <td>{accountFormat.number(trial.last6.storms.length)}</td>
+              <td>{brier(trial.last6.a)}</td>
+              <td>{brier(trial.last6.c)}</td>
+            </tr>
+          {/if}
+        </tbody>
+      </table>
+    </div>
+    {#if trial.last6 !== null && trial.last6.storms.length > 0}
+      <p class="muted storms">
+        {copy.last6}: {trial.last6.storms.map((item) => storm(item)).join(', ')}
+      </p>
+    {/if}
+
+    {#if trial.board !== null}
+      {@const board = trial.board}
+      <h4>{copy.boardRows}</h4>
+      <div class="scroll">
+        <table data-testid="competitor-trial-board">
+          <thead>
+            <tr><th>{copy.measure}</th><th>{copy.a}</th><th>{copy.b}</th><th>{copy.c}</th></tr>
+          </thead>
+          <tbody>
+            {#each TRIAL_MEASURES as name (name)}
+              <tr>
+                <th scope="row">{copy.measures[name]}</th>
+                <td>{value(name, board.a)}</td>
+                <td>{value(name, board.b)}</td>
+                <td>{value(name, board.c)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  {/if}
+
+  <h4>{copy.rule}</h4>
+  <div class="scroll">
+    <table data-testid="competitor-trial-rule">
+      <thead>
+        <tr><th></th><th>{copy.now}</th><th>{copy.need}</th><th></th></tr>
+      </thead>
+      <tbody>
+        {#each trial.rule as line (line.name)}
+          <tr>
+            <th scope="row">{copy.rules[line.name]}</th>
+            <td>{now(line)}</td>
+            <td>{line.need === null ? '' : accountFormat.number(line.need)}</td>
+            <td class:best={line.met}>{line.met ? copy.met : copy.notMet}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+
+  <h4>{copy.history}</h4>
+  {#if trial.history.length === 0}
+    <p class="muted">{copy.noHistory}</p>
+  {:else}
+    <ul class="history">
+      {#each [...trial.history].reverse() as entry (`${entry.at}|${entry.action}`)}
+        <li>
+          {accountFormat.when(entry.at)} · {action(entry.action)}{#if entry.through !== null}
+            · {copy.checked} {accountFormat.scoredDay(entry.through)}{/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<style>
+  .trial {
+    margin-top: 24px;
+  }
+
+  .legend {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .intro,
+  .storms {
+    margin: 0 0 12px;
+    font-size: 13px;
+    line-height: 19px;
+  }
+
+  .note {
+    margin: 0 0 12px;
+    font-size: 13px;
+  }
+
+  .value.small {
+    font-size: 15px;
+  }
+
+  td.best {
+    font-weight: 600;
+  }
+
+  .history {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  h4 {
+    margin: 20px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+</style>

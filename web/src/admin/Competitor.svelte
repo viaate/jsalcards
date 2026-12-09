@@ -17,6 +17,7 @@
     type Winner,
   } from './competitor';
   import { adminLiveFetch } from './live-read';
+  import TrialSection from './CompetitorTrial.svelte';
   import ZipDays from './CompetitorZipDays.svelte';
 
   interface Props {
@@ -409,6 +410,9 @@
       {/if}
       <ZipDays title={copy.worstOurs} rows={shown.worstOurs} />
       <ZipDays title={copy.worstTheirs} rows={shown.worstTheirs} />
+    {/if}
+    {#if board.trial !== null}
+      <TrialSection trial={board.trial} />
     {/if}
     <button
       class="button refresh"

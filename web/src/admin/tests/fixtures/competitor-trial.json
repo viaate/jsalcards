@@ -1,0 +1,275 @@
+{
+  "backtest": null,
+  "generated_at": "2027-03-22T13:00:00Z",
+  "live": {
+    "rows": 0
+  },
+  "live_winter": {
+    "rows": 0
+  },
+  "schema_version": 1,
+  "trial": {
+    "board": {
+      "A": {
+        "auc": 0.811733,
+        "brier": 0.181202,
+        "calls50": 2969.0,
+        "calls90": 1627.0,
+        "calls99": 741.0,
+        "ece": 0.111754,
+        "fa_at_a_recall": 724.0,
+        "log_loss": 0.618495,
+        "prec50": 0.756147,
+        "prec90": 0.804548,
+        "prec99": 0.700405
+      },
+      "B": {
+        "auc": 0.789989,
+        "brier": 0.197717,
+        "calls50": 2960.0,
+        "calls90": 1404.0,
+        "calls99": 923.0,
+        "ece": 0.113003,
+        "fa_at_a_recall": 831.0,
+        "log_loss": 0.672223,
+        "prec50": 0.737162,
+        "prec90": 0.801994,
+        "prec99": 0.817985
+      },
+      "C": {
+        "auc": 0.857408,
+        "brier": 0.154384,
+        "calls50": 3021.0,
+        "calls90": 1068.0,
+        "calls99": 144.0,
+        "ece": 0.065983,
+        "fa_at_a_recall": 678.0,
+        "log_loss": 0.465501,
+        "prec50": 0.761668,
+        "prec90": 0.947566,
+        "prec99": 0.972222
+      },
+      "rows": 1840,
+      "schools": 5472.0
+    },
+    "c_files": 140,
+    "checked_through": "2027-03-19",
+    "closed_district_days": 472,
+    "closing_storms": [
+      "northeast:2026-12-14",
+      "ohio_valley:2026-12-23",
+      "south:2026-12-23",
+      "northeast:2026-12-28",
+      "ohio_valley:2027-01-06",
+      "south:2027-01-06",
+      "northeast:2027-01-11",
+      "ohio_valley:2027-01-20",
+      "south:2027-01-20",
+      "ohio_valley:2027-01-25",
+      "south:2027-01-25",
+      "ohio_valley:2027-02-03",
+      "south:2027-02-03",
+      "northeast:2027-02-08",
+      "ohio_valley:2027-02-17",
+      "south:2027-02-17"
+    ],
+    "fit_through": "2027-02-18",
+    "fits": 20,
+    "gain": {
+      "days90": [0.023242, 0.030265],
+      "reps": 1000,
+      "storms90": [0.023688, 0.02994],
+      "value": 0.026818
+    },
+    "gave_up": [],
+    "history": [
+      {
+        "action": "switch",
+        "at": "2027-02-04T13:00:00Z",
+        "numbers": {
+          "closed_district_days": 366,
+          "closing_storms": 13,
+          "gain": {
+            "days90": [0.023995, 0.031687],
+            "reps": 1000,
+            "storms90": [0.024466, 0.031185],
+            "value": 0.027756
+          },
+          "last6": {
+            "A": 0.208335,
+            "C": 0.181116,
+            "storms": [
+              "ohio_valley:2027-01-20",
+              "south:2027-01-20",
+              "ohio_valley:2027-01-25",
+              "south:2027-01-25",
+              "ohio_valley:2027-02-03",
+              "south:2027-02-03"
+            ]
+          },
+          "measures": {
+            "A": {
+              "auc": 0.808206,
+              "brier": 0.18239,
+              "calls50": 2258.0,
+              "calls90": 1197.0,
+              "calls99": 538.0,
+              "ece": 0.112512,
+              "fa_at_a_recall": 538.0,
+              "log_loss": 0.61748,
+              "prec50": 0.761736,
+              "prec90": 0.80284,
+              "prec99": 0.69145
+            },
+            "C": {
+              "auc": 0.856428,
+              "brier": 0.154635,
+              "calls50": 2284.0,
+              "calls90": 772.0,
+              "calls99": 90.0,
+              "ece": 0.070752,
+              "fa_at_a_recall": 502.0,
+              "log_loss": 0.462797,
+              "prec50": 0.768827,
+              "prec90": 0.96114,
+              "prec99": 0.955556
+            }
+          },
+          "missouri": {
+            "A": 0.220362,
+            "C": 0.191214,
+            "closed_district_days": 50,
+            "closing_storms": 2,
+            "rows": 184
+          }
+        },
+        "through": "2027-02-03"
+      }
+    ],
+    "hold": null,
+    "kill_switch": "auto",
+    "last6": {
+      "A": 0.184202,
+      "C": 0.158035,
+      "storms": [
+        "south:2027-01-25",
+        "ohio_valley:2027-02-03",
+        "south:2027-02-03",
+        "northeast:2027-02-08",
+        "ohio_valley:2027-02-17",
+        "south:2027-02-17"
+      ]
+    },
+    "measures": {
+      "A": {
+        "auc": 0.811733,
+        "brier": 0.181202,
+        "calls50": 2969.0,
+        "calls90": 1627.0,
+        "calls99": 741.0,
+        "ece": 0.111754,
+        "fa_at_a_recall": 724.0,
+        "log_loss": 0.618495,
+        "prec50": 0.756147,
+        "prec90": 0.804548,
+        "prec99": 0.700405
+      },
+      "C": {
+        "auc": 0.857408,
+        "brier": 0.154384,
+        "calls50": 3021.0,
+        "calls90": 1068.0,
+        "calls99": 144.0,
+        "ece": 0.065983,
+        "fa_at_a_recall": 678.0,
+        "log_loss": 0.465501,
+        "prec50": 0.761668,
+        "prec90": 0.947566,
+        "prec99": 0.972222
+      }
+    },
+    "missouri": {
+      "A": 0.220362,
+      "C": 0.191214,
+      "closed_district_days": 50,
+      "closing_storms": 2,
+      "rows": 184
+    },
+    "mo_closing_storms": ["ohio_valley:2026-12-23", "ohio_valley:2027-01-25"],
+    "model_sha256": "3d18950e958eb98b50e9faa2b18c00e8ca0a6794efe36d519e968270dc19735c",
+    "note": "the rule is met; C is not served until the pass path ships",
+    "pending": null,
+    "reverted": false,
+    "rows": 1840,
+    "rule": [
+      {
+        "met": true,
+        "name": "closing_storms",
+        "need": 8,
+        "value": 16
+      },
+      {
+        "met": true,
+        "name": "closed_district_days",
+        "need": 300,
+        "value": 472
+      },
+      {
+        "met": true,
+        "name": "mo_closing_storms",
+        "need": 2,
+        "value": 2
+      },
+      {
+        "met": true,
+        "name": "measures",
+        "need": "C beats A on all 8 (a measure neither has is neutral)",
+        "value": {
+          "beats": 8,
+          "blocks": []
+        }
+      },
+      {
+        "met": true,
+        "name": "gain_storms",
+        "need": "the low end of the 90% range over region storms above 0",
+        "value": 0.023688
+      },
+      {
+        "met": true,
+        "name": "gain_days",
+        "need": "the low end of the 90% range over days above 0",
+        "value": 0.023242
+      },
+      {
+        "met": true,
+        "name": "missouri",
+        "need": "C's Brier no worse than A's on Missouri rows",
+        "value": [0.220362, 0.191214]
+      },
+      {
+        "met": true,
+        "name": "last6",
+        "need": "C's Brier no worse than A's, newest 6 closing storms",
+        "value": [0.184202, 0.158035]
+      }
+    ],
+    "rule_sha256": "a062e63367fa64c45b804ece2418182f4173b6cb3d0c1c402d1876c879d8697d",
+    "schools": 5472.0,
+    "served": "C",
+    "serving": "A",
+    "since": "2027-02-04T13:00:00Z",
+    "start": "2026-12-14T03:00:00Z",
+    "storms": 16,
+    "verdicts": {
+      "auc": "pass",
+      "brier": "pass",
+      "ece": "pass",
+      "fa_at_a_recall": "pass",
+      "log_loss": "pass",
+      "prec50": "pass",
+      "prec90": "pass",
+      "prec99": "pass"
+    }
+  }
+}
