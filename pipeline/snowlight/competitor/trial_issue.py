@@ -657,8 +657,9 @@ def backfill(  # noqa: PLR0913, PLR0917 - the world, the store, the places and t
     (``limit`` at most), by the same code path as at the issue: our file as it stood then (it
     must be the pair's), the blend's newest cycle posted by the time that file was made
     (:func:`c_cycle`), the fit made by then. An issue whose pair was skipped for good is recorded
-    as skipped. Writes only the C files and their index, never a pair or the pairs' index.
-    Returns how many were made."""
+    as skipped; so is one whose blend, file or C still fails :data:`GIVE_UP_AFTER` after its
+    moment, so a C that never computes is not read again every run. Writes only the C files and
+    their index, never a pair or the pairs' index. Returns how many were made."""
     held = store.read(pairs.INDEX_KEY)
     for e in pairs.index_skipped(held):
         day, issue = date.fromisoformat(e["day"]), Issue(e["issue"])
@@ -717,8 +718,11 @@ def _backfill_one(  # noqa: PLR0911, PLR0913, PLR0917 - as backfill, for one iss
         return 0
     try:
         made = c_file(maker.setup, pair, found, world.directory, zips, inputs, cycle)
-    except Exception as error:  # nothing in C may stop the backfill: asked again next run
-        _out(f"competitor: trial: {day} {issue.value}: no C ({error!r})")
+    except Exception as error:  # a C that does not compute: asked again, then given up on
+        if now() - pairs.issued_at(day, issue) > GIVE_UP_AFTER:
+            maker.skip(day, issue, f"C failed: {error!r}")
+        else:
+            _out(f"competitor: trial: {day} {issue.value}: no C ({error!r}); asked again next run")
         return 0
     maker.keep(made)
     return 1

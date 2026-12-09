@@ -429,9 +429,10 @@ shadow is never fresher than the pass could be.
   same code path (our file as it stood then, which must be the pair's, the newest blend cycle
   posted when that file was made, the fit made by then), within the run's `--max-issues`. It
   writes only C files and their index, never a pair or the pairs' index. An issue whose pair was
-  skipped for good, whose pair is of another directory edition, or whose blend or file is gone
-  after two days is recorded as skipped. Rows from `trial.start` count toward the rule: it was
-  locked before any C was scored.
+  skipped for good, whose pair is of another directory edition, or whose blend, file or C still
+  fails two days after its moment is recorded as skipped, so a C that never computes is not read
+  again every run. Rows from `trial.start` count toward the rule: it was locked before any C was
+  scored.
 - Nothing in C can stop a pair: any failure is caught per issue and logged, and the pair is still
   written; the backfill asks again next run. A missing or other `trial.json` makes no C at all,
   one line. An index or fits file that does not read is never written over. A read of either

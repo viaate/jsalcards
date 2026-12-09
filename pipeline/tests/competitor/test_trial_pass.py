@@ -472,6 +472,39 @@ def test_the_backfill_makes_the_c_file_of_a_pair_with_none_and_touches_no_pair(
     assert len(store.commits) == count  # type: ignore[attr-defined]
 
 
+def test_the_backfill_gives_up_on_a_c_that_does_not_compute_after_two_days(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = _world(_predictions())
+    zips = _zips(world)
+    store = DirPublisher(tmp_path / "host")
+    at = datetime(2026, 12, 7, 16, tzinfo=UTC)
+    cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], _clock(at))
+    monkeypatch.setattr(trial_issue, "c_file", _raise)
+    counted = Asked(3)
+
+    def run(now: datetime) -> trial_issue.Index:
+        index = trial_issue.index_of(store.read(trial_issue.INDEX_KEY))
+        world_c = trial_issue.Backfill(
+            world.predictions_at,
+            trial_issue.blend_read(counted),  # type: ignore[arg-type]
+            world.directory,
+        )
+        maker = _maker(index)
+        trial_issue.backfill(world_c, store, zips, maker, 24, _clock(now), _reader(world))
+        return trial_issue.index_of(store.read(trial_issue.INDEX_KEY))
+
+    # Within two days of the issue it is asked again next run, recorded nowhere.
+    assert run(at).have() == set()
+    assert "no C (ValueError('x')); asked again next run" in capsys.readouterr().out
+    # Two days on it is given up for good, so later runs read nothing for it.
+    index = run(datetime(2026, 12, 9, 12, tzinfo=UTC))
+    assert index.skipped[(DAY.isoformat(), "morning")]["why"] == "C failed: ValueError('x')"
+    counted.every.clear()
+    run(datetime(2027, 1, 20, 16, tzinfo=UTC))
+    assert counted.every == {}
+
+
 def test_the_backfill_records_what_can_never_have_a_c_file(tmp_path: Path) -> None:
     world = _world(_predictions())
     zips = _zips(world)
