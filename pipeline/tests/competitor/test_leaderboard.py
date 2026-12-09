@@ -18,7 +18,7 @@ import pytest
 
 from competitor.test_pass import DAY, _world, _zips
 from competitor.test_trial_board import _days, _host_with_c
-from competitor.test_trial_pass import START, _predictions, _settings
+from competitor.test_trial_pass import START, _maker, _predictions, _settings
 from snowlight.competitor import (
     calibration,
     cli,
@@ -572,6 +572,41 @@ def test_trial_settings_that_do_not_read_leave_out_all_three_but_never_a_and_b(
     assert [sorted(comparisons) for comparisons in days.values()] == [["ab"], ["ab"]]
     _, rows = leaderboard.totals(days, "ab", "school_day")
     assert rows == fresh_frame.height
+
+
+def test_a_weekday_open_or_given_up_for_the_rule_enters_neither_a_and_c_nor_all_three(
+    tmp_path: Path,
+) -> None:
+    """Only the evening issue has its C file and the morning's is neither made nor skipped: the
+    weekday is open for the rule until it is given up, 72 hours after it is over. Scored while
+    open, its evening rows would be kept for good once it is given up, so they wait, and never
+    enter."""
+    world = _world(_predictions())
+    store = DirPublisher(tmp_path / "host")
+    maker = _maker()
+    pair, found, inputs = cli.issue_parts(world, _zips(world), DAY, Issue.EVENING)
+    maker.add(pair, found, world.directory, _zips(world), inputs)
+    store.write(maker.files(START))
+    days = _days(world)
+    seen = []
+    for now in (datetime(2026, 12, 8, 13, tzinfo=UTC), datetime(2026, 12, 14, 13, tzinfo=UTC)):
+        trialed = trial_board.score_trial(
+            store,
+            world.directory,
+            days.final,
+            cli.trial_outcomes(days, world.directory, {}),
+            [],
+            now,
+            _settings(),
+        )
+        seen.append(DAY.isoformat() in trialed.key["gave_up"])
+        assert trialed.rows == []
+        assert trialed.c_files == {}
+    assert seen == [False, True]
+    # With both files the weekday is final for the rule and enters (as in competitor score).
+    _, _, _, _, trialed = _scored(tmp_path / "both")
+    assert sorted({(r.day, r.issue) for r in trialed.rows}) == [(DAY, "evening"), (DAY, "morning")]
+    assert sorted(trialed.c_files) == [(DAY, "evening"), (DAY, "morning")]
 
 
 # --- the web's golden fixture ---------------------------------------------------------------------

@@ -9,10 +9,10 @@ live school day and issue, each **comparison** (every model in it on identical r
   (``score.board``'s ``live``: each labeled district's eligible schools in each ZIP code, scored by
   the board's truth rule, every closing);
 * ``ac``: A and C (the trial) on the trial's rows (:mod:`trial_score`: every active district-issue
-  of a C file with a known outcome, from ``trial.start``; a given-up weekday's rows are never
-  scored);
-* ``abc``: A, B and C on the live board's rows of the districts a C file holds at that issue, A
-  and B the board's, C the file's;
+  of a C file with a known outcome, from ``trial.start``, of a weekday final for the rule: one
+  still open waits, and one given up never enters, :attr:`trial_board.Result.rows`);
+* ``abc``: A, B and C on the live board's rows of the districts a C file holds at that issue (of
+  a weekday final for the rule, as ``ac``), A and B the board's, C the file's;
 
 each **unit** (``school_day``: every row weighted by its schools; ``district_day``: one row per
 district, weight 1, its B the school-weighted mean over its ZIP codes as

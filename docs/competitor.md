@@ -321,9 +321,12 @@ any training rows. It updates on every score run, so it is current at all times.
 - **A and B** on the live board's own rows (the "Since launch" board, every closing): each labeled
   district's eligible schools in each ZIP code.
 - **A and C** on the trial's rows from `trial.start`: every active district-issue of a C file with
-  a known outcome ("A and C on the same rows" below; a given-up weekday's rows are never scored).
+  a known outcome ("A and C on the same rows" below), of a weekday final for the rule (each issue's
+  C file made or skipped, the day over). A weekday still open waits, and one given up never enters:
+  scored while open, its rows would be kept for good after it was given up.
 - **A, B and C** on the live board's rows of the districts a C file holds at that issue (the file
-  of the same directory edition as the rows): A and B the board's, C the file's.
+  of the same directory edition as the rows, of a weekday final for the rule, as A and C): A and B
+  the board's, C the file's.
 
 Each comes in two units: **school-days** (each row weighted by its schools; the headline's) and
 **district days** (one row per district and issue, weight 1; B there is the school-weighted mean

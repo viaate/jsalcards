@@ -77,9 +77,10 @@ class Result:
     key: dict[str, Any] = field(default_factory=dict)
     action: str = "none"
     rows: list[Row] = field(default_factory=list)
-    """Every active district-issue with a known outcome (a given-up weekday's left out)."""
+    """Every active district-issue with a known outcome of a weekday final for the rule (each
+    issue's C file made or skipped, the day over): one still open, or given up, is left out."""
     c_files: dict[tuple[date, str], CFile] = field(default_factory=dict)
-    """Every C file read this run, by issue."""
+    """Every C file read this run of a weekday final for the rule, by issue."""
 
 
 def same_edition(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
@@ -287,10 +288,11 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
     evaluation = trial_switch.evaluate(
         [it.row for it in items], status, unknown, start.date(), now, rule
     )
-    found.rows = [
-        it.row for it in items if it.row.y is not None and it.row.day not in evaluation.gave_up
-    ]
-    found.c_files = by_issue
+    # The leaderboard's A and C and all three: a weekday only once it is final for the rule, so
+    # one still open waits, and one given up (it was open until then) never enters at all.
+    settled = {day for day, s in status.items() if s == trial_switch.FINAL}
+    found.rows = [it.row for it in items if it.row.y is not None and it.row.day in settled]
+    found.c_files = {key: cf for key, cf in by_issue.items() if cf.day in settled}
     setup = trial_issue.Setup(model, settings, model_id, tuple(fits))
     added = fits_to_add(setup, items, evaluation, fits, start, now)
     if added:
