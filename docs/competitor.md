@@ -348,17 +348,26 @@ schools.
 **Its inputs at an issue**, as the pass that made the paired file would have had them:
 
 - A: the paired file's chance less any trial line's points (none in stage 1), so A is that file's;
-- the snow and ice: the competitor mapping's 24-hour window totals from the pair's own blend read
-  (the same cycle, the pair's `cycle`), as the school-weighted means over the district's eligible
-  schools' ZIP codes on the blend's grid (the round-2 frame's convention, without its label
-  filter);
+- the snow and ice: the competitor mapping's 24-hour window totals from the newest blend cycle
+  posted (2 hours old, the pair's own rule) when the paired file was made, the C file's `cycle`
+  (DECISIONS 4, L-B1), as the school-weighted means over the district's eligible schools' ZIP
+  codes on the blend's grid (the round-2 frame's convention, without its label filter). The pair
+  itself reads at the issue moment: one cycle newer than C's on a file made at :37 before it, and
+  up to 8 hours newer on a stale file (an 11:00 issue pairing a 03:07 file when the passes between
+  failed). C never takes that newer read; it takes the pair's own read only where the pair's cycle
+  is the older one (the pair stepped back past a file missing from the bucket). Otherwise C makes
+  one read of its own: the 1-hour snow and ice (with what stands in for the ice in a cycle without
+  it) and the 7 AM temperature that says which ZIP codes are on the grid, stepping back an hour
+  where a file is missing, as the pair's read does (about half the pair's messages: three fields
+  an hour against six). A C file never holds a cycle newer than the newest posted when its paired
+  file was made (`trial_issue.c_file` refuses one);
 - warning: 1 on a snow warning, blizzard, ice storm or lake snow class day;
 - morning: the paired file's phase. The evening phase opens `model.lead_minutes` (30) before 03:00
   UTC on the day and the morning phase 30 minutes before 11:00 UTC, so the 02:37 and 10:37 passes
   the issues pair carry the phase of their issue (DECISIONS 12). A file made before the evening
   phase would show A, so its C is A.
-- The pass in stage 2 reads the blend at its own moment, at most one cycle away from the pair's:
-  `c - c_job` will be the parity monitor.
+- The pass in stage 2 will read the blend at its own moment, the newest cycle posted then, which
+  is the cycle `c_job` takes for the file that pass makes: `c - c_job` will be the parity monitor.
 
 ### In-season learning: the Laplace route
 
@@ -407,7 +416,7 @@ shadow is never fresher than the pass could be.
 
 | key on the live host | written by | content |
 |---|---|---|
-| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at` and blend `cycle`, the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning; an empty list on a calm issue |
+| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning; an empty list on a calm issue |
 | `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
 | `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history |
@@ -417,11 +426,12 @@ shadow is never fresher than the pass could be.
   the per-issue files never change and are read from the public copy.
 - **Backfill** (DECISIONS 14): every issue from `trial.start` (`rule.start`: the first issue whose
   paired file was made by code with snow follow on) that has a pair and no C file is made by the
-  same code path (our file as it stood then, which must be the pair's, the pair's own blend
-  cycle, the fit made by then), within the run's `--max-issues`. It writes only C files and their
-  index, never a pair or the pairs' index. An issue whose pair was skipped for good, whose pair is
-  of another directory edition, or whose blend or file is gone after two days is recorded as
-  skipped. Rows from `trial.start` count toward the rule: it was locked before any C was scored.
+  same code path (our file as it stood then, which must be the pair's, the newest blend cycle
+  posted when that file was made, the fit made by then), within the run's `--max-issues`. It
+  writes only C files and their index, never a pair or the pairs' index. An issue whose pair was
+  skipped for good, whose pair is of another directory edition, or whose blend or file is gone
+  after two days is recorded as skipped. Rows from `trial.start` count toward the rule: it was
+  locked before any C was scored.
 - Nothing in C can stop a pair: any failure is caught per issue and logged, and the pair is still
   written; the backfill asks again next run. A missing or other `trial.json` makes no C at all,
   one line. An index or fits file that does not read is never written over.

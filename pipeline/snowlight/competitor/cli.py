@@ -758,17 +758,14 @@ def run_run(args: argparse.Namespace) -> int:  # pragma: no cover - the network
 
     early = None if args.issued_at is None else datetime.fromisoformat(args.issued_at)
     clock = lambda: datetime.now(UTC)  # noqa: E731 - the wall clock
-    maker = None if early is not None else trial_issue.maker_of(store)
+    c_read = trial_issue.blend_read(reader)
+    maker = None if early is not None else trial_issue.maker_of(store, c_read)
     written = run_issues(world, store, zips, issues, clock, keep, early, trial=maker)
     _out(f"competitor: {written} of {len(issues)} issues written")
     if maker is not None:
-
-        def forecast(day: date, zones: Sequence[str], at: datetime, cycle: datetime) -> Any:
-            return blend.forecast(reader, day, zones, at, cycle)[0]
-
         try:
             filled = trial_issue.backfill(
-                trial_issue.Backfill(history, forecast, directory),
+                trial_issue.Backfill(history, c_read, directory),
                 store,
                 zips,
                 maker,

@@ -74,6 +74,7 @@ def test_the_trial_score_of_many_storm_days_stays_inside_its_step_perf(tmp_path:
                 issue,
                 moment,
                 trial_issue.zulu(moment - timedelta(minutes=23)),
+                moment - timedelta(hours=3),
                 moment - timedelta(hours=2),
                 directory.stamp(),
                 model_id,

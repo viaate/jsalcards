@@ -6,9 +6,10 @@ At each issue the pairs job makes the pair and, in the same publish, the issue's
 (:func:`snowlight.predict.trial.active`) with an eligible school on the blend's grid, its LEAID and
 the LEAID's state, its eligible schools, A (the paired file's chance less any trial line), C as
 the pass that made the paired file would have had it (``c_job``: that file's phase, the newest fit
-committed before it was made, the pair's own blend cycle), the published C where one was served
-(stage 2; ``c`` is ``c_job`` until then), the snow and ice and the warning flag. A calm issue
-writes an empty list, so "no C made" differs from "nothing active".
+committed before it was made, and the snow and ice of the newest blend cycle posted by the time it
+was made, :func:`c_cycle`, never the newer cycle the pair reads at the issue moment), the published
+C where one was served (stage 2; ``c`` is ``c_job`` until then), the snow and ice and the warning
+flag. A calm issue writes an empty list, so "no C made" differs from "nothing active".
 
 Every file here is kept for good: nothing deletes or rewrites one, and the prune note of the docs
 leaves ``trial/`` alone (:data:`snowlight.competitor.pairs.KEPT_FOR_GOOD`). The index, the fits
@@ -49,6 +50,21 @@ COLUMNS: Final = ("k", "leaid", "state", "weight", "a", "c", "c_job", "snow", "i
 LEAID and the LEAID's state, its eligible schools, A, C and the job's C in whole percent, the snow
 in hundredths of an inch, the ice in thousandths, and 1 on a warning class."""
 GIVE_UP_AFTER: Final = timedelta(days=2)
+C_FIELDS: Final = (
+    blend.Field.FREEZING_TYPE,
+    blend.Field.SNOW,
+    blend.Field.ICE,
+    blend.Field.PRECIP,
+    blend.Field.TEMP,
+)
+"""What C's own blend read takes: the 1-hour snow and ice (the precipitation and the chance it is
+freezing rain stand in for a cycle with no 1-hour ice, as in the pair's read) and the 7 AM
+temperature, which says which ZIP codes are on the grid."""
+
+type Read = Callable[[date, Sequence[str], datetime, datetime], tuple[mapping.Hourly, datetime]]
+"""C's blend read: the school day, each ZIP code's zone, the issue moment and the newest cycle C
+may read; the window's hours of :data:`C_FIELDS` and the cycle read (an older one where a file of
+the newest is missing, as the pair's read steps back)."""
 
 
 def _out(text: str) -> None:
@@ -110,6 +126,10 @@ class CFile:
     issued_at: datetime
     predictions_at: str
     cycle: datetime
+    """The blend cycle C's snow and ice are of (:func:`c_cycle`)."""
+    pair_cycle: datetime
+    """The pair's own blend cycle (read at the issue moment: up to one cycle newer than C's, more
+    when the paired file is stale)."""
     directory: Mapping[str, Any]
     model: str
     """The model C is of (:func:`snowlight.predict.trial.model_sha256`)."""
@@ -131,6 +151,7 @@ def to_bytes(found: CFile) -> bytes:
         "issued_at": zulu(found.issued_at),
         "predictions_at": found.predictions_at,
         "cycle": zulu(found.cycle),
+        "pair_cycle": zulu(found.pair_cycle),
         "directory": dict(found.directory),
         "model": found.model,
         "morning": found.morning,
@@ -180,6 +201,7 @@ def from_bytes(data: bytes) -> CFile:
             issued_at=datetime.fromisoformat(body["issued_at"]),
             predictions_at=str(body["predictions_at"]),
             cycle=datetime.fromisoformat(body["cycle"]),
+            pair_cycle=datetime.fromisoformat(body["pair_cycle"]),
             directory=dict(body["directory"]),
             model=str(body["model"]),
             morning=None if morning is None else int(morning),
@@ -315,6 +337,55 @@ def state_of(leaid: str) -> str | None:
     return state if state is not None and state in REGION_OF else None
 
 
+def made_of(pair: PairFile) -> datetime:
+    """When the paired predictions file was made (its ``generated_at``).
+
+    Raises:
+        TrialFileError: the time does not read.
+    """
+    try:
+        return datetime.fromisoformat(pair.predictions_at).astimezone(UTC)
+    except ValueError as error:
+        raise TrialFileError(f"our file's time {pair.predictions_at!r} does not read") from error
+
+
+def c_cycle(pair: PairFile) -> datetime:
+    """The newest blend cycle C reads for an issue: the newest posted by the time the paired file
+    was made (:data:`blend.POSTED_AFTER` before it, the pair's own rule), so C holds no forecast
+    the pass that made the file could not have read (DECISIONS 4, L-B1); or the pair's own cycle
+    where that is older (the pair stepped back past a file missing from the bucket). The pair
+    itself reads at the issue moment: one cycle newer on a file made at :07 or :37 before it, up
+    to 8 hours newer on a stale one.
+
+    Raises:
+        TrialFileError: the paired file's time does not read.
+    """
+    return min(pair.cycle, blend.floor_hour(made_of(pair) - blend.POSTED_AFTER))
+
+
+def c_blend(
+    read: Read | None, pair: PairFile, zones: Sequence[str], inputs: mapping.Inputs | None
+) -> tuple[mapping.Inputs, datetime]:
+    """C's snow, ice and grid at every ZIP code, and their cycle: the pair's own ``inputs`` where
+    :func:`c_cycle` is the pair's cycle, else one read of :data:`C_FIELDS` from it (stepping back
+    as the pair does where a file is missing).
+
+    Raises:
+        TrialFileError: the paired file's time does not read, or a read is needed and there is
+            no ``read``.
+        blend.BlendError: the blend's files did not read.
+    """
+    newest = c_cycle(pair)
+    if inputs is not None and newest >= pair.cycle:
+        return inputs, pair.cycle
+    if read is None:
+        raise TrialFileError(f"no blend read for C's cycle {zulu(newest)}")
+    hourly, cycle = read(pair.day, zones, pair.issued_at, newest)
+    if cycle > newest:
+        raise TrialFileError(f"the blend read gave {zulu(cycle)}, newer than {zulu(newest)}")
+    return mapping.inputs_of(hourly), cycle
+
+
 def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the places and the forecast
     setup: Setup,
     pair: PairFile,
@@ -322,12 +393,14 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     directory: Directory,
     zips: ZipPlaces,
     inputs: mapping.Inputs,
+    cycle: datetime,
 ) -> CFile:
-    """The issue's C file from its pair, the predictions file it paired (``found``) and the
-    pair's own blend read (``inputs``, at every ZIP code).
+    """The issue's C file from its pair, the predictions file it paired (``found``) and C's own
+    blend read (``inputs`` at every ZIP code, of ``cycle``: :func:`c_blend`).
 
     Raises:
-        TrialFileError: the file's time does not read.
+        TrialFileError: the file's time does not read, or ``cycle`` is newer than
+            :func:`c_cycle` (a forecast the pass that made the file could not have read).
         served.ServedError: our file does not hold the day.
     """
     day = pair.day
@@ -335,10 +408,12 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     if day.isoformat() not in days:
         raise served.ServedError(f"the predictions file holds {days}, not {day.isoformat()}")
     at = days.index(day.isoformat())
-    try:
-        made = datetime.fromisoformat(pair.predictions_at).astimezone(UTC)
-    except ValueError as error:
-        raise TrialFileError(f"our file's time {pair.predictions_at!r} does not read") from error
+    made = made_of(pair)
+    if cycle > c_cycle(pair):
+        raise TrialFileError(
+            f"C's blend cycle {zulu(cycle)} is newer than the newest posted when our file was "
+            f"made ({zulu(c_cycle(pair))})"
+        )
     entries: dict[int, Mapping[str, Any]] = {}
     for item in found["districts"]:
         k = int(item["district"])
@@ -413,7 +488,8 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
         issue=pair.issue,
         issued_at=pair.issued_at,
         predictions_at=pair.predictions_at,
-        cycle=pair.cycle,
+        cycle=cycle,
+        pair_cycle=pair.cycle,
         directory=dict(pair.directory),
         model=setup.model_id,
         morning=morning,
@@ -447,6 +523,8 @@ class Maker:
     setup: Setup
     index: Index
     start: datetime
+    read: Read | None = None
+    """C's own blend read (:func:`blend_read`), where its cycle is older than the pair's."""
     pending: dict[str, bytes] = field(default_factory=dict)
     changed: bool = False
 
@@ -465,29 +543,37 @@ class Maker:
         zips: ZipPlaces,
         inputs: mapping.Inputs,
     ) -> bool:
-        """Make the pair's C file (when wanted); any failure is logged and makes nothing, so
-        the pair is still written and the backfill asks again."""
+        """Make the pair's C file at its issue (when wanted), from the pair's own blend
+        ``inputs`` where C's cycle is the pair's, else from one read of its own
+        (:func:`c_blend`); any failure is logged and makes nothing, so the pair is still written
+        and the backfill asks again."""
         if not self.wanted(pair.day, pair.issue):
             return False
         try:
-            made = c_file(self.setup, pair, found, directory, zips, inputs)
+            own, cycle = c_blend(self.read, pair, zips.zone, inputs)
+            made = c_file(self.setup, pair, found, directory, zips, own, cycle)
         except Exception as error:  # nothing in C may stop a pair
             _out(f"competitor: trial: {pair.day} {pair.issue.value}: no C ({error!r})")
             return False
-        key = key_of(pair.day, pair.issue)
+        self.keep(made)
+        return True
+
+    def keep(self, made: CFile) -> None:
+        """Hold a C file made, and list it in the index."""
+        key = key_of(made.day, made.issue)
         self.pending[key] = to_bytes(made)
-        self.index.made[(pair.day.isoformat(), pair.issue.value)] = {
-            "day": pair.day.isoformat(),
-            "issue": pair.issue.value,
+        self.index.made[(made.day.isoformat(), made.issue.value)] = {
+            "day": made.day.isoformat(),
+            "issue": made.issue.value,
             "key": key,
             "districts": len(made.rows),
         }
         self.changed = True
         _out(
-            f"competitor: trial: {pair.day} {pair.issue.value}: C for {len(made.rows)} active "
-            f"districts (fit {'base' if made.fit is None else made.fit['through']})"
+            f"competitor: trial: {made.day} {made.issue.value}: C for {len(made.rows)} active "
+            f"districts (fit {'base' if made.fit is None else made.fit['through']}, "
+            f"cycle {zulu(made.cycle)})"
         )
-        return True
 
     def skip(self, day: date, issue: Issue, why: str) -> None:
         """Record an issue that gets no C file, for good."""
@@ -509,9 +595,10 @@ class Maker:
         return found
 
 
-def maker_of(store: Store) -> Maker | None:
-    """The run's maker, or ``None`` with one line when C cannot be made this run (the model or
-    the settings do not hold, or the index does not read: then it is never written over)."""
+def maker_of(store: Store, read: Read | None = None) -> Maker | None:
+    """The run's maker (``read``: C's own blend read), or ``None`` with one line when C cannot
+    be made this run (the model or the settings do not hold, or the index does not read: then it
+    is never written over)."""
     try:
         settings = trial.load_settings()
         model = trial.load_model(settings.model.sha256)
@@ -525,15 +612,31 @@ def maker_of(store: Store) -> Maker | None:
         _out(f"competitor: trial: C from the committed base this run ({error})")
         fits = ()
     setup = Setup(model, settings, trial.model_sha256(settings), fits)
-    return Maker(setup=setup, index=index, start=settings.rule.start)
+    return Maker(setup=setup, index=index, start=settings.rule.start, read=read)
+
+
+def blend_read(reader: blend.Reader) -> Read:
+    """C's blend read through the pairs' own reader: :data:`C_FIELDS` only, from the newest
+    cycle given, stepping back as the pair's read does where a file is missing."""
+
+    def read(
+        day: date, zones: Sequence[str], issued: datetime, newest: datetime
+    ) -> tuple[mapping.Hourly, datetime]:
+        hourly, plan_of = blend.forecast_or_older(
+            reader, day, zones, issued, newest, fields=C_FIELDS
+        )
+        return hourly, plan_of.newest
+
+    return read
 
 
 @dataclass(frozen=True, slots=True)
 class Backfill:
-    """What the backfill reads: our file then, the blend's exact cycle, the directory."""
+    """What the backfill reads: our file then, C's own blend cycle (:func:`blend_read`), the
+    directory."""
 
     predictions_at: Callable[[datetime], bytes]
-    forecast: Callable[[date, Sequence[str], datetime, datetime], mapping.Hourly]
+    read: Read
     directory: Directory
 
 
@@ -548,9 +651,10 @@ def backfill(  # noqa: PLR0913, PLR0917 - the world, the store, the places and t
 ) -> int:
     """Make the C file of every issue from ``trial.start`` on that has a pair and no C file
     (``limit`` at most), by the same code path as at the issue: our file as it stood then (it
-    must be the pair's), the blend's own cycle of the pair, the fit made by then. An issue whose
-    pair was skipped for good is recorded as skipped. Writes only the C files and their index,
-    never a pair or the pairs' index. Returns how many were made."""
+    must be the pair's), the blend's newest cycle posted by the time that file was made
+    (:func:`c_cycle`), the fit made by then. An issue whose pair was skipped for good is recorded
+    as skipped. Writes only the C files and their index, never a pair or the pairs' index.
+    Returns how many were made."""
     held = store.read(pairs.INDEX_KEY)
     for e in pairs.index_skipped(held):
         day, issue = date.fromisoformat(e["day"]), Issue(e["issue"])
@@ -594,9 +698,8 @@ def _backfill_one(  # noqa: PLR0911, PLR0913, PLR0917 - as backfill, for one iss
         if served.generated_at(found) != pair.predictions_at:
             maker.skip(day, issue, "our file then is not the one the pair holds")
             return 0
-        hourly = world.forecast(day, zips.zone, pair.issued_at, pair.cycle)
-        inputs = mapping.inputs_of(hourly)
-    except (served.UnreadableError, blend.MissingFileError) as error:
+        inputs, cycle = c_blend(world.read, pair, zips.zone, None)
+    except (served.UnreadableError, blend.MissingFileError, TrialFileError) as error:
         if now() - pairs.issued_at(day, issue) > GIVE_UP_AFTER:
             maker.skip(day, issue, f"given up after {GIVE_UP_AFTER.days} days: {error}")
         else:
@@ -608,7 +711,13 @@ def _backfill_one(  # noqa: PLR0911, PLR0913, PLR0917 - as backfill, for one iss
     except (blend.BlendError, httpx.HTTPError) as error:
         _out(f"competitor: trial: {day} {issue.value}: not made ({type(error).__name__}: {error})")
         return 0
-    return int(maker.add(pair, found, world.directory, zips, inputs))
+    try:
+        made = c_file(maker.setup, pair, found, world.directory, zips, inputs, cycle)
+    except Exception as error:  # nothing in C may stop the backfill: asked again next run
+        _out(f"competitor: trial: {day} {issue.value}: no C ({error!r})")
+        return 0
+    maker.keep(made)
+    return 1
 
 
 def read_c_files(

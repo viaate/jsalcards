@@ -3,6 +3,7 @@ the window's valid times and the hourly assembly. Every file here is synthetic."
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import numpy as np
 import pytest
@@ -184,6 +185,25 @@ def test_the_forecast_assembles_each_point_s_own_window_and_7_am() -> None:
     assert window.valid.shape == (2, mapping.WINDOW_HOURS)
 
 
+def test_a_read_of_some_fields_asks_only_for_them_and_gives_the_same_snow_ice_and_7_am() -> None:
+    zones = ("America/New_York", "America/Los_Angeles")
+    day, issued = date(2026, 1, 26), datetime(2026, 1, 26, 3, tzinfo=UTC)
+    every, _ = blend.forecast(FakeReader(2), day, zones, issued)  # type: ignore[arg-type]
+    fake = FakeReader(2)
+    some = (Field.FREEZING_TYPE, Field.SNOW, Field.ICE, Field.PRECIP, Field.TEMP)
+    part, plan_of = blend.forecast(fake, day, zones, issued, CYCLE - HOUR, fields=some)  # type: ignore[arg-type]
+    assert plan_of.newest == CYCLE - HOUR
+    assert {f for fields in fake.asked.values() for f in fields} == set(some)
+    temps = [key for key, fields in fake.asked.items() if Field.TEMP in fields]
+    assert len(temps) == 2  # each 7 AM only
+    for name in ("snow", "ice", "temp7"):
+        np.testing.assert_array_equal(getattr(part, name), getattr(every, name))
+    assert np.isnan(part.pop).all()
+    # Without the temperature none is read.
+    blend.forecast(fake, day, zones, issued, fields=(Field.SNOW,))  # type: ignore[arg-type]
+    assert {f for fields in fake.asked.values() for f in fields} == {Field.SNOW}
+
+
 class _Missing(FakeReader):
     """A reader whose newest cycles' files are missing."""
 
@@ -207,3 +227,8 @@ def test_a_missing_cycle_steps_back_an_hour_at_a_time() -> None:
     assert found.newest == CYCLE - 2 * HOUR
     with pytest.raises(blend.MissingFileError):
         blend.forecast_or_older(_Missing(1, 9), date(2026, 1, 26), zones, issued)  # type: ignore[arg-type]
+    # From a newest cycle given, it steps back from that one.
+    older = CYCLE - 5 * HOUR
+    missing: Any = _Missing(1, 1)
+    _hourly, found = blend.forecast_or_older(missing, date(2026, 1, 26), zones, issued, older)
+    assert found.newest == older - HOUR

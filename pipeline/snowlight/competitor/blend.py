@@ -324,13 +324,17 @@ def ice_of(values: Mapping[Field, Floats | None]) -> Floats | None:
     return np.asarray(precip * np.nan_to_num(freezing) / 100.0)
 
 
-def needs(plan_of: Plan, bus: Iterable[datetime]) -> dict[tuple[datetime, int], list[Field]]:
-    """The fields to read at each (cycle, hour): the hourly ones at every valid time, and the
-    temperature at each 7 AM (from the newest cycle that holds it)."""
+def needs(
+    plan_of: Plan, bus: Iterable[datetime], fields: Sequence[Field] = FIELDS
+) -> dict[tuple[datetime, int], list[Field]]:
+    """The fields to read at each (cycle, hour): the hourly ones of ``fields`` at every valid
+    time, and the temperature at each 7 AM (from the newest cycle that holds it) where ``fields``
+    holds it."""
+    hourly = [f for f in fields if f is not Field.TEMP]
     wanted: dict[tuple[datetime, int], list[Field]] = {}
     for cycle_hour in plan_of.hours.values():
-        wanted.setdefault(cycle_hour, []).extend(HOURLY_FIELDS)
-    for when in bus:
+        wanted.setdefault(cycle_hour, []).extend(hourly)
+    for when in bus if Field.TEMP in fields else ():
         cycle_hour = plan_of.hours[when]
         wanted.setdefault(cycle_hour, []).append(Field.TEMP)
     # In FIELDS order, so the 1-hour ice is read before the precipitation that stands in for it.
@@ -400,18 +404,21 @@ def window_of(day: date, zones: Sequence[str]) -> Window:
     return Window(times=tuple(times), valid=valid, bus=bus)
 
 
-def forecast(
+def forecast(  # noqa: PLR0913 - the reader, the window, the moment, the cycle and the fields
     reader: Reader,
     day: date,
     zones: Sequence[str],
     issued: datetime,
     newest: datetime | None = None,
+    *,
+    fields: Sequence[Field] = FIELDS,
 ) -> tuple[mapping.Hourly, Plan]:
-    """The window's hourly forecast at every point for ``day`` as issued at ``issued``."""
+    """The window's hourly forecast at every point for ``day`` as issued at ``issued`` (only
+    ``fields`` read: a field left out is NaN)."""
     window = window_of(day, zones)
     plan_of = plan(issued, window.times, newest)
     bus_times = sorted({window.times[k] for k in set(window.bus.tolist())})
-    read = reader.read(needs(plan_of, bus_times))
+    read = reader.read(needs(plan_of, bus_times, fields))
     return hourly_of(plan_of, read, window.valid, window.bus, window.times, len(zones)), plan_of
 
 
@@ -419,19 +426,26 @@ FALLBACK_CYCLES: Final = 3
 """How many hourly cycles older a forecast steps back when a file of its newest is missing."""
 
 
-def forecast_or_older(
-    reader: Reader, day: date, zones: Sequence[str], issued: datetime
+def forecast_or_older(  # noqa: PLR0913 - as forecast
+    reader: Reader,
+    day: date,
+    zones: Sequence[str],
+    issued: datetime,
+    newest: datetime | None = None,
+    *,
+    fields: Sequence[Field] = FIELDS,
 ) -> tuple[mapping.Hourly, Plan]:
-    """:func:`forecast`, stepping its newest cycle back an hour at a time (at most
+    """:func:`forecast` from ``newest`` (by default the newest cycle at least
+    :data:`POSTED_AFTER` before ``issued``), stepping back an hour at a time (at most
     :data:`FALLBACK_CYCLES` times) while a file it needs is missing.
 
     Raises:
         MissingFileError: every cycle tried misses a file.
     """
-    newest = floor_hour(issued - POSTED_AFTER)
+    top = floor_hour(issued - POSTED_AFTER) if newest is None else floor_hour(newest)
     for step in range(FALLBACK_CYCLES + 1):
         try:
-            return forecast(reader, day, zones, issued, newest - step * HOUR)
+            return forecast(reader, day, zones, issued, top - step * HOUR, fields=fields)
         except MissingFileError:
             if step == FALLBACK_CYCLES:
                 raise

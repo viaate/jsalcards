@@ -22,7 +22,7 @@ from snowlight.competitor import (
     pairs,
     trial_issue,
 )
-from snowlight.competitor.pairs import Issue
+from snowlight.competitor.pairs import Issue, PairFile
 from snowlight.live.publishers import DirPublisher
 from snowlight.predict import trial
 
@@ -40,8 +40,41 @@ def _setup(fits: tuple[trial.Fit, ...] = ()) -> trial_issue.Setup:
     return trial_issue.Setup(model, settings, trial.model_sha256(settings), fits)
 
 
-def _maker(index: trial_issue.Index | None = None) -> trial_issue.Maker:
-    return trial_issue.Maker(_setup(), index or trial_issue.Index(), START)
+def _maker(
+    index: trial_issue.Index | None = None, read: trial_issue.Read | None = None
+) -> trial_issue.Maker:
+    return trial_issue.Maker(
+        _setup(),
+        index or trial_issue.Index(),
+        START,
+        read=read or trial_issue.blend_read(FakeReader(3)),  # type: ignore[arg-type]
+    )
+
+
+class Asked(FakeReader):
+    """A made-up reader that keeps every (cycle, hour) and field any of its reads asked for."""
+
+    def __init__(self, points: int) -> None:
+        super().__init__(points)
+        self.every: dict[tuple[datetime, int], set[blend.Field]] = {}
+
+    def read(self, wanted: Any) -> Any:
+        for key, fields in wanted.items():
+            self.every.setdefault(key, set()).update(fields)
+        return super().read(wanted)
+
+
+def _own(world: cli.World, pair: PairFile) -> tuple[mapping.Inputs, datetime]:
+    """C's own blend read for a pair (the fake blend's values do not depend on the cycle)."""
+    read = trial_issue.blend_read(world.reader)
+    return trial_issue.c_blend(read, pair, _zips(world).zone, None)
+
+
+def _parts(
+    world: cli.World, issue: Issue, day: date = DAY
+) -> tuple[PairFile, dict[str, Any], mapping.Inputs, datetime]:
+    pair, found, _ = cli.issue_parts(world, _zips(world), day, issue)
+    return (pair, found, *_own(world, pair))
 
 
 def _predictions(**day: Any) -> dict[str, Any]:
@@ -100,7 +133,9 @@ def test_the_c_file_is_written_in_the_same_publish_as_its_pair(tmp_path: Path) -
     ]
     found = trial_issue.from_bytes(store.read(key) or b"")
     assert found.predictions_at == "2026-12-07T10:37:00Z"
-    assert found.cycle == datetime(2026, 12, 7, 9, tzinfo=UTC)
+    # The pair reads the 09Z cycle at 11:00; C the newest posted when the 10:37 file was made.
+    assert found.pair_cycle == datetime(2026, 12, 7, 9, tzinfo=UTC)
+    assert found.cycle == datetime(2026, 12, 7, 8, tzinfo=UTC)
     assert found.morning == 1  # the 10:37 file serves the morning phase
     assert found.served == "A"
     assert found.fit is None
@@ -131,34 +166,131 @@ def test_the_c_file_is_written_in_the_same_publish_as_its_pair(tmp_path: Path) -
     assert not again.wanted(DAY, Issue.MORNING)
 
 
+def test_a_stale_paired_file_gets_no_blend_cycle_newer_than_the_one_posted_when_it_was_made(
+    tmp_path: Path,
+) -> None:
+    # The 11:00 issue pairs a file made at 03:07 (the passes after it failed). The pair reads the
+    # 09Z cycle at its moment; the pass that made the file could have read 01Z at the newest.
+    world = _world({**_predictions(), "generated_at": "2026-12-07T03:07:00Z"})
+    zips = _zips(world)
+    at = datetime(2026, 12, 7, 16, tzinfo=UTC)
+    posted = datetime(2026, 12, 7, 1, tzinfo=UTC)
+    key = trial_issue.key_of(DAY, Issue.MORNING)
+    asked = Asked(3)
+    store = DirPublisher(tmp_path / "host")
+    maker = _maker(read=trial_issue.blend_read(asked))  # type: ignore[arg-type]
+    cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], _clock(at), trial=maker)
+    cf = trial_issue.from_bytes(store.read(key) or b"")
+    assert cf.pair_cycle == datetime(2026, 12, 7, 9, tzinfo=UTC)
+    assert cf.cycle == posted
+    assert cf.morning == 0  # the file's own phase: it was made in the evening one
+    assert asked.every
+    assert max(cycle for cycle, _ in asked.every) == posted
+    assert set().union(*asked.every.values()) <= set(trial_issue.C_FIELDS)
+    # The backfill makes the same file, and reads no newer cycle either.
+    again = Asked(3)
+    other = DirPublisher(tmp_path / "other")
+    cli.run_issues(world, other, zips, [(DAY, Issue.MORNING)], _clock(at))
+    trial_issue.backfill(
+        trial_issue.Backfill(
+            world.predictions_at,
+            trial_issue.blend_read(again),  # type: ignore[arg-type]
+            world.directory,
+        ),
+        other,
+        zips,
+        _maker(),
+        24,
+        _clock(at),
+        _reader(world),
+    )
+    assert other.read(key) == store.read(key)
+    assert max(cycle for cycle, _ in again.every) == posted
+
+
+def test_c_reads_its_own_cycle_only_where_the_pair_s_is_newer_and_never_holds_a_newer_one() -> None:
+    world = _world(_predictions())
+    zips = _zips(world)
+    pair, found, inputs = cli.issue_parts(world, zips, DAY, Issue.MORNING)
+    asked = Asked(3)
+    read = trial_issue.blend_read(asked)  # type: ignore[arg-type]
+    # The pair stepped back past a file missing from the bucket, older than C's newest: C takes
+    # the pair's own read.
+    stepped = replace(pair, cycle=datetime(2026, 12, 7, 6, tzinfo=UTC))
+    own, cycle = trial_issue.c_blend(read, stepped, zips.zone, inputs)
+    assert (own is inputs, cycle, asked.every) == (True, stepped.cycle, {})
+    # A file missing from C's own newest cycle steps C back an hour, as the pair's read does.
+    missing = Asked(3)
+    real = missing.read
+    tries = iter([True])
+
+    def gone_once(wanted: Any) -> Any:
+        if next(tries, False):
+            raise blend.MissingFileError("not in the bucket")
+        return real(wanted)
+
+    object.__setattr__(missing, "read", gone_once)
+    _, cycle = trial_issue.c_blend(
+        trial_issue.blend_read(missing),  # type: ignore[arg-type]
+        pair,
+        zips.zone,
+        inputs,
+    )
+    assert cycle == datetime(2026, 12, 7, 7, tzinfo=UTC)
+    # A cycle newer than the one posted when our file was made is refused, and with no read C
+    # is not made from the pair's.
+    with pytest.raises(trial_issue.TrialFileError, match="newer than"):
+        trial_issue.c_file(_setup(), pair, found, world.directory, zips, inputs, pair.cycle)
+    with pytest.raises(trial_issue.TrialFileError, match="no blend read"):
+        trial_issue.c_blend(None, pair, zips.zone, inputs)
+
+    def ahead(*_args: object) -> Any:
+        return None, pair.cycle
+
+    with pytest.raises(trial_issue.TrialFileError, match="newer than"):
+        trial_issue.c_blend(ahead, pair, zips.zone, inputs)
+
+
 def test_a_calm_issue_writes_an_empty_list_and_c_is_left_at_a_where_it_does_not_apply() -> None:
     world = _world(fixtures._predictions())
-    pair, found, inputs = cli.issue_parts(world, _zips(world), DAY, Issue.MORNING)
+    pair, found, inputs, cycle = _parts(world, Issue.MORNING)
     calm = {
         **found,
         "districts": [{**d, "days": [{"state": "no_threat"}] * 2} for d in found["districts"]],
     }
-    made = trial_issue.c_file(_setup(), pair, calm, world.directory, _zips(world), inputs)
+    made = trial_issue.c_file(_setup(), pair, calm, world.directory, _zips(world), inputs, cycle)
     assert made.rows == ()
     assert b'"districts":[]' in trial_issue.to_bytes(made)
     # Off the blend's grid (no 7 AM temperature): no row.
     off = replace(inputs, t=np.full(3, np.nan))
-    assert trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), off).rows == ()
+    made = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), off, cycle)
+    assert made.rows == ()
 
 
 def test_a_file_made_before_the_evening_phase_keeps_a() -> None:
     world = _world(_predictions())
     pair, found, inputs = cli.issue_parts(world, _zips(world), DAY, Issue.EVENING)
     early = replace(pair, predictions_at="2026-12-07T02:20:00Z")
-    made = trial_issue.c_file(_setup(), early, found, world.directory, _zips(world), inputs)
+    made = trial_issue.c_file(
+        _setup(), early, found, world.directory, _zips(world), *_own(world, early)
+    )
     assert made.morning is None
     assert [(r.a, r.c, r.c_job) for r in made.rows] == [(62, 62, 62)]
     on_time = replace(pair, predictions_at="2026-12-07T02:37:00Z")
-    made = trial_issue.c_file(_setup(), on_time, found, world.directory, _zips(world), inputs)
+    made = trial_issue.c_file(
+        _setup(), on_time, found, world.directory, _zips(world), *_own(world, on_time)
+    )
     assert made.morning == 0
+    assert made.cycle == datetime(2026, 12, 7, 0, tzinfo=UTC)  # the pair's is 01Z
     with pytest.raises(trial_issue.TrialFileError, match="does not read"):
         trial_issue.c_file(
-            _setup(), replace(pair, predictions_at=""), found, world.directory, _zips(world), inputs
+            _setup(),
+            replace(pair, predictions_at=""),
+            found,
+            world.directory,
+            _zips(world),
+            inputs,
+            pair.cycle,
         )
 
 
@@ -166,15 +298,16 @@ def test_a_stage_2_trial_line_is_taken_off_for_a_and_kept_as_the_published_c() -
     world = _world(_predictions())
     lined = _predictions(p_no_school=0.70)
     lined["districts"][0]["days"][0]["why"]["reasons"] = [{"kind": "trial", "points": 8}]
-    pair, _, inputs = cli.issue_parts(world, _zips(world), DAY, Issue.MORNING)
-    made = trial_issue.c_file(_setup(), pair, lined, world.directory, _zips(world), inputs)
+    pair, _, inputs, cycle = _parts(world, Issue.MORNING)
+    made = trial_issue.c_file(_setup(), pair, lined, world.directory, _zips(world), inputs, cycle)
     (row,) = made.rows
     assert (row.a, row.c, made.served) == (62, 70, "C")
 
 
 def test_the_fit_used_is_the_newest_committed_before_the_paired_file() -> None:
     world = _world(_predictions())
-    pair, found, inputs = cli.issue_parts(world, _zips(world), DAY, Issue.MORNING)
+    pair, found, inputs, cycle = _parts(world, Issue.MORNING)
+    zips = _zips(world)
     settings = _settings()
     model_id = trial.model_sha256(settings)
     fit = trial.Fit(
@@ -187,17 +320,17 @@ def test_the_fit_used_is_the_newest_committed_before_the_paired_file() -> None:
         rows=1,
         days=1,
     ).sealed()
-    made = trial_issue.c_file(_setup((fit,)), pair, found, world.directory, _zips(world), inputs)
+    made = trial_issue.c_file(_setup((fit,)), pair, found, world.directory, zips, inputs, cycle)
     assert made.fit == {
         "through": "2026-12-04",
         "made_at": "2026-12-07T10:00:00Z",
         "sha256": fit.sha256,
     }
-    base = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs)
+    base = trial_issue.c_file(_setup(), pair, found, world.directory, zips, inputs, cycle)
     assert made.rows[0].c > base.rows[0].c  # NY's key lifts C
     # Made 30 minutes before the file, the fit counts; made 5 minutes before, not yet committed.
     late = replace(fit, made_at=datetime(2026, 12, 7, 10, 32, tzinfo=UTC)).sealed()
-    later = trial_issue.c_file(_setup((late,)), pair, found, world.directory, _zips(world), inputs)
+    later = trial_issue.c_file(_setup((late,)), pair, found, world.directory, zips, inputs, cycle)
     assert later.fit is None
 
 
@@ -267,10 +400,8 @@ def test_a_blend_error_makes_neither_the_pair_nor_its_c(tmp_path: Path) -> None:
 
 
 def _backfill_world(world: cli.World) -> trial_issue.Backfill:
-    def forecast(day: date, zones: Any, at: datetime, cycle: datetime) -> mapping.Hourly:
-        return blend.forecast(world.reader, day, zones, at, cycle)[0]
-
-    return trial_issue.Backfill(world.predictions_at, forecast, world.directory)
+    read = trial_issue.blend_read(world.reader)
+    return trial_issue.Backfill(world.predictions_at, read, world.directory)
 
 
 def test_the_backfill_makes_the_c_file_of_a_pair_with_none_and_touches_no_pair(
@@ -291,7 +422,7 @@ def test_the_backfill_makes_the_c_file_of_a_pair_with_none_and_touches_no_pair(
         [trial_issue.key_of(DAY, i) for i in Issue] + [trial_issue.INDEX_KEY]
     )
     assert all(store.read(k) == v for k, v in pair_files.items())
-    # The backfilled file is the one made at the issue: the pair's own cycle and our file then.
+    # The backfilled file is the one made at the issue: C's own cycle and our file then.
     direct = _maker()
     pair, found, inputs = cli.issue_parts(world, zips, DAY, Issue.MORNING)
     direct.add(pair, found, world.directory, zips, inputs)
@@ -341,8 +472,8 @@ def test_the_backfill_records_what_can_never_have_a_c_file(tmp_path: Path) -> No
 
 
 def _c(world: cli.World, issue: Issue, day: date = DAY) -> trial_issue.CFile:
-    pair, found, inputs = cli.issue_parts(world, _zips(world), day, issue)
-    return trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs)
+    pair, found, inputs, cycle = _parts(world, issue, day)
+    return trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
 
 
 # --- the host -------------------------------------------------------------------------------------
