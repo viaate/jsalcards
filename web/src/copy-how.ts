@@ -86,7 +86,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'From 9 PM the evening before, half an inch of snow or more, or any ice, in the forecast raises the chance. We sort the snow into steps: half an inch to 2 inches, 2 to 4, 4 to 6, 6 to 9, and 9 or more. Each bigger step raises it more, and so does more ice. It never goes above a winter advisory day’s chance with the same forecast.',
+      'From 9 PM the evening before, the forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more, and so does more ice. It never goes above a winter advisory day’s chance with the same forecast.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
