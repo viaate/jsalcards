@@ -362,6 +362,24 @@ def test_s36_a_given_up_weekday_s_rows_still_make_storm_dates() -> None:
     assert log[-1].gave_up == [sc.wd(4, 1).isoformat()]
 
 
+def test_an_unread_c_file_past_the_first_open_weekday_holds_nothing() -> None:
+    # Addendum 2.4 as the reference rule reads it: the walk stops at the first weekday still
+    # open, so an unread file after it is past the checked-through day and holds no decision.
+    monday = date(2027, 1, 4)
+    days = [monday + timedelta(days=k) for k in range(4)]
+    status = {
+        days[0]: trial_switch.FINAL,
+        days[1]: trial_switch.FINAL,
+        days[2]: trial_switch.OPEN,
+        days[3]: trial_switch.UNREAD,
+    }
+    run_at = datetime(2027, 1, 8, 13, tzinfo=UTC)
+    assert trial_switch.through(status, monday, run_at, 72) == (days[1], set(), False)
+    # Before the first open weekday, an unread file holds the run.
+    early = {**status, days[1]: trial_switch.UNREAD}
+    assert trial_switch.through(early, monday, run_at, 72) == (days[0], set(), True)
+
+
 def test_s37_a_c_file_that_did_not_read_holds_that_run(
     good: tuple[list[sc.Raw], list[date]], good_run: tuple[trial_switch.State, list[sc.Logged]]
 ) -> None:

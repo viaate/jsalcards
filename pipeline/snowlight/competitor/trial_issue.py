@@ -732,7 +732,8 @@ def read_c_files(
     store: Store, index: Index, through: date
 ) -> tuple[list[CFile], set[tuple[date, str]]]:
     """Every C file the index lists up to ``through``, and the issues whose listed file did not
-    read this run (a run with one makes no rule decision: Addendum 2.4)."""
+    read this run (one before the first weekday still open holds the run's rule decision:
+    Addendum 2.4, :func:`trial_switch.through`)."""
     found: list[CFile] = []
     unread: set[tuple[date, str]] = set()
     for (day_text, issue), entry in sorted(index.made.items()):

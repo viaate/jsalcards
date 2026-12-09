@@ -8,8 +8,10 @@ the rule and the last state (rule2's ``run_once``, DECISIONS 8 and the addenda):
   every weekday up to D is final (its timeline final and each issue's C file made and read, or
   skipped) or given up (still not final 72 hours after it ended: it then has no scored rows, its
   active rows still give storm dates, Addendum 2.3). A weekday not yet final holds the evaluation
-  there; a C file the index lists that did not read this run means no decision this run
-  (Addendum 2.4).
+  there; a C file the index lists that did not read this run, on a weekday before the first one
+  still open, means no decision this run (Addendum 2.4, as the reference rule2.py reads it: an
+  unread file past the first open weekday is past the checked-through day, so it changes no row
+  of the decision, and the run still decides through that day).
 * **A to C** when the full rule holds at two evaluations, the second with a closing region storm
   whose first date is after the first's checked-through day; a failing evaluation between them
   clears the first (Addendum 1.2). No switch after a revert this winter (DECISIONS 8).
@@ -117,9 +119,9 @@ def day_over(day: date) -> datetime:
 def through(
     status: Mapping[date, str], start: date, run_at: datetime, giveup_hours: int
 ) -> tuple[date | None, set[date], bool]:
-    """(checked-through day, the weekdays given up, whether this run holds: a listed C file
-    did not read). ``status``: each weekday's ``final``, ``open`` or ``unread``; a weekday it
-    does not name is open."""
+    """(checked-through day, the weekdays given up, whether this run holds: a listed C file of a
+    weekday before the first one still open did not read). ``status``: each weekday's ``final``,
+    ``open`` or ``unread``; a weekday it does not name is open."""
     day, last = start, None
     gave: set[date] = set()
     while day < run_at.date():

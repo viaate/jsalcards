@@ -484,9 +484,11 @@ judged scenarios and two settled forks are the tests (`tests/competitor/test_tri
 - **Checked through** (L-B5, Addendum 1.5): the newest weekday from `trial.start` such that every
   weekday up to it is final (its timeline final, each issue's C file made and read, or skipped) or
   given up (still not final 72 hours after it ended: never scored, its rows still give storm
-  dates). A weekday not yet final holds the evaluation; a listed C file that did not read means no
-  decision that run (Addendum 2.4). The rule is evaluated once per new checked-through day, on that
-  day's winter.
+  dates). A weekday not yet final holds the evaluation there; a listed C file that did not read,
+  on a weekday before the first one still open, means no decision that run (Addendum 2.4, as the
+  reference reads it: an unread file past that weekday is past the checked-through day, so it
+  changes no row of a decision, and the run still decides through that day). The rule is
+  evaluated once per new checked-through day, on that day's winter.
 - **A to C** when all of these hold: 8 or more closing region storms, 300 or more closed
   district-days and 2 or more Missouri closing storms; C beats A on all 8 measures; the low end of
   both 90% ranges of the Brier gain is above 0; C's Brier on Missouri is no worse than A's (1e-12
