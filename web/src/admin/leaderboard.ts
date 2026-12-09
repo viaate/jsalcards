@@ -6,7 +6,7 @@
  * closed and the weight that stayed open at each tenth of a percent. Those sums make every
  * measure exact for any stretch of days, but B's at district days (a district's B, a mean, is held
  * to its nearest tenth, so those are close, not exact): the same 8 measures the trial's rule scores
- * (pipeline/snowlight/competitor/leaderboard.py; the golden fixture holds both to 1e-12).
+ * (pipeline/snowlight/competitor/leaderboard.py; a file the pipeline writes holds both to 1e-12 in the tests).
  */
 
 import type { DataFiles } from '../data/files';
