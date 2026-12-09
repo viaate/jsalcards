@@ -28,7 +28,16 @@ import httpx
 import numpy as np
 import polars as pl
 
-from snowlight.competitor import blend, mapping, pairs, places, score, served, truth
+from snowlight.competitor import (
+    blend,
+    mapping,
+    pairs,
+    places,
+    score,
+    served,
+    trial_issue,
+    truth,
+)
 from snowlight.competitor.pairs import Issue, PairFile
 from snowlight.competitor.places import Directory, Zctas, ZipPlaces
 from snowlight.competitor.rows import rows_of
@@ -91,6 +100,14 @@ def pair_for(
             edition than ``world``'s (its district indexes point elsewhere).
         blend.BlendError: the blend's files did not read.
     """
+    return issue_parts(world, zips, day, issue, issued)[0]
+
+
+def issue_parts(
+    world: World, zips: ZipPlaces, day: date, issue: Issue, issued: datetime | None = None
+) -> tuple[PairFile, dict[str, Any], mapping.Inputs]:
+    """:func:`pair_for`'s pair, with the predictions file it paired and the blend's inputs at
+    every ZIP code (the issue's C file is made from the same three: :mod:`trial_issue`)."""
     issued = pairs.issued_at(day, issue) if issued is None else issued
     found = served.parse(world.predictions_at(issued))
     other = world.directory.edition_of(found.get("directory"))
@@ -101,7 +118,7 @@ def pair_for(
     inputs = mapping.inputs_of(hourly)
     value = mapping.values(inputs, day.isoweekday(), 0.0)
     value[~np.isfinite(value)] = np.nan
-    return pairs.build(
+    pair = pairs.build(
         day,
         issue,
         issued,
@@ -113,6 +130,7 @@ def pair_for(
         served.generated_at(found),
         world.directory.stamp(),
     )
+    return pair, found, inputs
 
 
 def missing_issues(
@@ -143,6 +161,8 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
     now: Callable[[], datetime],
     write_local: Callable[[str, bytes], None] | None = None,
     issued: datetime | None = None,
+    *,
+    trial: trial_issue.Maker | None = None,
 ) -> int:
     """Make each issue's pair, then write them all with the index in one publish (one commit
     on the live host). Returns how many were made.
@@ -153,7 +173,9 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
     that a blend file the bucket does not hold or a predictions file that did not read is given
     up on (recorded as skipped) once the issue is :data:`GIVE_UP_AFTER` old. An early issue
     (``issued``: a day still ahead, taken before its moment) is a preview: it goes to
-    ``write_local`` only, never to the store, so the issue itself is still made at its moment."""
+    ``write_local`` only, never to the store, so the issue itself is still made at its moment.
+    With ``trial``, each pair's C file (:mod:`trial_issue`) goes in the same publish; nothing in
+    it can stop a pair."""
     held = store.read(pairs.INDEX_KEY)
     entries = pairs.index_entries(held)
     skipped = pairs.index_skipped(held)
@@ -161,7 +183,7 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
     newly_skipped = made = 0
     for day, issue in issues:
         try:
-            pair = pair_for(world, zips, day, issue, issued)
+            pair, found, inputs = issue_parts(world, zips, day, issue, issued)
             key = pairs.key_of(day, issue)
             data = pairs.to_bytes(pair, len(world.directory.district_ids))
         except (served.UnreadableError, blend.MissingFileError) as error:
@@ -186,6 +208,8 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
         if issued is None:
             entries.append({"day": day.isoformat(), "issue": issue.value, "key": key})
             files[key] = data
+            if trial is not None:
+                trial.add(pair, found, world.directory, zips, inputs)
         if write_local is not None:
             write_local(key, data)
         storm = int(pair.theirs.storm.sum())
@@ -196,7 +220,10 @@ def run_issues(  # noqa: PLR0913, PLR0917 - the world, the store, the issues and
             f"{int((shown >= 55).sum())} at 55 or more"  # noqa: PLR2004 - the delay band
         )
     if files or newly_skipped:
-        store.write({**files, pairs.INDEX_KEY: pairs.index_bytes(entries, now(), skipped)})
+        c_files = {} if trial is None else trial.files(now())
+        store.write(
+            {**files, **c_files, pairs.INDEX_KEY: pairs.index_bytes(entries, now(), skipped)}
+        )
     return made
 
 
@@ -484,7 +511,9 @@ class PagesStore:
 
     def read(self, key: str) -> bytes | None:
         if self.writer is not None and (
-            key == pairs.INDEX_KEY or key.startswith(pairs.KEPT_PREFIX)
+            key == pairs.INDEX_KEY
+            or key.startswith(pairs.KEPT_PREFIX)
+            or key in trial_issue.THROUGH_WRITER
         ):
             return self.writer.read(key)
         try:
@@ -600,8 +629,29 @@ def run_run(args: argparse.Namespace) -> int:  # pragma: no cover - the network
         path.write_bytes(data)
 
     early = None if args.issued_at is None else datetime.fromisoformat(args.issued_at)
-    written = run_issues(world, store, zips, issues, lambda: datetime.now(UTC), keep, early)
+    clock = lambda: datetime.now(UTC)  # noqa: E731 - the wall clock
+    maker = None if early is not None else trial_issue.maker_of(store)
+    written = run_issues(world, store, zips, issues, clock, keep, early, trial=maker)
     _out(f"competitor: {written} of {len(issues)} issues written")
+    if maker is not None:
+
+        def forecast(day: date, zones: Sequence[str], at: datetime, cycle: datetime) -> Any:
+            return blend.forecast(reader, day, zones, at, cycle)[0]
+
+        try:
+            filled = trial_issue.backfill(
+                trial_issue.Backfill(history, forecast, directory),
+                store,
+                zips,
+                maker,
+                args.max_issues - written,
+                clock,
+                lambda data: pairs.from_bytes(data, zctas),
+            )
+        except Exception as error:  # the pairs are written: nothing in C stops a run
+            _out(f"competitor: trial: the backfill stopped ({error!r}); it asks again next run")
+        else:
+            _out(f"competitor: trial: {filled} C files backfilled")
     return 0
 
 
