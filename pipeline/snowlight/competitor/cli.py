@@ -33,6 +33,7 @@ import polars as pl
 
 from snowlight.competitor import (
     blend,
+    leaderboard,
     mapping,
     pairs,
     places,
@@ -483,16 +484,19 @@ def trial_outcomes(
     return of
 
 
-def board_issues(
+def board_issues(  # noqa: PLR0913 - the board's rows, where they are kept, and which to take
     fresh_frame: pl.DataFrame,
     fresh: set[Key],
     directory: Directory,
     held: Mapping[str, bytes | None],
     start: datetime,
+    *,
+    keep: Callable[[pl.DataFrame], pl.DataFrame] = score.winter_only,
 ) -> list[trial_board.BoardIssue]:
-    """The winter board's rows of each issue from ``start`` on, with the edition their indexes
-    are of: an issue scored now in the edition in use, and an issue kept before in its own."""
-    winter = score.winter_only(fresh_frame)
+    """The board's rows of each issue from ``start`` on (``keep``: the winter board's by
+    default), with the edition their indexes are of: an issue scored now in the edition in use,
+    and an issue kept before in its own."""
+    winter = keep(fresh_frame)
     found: list[trial_board.BoardIssue] = []
     for day, issue in sorted(fresh):
         if pairs.issued_at(day, Issue(issue)) < start:
@@ -512,9 +516,43 @@ def board_issues(
                 {"day": k.day, "issue": k.issue, **dict(zip(columns, r, strict=True))}
                 for r in k.rows
             ]
-            part = score.winter_only(score.frame_of(rows))
+            part = keep(score.frame_of(rows))
             found.append(trial_board.BoardIssue(k.day, k.issue, k.directory, part))
     return found
+
+
+def _every_row(frame: pl.DataFrame) -> pl.DataFrame:
+    return frame
+
+
+def leaderboard_files(  # noqa: PLR0913, PLR0917 - the store, the board's rows and the trial's
+    store: Store,
+    frame: pl.DataFrame,
+    fresh_frame: pl.DataFrame,
+    fresh: set[Key],
+    directory: Directory,
+    held: Mapping[str, bytes | None],
+    trialed: trial_board.Result,
+    now: datetime,
+) -> dict[str, bytes]:
+    """The leaderboard to write (:mod:`leaderboard`): A and B on the live board's rows
+    (``frame``), A and C on the trial's (``trialed``), and all three on the live board's rows of
+    the districts a C file holds, merged into the held file; nothing when it says nothing new, or
+    when anything fails (logged: nothing in it may stop the board)."""
+    try:
+        data = store.read(leaderboard.KEY)
+        start = trial_model.load_settings().rule.start
+        issues = board_issues(fresh_frame, fresh, directory, held, start, keep=_every_row)
+        new = leaderboard.computed(frame, trialed.rows, issues, trialed.c_files)
+        found = leaderboard.update(data, new, now)
+    except Exception as error:  # nothing in the leaderboard may stop the board
+        _out(f"competitor: leaderboard: not written ({error!r})")
+        return {}
+    if found is None:
+        _out("competitor: leaderboard: unchanged; not written")
+        return {}
+    _out(f"competitor: leaderboard: {len(new)} issues scored this run")
+    return {leaderboard.KEY: found}
 
 
 def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and the board's rows
@@ -631,7 +669,8 @@ class PagesStore:
     and the month files of kept rows are read through the writer when there is one: the public
     copy can lag a deploy behind (Pages caches a file up to about 10 minutes), an index read
     stale would drop the pairs of the run before, and a month file read stale would drop the
-    rows kept the run before and be written back without them."""
+    rows kept the run before and be written back without them. So are the trial's changing files
+    and the leaderboard (a stale copy would lose the issues the run before added)."""
 
     http: Http
     root: str
@@ -639,7 +678,7 @@ class PagesStore:
 
     def read(self, key: str) -> bytes | None:
         if self.writer is not None and (
-            key == pairs.INDEX_KEY
+            key in {pairs.INDEX_KEY, leaderboard.KEY}
             or key.startswith(pairs.KEPT_PREFIX)
             or key in trial_issue.THROUGH_WRITER
         ):
@@ -824,6 +863,7 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
     )
     trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now)
     files.update(trialed.files)
+    files.update(leaderboard_files(store, frame, fresh_frame, fresh, directory, held, trialed, now))
     board = scoreboard(frame, backtest, now, trialed.key)
     data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
     if scoreboard_changed(store.read(pairs.SCOREBOARD_KEY), board):

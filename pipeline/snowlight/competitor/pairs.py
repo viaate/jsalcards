@@ -27,6 +27,9 @@ SCHEMA_VERSION: Final = 1
 ROOT: Final = "v1/competitor"
 INDEX_KEY: Final = f"{ROOT}/index.json"
 SCOREBOARD_KEY: Final = f"{ROOT}/scoreboard.json"
+LEADERBOARD_KEY: Final = f"{ROOT}/leaderboard.json"
+"""Who's winning (live): each finished live issue's sufficient statistics
+(:mod:`snowlight.competitor.leaderboard`), kept for good."""
 KEPT_COLUMNS: Final = (
     "district",
     "zip",
@@ -308,9 +311,10 @@ TRIAL_PREFIX: Final = f"{ROOT}/trial/"
 PRUNABLE: Final = (f"{ROOT}/days/",)
 """What the docs' size note lets a finished school year's pruning take once the publisher can
 delete a file: the pair files only, whose rows the kept rows hold."""
-KEPT_FOR_GOOD: Final = (KEPT_PREFIX, TRIAL_PREFIX)
-"""Never pruned, never rewritten: the kept rows, and every file of the trial (the only record
-of C's inputs and chances). A test holds them out of :data:`PRUNABLE`."""
+KEPT_FOR_GOOD: Final = (KEPT_PREFIX, TRIAL_PREFIX, LEADERBOARD_KEY)
+"""Never pruned: the kept rows, every file of the trial (the only record of C's inputs and
+chances), never rewritten, and the leaderboard, whose issues are appended and never dropped. A
+test holds them out of :data:`PRUNABLE`."""
 
 
 def kept_key(month: str) -> str:
