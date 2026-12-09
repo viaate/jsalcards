@@ -755,9 +755,10 @@ HAZARDS_OFF = "Alerts for floods, thunderstorms, tornadoes, high wind and fog do
 CALM_NO_FORECAST = "On these days, the snow forecast does not change the chance."
 """The How page's words on a no-alert day while its situations are served from the chain."""
 CALM_FOLLOW = (
-    "From 9 PM the evening before, snow or ice in the forecast raises the chance. More snow"
-    " raises it more. It never goes above a winter advisory day\u2019s chance with the same"
-    " forecast."
+    "From 9 PM the evening before, half an inch of snow or more, or any ice, in the forecast"
+    " raises the chance. We sort the snow into steps: half an inch to 2 inches, 2 to 4, 4 to 6,"
+    " 6 to 9, and 9 or more. Each bigger step raises it more, and so does more ice. It never goes"
+    " above a winter advisory day\u2019s chance with the same forecast."
 )
 """The How page's words on a no-alert day with the snow-follow switch on."""
 FOLLOW_AMOUNTS = (
@@ -806,6 +807,17 @@ def test_the_how_page_says_what_a_no_alert_day_counts() -> None:
     # or ice raises the chance, and never past an advisory day's, exactly while it is on.
     assert (CALM_FOLLOW in words) is follow
     assert (FOLLOW_AMOUNTS in words) is follow
+    # The steps it names are the codes the ramp reads: the snow buckets from half an inch and
+    # every ice code (any ice, 0.01 in or more), each step raising more than the one below.
+    from snowlight.predict import ndfd  # noqa: PLC0415
+
+    assert ndfd.SNOW_FROM == (0.5, 2.0, 4.0, 6.0, 9.0)
+    assert ndfd.ICE_FROM[0] == 0.01
+    assert tuple(fa.NO_ALERT_CODES) == (1, 2, 3, 4, 5, 6, 7, 8)
+    steps = [fa.no_alert_measure(code, 1.0) or 0.0 for code in range(1, 6)]
+    ice = [fa.no_alert_measure(code, 1.0) or 0.0 for code in range(6, 9)]
+    assert steps == sorted(set(steps))
+    assert ice == sorted(set(ice))
 
 
 def test_the_how_page_says_which_closings_a_no_alert_day_counts() -> None:
