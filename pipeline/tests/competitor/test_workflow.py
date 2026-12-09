@@ -1,4 +1,5 @@
-"""The competitor workflow: it makes the missing pairs, scores them, and touches nothing else."""
+"""The competitor workflow: it makes the missing pairs (with their C files), scores them (with the
+trial's switch state, which only stage 2's predict pass will read), and touches nothing else."""
 
 from pathlib import Path
 

@@ -11,7 +11,9 @@
 * ``competitor calibrate``: each model's calibration (tables, ECE, MCE, intercept and slope,
   cumulative calls, precision targets, intervals over dates) on a scored frame (``--frame``).
 
-Nothing here changes a chance we publish. Exit codes: 0 done, 1 an error.
+Nothing here changes a chance we publish. ``competitor score`` also writes the trial's switch
+state (:mod:`trial_switch`), which stage 2's predict pass will read; until that ships nothing reads
+it. Exit codes: 0 done, 1 an error.
 """
 
 import argparse

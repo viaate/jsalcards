@@ -2,11 +2,16 @@
 
 The owner asked for our competitor's snow-day formula to run beside ours at every ZIP code and be
 scored the same way, with the result in the admin view (Dec 7, 2026; the Sep 27 rule that kept
-the formula to a private yardstick is lifted). Nothing here moves a chance we publish: the
-comparison reads our published file and the closings, and writes only its own files. It is
-called "our competitor" or "Competitor" everywhere; its site is never named and never queried.
+the formula to a private yardstick is lifted). Nothing here moves a chance we publish today: the
+comparison reads our published file and the closings, and writes only its own files. The one file
+meant to move one later is the trial's switch state (`v1/competitor/trial/switch.json`, "C, the
+trial" below): stage 2's predict pass will read it; until that ships nothing reads it, so the
+public chance is A whatever it says. It is called "our competitor" or "Competitor" everywhere; its
+site is never named and never queried.
 
-- `pipeline/snowlight/competitor/`: the formula, the mapping, the blend reader, the scoring.
+- `pipeline/snowlight/competitor/`: the formula, the mapping, the blend reader, the scoring, and
+  the trial's files, scoring and switch (`trial_issue.py`, `trial_score.py`, `trial_switch.py`,
+  `trial_board.py`; its model is `pipeline/snowlight/predict/trial.py`).
 - `.github/workflows/competitor.yml`: the live pairs and the scoreboard.
 - `web/src/admin/Competitor.svelte`: the admin view's Competitor tab.
 
@@ -237,7 +242,8 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    again next run. A blend file the bucket answers it does not hold (every cycle tried) or a
    predictions file whose body did not read is asked for again until the issue is two days old
    (`cli.GIVE_UP_AFTER`), then recorded as skipped with why; a network failure is always asked
-   for again. Nothing new, nothing written.
+   for again. Nothing new, nothing written. Each pair's C file goes in the same commit, and
+   issues from `trial.start` with a pair and no C file are backfilled ("C, the trial" below).
 2. `snowlight competitor score --host github`: every pair whose day is over, scored, with the
    committed backtest, into `v1/competitor/scoreboard.json`, and each issue's scored rows into
    its month's `v1/competitor/rows/<YYYY-MM>.json` (a few KB a day: the rows only, with the
@@ -247,7 +253,8 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    publisher, as both steps write them, never through the public site, whose copy can lag a
    deploy by minutes: a month file read stale would lose the rows the run before kept. Each
    file is written only when it says something the published one does not (the scoreboard's
-   time aside), all in one commit, so a run with nothing new makes no commit and no deploy.
+   time aside), all in one commit, so a run with nothing new makes no commit and no deploy. The
+   same commit carries the trial's new fits and switch state, and the scoreboard its `trial` key.
 
 **Rounding.** A pair keeps the formula's value in tenths, so the number shown, and with it the
 band, can differ from the unrounded value's at a band's edge (by at most 0.05: a stored 86.5
@@ -258,7 +265,9 @@ published.
 host, whose site limit is 1 GB. The kept rows hold everything the board scores, so the pairs of
 a finished school year can be pruned once the publisher can delete a file (it writes text files
 only and deletes none today); until then the pairs stay, and the next school year's start is the
-time to prune.
+time to prune. Only the pair files may ever be pruned (`pairs.PRUNABLE`): the kept rows and every
+file under `v1/competitor/trial/` are kept for good (`pairs.KEPT_FOR_GOOD`; a test holds the two
+apart), as the trial's files are the only record of C's inputs and chances.
 
 It needs `SNOWLIGHT_LIVE_TOKEN` in the `live` environment (the predict job's) and publishes
 nothing without it. It costs nothing: a public repository's runners, public buckets, public
@@ -280,3 +289,218 @@ walk-forward chain without the served forecast terms; split by winter, each past
 what its fit was trained on, and a thin fit is flagged). "School-days, a closing or a delay"
 scores our chance of either against the competitor's one number, whose bands mix delays and
 closings. The calibration table is of the unit picked.
+
+Below them, "The trial beside the public chance" (`CompetitorTrial.svelte`) reads the
+scoreboard's `trial` key and says A, B and C only, under the legend "A: the public chance. B: the
+competitor's formula. C: the trial." (the older sections keep "Ours" and "Competitor"): what the
+switch state says and since when, the day it is checked through, the kill switch, the 8 measures
+for A and C on the rule's rows with the calls at 50%, 90% and 99% and each measure's verdict, the
+rows, closing storms and closed district-days, the Brier gain with its 90% ranges over storms and
+over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B and C on the board's
+own rows, the rule's checklist (each condition met or not, now and what it needs) and the
+switches. When the switch state says C it adds "The rule is met. Nothing serves the trial until
+the pass path ships."
+
+## C, the trial: beside A on the live board
+
+The owner's decision: keep A public, run the trial C beside it this winter, and turn C on by
+itself only once its live record shows it is better on every measure. Labels everywhere: **A** the
+public chance, **B** the competitor's formula, **C** the trial. It is built in two stages, each
+reviewed and pushed on its own:
+
+- **Stage 1, the shadow (this).** The competitor job makes C at every issue, keeps it for good,
+  scores it against A (and B) on the same finished live rows, refits it once per finished day,
+  evaluates the switch rule and writes `switch.json`. Nothing in the predict job changes: the
+  public chance cannot move. `switch.json` may come to say the rule is met; nothing serves C, and
+  the scoreboard says so.
+- **Stage 2, the pass path (next, not built).** A budgeted blend reader in the pass, C computed
+  by the pass with this same module, a dry run, serving on `switch.json`, the step line and the
+  words. It is designed and reviewed after stage 1 lands.
+
+### What C is
+
+`pipeline/snowlight/predict/trial.py` (only the competitor job imports it: a test holds that no
+module of the predict pass does). C is a logistic on A's logit:
+
+    logit C = beta0 + a[state|winter] + beta_o * logit(A) + beta_snow * (log1p(snow) - m_s)
+              + beta_ice * (log1p(10 * ice) - m_i) + beta_warn * warning + beta_morn * morning
+
+with A held to [0.0001, 0.9999] before its logit and C to the same range after, then held to the
+published range (1% to 99%) in whole percent, as A is. It was fitted once on the round-2 frame:
+every main row of its five sources (the board and the four state records), winters 2020-21 to
+2025-26, no row on or after 2026-07-01, the TX and KY records' negatives censored as round 2
+fitted them. Its spreads were pre-declared, not searched again: round 2's newest forward search
+(tau_hi 0, tau_sw 0.3, the others 0), so the model is the 6 globals plus one intercept per state
+and winter, and the file says so. `pipeline/data/predict/trial.json` holds aggregates only (the
+globals, the centring, the Gaussian below, the spreads, the frame's counts and sha256): no
+district, no day, no outcome. Its sha256 is pinned in `pipeline/config/trial.yaml` (`model.sha256`,
+a test holds it), and a file of another sha256 makes no C (one line). A parity fixture
+(`tests/predict/fixtures/trial_parity.json`: 400 frame rows' inputs, stratified by source and
+active, with round 2's own predictions under the committed globals, with and without the fit's
+state keys; no district, day or outcome) is reproduced by `trial.chance` to 1e-9.
+
+**Where it applies** (`trial.active`, one predicate the job uses and stage 2's pass will): a
+district's own storm-class day at the issue (advisory, cold, lake snow, snow warning, ice storm or
+blizzard; never tropical), with no said-open or outlook line, an eligible school on the blend's
+grid, and a state of the 48 or DC by its LEAID. Every other district-day keeps A, as do private
+schools.
+
+**Its inputs at an issue**, as the pass that made the paired file would have had them:
+
+- A: the paired file's chance less any trial line's points (none in stage 1), so A is that file's;
+- the snow and ice: the competitor mapping's 24-hour window totals from the pair's own blend read
+  (the same cycle, the pair's `cycle`), as the school-weighted means over the district's eligible
+  schools' ZIP codes on the blend's grid (the round-2 frame's convention, without its label
+  filter);
+- warning: 1 on a snow warning, blizzard, ice storm or lake snow class day;
+- morning: the paired file's phase. The evening phase opens `model.lead_minutes` (30) before 03:00
+  UTC on the day and the morning phase 30 minutes before 11:00 UTC, so the 02:37 and 10:37 passes
+  the issues pair carry the phase of their issue (DECISIONS 12). A file made before the evening
+  phase would show A, so its C is A.
+- The pass in stage 2 reads the blend at its own moment, at most one cycle away from the pair's:
+  `c - c_job` will be the parity monitor.
+
+### In-season learning: the Laplace route
+
+The frame holds district outcomes, so it can never be committed, and CI can never refit on it.
+The pre-season frame is therefore replaced by a Gaussian on the 6 globals, centred at the
+committed fit, with that fit's observed information as its precision (every other coefficient,
+the earlier winters' state keys and the TX and KY censoring rates, marginalised out by the Schur
+complement; analytic, checked against central differences). Each in-season fit (`trial.refit`)
+jointly maximises that Gaussian, this winter's state keys under N(0, 0.3^2) and the in-season
+rows' plain likelihood at half their schools (each district-day is a row at both issues, the
+frame's convention). Live rows of every state use the plain likelihood: the live truth calls a
+district open only when its schools are carried and shown with nothing, so a live TX or KY
+negative is as good as any other. A state with no labeled row keeps no key (0, its parent). A fit
+that is not finite, does not converge, or puts a key outside +-4 (`model.refit_key_bound`, 13
+prior spreads) is not added; the last good fit stays.
+
+`competitor score` adds one fit per new labeled day through the checked-through day (below), in
+day order, each made at the run's own clock, never backdated, to `v1/competitor/trial/fits.json`
+(append-only, each fit sealed by its sha256). The fit an issue uses is the newest, by (made_at,
+through), of the issue's own winter and model, made at least `model.fit_commit_minutes` (8, the
+score step's time limit, so it was committed on the live host by then) before the paired
+predictions file was made (DECISIONS 4). A new winter (from July 1) starts with the committed
+globals and no key. Stage 2's pass will read `fits.json` on every pass by the same rule, so the
+shadow is never fresher than the pass could be.
+
+- **The deviation from round 2** (DECISIONS 4): because the fit is the newest one made by the
+  paired file, a storm's second day learns from its first; round 2 refit only at a storm's first
+  day. This is more learning and still causal (a day is over only once its timeline is final), and
+  the live rule is what tests it.
+- **The offset mismatch** (DECISIONS 15): the frame's A (its C before tuning) used walk-forward
+  slopes; production A uses the fixed snow-follow slopes. The small mismatch is accepted.
+- **Its measured gap to round 2's chosen model** (DECISIONS Addendum 2). The Laplace route was
+  checked once against round 2's own full joint refits, on round 2's (b) 2025-26 replay (the same
+  4,702 test rows and its 30 in-season refits), against a bar declared before the run: mean |dp| 0.0024 (0.0027
+  on active rows; bar 0.005) and max |dp| 0.0334 (bar 0.05) passed; the 8 measures within 0.002
+  did not. On MO, RI and the board: ECE 0.0537 against 0.0492 (gap 0.0045) and the false-alarm
+  ratio at B's recall 0.0032 against 0 (precision at 50% 0.0008 apart, Brier 0.00003, AUC 0.00004,
+  log loss 0.0002); with KY and TX too: ECE gap 0.0081 (0.0729 against 0.0648), precision at 50%
+  0.0028, at 90% 0.0022. The cause is the
+  curvature of the pre-season objective in the KY censoring rate and the offset slope: round 2's
+  in-season learning leaned on the censored KY and TX state records, which live data never has.
+  No production route can reproduce round 2's model exactly; the bar was not relaxed or run
+  again, and the live rule below is the gate.
+
+### Its files (kept for good)
+
+| key on the live host | written by | content |
+|---|---|---|
+| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at` and blend `cycle`, the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning; an empty list on a calm issue |
+| `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
+| `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
+| `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history |
+| `v1/competitor/scoreboard.json` | `competitor score` | gains the `trial` key (aggregates only) |
+
+- The index, the fits and the switch state are read through the publisher, as the pair index is;
+  the per-issue files never change and are read from the public copy.
+- **Backfill** (DECISIONS 14): every issue from `trial.start` (`rule.start`: the first issue whose
+  paired file was made by code with snow follow on) that has a pair and no C file is made by the
+  same code path (our file as it stood then, which must be the pair's, the pair's own blend
+  cycle, the fit made by then), within the run's `--max-issues`. It writes only C files and their
+  index, never a pair or the pairs' index. An issue whose pair was skipped for good, whose pair is
+  of another directory edition, or whose blend or file is gone after two days is recorded as
+  skipped. Rows from `trial.start` count toward the rule: it was locked before any C was scored.
+- Nothing in C can stop a pair: any failure is caught per issue and logged, and the pair is still
+  written; the backfill asks again next run. A missing or other `trial.json` makes no C at all,
+  one line. An index or fits file that does not read is never written over.
+
+### A and C on the same rows
+
+The rows (DECISIONS 1): every active district-issue of a C file of a finished day whose district
+has a known outcome by the board's own truth rule: all districts on the blend's grid with a C
+value, not only the competitor's ZIP code rows. `y` is 1 for no school and 0 for open or delayed,
+weighted by the district's eligible schools (school-days). On a day of the directory edition in
+use the outcome comes from the day's timeline, each district found by its LEAID (so a C file of an
+earlier edition still reads); on a day over in an earlier edition, from the board's rows kept in
+that edition, where the C file is of it too. State, region, Missouri rows and keys come only from
+the C file's LEAID (L-B4, L-N5), so a directory deploy moves no storm, key or rule.
+
+**Storms** (DECISIONS 5): the storm dates of a NOAA climate region are the days a C file holds an
+active district of a state in it, at either issue, with or without an outcome (Addendum 1.4),
+given-up days included (Addendum 2.3). Dates at most one calendar day apart make one region storm,
+`region:first-date`; a weekday with no C file at an issue is unknown, not calm, so a storm bridges
+it, and a weekend still splits. A **closing** storm has at least 3 closed district-days, unique by
+(LEAID, day); a **Missouri closing storm** at least 3 closed Missouri district-days (Addendum 1.3).
+
+**The 8 measures**, for A and C on those rows: AUC, Brier, ECE (the calibration module's own bins
+and ECE, `calibration.py`), precision at 50%, false alarms at A's recall (C's open-school weight at
+the highest threshold reaching A's recall at 50%, against A's false alarms at 50%: Addendum 2.2),
+precision at 90% and at 99% (a chance within 1e-9 under a threshold counts on it), and log loss
+(held to 1% to 99%), each with its calls' weight. "Beats" is strict. A measure neither has is
+neutral; one C alone lacks blocks; one A alone lacks passes only at the owner's ship bar
+(precision at 50% 0.90, at 90% 0.96, at 99% 0.98; false alarms with A's recall 0 are neutral).
+B is scored in its own block, on the board's own rows (the winter board's school-day rows of
+issues with a C file, on storm dates), with C there the file's C on its active districts and A
+elsewhere.
+
+**The Brier gain**, Brier(A) less Brier(C), with its 90% ranges from 1,000 resamples (seed
+20261209) of whole region storms and of whole days (`score.margin_interval`'s form). **Missouri**:
+its rows, closed district-days, closing storms and Brier for A and C. **The last 6**: the newest 6
+closing region storms by first day, and the Brier of A and C on their rows.
+
+### The rule (locked 2026-12-09, pre-registered)
+
+The numbers are `rule:` in `pipeline/config/trial.yaml`, hashed alone into `TRIAL_RULE_SHA256`
+(a test holds it). Its reference implementation is the second stage-1 review's `rule2.py`; its 39
+judged scenarios and two settled forks are the tests (`tests/competitor/test_trial_switch.py`).
+
+- **Checked through** (L-B5, Addendum 1.5): the newest weekday from `trial.start` such that every
+  weekday up to it is final (its timeline final, each issue's C file made and read, or skipped) or
+  given up (still not final 72 hours after it ended: never scored, its rows still give storm
+  dates). A weekday not yet final holds the evaluation; a listed C file that did not read means no
+  decision that run (Addendum 2.4). The rule is evaluated once per new checked-through day, on that
+  day's winter.
+- **A to C** when all of these hold: 8 or more closing region storms, 300 or more closed
+  district-days and 2 or more Missouri closing storms; C beats A on all 8 measures; the low end of
+  both 90% ranges of the Brier gain is above 0; C's Brier on Missouri is no worse than A's (1e-12
+  slack); C's Brier is no worse than A's over the newest 6 closing storms. They must hold at two
+  evaluations, the second with a closing region storm whose first date is after the first's
+  checked-through day; a failing evaluation between them clears the first (Addendum 1.2).
+- **C to A** when C's Brier is above A's over the newest 6 closing region storms (either side of
+  the switch). No switch again after a revert this winter; a new winter starts fresh.
+- **A changed rule** (its sha256) **or a changed C** (`model:` or `trial.json`) starts a fresh
+  state: served A, the history kept, with one entry saying so.
+- **The kill switch** is `serve:` in `config/trial.yaml`, outside every hash: `off` never serves
+  C whatever `switch.json` says. Stage 2's pass will read it, so a config commit saying `off`
+  serves A from the next predict run; it needs no pin change.
+
+`switch.json` holds the rule's and C's sha256, the winter, what it serves, the checked-through day,
+the first hold's day, whether it reverted, and the history (each switch or revert with its numbers,
+each fresh start). It is the job's alone (the workflow runs one at a time), idempotent (the same
+rows and state give the same decision; a run with nothing new writes nothing), and a recorded
+decision is never undone by rescoring: only the revert moves it back. One that does not read is
+left as it is, with no decision. A switch or revert prints one `::warning::` line in the run's log;
+no issue and no permission change (DECISIONS 9): the lead's heartbeat reads `switch.json` from the
+live host and posts the notice.
+
+**Counts out of reach this winter.** On Dec 9 the live winter board held about 10 closed
+district-days on 25 days and no Missouri row. The counts stand as written (DECISIONS 1): if they are
+still out of reach late in the winter, that is reported to the owner, not changed.
+
+**Runtime.** On a synthetic end of winter (204 C files, 302,632 active district-issues, 60 storm
+days of 4,000 districts) the trial's part of `competitor score` took 5.3 s a run with nothing new
+and 38 s with a backlog of 60 fits at once (the run's line `competitor: trial: scored in ...`),
+reading the files from disk; the C files' reads from the public copy add about 17 MB. The step's
+limit is 8 minutes.

@@ -1,6 +1,8 @@
 """Our competitor's snow-day formula, run beside our chances at every ZIP code (docs/competitor.md).
 
-Nothing here moves a chance we publish: it is a yardstick, scored against the real closings.
+Nothing here moves a chance we publish: it is a yardstick, scored against the real closings. The
+trial's switch state (:mod:`~snowlight.competitor.trial_switch`) is meant to move one in stage 2,
+when the predict pass will read it; until that ships nothing reads it.
 
 * :mod:`~snowlight.competitor.formula`: the competitor's published-calculator formula, exactly
   as reconstructed (its temperature table, its display and its bands).
@@ -13,5 +15,8 @@ Nothing here moves a chance we publish: it is a yardstick, scored against the re
 * :mod:`~snowlight.competitor.truth`: what each district did, from the live host's day
   timelines.
 * :mod:`~snowlight.competitor.score`: Brier, log loss, calibration, AUC and the breakdowns.
+* :mod:`~snowlight.competitor.trial_issue`, :mod:`~snowlight.competitor.trial_score`,
+  :mod:`~snowlight.competitor.trial_switch`, :mod:`~snowlight.competitor.trial_board`: C, the
+  trial, beside A (the public chance) and B (the formula): its files, scores and switch rule.
 * :mod:`~snowlight.competitor.cli`: ``snowlight competitor``.
 """

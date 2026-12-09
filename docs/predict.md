@@ -1290,8 +1290,9 @@ missed that.) On the 78-day board's 3,230 district-days the switch-on build, wit
 evaluation's formula on every row (0 differ; at the live values in place of the walk-forward ones
 its school-day Brier is 0.0807).
 
-**What comes next.** A second candidate, W2, is to run alongside this one this winter without
-being published, and to take its place only once it is proven better on every measure.
+**What comes next.** A second candidate, C (the trial), runs alongside this one this winter
+without being published, and is to take its place only once it is proven better on every measure
+("The trial beside the public chance" below, and docs/competitor.md).
 
 **Known limits.** The no-alert ramp reads the code, as it was fit and scored, so a day's
 amount inside its bucket does not move it (2.1 and 3.9 in read the same), and a day with 0.3 in
@@ -6660,3 +6661,17 @@ under any of R1 or R2.
    of the districts that stayed open. A panel line naming a non-winter alert needs a new field
    per district and the owner's OK.
 5. **More live storms:** the board's alert record is 19 district-days on 6 dates in 4 states.
+
+## The trial beside the public chance (C: a shadow in the competitor job, nothing served)
+
+C, the trial, is round 2's model on A's logit with the blend's snow and ice, learning this winter's
+state levels as the days finish (docs/competitor.md, "C, the trial: beside A on the live board").
+Stage 1 is a shadow: the competitor job makes it at every issue, keeps it for good, scores it
+against A and the competitor's formula on the same finished live rows, refits it and evaluates the
+switch rule into `v1/competitor/trial/switch.json`. Nothing in the predict job reads that file or
+imports the trial's module (`snowlight/predict/trial.py`, with `data/predict/trial.json` and
+`config/trial.yaml`; a test holds that no module of the pass imports it), so every published chance
+is A whatever the file says. Stage 2, not built, will have the pass read `switch.json` and
+`fits.json`, make C itself on active district-days with the same module from the evening phase on
+(30 minutes before 03:00 UTC), read the blend under a hard time limit, add one step line, and serve
+A on any doubt; `trial.serve: off` in `config/trial.yaml` will be the owner's kill switch.
