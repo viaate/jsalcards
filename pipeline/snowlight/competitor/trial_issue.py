@@ -9,7 +9,8 @@ the pass that made the paired file would have had it (``c_job``: that file's pha
 committed before it was made, and the snow and ice of the newest blend cycle posted by the time it
 was made, :func:`c_cycle`, never the newer cycle the pair reads at the issue moment), the published
 C where one was served (stage 2; ``c`` is ``c_job`` until then), the snow and ice and the warning
-flag. A calm issue writes an empty list, so "no C made" differs from "nothing active".
+flag. A calm issue writes an empty list, so "no C made" differs from "nothing active", and reads
+no blend of C's own (:func:`any_active`).
 
 Every file here is kept for good: nothing deletes or rewrites one, and the prune note of the docs
 leaves ``trial/`` alone (:data:`snowlight.competitor.pairs.KEPT_FOR_GOOD`). The index, the fits
@@ -386,53 +387,85 @@ def c_blend(
     return mapping.inputs_of(hourly), cycle
 
 
+def day_entries(
+    day: date, found: Mapping[str, Any], directory: Directory
+) -> dict[int, Mapping[str, Any]]:
+    """Each district's entry for ``day`` in our file ``found``, by its index in ``directory``.
+
+    Raises:
+        served.ServedError: our file does not hold the day.
+    """
+    days = [str(d) for d in found["days"]]
+    if day.isoformat() not in days:
+        raise served.ServedError(f"the predictions file holds {days}, not {day.isoformat()}")
+    at = days.index(day.isoformat())
+    entries: dict[int, Mapping[str, Any]] = {}
+    for item in found["districts"]:
+        k = int(item["district"])
+        if 0 <= k < len(directory.district_ids):
+            entries[k] = item["days"][at]
+    return entries
+
+
+def any_active(day: date, found: Mapping[str, Any], directory: Directory) -> bool:
+    """Whether C applies to any district of our file ``found`` on ``day``
+    (:func:`snowlight.predict.trial.active`): on a calm issue C reads no blend of its own, and
+    its file is an empty list. A file that does not hold the day says yes, so :func:`c_file`
+    says why it makes no C, as before."""
+    try:
+        entries = day_entries(day, found, directory)
+    except served.ServedError:
+        return True
+    return any(trial.active(entry) is not None for entry in entries.values())
+
+
 def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the places and the forecast
     setup: Setup,
     pair: PairFile,
     found: Mapping[str, Any],
     directory: Directory,
     zips: ZipPlaces,
-    inputs: mapping.Inputs,
+    inputs: mapping.Inputs | None,
     cycle: datetime,
 ) -> CFile:
     """The issue's C file from its pair, the predictions file it paired (``found``) and C's own
-    blend read (``inputs`` at every ZIP code, of ``cycle``: :func:`c_blend`).
+    blend read (``inputs`` at every ZIP code, of ``cycle``: :func:`c_blend`). On a calm issue
+    (no district active, :func:`any_active`) nothing is read: ``inputs`` is ``None`` and
+    ``cycle`` the newest C would read (:func:`c_cycle`).
 
     Raises:
-        TrialFileError: the file's time does not read, or ``cycle`` is newer than
-            :func:`c_cycle` (a forecast the pass that made the file could not have read).
+        TrialFileError: the file's time does not read, ``cycle`` is newer than :func:`c_cycle`
+            (a forecast the pass that made the file could not have read), or a district is active
+            and there are no ``inputs``.
         served.ServedError: our file does not hold the day.
     """
     day = pair.day
-    days = [str(d) for d in found["days"]]
-    if day.isoformat() not in days:
-        raise served.ServedError(f"the predictions file holds {days}, not {day.isoformat()}")
-    at = days.index(day.isoformat())
+    entries = day_entries(day, found, directory)
     made = made_of(pair)
     if cycle > c_cycle(pair):
         raise TrialFileError(
             f"C's blend cycle {zulu(cycle)} is newer than the newest posted when our file was "
             f"made ({zulu(c_cycle(pair))})"
         )
-    entries: dict[int, Mapping[str, Any]] = {}
-    for item in found["districts"]:
-        k = int(item["district"])
-        if 0 <= k < len(directory.district_ids):
-            entries[k] = item["days"][at]
     picked = [
         (k, act) for k, entry in sorted(entries.items()) if (act := trial.active(entry)) is not None
     ]
+    if picked and inputs is None:
+        raise TrialFileError(f"{len(picked)} districts are active and C read no blend")
     ks = [k for k, _ in picked]
-    on_grid = np.isfinite(np.asarray(inputs.t, dtype=np.float64))
-    snow, ice, schools = trial.amounts(
-        ks,
-        directory.district,
-        directory.eligible,
-        zips.school_zip,
-        on_grid,
-        np.asarray(inputs.snow, dtype=np.float64),
-        np.asarray(inputs.ice, dtype=np.float64),
-    )
+    if inputs is None:
+        snow = ice = np.zeros(0)
+        schools = np.zeros(0, dtype=np.int64)
+    else:
+        snow, ice, schools = trial.amounts(
+            ks,
+            directory.district,
+            directory.eligible,
+            zips.school_zip,
+            np.isfinite(np.asarray(inputs.t, dtype=np.float64)),
+            np.asarray(inputs.snow, dtype=np.float64),
+            np.asarray(inputs.ice, dtype=np.float64),
+        )
     settings = setup.settings.model
     morning = trial.phase(made, day, timedelta(minutes=settings.lead_minutes))
     winter = trial.winter_of(day)
@@ -545,12 +578,16 @@ class Maker:
     ) -> bool:
         """Make the pair's C file at its issue (when wanted), from the pair's own blend
         ``inputs`` where C's cycle is the pair's, else from one read of its own
-        (:func:`c_blend`); any failure is logged and makes nothing, so the pair is still written
-        and the backfill asks again."""
+        (:func:`c_blend`), and none on a calm issue (:func:`any_active`); any failure is logged
+        and makes nothing, so the pair is still written and the backfill asks again."""
         if not self.wanted(pair.day, pair.issue):
             return False
         try:
-            own, cycle = c_blend(self.read, pair, zips.zone, inputs)
+            own, cycle = (
+                c_blend(self.read, pair, zips.zone, inputs)
+                if any_active(pair.day, found, directory)
+                else (None, c_cycle(pair))  # a calm issue: nothing of the blend is used
+            )
             made = c_file(self.setup, pair, found, directory, zips, own, cycle)
         except Exception as error:  # nothing in C may stop a pair
             _out(f"competitor: trial: {pair.day} {pair.issue.value}: no C ({error!r})")
@@ -710,7 +747,11 @@ def _backfill_one(  # noqa: PLR0911, PLR0913, PLR0917 - as backfill, for one iss
         if served.generated_at(found) != pair.predictions_at:
             maker.skip(day, issue, "our file then is not the one the pair holds")
             return 0
-        inputs, cycle = c_blend(world.read, pair, zips.zone, None)
+        inputs, cycle = (
+            c_blend(world.read, pair, zips.zone, None)
+            if any_active(day, found, world.directory)
+            else (None, c_cycle(pair))  # a calm issue: nothing of the blend is used
+        )
     except (
         served.UnreadableError,
         blend.MissingFileError,

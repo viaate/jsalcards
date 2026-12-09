@@ -265,6 +265,70 @@ def test_a_calm_issue_writes_an_empty_list_and_c_is_left_at_a_where_it_does_not_
     off = replace(inputs, t=np.full(3, np.nan))
     made = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), off, cycle)
     assert made.rows == ()
+    # With nothing active C needs no blend; with a district active it does.
+    assert not trial_issue.any_active(DAY, calm, world.directory)
+    made = trial_issue.c_file(_setup(), pair, calm, world.directory, _zips(world), None, cycle)
+    assert made.rows == ()
+    active = _world(_predictions())
+    pair, found, _, cycle = _parts(active, Issue.MORNING)
+    assert trial_issue.any_active(DAY, found, active.directory)
+    with pytest.raises(trial_issue.TrialFileError, match="read no blend"):
+        trial_issue.c_file(_setup(), pair, found, active.directory, _zips(active), None, cycle)
+    # A file that does not hold the day says yes, and C says why it makes none, as before.
+    assert trial_issue.any_active(date(2026, 12, 20), found, active.directory)
+
+
+def test_a_calm_issue_reads_no_blend_of_c_s_own_at_the_issue_or_in_the_backfill(
+    tmp_path: Path,
+) -> None:
+    # Our file at 10:37 holds no active district: C's own cycle (08Z) is older than the pair's
+    # (09Z), and before, C read it anyway, one more blend read on every calm issue.
+    world = _world(_predictions(state="no_threat"))
+    zips = _zips(world)
+    at = datetime(2026, 12, 7, 16, tzinfo=UTC)
+    key = trial_issue.key_of(DAY, Issue.MORNING)
+    asked = Asked(3)
+    store = DirPublisher(tmp_path / "host")
+    maker = _maker(read=trial_issue.blend_read(asked))  # type: ignore[arg-type]
+    cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], _clock(at), trial=maker)
+    cf = trial_issue.from_bytes(store.read(key) or b"")
+    assert cf.rows == ()
+    assert asked.every == {}
+    pair, _, _ = cli.issue_parts(world, zips, DAY, Issue.MORNING)
+    assert cf.pair_cycle == datetime(2026, 12, 7, 9, tzinfo=UTC)
+    assert cf.cycle == trial_issue.c_cycle(pair) == datetime(2026, 12, 7, 8, tzinfo=UTC)
+    # The backfill makes the same file and reads nothing either.
+    again = Asked(3)
+    other = DirPublisher(tmp_path / "other")
+    cli.run_issues(world, other, zips, [(DAY, Issue.MORNING)], _clock(at))
+    made = trial_issue.backfill(
+        trial_issue.Backfill(
+            world.predictions_at,
+            trial_issue.blend_read(again),  # type: ignore[arg-type]
+            world.directory,
+        ),
+        other,
+        zips,
+        _maker(),
+        24,
+        _clock(at),
+        _reader(world),
+    )
+    assert made == 1
+    assert other.read(key) == store.read(key)
+    assert again.every == {}
+    # An active issue still reads C's own cycle (08Z), and no newer one.
+    busy = Asked(3)
+    active = _world(_predictions())
+    cli.run_issues(
+        active,
+        DirPublisher(tmp_path / "busy"),
+        _zips(active),
+        [(DAY, Issue.MORNING)],
+        _clock(at),
+        trial=_maker(read=trial_issue.blend_read(busy)),  # type: ignore[arg-type]
+    )
+    assert max(cycle for cycle, _ in busy.every) == datetime(2026, 12, 7, 8, tzinfo=UTC)
 
 
 def test_a_file_made_before_the_evening_phase_keeps_a() -> None:
