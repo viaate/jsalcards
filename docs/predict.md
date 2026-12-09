@@ -1273,15 +1273,19 @@ to serve the amounts on every day, so the switch serves B-1 with that result on 
 **Parity with the evaluation.** Five past issues (Nov 13 morning and evening, Nov 19, Dec 3 and
 Dec 8 mornings; 164,043 cells) were replayed through the pass's own code with their recorded
 9 PM reads. With the switch off, every file equals today's code's byte for byte. With it on,
-every cell equals the evaluation's rule at the live values: each of the 621 alert-day cells is
-the chance of the B-1 build the evaluation scored (`score_c.py`'s, today's code with offset 1.0,
-ice 10, timing_max 0.2 and slopes 1.25 and 3.0), and each of the 163,422 no-alert cells is
-max(A, min(round(sigmoid(logit A + 2.64 x), 2), p_adv)) with that build's advisory chance as
-p_adv (2,001 raised, the most to 13%; 0 cells differ). On the 78-day board's 3,230 district-days
-the switch-on build gives the same per-code tables as the evaluation's B-1 build, and
-`forecast_adjust.no_alert_chance` the same no-alert chance as its formula, so C is the same on
-every row (0 differ; at the live values in place of the walk-forward ones its school-day Brier is
-0.0807).
+every cell was checked against `score_c.py`'s own rule at the live values, recomputed from each
+read's code rather than from the serving's inputs: each of the 621 alert-day cells is the chance
+of the B-1 build the evaluation scored (today's code with offset 1.0, ice 10, timing_max 0.2 and
+slopes 1.25 and 3.0), and each of the 163,422 no-alert cells is max(A, min(round(sigmoid(logit A
++ 2.64 x), 2), p_adv)) with x from the code's amounts times the zone's window scale on codes 1-8
+and no raise otherwise, A the chain's chance and p_adv that build's advisory chance with the same
+read. 0 cells differ; 798 no-alert cells are raised, the most to 13%, and no delay chance moves.
+(A first draft fed the read's raw inches into the ramp, which raised 2,001 cells, 1,199 of them on
+quiet codes the evaluation leaves alone; its replay had compared the serving with itself, so it
+missed that.) On the 78-day board's 3,230 district-days the switch-on build, with the served
+`forecast_adjust.no_alert_chance` given each row's code and scale, gives the same C as the
+evaluation's formula on every row (0 differ; at the live values in place of the walk-forward ones
+its school-day Brier is 0.0807).
 
 **What comes next.** A second candidate, W2, is to run alongside this one this winter without
 being published, and to take its place only once it is proven better on every measure.
