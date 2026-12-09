@@ -67,7 +67,7 @@
 
 <section class="trial" data-testid="competitor-trial">
   <h4>{copy.title}</h4>
-  <p class="legend" data-testid="competitor-trial-legend">{copy.legend}</p>
+  <p class="letters" data-testid="competitor-trial-legend">{copy.legend}</p>
   <p class="muted intro">{copy.intro}</p>
   {#if trial.failed}
     <p class="muted">{copy.failed}</p>
@@ -278,7 +278,8 @@
     margin-top: 24px;
   }
 
-  .legend {
+  /* Not "legend": the map's own fixed legend (index.html) takes that class everywhere. */
+  .letters {
     margin: 0 0 6px;
     font-size: 13px;
     font-weight: 600;

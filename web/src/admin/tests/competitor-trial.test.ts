@@ -124,9 +124,12 @@ describe('the trial section', () => {
   it('labels A, B and C only, with the legend', () => {
     const target = show(trialOfFixture());
     const text = target.textContent;
-    expect(target.querySelector('[data-testid="competitor-trial-legend"]')?.textContent).toBe(
+    const legend = target.querySelector('[data-testid="competitor-trial-legend"]');
+    expect(legend?.textContent).toBe(
       'A: the public chance. B: the competitor’s formula. C: the trial.',
     );
+    // In the section's own flow: index.html pins anything of class "legend" to the map's corner.
+    expect(legend?.classList.contains('legend')).toBe(false);
     expect(text).not.toMatch(/\bOurs\b|\bCompetitor\b/u);
     const heads = [...target.querySelectorAll('[data-testid="competitor-trial-board"] th')];
     expect(heads.slice(1, 4).map((th) => th.textContent)).toEqual(['A', 'B', 'C']);
