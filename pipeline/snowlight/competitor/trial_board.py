@@ -45,7 +45,9 @@ class Item:
     snow: float
     ice: float
     warning: float
-    morning: float
+    morning: float | None
+    """The phase C was made with (the C file's: the paired file's own, not the issue's), or
+    ``None`` where C was A (a file made before the evening phase): such a row enters no fit."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,11 +117,12 @@ def items_of(
     files: Sequence[CFile],
     outcome: Callable[[CFile], Mapping[int, int]],
 ) -> list[Item]:
-    """Every C file's active rows with their outcomes (``None`` where unknown)."""
+    """Every C file's active rows with their outcomes (``None`` where unknown), each with the
+    inputs its C was made with."""
     found: list[Item] = []
     for cf in files:
         ys = outcome(cf)
-        morning = 1.0 if cf.issue is Issue.MORNING else 0.0
+        morning = None if cf.morning is None else float(cf.morning)
         for r in cf.rows:
             if r.state not in REGION_OF:
                 continue
@@ -147,7 +150,8 @@ def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation
     now: datetime,
 ) -> list[trial.Fit]:
     """One in-season fit per new labeled day through the checked-through day, in day order, all
-    made at this run's ``now`` (never backdated: L-N4). A broken fit is logged and not added."""
+    made at this run's ``now`` (never backdated: L-N4), on the rows where C was made (each with
+    the phase it was made with). A broken fit is logged and not added."""
     ct = evaluation.through
     if evaluation.hold or ct is None:
         return []
@@ -158,6 +162,7 @@ def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation
         it
         for it in items
         if it.row.y is not None
+        and it.morning is not None
         and it.row.day not in evaluation.gave_up
         and trial.winter_of(it.row.day) == winter
     ]
@@ -171,7 +176,7 @@ def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation
             snow=np.array([it.snow for it in part]),
             ice=np.array([it.ice for it in part]),
             warning=np.array([it.warning for it in part]),
-            morning=np.array([it.morning for it in part]),
+            morning=np.array([float(it.morning or 0.0) for it in part]),
             y=np.array([float(it.row.y or 0) for it in part]),
             w=np.array([it.row.w for it in part]),
         )

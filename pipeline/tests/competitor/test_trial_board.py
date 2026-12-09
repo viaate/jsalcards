@@ -7,11 +7,12 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from competitor import test_places_truth as fixtures
 from competitor.test_pass import DAY, _index, _world, _zips
-from competitor.test_trial_pass import START, _c, _maker, _predictions, _settings
+from competitor.test_trial_pass import START, _c, _maker, _predictions, _settings, _setup
 from snowlight.competitor import cli, score, trial_board, trial_issue, trial_switch
 from snowlight.competitor.pairs import Issue
 from snowlight.live.publishers import DirPublisher
@@ -122,6 +123,45 @@ def test_the_score_fits_moves_the_switch_state_and_writes_nothing_new_twice(tmp_
     assert json.dumps(second.key, sort_keys=True) == json.dumps(
         first.key | {"fits": 1}, sort_keys=True
     )
+
+
+def test_the_refit_takes_each_row_s_own_phase_and_leaves_out_rows_where_c_was_a() -> None:
+    world = _world(_predictions())
+    # A morning issue paired with a file made in the evening phase (the passes after it failed):
+    # its C was made with morning 0, and so is its refit row.
+    stale = replace(_c(world, Issue.MORNING), morning=0)
+    # An evening issue paired with a file made before the evening phase: C was A, so no fit row.
+    early = replace(_c(world, Issue.EVENING), morning=None)
+    items = trial_board.items_of([stale, early], lambda cf: {r.k: 1 for r in cf.rows})
+    assert [(it.row.issue, it.morning) for it in items] == [("morning", 0.0), ("evening", None)]
+    setup = _setup()
+    evaluation = trial_switch.Evaluation(DAY, frozenset(), False, None)
+    now = datetime(2026, 12, 8, 13, tzinfo=UTC)
+    (fit,) = trial_board.fits_to_add(setup, items, evaluation, [], START, now)
+    assert fit.rows == 1
+    row = items[0]
+    alone = trial.refit(
+        setup.model,
+        trial.Rows(
+            key=(trial.key_of(row.row.state, DAY),),
+            a=np.array([row.row.a]),
+            snow=np.array([row.snow]),
+            ice=np.array([row.ice]),
+            warning=np.array([row.warning]),
+            morning=np.zeros(1),
+            y=np.ones(1),
+            w=np.array([row.row.w]),
+        ),
+        through=DAY,
+        made_at=now,
+        model_id=setup.model_id,
+        bound=setup.settings.model.refit_key_bound,
+        days=1,
+    )
+    assert fit.keys == alone.keys
+    assert fit.sha256 == alone.sha256
+    # Only rows where C was A: no fit.
+    assert trial_board.fits_to_add(setup, items[1:], evaluation, [], START, now) == []
 
 
 def test_a_c_file_that_does_not_read_holds_the_rule_and_writes_no_fit(tmp_path: Path) -> None:

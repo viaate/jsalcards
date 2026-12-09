@@ -378,11 +378,13 @@ the earlier winters' state keys and the TX and KY censoring rates, marginalised 
 complement; analytic, checked against central differences). Each in-season fit (`trial.refit`)
 jointly maximises that Gaussian, this winter's state keys under N(0, 0.3^2) and the in-season
 rows' plain likelihood at half their schools (each district-day is a row at both issues, the
-frame's convention). Live rows of every state use the plain likelihood: the live truth calls a
-district open only when its schools are carried and shown with nothing, so a live TX or KY
-negative is as good as any other. A state with no labeled row keeps no key (0, its parent). A fit
-that is not finite, does not converge, or puts a key outside +-4 (`model.refit_key_bound`, 13
-prior spreads) is not added; the last good fit stays.
+frame's convention). Each row enters with the inputs its C was made with: its C file's snow and
+ice, and the paired file's phase as morning (not the issue's, which differs on a stale file); a
+row whose C was A (a file made before the evening phase) enters no fit. Live rows of every state
+use the plain likelihood: the live truth calls a district open only when its schools are carried
+and shown with nothing, so a live TX or KY negative is as good as any other. A state with no
+labeled row keeps no key (0, its parent). A fit that is not finite, does not converge, or puts a
+key outside +-4 (`model.refit_key_bound`, 13 prior spreads) is not added; the last good fit stays.
 
 `competitor score` adds one fit per new labeled day through the checked-through day (below), in
 day order, each made at the run's own clock, never backdated, to `v1/competitor/trial/fits.json`
