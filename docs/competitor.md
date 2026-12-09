@@ -254,7 +254,8 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    deploy by minutes: a month file read stale would lose the rows the run before kept. Each
    file is written only when it says something the published one does not (the scoreboard's
    time aside), all in one commit, so a run with nothing new makes no commit and no deploy. The
-   same commit carries the trial's new fits and switch state, and the scoreboard its `trial` key.
+   same commit carries the trial's new fits and switch state, the scoreboard its `trial` key, and
+   `v1/competitor/leaderboard.json` when it changed ("Who's winning (live)" below).
 
 **Rounding.** A pair keeps the formula's value in tenths, so the number shown, and with it the
 band, can differ from the unrounded value's at a band's edge (by at most 0.05: a stored 86.5
@@ -265,9 +266,10 @@ published.
 host, whose site limit is 1 GB. The kept rows hold everything the board scores, so the pairs of
 a finished school year can be pruned once the publisher can delete a file (it writes text files
 only and deletes none today); until then the pairs stay, and the next school year's start is the
-time to prune. Only the pair files may ever be pruned (`pairs.PRUNABLE`): the kept rows and every
-file under `v1/competitor/trial/` are kept for good (`pairs.KEPT_FOR_GOOD`; a test holds the two
-apart), as the trial's files are the only record of C's inputs and chances.
+time to prune. Only the pair files may ever be pruned (`pairs.PRUNABLE`): the kept rows, every
+file under `v1/competitor/trial/` and the leaderboard are kept for good (`pairs.KEPT_FOR_GOOD`; a
+test holds the two apart), as the trial's files are the only record of C's inputs and chances and
+the leaderboard's issues are appended, never dropped.
 
 It needs `SNOWLIGHT_LIVE_TOKEN` in the `live` environment (the predict job's) and publishes
 nothing without it. It costs nothing: a public repository's runners, public buckets, public
@@ -278,7 +280,7 @@ only, never to the host, so the issue itself is still made at its moment.
 
 ## The admin view
 
-The Competitor tab reads `v1/competitor/scoreboard.json` beside the chances on the live root (the
+The Who's winning tab is the live leaderboard ("Who's winning (live)" below). The Competitor tab reads `v1/competitor/scoreboard.json` beside the chances on the live root (the
 admin code loads only for the admin, outside the page's first script): who is ahead and by how
 much (the Brier scores, their gap and its 95% range, the days and schools), each side's scores per
 unit, the breakdowns, calibration, the competitor's bands, how many ZIP codes each side wins and
@@ -300,6 +302,91 @@ over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B an
 own rows, the rule's checklist (each condition met or not, now and what it needs) and the
 switches. When the switch state says C it adds "The rule is met. Nothing serves the trial until
 the pass path ships."
+
+## Who's winning (live)
+
+The owner's ask: an admin tab that says which is winning on our own live data, never the training
+data, at all times, sortable by time period. It is the admin view's **Who's winning** tab
+(`Leaderboard.svelte`, `LeaderboardView.svelte`, `leaderboard.ts`), read from
+`v1/competitor/leaderboard.json`, which `competitor score` writes
+(`pipeline/snowlight/competitor/leaderboard.py`). It says A, B and C only, under the legend "A: the
+public chance. B: the competitor's formula. C: the trial.", and one line says it is live only.
+
+**Live only.** Finished live school days, from live scoring's start (Oct 28, 2026), each scored by
+`competitor score`'s own truth (`competitor/truth.py`): never the backtest, the archive board or
+any training rows. It updates on every score run, so it is current at all times.
+
+**Three comparisons, each on identical rows.**
+
+- **A and B** on the live board's own rows (the "Since launch" board, every closing): each labeled
+  district's eligible schools in each ZIP code.
+- **A and C** on the trial's rows from `trial.start`: every active district-issue of a C file with
+  a known outcome ("A and C on the same rows" below; a given-up weekday's rows are never scored).
+- **A, B and C** on the live board's rows of the districts a C file holds at that issue (the file
+  of the same directory edition as the rows): A and B the board's, C the file's.
+
+Each comes in two units: **school-days** (each row weighted by its schools; the headline's) and
+**district days** (one row per district and issue, weight 1; B there is the school-weighted mean
+over the district's ZIP codes, as the board's district-day unit has it).
+
+**The file: per-day sufficient statistics.** For each finished day, issue, comparison, unit and
+chance, the weight of the rows that closed and of the rows that stayed open (open or delayed) at
+each chance, sparse: `[bin, closed, open]` for each bin with weight. The bins are tenths of a
+percent (`scale` 1000), not whole percents: A and C are whole percents as the pairs and C files hold
+them (every tenth bin), but B is the competitor's value in tenths, as a pair holds it, so whole
+percents would move B's numbers. A district-day's B, a mean, is held to its nearest tenth of a
+percent (at most 0.0005 from the board's district-day value); every school-day chance is on its bin
+exactly. Each block also holds its row count. From these sums every measure below is exact for any
+set of days: the tests hold the sums' measures to `score.py`, `calibration.py` and the rule's own
+measures (`trial_score.measures`) on random rows, all 8 to 1e-12.
+
+The file holds aggregates only: no district, school or ZIP code. It is read through the publisher
+(as the kept rows are) and written only when it changes, in the score run's one commit. An issue's
+comparison scored this run replaces the one held, so the file follows the board's truth as it
+stands (a later day can widen the audience of an earlier one); an issue or a comparison not scored
+this run (a pair gone, the trial's part failed) is kept as held. So days are appended and never
+pruned (`pairs.KEPT_FOR_GOOD`, a test holds it out of `pairs.PRUNABLE`). A held file that does not
+read is never written over, and nothing in it can stop the scoreboard: a failure is logged.
+
+| key | content |
+|---|---|
+| `schema_version`, `updated_at`, `scale` | 1, when it last changed, 1000 |
+| `comparisons`, `units`, `reference` | `ab` A and B, `ac` A and C, `abc` A, B and C; `school_day`, `district_day`; A, whose recall the false-alarm measure meets |
+| `days` | each issue, oldest first: `day`, `issue`, and per comparison and unit `rows` and `models` (each chance's `[bin, closed, open]` list) |
+
+**The 8 measures**, each chance on the comparison's rows, as the rule has them: AUC (ties count
+half), Brier, ECE (the calibration module's bins), precision at 50%, false alarms at A's recall (A's
+own false alarms at 50%; another chance's open weight at its highest threshold reaching A's recall
+at 50%: DECISIONS Addendum 2.2; none when nothing closed or A's recall is 0), precision at 90% and
+at 99% or more (none with no calls), and log loss held to 1% to 99%. With the rows, the weight, the
+closed weight and the calls' weight at 50%, 90% and 99%.
+
+**The page** computes everything from the sums, for the period picked:
+
+- **Period:** last 7 days, last 30 days, this month, last month, this winter (July 1 on), all live,
+  or a custom from and to; the presets count back from the viewer's date today. **Issue:** evening
+  before, morning of, or both. **Unit:** school-days or district days.
+- **Headline**, per comparison: the chance with the lowest Brier score is ahead (the primary
+  measure); "Wins N of 8 measures" (strictly the best; a measure any of them has no value for
+  counts for none); the Brier gap, the next lowest less the lowest, with its 90% range over 1,000
+  resamples of whole school days (both issues of a day together, a fixed seed: the same range on
+  every load). "Too close to call" when the range does not lie wholly above 0, or with one day only
+  (no range). "No closings" when nothing closed (open rows alone cannot say which calls a closing
+  better), "Even" on a tie, and "No finished live days in this period." when the period holds none.
+- **The 8-measure table** of the comparison picked: one column per chance, the strictly best value
+  in bold, then the measures won, the calls' weight, the rows, the weight, the closed weight and the
+  days.
+- **The breakdown** by day, week (Monday to Sunday) or month: each period's Brier score per chance,
+  who is ahead, the leader's wins of 8, the rows and the closed weight. Every column sorts on a click
+  (again to turn it), newest first by default; a period with no leader sorts last. Weeks and months
+  come from the school day's own date string, with no time-zone arithmetic.
+
+On a made-up full winter (266 issues, Oct 28 to Apr 30, every comparison with 100 to 400 bins a
+chance) the page computes the three headlines with their ranges, the day breakdown and its sort in
+about 13 ms (a speed test holds it under 50 ms). The page's measures are held to a golden fixture
+the pipeline makes (`web/src/admin/tests/fixtures/leaderboard-golden.json`: made-up rows, each
+case's measures computed on the rows by the rule's own code), to 1e-12; the pipeline's tests check
+that the fixture is the one it makes (`SNOWLIGHT_WRITE_FIXTURES=1` writes it).
 
 ## C, the trial: beside A on the live board
 
@@ -418,7 +505,7 @@ shadow is never fresher than the pass could be.
 
 | key on the live host | written by | content |
 |---|---|---|
-| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning; an empty list on a calm issue |
+| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning; an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
 | `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
 | `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history |
