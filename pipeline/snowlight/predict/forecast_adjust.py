@@ -229,9 +229,10 @@ class AdjustSettings:
     lowers."""
     no_alert_slope: float = 0.0
     """The snow-follow switch (``snow_follow``, docs/predict.md "Snow follow"): on a day with no
-    winter alert, from its 9 PM snapshot on, log-odds per unit of ln(1 + s + 10 i) on top of the
-    chain's chance (:func:`no_alert_chance`), never over the same district's advisory day with
-    the same read. 0 (the switch off): no-alert days take no forecast term, as before."""
+    winter alert, from its 9 PM snapshot on, log-odds per unit of :func:`no_alert_measure` (its
+    code's ln(1 + (s + 10 i) k)) on top of the chain's chance (:func:`no_alert_chance`), never
+    over the same district's advisory day with the same read. 0 (the switch off): no-alert days
+    take no forecast term, as before."""
 
     def for_class(self, klass: str) -> "AdjustSettings":
         """The settings a day of ``klass`` is adjusted (and its usual solved) by: with
@@ -1482,21 +1483,30 @@ def chances(jobs: Sequence[Job], day: date, settings: AdjustSettings) -> list[fl
     return found
 
 
-NO_ALERT_SNOW_MIN: Final = 0.1
-"""Inches of snow still to come at the 9 PM read from which a no-alert day takes the ramp."""
-
-NO_ALERT_ICE_MIN: Final = 0.01
-"""Inches of ice still to come at the 9 PM read from which a no-alert day takes the ramp."""
+NO_ALERT_CODES: Final = range(1, 9)
+"""The 9 PM codes a no-alert day takes the ramp on: the snow buckets (half an inch or more) and
+the ice codes; a quiet code (0) or a cold code (9-12) does not move it (score_c's C, as
+arch_a.py)."""
 
 NO_ALERT_ICE_SNOW: Final = 10.0
 """An inch of ice counts as this many inches of snow in the no-alert ramp's measure (the form
-the slope was fit on: ln(1 + s + 10 i))."""
+the slope was fit on: ln(1 + (s + 10 i) k) of the code's amounts)."""
+
+
+def no_alert_measure(code: int, scale: float) -> float | None:
+    """The no-alert ramp's measure x = ln(1 + (s + 10 i) scale) of a 9 PM code: its snow and
+    ice (:data:`SNOW_CODE`, :data:`ICE_CODE`, as the climate takes them) times the zone's window
+    scale (:meth:`Climate.scale`), the form the slope was fit and scored on; ``None`` for a code
+    outside :data:`NO_ALERT_CODES` (no raise)."""
+    if code not in NO_ALERT_CODES or not math.isfinite(scale) or scale <= 0:
+        return None
+    return math.log1p((SNOW_CODE[code] + NO_ALERT_ICE_SNOW * ICE_CODE[code]) * scale)
 
 
 def no_alert_chance(  # noqa: PLR0913 - the chain's chance, the read, the slope and the limits
     p0: float,
-    snow: float | None,
-    ice: float | None,
+    code: int | None,
+    scale: float,
     settings: AdjustSettings,
     *,
     cap: float,
@@ -1504,19 +1514,18 @@ def no_alert_chance(  # noqa: PLR0913 - the chain's chance, the read, the slope 
     ceiling: float,
 ) -> float | None:
     """A no-alert day's chance with the forecast snow and ice (the snow-follow switch, A-F1c):
-    where the 9 PM read has at least 0.1 in of snow or 0.01 in of ice still to come, the
-    chain's chance ``p0`` raised along sigmoid(logit(p0) + b ln(1 + s + 10 i)), rounded
-    to whole percent within ``floor`` and ``ceiling``, and never over ``cap`` (the same
-    district's chance as an advisory day with the same read), so the classes keep their order;
-    ``None`` where it does not rise (the switch off, no snow read, a dry read, or no whole point
-    over ``p0``)."""
+    where the 9 PM read's code is a snow or ice code (:data:`NO_ALERT_CODES`), the chain's
+    chance ``p0`` raised along sigmoid(logit(p0) + b x) (x: :func:`no_alert_measure` with the
+    zone's window ``scale``), rounded to whole percent within ``floor`` and ``ceiling``, and
+    never over ``cap`` (the same district's chance as an advisory day with the same read), so
+    the classes keep their order; ``None`` where it does not rise (the switch off, no read, a
+    quiet or cold code, or no whole point over ``p0``)."""
     b = settings.no_alert_slope
-    if b <= 0 or snow is None or not math.isfinite(snow):
+    if b <= 0 or code is None:
         return None
-    ice_in = ice if ice is not None and math.isfinite(ice) else 0.0
-    if snow < NO_ALERT_SNOW_MIN and ice_in < NO_ALERT_ICE_MIN:
+    x = no_alert_measure(code, scale)
+    if x is None:
         return None
-    x = math.log1p(max(snow, 0.0) + NO_ALERT_ICE_SNOW * max(ice_in, 0.0))
     raw = 1.0 / (1.0 + math.exp(-(_logit(p0) + b * x)))
     shown = min(max(round(raw, 2), floor), ceiling, cap)
     if round(shown * _WHOLE) <= round(p0 * _WHOLE):
@@ -1525,29 +1534,31 @@ def no_alert_chance(  # noqa: PLR0913 - the chain's chance, the read, the slope 
 
 
 def no_alert_line(points: int, forecast: DistrictForecast) -> ReasonPoints | None:
-    """The why's line for a no-alert day the forecast raised: the snow coming, as the deciding
-    schools' range with no comparison (a no-alert day has no usual snow), or the ice where no
-    snow is coming; ``None`` where neither can be stated."""
-    if forecast.snow is not None and forecast.snow >= NO_ALERT_SNOW_MIN:
-        if forecast.snow_low is None or forecast.snow_high is None:
-            return None
-        words = (
-            float(math.floor(forecast.snow_low + 1e-9)),
-            float(math.ceil(forecast.snow_high - 1e-9)),
-        )
-        if words[1] <= 0:
-            return None
-        return SnowTotalReason(
-            kind="snow_total",
-            points=points,
-            low=words[0],
-            high=words[1],
-            overnight=_overnight(words, forecast),
-            against="none",
-            at=forecast.run_time,
-        )
-    inches = ice_amount(forecast.ice, forecast.ice_low, forecast.ice_high)
-    return IceReason(kind="ice", points=points, inches=inches, at=forecast.run_time)
+    """The why's line for a no-alert day the forecast raised: on a snow code (1-5) the snow
+    coming, as the deciding schools' range with no comparison (a no-alert day has no usual
+    snow); on an ice code (6-8) the ice; ``None`` where neither can be stated."""
+    if forecast.code in ICE_CODES:
+        inches = ice_amount(forecast.ice, forecast.ice_low, forecast.ice_high)
+        return IceReason(kind="ice", points=points, inches=inches, at=forecast.run_time)
+    if forecast.code not in NO_ALERT_CODES:
+        return None
+    if forecast.snow_low is None or forecast.snow_high is None:
+        return None
+    words = (
+        float(math.floor(forecast.snow_low + 1e-9)),
+        float(math.ceil(forecast.snow_high - 1e-9)),
+    )
+    if words[1] <= 0:
+        return None
+    return SnowTotalReason(
+        kind="snow_total",
+        points=points,
+        low=words[0],
+        high=words[1],
+        overnight=_overnight(words, forecast),
+        against="none",
+        at=forecast.run_time,
+    )
 
 
 def adjusted(  # noqa: PLR0913, PLR0917 - the class level, the day and the settings

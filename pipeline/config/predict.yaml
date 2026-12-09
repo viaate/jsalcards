@@ -376,8 +376,9 @@ live_score:
     # On, the chance follows the 9 PM forecast's snow and ice amounts. Alert days take one
     # precipitation measure, a ln((1 + s + 10 i) / (1 + u)) with each class's slope below (the
     # usual u re-solved on it; bounds, bend, floor and order cap as above), so light snow lowers
-    # them and heavy snow raises them; a day with no winter alert rises from the chain's chance
-    # along b ln(1 + s + 10 i), never over the same district's advisory day with the same read.
+    # them and heavy snow raises them; a day with no winter alert on a 9 PM snow or ice code (1-8)
+    # rises from the chain's chance along b ln(1 + (s + 10 i) k), s and i the code's amounts and k
+    # the zone's window scale, never over the same district's advisory day with the same read.
     # Off: the values above serve and no-alert days take no forecast term, byte for byte as before.
     snow_follow: true
     snow_follow_offset: 1.0             # c in place of snow_offset (the bench's fix 1, B-1)

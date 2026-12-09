@@ -109,49 +109,61 @@ def test_a_missing_value_is_refused_with_the_switch_on() -> None:
 # --- no-alert days: the ramp and its cap -------------------------------------------------------
 
 
-def ramp(
-    snow: float | None, ice: float | None = 0.0, cap: float = 0.99, p0: float = 0.01
-) -> float | None:
-    return fa.no_alert_chance(p0, snow, ice, ON, cap=cap, floor=0.01, ceiling=0.99)
+def ramp(code: int | None, scale: float = 1.0, cap: float = 0.99, p0: float = 0.01) -> float | None:
+    return fa.no_alert_chance(p0, code, scale, ON, cap=cap, floor=0.01, ceiling=0.99)
 
 
-def test_a_dry_or_unread_no_alert_day_does_not_move() -> None:
+def fitted(code: int, scale: float = 1.0, p0: float = 0.01) -> float:
+    """score_c's A-F1c: x = ln(1 + (s + 10 i) scale) of the code's middles, rounded, clipped."""
+    x = math.log1p((fa.SNOW_CODE[code] + 10 * fa.ICE_CODE[code]) * scale)
+    raw = 1 / (1 + math.exp(-(math.log(p0 / (1 - p0)) + 2.64 * x)))
+    return min(max(round(raw, 2), 0.01), 0.99)
+
+
+def test_a_quiet_cold_or_unread_no_alert_day_does_not_move() -> None:
     assert ramp(None) is None
-    assert ramp(0.0) is None
-    assert ramp(0.09, 0.009) is None
-    assert ramp(math.nan) is None
-    assert fa.no_alert_chance(0.01, 4.0, 0.0, OFF, cap=0.99, floor=0.01, ceiling=0.99) is None
+    for code in (0, 9, 10, 11, 12, 13):
+        assert ramp(code) is None, code
+    assert ramp(3, scale=0.0) is None
+    assert fa.no_alert_chance(0.01, 4, 1.0, OFF, cap=0.99, floor=0.01, ceiling=0.99) is None
 
 
-def test_a_no_alert_day_rises_with_snow_and_ice_by_the_fitted_ramp() -> None:
-    for snow in (0.1, 0.5, 1.0, 2.0, 4.0, 8.0):
-        raw = 1 / (1 + math.exp(-(math.log(0.01 / 0.99) + 2.64 * math.log1p(snow))))
-        expected = min(max(round(raw, 2), 0.01), 0.99)
-        assert ramp(snow) == (expected if expected > 0.01 else None)
-    shown = [ramp(s) or 0.01 for s in (0.1, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)]
+def test_a_no_alert_day_rises_with_its_code_s_snow_and_ice_by_the_fitted_ramp() -> None:
+    for code in range(1, 9):
+        for scale in (1.0, 0.6):
+            expected = fitted(code, scale)
+            assert ramp(code, scale) == (expected if expected > 0.01 else None), (code, scale)
+    shown = [ramp(code) or 0.01 for code in range(1, 6)]
     assert shown == sorted(shown)
-    assert (ramp(0.0, 0.05) or 0.0) > 0.01  # ice alone: 0.05 in counts as 0.5 in of snow
-    assert ramp(0.0, 0.05) == ramp(0.5)
+    assert len(set(shown)) == len(shown)
+    # Less of the window still to come (a smaller scale) never reads higher.
+    assert (ramp(3, 0.5) or 0.01) <= (ramp(3) or 0.01)
+    # Ice: a tenth of ice (code 7, 0.15 in) counts as 1.5 in of snow, with the quiet 0.1 in.
+    assert fa.no_alert_measure(7, 1.0) == pytest.approx(math.log1p(0.1 + 1.5))
+    assert fa.no_alert_measure(0, 1.0) is None
 
 
 def test_a_no_alert_day_never_goes_over_its_advisory_day() -> None:
-    for snow in (0.5, 2.0, 6.0, 12.0):
-        found = ramp(snow, cap=0.07)
+    for code in (1, 3, 5, 8):
+        found = ramp(code, cap=0.07)
         assert found is None or found <= 0.07
-    assert ramp(12.0, cap=0.07) == 0.07
-    assert ramp(12.0, cap=0.01) is None
+    assert ramp(5, cap=0.07) == 0.07
+    assert ramp(5, cap=0.01) is None
     # Only the advisory day caps it (score_c's C: max(A, min(p1, p_adv))).
-    assert ramp(40.0, cap=0.95) == 0.95
-    assert ramp(40.0, cap=0.95, p0=0.97) is None
+    assert ramp(5, cap=0.95, p0=0.5) == 0.95
+    assert ramp(5, cap=0.95, p0=0.97) is None
 
 
 def test_a_no_alert_day_s_line_names_the_snow_or_the_ice() -> None:
     line = fa.no_alert_line(5, forecast(2.4, spread=0.3))
     assert isinstance(line, SnowTotalReason)
     assert (line.points, line.low, line.high, line.against, line.at) == (5, 2.0, 3.0, "none", RUN)
-    icy = fa.no_alert_line(3, forecast(0.0, ice=0.1))
+    icy = fa.no_alert_line(3, forecast(0.0, ice=0.1, code=7))
     assert isinstance(icy, IceReason)
     assert icy.points == 3
+    # A quiet or cold code takes no ramp, so it has no line, whatever its tenths of snow.
+    assert fa.no_alert_line(2, forecast(0.3, code=0)) is None
+    assert fa.no_alert_line(2, forecast(0.3, code=10)) is None
 
 
 # --- serving ------------------------------------------------------------------------------------
@@ -172,14 +184,15 @@ AT = world.utc("2026-01-14T03:00:00")  # 9 PM CST: Missouri's and Kansas's snaps
 
 
 def classes_of() -> np.ndarray:
-    """District 0 has an advisory; the rest have no winter alert."""
+    """District 0 has an advisory; the rest have no winter alert. District 3's read is 0.3 in, a
+    quiet code (under half an inch): score_c's C gives it no raise."""
     found = np.full((len(world.DISTRICTS), 2), int(WeatherClass.NONE), dtype=np.int64)
     found[0, :] = int(WeatherClass.ADVISORY)
     return found
 
 
 FORECASTS = Forecasts(
-    {DAYS[0]: {0: forecast(3.0), 1: forecast(3.0, spread=0.4), 2: forecast(0.0), 3: forecast(0.05)}}
+    {DAYS[0]: {0: forecast(3.0), 1: forecast(3.0, spread=0.4), 2: forecast(0.0), 3: forecast(0.3)}}
 )
 
 

@@ -1183,9 +1183,11 @@ that rose read a little lower (Buffalo's warning 34% at 6 inches, L5 39%; Atlant
 **What changed.** The owner asked for the public chance to count how many inches the forecast
 has. With `live_score.forecast_adjustment.snow_follow` on (the one switch, committed on), from a
 day's 9 PM snapshot on (the evening before, on the school's clock) every winter day follows the
-same forecast read: the snow `s` and ice `i` still to come by the window's end at half the
-deciding schools (`DistrictForecast.snow`, `.ice`). This is "C before tuning" of the model fix
-round: today's chance (A) plus the snow-amount terms, nothing refit on this winter's rows.
+same forecast read. Alert days take its snow `s` and ice `i` still to come by the window's end
+at half the deciding schools (`DistrictForecast.snow`, `.ice`), as L5 does; no-alert days take
+its code (`DistrictForecast.code`), as the evaluation scored them. This is "C before tuning" of
+the model fix round: today's chance (A) plus the snow-amount terms, nothing refit on this
+winter's rows.
 
 - **Alert days (advisory and warning classes)** take one precipitation measure in place of L5's
   (the bench's fix 1, B-1): the snow term is `a ln((1 + s + 10 i) / (1 + u))` on top of the class
@@ -1199,17 +1201,24 @@ round: today's chance (A) plus the snow-amount terms, nothing refit on this wint
   days still average its class level. Everything else is today's: the bounds (advisory -0.7 to
   2.0, warning -0.4 to 1.5), the bend toward 3.0, the snow-alone floor, the advisory order cap
   and the national check. Cold, blizzard, tropical and private-school days take no term.
-- **No-alert days** (`none`, `none_after`): where the read has `s` >= 0.1 in or `i` >= 0.01 in,
+- **No-alert days** (`none`, `none_after`): where the read's code is a snow or ice code (1-8:
+  half an inch of snow or more, or 0.01 in of ice or more, `forecast_adjust.NO_ALERT_CODES`),
   p = max(A, min(round(sigmoid(logit A + b x), 2), p_adv)) within the floor and ceiling, with
-  x = ln(1 + s + 10 i), `b` = `snow_follow_no_alert_slope` 2.64 (a weighted logistic fit of
-  closings on the forecast history's 9 PM codes of every no-alert district-day since 2018), and
-  p_adv the same district's chance as a winter advisory day (`advisory_after` after a day off)
-  with the same read (`serve._no_alert` asks `serve._adjusted`, which writes nothing for it), so
-  the classes keep their order: no alert, then advisory, then warning
-  (`forecast_adjust.no_alert_chance`). A raised day carries one line: the snow coming as the
-  deciding schools' range with no comparison (`snow_total`, `against: none`), or the ice where no
-  snow is coming. The 49% cap an earlier draft of this switch held is not served: the form
-  evaluated below has none, and the advisory cap already bounds a no-alert day.
+  x = ln(1 + (s_c + 10 i_c) k) (`forecast_adjust.no_alert_measure`): `s_c` and `i_c` the code's
+  snow and ice as the climate takes them (`SNOW_CODE`, `ICE_CODE`: 1.2, 3, 5, 7.5 and 11 in for
+  the snow buckets, 0.05, 0.15 and 0.3 in of ice with 0.1 in of snow for the ice codes) and `k`
+  the zone's window scale (`Climate.scale`, the factor the alert-day climate terms use), the form
+  `score_c.py` scored. A quiet code (0, under half an inch) or a cold code (9-12) does not move
+  the day, whatever tenths the read has. `b` = `snow_follow_no_alert_slope` 2.64 (a weighted
+  logistic fit of closings on the forecast history's 9 PM codes of every no-alert district-day
+  since 2018), and p_adv the same district's chance as a winter advisory day (`advisory_after`
+  after a day off) with the same read (`serve._no_alert` asks `serve._adjusted`, which writes
+  nothing for it, only where the uncapped ramp rises), so the classes keep their order: no
+  alert, then advisory, then warning (`forecast_adjust.no_alert_chance`). A raised day carries
+  one line: on a snow code the snow coming as the deciding schools' range with no comparison
+  (`snow_total`, `against: none`), on an ice code the ice; a raise with no line is not served.
+  The 49% cap an earlier draft of this switch held is not served: the form evaluated below has
+  none, and the advisory cap already bounds a no-alert day.
 - **Missing or failed reads.** A district-day with no read this pass keeps the last file's raise
   from the same snapshot at the same chain chance (as alert days keep theirs), else today's
   chance: the chain's on a no-alert day, the class level on an alert day. Neither the arrival of
@@ -1223,8 +1232,11 @@ round: today's chance (A) plus the snow-amount terms, nothing refit on this wint
   raised the chance, and never past an advisory day; an alert day's snow line already says "less
   snow than usual here, so the chance goes down". The How page says the chance follows how much
   snow and ice the forecast has, more raising it and, on alert days, less than usual lowering it,
-  that 0.1 in of ice counts like 1 in of snow, that a no-alert day never goes above an advisory
-  day with the same forecast, and that the 6-day and national checks are on alert-day chances.
+  that 0.1 in of ice counts like 1 in of snow, that a no-alert day rises from half an inch of
+  snow or any ice by the snow buckets' steps and never goes above an advisory day with the same
+  forecast, that the 6-day and national checks are on alert-day chances, and that a day the
+  national check fails leaves the forecast out of every chance (with no usual snow
+  `cli._adjusting` is false, so no-alert days lose their raise too).
 
 **The evidence** (C before tuning against A, the same rows each time; scratch harness, no live
 label fitted anything; ECE the expected calibration error, a false alarm a row at 50% or more
@@ -1274,10 +1286,10 @@ every row (0 differ; at the live values in place of the walk-forward ones its sc
 **What comes next.** A second candidate, W2, is to run alongside this one this winter without
 being published, and to take its place only once it is proven better on every measure.
 
-**Known limits.** The no-alert fit's codes call under 0.5 in calm, while the live rule starts at
-0.1 in, so 0.1 to 0.5 in is extrapolated (it moves a 1% day to 3% at most). No-alert closings that
-name no reason count as unknown in the labels, so the fit's closings are those with a stated
-weather reason, and the raise is cautious.
+**Known limits.** The no-alert ramp reads the code, as it was fit and scored, so a day's
+amount inside its bucket does not move it (2.1 and 3.9 in read the same), and a day with 0.3 in
+does not rise. No-alert closings that name no reason count as unknown in the labels, so the fit's
+closings are those with a stated weather reason, and the raise is cautious.
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 

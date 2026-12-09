@@ -2131,7 +2131,12 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
     the same level is kept, as on alert days. Then whether the forecast was read for it, and
     the snapshot (``None``: the switch off or no anchor)."""
     anchor = model.anchor
-    if anchor is None or anchor.adjust is None or anchor.adjust.no_alert_slope <= 0:
+    if (
+        anchor is None
+        or anchor.adjust is None
+        or anchor.climate is None
+        or anchor.adjust.no_alert_slope <= 0
+    ):
         return None, False, None
     snapshot = forecast_adjust.snapshot(day, model.time_zone[index])
     if generated < snapshot:
@@ -2143,22 +2148,30 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
         if last is not None and last[0] == (round(p0 * 100), None, None):
             return last[1], True, snapshot
         return None, False, snapshot
-    advisory = Situation.of(WeatherClass.ADVISORY, situation.after)
-    ka = SITUATION_POSITION[advisory.key]
-    as_advisory, _, _, _ = _adjusted(
-        model, index, ka, day, forecasts, advisory, generated, kept, None
-    )
-    cap = float(model.p[index, ka]) if as_advisory is None else as_advisory.p_no_school
     settings = model.artifact.settings
-    shown = forecast_adjust.no_alert_chance(
-        p0,
-        found.snow,
-        found.ice,
-        anchor.adjust,
-        cap=cap,
-        floor=settings.floor,
-        ceiling=settings.ceiling,
-    )
+    scale = anchor.climate.scale(model.time_zone[index])
+    follow = anchor.adjust
+
+    def ramp(cap: float) -> float | None:
+        return forecast_adjust.no_alert_chance(
+            p0,
+            found.code,
+            scale,
+            follow,
+            cap=cap,
+            floor=settings.floor,
+            ceiling=settings.ceiling,
+        )
+
+    # The cap only lowers the ramp, so a day the uncapped ramp leaves alone needs no advisory read.
+    shown = ramp(settings.ceiling)
+    if shown is not None:
+        advisory = Situation.of(WeatherClass.ADVISORY, situation.after)
+        ka = SITUATION_POSITION[advisory.key]
+        as_advisory, _, _, _ = _adjusted(
+            model, index, ka, day, forecasts, advisory, generated, kept, None
+        )
+        shown = ramp(float(model.p[index, ka]) if as_advisory is None else as_advisory.p_no_school)
     if shown is None:
         return None, True, snapshot
     reason = forecast_adjust.no_alert_line(round(shown * 100) - round(p0 * 100), found)
