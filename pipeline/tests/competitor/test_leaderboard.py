@@ -552,6 +552,28 @@ def test_competitor_score_writes_the_leaderboard_once_and_nothing_when_nothing_i
     assert store.read(leaderboard.KEY) == b"broken"
 
 
+def test_trial_settings_that_do_not_read_leave_out_all_three_but_never_a_and_b(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, world, fresh_frame, fresh, _ = _scored(tmp_path)
+
+    def broken() -> trial.Settings:
+        raise trial.TrialError("the trial's settings do not read")
+
+    monkeypatch.setattr(trial, "load_settings", broken)
+    failed = trial_board.Result(key={"error": "the trial's settings do not read"})
+    now = datetime(2026, 12, 8, 13, tzinfo=UTC)
+    files = cli.leaderboard_files(
+        store, fresh_frame, fresh_frame, fresh, world.directory, {}, failed, now
+    )
+    assert "all three not scored this run" in capsys.readouterr().out
+    days = leaderboard.days_of(files[leaderboard.KEY])
+    assert sorted(days) == [(DAY, "evening"), (DAY, "morning")]
+    assert [sorted(comparisons) for comparisons in days.values()] == [["ab"], ["ab"]]
+    _, rows = leaderboard.totals(days, "ab", "school_day")
+    assert rows == fresh_frame.height
+
+
 # --- the web's golden fixture ---------------------------------------------------------------------
 
 

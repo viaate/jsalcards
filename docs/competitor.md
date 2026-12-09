@@ -344,9 +344,10 @@ The file holds aggregates only: no district, school or ZIP code. It is read thro
 (as the kept rows are) and written only when it changes, in the score run's one commit. An issue's
 comparison scored this run replaces the one held, so the file follows the board's truth as it
 stands (a later day can widen the audience of an earlier one); an issue or a comparison not scored
-this run (a pair gone, the trial's part failed) is kept as held. So days are appended and never
-pruned (`pairs.KEPT_FOR_GOOD`, a test holds it out of `pairs.PRUNABLE`). A held file that does not
-read is never written over, and nothing in it can stop the scoreboard: a failure is logged.
+this run (a pair gone, the trial's part or its settings failed) is kept as held; A and B are scored
+whatever the trial does. So days are appended and never pruned (`pairs.KEPT_FOR_GOOD`, a test holds
+it out of `pairs.PRUNABLE`). A held file that does not read is never written over, and nothing in it
+can stop the scoreboard: a failure is logged.
 
 | key | content |
 |---|---|

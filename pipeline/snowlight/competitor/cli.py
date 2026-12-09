@@ -538,11 +538,16 @@ def leaderboard_files(  # noqa: PLR0913, PLR0917 - the store, the board's rows a
     """The leaderboard to write (:mod:`leaderboard`): A and B on the live board's rows
     (``frame``), A and C on the trial's (``trialed``), and all three on the live board's rows of
     the districts a C file holds, merged into the held file; nothing when it says nothing new, or
-    when anything fails (logged: nothing in it may stop the board)."""
+    when anything fails (logged: nothing in it may stop the board). The trial's settings or the
+    board's rows by issue failing leaves out all three this run (kept as held), never A and B."""
     try:
-        data = store.read(leaderboard.KEY)
         start = trial_model.load_settings().rule.start
         issues = board_issues(fresh_frame, fresh, directory, held, start, keep=_every_row)
+    except Exception as error:  # all three are kept as held: A and B are still scored
+        _out(f"competitor: leaderboard: all three not scored this run ({error!r})")
+        issues = []
+    try:
+        data = store.read(leaderboard.KEY)
         new = leaderboard.computed(frame, trialed.rows, issues, trialed.c_files)
         found = leaderboard.update(data, new, now)
     except Exception as error:  # nothing in the leaderboard may stop the board
