@@ -227,6 +227,11 @@ class AdjustSettings:
     """With ``timing_bus`` on, the window's before-bus share is taken at most this in its even
     weight (``F``, :func:`window_even`): snow at least this share before the bus hour never
     lowers."""
+    no_alert_slope: float = 0.0
+    """The snow-follow switch (``snow_follow``, docs/predict.md "Snow follow"): on a day with no
+    winter alert, from its 9 PM snapshot on, log-odds per unit of ln(1 + s + 10 i) on top of the
+    chain's chance (:func:`no_alert_chance`), never over the same district's advisory day with
+    the same read. 0 (the switch off): no-alert days take no forecast term, as before."""
 
     def for_class(self, klass: str) -> "AdjustSettings":
         """The settings a day of ``klass`` is adjusted (and its usual solved) by: with
@@ -296,6 +301,7 @@ class AdjustSettings:
             timing_after_bus=number("timing_after_bus"),
             timing_bus_share_max=number("timing_bus_share_max"),
         )
+        found = _follow(found, block)
         if not found.snow_amount_high > max(high for _, high in found.bounds.values()):
             raise ValueError(
                 "forecast_adjustment: snow_amount_high must be over every class's upper bound"
@@ -325,6 +331,51 @@ class AdjustSettings:
                     " (snow_per_log, snow_amount_slope)"
                 )
         return found
+
+
+FOLLOW_KEYS: Final = (
+    "snow_follow_offset",
+    "snow_follow_ice_snow",
+    "snow_follow_timing_max",
+    "snow_follow_slope_advisory",
+    "snow_follow_slope_warning",
+    "snow_follow_no_alert_slope",
+)
+"""The values the snow-follow switch serves (``snow_follow`` on), each in place of the setting
+:func:`_follow` names for it."""
+
+
+def _follow(found: AdjustSettings, block: Mapping[str, object]) -> AdjustSettings:
+    """The snow-follow switch (docs/predict.md, "Snow follow"): on, alert days take one
+    precipitation measure, ``a ln((1 + s + 10 i) / (1 + u))`` (``snow_follow_offset`` as
+    ``snow_offset``, ``snow_follow_ice_snow`` as ``ice_snow``, ``snow_follow_timing_max`` as
+    ``timing_max`` and each class's ``snow_follow_slope_<class>`` as its slope; the usual snow
+    is solved on these, as on any setting), and no-alert days the ramp's slope; off or absent,
+    the settings as registered before it, exactly."""
+    if "snow_follow" not in block or not _flag(block, "snow_follow"):
+        return found
+
+    def number(key: str) -> float:
+        value = block[key]
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(f"forecast_adjustment.{key} is not a number: {value!r}")
+        return float(value)
+
+    values = {key: number(key) for key in FOLLOW_KEYS}
+    if values["snow_follow_no_alert_slope"] < 0:
+        raise ValueError("forecast_adjustment: snow_follow_no_alert_slope only adds")
+    slopes = {
+        klass: values[f"snow_follow_slope_{klass}"] if klass in ("advisory", "warning") else slope
+        for klass, slope in found.snow_amount_slopes.items()
+    }
+    return replace(
+        found,
+        snow_offset=values["snow_follow_offset"],
+        ice_snow=values["snow_follow_ice_snow"],
+        timing_max=values["snow_follow_timing_max"],
+        snow_amount_slopes=slopes,
+        no_alert_slope=values["snow_follow_no_alert_slope"],
+    )
 
 
 def _flag(block: Mapping[str, object], key: str) -> bool:
@@ -1429,6 +1480,74 @@ def chances(jobs: Sequence[Job], day: date, settings: AdjustSettings) -> list[fl
             total = sum((columns[0][at], columns[1][at], columns[2][at], columns[3][at]))
             found[j] = 1.0 / (1.0 + math.exp(-(_logit(jobs[j].p0) + total)))
     return found
+
+
+NO_ALERT_SNOW_MIN: Final = 0.1
+"""Inches of snow still to come at the 9 PM read from which a no-alert day takes the ramp."""
+
+NO_ALERT_ICE_MIN: Final = 0.01
+"""Inches of ice still to come at the 9 PM read from which a no-alert day takes the ramp."""
+
+NO_ALERT_ICE_SNOW: Final = 10.0
+"""An inch of ice counts as this many inches of snow in the no-alert ramp's measure (the form
+the slope was fit on: ln(1 + s + 10 i))."""
+
+
+def no_alert_chance(  # noqa: PLR0913 - the chain's chance, the read, the slope and the limits
+    p0: float,
+    snow: float | None,
+    ice: float | None,
+    settings: AdjustSettings,
+    *,
+    cap: float,
+    floor: float,
+    ceiling: float,
+) -> float | None:
+    """A no-alert day's chance with the forecast snow and ice (the snow-follow switch, A-F1c):
+    where the 9 PM read has at least 0.1 in of snow or 0.01 in of ice still to come, the
+    chain's chance ``p0`` raised along sigmoid(logit(p0) + b ln(1 + s + 10 i)), rounded
+    to whole percent within ``floor`` and ``ceiling``, and never over ``cap`` (the same
+    district's chance as an advisory day with the same read), so the classes keep their order;
+    ``None`` where it does not rise (the switch off, no snow read, a dry read, or no whole point
+    over ``p0``)."""
+    b = settings.no_alert_slope
+    if b <= 0 or snow is None or not math.isfinite(snow):
+        return None
+    ice_in = ice if ice is not None and math.isfinite(ice) else 0.0
+    if snow < NO_ALERT_SNOW_MIN and ice_in < NO_ALERT_ICE_MIN:
+        return None
+    x = math.log1p(max(snow, 0.0) + NO_ALERT_ICE_SNOW * max(ice_in, 0.0))
+    raw = 1.0 / (1.0 + math.exp(-(_logit(p0) + b * x)))
+    shown = min(max(round(raw, 2), floor), ceiling, cap)
+    if round(shown * _WHOLE) <= round(p0 * _WHOLE):
+        return None
+    return shown
+
+
+def no_alert_line(points: int, forecast: DistrictForecast) -> ReasonPoints | None:
+    """The why's line for a no-alert day the forecast raised: the snow coming, as the deciding
+    schools' range with no comparison (a no-alert day has no usual snow), or the ice where no
+    snow is coming; ``None`` where neither can be stated."""
+    if forecast.snow is not None and forecast.snow >= NO_ALERT_SNOW_MIN:
+        if forecast.snow_low is None or forecast.snow_high is None:
+            return None
+        words = (
+            float(math.floor(forecast.snow_low + 1e-9)),
+            float(math.ceil(forecast.snow_high - 1e-9)),
+        )
+        if words[1] <= 0:
+            return None
+        return SnowTotalReason(
+            kind="snow_total",
+            points=points,
+            low=words[0],
+            high=words[1],
+            overnight=_overnight(words, forecast),
+            against="none",
+            at=forecast.run_time,
+        )
+    inches = ice_amount(forecast.ice, forecast.ice_low, forecast.ice_high)
+    return IceReason(kind="ice", points=points, inches=inches, at=forecast.run_time)
 
 
 def adjusted(  # noqa: PLR0913, PLR0917 - the class level, the day and the settings

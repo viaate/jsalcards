@@ -1126,6 +1126,23 @@ def verdicts(
         count = sum(1 for c in values if calm(c))
         return count == len(values), count
 
+    # A day with no warning: no alert's weather and no class base. With the snow-follow switch
+    # on, a no-alert day with snow still in its 9 PM read rises from 1% by its forecast line
+    # (docs/predict.md, "Snow follow"); off, it shows the calm-day number.
+    adjust = model.anchor.adjust if model.anchor is not None else None
+    follow = adjust is not None and adjust.no_alert_slope > 0
+
+    def all_quiet(values: Sequence[CellValue]) -> tuple[bool, int]:
+        count = sum(
+            1
+            for c in values
+            if isinstance(c, Cell)
+            and not c.alert
+            and c.base != "class"
+            and (c.calm or (follow and c.forecast))
+        )
+        return count == len(values), count
+
     v: list[Verdict] = []
     shows, n = all_calm(at("watch", "d1_1600"))
     v.append(Verdict("B1", shows, f"{n} of {len(world.of('watch'))} at 1% at 4 PM Mon"))
@@ -1158,11 +1175,15 @@ def verdicts(
         )
     )
     cancel = at("cancel", "d0_0500")
-    shows, n = all_calm(cancel)
+    shows, n = all_quiet(cancel)
     downs = [f"{c.p}% down from {c.prev}%" for c in sure(cancel) if c.said == "down"]
-    v.append(Verdict("B3", shows, f"{n} of {len(cancel)} at 1% at 5 AM Tue; " + ", ".join(downs)))
-    shows, n = all_calm(at("late", "d0_0630"))
-    v.append(Verdict("B4", shows, f"{n} of {len(world.of('late'))} at 1% at 6:30 AM Tue"))
+    v.append(
+        Verdict(
+            "B3", shows, f"{n} of {len(cancel)} with no warning at 5 AM Tue; " + ", ".join(downs)
+        )
+    )
+    shows, n = all_quiet(at("late", "d0_0630"))
+    v.append(Verdict("B4", shows, f"{n} of {len(world.of('late'))} with no warning at 6:30 AM Tue"))
     two = at("daytwo", "d0_1600")
     others = sum(
         1
@@ -1184,7 +1205,7 @@ def verdicts(
     cold = at("coldadv", "d1_2130") + at("coldadv", "d0_0500")
     shows, n = all_calm(cold)
     v.append(Verdict("B5", shows, f"{n} of {len(cold)} at 1% at 9:30 PM Mon and 5 AM Tue"))
-    shows, n = all_calm(at("half", "d1_2130"))
+    shows, n = all_quiet(at("half", "d1_2130"))
     under = warned_schools(story, "half", MOMENTS[2])
     schools = next(s.schools for s in STORIES if s.key == "half")
     part = all(u >= 1 and u / schools < config.weather.covered_share for u in under)
@@ -1192,7 +1213,8 @@ def verdicts(
         Verdict(
             "B6",
             shows and part,
-            f"{n} of {len(world.of('half'))} at 1% at 9:30 PM Mon; schools under the warning "
+            f"{n} of {len(world.of('half'))} with no warning at 9:30 PM Mon; schools under the"
+            " warning "
             + ", ".join(str(u) for u in under)
             + f" of {schools} (a class covers {config.weather.covered_share:.0%})",
         )

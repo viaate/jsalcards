@@ -1728,6 +1728,16 @@ def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the l
                 if adjust and fit.reasons and line is None
                 else (None, False, None, None)
             )
+            if (
+                moved_by is None
+                and adjust
+                and fit.reasons
+                and line is None
+                and weather is WeatherClass.NONE
+            ):
+                moved_by, forecast_read, snapshot = _no_alert(
+                    model, index, k, day, forecasts, situation, generated, kept
+                )
             if line is None and (not adjust or not fit.reasons):
                 # The forecast is out of every chance: why, by the same order (fc 1: to fit).
                 read = left_out(model, index, k, day, situation, generated, adjust=adjust)
@@ -1856,6 +1866,54 @@ ADJUST_KINDS: Final = frozenset({"snow_total", "timing", "snow_hours", "ice", "w
 adjusted`)."""
 
 
+NO_ALERT_KINDS: Final = frozenset({"snow_total", "ice"})
+"""The line kinds the snow-follow switch gives a no-alert day (:func:`_no_alert`)."""
+
+
+def _calm_base(item: Forecast) -> bool:
+    """Whether a day's base is a no-alert day's (no alert or weather named)."""
+    base = item.why.base
+    return getattr(base, "alert", None) is None and getattr(base, "weather", None) is None
+
+
+def follow_note(made: PredictionsFile, model: ServeModel, forecasts: Forecasts) -> str | None:
+    """A pass's note of the snow-follow switch on its no-alert district-days from their 9 PM
+    snapshot on: how many, how many the forecast raised, and how many had no read this pass
+    (a missing or failed read: the last file's raise from the same snapshot kept, else the
+    chain's chance as with the switch off). ``None`` where the switch is off or none is past
+    its snapshot."""
+    anchor = model.anchor
+    if anchor is None or anchor.adjust is None or anchor.adjust.no_alert_slope <= 0:
+        return None
+    past = raised = unread = kept = 0
+    for entry in made.districts:
+        zone = model.time_zone[entry.district]
+        for day, item in zip(made.days, entry.days, strict=True):
+            if (
+                not isinstance(item, Forecast)
+                or item.why.base.kind == "class"
+                or not _calm_base(item)
+                or made.generated_at < forecast_adjust.snapshot(day, zone)
+            ):
+                continue
+            past += 1
+            moved = bool(item.why.reasons) and all(
+                reason.kind in NO_ALERT_KINDS for reason in item.why.reasons
+            )
+            if forecasts.get(day, entry.district) is None:
+                unread += 1
+                kept += moved
+            else:
+                raised += moved
+    if not past:
+        return None
+    return (
+        f"snow follow: {past:,} no-alert district-days from 9 PM, {raised:,} raised by this"
+        f" pass's read, {unread:,} with no read ({kept:,} kept the last file's raise, the rest"
+        " the chain's chance)"
+    )
+
+
 def _kept(last: PredictionsFile | None, model: ServeModel) -> Kept:
     """The last file's adjusted district-days read at their class snapshot (the file made at or
     after it, so from the same snapshot's run), for a pass whose own read fails (PHYS-S7):
@@ -1863,9 +1921,28 @@ def _kept(last: PredictionsFile | None, model: ServeModel) -> Kept:
     if last is None or len(last.districts) != len(model.time_zone):
         return {}
     found: Kept = {}
+    calm = (
+        model.anchor is not None
+        and model.anchor.adjust is not None
+        and model.anchor.adjust.no_alert_slope > 0
+    )
     for entry in last.districts:
         zone = model.time_zone[entry.district]
         for day, item in zip(last.days, entry.days, strict=True):
+            if (
+                calm
+                and isinstance(item, Forecast)
+                and item.why.base.kind != "class"
+                and _calm_base(item)
+                and item.why.reasons
+                and all(reason.kind in NO_ALERT_KINDS for reason in item.why.reasons)
+                and last.generated_at >= forecast_adjust.snapshot(day, zone)
+            ):
+                moved = Moved(
+                    p_no_school=item.p_no_school, p_delay=item.p_delay, reasons=item.why.reasons
+                )
+                found[(entry.district, day)] = ((item.why.base.points, None, None), moved, None)
+                continue
             if (
                 not isinstance(item, Forecast)
                 or item.why.base.kind != "class"
@@ -2034,6 +2111,63 @@ def _adjusted(  # noqa: PLR0913, PLR0917 - the model, the cell, the day and its 
         noted[(index, day)] = Noted(cap, parts[0] if parts else None)
     read = read_of(found, parts[0]) if parts else Read(fc=3)
     return moved, True, snapshot, read
+
+
+def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forecast; each case
+    model: ServeModel,
+    index: int,
+    k: int,
+    day: date,
+    forecasts: Forecasts,
+    situation: Situation,
+    generated: datetime,
+    kept: Kept,
+) -> tuple[Moved | None, bool, datetime | None]:
+    """A no-alert day's chance with the forecast snow (the snow-follow switch, A-F1c:
+    :func:`snowlight.predict.forecast_adjust.no_alert_chance`), from its 9 PM snapshot on, never
+    over the same district's chance as an advisory day (``advisory_after`` after a day off)
+    with the same read (:func:`_adjusted`, which writes nothing here); ``None`` where it does
+    not rise. Where this pass's read failed, the last file's raise from the same snapshot at
+    the same level is kept, as on alert days. Then whether the forecast was read for it, and
+    the snapshot (``None``: the switch off or no anchor)."""
+    anchor = model.anchor
+    if anchor is None or anchor.adjust is None or anchor.adjust.no_alert_slope <= 0:
+        return None, False, None
+    snapshot = forecast_adjust.snapshot(day, model.time_zone[index])
+    if generated < snapshot:
+        return None, False, snapshot
+    p0 = float(model.p[index, k])
+    found = forecasts.get(day, index)
+    if found is None:
+        last = kept.get((index, day))
+        if last is not None and last[0] == (round(p0 * 100), None, None):
+            return last[1], True, snapshot
+        return None, False, snapshot
+    advisory = Situation.of(WeatherClass.ADVISORY, situation.after)
+    ka = SITUATION_POSITION[advisory.key]
+    as_advisory, _, _, _ = _adjusted(
+        model, index, ka, day, forecasts, advisory, generated, kept, None
+    )
+    cap = float(model.p[index, ka]) if as_advisory is None else as_advisory.p_no_school
+    settings = model.artifact.settings
+    shown = forecast_adjust.no_alert_chance(
+        p0,
+        found.snow,
+        found.ice,
+        anchor.adjust,
+        cap=cap,
+        floor=settings.floor,
+        ceiling=settings.ceiling,
+    )
+    if shown is None:
+        return None, True, snapshot
+    reason = forecast_adjust.no_alert_line(round(shown * 100) - round(p0 * 100), found)
+    if reason is None:
+        # A raise the why cannot name is not served: every why adds up to its chance.
+        return None, True, snapshot
+    q0 = float(model.q[index, k])
+    moved = Moved(p_no_school=shown, p_delay=min(q0, round(1 - shown, 2)), reasons=(reason,))
+    return moved, True, snapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -2525,7 +2659,10 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
         # that moved the chance less than a point the pass before and moves it now is a change.
         # Where the last pass is not known to have read it (its read failed, or this process
         # did not make it), its class level may be a failed read's: no previous chance (S-R2-3).
-        last_moved = last_classed and last_lines
+        # A no-alert day the snow-follow switch adjusts (its snapshot given) is held to the same
+        # rule: its raise arriving at 9 PM, or lost to a failed read, is not the weather.
+        follow = not storm and snapshot is not None
+        last_moved = (last_classed or follow) and last_lines
         now_moved = lines is not None
         arrived = (
             now_moved
@@ -2538,6 +2675,7 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
             last_at >= generated
             or (last_classed != cell.classed and last_stormy and storm)
             or (cell.classed and last_classed and storm and unread_change)
+            or (follow and unread_change)
         ):
             # A storm day's chance from the other method (the chain's before its class level
             # served, or the class level's after ``serve.anchor`` is turned off) is not an

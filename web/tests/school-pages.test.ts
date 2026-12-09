@@ -479,7 +479,7 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     for (const [file, html] of HTML(build())) expect(html, file).not.toContain('class="reason"');
     const calm = withWhy(CALM, 0.01);
     expect(visible(calm)).toContain(
-      'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% No winter warning or advisory is out, so the chance is low. Snow with no winter alert, floods, thunderstorms, wind and fog do not change it. Updated',
+      'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it. Updated',
     );
     expect(panelReason(CALM, 0.01)).toBe(chanceFormat.plain.headline.calm(1));
     const warning = withWhy(WARNING, 0.3);

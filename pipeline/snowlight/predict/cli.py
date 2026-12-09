@@ -208,6 +208,7 @@ from snowlight.predict.serve import (
     closed_districts,
     closed_private,
     district_classes,
+    follow_note,
     forecast_file,
     pass_days,
     reached_by,
@@ -2622,12 +2623,14 @@ def _pass_file(  # noqa: PLR0913, PLR0917 - the pass, its model, days and classe
         started = time.monotonic()
         made, data, packed, more = fitted(make, serve, stage.nights)
         _adjust_note(made, adjust and not reasons, model)
+        _follow_note(made, adjust and not reasons, model, forecasts)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
         _chart_report(run, made, stage.nights, stage.withheld + more, stage.read_ms, built_ms, now)
         return _Made(made, data, packed, after, chances=chances, said=said, **recorded(made))
     made, data, packed, _none = fitted(make, serve)
     _adjust_note(made, adjust and not reasons, model)
+    _follow_note(made, adjust and not reasons, model, forecasts)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
     shadow = None
     if serve.chart == "shadow" and run.night is not None:
@@ -2833,6 +2836,16 @@ def _adjust_note(made: PredictionsFile, adjust: bool, model: ServeModel | None =
     bound), where it is on."""
     settings = model.anchor.adjust if model is not None and model.anchor is not None else None
     note = forecast_adjust.shift_note(made, settings) if adjust else None
+    if note is not None:
+        _err(note)
+
+
+def _follow_note(
+    made: PredictionsFile, adjust: bool, model: ServeModel, forecasts: Forecasts
+) -> None:
+    """The pass's note of the snow-follow switch's no-alert days (:func:`snowlight.predict.
+    serve.follow_note`), where the adjustment is on."""
+    note = follow_note(made, model, forecasts) if adjust else None
     if note is not None:
         _err(note)
 

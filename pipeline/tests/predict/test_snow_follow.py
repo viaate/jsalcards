@@ -1,0 +1,307 @@
+"""The snow-follow switch (docs/predict.md, "Snow follow"): with it on, alert days take one
+precipitation measure (offset 1, an inch of ice as 10 of snow, slopes 1.25 and 3.0) and a no-alert
+day rises with its 9 PM forecast snow or ice, never over the same district's advisory day with the
+same read; with it off, every setting and every file is today's, byte for byte."""
+
+import copy
+import math
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+
+import numpy as np
+import pytest
+
+from predict import world
+from predict.test_forecast_adjust import DAY, EAST, NATION, RUN, SNAPSHOT, forecast
+from snowlight.predict import anchor as an
+from snowlight.predict import forecast_adjust as fa
+from snowlight.predict.config import PredictConfig
+from snowlight.predict.exposure import Exposure
+from snowlight.predict.forecast_values import Forecasts
+from snowlight.predict.serve import (
+    SITUATION_POSITION,
+    ServeModel,
+    build_model,
+    follow_note,
+    forecast_file,
+)
+from snowlight.predict.situations import WeatherClass
+from snowlight.schemas.predictions import (
+    ClassBase,
+    Forecast,
+    IceReason,
+    PredictionsFile,
+    SnowTotalReason,
+)
+
+CONFIG = PredictConfig.load()
+FOLLOW_KEYS = ("snow_follow", *fa.FOLLOW_KEYS)
+
+
+def config_with(**changes: object) -> PredictConfig:
+    """The committed settings with ``forecast_adjustment`` changed (a key set to ``None`` is
+    taken out)."""
+    score = copy.deepcopy(CONFIG.live_score)
+    block = score["forecast_adjustment"]
+    for key, value in changes.items():
+        if value is None:
+            block.pop(key, None)
+        else:
+            block[key] = value  # type: ignore[assignment]
+    return CONFIG.model_copy(update={"live_score": score})
+
+
+ON = fa.AdjustSettings.of(CONFIG)
+OFF = fa.AdjustSettings.of(config_with(snow_follow=False))
+BEFORE = fa.AdjustSettings.of(config_with(**dict.fromkeys(FOLLOW_KEYS)))
+
+
+def test_the_committed_switch_is_on_and_serves_the_one_measure() -> None:
+    block = CONFIG.live_score["forecast_adjustment"]
+    assert block["snow_follow"] is True
+    assert ON.no_alert_slope == 2.64
+    # Alert days: the bench's fix 1 (B-1) at its live picks, everything else as today's.
+    assert (ON.snow_offset, ON.ice_snow, ON.timing_max) == (1.0, 10.0, 0.2)
+    assert dict(ON.snow_amount_slopes) == {"advisory": 1.25, "warning": 3.0}
+    assert ON.ice_snow == fa.NO_ALERT_ICE_SNOW  # one ice weight on every day
+    measure = replace(
+        OFF,
+        snow_offset=1.0,
+        ice_snow=10.0,
+        timing_max=0.2,
+        snow_amount_slopes={"advisory": 1.25, "warning": 3.0},
+    )
+    assert replace(ON, no_alert_slope=0.0) == measure
+
+
+def test_the_one_measure_lowers_a_light_alert_day_and_raises_a_heavy_one() -> None:
+    """On alert days the chance follows the snow amount both ways: under the usual snow it reads
+    lower than the class level, over it higher, and more snow never reads lower."""
+    settings = replace(ON, timing_bus=False)
+    for klass, p0 in (("advisory", 0.3), ("warning", 0.6)):
+        shown = []
+        for snow in (0.0, 0.5, 2.0, 4.0, 8.0, 14.0):
+            moved = fa.adjusted(
+                p0, 0.1, klass, 4.0, forecast(snow), DAY, EAST, settings, 0.01, 0.99
+            )
+            shown.append(p0 if moved is None else moved.p_no_school)
+        assert shown[0] < p0 < shown[-1], (klass, shown)
+        assert shown == sorted(shown), (klass, shown)
+
+
+def test_the_switch_off_is_today_s_settings_exactly() -> None:
+    assert OFF == BEFORE
+    assert OFF.no_alert_slope == 0.0
+    assert (OFF.snow_offset, OFF.ice_snow) == (0.5, 25.0)
+    assert dict(OFF.snow_amount_slopes) == {"advisory": 1.65, "warning": 3.0}
+
+
+def test_a_negative_no_alert_slope_is_refused() -> None:
+    with pytest.raises(ValueError, match="only adds"):
+        fa.AdjustSettings.of(config_with(snow_follow_no_alert_slope=-1.0))
+
+
+def test_a_missing_value_is_refused_with_the_switch_on() -> None:
+    with pytest.raises(KeyError):
+        fa.AdjustSettings.of(config_with(snow_follow_no_alert_slope=None))
+
+
+# --- no-alert days: the ramp and its cap -------------------------------------------------------
+
+
+def ramp(
+    snow: float | None, ice: float | None = 0.0, cap: float = 0.99, p0: float = 0.01
+) -> float | None:
+    return fa.no_alert_chance(p0, snow, ice, ON, cap=cap, floor=0.01, ceiling=0.99)
+
+
+def test_a_dry_or_unread_no_alert_day_does_not_move() -> None:
+    assert ramp(None) is None
+    assert ramp(0.0) is None
+    assert ramp(0.09, 0.009) is None
+    assert ramp(math.nan) is None
+    assert fa.no_alert_chance(0.01, 4.0, 0.0, OFF, cap=0.99, floor=0.01, ceiling=0.99) is None
+
+
+def test_a_no_alert_day_rises_with_snow_and_ice_by_the_fitted_ramp() -> None:
+    for snow in (0.1, 0.5, 1.0, 2.0, 4.0, 8.0):
+        raw = 1 / (1 + math.exp(-(math.log(0.01 / 0.99) + 2.64 * math.log1p(snow))))
+        expected = min(max(round(raw, 2), 0.01), 0.99)
+        assert ramp(snow) == (expected if expected > 0.01 else None)
+    shown = [ramp(s) or 0.01 for s in (0.1, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)]
+    assert shown == sorted(shown)
+    assert (ramp(0.0, 0.05) or 0.0) > 0.01  # ice alone: 0.05 in counts as 0.5 in of snow
+    assert ramp(0.0, 0.05) == ramp(0.5)
+
+
+def test_a_no_alert_day_never_goes_over_its_advisory_day() -> None:
+    for snow in (0.5, 2.0, 6.0, 12.0):
+        found = ramp(snow, cap=0.07)
+        assert found is None or found <= 0.07
+    assert ramp(12.0, cap=0.07) == 0.07
+    assert ramp(12.0, cap=0.01) is None
+    # Only the advisory day caps it (score_c's C: max(A, min(p1, p_adv))).
+    assert ramp(40.0, cap=0.95) == 0.95
+    assert ramp(40.0, cap=0.95, p0=0.97) is None
+
+
+def test_a_no_alert_day_s_line_names_the_snow_or_the_ice() -> None:
+    line = fa.no_alert_line(5, forecast(2.4, spread=0.3))
+    assert isinstance(line, SnowTotalReason)
+    assert (line.points, line.low, line.high, line.against, line.at) == (5, 2.0, 3.0, "none", RUN)
+    icy = fa.no_alert_line(3, forecast(0.0, ice=0.1))
+    assert isinstance(icy, IceReason)
+    assert icy.points == 3
+
+
+# --- serving ------------------------------------------------------------------------------------
+
+
+def model_with(settings: fa.AdjustSettings) -> ServeModel:
+    anchor = an.fit(
+        an.AnchorSettings.of(CONFIG), Exposure((), {}, {}, {}, {}, {}), an.NO_LABELS, {}
+    )
+    anchor = replace(anchor, climate=NATION, adjust=replace(settings, timing_bus=False))
+    return build_model(
+        world.directory(), world.model(), world.CONFIG, lambda _x, _y: None, anchor=anchor
+    )
+
+
+DAYS = (date(2026, 1, 14), date(2026, 1, 15))
+AT = world.utc("2026-01-14T03:00:00")  # 9 PM CST: Missouri's and Kansas's snapshot
+
+
+def classes_of() -> np.ndarray:
+    """District 0 has an advisory; the rest have no winter alert."""
+    found = np.full((len(world.DISTRICTS), 2), int(WeatherClass.NONE), dtype=np.int64)
+    found[0, :] = int(WeatherClass.ADVISORY)
+    return found
+
+
+FORECASTS = Forecasts(
+    {DAYS[0]: {0: forecast(3.0), 1: forecast(3.0, spread=0.4), 2: forecast(0.0), 3: forecast(0.05)}}
+)
+
+
+def made(
+    settings: fa.AdjustSettings, at: datetime = AT, forecasts: Forecasts = FORECASTS
+) -> PredictionsFile:
+    return forecast_file(
+        model_with(settings), classes_of(), DAYS, at, closed_on=lambda _d: None, last=None,
+        forecasts=forecasts, adjust=True,
+    )  # fmt: skip
+
+
+def test_with_the_switch_off_the_file_is_today_s_byte_for_byte() -> None:
+    assert made(OFF).to_json_bytes() == made(BEFORE).to_json_bytes()
+    days = {e.district: e.days for e in made(OFF).districts}
+    snowy = days[1][0]
+    assert isinstance(snowy, Forecast)
+    assert snowy.why.reasons == ()
+
+
+def test_a_snowy_no_alert_morning_reads_higher_and_names_the_snow() -> None:
+    model = model_with(ON)
+    file = made(ON)
+    days = {e.district: e.days for e in file.districts}
+    snowy, dry, dusting = days[1][0], days[2][0], days[3][0]
+    p0 = float(model.p[1, SITUATION_POSITION["none"]])
+    assert isinstance(snowy, Forecast)
+    assert snowy.p_no_school > p0
+    assert not isinstance(snowy.why.base, ClassBase)
+    assert snowy.why.total() == round(snowy.p_no_school * 100)
+    (line,) = snowy.why.reasons
+    assert isinstance(line, SnowTotalReason)
+    assert (line.low, line.high, line.against) == (2.0, 4.0, "none")
+    # Never over the same district's chance as an advisory day with the same read.
+    advisory = made(ON).districts[0].days[0]
+    assert isinstance(advisory, Forecast)
+    assert snowy.p_no_school <= advisory.p_no_school
+    for quiet in (dry, dusting):
+        assert isinstance(quiet, Forecast)
+        assert quiet.why.reasons == ()
+    # The next day has no read, and the day before its snapshot nothing moves.
+    later = days[1][1]
+    assert isinstance(later, Forecast)
+    assert later.why.reasons == ()
+    early = made(ON, at=AT - timedelta(minutes=61))
+    assert all(
+        isinstance(d, Forecast) and d.why.reasons == ()
+        for e in early.districts
+        if e.district != 0
+        for d in e.days
+    )
+    assert PredictionsFile.from_json_bytes(file.to_json_bytes()) == file
+
+
+def test_a_failed_read_keeps_the_last_file_s_raise_from_the_same_snapshot() -> None:
+    model = model_with(ON)
+    first = forecast_file(
+        model, classes_of(), DAYS, AT, closed_on=lambda _d: None, last=None,
+        forecasts=FORECASTS, adjust=True,
+    )  # fmt: skip
+    later = forecast_file(
+        model, classes_of(), DAYS, AT + timedelta(minutes=30), closed_on=lambda _d: None,
+        last=first, forecasts=Forecasts({}), adjust=True,
+    )  # fmt: skip
+    before = {e.district: e.days for e in first.districts}[1][0]
+    after = {e.district: e.days for e in later.districts}[1][0]
+    assert isinstance(before, Forecast)
+    assert isinstance(after, Forecast)
+    assert (after.p_no_school, after.why.reasons) == (before.p_no_school, before.why.reasons)
+
+
+def test_the_alert_day_s_snapshot_rule_holds_for_the_no_alert_ramp() -> None:
+    assert fa.snapshot(DAY, EAST) == SNAPSHOT
+
+
+def test_the_raise_arriving_at_9_pm_is_not_said_as_up_from() -> None:
+    """The file before the snapshot serves the chain's chance; the one at it the raise. That is
+    the forecast arriving, not the weather changing, so no "Up from" is said (as on alert days)."""
+    model = model_with(ON)
+    early = forecast_file(
+        model, classes_of(), DAYS, AT - timedelta(minutes=61), closed_on=lambda _d: None,
+        last=None, forecasts=FORECASTS, adjust=True,
+    )  # fmt: skip
+    later = forecast_file(
+        model, classes_of(), DAYS, AT, closed_on=lambda _d: None, last=early,
+        forecasts=FORECASTS, adjust=True,
+    )  # fmt: skip
+    before = {e.district: e.days for e in early.districts}[1][0]
+    after = {e.district: e.days for e in later.districts}[1][0]
+    assert isinstance(before, Forecast)
+    assert isinstance(after, Forecast)
+    assert after.p_no_school > before.p_no_school
+    assert after.previous is None
+
+
+def test_a_missing_read_serves_today_s_chance_and_the_pass_notes_it() -> None:
+    model = model_with(ON)
+    unread = forecast_file(
+        model, classes_of(), DAYS, AT, closed_on=lambda _d: None, last=None,
+        forecasts=Forecasts({}), adjust=True,
+    )  # fmt: skip
+    today = forecast_file(
+        model_with(OFF), classes_of(), DAYS, AT, closed_on=lambda _d: None, last=None,
+        forecasts=Forecasts({}), adjust=True,
+    )  # fmt: skip
+    for mine, theirs in zip(unread.districts, today.districts, strict=True):
+        if mine.district != 0:
+            assert mine.days == theirs.days
+    note = follow_note(unread, model, Forecasts({}))
+    assert note is not None
+    calm = 3  # districts 1 to 3 (Missouri) are past 9 PM; 4 (Utah) is at 8 PM, 0 has an alert
+    assert f"{calm:,} no-alert district-days from 9 PM, 0 raised" in note
+    assert f"{calm:,} with no read (0 kept" in note
+    read = follow_note(made(ON), model, FORECASTS)
+    assert read is not None
+    assert "1 raised by this pass's read" in read
+    assert follow_note(made(OFF), model_with(OFF), FORECASTS) is None
+
+
+def test_the_wider_offset_keeps_the_timing_band_check() -> None:
+    """With the one measure's offset 1.0, L5's timing_max 0.4 would let the timing band's lower
+    edge fall with more snow at snow_per_log 1.0 ((0.5 + 1.0) 0.4 > 1.0 x 0.5), so the switch
+    serves 0.2 and a wider one is refused."""
+    with pytest.raises(ValueError, match="too wide"):
+        fa.AdjustSettings.of(config_with(snow_follow_timing_max=0.4))

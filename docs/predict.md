@@ -614,7 +614,8 @@ physical reason. It is our own method; nothing in it reads a closure share.
 - **Ice** (adds only): an inch of the window's ice counts as 25 inches of snow on top of the
   day's snow (a tenth of an inch as 2.5 inches): `ln((s F + 25 i + 0.5) / (s F + 0.5))`. A
   trace of ice adds a little to a dusting's term (Buffalo's advisory: 1% with no ice, 2% with
-  0.01 in), never the jump to a raise that replacing the snow term made.
+  0.01 in), never the jump to a raise that replacing the snow term made. With snow follow on
+  ("Snow follow" below) the ice is 10 inches of snow an inch and the offset 1.0, in one measure.
 - **Cold at the bus stop** (adds only, snow classes): 0.02 a degree that it feels below 15 F at
   7 AM, at most 0.3.
 - **One log.** Snow, timing and ice together are `ln((W + 25 i + 0.5) / (u + 0.5))` (`W` held
@@ -1177,6 +1178,107 @@ to 2.39) and some fall (the typical warning district's 3.37 to 3.05), and amount
 that rose read a little lower (Buffalo's warning 34% at 6 inches, L5 39%; Atlanta's warning 49% at
 2 inches, L5 53%). From about 12 inches a warning day nears the asymptote (above).
 
+## Snow follow (Dec 9, 2026: the chance follows the forecast's snow and ice amounts)
+
+**What changed.** The owner asked for the public chance to count how many inches the forecast
+has. With `live_score.forecast_adjustment.snow_follow` on (the one switch, committed on), from a
+day's 9 PM snapshot on (the evening before, on the school's clock) every winter day follows the
+same forecast read: the snow `s` and ice `i` still to come by the window's end at half the
+deciding schools (`DistrictForecast.snow`, `.ice`). This is "C before tuning" of the model fix
+round: today's chance (A) plus the snow-amount terms, nothing refit on this winter's rows.
+
+- **Alert days (advisory and warning classes)** take one precipitation measure in place of L5's
+  (the bench's fix 1, B-1): the snow term is `a ln((1 + s + 10 i) / (1 + u))` on top of the class
+  level, so less snow than the usual `u` lowers the day and more raises it. The switch serves
+  `snow_follow_offset` 1.0 as `snow_offset` (0.5 off), `snow_follow_ice_snow` 10 as `ice_snow`
+  (25 off: 0.1 in of ice counts as 1 in of snow), `snow_follow_timing_max` 0.2 as `timing_max`
+  (0.4 off; no timing serves, so it only keeps the timing band's check with the wider offset)
+  and the slopes `snow_follow_slope_advisory` 1.25 and `snow_follow_slope_warning` 3.0 (1.65 and
+  3.0 off), picked walk-forward by the within-date likelihood on every archive winter. Each
+  district's usual snow is solved again on this measure when the model is built, so its class
+  days still average its class level. Everything else is today's: the bounds (advisory -0.7 to
+  2.0, warning -0.4 to 1.5), the bend toward 3.0, the snow-alone floor, the advisory order cap
+  and the national check. Cold, blizzard, tropical and private-school days take no term.
+- **No-alert days** (`none`, `none_after`): where the read has `s` >= 0.1 in or `i` >= 0.01 in,
+  p = max(A, min(round(sigmoid(logit A + b x), 2), p_adv)) within the floor and ceiling, with
+  x = ln(1 + s + 10 i), `b` = `snow_follow_no_alert_slope` 2.64 (a weighted logistic fit of
+  closings on the forecast history's 9 PM codes of every no-alert district-day since 2018), and
+  p_adv the same district's chance as a winter advisory day (`advisory_after` after a day off)
+  with the same read (`serve._no_alert` asks `serve._adjusted`, which writes nothing for it), so
+  the classes keep their order: no alert, then advisory, then warning
+  (`forecast_adjust.no_alert_chance`). A raised day carries one line: the snow coming as the
+  deciding schools' range with no comparison (`snow_total`, `against: none`), or the ice where no
+  snow is coming. The 49% cap an earlier draft of this switch held is not served: the form
+  evaluated below has none, and the advisory cap already bounds a no-alert day.
+- **Missing or failed reads.** A district-day with no read this pass keeps the last file's raise
+  from the same snapshot at the same chain chance (as alert days keep theirs), else today's
+  chance: the chain's on a no-alert day, the class level on an alert day. Neither the arrival of
+  the 9 PM raise nor its loss to a failed read is said as "Up from" or "Down from". Each pass's
+  log notes them beside the forecast adjustment's note (`serve.follow_note`): "snow follow: N
+  no-alert district-days from 9 PM, R raised by this pass's read, U with no read (K kept the last
+  file's raise, the rest the chain's chance)".
+- **Off** (`snow_follow: false`): every setting and every file is today's, byte for byte
+  (tests/predict/test_snow_follow.py, and the replays below).
+- **The words.** The panel's no-alert and day-after headlines say the forecast's snow or ice
+  raised the chance, and never past an advisory day; an alert day's snow line already says "less
+  snow than usual here, so the chance goes down". The How page says the chance follows how much
+  snow and ice the forecast has, more raising it and, on alert days, less than usual lowering it,
+  that 0.1 in of ice counts like 1 in of snow, that a no-alert day never goes above an advisory
+  day with the same forecast, and that the 6-day and national checks are on alert-day chances.
+
+**The evidence** (C before tuning against A, the same rows each time; scratch harness, no live
+label fitted anything; ECE the expected calibration error, a false alarm a row at 50% or more
+that stayed open):
+
+| Rows | Measure | A | Snow follow (C) |
+|---|---|---|---|
+| Past-winter board (78 days, school-days) | Brier | 0.098 | 0.082 |
+| | ECE | 11.5% | 7.6% |
+| | Closings caught | 73.8% | 88.6% |
+| | False alarms | 2,296 | 2,192 |
+| Rhode Island, fresh | Brier | 0.071 | 0.062 |
+| | ECE | 9.8% | 9.3% |
+| | False alarms at 50% | 3,126 | 2,540 |
+| Missouri, fresh | Brier | 0.155 | 0.150 |
+| | ECE | 18.0% | 14.9% |
+| | AUC | 0.555 | 0.687 |
+| Kentucky | Brier | 0.481 | 0.459 |
+| Texas | Brier | 0.485 | 0.472 |
+| | AUC (the one measure slightly worse) | 0.537 | 0.521 |
+| Round 2 pooled, leave one state out | Brier | 0.097 | 0.084 |
+| | ECE | 9.9% | 5.9% |
+| Round 2 pooled, forward | Brier | 0.076 | 0.071 |
+| | ECE | 6.6% | 5.3% |
+
+The board's A is the chain's walk-forward chance, not the served one: on its alert rows it has
+no forecast term, so the board measures A plus these terms against A alone, not B-1 against L5's
+term. That narrower comparison was made on the archive's walk-forward winters (2020-21 to
+2025-26, 3,163 labeled district-days, 1,476 on alert days) and B-1 did not win it: at the 9 PM
+read Brier 0.19297 against L5's 0.18884 and 7 district-days at 50% or more that stayed open
+against 6; at the evening issue Brier 0.19541 against 0.19593 with 2 each. The owner's ruling is
+to serve the amounts on every day, so the switch serves B-1 with that result on record.
+
+**Parity with the evaluation.** Five past issues (Nov 13 morning and evening, Nov 19, Dec 3 and
+Dec 8 mornings; 164,043 cells) were replayed through the pass's own code with their recorded
+9 PM reads. With the switch off, every file equals today's code's byte for byte. With it on,
+every cell equals the evaluation's rule at the live values: each of the 621 alert-day cells is
+the chance of the B-1 build the evaluation scored (`score_c.py`'s, today's code with offset 1.0,
+ice 10, timing_max 0.2 and slopes 1.25 and 3.0), and each of the 163,422 no-alert cells is
+max(A, min(round(sigmoid(logit A + 2.64 x), 2), p_adv)) with that build's advisory chance as
+p_adv (2,001 raised, the most to 13%; 0 cells differ). On the 78-day board's 3,230 district-days
+the switch-on build gives the same per-code tables as the evaluation's B-1 build, and
+`forecast_adjust.no_alert_chance` the same no-alert chance as its formula, so C is the same on
+every row (0 differ; at the live values in place of the walk-forward ones its school-day Brier is
+0.0807).
+
+**What comes next.** A second candidate, W2, is to run alongside this one this winter without
+being published, and to take its place only once it is proven better on every measure.
+
+**Known limits.** The no-alert fit's codes call under 0.5 in calm, while the live rule starts at
+0.1 in, so 0.1 to 0.5 in is extrapolated (it moves a 1% day to 3% at most). No-alert closings that
+name no reason count as unknown in the labels, so the fit's closings are those with a stated
+weather reason, and the raise is cautious.
+
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
 **Since Nov 4, 2026 no timing serves** (predict-next TIMING-AUTO, the owner's ruling: no timing
@@ -1406,9 +1508,12 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   from the chain says how often schools close on days like this, by the published base. A day
   with no winter alert (and the day after a day off) says what the chance leaves out instead,
   never how often schools close: "No winter warning or advisory is out, so the chance is low.
-  Snow with no winter alert, floods, thunderstorms, wind and fog do not change it." ("so the
-  chance is low" only at 5% or under). The record counts a closing that names no reason on such
-  a day as unknown, so its 1% is the floor, not a measured rate (modelfix, Dec 8, 2026).
+  Floods, thunderstorms, wind and fog do not change it." ("so the chance is low" only at 5% or
+  under). The record counts a closing that names no reason on such a day as unknown, so its 1%
+  is the floor, not a measured rate (modelfix, Dec 8, 2026). Where the 9 PM forecast's snow or
+  ice raised it (snow follow, above), it says so instead: "No winter warning or advisory is out.
+  The forecast has snow or ice, so the chance goes up. It is never more than on an advisory day
+  with the same forecast."
 * **The habit box**, titled "Does {district} close easily or hold out?", reads the standing
   file's `record` for the kind of day the chance is counted over: the day's class, or on an
   ordinary day the class of the base's alert or weather (storm warnings where it names none).
@@ -1529,8 +1634,8 @@ and over every `latest.json` the storm drill's host gets, `tests/predict/test_dr
 each start from the file's own numbers and asserts `now + standing + region + held` is the base
 and the base and the lines the chance, with the region and the standing each within a point of
 their exact Shapley parts. OWN-rule's shares (half, half, 1 in 10) and the steps' fixed numbers
-(10 more days, 30 inches, 500 feet, 15 F to 0 F, 0.1 inch of ice like 2.5 inches, the
-plausibility clauses) are tested against `config/predict.yaml`, so the words and the code cannot
+(10 more days, 30 inches, 500 feet, 15 F to 0 F, 0.1 inch of ice like 1 inch with snow follow
+on, 2.5 inches off, the plausibility clauses) are tested against `config/predict.yaml`, so the words and the code cannot
 drift apart.
 
 Size: a read class day grows by at most 51 bytes, one left out by 7 (`,"fc":9`). With the
@@ -3436,11 +3541,11 @@ did not:
 |---|---|
 | B1 | `watch` at 4 PM Mon: every cell the calm-day number |
 | C3 | `watch` at 8 PM Mon: no forecast line, each chance its base's points; at 9:30 PM a forecast line everywhere |
-| B3 | `cancel` at 5 AM Tue: every cell calm |
-| B4 | `late` at 6:30 AM Tue: every cell calm |
+| B3 | `cancel` at 5 AM Tue: every cell with no warning (calm, or with snow follow on raised from 1% by its forecast line) |
+| B4 | `late` at 6:30 AM Tue: every cell with no warning (calm, or with snow follow on raised from 1% by its forecast line) |
 | B2 | `daytwo` at 4 PM Tue (for Wed): every cell calm, after a weather closing and borrowed; no other district after one at any moment |
 | B5 | `coldadv` at 9:30 PM Mon and 5 AM Tue: every cell calm |
-| B6 | `half` at 9:30 PM Mon: every cell calm, with at least one school of each district in the warned zone and fewer than the share that makes a class cover it (the line counts them: 2 of 5 each, under the 50%) |
+| B6 | `half` at 9:30 PM Mon: every cell with no warning (no alert's weather, no class base): calm, or with snow follow on raised from 1% by its forecast line, with at least one school of each district in the warned zone and fewer than the share that makes a class cover it (the line counts them: 2 of 5 each, under the 50%) |
 | C1 | `blizzard` at 9:30 PM Mon: no forecast line, each chance the district's plain winter storm warning level |
 | C2 | `extcold` at 9:30 PM Mon: class base, no forecast line, each chance the district's cold class level, and the cold class still starting at 0.10 |
 | C4 | `overnight` at 5 AM Tue: a forecast line, each chance under its base's points |
@@ -5711,7 +5816,8 @@ in shadow until it proves itself on real storms (300 or more live storm rows on 
 dates) and the owner approves its words; the lead then sets it `on`. Its words include the How
 page's: with the outlook on, a no-alert day's chance follows the forecast, so the line "On these
 days, the snow forecast does not change the chance." (`web/src/copy-how.ts`) changes with it (its
-test reads the config, not the Actions variable).
+test reads the config, not the Actions variable). Since snow follow (Dec 9, 2026) that line is
+gone: a no-alert day already rises with the 9 PM forecast's snow and ice.
 
 - **off**: the pass is S7-L's, byte for byte (`tests/predict/test_outlook_serve.py` holds a
   synthetic night of 44 passes to the bytes the pass wrote before this piece,

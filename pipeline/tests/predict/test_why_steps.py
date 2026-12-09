@@ -718,11 +718,15 @@ def test_the_rule_numbers_the_steps_state_are_the_config_s() -> None:
         (CONFIG.serve.elevation_margin_feet, "at schools up to {} feet below"),
         (adjust.chill_from, "Each degree under {} degrees at 7 AM adds a bit"),
         (zero_at, "down to {} degrees."),
-        (adjust.ice_snow * 0.1, "Each 0.1 inch of ice counts like {} inches of snow."),
+        (adjust.ice_snow * 0.1, "Each 0.1 inch of ice counts like {} of snow."),
         (plausible.district_max, "add up to more than {} days off a winter"),
     ):  # fmt: skip
         shown = f"{round(setting, 6):g}"
+        if "{} of snow" in text:
+            shown += " inch" if shown == "1" else " inches"
         assert text.format(shown) in words, text.format(shown)
+    # The no-alert ramp weighs ice as the alert days' measure does (one sentence for both).
+    assert adjust.ice_snow == fa.NO_ALERT_ICE_SNOW
     assert adjust.snow_amount_floor_ratio == 3.0  # "It is never under a third of the usual amount."
     assert "It is never under a third of the usual amount." in words
 
@@ -750,6 +754,17 @@ HAZARDS_OFF = "Alerts for floods, thunderstorms, tornadoes, high wind and fog do
 """The How page's words on the non-winter hazard alerts while no class reads them."""
 CALM_NO_FORECAST = "On these days, the snow forecast does not change the chance."
 """The How page's words on a no-alert day while its situations are served from the chain."""
+CALM_FOLLOW = (
+    "From 9 PM the evening before, snow or ice in the forecast raises the chance. More snow"
+    " raises it more. It never goes above a winter advisory day\u2019s chance with the same"
+    " forecast."
+)
+"""The How page's words on a no-alert day with the snow-follow switch on."""
+FOLLOW_AMOUNTS = (
+    "From then on, the chance follows how much snow and ice the forecast has. More raises it. On"
+    " alert days, less than usual lowers it."
+)
+"""The How page's words on the snow-follow switch: every day's chance follows the amounts."""
 CALM_LABEL_RULE = (
     "On these days, we count a past closing only when the list says it was for snow, ice or cold."
 )
@@ -777,14 +792,20 @@ def test_the_how_page_says_what_a_no_alert_day_counts() -> None:
     """A no-alert day (``none``, ``none_after``) is served from the chain (live_score.classes),
     which takes no forecast term while the reasons' terms are off (``serve.reasons``: piece 3's
     forecast amounts move the chain's chance), so the How page says the snow forecast does not
-    change it, and fails here once either changes, until the words do. The outlook
+    change it, and fails here once either changes (or the snow-follow switch turns on), until the
+    words do. The outlook
     (``PREDICT_OUTLOOK`` on, an Actions variable no test reads) would serve a forecast-driven
     chance on these days with no code change, so its turn-on names this line (docs/predict.md,
     "The night-before outlook on the passes")."""
     words = (WEB / "copy-how.ts").read_text()
     classes = CONFIG.live_score["classes"]
     chain = all(classes[key] == "chain" for key in ("none", "none_after"))
-    assert (CALM_NO_FORECAST in words) is (chain and not CONFIG.serve.reasons)
+    follow = CONFIG.live_score["forecast_adjustment"].get("snow_follow") is True
+    assert (CALM_NO_FORECAST in words) is (chain and not CONFIG.serve.reasons and not follow)
+    # The snow-follow switch (docs/predict.md, "Snow follow"): the page says the forecast's snow
+    # or ice raises the chance, and never past an advisory day's, exactly while it is on.
+    assert (CALM_FOLLOW in words) is follow
+    assert (FOLLOW_AMOUNTS in words) is follow
 
 
 def test_the_how_page_says_which_closings_a_no_alert_day_counts() -> None:

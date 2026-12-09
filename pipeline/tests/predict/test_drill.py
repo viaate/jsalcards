@@ -537,10 +537,22 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
     cancel = _cells(result, "cancel", "d0_0500")
     nine = _cells(result, "cancel", "d1_2130")
     assert [c.p for c in nine] == [65, 46, 47, 38]
-    assert all(c.calm and c.said == "down" for c in cancel)
+    # With the warning gone (or not reaching its class's share, or starting after the morning),
+    # the day is a no-alert day: with the snow-follow switch on its 9 PM read's snow raises it
+    # from 1% by a forecast line, never as the warning (docs/predict.md, "Snow follow").
+    assert all(
+        not c.alert and c.base != "class" and c.forecast and c.said == "down" for c in cancel
+    )
+    assert [c.p for c in cancel] == [32, 26, 22, 17]
     assert [c.prev for c in cancel] == [c.p for c in nine]
-    for key, moment in (("late", "d0_0630"), ("half", "d1_2130"), ("coldadv", "d0_0500")):
-        assert all(c.calm for c in _cells(result, key, moment)), key
+    for key, moment, shown in (
+        ("late", "d0_0630", [46, 46, 45, 29]),
+        ("half", "d1_2130", [33, 33, 32, 24]),
+    ):
+        cells = _cells(result, key, moment)
+        assert all(not c.alert and c.base != "class" and c.forecast for c in cells), key
+        assert [c.p for c in cells] == shown, key
+    assert all(c.calm for c in _cells(result, "coldadv", "d0_0500"))
     two = _cells(result, "daytwo", "d0_1600")
     assert all(c.calm and c.after and c.borrowed for c in two)
     assert not any(

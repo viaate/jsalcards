@@ -996,6 +996,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const named = counted ?? weather;
   const klass: StepClass = named === null ? 'warning' : (CLASS_OF[named] ?? 'warning');
   if (named !== null && CLASS_OF[named] === undefined) return null;
+  // The 9 PM forecast's snow or ice raised a no-alert day (the snow-follow switch).
+  const snowy = why.reasons.some((line) => line.kind === 'snow_total' || line.kind === 'ice');
   const ending: 'storm' | 'ordinary' | 'alert' =
     named === null ? 'ordinary' : base.kind === 'pooled' ? 'storm' : 'alert';
   // The start's title names the alert or the calm day, so its line does not say it again.
@@ -1007,14 +1009,14 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       break;
     case 'day_after':
       text = `${row.ordOwn(d)} ${row.ordAfter} ${row.ordShare(p, true)}`;
-      reason = headline.after(p);
+      reason = headline.after(p, snowy);
       break;
     case 'similar_days': {
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;
       reason = base.borrowed
         ? null
         : weather === null
-          ? headline.calm(p)
+          ? headline.calm(p, snowy)
           : headline.alertDays(weather, p);
       break;
     }
@@ -1023,7 +1025,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       reason = base.borrowed
         ? null
         : named === null
-          ? headline.calm(p)
+          ? headline.calm(p, snowy)
           : headline.alertDays(named, p);
       break;
     }

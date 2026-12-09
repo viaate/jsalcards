@@ -52,11 +52,22 @@ from snowlight.schemas.predictions import (
     WindChillReason,
 )
 
-CONFIG = PredictConfig.load()
+
+def follow_off(config: PredictConfig) -> PredictConfig:
+    """``config`` with the snow-follow switch off: L5's measure (offset 0.5, an inch of ice as
+    25 of snow, slopes 1.65 and 3.0) and no term on no-alert days, the arm these tests pin;
+    tests/predict/test_snow_follow.py holds the switch's on arm (the committed one)."""
+    score = {key: dict(block) for key, block in config.live_score.items()}
+    score["forecast_adjustment"]["snow_follow"] = False
+    return config.model_copy(update={"live_score": score})
+
+
+CONFIG = follow_off(PredictConfig.load())
 SETTINGS = replace(fa.AdjustSettings.of(CONFIG), snow_amount=False, timing_bus=False)
-"""L5's terms (the snow amount term and the bus hour timing off): SNOW-AMOUNT-2 registers the
-snow amount term on, and tests/predict/test_snow_amount.py holds the registered terms against
-these; tests/predict/test_bus_timing.py holds the bus hour timing term."""
+"""L5's terms (the snow amount term, the bus hour timing and the snow-follow switch off):
+SNOW-AMOUNT-2 registers the snow amount term on, and tests/predict/test_snow_amount.py holds the
+registered terms against these; tests/predict/test_bus_timing.py holds the bus hour timing term;
+tests/predict/test_snow_follow.py the snow-follow switch."""
 DAY = date(2026, 1, 14)
 EAST = "America/New_York"
 RUN = world.utc("2026-01-14T01:00:00")

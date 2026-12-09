@@ -372,6 +372,20 @@ live_score:
     snow_amount_floor_ratio: 3.0  # the snow alone's floor is anchored at no less than u / 3, so the solve stays determinate
     snow_amount_slope_advisory: 1.65  # a on an advisory day with snow_amount on: fit within date (which districts closed given how many) on every season, in [0.8, 3.0]
     snow_amount_slope_warning: 3.0    # a on a warning day with snow_amount on: the same fit, at the range's top (3.0: past it the archive's nearly all-closed dates separate and the fit runs away)
+    # Snow follow (docs/predict.md, "Snow follow"; Dec 9, 2026, for rows after it): the one switch.
+    # On, the chance follows the 9 PM forecast's snow and ice amounts. Alert days take one
+    # precipitation measure, a ln((1 + s + 10 i) / (1 + u)) with each class's slope below (the
+    # usual u re-solved on it; bounds, bend, floor and order cap as above), so light snow lowers
+    # them and heavy snow raises them; a day with no winter alert rises from the chain's chance
+    # along b ln(1 + s + 10 i), never over the same district's advisory day with the same read.
+    # Off: the values above serve and no-alert days take no forecast term, byte for byte as before.
+    snow_follow: true
+    snow_follow_offset: 1.0             # c in place of snow_offset (the bench's fix 1, B-1)
+    snow_follow_ice_snow: 10            # in place of ice_snow: 0.1 in of ice counts as 1 in of snow
+    snow_follow_timing_max: 0.2         # in place of timing_max (no timing serves; 0.2 keeps the timing band's check with c 1.0)
+    snow_follow_slope_advisory: 1.25    # a on an advisory day: picked walk-forward by within-date likelihood on every archive winter
+    snow_follow_slope_warning: 3.0      # a on a warning day: the same pick
+    snow_follow_no_alert_slope: 2.64    # b: the logistic fit on every archive winter's 9 PM reads of no-alert days (2.6385)
   calibration:
     ece_max: 0.05
     bin_min_rows: 30

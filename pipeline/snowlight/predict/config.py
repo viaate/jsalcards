@@ -322,7 +322,7 @@ def each_school_sha256(config: "PredictConfig") -> str:
     ).hexdigest()
 
 
-LIVE_SCORE_SHA256: Final = "7707b6ecb032e780e893cc48e40a7f985f17d71104c623ea47eba2a347b062a1"
+LIVE_SCORE_SHA256: Final = "ab8fd0139c625c3f70f9bb3c765c13b06e8048ffcdd549e49567c43fb2148df6"
 """The sha256 of the pre-registered scoring rules (:func:`live_score_sha256`: the
 ``live_score`` block, the ``labels`` and ``weather`` blocks and ``learn.snapshot_slack_minutes``),
 as S7 addendum h records it (and addendum i, for the forecast adjustment of advisory-sane L5;
@@ -340,7 +340,11 @@ consistently better on live storm mornings, added; revised Nov 10, 2026 by predi
 ONE-STORM: ``live_update.ramp``, ``ramp_storm_gap`` and each class's ``ramp_<class>`` added; the
 served level and delay share ramp from the start by the class's rows, storms and market-days, no
 storm holds more than its registered share, and tau stays registered until the ramp is full; no
-served value changed: no class row was in use, so it is for every row there will be).
+served value changed: no class row was in use, so it is for every row there will be; revised Dec 9,
+2026 by snow follow: ``snow_follow`` on and its ``snow_follow_*`` values added, so alert days take
+one precipitation measure (offset 1, an inch of ice as 10 of snow, slopes 1.25 and 3.0, the usual
+snow re-solved on it) and a no-alert day rises with its 9 PM forecast snow and ice, capped at its
+advisory day's chance, for rows after it).
 A test holds the two equal, so none of them changes without this."""
 
 

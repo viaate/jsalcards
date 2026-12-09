@@ -57,16 +57,17 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('The snow forecast', [
       'At 9 PM the evening before, we look at the forecast. Before that, the chance does not use it.',
+      'From then on, the chance follows how much snow and ice the forecast has. More raises it. On alert days, less than usual lowers it.',
       'We count the snow still to come by late morning. The school’s page shows the exact time. We use the amount that half of the main schools get or more.',
-      'Each place has a usual amount of snow. With that much, snow does not change the chance. More snow raises it, and less lowers it.',
+      'On alert days, each place has a usual amount of snow. With that much, snow does not change the chance. More snow raises it, and less lowers it.',
       'We set the usual amount from past forecasts on its days with that kind of alert. We add 10 days from its county or part of the country, when they have any. Where past days had ice, the usual snow alone can be lower. It is never under a third of the usual amount.',
-      'Ice counts too. Each 0.1 inch of ice counts like 2.5 inches of snow. Cold counts a little. Each degree under 15 degrees at 7 AM adds a bit, down to 0 degrees.',
+      'Ice counts too. Each 0.1 inch of ice counts like 1 inch of snow. On alert days, cold counts a little. Each degree under 15 degrees at 7 AM adds a bit, down to 0 degrees.',
       'A forecast can lower an alert day only so far. Past a lot of snow, more adds less and less. A winter advisory day never goes above a storm warning day with the same forecast.',
       'The forecast does not change blizzard, cold, hurricane or tropical storm warning days. It does not change private schools either, since they have no district.',
     ]),
     section('Keeping days off normal', [
-      'We do not let any district’s chances add up to more than 6 days off a winter. If they would, we lower them.',
-      'We also keep the whole country’s days off in a normal range. If the forecast would push them too high, we leave it out that day.',
+      'We do not let any district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them.',
+      'We also keep the whole country’s alert-day chances in a normal range. If the forecast would push them too high, we leave it out of alert days that day.',
     ]),
     section('A late start', [
       'When school is on during a storm alert, some schools start late. For each kind of alert, we set how often that happens. The school’s page shows the chance of a late start.',
@@ -85,7 +86,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'On these days, the snow forecast does not change the chance.',
+      'From 9 PM the evening before, snow or ice in the forecast raises the chance. More snow raises it more. It never goes above a winter advisory day’s chance with the same forecast.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),

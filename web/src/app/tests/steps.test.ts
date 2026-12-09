@@ -311,9 +311,37 @@ describe('the why in plain words', () => {
     // What the chance leaves out, never how often schools close (the record counts a closing
     // with no reason on a no-alert day as unknown, so its 1% is the floor).
     expect(view?.headline).toBe(
-      'No winter warning or advisory is out, so the chance is low. Snow with no winter alert, floods, thunderstorms, wind and fog do not change it.',
+      'No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.',
     );
     expect(view?.habit.end).toBe('Thursday’s 1% does not come from storm warning days.');
+    if (view !== null) readsPlain(view);
+  });
+
+  it('says a no-alert day the forecast snow raised goes up, never past an advisory day', () => {
+    const snowy = {
+      base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
+      reasons: [
+        {
+          kind: 'snow_total',
+          points: 6,
+          low: 2,
+          high: 3,
+          overnight: false,
+          against: 'none',
+          at: null,
+        },
+      ],
+    } as unknown as WhyDetail;
+    const view = stepsView({
+      ...input(snowy, 0.07),
+      lines: ['The forecast has 2 to 3 inches of snow.'],
+    });
+    expect(view?.headline).toBe(
+      'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up. It is never more than on an advisory day with the same forecast.',
+    );
+    expect(view?.rows.length).toBe(2);
+    expect(view?.rows[1]?.points).toBe(6);
+    expect(view?.total).toEqual({ label: 'All together', number: '7%' });
     if (view !== null) readsPlain(view);
   });
 
