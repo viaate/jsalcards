@@ -410,13 +410,14 @@ def day_entries(
 def any_active(day: date, found: Mapping[str, Any], directory: Directory) -> bool:
     """Whether C applies to any district of our file ``found`` on ``day``
     (:func:`snowlight.predict.trial.active`): on a calm issue C reads no blend of its own, and
-    its file is an empty list. A file that does not hold the day says yes, so :func:`c_file`
-    says why it makes no C, as before."""
+    its file is an empty list. A file that does not hold the day, or whose day does not read,
+    says yes, so :func:`c_file` says why it makes no C, as before: this never raises, so the
+    backfill asks again and then gives up on such a file as on any C that does not compute."""
     try:
         entries = day_entries(day, found, directory)
-    except served.ServedError:
+        return any(trial.active(entry) is not None for entry in entries.values())
+    except Exception:  # a file that does not read: c_file says why, under its own handling
         return True
-    return any(trial.active(entry) is not None for entry in entries.values())
 
 
 def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the places and the forecast

@@ -20,6 +20,7 @@ from snowlight.competitor import (
     cli,
     mapping,
     pairs,
+    served,
     trial_issue,
 )
 from snowlight.competitor.pairs import Issue, PairFile
@@ -567,6 +568,40 @@ def test_the_backfill_gives_up_on_a_c_that_does_not_compute_after_two_days(
     counted.every.clear()
     run(datetime(2027, 1, 20, 16, tzinfo=UTC))
     assert counted.every == {}
+
+
+def test_a_day_that_does_not_read_is_asked_again_then_given_up_and_never_stops_the_backfill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Whether any district is active is asked before C's own blend read, outside the handling
+    of a C that does not compute: a day entry that does not read must still be asked again and
+    then given up, never leave the backfill before it writes (every run would stop there)."""
+    world = _world(_predictions())
+    zips = _zips(world)
+    store = DirPublisher(tmp_path / "host")
+    at = datetime(2026, 12, 7, 16, tzinfo=UTC)
+    cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], _clock(at))
+
+    def broken(_entry: Mapping[str, Any]) -> Any:
+        raise KeyError("p_no_school")
+
+    monkeypatch.setattr(trial, "active", broken)
+    found = served.parse(world.predictions_at(pairs.issued_at(DAY, Issue.MORNING)))
+    assert trial_issue.any_active(DAY, found, world.directory)  # yes, as for a day not held
+
+    def run(now: datetime) -> tuple[int, trial_issue.Index]:
+        index = trial_issue.index_of(store.read(trial_issue.INDEX_KEY))
+        made = trial_issue.backfill(
+            _backfill_world(world), store, zips, _maker(index), 24, _clock(now), _reader(world)
+        )
+        return made, trial_issue.index_of(store.read(trial_issue.INDEX_KEY))
+
+    made, index = run(at)
+    assert (made, index.have()) == (0, set())
+    assert "no C (KeyError('p_no_school')); asked again next run" in capsys.readouterr().out
+    made, index = run(datetime(2026, 12, 9, 12, tzinfo=UTC))
+    assert made == 0
+    assert index.skipped[(DAY.isoformat(), "morning")]["why"] == "C failed: KeyError('p_no_school')"
 
 
 def test_the_backfill_gives_up_on_a_blend_that_cannot_cover_its_window_after_two_days(
