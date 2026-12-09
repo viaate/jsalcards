@@ -679,6 +679,13 @@ def backfill(  # noqa: PLR0913, PLR0917 - the world, the store, the places and t
     return made
 
 
+def _said(error: Exception) -> str:
+    """An error as the backfill logs it: a blend or network error with its type named."""
+    if isinstance(error, (served.UnreadableError, blend.MissingFileError, TrialFileError)):
+        return str(error)
+    return f"{type(error).__name__}: {error}"
+
+
 def _backfill_one(  # noqa: PLR0911, PLR0913, PLR0917 - as backfill, for one issue
     world: Backfill,
     store: Store,
@@ -704,17 +711,24 @@ def _backfill_one(  # noqa: PLR0911, PLR0913, PLR0917 - as backfill, for one iss
             maker.skip(day, issue, "our file then is not the one the pair holds")
             return 0
         inputs, cycle = c_blend(world.read, pair, zips.zone, None)
-    except (served.UnreadableError, blend.MissingFileError, TrialFileError) as error:
+    except (
+        served.UnreadableError,
+        blend.MissingFileError,
+        TrialFileError,
+        blend.BlendError,
+    ) as error:
+        # A blend cycle that cannot cover the window (a paired file many hours stale) never will,
+        # so it is given up like a missing file once GIVE_UP_AFTER has passed.
         if now() - pairs.issued_at(day, issue) > GIVE_UP_AFTER:
-            maker.skip(day, issue, f"given up after {GIVE_UP_AFTER.days} days: {error}")
+            maker.skip(day, issue, f"given up after {GIVE_UP_AFTER.days} days: {_said(error)}")
         else:
-            _out(f"competitor: trial: {day} {issue.value}: not made ({error})")
+            _out(f"competitor: trial: {day} {issue.value}: not made ({_said(error)})")
         return 0
     except (pairs.PairError, served.ServedError) as error:
         maker.skip(day, issue, str(error))
         return 0
-    except (blend.BlendError, httpx.HTTPError) as error:
-        _out(f"competitor: trial: {day} {issue.value}: not made ({type(error).__name__}: {error})")
+    except httpx.HTTPError as error:  # the network: asked again next run, never given up on
+        _out(f"competitor: trial: {day} {issue.value}: not made ({_said(error)})")
         return 0
     try:
         made = c_file(maker.setup, pair, found, world.directory, zips, inputs, cycle)

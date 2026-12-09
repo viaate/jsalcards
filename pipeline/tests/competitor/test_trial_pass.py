@@ -505,6 +505,39 @@ def test_the_backfill_gives_up_on_a_c_that_does_not_compute_after_two_days(
     assert counted.every == {}
 
 
+def test_the_backfill_gives_up_on_a_blend_that_cannot_cover_its_window_after_two_days(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A paired file many hours stale gives C a cycle whose hours end before the window does, so
+    the blend plan refuses it (a BlendError, not a missing file): asked again within two days,
+    then given up for good like a missing file, so later runs do not read it again."""
+    world = _world(_predictions())
+    zips = _zips(world)
+    store = DirPublisher(tmp_path / "host")
+    at = datetime(2026, 12, 7, 16, tzinfo=UTC)
+    cli.run_issues(world, store, zips, [(DAY, Issue.MORNING)], _clock(at))
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise blend.BlendError("the window ends past f036")
+
+    monkeypatch.setattr(trial_issue, "c_blend", refuse)
+
+    def run(now: datetime) -> trial_issue.Index:
+        index = trial_issue.index_of(store.read(trial_issue.INDEX_KEY))
+        maker = _maker(index)
+        trial_issue.backfill(
+            _backfill_world(world), store, zips, maker, 24, _clock(now), _reader(world)
+        )
+        return trial_issue.index_of(store.read(trial_issue.INDEX_KEY))
+
+    assert run(at).have() == set()
+    assert "not made (BlendError: the window ends past f036)" in capsys.readouterr().out
+    index = run(datetime(2026, 12, 9, 12, tzinfo=UTC))
+    assert index.skipped[(DAY.isoformat(), "morning")]["why"] == (
+        "given up after 2 days: BlendError: the window ends past f036"
+    )
+
+
 def test_the_backfill_records_what_can_never_have_a_c_file(tmp_path: Path) -> None:
     world = _world(_predictions())
     zips = _zips(world)
