@@ -1491,6 +1491,85 @@ test.describe('the admin view with a directory', () => {
     });
   }
 
+  /** Logs the admin in on the site on Dec 19, 2026 and opens Who’s winning, the leaderboard answered by `answer`. */
+  async function openWinning(page: Page, answer: (route: Route) => Promise<void>): Promise<void> {
+    test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin view');
+    const api = new StubApi();
+    api.users.push(await adminUser());
+    await page.clock.install({ time: new Date('2026-12-19T15:00:00Z') });
+    await api.attach(page);
+    await page.route('**/competitor/leaderboard.json', answer);
+    await page.goto(`${site}?admin`);
+    await page.getByRole('button', { name: 'Sign up or log in' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Username or email').fill('Olivia');
+    await sheet.getByLabel('Password').fill(PASSWORD);
+    await sheet.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('tab', { name: 'Who’s winning' }).click();
+  }
+
+  test('the admin reads who is winning on the live days, for any stretch of them, sorted at will', async ({
+    page,
+  }) => {
+    // SYNTHETIC: made-up rows of every weekday from Oct 28 to Dec 18, 2026, as the pipeline's own
+    // leaderboard holds them (pipeline/tests/competitor/test_leaderboard.py).
+    const golden = readFileSync(
+      path.join(WEB, 'src/admin/tests/fixtures/leaderboard-golden.json'),
+      'utf8',
+    );
+    const body = JSON.stringify((JSON.parse(golden) as { leaderboard: unknown }).leaderboard);
+    await openWinning(page, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body }),
+    );
+    const section = page.getByTestId('winning');
+    await expect(page.getByTestId('winning-legend')).toHaveText(
+      'A: the public chance. B: the competitor’s formula. C: the trial.',
+    );
+    await expect(section).toContainText('Live only');
+    // A, B and C only, in this section.
+    await expect(section).not.toContainText(/\bours\b|\btheirs\b|W2/iu);
+    const ab = page.getByTestId('winning-ab');
+    await expect(ab.getByTestId('winning-verdict')).toHaveText('A ahead');
+    await expect(ab).toContainText(/Wins \d of 8 measures/u);
+    await expect(page.getByTestId('winning-ac')).toContainText('A · C');
+    await expect(page.getByTestId('winning-abc')).toContainText('A · B · C');
+    const breakdown = page.getByTestId('winning-breakdown');
+    await expect(breakdown.locator('tbody tr')).toHaveCount(38);
+    // Newest first, and every column sorts on a click.
+    await expect(breakdown.locator('tbody tr').first().locator('th')).toHaveText(
+      'Fri, Dec 18, 2026',
+    );
+    await page.getByRole('button', { name: 'Rows', exact: true }).click();
+    await expect(breakdown.locator('th[aria-sort="descending"]')).toHaveText('Rows');
+    await page.getByRole('button', { name: 'Rows', exact: true }).click();
+    await expect(breakdown.locator('th[aria-sort="ascending"]')).toHaveText('Rows');
+    await page.getByRole('button', { name: 'By week', exact: true }).click();
+    await expect(breakdown.locator('tbody tr')).toHaveCount(8);
+    await page.getByRole('button', { name: 'Last 7 days', exact: true }).click();
+    await expect(breakdown.locator('tbody tr')).toHaveCount(1);
+    await page.getByRole('button', { name: 'By day', exact: true }).click();
+    await expect(breakdown.locator('tbody tr')).toHaveCount(5);
+    await page.getByRole('button', { name: 'Evening before', exact: true }).click();
+    await page.getByRole('button', { name: 'A · B · C', exact: true }).click();
+    await expect(page.getByTestId('winning-measures').locator('thead th')).toHaveCount(4);
+    await page.getByLabel('Counted by').selectOption('district_day');
+    await expect(page.getByTestId('winning-measures')).toContainText('District days');
+    // A stretch of days with no finished live day says so.
+    await page.getByRole('button', { name: 'From and to', exact: true }).click();
+    await page.getByTestId('winning-from').fill('2026-12-12');
+    await page.getByTestId('winning-to').fill('2026-12-13');
+    await expect(page.getByTestId('winning-empty')).toHaveText(
+      'No finished live days in this period.',
+    );
+    await expect(breakdown).toHaveCount(0);
+  });
+
+  test('a leaderboard the live host does not hold reads as not readable', async ({ page }) => {
+    await openWinning(page, (route) => route.fulfill({ status: 404, body: '' }));
+    await expect(page.getByText('Not readable right now.')).toBeVisible();
+  });
+
   test('a scoreboard the live host does not hold reads as not readable', async ({ page }) => {
     await openCompetitor(page, new StubApi(), (route) => route.fulfill({ status: 404, body: '' }));
     await expect(page.getByText('Not readable right now.')).toBeVisible();

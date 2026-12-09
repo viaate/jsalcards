@@ -25,7 +25,15 @@ let speedFormat: Intl.NumberFormat | undefined;
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 
 type DateStyle =
-  'clock' | 'day' | 'monthDay' | 'dayYear' | 'dayFull' | 'ymd' | 'weekday' | 'weekdayShort';
+  | 'clock'
+  | 'day'
+  | 'monthDay'
+  | 'dayYear'
+  | 'dayFull'
+  | 'ymd'
+  | 'weekday'
+  | 'weekdayShort'
+  | 'monthYear';
 
 const DATE_STYLES: Readonly<Record<DateStyle, Intl.DateTimeFormatOptions>> = {
   clock: { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' },
@@ -36,6 +44,7 @@ const DATE_STYLES: Readonly<Record<DateStyle, Intl.DateTimeFormatOptions>> = {
   ymd: { year: 'numeric', month: '2-digit', day: '2-digit' },
   weekday: { weekday: 'long' },
   weekdayShort: { weekday: 'short' },
+  monthYear: { month: 'long', year: 'numeric' },
 };
 
 /** One cached Intl formatter per style and time zone; an unknown zone throws RangeError. */

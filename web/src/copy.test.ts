@@ -3125,8 +3125,19 @@ describe('account copy (src/copy-account.ts)', () => {
       accountFormat.page(2, 5),
       accountFormat.confirmDelete('sam@example.com'),
       accountFormat.action('other'),
+      // Who's winning: a chance's letter leads its own words.
+      accountFormat.ahead('B'),
+      accountFormat.lower('C'),
+      accountFormat.winsOf8(5),
     ];
     expect(allProblems(shown)).toEqual([]);
+    expect(accountFormat.ahead('B')).toBe('B ahead');
+    expect(accountFormat.lower('C')).toBe('Brier score: C lower');
+    expect(accountFormat.winsOf8(5)).toBe('Wins 5 of 8 measures');
+    // A week and a month of the leaderboard, read from their own dates.
+    expect(accountFormat.weekName('2026-12-28', '2027-01-03')).toBe('Dec 28, 2026 to Jan 3, 2027');
+    expect(accountFormat.monthName('2026-12')).toBe('December 2026');
+    expect(() => accountFormat.monthName('2026-13')).toThrow(RangeError);
   });
 });
 

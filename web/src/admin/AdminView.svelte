@@ -7,6 +7,7 @@
   import { adminCall } from './call';
   import Audit from './Audit.svelte';
   import Competitor from './Competitor.svelte';
+  import Leaderboard from './Leaderboard.svelte';
   import Moderation from './Moderation.svelte';
   import Overview from './Overview.svelte';
   import Sources from './Sources.svelte';
@@ -21,12 +22,21 @@
 
   let { store, services, onclose }: Props = $props();
 
-  type Tab = 'overview' | 'statuses' | 'sources' | 'competitor' | 'users' | 'moderation' | 'audit';
+  type Tab =
+    | 'overview'
+    | 'statuses'
+    | 'sources'
+    | 'competitor'
+    | 'winning'
+    | 'users'
+    | 'moderation'
+    | 'audit';
   const TABS: readonly Tab[] = [
     'overview',
     'statuses',
     'sources',
     'competitor',
+    'winning',
     'users',
     'moderation',
     'audit',
@@ -102,6 +112,8 @@
       <Sources {call} {app} />
     {:else if tab === 'competitor'}
       <Competitor {app} />
+    {:else if tab === 'winning'}
+      <Leaderboard {app} />
     {:else if tab === 'users'}
       <Users {call} />
     {:else if tab === 'moderation'}

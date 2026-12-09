@@ -128,6 +128,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     audit: 'Audit',
     sources: 'Lists',
     competitor: 'Competitor',
+    winning: 'Who’s winning',
   },
   overview: {
     accounts: 'Accounts',
@@ -474,6 +475,84 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       none: 'No finished storm day yet.',
     },
   },
+  winning: {
+    title: 'Who’s winning (live)',
+    legend: 'A: the public chance. B: the competitor’s formula. C: the trial.',
+    intro:
+      'Live only: every finished school day since live scoring began, each chance scored on the same rows against what the districts did, by the board’s own truth. Never the past winters or any training rows. It updates on every score run.',
+    a: 'A',
+    b: 'B',
+    c: 'C',
+    comparisons: {
+      ab: 'On the live board’s rows',
+      ac: 'On the trial’s rows, since the trial began',
+      abc: 'On the live board’s rows that have a trial chance',
+    },
+    period: 'Days',
+    presets: {
+      last7: 'Last 7 days',
+      last30: 'Last 30 days',
+      thisMonth: 'This month',
+      lastMonth: 'Last month',
+      thisWinter: 'This winter',
+      all: 'All live',
+      custom: 'From and to',
+    },
+    from: 'From',
+    to: 'To',
+    issue: 'Asked',
+    issues: {
+      both: 'Both',
+      evening: 'Evening before',
+      morning: 'Morning of',
+    },
+    unit: 'Counted by',
+    units: {
+      school_day: 'School-days',
+      district_day: 'District days',
+    },
+    shown: 'Table and breakdown',
+    empty: 'No finished live days in this period.',
+    none: 'No rows of these in this period.',
+    noClosings: 'No closings',
+    noClosingsWhy: 'Nothing closed in these rows, so no one can be called ahead.',
+    even: 'Even',
+    evenWhy: 'Brier score: a tie for the lowest',
+    close: 'Too close to call',
+    rangeHolds: 'The 90% range holds 0',
+    rangeAbove: 'The 90% range is above 0',
+    noRange: 'One finished day: no range yet',
+    gap: 'Brier gap, the next less the lowest',
+    range: '90% range over days',
+    brier: 'Brier score',
+    measures: 'The 8 measures',
+    measure: 'Measure',
+    rows: 'Rows',
+    closed: 'Closed',
+    days: 'Days',
+    calls50: 'Calls at 50%',
+    calls90: 'Calls at 90% or more',
+    calls99: 'Calls at 99% or more',
+    wins: 'Measures won',
+    breakdown: 'By period',
+    buckets: {
+      day: 'By day',
+      week: 'By week',
+      month: 'By month',
+    },
+    bucketNames: {
+      day: 'Day',
+      week: 'Week',
+      month: 'Month',
+    },
+    ahead: 'Ahead',
+    winsOf: 'Wins of 8',
+    sortBy: 'Sort by',
+    scored: 'Scored',
+    loading: 'Reading…',
+    unread: 'Not readable right now.',
+    refresh: 'Refresh',
+  },
   errors: {
     forbidden: 'This view is for the admin.',
     failed: 'That didn’t work. Try again.',
@@ -617,6 +696,31 @@ function relative(gap: number): string {
   return `Ours ${(Math.abs(gap) * 100).toFixed(1)}% ${gap > 0 ? 'lower' : 'higher'}`;
 }
 
+/** "B ahead": the chance with the lower Brier score, the range wholly above 0. */
+function ahead(name: string): string {
+  return `${name} ahead`;
+}
+
+/** "Brier score: B lower": the chance with the lower Brier score. */
+function lower(name: string): string {
+  return `Brier score: ${name} lower`;
+}
+
+/** "Wins 5 of 8 measures". */
+function winsOf8(n: number): string {
+  return `Wins ${format.number(n)} of 8 measures`;
+}
+
+/** "December 2026": a month of the leaderboard (YYYY-MM), read from the month itself. */
+function monthName(key: string): string {
+  return format.dateTimeFormat('monthYear', 'UTC').format(format.parseLocalDate(`${key}-01`));
+}
+
+/** "Dec 7 to Dec 13, 2026": a week of the leaderboard, Monday to Sunday. */
+function weekName(monday: string, sunday: string): string {
+  return format.span(monday, sunday);
+}
+
 /** "3 accounts". */
 function accounts(n: number): string {
   return `${format.number(n)} ${n === 1 ? 'account' : 'accounts'}`;
@@ -683,6 +787,11 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   scoreRange,
   share,
   relative,
+  ahead,
+  lower,
+  winsOf8,
+  monthName,
+  weekName,
 });
 
 export type AccountCopy = typeof accountCopy;
