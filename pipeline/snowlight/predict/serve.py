@@ -2127,7 +2127,8 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
     :func:`snowlight.predict.forecast_adjust.no_alert_chance`), from its 9 PM snapshot on, never
     over the same district's chance as an advisory day (``advisory_after`` after a day off)
     with the same read (:func:`_adjusted`, which writes nothing here); ``None`` where it does
-    not rise. Where this pass's read failed, the last file's raise from the same snapshot at
+    not rise, and on a pass whose national check fails (the forecast is then out of every
+    chance). Where this pass's read failed, the last file's raise from the same snapshot at
     the same level is kept, as on alert days. Then whether the forecast was read for it, and
     the snapshot (``None``: the switch off or no anchor)."""
     anchor = model.anchor
@@ -2140,6 +2141,11 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
         return None, False, None
     snapshot = forecast_adjust.snapshot(day, model.time_zone[index])
     if generated < snapshot:
+        return None, False, snapshot
+    check = model.adjust_check
+    if check is not None and check.failing:
+        # The national check failed: the forecast is out of every chance this pass, a kept raise
+        # from the last file included (its usual snow is all NaN, not empty: _usual_snow).
         return None, False, snapshot
     p0 = float(model.p[index, k])
     found = forecasts.get(day, index)

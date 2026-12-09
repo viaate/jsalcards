@@ -1231,12 +1231,15 @@ winter's rows.
 - **The words.** The panel's no-alert and day-after headlines say the forecast's snow or ice
   raised the chance, and never past an advisory day; an alert day's snow line already says "less
   snow than usual here, so the chance goes down". The How page says the chance follows how much
-  snow and ice the forecast has, more raising it and, on alert days, less than usual lowering it,
+  snow and ice the forecast has, on alert days more raising it and less than usual lowering it,
   that 0.1 in of ice counts like 1 in of snow, that a no-alert day rises from half an inch of
-  snow or any ice by the snow buckets' steps and never goes above an advisory day with the same
-  forecast, that the 6-day and national checks are on alert-day chances, and that a day the
-  national check fails leaves the forecast out of every chance (with no usual snow
-  `cli._adjusting` is false, so no-alert days lose their raise too).
+  snow or any ice by the snow buckets' steps (from 0.10 in of ice, the ice in place of the snow)
+  and never goes above an advisory day with the same forecast, that the 6-day and national checks
+  are on alert-day chances, and that a day the national check fails leaves the forecast out of
+  every chance. (A failing check fills the usual snow with NaN at full shape, so
+  `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
+  chain's chance, a kept raise included. A district held out alone by `district_max` still takes
+  its no-alert raise, capped at its advisory class level.)
 
 **The evidence** (C before tuning against A, the same rows each time; scratch harness, no live
 label fitted anything; ECE the expected calibration error, a false alarm a row at 50% or more
@@ -1292,7 +1295,10 @@ being published, and to take its place only once it is proven better on every me
 
 **Known limits.** The no-alert ramp reads the code, as it was fit and scored, so a day's
 amount inside its bucket does not move it (2.1 and 3.9 in read the same), and a day with 0.3 in
-does not rise. No-alert closings that name no reason count as unknown in the labels, so the fit's
+does not rise. The code is one per day, and 0.10 in of ice or more outranks every snow step
+(`ndfd.PRIORITY`), so a no-alert day with 8 in of snow and 0.12 in of ice reads its ice step
+(about 11% from 1%) and not its snow step (about 74%). The five replays had no no-alert day on an
+ice code. No-alert closings that name no reason count as unknown in the labels, so the fit's
 closings are those with a stated weather reason, and the raise is cautious.
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)

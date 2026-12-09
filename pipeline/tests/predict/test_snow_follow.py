@@ -20,6 +20,7 @@ from snowlight.predict.exposure import Exposure
 from snowlight.predict.forecast_values import Forecasts
 from snowlight.predict.serve import (
     SITUATION_POSITION,
+    AdjustCheck,
     ServeModel,
     build_model,
     follow_note,
@@ -262,6 +263,30 @@ def test_a_failed_read_keeps_the_last_file_s_raise_from_the_same_snapshot() -> N
     assert isinstance(before, Forecast)
     assert isinstance(after, Forecast)
     assert (after.p_no_school, after.why.reasons) == (before.p_no_school, before.why.reasons)
+
+
+def test_a_failing_national_check_leaves_the_forecast_out_of_no_alert_days_too() -> None:
+    """A failing national check fills the usual snow with NaN at full shape (serve._usual_snow),
+    so ``cli._adjusting`` stays true; the no-alert ramp reads the check itself and serves the
+    chain's chance, a raise kept from the last file included (the How page: "we leave the
+    forecast out of every day's chance that day")."""
+    good = model_with(ON)
+    first = forecast_file(
+        good, classes_of(), DAYS, AT, closed_on=lambda _d: None, last=None,
+        forecasts=FORECASTS, adjust=True,
+    )  # fmt: skip
+    failed = copy.copy(good)
+    failed.adjust_check = AdjustCheck({}, ("advisory_mean",), 0)
+    failed.usual_snow = np.full_like(good.usual_snow, np.nan)
+    for last, forecasts in ((None, FORECASTS), (first, Forecasts({}))):
+        file = forecast_file(
+            failed, classes_of(), DAYS, AT + timedelta(minutes=30), closed_on=lambda _d: None,
+            last=last, forecasts=forecasts, adjust=True,
+        )  # fmt: skip
+        snowy = {e.district: e.days for e in file.districts}[1][0]
+        assert isinstance(snowy, Forecast)
+        assert snowy.p_no_school == float(good.p[1, SITUATION_POSITION["none"]])
+        assert snowy.why.reasons == ()
 
 
 def test_the_alert_day_s_snapshot_rule_holds_for_the_no_alert_ramp() -> None:

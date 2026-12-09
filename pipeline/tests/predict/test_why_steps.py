@@ -757,13 +757,14 @@ CALM_NO_FORECAST = "On these days, the snow forecast does not change the chance.
 CALM_FOLLOW = (
     "From 9 PM the evening before, the forecast can raise the chance. It takes half an inch of"
     " snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9"
-    " inches. Each bigger step raises it more, and so does more ice. It never goes above a winter"
-    " advisory day\u2019s chance with the same forecast."
+    " inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the"
+    " ice in place of the snow. More ice raises it more. It never goes above a winter advisory"
+    " day\u2019s chance with the same forecast."
 )
 """The How page's words on a no-alert day with the snow-follow switch on."""
 FOLLOW_AMOUNTS = (
-    "From then on, the chance follows how much snow and ice the forecast has. More raises it. On"
-    " alert days, less than usual lowers it."
+    "From then on, the chance follows how much snow and ice the forecast has. On alert days, more"
+    " raises it and less than usual lowers it."
 )
 """The How page's words on the snow-follow switch: every day's chance follows the amounts."""
 CALM_LABEL_RULE = (
@@ -813,6 +814,14 @@ def test_the_how_page_says_what_a_no_alert_day_counts() -> None:
 
     assert ndfd.SNOW_FROM == (0.5, 2.0, 4.0, 6.0, 9.0)
     assert ndfd.ICE_FROM[0] == 0.01
+    # "With a tenth of an inch of ice or more, we count the ice in place of the snow": the ice
+    # codes from 0.10 in (7, 8) rank above every snow code, light ice (6) below them.
+    assert ndfd.ICE_FROM[1] == 0.10
+    snow_codes = {1, 2, 3, 4, 5}
+    assert all(
+        ndfd.PRIORITY.index(c) < min(ndfd.PRIORITY.index(s) for s in snow_codes) for c in (7, 8)
+    )
+    assert ndfd.PRIORITY.index(6) > max(ndfd.PRIORITY.index(s) for s in snow_codes)
     assert tuple(fa.NO_ALERT_CODES) == (1, 2, 3, 4, 5, 6, 7, 8)
     steps = [fa.no_alert_measure(code, 1.0) or 0.0 for code in range(1, 6)]
     ice = [fa.no_alert_measure(code, 1.0) or 0.0 for code in range(6, 9)]

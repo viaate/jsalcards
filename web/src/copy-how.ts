@@ -57,7 +57,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('The snow forecast', [
       'At 9 PM the evening before, we look at the forecast. Before that, the chance does not use it.',
-      'From then on, the chance follows how much snow and ice the forecast has. More raises it. On alert days, less than usual lowers it.',
+      'From then on, the chance follows how much snow and ice the forecast has. On alert days, more raises it and less than usual lowers it.',
       'We count the snow still to come by late morning. The school’s page shows the exact time. We use the amount that half of the main schools get or more.',
       'On alert days, each place has a usual amount of snow. With that much, snow does not change the chance. More snow raises it, and less lowers it.',
       'We set the usual amount from past forecasts on its days with that kind of alert. We add 10 days from its county or part of the country, when they have any. Where past days had ice, the usual snow alone can be lower. It is never under a third of the usual amount.',
@@ -86,7 +86,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'From 9 PM the evening before, the forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more, and so does more ice. It never goes above a winter advisory day’s chance with the same forecast.',
+      'From 9 PM the evening before, the forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. It never goes above a winter advisory day’s chance with the same forecast.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
