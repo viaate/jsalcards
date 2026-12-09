@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
@@ -35,6 +36,7 @@ from snowlight.competitor import (
     places,
     score,
     served,
+    trial_board,
     trial_issue,
     truth,
 )
@@ -42,6 +44,7 @@ from snowlight.competitor.pairs import Issue, PairFile
 from snowlight.competitor.places import Directory, Zctas, ZipPlaces
 from snowlight.competitor.rows import rows_of
 from snowlight.predict import nbm
+from snowlight.predict import trial as trial_model
 from snowlight.schemas.live import DayTimeline
 
 LIVE_ROOT: Final = "https://viaate.github.io/snowlight-live/"
@@ -239,6 +242,9 @@ class LiveDays:
     """The days that are over everywhere (a final timeline, or none once the day is past)."""
     other_edition: frozenset[date] = frozenset()
     """Days whose timeline is of another directory edition: never scored, never open."""
+    other_final: frozenset[date] = frozenset()
+    """The days of :attr:`other_edition` whose timeline is final: over, and scored only from
+    rows kept in their own edition (the trial's outcomes, :func:`trial_outcomes`)."""
 
 
 def live_days(
@@ -251,6 +257,7 @@ def live_days(
     timelines: dict[date, DayTimeline] = {}
     final: set[date] = set()
     other: set[date] = set()
+    other_final: set[date] = set()
     for entry in index.days:
         found = read_timeline(entry.day)
         if found is None:
@@ -259,6 +266,8 @@ def live_days(
         if why:
             _out(f"competitor: the timeline of {entry.day} is left out: {why}")
             other.add(entry.day)
+            if entry.final and found.final:
+                other_final.add(entry.day)
             continue
         timelines[entry.day] = found
         if entry.final and found.final:
@@ -270,7 +279,12 @@ def live_days(
         if day not in timelines and day not in other and generated >= start + FINAL_AFTER:
             final.add(day)
         day += timedelta(days=1)
-    return LiveDays(timelines=timelines, final=frozenset(final), other_edition=frozenset(other))
+    return LiveDays(
+        timelines=timelines,
+        final=frozenset(final),
+        other_edition=frozenset(other),
+        other_final=frozenset(other_final),
+    )
 
 
 def scored_rows(
@@ -399,23 +413,135 @@ def kept_rows(
 
 
 def scoreboard(
-    frame: pl.DataFrame, backtest: Mapping[str, Any] | None, generated: datetime
+    frame: pl.DataFrame,
+    backtest: Mapping[str, Any] | None,
+    generated: datetime,
+    trial: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The published scoreboard: the live board on every closing, the live board on winter
-    weather only (:func:`score.winter_only`) and the archive backtest's."""
+    weather only (:func:`score.winter_only`), the archive backtest's and, with ``trial``, A, B
+    and C on the trial's rows (:mod:`trial_board`)."""
     live = score.board(frame)
     winter = score.board(score.winter_only(frame))
     for board in (live, winter):
         if not frame.is_empty():
             board["since"] = str(frame["day"].min())
             board["through"] = str(frame["day"].max())
-    return {
+    found = {
         "schema_version": pairs.SCHEMA_VERSION,
         "generated_at": generated.isoformat().replace("+00:00", "Z"),
         "live": live,
         "live_winter": winter,
         "backtest": dict(backtest) if backtest is not None else None,
     }
+    if trial is not None:
+        found["trial"] = dict(trial)
+    return found
+
+
+def trial_outcomes(
+    days: LiveDays, directory: Directory, kept: Mapping[Key, trial_board.Kept]
+) -> Callable[[trial_issue.CFile], dict[int, int]]:
+    """Each C file's districts' outcomes by the board's own truth rule (1 no school, 0 open or
+    delayed; an unknown one left out), by its index in the file: on a day that is over and of
+    the directory edition in use, from the day's timeline, each district found by its LEAID (so a
+    C file of an earlier edition still reads); on a day over in an earlier edition, from the
+    board's rows kept in that edition, where the C file is of it too."""
+    schools = truth.district_schools(directory)
+    shown_by_day = {
+        day: truth.last_shown(t) for day, t in days.timelines.items() if day in days.final
+    }
+    lit_days = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
+    audience = truth.carried(lit_days)
+    at = {leaid: k for k, leaid in enumerate(directory.district_ids)}
+    cache: dict[date, dict[int, truth.Outcome]] = {}
+
+    def of(cf: trial_issue.CFile) -> dict[int, int]:
+        if cf.day in days.final:
+            if cf.day not in cache:
+                shown = shown_by_day.get(cf.day, {})
+                cache[cf.day] = truth.outcomes(shown, schools, cf.day, audience)
+            found = cache[cf.day]
+            ys: dict[int, int] = {}
+            for row in cf.rows:
+                k = at.get(row.leaid)
+                outcome = None if k is None else found.get(k)
+                if outcome is not None and outcome is not truth.Outcome.UNKNOWN:
+                    ys[row.k] = int(outcome is truth.Outcome.NO_SCHOOL)
+            return ys
+        held = kept.get((cf.day, cf.issue.value))
+        if (
+            cf.day in days.other_final
+            and held is not None
+            and trial_board.same_edition(held.directory, cf.directory)
+        ):
+            return dict(held.y)
+        return {}
+
+    return of
+
+
+def board_issues(
+    fresh_frame: pl.DataFrame,
+    fresh: set[Key],
+    directory: Directory,
+    held: Mapping[str, bytes | None],
+    start: datetime,
+) -> list[trial_board.BoardIssue]:
+    """The winter board's rows of each issue from ``start`` on, with the edition their indexes
+    are of: an issue scored now in the edition in use, and an issue kept before in its own."""
+    winter = score.winter_only(fresh_frame)
+    found: list[trial_board.BoardIssue] = []
+    for day, issue in sorted(fresh):
+        if pairs.issued_at(day, Issue(issue)) < start:
+            continue
+        part = winter.filter((pl.col("day") == day) & (pl.col("issue") == issue))
+        found.append(trial_board.BoardIssue(day, issue, directory.stamp(), part))
+    columns = list(pairs.KEPT_COLUMNS)
+    for data in held.values():
+        try:
+            kept = [] if data is None else pairs.kept_from(data)
+        except pairs.PairError:
+            continue
+        for k in kept:
+            if (k.day, k.issue) in fresh or pairs.issued_at(k.day, Issue(k.issue)) < start:
+                continue
+            rows = [
+                {"day": k.day, "issue": k.issue, **dict(zip(columns, r, strict=True))}
+                for r in k.rows
+            ]
+            part = score.winter_only(score.frame_of(rows))
+            found.append(trial_board.BoardIssue(k.day, k.issue, k.directory, part))
+    return found
+
+
+def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and the board's rows
+    store: Store,
+    directory: Directory,
+    days: LiveDays,
+    fresh_frame: pl.DataFrame,
+    fresh: set[Key],
+    held: Mapping[str, bytes | None],
+    now: datetime,
+) -> trial_board.Result:
+    """The trial's part of the score run (:func:`trial_board.score_trial`); any failure is
+    logged and leaves the board as it is, with the failure in the scoreboard's ``trial`` key."""
+    began = time.monotonic()
+    try:
+        start = trial_model.load_settings().rule.start
+        found = trial_board.score_trial(
+            store,
+            directory,
+            days.final | days.other_final,
+            trial_outcomes(days, directory, trial_board.kept_by_issue(held)),
+            board_issues(fresh_frame, fresh, directory, held, start),
+            now,
+        )
+    except Exception as error:  # nothing in the trial may stop the board
+        _out(f"competitor: trial: not scored ({error!r})")
+        return trial_board.Result(key={"error": repr(error)})
+    _out(f"competitor: trial: scored in {time.monotonic() - began:.1f} s")
+    return found
 
 
 def scoreboard_changed(held: bytes | None, board: Mapping[str, Any]) -> bool:
@@ -689,18 +815,17 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
     days = live_days(index, timeline, directory)
     now = datetime.now(UTC)
     held = {m: store.read(pairs.kept_key(m)) for m in kept_months(LAUNCH, now.date())}
-    frame, files = kept_rows(
-        scored_rows(found, days, directory, zips, zctas),
-        fresh_issues(found, days, directory),
-        directory,
-        held,
-    )
+    fresh_frame = scored_rows(found, days, directory, zips, zctas)
+    fresh = fresh_issues(found, days, directory)
+    frame, files = kept_rows(fresh_frame, fresh, directory, held)
     if args.frame is not None:
         frame.write_parquet(args.frame)
     backtest = (
         json.loads(args.backtest.read_text(encoding="utf-8")) if args.backtest.is_file() else None
     )
-    board = scoreboard(frame, backtest, now)
+    trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now)
+    files.update(trialed.files)
+    board = scoreboard(frame, backtest, now, trialed.key)
     data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
     if scoreboard_changed(store.read(pairs.SCOREBOARD_KEY), board):
         files[pairs.SCOREBOARD_KEY] = data

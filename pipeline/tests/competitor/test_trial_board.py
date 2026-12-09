@@ -1,0 +1,310 @@
+"""C, the trial, in the competitor score: the outcomes across directory editions, the weekdays'
+statuses, the in-season fits, switch.json and the scoreboard key (every value made up)."""
+
+import json
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from competitor import test_places_truth as fixtures
+from competitor.test_pass import DAY, _index, _world, _zips
+from competitor.test_trial_pass import START, _c, _maker, _predictions, _settings
+from snowlight.competitor import cli, score, trial_board, trial_issue, trial_switch
+from snowlight.competitor.pairs import Issue
+from snowlight.live.publishers import DirPublisher
+from snowlight.predict import trial
+from snowlight.schemas.vocab import Status
+
+# --- outcomes, editions and the score -------------------------------------------------------------
+
+
+def _divide(*_args: object, **_kw: object) -> Any:
+    return 1 / 0
+
+
+def _days(world: cli.World, generated: str = "2026-12-09T12:00:00Z") -> cli.LiveDays:
+    closed = fixtures._timeline(
+        "2026-12-07", [(0, [(Status.CLOSED, 0)]), (1, [(Status.CLOSED, 0)])]
+    )
+    index = _index([("2026-12-07", True)], generated)
+    return cli.live_days(index, {DAY: closed}.get, world.directory)
+
+
+def test_outcomes_follow_the_leaid_and_an_earlier_edition_s_kept_rows() -> None:
+    world = _world(_predictions())
+    cf = _c(world, Issue.MORNING)
+    days = _days(world)
+    of = cli.trial_outcomes(days, world.directory, {})
+    assert of(cf) == {1: 1}
+    # A C file of an earlier edition whose district sits at another index: found by its LEAID.
+    moved = replace(
+        cf,
+        directory={**cf.directory, "generated_on": "2026-01-01"},
+        rows=tuple(replace(r, k=7) for r in cf.rows),
+    )
+    assert of(moved) == {7: 1}
+    # A day over in an earlier edition: from the board's rows kept in that edition only.
+    old = replace(days, final=frozenset(), other_final=frozenset({DAY}))
+    stamp = dict(moved.directory)
+    kept = {(DAY, "morning"): trial_board.Kept(stamp, {7: 1})}
+    assert cli.trial_outcomes(old, world.directory, kept)(moved) == {7: 1}
+    assert cli.trial_outcomes(old, world.directory, kept)(cf) == {}
+    assert cli.trial_outcomes(replace(days, final=frozenset()), world.directory, kept)(moved) == {}
+
+
+def test_a_timeline_of_another_edition_that_is_final_is_over_for_the_trial() -> None:
+    world = _world(_predictions())
+    closed = fixtures._timeline("2026-12-07", [(0, [(Status.CLOSED, 0)])])
+    moved = closed.model_copy(
+        update={"directory": closed.directory.model_copy(update={"schools": 9})}
+    )
+    index = _index([("2026-12-07", True)], "2026-12-09T12:00:00Z")
+    days = cli.live_days(index, {DAY: moved}.get, world.directory)
+    assert DAY in days.other_edition
+    assert DAY in days.other_final
+    assert DAY not in days.final
+
+
+def _host_with_c(tmp_path: Path, world: cli.World) -> DirPublisher:
+    store = DirPublisher(tmp_path / "host")
+    maker = _maker()
+    for issue in Issue:
+        pair, found, inputs = cli.issue_parts(world, _zips(world), DAY, issue)
+        maker.add(pair, found, world.directory, _zips(world), inputs)
+    store.write(maker.files(START))
+    return store
+
+
+def _score(store: DirPublisher, world: cli.World, now: datetime) -> trial_board.Result:
+    days = _days(world)
+    return trial_board.score_trial(
+        store,
+        world.directory,
+        days.final | days.other_final,
+        cli.trial_outcomes(days, world.directory, {}),
+        [],
+        now,
+        _settings(),
+    )
+
+
+def test_the_score_fits_moves_the_switch_state_and_writes_nothing_new_twice(tmp_path: Path) -> None:
+    world = _world(_predictions())
+    store = _host_with_c(tmp_path, world)
+    now = datetime(2026, 12, 8, 13, tzinfo=UTC)
+    first = _score(store, world, now)
+    assert sorted(first.files) == [trial_issue.FITS_KEY, trial_issue.SWITCH_KEY]
+    key = first.key
+    assert key["checked_through"] == "2026-12-07"
+    assert key["rows"] == 2  # one district at both issues
+    assert key["closed_district_days"] == 1
+    assert key["served"] == "A"
+    assert key["serving"] == "A"
+    assert key["note"] is None
+    assert key["measures"]["A"]["brier"] == pytest.approx((1 - 0.62) ** 2)
+    assert [line["name"] for line in key["rule"]][:3] == [
+        "closing_storms",
+        "closed_district_days",
+        "mo_closing_storms",
+    ]
+    fits = trial_issue.fits_of(first.files[trial_issue.FITS_KEY])
+    assert [(f.through, f.rows, set(f.keys)) for f in fits] == [(DAY, 2, {"NY|2026-27"})]
+    assert fits[0].keys["NY|2026-27"] > 0  # NY closed over A's 62%
+    state = trial_switch.state_of(first.files[trial_issue.SWITCH_KEY], "x", "y")
+    assert (state.served, state.through, state.history) == ("A", DAY, ())
+    store.write(first.files)
+    second = _score(store, world, now + timedelta(hours=8))
+    assert second.files == {}
+    assert second.key == first.key | {"fits": 1}
+    assert json.dumps(second.key, sort_keys=True) == json.dumps(
+        first.key | {"fits": 1}, sort_keys=True
+    )
+
+
+def test_a_c_file_that_does_not_read_holds_the_rule_and_writes_no_fit(tmp_path: Path) -> None:
+    world = _world(_predictions())
+    store = _host_with_c(tmp_path, world)
+    store.write({trial_issue.key_of(DAY, Issue.EVENING): b"{"})
+    found = _score(store, world, datetime(2026, 12, 8, 13, tzinfo=UTC))
+    assert found.key["hold"] == "a C file did not read this run"
+    assert trial_issue.FITS_KEY not in found.files
+    assert found.key["checked_through"] is None
+
+
+def test_a_switch_state_that_does_not_read_is_left_as_it_is(tmp_path: Path) -> None:
+    world = _world(_predictions())
+    store = _host_with_c(tmp_path, world)
+    store.write({trial_issue.SWITCH_KEY: b"{"})
+    found = _score(store, world, datetime(2026, 12, 8, 13, tzinfo=UTC))
+    assert trial_issue.SWITCH_KEY not in found.files
+    assert found.key["switch_error"] == "switch.json does not read: left as it is"
+
+
+def test_a_weekday_with_no_c_file_is_open_then_given_up_and_unknown(tmp_path: Path) -> None:
+    index = trial_issue.Index()
+    index.made[("2026-12-07", "evening")] = {
+        "day": "2026-12-07",
+        "issue": "evening",
+        "key": "k",
+        "districts": 0,
+    }
+    status, unknown = trial_board.statuses(
+        START, date(2026, 12, 9), index, set(), frozenset({DAY, date(2026, 12, 8)})
+    )
+    assert status == {DAY: "open", date(2026, 12, 8): "open"}
+    assert unknown == [DAY, date(2026, 12, 8)]
+    index.made[("2026-12-07", "morning")] = {
+        "day": "2026-12-07",
+        "issue": "morning",
+        "key": "k",
+        "districts": 0,
+    }
+    index.skipped[("2026-12-08", "evening")] = {"day": "2026-12-08", "issue": "evening", "why": "x"}
+    index.skipped[("2026-12-08", "morning")] = {"day": "2026-12-08", "issue": "morning", "why": "x"}
+    status, unknown = trial_board.statuses(
+        START, date(2026, 12, 9), index, {(DAY, "morning")}, frozenset({DAY, date(2026, 12, 8)})
+    )
+    assert status == {DAY: "unread", date(2026, 12, 8): "final"}
+    assert unknown == [date(2026, 12, 8)]
+    del tmp_path
+
+
+def test_a_failure_in_the_trial_never_stops_the_board(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = _world(_predictions())
+    store = DirPublisher(tmp_path / "host")
+    monkeypatch.setattr(trial_board, "score_trial", _divide)
+    found = cli.score_trial(
+        store, world.directory, _days(world), score.frame_of([]), set(), {}, START
+    )
+    assert found.files == {}
+    assert found.key == {"error": "ZeroDivisionError('division by zero')"}
+    assert "trial: not scored" in capsys.readouterr().out
+    board = cli.scoreboard(score.frame_of([]), None, START, found.key)
+    assert board["trial"] == found.key
+
+
+def test_a_model_that_does_not_hold_scores_nothing(tmp_path: Path) -> None:
+    world = _world(_predictions())
+    settings = _settings()
+    other = settings.model_copy(
+        update={"model": settings.model.model_copy(update={"sha256": "0" * 64})}
+    )
+    days = _days(world)
+    found = trial_board.score_trial(
+        DirPublisher(tmp_path),
+        world.directory,
+        days.final,
+        cli.trial_outcomes(days, world.directory, {}),
+        [],
+        START,
+        other,
+    )
+    assert found.files == {}
+    assert "not the pinned" in found.key["error"]
+
+
+def test_b_is_scored_in_its_own_block_on_the_board_s_rows(tmp_path: Path) -> None:
+    world = _world(_predictions())
+    store = _host_with_c(tmp_path, world)
+    days = _days(world)
+    found_pairs = [cli.issue_parts(world, _zips(world), DAY, i)[0] for i in Issue]
+    fresh_frame = cli.scored_rows(found_pairs, days, world.directory, _zips(world), world.zctas)
+    fresh = cli.fresh_issues(found_pairs, days, world.directory)
+    issues = cli.board_issues(fresh_frame, fresh, world.directory, {}, START)
+    assert [(i.day, i.issue, i.rows.height) for i in issues] == [
+        (DAY, "evening", 1),
+        (DAY, "morning", 1),
+    ]
+    # Before trial.start: no issue of the board is the trial's.
+    late = START + timedelta(days=1)
+    assert cli.board_issues(fresh_frame, fresh, world.directory, {}, late) == []
+    found = trial_board.score_trial(
+        store,
+        world.directory,
+        days.final,
+        cli.trial_outcomes(days, world.directory, {}),
+        issues,
+        datetime(2026, 12, 8, 13, tzinfo=UTC),
+        _settings(),
+    )
+    block = found.key["board"]
+    assert block["rows"] == 2
+    assert set(block) == {"rows", "schools", "A", "B", "C"}
+    assert block["A"]["brier"] == pytest.approx((1 - 0.62) ** 2)
+    assert block["C"]["brier"] == pytest.approx(found.key["measures"]["C"]["brier"])
+    # A board issue of another edition than its C file is left out of the block.
+    moved = [replace(i, directory={**i.directory, "schools": 9}) for i in issues]
+    again = trial_board.score_trial(
+        store,
+        world.directory,
+        days.final,
+        cli.trial_outcomes(days, world.directory, {}),
+        moved,
+        datetime(2026, 12, 8, 13, tzinfo=UTC),
+        _settings(),
+    )
+    assert again.key["board"] == {"rows": 0}
+
+
+def test_kept_rows_give_each_issue_s_outcomes_in_their_edition(tmp_path: Path) -> None:
+    world = _world(_predictions())
+    days = _days(world)
+    pair = cli.issue_parts(world, _zips(world), DAY, Issue.MORNING)[0]
+    frame = cli.scored_rows([pair], days, world.directory, _zips(world), world.zctas)
+    fresh = cli.fresh_issues([pair], days, world.directory)
+    _, files = cli.kept_rows(frame, fresh, world.directory, {"2026-12": None})
+    held = {"2026-12": files["v1/competitor/rows/2026-12.json"], "2026-11": None, "bad": b"{"}
+    kept = trial_board.kept_by_issue(held)
+    assert list(kept) == [(DAY, "morning")]
+    assert kept[(DAY, "morning")].y == {1: 1}
+    assert trial_board.same_edition(kept[(DAY, "morning")].directory, world.directory.stamp())
+    # An issue kept before, and not scored now, comes to the board's rows in its own edition.
+    issues = cli.board_issues(score.frame_of([]), set(), world.directory, held, START)
+    assert [(i.day, i.issue, i.rows.height) for i in issues] == [(DAY, "morning", 1)]
+    del tmp_path
+
+
+def test_an_index_that_does_not_read_scores_nothing_and_a_broken_fit_is_not_added(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = _world(_predictions())
+    store = _host_with_c(tmp_path, world)
+
+    def broken(*_args: object, **_kw: object) -> Any:
+        raise trial.TrialError("the fit did not converge")
+
+    monkeypatch.setattr(trial, "refit", broken)
+    found = _score(store, world, datetime(2026, 12, 8, 13, tzinfo=UTC))
+    assert trial_issue.FITS_KEY not in found.files
+    assert "no fit through 2026-12-07" in capsys.readouterr().out
+    store.write({trial_issue.INDEX_KEY: b"{"})
+    found = _score(store, world, datetime(2026, 12, 8, 13, tzinfo=UTC))
+    assert found.files == {}
+    assert "does not read" in found.key["error"]
+
+
+def test_a_switch_or_a_revert_writes_one_warning_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = _world(_predictions())
+    store = _host_with_c(tmp_path, world)
+    real = trial_switch.advance
+
+    def switched(*args: Any) -> tuple[trial_switch.State, str]:
+        state, _ = real(*args)
+        return replace(
+            state, served="C", history=({"at": "2026-12-08T13:00:00Z", "action": "switch"},)
+        ), "switch"
+
+    monkeypatch.setattr(trial_switch, "advance", switched)
+    found = _score(store, world, datetime(2026, 12, 8, 13, tzinfo=UTC))
+    assert found.action == "switch"
+    assert found.key["note"] == trial_board.STAGE_NOTE
+    assert found.key["serving"] == "A"
+    assert found.key["since"] == "2026-12-08T13:00:00Z"
+    assert "::warning::competitor: trial: switch through 2026-12-07" in capsys.readouterr().out
