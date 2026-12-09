@@ -153,7 +153,7 @@
 
 <section class="winning" data-testid="winning">
   <h4 class="title">{copy.title}</h4>
-  <p class="legend" data-testid="winning-legend">{copy.legend}</p>
+  <p class="letters" data-testid="winning-legend">{copy.legend}</p>
   <p class="muted intro">{copy.intro}</p>
 
   <div class="controls">
@@ -204,7 +204,7 @@
   {#if empty}
     <p class="muted" data-testid="winning-empty">{copy.empty}</p>
   {:else}
-    <div class="tiles heads" data-testid="winning-headline">
+    <div class="heads" data-testid="winning-headline">
       {#each heads as head (head.comparison)}
         {@const scored = head.scored}
         <div class="tile head" data-testid={`winning-${head.comparison}`}>
@@ -422,7 +422,8 @@
     font-weight: 600;
   }
 
-  .legend {
+  /* Not "legend": the map's own fixed legend (index.html) takes that class everywhere. */
+  .letters {
     margin: 0 0 6px;
     font-size: 13px;
     font-weight: 600;
@@ -464,8 +465,11 @@
     font-size: 12px;
   }
 
+  /* One card a comparison, across the width (the admin view's tiles are narrower). */
   .heads {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 8px;
     margin-bottom: 16px;
   }
 
@@ -489,6 +493,12 @@
 
   .group {
     text-align: left;
+  }
+
+  /* On a phone the breakdown scrolls sideways rather than break a day's name over lines. */
+  .breakdown th,
+  .breakdown td {
+    white-space: nowrap;
   }
 
   .sort {

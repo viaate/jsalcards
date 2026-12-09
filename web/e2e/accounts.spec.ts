@@ -1526,6 +1526,8 @@ test.describe('the admin view with a directory', () => {
     await expect(page.getByTestId('winning-legend')).toHaveText(
       'A: the public chance. B: the competitor’s formula. C: the trial.',
     );
+    // In the section's own flow, not pinned where the map's legend goes.
+    await expect(page.getByTestId('winning-legend')).toHaveCSS('position', 'static');
     await expect(section).toContainText('Live only');
     // A, B and C only, in this section.
     await expect(section).not.toContainText(/\bours\b|\btheirs\b|W2/iu);
