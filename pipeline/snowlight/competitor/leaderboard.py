@@ -20,8 +20,10 @@ district, weight 1, its B the school-weighted mean over its ZIP codes as
 weight that stayed open (open or delayed) at each chance, in tenths of a percent (:data:`SCALE`).
 A and C are whole percents (every tenth bin), B the competitor's value in tenths, as the pairs hold
 it; a district-day's B, a mean, is held to its nearest tenth of a percent. From those sums every
-measure of :func:`measures` is exact for any set of days (:func:`totals` adds them): the tests hold
-it to ``score.py``, ``calibration.py`` and the rule's own measures on random rows.
+measure of :func:`measures` is exact for any set of days (:func:`totals` adds them), except B's at
+district days, which are close but not exact (a mean just under 50%, 90% or 99% rounds up into
+the calls there, and close means can tie for AUC): the tests hold the sums to ``score.py``,
+``calibration.py`` and the rule's own measures on random rows.
 
 The file holds aggregates only: no district, school or ZIP code. It is written only when what it
 says changes, and kept for good (:data:`pairs.KEPT_FOR_GOOD`): an issue's comparison scored this

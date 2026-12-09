@@ -280,17 +280,18 @@ only, never to the host, so the issue itself is still made at its moment.
 
 ## The admin view
 
-The Who's winning tab is the live leaderboard ("Who's winning (live)" below). The Competitor tab reads `v1/competitor/scoreboard.json` beside the chances on the live root (the
-admin code loads only for the admin, outside the page's first script): who is ahead and by how
-much (the Brier scores, their gap and its 95% range, the days and schools), each side's scores per
-unit, the breakdowns, calibration, the competitor's bands, how many ZIP codes each side wins and
-where the competitor gains most, the day-by-day table, and the worst misses. "Since launch" is the
-live board, "Since launch, winter weather" the winter-weather board, "Past winters" the archive's
-(with its rule in a line under the buttons, which also says that our side there is the
-walk-forward chain without the served forecast terms; split by winter, each past winter shows
-what its fit was trained on, and a thin fit is flagged). "School-days, a closing or a delay"
-scores our chance of either against the competitor's one number, whose bands mix delays and
-closings. The calibration table is of the unit picked.
+The Who's winning tab is the live leaderboard ("Who's winning (live)" below). The Competitor tab
+reads `v1/competitor/scoreboard.json` beside the chances on the live root (the admin code loads only
+for the admin, outside the page's first script): who is ahead and by how much (the Brier scores,
+their gap and its 95% range, the days and schools), each side's scores per unit, the breakdowns,
+calibration, the competitor's bands, how many ZIP codes each side wins and where the competitor
+gains most, the day-by-day table, and the worst misses. "Since launch" is the live board, "Since
+launch, winter weather" the winter-weather board, "Past winters" the archive's (with its rule in a
+line under the buttons, which also says that our side there is the walk-forward chain without the
+served forecast terms; split by winter, each past winter shows what its fit was trained on, and a
+thin fit is flagged). "School-days, a closing or a delay" scores our chance of either against the
+competitor's one number, whose bands mix delays and closings. The calibration table is of the unit
+picked.
 
 Below them, "The trial beside the public chance" (`CompetitorTrial.svelte`) reads the
 scoreboard's `trial` key and says A, B and C only, under the legend "A: the public chance. B: the
@@ -305,14 +306,15 @@ the pass path ships."
 
 ## Who's winning (live)
 
-The owner's ask: an admin tab that says which is winning on our own live data, never the training
+The owner's ask: an admin tab that says which is winning on the live data, never the training
 data, at all times, sortable by time period. It is the admin view's **Who's winning** tab
 (`Leaderboard.svelte`, `LeaderboardView.svelte`, `leaderboard.ts`), read from
 `v1/competitor/leaderboard.json`, which `competitor score` writes
 (`pipeline/snowlight/competitor/leaderboard.py`). It says A, B and C only, under the legend "A: the
 public chance. B: the competitor's formula. C: the trial.", and one line says it is live only.
 
-**Live only.** Finished live school days, from live scoring's start (Oct 28, 2026), each scored by
+**Live only.** Finished live school days, those of the live board (its first is Oct 28, 2026; the
+leaderboard takes the board's days as they are, with no date floor of its own), each scored by
 `competitor score`'s own truth (`competitor/truth.py`): never the backtest, the archive board or
 any training rows. It updates on every score run, so it is current at all times.
 
@@ -337,11 +339,16 @@ chance, the weight of the rows that closed and of the rows that stayed open (ope
 each chance, sparse: `[bin, closed, open]` for each bin with weight. The bins are tenths of a
 percent (`scale` 1000), not whole percents: A and C are whole percents as the pairs and C files hold
 them (every tenth bin), but B is the competitor's value in tenths, as a pair holds it, so whole
-percents would move B's numbers. A district-day's B, a mean, is held to its nearest tenth of a
-percent (at most 0.0005 from the board's district-day value); every school-day chance is on its bin
-exactly. Each block also holds its row count. From these sums every measure below is exact for any
-set of days: the tests hold the sums' measures to `score.py`, `calibration.py` and the rule's own
-measures (`trial_score.measures`) on random rows, all 8 to 1e-12.
+percents would move B's numbers. Every school-day chance, and A's and C's at district days, is on
+its bin exactly, so from these sums every measure below is exact for any set of days, except B's at
+district days. A district-day's B, a mean, is held to its nearest tenth of a percent (at most 0.0005
+from the board's district-day chance), so B's district-day measures are close to the Competitor
+tab's but not exact: a mean just under 50%, 90% or 99% rounds up into the calls there, and close
+means can tie for AUC. On made-up periods of 60 issues the precisions moved by up to about 0.006,
+AUC and ECE by under 0.001 and the false alarms by a few district-days; within one issue a
+precision moved by up to 0.1. Each block also holds its row count. The tests hold the sums'
+measures to `score.py`, `calibration.py` and the rule's own measures (`trial_score.measures`) on
+random rows, all 8 to 1e-12.
 
 The file holds aggregates only: no district, school or ZIP code. It is read through the publisher
 (as the kept rows are) and written only when it changes, in the score run's one commit. An issue's
@@ -368,8 +375,9 @@ closed weight and the calls' weight at 50%, 90% and 99%.
 **The page** computes everything from the sums, for the period picked:
 
 - **Period:** last 7 days, last 30 days, this month, last month, this winter (July 1 on), all live,
-  or a custom from and to; the presets count back from the viewer's date today. **Issue:** evening
-  before, morning of, or both. **Unit:** school-days or district days.
+  or a custom from and to; the presets count back from the viewer's date today and end on it. Today
+  is never a finished day yet, so the last 7 days hold at most 6 finished days and the last 30 at
+  most 29. **Issue:** evening before, morning of, or both. **Unit:** school-days or district days.
 - **Headline**, per comparison: the chance with the lowest Brier score is ahead (the primary
   measure); "Wins N of 8 measures" (strictly the best; a measure any of them has no value for
   counts for none); the Brier gap, the next lowest less the lowest, with its 90% range over 1,000
@@ -381,10 +389,10 @@ closed weight and the calls' weight at 50%, 90% and 99%.
   in bold, then the measures won, the calls' weight, the rows, the weight, the closed weight and the
   days.
 - **The breakdown** by day, week (Monday to Sunday) or month: each period's Brier score per chance,
-  who is ahead, the leader's wins of 8, the rows and the closed weight. Every column sorts on a click
-  (again to turn it), newest first by default; a period with no leader has no wins, and sorts last
-  by them. Weeks and months
-  come from the school day's own date string, with no time-zone arithmetic.
+  who is ahead, the leader's wins of 8, the rows and the closed weight. Every column sorts on a
+  click (again to turn it), newest first by default; a period with no leader has no wins, and sorts
+  last by them. Weeks and months come from the school day's own date string, with no time-zone
+  arithmetic.
 
 On a made-up full winter (266 issues, Oct 28 to Apr 30, every comparison with 100 to 400 bins a
 chance) the page computes the three headlines with their ranges, the day breakdown and its sort in

@@ -4,7 +4,8 @@
  * finished live school day and issue it holds, per comparison (A and B on the live board's rows,
  * A and C on the trial's, all three where all three exist), unit and chance, the weight that
  * closed and the weight that stayed open at each tenth of a percent. Those sums make every
- * measure exact for any stretch of days: the same 8 measures the trial's rule scores
+ * measure exact for any stretch of days, but B's at district days (a district's B, a mean, is held
+ * to its nearest tenth, so those are close, not exact): the same 8 measures the trial's rule scores
  * (pipeline/snowlight/competitor/leaderboard.py; the golden fixture holds both to 1e-12).
  */
 
