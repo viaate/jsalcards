@@ -1,0 +1,43 @@
+# C, the trial, beside the public chance A (docs/competitor.md, "C, the trial: beside A on the live
+# board"). Read by snowlight.predict.trial; only the competitor job reads it today (stage 1, the
+# shadow): nothing here can move a published chance. Labels: A the public chance, B the
+# competitor's formula, C the trial.
+
+# The owner's kill switch, outside every hash: "off" never serves C, whatever switch.json says.
+# Stage 1 serves nothing either way; the predict pass will read this (stage 2), so a config commit
+# saying "off" serves A from the next predict run.
+serve: auto
+
+# C itself. A change here, or to data/predict/trial.json, makes C another model: the switch state
+# starts fresh (served A, the history kept), as a changed rule does.
+model:
+  sha256: "58b9e1d6422f6ec399b66cc1728e505cdf985b883d8e885d905a3e0d8ec7c666"  # data/predict/trial.json (a test holds it)
+  lead_minutes: 30            # a file made this long before an issue's moment already serves that issue's phase (DECISIONS 12)
+  fit_commit_minutes: 8       # an in-season fit counts for a file made at least this long after the fit's run began: the score step's time limit, so the fit was committed by then (DECISIONS 4)
+  refit_key_bound: 4.0        # an in-season fit with a state key outside +-4 (13 prior spreads) is refused
+  floor: 0.01                 # C is held to the published range, as A is (predict.yaml model.floor and ceiling; a test holds them equal)
+  ceiling: 0.99
+
+# The switch rule, pre-registered (locked 2026-12-09, DECISIONS.md and its addenda) and pinned:
+# its sha256 is snowlight.predict.trial.TRIAL_RULE_SHA256, which a test holds. Only this block is
+# hashed. A changed rule starts a fresh switch state (served A, the history kept).
+rule:
+  start: "2026-12-10T03:00:00Z"     # trial.start: the first issue whose paired file was made by code with snow follow on (DECISIONS 14)
+  min_closing_storms: 8             # closing region storms
+  min_closed_district_days: 300     # unique (LEAID, day) with no school
+  min_mo_closing_storms: 2
+  closing_storm_min: 3              # closed district-days that make a region storm a closing one (DECISIONS 5)
+  mo_storm_min: 3                   # closed Missouri district-days that make it a Missouri closing storm (Addendum 1.3)
+  measures: [auc, brier, ece, prec50, fa_at_a_recall, prec90, prec99, log_loss]
+  ship:                             # C's bar where A has no calls at a threshold and C does (Addendum 1.1)
+    prec50: 0.90
+    prec90: 0.96
+    prec99: 0.98
+  bootstrap:
+    reps: 1000
+    level: 0.90
+    seed: 20261209
+  mo_brier_slack: 1.0e-12
+  revert_storms: 6                  # C falls behind A (Brier) over the newest 6 closing region storms: back to A
+  reswitch_after_revert: false
+  giveup_hours: 72                  # a weekday still not final 72 hours after it ends is given up (Addendum 1.5)

@@ -1,0 +1,133 @@
+{
+ "schema_version": 1,
+ "made": "2026-12-09",
+ "about": "C, the trial: a logistic on the public chance's logit with six global terms and one intercept per state and winter (the in-season keys), fitted once on the round-2 frame; the in-season fit holds the globals under the Gaussian below (the Laplace route) and frees this winter's state keys",
+ "spec": {
+  "globals": [
+   "beta0",
+   "beta_o",
+   "beta_snow",
+   "beta_ice",
+   "beta_warn",
+   "beta_morn"
+  ],
+  "levels": [
+   "sw"
+  ],
+  "searched_levels_zero": [
+   "r",
+   "s"
+  ],
+  "censored_in_fit": [
+   "TX",
+   "KY"
+  ]
+ },
+ "hyp": {
+  "tau_hi": 0.0,
+  "tau_sw": 0.3,
+  "sig_hi": 0.0,
+  "om_hi": 0.0
+ },
+ "centering": {
+  "m_s": 0.717420776722747,
+  "m_i": 0.242665257120393
+ },
+ "global": {
+  "beta0": -0.371491454714963,
+  "beta_o": 0.262058328792072,
+  "beta_snow": 1.318331580955773,
+  "beta_ice": 2.351532517543667,
+  "beta_warn": 1.706511765886566,
+  "beta_morn": 0.057195566543831
+ },
+ "precision": [
+  [
+   289.019958944,
+   193.613283481,
+   61.737420068,
+   -45.043666136,
+   102.046878229,
+   145.349120067
+  ],
+  [
+   193.613283481,
+   6633.205562529,
+   510.756593693,
+   -44.7318904,
+   227.051609141,
+   100.078131688
+  ],
+  [
+   61.737420068,
+   510.756593693,
+   484.489553586,
+   -81.071178084,
+   107.967490929,
+   11.497791361
+  ],
+  [
+   -45.043666136,
+   -44.7318904,
+   -81.071178084,
+   98.482862577,
+   -34.300984274,
+   -23.688330669
+  ],
+  [
+   102.046878229,
+   227.051609141,
+   107.967490929,
+   -34.300984274,
+   259.318468389,
+   51.517876208
+  ],
+  [
+   145.349120067,
+   100.078131688,
+   11.497791361,
+   -23.688330669,
+   51.517876208,
+   657.500683045
+  ]
+ ],
+ "offset_clip": 0.0001,
+ "chance_clip": 0.0001,
+ "rho": {
+  "TX": -3.440542801,
+  "KY": 0.702129618
+ },
+ "frame": {
+  "rows": 26437,
+  "fitted_rows": 23282,
+  "winters": [
+   "2020-21",
+   "2021-22",
+   "2022-23",
+   "2023-24",
+   "2024-25",
+   "2025-26"
+  ],
+  "no_row_from": "2026-07-01",
+  "sha256": "4274fc371ea9885c7416dc5f2542b3f733d11b52d6cffbb0e78861a510f0059f"
+ },
+ "fit": {
+  "nit": 927,
+  "max_free_grad": 0.0005078,
+  "hessian_fd_rel_gap": 4.902e-11,
+  "marginalised": 57,
+  "precision_eig": [
+   76.127616,
+   160.657284,
+   266.118707,
+   501.690032,
+   724.767205,
+   6692.656246
+  ]
+ },
+ "code_sha256": {
+  "model2.py": "604729daef95a3fcab9064cf536394de398e346c33d8db1cbb8299dda24c8226",
+  "fidelity_laplace.py": "c3392fa7d5a1a520d5195d921c6259fc85f452d60c6626ec3528712b05ce1cf1"
+ },
+ "hyp_sha256": "97b462c21f9a5ddfdeb1a5964bcb5393ae6893f9d439ad6131f691d40c7c8f0f"
+}
