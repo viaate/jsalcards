@@ -378,7 +378,8 @@ closed weight and the calls' weight at 50%, 90% and 99%.
   days.
 - **The breakdown** by day, week (Monday to Sunday) or month: each period's Brier score per chance,
   who is ahead, the leader's wins of 8, the rows and the closed weight. Every column sorts on a click
-  (again to turn it), newest first by default; a period with no leader sorts last. Weeks and months
+  (again to turn it), newest first by default; a period with no leader has no wins, and sorts last
+  by them. Weeks and months
   come from the school day's own date string, with no time-zone arithmetic.
 
 On a made-up full winter (266 issues, Oct 28 to Apr 30, every comparison with 100 to 400 bins a
