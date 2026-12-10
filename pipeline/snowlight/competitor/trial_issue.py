@@ -564,8 +564,9 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
 ) -> tuple[dict[str, Any], dict[int, int]]:
     """The parity block (DECISIONS2 1, T-B1): the pass's record of the paired file against C
     recomputed here from the record's own inputs (its fit by sha256, its blend cycle read here
-    by this job's own reader, its phase, day and directory), tolerance 0; and the record's C of
-    each district where the record says C was served (T-N2: what the public saw).
+    by this job's own reader, its phase, day and directory), tolerance 0; and, once the record
+    is of this file and says C was served, the chance each of its districts showed, whatever
+    the verdict (T-N2: what the public saw, :func:`_seen`).
 
     Verdicts: ``none`` (no record of this file: a 404, or a record of another time, compared as
     a moment), ``not_ready``, ``explained`` (another model), ``unchecked`` (the record's cycle
@@ -586,10 +587,13 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
     if record.generated_at != made:
         cause = "the record is of another file"
         return _block("fault" if lined else "none", None, cause=cause, faults=no_record), {}
+    # The record is of this file: where it says C was served, the chance the public saw on
+    # each of its cells is scored from every verdict on (T-N2), never C the job computes.
+    seen = _seen(record, entries)
     if not record.ready:
-        return _block("not_ready", record), {}
+        return _block("not_ready", record), seen
     if record.model != setup.model_id:
-        return _block("explained", record, cause="model"), {}
+        return _block("explained", record, cause="model"), seen
     settings = setup.settings.model
     faults: list[dict[str, Any]] = []
     morning = trial.phase(made, pair.day, timedelta(minutes=settings.lead_minutes))
@@ -597,7 +601,7 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
         faults.append({"why": f"the record is of {record.day}"})
     if record.morning != morning:
         faults.append({"why": f"the record's morning is {record.morning}, not {morning}"})
-    other = directory.edition_of(record.directory)
+    other = directory.edition_of(record.directory, _content_of(record.directory))
     if other:
         faults.append({"why": f"the record's directory: {other}"})
     fit: trial.Fit | None = None
@@ -610,17 +614,17 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
     if record.cycle > c_cycle(pair):
         faults.append({"why": "the record's cycle is newer than the file could have read"})
     if faults:
-        return _block("fault", record, faults=faults), {}
+        return _block("fault", record, faults=faults), seen
     inputs, cycle = own
     if record.cycle != cycle:
         if read is None:
-            return _block("unchecked", record, cause="no blend read for the record's cycle"), {}
+            return _block("unchecked", record, cause="no blend read for the record's cycle"), seen
         try:
             hourly, got = read(pair.day, zips.zone, pair.issued_at, record.cycle)
         except Exception as error:  # the bucket: unchecked, never a fault
-            return _block("unchecked", record, cause=type(error).__name__), {}
+            return _block("unchecked", record, cause=type(error).__name__), seen
         if got != record.cycle:
-            return _block("unchecked", record, cause=f"the bucket gave {zulu(got)}"), {}
+            return _block("unchecked", record, cause=f"the bucket gave {zulu(got)}"), seen
         inputs = mapping.inputs_of(hourly)
     keep = _keep_of(picked, directory, zips, inputs)
     c_rec = _c_of(setup, keep, record.morning, trial.winter_of(pair.day), fit)
@@ -648,7 +652,6 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
             faults.append({**row, "why": "other snow or ice"})
         else:
             exact += 1
-    shown: dict[int, int] = {}
     if record.served == "C":
         for k, (a, c, _snow, _ice) in rows.items():
             entry = entries.get(k)
@@ -659,7 +662,6 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
                 faults.append({"k": k, "a": a, "c": c, "why": "a served C with no step"})
             elif step != 0 and round(float(entry["p_no_school"]) * 100) != c:
                 faults.append({"k": k, "a": a, "c": c, "why": "a step that is not the record's"})
-            shown[k] = c
     elif lined:
         faults.append({"why": "a step on a file the record says served A"})
     block = _block(
@@ -671,7 +673,34 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
         only_job=len(only_job),
         faults=faults[:FAULT_ROWS],
     )
-    return block, shown
+    return block, seen
+
+
+def _seen(record: PassRecord, entries: Mapping[int, Mapping[str, Any]]) -> dict[int, int]:
+    """Where the record of this file says C was served, the chance each of its cells showed:
+    the record's C where the file has the step, else A (C rounded to A, or a cell left at A)."""
+    if record.served != "C":
+        return {}
+    return {
+        k: c if trial.trial_points(entries[k]) != 0 else a
+        for k, (a, c, _snow, _ice) in record.rows.items()
+        if k in entries
+    }
+
+
+def _content_of(stamp: Mapping[str, Any]) -> str | None:
+    """The directory content digest the pass's record names (its ``content``: the pass's
+    ``learn.content_key``, a sha256 where the deployed directory has one, else its stamp, which
+    the edition check compares by itself)."""
+    found = stamp.get("content", stamp.get("content_sha256"))
+    hexdigits = set("0123456789abcdef")
+    if isinstance(found, str) and len(found) == SHA256_HEX and set(found) <= hexdigits:
+        return found
+    return None
+
+
+SHA256_HEX: Final = 64
+"""The length of a sha256 in hex."""
 
 
 def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the places and the forecast

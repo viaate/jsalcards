@@ -566,15 +566,17 @@ gains a `pass` block with one verdict:
   read by this job's own reader, its phase, day and directory) equals the record's, with
   tolerance 0, as do A and the districts; snow and ice agree to the stored rounding (input
   parity);
-- `fault`, with its rows (`k`, `a`, `c`, `c_job`): another day, phase or directory; a fit unknown
-  or newer than the file could have had; a newer cycle; a district in one set only; another A or
-  C; snow or ice beyond the rounding; a served cell whose C is not A with no step, or a step that
-  is not the record's C (T-N2); a file that served C with no record.
+- `fault`, with its rows (`k`, `a`, `c`, `c_job`): another day, phase or directory (its stamp,
+  and its content digest, which the record names `content`, where both sides know one); a fit
+  unknown or newer than the file could have had; a newer cycle; a district in one set only;
+  another A or C; snow or ice beyond the rounding; a served cell whose C is not A with no step,
+  or a step that is not the record's C (T-N2); a file that served C with no record.
 
-The C file's `c` is the record's C where C was served (what the public saw), else `c_job`. The
-score run puts the newest verdicts (day, issue, verdict, faults) in `switch.json`'s `parity` and in
-the scoreboard's `parity` with their counts, causes and the newest faults' rows, and warns on a
-fault. The pass serves C only while the newest 10 compared issues number at least 4, all within
+The C file's `c` is what the public saw wherever the record of that file says C was served,
+whatever the verdict (the step's C on a cell with a step, else A, which C rounded to), else
+`c_job`. The score run puts the newest verdicts (day, issue, verdict, faults) in `switch.json`'s
+`parity` and in the scoreboard's `parity` with their counts, causes and the newest faults' rows,
+and warns on a fault. The pass serves C only while the newest 10 compared issues number at least 4, all within
 the last 10 school days, with no fault (the parity gate). The scoreboard's `serving` is what the
 newest issue's file served by its record, with `serving_why`, and its `note` says so when
 `switch.json` says C and that issue served A.

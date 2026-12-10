@@ -98,6 +98,24 @@ def test_a_directory_of_another_edition_is_a_fault() -> None:
     assert "directory" in made.passed["faults"][0]["why"]
 
 
+def test_a_directory_of_other_content_is_a_fault_by_the_key_the_pass_writes() -> None:
+    # The pass writes the directory's content digest as ``content`` (its learn.content_key);
+    # a record of another content is a fault, one of the same compares.
+    world, pair, found, inputs, cycle = _base()
+    world = replace(world, directory=replace(world.directory, content_sha256="a" * 64))
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    stamp = {k: v for k, v in plain.directory.items() if k != "content_sha256"}
+    other = _record(pair, plain, directory={**stamp, "content": "b" * 64})
+    made = _check(world, pair, found, inputs, cycle, other)
+    assert made.passed["verdict"] == "fault"
+    assert "of other content" in made.passed["faults"][0]["why"]
+    same = _record(pair, plain, directory={**stamp, "content": "a" * 64})
+    assert _check(world, pair, found, inputs, cycle, same).passed["verdict"] == "compared"
+    # A pass whose directory had no digest writes its stamp as the content: the stamp decides.
+    stamped = _record(pair, plain, directory={**stamp, "content": "2026-10-14/6/4"})
+    assert _check(world, pair, found, inputs, cycle, stamped).passed["verdict"] == "compared"
+
+
 def test_a_newer_fit_than_the_file_could_have_had_is_a_fault_and_an_older_one_compares() -> None:
     world, pair, found, inputs, cycle = _base()
     made_at = datetime.fromisoformat(pair.predictions_at)
@@ -207,6 +225,36 @@ def test_after_a_switch_the_published_c_is_scored_and_a_step_less_cell_is_a_faul
     body["districts"] = [[r.k, r.a, r.a + 5, r.snow, r.ice] for r in a_made.rows]
     made = _check(world, pair, a_file, inputs, cycle, body)
     assert any("no step" in f["why"] for f in made.passed["faults"])
+
+
+@pytest.mark.parametrize(
+    ("change", "verdict"),
+    [
+        ({"cycle": "older"}, "unchecked"),
+        ({"morning": 0}, "fault"),
+        ({"model": "0" * 64}, "explained"),
+    ],
+)
+def test_a_served_record_scores_what_the_public_saw_whatever_the_verdict(
+    change: dict[str, Any], verdict: str
+) -> None:
+    # The record of this file says C was served, and every cell's C rounded to A, so no cell
+    # has a step: the public saw A on each, and that is what the rule scores, never C the job
+    # computes, on every verdict (T-N2).
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    if change.get("cycle") == "older":
+        change = {"cycle": trial_issue.zulu(cycle - timedelta(hours=1))}
+    body = _record(pair, plain, served="C", why="", **change)
+    body["districts"] = [[r.k, r.a, r.a, r.snow, r.ice] for r in plain.rows]
+    made = _check(world, pair, found, inputs, cycle, body, read=None)
+    assert made.passed["verdict"] == verdict
+    assert [row.c for row in made.rows] == [row.a for row in plain.rows]
+    assert [row.c_job for row in made.rows] == [row.c_job for row in plain.rows]
+    # A record of another file scores C the job computes, as with no record.
+    other = _record(pair, plain, served="C", generated_at="2026-12-07T02:37:00Z")
+    elsewhere = _check(world, pair, found, inputs, cycle, other, read=None)
+    assert [row.c for row in elsewhere.rows] == [row.c_job for row in plain.rows]
 
 
 def test_the_scoreboard_keeps_the_newest_verdicts_and_switch_json_carries_them() -> None:
