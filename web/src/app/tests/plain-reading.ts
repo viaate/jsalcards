@@ -227,3 +227,20 @@ export function unnamedDenials(block: string): string[] {
   }
   return found;
 }
+
+/**
+ * The class order a test step can break (DECISIONS2 answer 12). A no-alert day's chance is held
+ * under A's advisory chance with the same forecast, but after a switch an advisory day shows the
+ * test step's chance, which can be lower. So a sentence that says a day never goes above (is
+ * never more than) an advisory day says "before the test step". The advisory-to-warning order
+ * holds under the test step too, so a sentence comparing with a warning day is not held to it.
+ */
+const ABOVE_ADVISORY = /\bnever (?:goes above|more than)\b[^.]*\badvisory day/iu;
+const BEFORE_STEP = /\bbefore the test step\b/iu;
+
+/** The sentences of a row or section that order a day under an advisory day, unscoped. */
+export function unscopedOrders(block: string): string[] {
+  return block
+    .split(/(?<=[.?])\s+/u)
+    .filter((sentence) => ABOVE_ADVISORY.test(sentence) && !BEFORE_STEP.test(sentence));
+}

@@ -1214,7 +1214,12 @@ winter's rows.
   since 2018), and p_adv the same district's chance as a winter advisory day (`advisory_after`
   after a day off) with the same read (`serve._no_alert` asks `serve._adjusted`, which writes
   nothing for it, only where the uncapped ramp rises), so the classes keep their order: no
-  alert, then advisory, then warning (`forecast_adjust.no_alert_chance`). A raised day carries
+  alert, then advisory, then warning (`forecast_adjust.no_alert_chance`). This order holds for
+  A's chain only: the cap is A's advisory chance, and after a switch an active advisory day shows
+  C, which can be below it, so the How page says "before the test step" for it and the panel no
+  longer says it. The
+  advisory-to-warning order holds under C too (its warning term and its weight on A's chance are
+  both positive, with the same key and blend), and is said as it is. A raised day carries
   one line: on a snow code the snow coming as the deciding schools' range with no comparison
   (`snow_total`, `against: none`), on an ice code the ice; a raise with no line is not served.
   The 49% cap an earlier draft of this switch held is not served: the form evaluated below has
@@ -1229,13 +1234,14 @@ winter's rows.
 - **Off** (`snow_follow: false`): every setting and every file is today's, byte for byte
   (tests/predict/test_snow_follow.py, and the replays below).
 - **The words.** The panel's no-alert and day-after headlines say the forecast's snow or ice
-  raised the chance, and never past an advisory day; an alert day's snow line already says "less
-  snow than usual here, so the chance goes down". The How page says the chance follows how much
-  snow and ice the forecast has, on alert days more raising it and less than usual lowering it,
-  that 0.1 in of ice counts like 1 in of snow, that a no-alert day rises from half an inch of
-  snow or any ice by the snow buckets' steps (from 0.10 in of ice, the ice in place of the snow)
-  and never goes above an advisory day with the same forecast, that the 6-day and national checks
-  are on alert-day chances, and that a day the national check fails leaves the forecast out of
+  raised the chance (since stage 2, not that it never goes past an advisory day, which only A's
+  chain keeps); an alert day's snow line already says "less snow than usual here, so the chance
+  goes down". The How page says the chance follows how much snow and ice the forecast has, on
+  alert days more raising it and less than usual lowering it, that 0.1 in of ice counts like 1 in
+  of snow, that a no-alert day rises from half an inch of snow or any ice by the snow buckets'
+  steps (from 0.10 in of ice, the ice in place of the snow) and, before the test step, never goes
+  above an advisory day with the same forecast, that the 6-day and national checks are on
+  alert-day chances, and that a day the national check fails leaves the forecast out of
   every chance. (A failing check fills the usual snow with NaN at full shape, so
   `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
   chain's chance, a kept raise included. A district held out alone by `district_max` still takes
@@ -1548,8 +1554,9 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   under). The record counts a closing that names no reason on such a day as unknown, so its 1%
   is the floor, not a measured rate (modelfix, Dec 8, 2026). Where the 9 PM forecast's snow or
   ice raised it (snow follow, above), it says so instead: "No winter warning or advisory is out.
-  The forecast has snow or ice, so the chance goes up. It is never more than on an advisory day
-  with the same forecast."
+  The forecast has snow or ice, so the chance goes up." It no longer says the chance is never
+  more than on an advisory day with the same forecast: that cap is A's advisory chance, and after
+  a switch an advisory day can show C below it (the How page says it "before the test step").
 * **The habit box**, titled "Does {district} close easily or hold out?", reads the standing
   file's `record` for the kind of day the chance is counted over: the day's class, or on an
   ordinary day the class of the base's alert or weather (storm warnings where it names none).

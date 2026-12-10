@@ -759,8 +759,8 @@ CALM_FOLLOW = (
     " takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an"
     " inch, 2, 4, 6 and 9"
     " inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the"
-    " ice in place of the snow. More ice raises it more. It never goes above a winter advisory"
-    " day\u2019s chance with the same forecast."
+    " ice in place of the snow. More ice raises it more. Before the test step, it never goes above"
+    " a winter advisory day\u2019s chance with the same forecast."
 )
 """The How page's words on a no-alert day with the snow-follow switch on."""
 FOLLOW_AMOUNTS = (

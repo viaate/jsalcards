@@ -1595,7 +1595,7 @@ const headline = {
    * our competitor's board (modelfix)"). "Low" only where it is. */
   calm: (p: number, snowy = false) =>
     snowy
-      ? 'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up. It is never more than on an advisory day with the same forecast.'
+      ? 'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up.'
       : p <= LOW_POINTS
         ? 'No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.'
         : 'No winter warning or advisory is out. Floods, thunderstorms, wind and fog do not change this chance.',

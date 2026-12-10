@@ -327,7 +327,7 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
-  it('says a no-alert day the forecast snow raised goes up, never past an advisory day', () => {
+  it('says a no-alert day the forecast snow raised goes up, with no claim the test can break', () => {
     const snowy = {
       base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
       reasons: [
@@ -347,7 +347,7 @@ describe('the why in plain words', () => {
       lines: ['The forecast has 2 to 3 inches of snow.'],
     });
     expect(view?.headline).toBe(
-      'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up. It is never more than on an advisory day with the same forecast.',
+      'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up.',
     );
     expect(view?.rows.length).toBe(2);
     expect(view?.rows[1]?.points).toBe(6);

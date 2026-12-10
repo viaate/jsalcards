@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { bannedIn, measure, unnamedDenials } from '../app/tests/plain-reading';
+import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/plain-reading';
 import { chanceCopy, chanceFormat } from '../copy-chance';
 import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
 import { howCopy } from '../copy-how';
@@ -63,7 +63,9 @@ function forms(): string[] {
       `${row.ordFrom('districts in its county')} ${row.ordAlert(a)} ${row.ordShare(30, false)}`,
     );
   }
-  for (const p of [1, 12, 30, 50, 75, 99]) out.push(headline.calm(p), headline.after(p));
+  for (const p of [1, 12, 30, 50, 75, 99]) {
+    out.push(headline.calm(p), headline.calm(p, true), headline.after(p));
+  }
   for (const text of [row.offAll, row.unread, row.limit, row.noPast, row.coldDay, row.blizzard]) {
     out.push(text);
   }
@@ -875,6 +877,29 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
       unnamedDenials(block).map((clause) => `${clause} | ${block}`),
     );
     expect(failing).toEqual([]);
+  });
+
+  it('orders a no-alert day under an advisory day only before the test step', () => {
+    // The no-alert cap is A's advisory chance; after a switch an advisory day shows the test
+    // step's chance, which can be lower (DECISIONS2 answer 12).
+    for (const old of [
+      'It never goes above a winter advisory day’s chance with the same forecast.',
+      'It is never more than on an advisory day with the same forecast.',
+    ]) {
+      expect([old, unscopedOrders(old)]).toEqual([old, [old]]);
+    }
+    // The advisory-to-warning order holds under the test step too.
+    const warning =
+      'A winter advisory day never goes above a storm warning day with the same forecast.';
+    expect(unscopedOrders(warning)).toEqual([]);
+    const sections = howCopy.sections.map((section) =>
+      section.blocks.flatMap((block) => ('p' in block ? [block.p] : [])).join(' '),
+    );
+    const failing = [...new Set([...forms(), ...buildForms(), ...sections])].flatMap((block) =>
+      unscopedOrders(block).map((sentence) => `${sentence} | ${block}`),
+    );
+    expect(failing).toEqual([]);
+    expect(sections.join(' ')).toContain('Before the test step, it never goes above');
   });
 
   it('names the test step’s forecast apart from the weather service’s', () => {
