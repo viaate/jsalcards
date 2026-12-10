@@ -1228,6 +1228,32 @@ class Forecast(CompactModel):
                 raise ValueError("timing and the chart's heavy hours disagree")
 
 
+def trial_line(item: Forecast) -> TrialReason | None:
+    """A day's trial step (stage 2), or ``None``: always, before a switch."""
+    return next((r for r in item.why.reasons if isinstance(r, TrialReason)), None)
+
+
+def without_trial(item: Forecast) -> Forecast:
+    """The day as the chance without the trial (A): its chance less the trial step's points
+    (both whole percent, so exact), its late start ``delay_before`` where the trial held it, and
+    its lines but the trial's; everything else as it is. The day itself where it has no trial
+    step, so before a switch every reader of A reads the file as it was (docs/predict.md, "The
+    trial on the passes": A's chain stays A's)."""
+    line = trial_line(item)
+    if line is None:
+        return item
+    reasons = tuple(r for r in item.why.reasons if not isinstance(r, TrialReason))
+    shown = round(item.p_no_school * _WHOLE)
+    why = item.why.model_copy(update={"reasons": reasons})
+    return item.model_copy(
+        update={
+            "p_no_school": (shown - line.points) / _WHOLE,
+            "p_delay": item.p_delay if line.delay_before is None else line.delay_before,
+            "why": why,
+        }
+    )
+
+
 class NoThreat(CompactModel):
     """A day that is not a school day: a weekend, Thanksgiving Thursday and Friday, or 24
     December to 1 January."""

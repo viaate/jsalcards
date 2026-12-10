@@ -1,0 +1,449 @@
+"""C on the predict pass (stage 2, docs/predict.md "The trial on the passes"): the plan in the
+file's making, the dry run that changes no byte, the served step that adds up, A's chain read
+back through the step, the previous chance across regimes, the job's own C on the same values,
+the plausibility check, the issue window, the parity gate and the serving conditions. Every
+district, value and file here is made up."""
+
+import json
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, cast
+
+import numpy as np
+import pytest
+
+from predict import world
+from predict.test_forecast_adjust import forecast
+from predict.test_why_steps import _model
+from snowlight.competitor import mapping, places, trial_issue
+from snowlight.competitor.pairs import Issue, PairFile
+from snowlight.predict import serve, trial, trial_read, trial_serve
+from snowlight.predict.forecast_values import Forecasts
+from snowlight.predict.serve import ServeModel, TrialLast, forecast_file
+from snowlight.predict.situations import WeatherClass
+from snowlight.predict.zips import ZipPlaces, school_arrays
+from snowlight.schemas.predictions import (
+    Forecast,
+    PredictionsFile,
+    TrialReason,
+    trial_line,
+    without_trial,
+)
+
+DAYS = (date(2026, 1, 14), date(2026, 1, 15))
+EVENING = world.utc("2026-01-14T03:07:00")
+"""After 02:30 UTC on Jan 14 (the evening phase) and 9 PM everywhere the evening before."""
+MORNING = world.utc("2026-01-14T10:37:00")
+TOP = datetime(2026, 1, 14, 1, tzinfo=UTC)
+SETTINGS = trial.load_settings()
+MODEL = trial.load_model(SETTINGS.model.sha256)
+MODEL_ID = trial.model_sha256(SETTINGS)
+SETUP = trial_serve.Setup(SETTINGS, MODEL, MODEL_ID, trial.rule_sha256(SETTINGS))
+SNOW = np.array([3.0, 3.0, 6.5, 6.5, 1.0, 0.5, 9.0, 0.0, 0.0, 0.0, 0.0])
+ICE = np.array([0.0, 0.0, 0.05, 0.05, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0])
+T7 = np.array([20.0, 20.0, 25.0, 25.0, 30.0, 18.0, 10.0, 20.0, 20.0, 20.0, np.nan])
+"""Each made-up school's own window (each school its own point); the Alaska school is off the
+grid."""
+
+
+@pytest.fixture(scope="module")
+def model() -> ServeModel:
+    return _model()
+
+
+def fit(**changed: Any) -> trial.Fit:
+    """An in-season fit of the 2025-26 winter, made well before the files here."""
+    found = trial.Fit(
+        through=date(2026, 1, 12),
+        made_at=datetime(2026, 1, 13, 12, tzinfo=UTC),
+        winter="2025-26",
+        model=MODEL_ID,
+        beta=tuple(float(v) for v in MODEL.beta),
+        keys={"MO|2025-26": 0.8, "KS|2025-26": -0.4},
+        rows=40,
+        days=3,
+        state_days={"MO": 3, "KS": 1},
+    )
+    return replace(found, **changed).sealed()
+
+
+def directory(model: ServeModel) -> trial_read.PassDirectory:
+    arrays = school_arrays(model.directory.points)
+    zone = [model.time_zone[k] if k >= 0 else None for k in arrays.district.tolist()]
+    return trial_read.pass_directory(
+        "content-1",
+        model.directory.district_ids,
+        arrays.lat,
+        arrays.lon,
+        arrays.district,
+        arrays.kind,
+        zone,
+    )
+
+
+def plan(  # noqa: PLR0913 - what a plan is made of
+    model: ServeModel,
+    *,
+    served: bool,
+    fits: tuple[trial.Fit, ...] = (),
+    made: datetime = EVENING,
+    morning: int = 0,
+    snow: np.ndarray = SNOW,
+) -> trial_serve.Plan:
+    found = directory(model)
+    read = trial_serve.read_of(
+        DAYS[0], TOP, found, snow, ICE, T7, np.arange(len(snow), dtype=np.int64)
+    )
+    return trial_serve.plan_of(
+        DAYS[0], morning, SETUP, fits, made, read, found, served, "" if served else "dry"
+    )
+
+
+def made(  # noqa: PLR0913 - one file's inputs
+    model: ServeModel,
+    *,
+    trial_plan: trial_serve.Plan | None = None,
+    at: datetime = EVENING,
+    last: PredictionsFile | None = None,
+    last_regime: TrialLast | None = None,
+    out: list[tuple[int, int, int]] | None = None,
+    weather: WeatherClass = WeatherClass.SNOW_WARNING,
+) -> PredictionsFile:
+    """Every district in ``weather`` on both days, the forecast step read for the first day."""
+    classes = np.full((len(world.DISTRICTS), 2), int(weather), dtype=np.int64)
+    found = Forecasts({DAYS[0]: {1: forecast(6.0), 2: forecast(0.5)}})
+    return forecast_file(
+        model,
+        classes,
+        DAYS,
+        at,
+        closed_on=lambda _d: None,
+        last=last,
+        forecasts=found,
+        adjust=True,
+        trial=trial_plan,
+        trial_last=last_regime,
+        trial_out=out,
+    )
+
+
+# --- the dry run --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fits", [(), (fit(),)], ids=["base", "in-season"])
+@pytest.mark.parametrize(("at", "morning"), [(EVENING, 0), (MORNING, 1)], ids=["eve", "morn"])
+def test_a_dry_plan_changes_no_byte_and_its_c_is_the_job_s_own(
+    model: ServeModel, fits: tuple[trial.Fit, ...], at: datetime, morning: int
+) -> None:
+    out: list[tuple[int, int, int]] = []
+    dry = plan(model, served=False, fits=fits, made=at, morning=morning)
+    with_plan = made(model, trial_plan=dry, at=at, out=out)
+    assert with_plan.to_json_bytes() == made(model, at=at).to_json_bytes()
+    assert out, "C was computed for the active districts"
+    # The job's own C (trial_issue.c_file) on the file's JSON and the same values at the same
+    # points: equal for every active district, to the whole percent (T-N1: tolerance 0).
+    job = _job_c(model, with_plan, fits, at)
+    assert {k: (a, c) for k, a, c in out} == job
+
+
+def _job_c(
+    model: ServeModel, file: PredictionsFile, fits: tuple[trial.Fit, ...], at: datetime
+) -> dict[int, tuple[int, int]]:
+    arrays = school_arrays(model.directory.points)
+    stamp = file.directory.model_dump(mode="json")
+    found_directory = places.Directory(
+        school_ids=tuple(f"S{i}" for i in range(len(arrays.lat))),
+        district_ids=model.directory.district_ids,
+        lat=arrays.lat,
+        lon=arrays.lon,
+        district=arrays.district,
+        kind=arrays.kind,
+        generated_on=str(stamp["generated_on"]),
+    )
+    points = len(SNOW)
+    zips = ZipPlaces(
+        zone=("America/Chicago",) * points,
+        state=(None,) * points,
+        region=(None,) * points,
+        school_zip=np.arange(points, dtype=np.int64),
+    )
+    zeros = np.zeros(points)
+    inputs = mapping.Inputs(
+        s=zeros,
+        f=zeros,
+        st=zeros,
+        c=zeros,
+        t=T7,
+        storm_hours=np.zeros(points, dtype=np.int64),
+        snow=SNOW,
+        ice=ICE,
+        mixed=np.zeros(points, dtype=np.bool_),
+    )
+    pair = PairFile(
+        day=DAYS[0],
+        issue=Issue.EVENING if at < MORNING else Issue.MORNING,
+        issued_at=at,
+        cycle=TOP,
+        predictions_at=file.generated_at.isoformat(),
+        directory=stamp,
+        zcta_sha256="",
+        theirs=cast(Any, None),
+        ours=cast(Any, None),
+        temp7=T7,
+        storm_inputs={},
+    )
+    setup = trial_issue.Setup(MODEL, SETTINGS, MODEL_ID, fits)
+    found = json.loads(file.to_json_bytes())
+    cfile = trial_issue.c_file(setup, pair, found, found_directory, zips, inputs, TOP)
+    return {row.k: (row.a, row.c_job) for row in cfile.rows}
+
+
+def test_the_pass_s_predicate_is_the_job_s_on_every_district_day(model: ServeModel) -> None:
+    dry = plan(model, served=False)
+    for weather in WeatherClass:
+        file = made(model, weather=weather)
+        found = json.loads(file.to_json_bytes())
+        for entry, item in zip(found["districts"], file.districts, strict=True):
+            for day_json, day in zip(entry["days"], item.days, strict=True):
+                job = trial.active(day_json)
+                mine = dry.active(day) if isinstance(day, Forecast) else None
+                assert (None if job is None else job.warning) == mine, (weather, day_json)
+
+
+# --- serving ------------------------------------------------------------------------------
+
+
+def test_a_served_plan_puts_the_step_last_and_reads_back_to_a(model: ServeModel) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    out: list[tuple[int, int, int]] = []
+    c_file = made(model, trial_plan=served, out=out)
+    a_file = made(model)
+    again = PredictionsFile.from_json_bytes(c_file.to_json_bytes())
+    assert again == c_file
+    moved = 0
+    for c_entry, a_entry in zip(c_file.districts, a_file.districts, strict=True):
+        for c_day, a_day in zip(c_entry.days, a_entry.days, strict=True):
+            assert isinstance(c_day, Forecast)
+            assert isinstance(a_day, Forecast)
+            step = trial_line(c_day)
+            if step is None:
+                assert c_day == a_day
+                continue
+            moved += 1
+            assert c_day.why.reasons[-1] is step
+            assert len(c_day.why.reasons) <= 6
+            assert c_day.why.total() == round(c_day.p_no_school * 100)
+            assert step.state in {"MO", "KS", "UT"}
+            assert step.days == {"MO": 3, "KS": 1}.get(step.state, 0)
+            assert c_day.p_delay == min(a_day.p_delay, round(1 - c_day.p_no_school, 2))
+            if c_day.p_delay < a_day.p_delay:
+                assert step.delay_before == a_day.p_delay
+            assert without_trial(c_day) == a_day
+    assert moved == sum(1 for _k, a, c in out if a != c)
+    assert moved > 0
+    # A's kept lines after a C pass are exactly those after an A pass (P-B3).
+    assert serve._kept(c_file, model) == serve._kept(a_file, model)
+
+
+def test_the_job_scores_the_shown_c_and_reads_a_back_from_the_file(model: ServeModel) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    out: list[tuple[int, int, int]] = []
+    c_file = made(model, trial_plan=served, out=out)
+    job = _job_c(model, c_file, (fit(),), EVENING)
+    assert {k: (a, c) for k, a, c in out} == job
+
+
+def _previous(file: PredictionsFile) -> dict[int, Any]:
+    return {
+        entry.district: entry.days[0].previous
+        for entry in file.districts
+        if isinstance(entry.days[0], Forecast)
+    }
+
+
+def test_no_previous_chance_is_made_across_a_regime_change(model: ServeModel) -> None:
+    first = made(model)  # A
+    later = EVENING + timedelta(minutes=30)
+    switched = plan(model, served=True, fits=(fit(),), made=later)
+    on = made(model, trial_plan=switched, at=later, last=first)
+    lined = {e.district for e in on.districts if trial_line(cast(Forecast, e.days[0]))}
+    assert lined
+    # A switch: the chance moved to C, but that is no change in the weather.
+    assert all(_previous(on)[k] is None for k in lined)
+    regime = TrialLast(on.generated_at, switched.regime)
+    # The same regime, a new blend cycle that moves C: a forecast change, so an "Up from".
+    later2 = later + timedelta(minutes=30)
+    wetter = plan(model, served=True, fits=(fit(),), made=later2, snow=SNOW * 2)
+    again = made(model, trial_plan=wetter, at=later2, last=on, last_regime=regime)
+    changed = [
+        k
+        for k in lined
+        if round(cast(Forecast, again.districts[k].days[0]).p_no_school * 100)
+        != round(cast(Forecast, on.districts[k].days[0]).p_no_school * 100)
+    ]
+    assert changed
+    assert all(_previous(again)[k] is not None for k in changed)
+    # After a restart (the last file's regime not known), or another fit, or the morning phase:
+    # no new previous chance.
+    for regime_now, step in (
+        (None, wetter),
+        (
+            regime,
+            plan(
+                model,
+                served=True,
+                fits=(fit(made_at=fit().made_at + timedelta(hours=1)),),
+                made=later2,
+                snow=SNOW * 2,
+            ),
+        ),
+        (regime, replace(wetter, morning=1)),
+    ):
+        found = made(model, trial_plan=step, at=later2, last=on, last_regime=regime_now)
+        assert all(
+            _previous(found)[k] is None
+            for k in changed
+            if trial_line(cast(Forecast, found.districts[k].days[0]))
+        )
+    # A revert (or a fall-back pass): A again, and no "Down from" for it.
+    back = made(model, at=later2, last=on, last_regime=regime)
+    assert all(_previous(back)[k] is None for k in lined)
+
+
+def test_the_day_before_going_back_to_a_is_a_regime_change(model: ServeModel) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    on = made(model, trial_plan=served)
+    lined = {e.district for e in on.districts if trial_line(cast(Forecast, e.days[0]))}
+    later = EVENING + timedelta(days=1)
+    # A day later D* is the next day; the day before has no step now.
+    moved = serve._trial_lined(on)
+    assert {k for k, _d in moved} == lined
+    shifted = forecast_file(
+        model,
+        np.full((len(world.DISTRICTS), 2), int(WeatherClass.SNOW_WARNING), dtype=np.int64),
+        DAYS,
+        later,
+        closed_on=lambda _d: None,
+        last=on,
+    )
+    assert all(_previous(shifted)[k] is None for k in lined)
+
+
+# --- the latch and the plausibility --------------------------------------------------------
+
+
+class Broken:
+    """A plan whose C raises (a bug): everything else is the plan's."""
+
+    def __init__(self, inner: trial_serve.Plan, failed: list[Exception]) -> None:
+        self.inner = inner
+        self.failed = failed.append
+        self.day, self.served, self.regime = inner.day, inner.served, inner.regime
+        self.ok, self.active, self.line = inner.ok, inner.active, inner.line
+
+    def chances(self, *_args: object) -> np.ndarray:
+        raise RuntimeError("a trial bug")
+
+
+def test_a_dry_c_that_raises_changes_nothing_and_a_served_one_raises(model: ServeModel) -> None:
+    failed: list[Exception] = []
+    dry = Broken(plan(model, served=False), failed)
+    out: list[tuple[int, int, int]] = [(9, 9, 9)]
+    assert made(model, trial_plan=dry, out=out).to_json_bytes() == made(model).to_json_bytes()  # type: ignore[arg-type]
+    assert out == []
+    assert len(failed) == 1
+    served = Broken(plan(model, served=True, fits=(fit(),)), failed)
+    with pytest.raises(RuntimeError, match="a trial bug"):
+        made(model, trial_plan=served)  # type: ignore[arg-type]
+
+
+def test_a_wild_key_fails_plausibility_and_the_base_passes(model: ServeModel) -> None:
+    anchor = model.anchor
+    assert anchor is not None
+
+    def judge(c: np.ndarray, a: np.ndarray, days: np.ndarray) -> tuple[str, ...]:
+        assert anchor is not None
+        return serve._adjust_check(anchor, c, a, days, 0).failing
+
+    # C under A everywhere never fails: a clause fails only where C comes to more than A.
+    low = plan(model, served=True, fits=(fit(keys={"MO|2025-26": -4.0, "KS|2025-26": -4.0}),))
+    assert trial_serve.plausible(low, model.adjust_check, judge) is None
+    # A key near the bound in a state with many alert days takes a district past 6 days off.
+    wild = plan(model, served=True, fits=(fit(keys={"MO|2025-26": 4.0, "KS|2025-26": 4.0}),))
+    found = trial_serve.plausible(wild, model.adjust_check, judge)
+    assert found is not None
+    assert "district_max" in found
+    assert "cannot be judged" in str(trial_serve.plausible(low, None, judge))
+
+
+# --- the issue window, the parity gate and the record --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("at", "issue"),
+    [
+        ("2026-12-11T02:29:59", None),
+        ("2026-12-11T02:30:00", "evening"),
+        ("2026-12-11T03:00:00", "evening"),
+        ("2026-12-11T03:00:01", None),
+        ("2026-12-11T10:37:00", "morning"),
+    ],
+)
+def test_the_beside_record_is_only_for_files_the_pairs_job_can_pair(
+    at: str, issue: str | None
+) -> None:
+    found = trial_serve.issue_of(world.utc(at), timedelta(minutes=30))
+    assert (None if found is None else found[1]) == issue
+
+
+def _verdicts(days: list[str], faults: int = 0) -> list[dict[str, Any]]:
+    return [
+        {"day": d, "issue": "evening", "verdict": "fault" if i < faults else "compared"}
+        for i, d in enumerate(days)
+    ]
+
+
+def test_the_parity_gate_needs_four_recent_compared_issues_and_no_fault() -> None:
+    serving = SETTINGS.serving
+    day = date(2026, 12, 18)
+    recent = ["2026-12-17", "2026-12-16", "2026-12-15", "2026-12-14"]
+    assert trial_serve.parity_gate(_verdicts(recent), day, serving) is None
+    assert "only 3" in str(trial_serve.parity_gate(_verdicts(recent[:3]), day, serving))
+    assert "fault" in str(trial_serve.parity_gate(_verdicts(recent, faults=1), day, serving))
+    # Old verdicts (past the last 10 school days) do not count: a gate filled long ago is shut.
+    old = ["2026-11-20", "2026-11-19", "2026-11-18", "2026-11-17"]
+    assert "only 0" in str(trial_serve.parity_gate(_verdicts(old), day, serving))
+    # Explained and none issues are not compared issues.
+    none = [{"day": d, "issue": "evening", "verdict": "none"} for d in recent]
+    assert "only 0" in str(trial_serve.parity_gate(none, day, serving))
+
+
+def test_the_record_is_written_for_the_issue_s_own_day_only(model: ServeModel) -> None:
+    run = trial_serve.TrialRun(SETUP, "", None, clock=lambda: 0.0)
+    at = world.utc("2026-01-14T02:37:00")
+    dry = plan(model, served=False, made=at)
+    out: list[tuple[int, int, int]] = []
+    file = made(model, trial_plan=dry, at=at, out=out)
+    record = run.record(file, dry, out, "content-1")
+    assert record is not None
+    body = json.loads(record)
+    assert (body["day"], body["issue"], body["served"], body["morning"]) == (
+        "2026-01-14",
+        "evening",
+        "A",
+        0,
+    )
+    assert body["columns"] == ["k", "a", "c", "snow", "ice"]
+    assert [row[:3] for row in body["districts"]] == [list(x) for x in sorted(out)]
+    assert body["generated_at"] == "2026-01-14T02:37:00Z"
+    # On a day before (Dec 24's evening: D* is the day before), or out of the window: none.
+    other = replace(dry, day=DAYS[1])
+    assert run.record(file, other, out, "content-1") is None
+    late = made(model, trial_plan=dry, at=EVENING)
+    assert run.record(late, dry, out, "content-1") is None
+
+
+def test_a_step_is_a_trial_reason_of_the_district_s_state(model: ServeModel) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    step = served.line(1, 7, None)
+    assert step == TrialReason(kind="trial", points=7, state="MO", days=3)

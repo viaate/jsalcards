@@ -61,7 +61,13 @@ from snowlight.predict.serve import (
 )
 from snowlight.predict.situations import Situation, WeatherClass, Window, counts
 from snowlight.predict.why import ALERT_KIND
-from snowlight.schemas.predictions import ClassBase, Forecast, PredictionsFile
+from snowlight.schemas.predictions import (
+    ClassBase,
+    Forecast,
+    PredictionsFile,
+    trial_line,
+    without_trial,
+)
 
 FOLDER: Final = PIPELINE_ROOT / "out" / "internal" / "predict" / "frozen"
 INDEX: Final = "index.json"
@@ -448,6 +454,10 @@ class PassInputs:
     """The shadow arms (each-school P6a, :mod:`snowlight.predict.lines`), written to the folder
     ``es/`` beside the day (kind ``frozen_es``); ``None``: none written. Nothing served reads
     them, and the district day is written the same with or without them."""
+    trial: str | None = None
+    """The trial's state that pass where the file served C on any district (stage 2: ``C``, or
+    ``A`` and why), the header's ``trial``; ``None`` (every pass before a switch) writes none, so
+    the record is byte for byte as before."""
 
 
 class EsArms(Protocol):
@@ -696,7 +706,10 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0917 - one district's fields, each where
 ) -> dict[str, object]:
     model, made = inputs.model, inputs.made
     row: dict[str, object] = {"l": model.directory.district_ids[i]}
-    item = made.districts[i].days[d] if i < len(made.districts) else None
+    shown = made.districts[i].days[d] if i < len(made.districts) else None
+    # A's chain (P-B3): every field below is A's, read through the trial's step; a day C served
+    # also keeps the chance shown (``pc``) and the step's points (``tr``).
+    item = without_trial(shown) if isinstance(shown, Forecast) else shown
     if not isinstance(item, Forecast):
         row.update(s=0, why="no_chance", v={})
         return row
@@ -725,6 +738,9 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0917 - one district's fields, each where
         row["o"] = _r(float(offsets[i, CLASSES.index(klass)]), TERM_ROUND)
     if item.why.reasons:
         row["rs"] = [[reason.kind, reason.points] for reason in item.why.reasons]
+    step = trial_line(shown) if isinstance(shown, Forecast) else None
+    if step is not None and isinstance(shown, Forecast):
+        row.update(pc=round(shown.p_no_school * 100), tr=step.points)
     if "said_open" in kinds:
         row["sa"] = 1
     if detail is not None:
@@ -1130,6 +1146,7 @@ def _header(  # noqa: PLR0913, PLR0917 - the pass, the freeze and its counts
         "why": hidden,
         "maker": None if inputs.maker == "model" else inputs.maker,
         "rows": rows,
+        "trial": inputs.trial,
         "switch": {
             head.name: {"arm": head.arm, "sha256": head.sha256, "model_sha256": head.model_sha256}
             for head in inputs.heads

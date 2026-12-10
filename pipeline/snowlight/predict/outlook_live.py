@@ -44,7 +44,7 @@ from snowlight.predict.outlook_serve import (
 )
 from snowlight.predict.serve import FLOOR, ServeModel
 from snowlight.predict.situations import Window, morning_record
-from snowlight.schemas.predictions import Forecast, PredictionsFile
+from snowlight.schemas.predictions import Forecast, PredictionsFile, without_trial
 
 type ReadForecast = Callable[
     [ServeModel, tuple[date, ...], datetime, Callable[[date, str], datetime] | None,
@@ -275,12 +275,13 @@ def percent_values(p: npt.NDArray[np.float64]) -> npt.NDArray[np.int64]:
 
 
 def published_percent(made: PredictionsFile, districts: int, d: int) -> npt.NDArray[np.int64]:
-    """The published chance of each district on day ``d`` of a file, in whole percent."""
+    """The published chance of each district on day ``d`` of a file, in whole percent: A's,
+    through the trial's step (T-N7: the outlook record measures A's chain)."""
     found = np.full(districts, NOT_TAKEN8, dtype=np.int64)
     for entry in made.districts:
         item = entry.days[d]
         if isinstance(item, Forecast) and entry.district < districts:
-            found[entry.district] = round(item.p_no_school * 100)
+            found[entry.district] = round(without_trial(item).p_no_school * 100)
     return found
 
 

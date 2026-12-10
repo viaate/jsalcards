@@ -22,6 +22,7 @@ stays the same in each; only a file over the budget even without both is dark.
 Nothing here touches the network: the caller hands every input in.
 """
 
+import functools
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -123,7 +124,10 @@ from snowlight.schemas.predictions import (
     PredictionsFile,
     PreviousChance,
     SchoolForecast,
+    TrialReason,
     Why,
+    trial_line,
+    without_trial,
 )
 from snowlight.schemas.vocab import Reason
 
@@ -139,6 +143,58 @@ CONTIGUOUS: Final = (-125.0, 24.3, -66.8, 49.5)
 SITUATION_POSITION: Final = {item.key: i for i, item in enumerate(SITUATIONS)}
 OUTLOOK_REASON: Final = (Reason.WINTER_STORM, Reason.ICE, Reason.EXTREME_COLD)
 """The weather an outlook line's forecast kind names (snow, ice, feels)."""
+
+
+class TrialPlan(Protocol):
+    """C on one pass (:class:`snowlight.predict.trial_serve.Plan`, docs/predict.md "The trial on
+    the passes"): the one day ``day`` whose C phase is open, whether C is ``served`` (else the
+    dry run: computed and noted, the file unchanged), and the regime (the fit's sha256 and the
+    phase) a previous chance is never made across."""
+
+    @property
+    def day(self) -> date: ...
+
+    @property
+    def served(self) -> bool: ...
+
+    @property
+    def regime(self) -> str: ...
+
+    def ok(self, index: int) -> bool:
+        """Whether the district can take C: a state with a climate region, snow on the grid
+        and an eligible school (the job's ``c_file`` keeps the same)."""
+        ...
+
+    def active(self, item: Forecast) -> float | None:
+        """The day's warning input where C applies to it (``trial.active_of``), else ``None``."""
+        ...
+
+    def chances(
+        self,
+        index: npt.NDArray[np.int64],
+        a: npt.NDArray[np.int64],
+        warning: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.int64]:
+        """C in whole percent for every active district of the file, in one vector call."""
+        ...
+
+    def line(self, index: int, points: int, delay_before: float | None) -> TrialReason:
+        """The district's trial step."""
+        ...
+
+    @property
+    def failed(self) -> Callable[[Exception], None]:
+        """Told when the dry computation raised (the run's latch): the file is made as A."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class TrialLast:
+    """The last file's trial regime, as the process that made it knows it (``None`` after a
+    restart: another regime wherever either file has a trial step)."""
+
+    generated_at: datetime
+    regime: str
 
 
 class OutlookLines(Protocol):
@@ -1087,6 +1143,13 @@ class AdjustCheck:
     """The clauses that fail (:data:`snowlight.predict.anchor.CLAUSES` and ``district_max``)."""
     capped: int
     """Districts left unadjusted for ``district_max`` alone."""
+    mean: Floats | None = field(default=None, compare=False, repr=False)
+    """(districts, classes): the means the check judged (each class's adjusted mean, its level
+    where not adjusted), kept for the trial's own check on C (stage 2)."""
+    level: Floats | None = field(default=None, compare=False, repr=False)
+    """(districts, classes): the class levels."""
+    days: Floats | None = field(default=None, compare=False, repr=False)
+    """(districts, classes): each district's exposure days a winter (NaN where not known)."""
 
     def line(self) -> str:
         """One log line."""
@@ -1287,7 +1350,7 @@ def _adjust_check(
         at_level = (level[mask] * known[mask]).sum(axis=1)
         if bool(((most > rules.district_max + 1e-9) & (most > at_level + 1e-9)).any()):
             failing.append("district_max")
-    return AdjustCheck(summary, tuple(failing), capped)
+    return AdjustCheck(summary, tuple(failing), capped, mean=mean, level=level, days=days)
 
 
 def _classed_rates(  # noqa: PLR0913, PLR0917 - the anchor, the places and their rates
@@ -1549,13 +1612,31 @@ def _class_base(item: Forecast) -> tuple[str, int] | None:
 
 
 def _earlier(item: Forecast, at: datetime) -> Earlier:
+    # The chance shown (C where the trial's step served), and whether A had lines: a trial step
+    # alone never reads as A having had lines (A's own rules, the forecast arriving at 9 PM or a
+    # lost read, see A's lines only).
     return (
         item.p_no_school,
         item.previous,
         at,
         item.why.base.kind == "class",
         bool(item.reasons),
-        bool(item.why.reasons),
+        any(reason.kind != TRIAL_KIND for reason in item.why.reasons),
+    )
+
+
+TRIAL_KIND: Final = "trial"
+
+
+def _trial_lined(last: PredictionsFile | None) -> frozenset[tuple[int, date]]:
+    """The district-days the last file served C on (a trial step)."""
+    if last is None:
+        return frozenset()
+    return frozenset(
+        (entry.district, day)
+        for entry in last.districts
+        for day, item in zip(last.days, entry.days, strict=True)
+        if isinstance(item, Forecast) and trial_line(item) is not None
     )
 
 
@@ -1623,7 +1704,7 @@ def _previous_schools(
     return found, bases
 
 
-def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the lookups
+def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, the days, the lookups
     model: ServeModel,
     classes: npt.NDArray[np.int64],
     days: Sequence[date],
@@ -1646,6 +1727,9 @@ def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the l
     read_last: frozenset[tuple[int, date]] | None = None,
     noted: dict[tuple[int, date], "Noted"] | None = None,
     standing: str | None = None,
+    trial: TrialPlan | None = None,
+    trial_last: TrialLast | None = None,
+    trial_out: list[tuple[int, int, int]] | None = None,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
     ``private_classes`` (from :func:`unit_classes`) every served private school; ``fit``: what
@@ -1690,6 +1774,15 @@ def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the l
     the why's ``fc``, or ``snow``, ``feels``, ``ice`` and ``held``), and where any day's
     forecast is left out for a failing plausibility clause (``fc`` 5), the file names them.
 
+    ``trial`` (stage 2, docs/predict.md "The trial on the passes"): C on the day whose C phase
+    is open. Once every district-day is made as A, C is computed in one vector call over the
+    day's active districts (each noted in ``trial_out``, cleared first, as ``(k, a, c)``); where
+    C is served and differs from A, that day is made again with the trial's step last, its
+    chance C and its late start held under 1 - C. Dry, nothing in the file changes. A previous
+    chance is never made across a regime change (C served on one file and not the other, or
+    another fit or phase: ``trial_last``, the last file's regime this process knows), the
+    level-moved rule's way. With no trial step in either file, nothing here changes a byte.
+
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
     """
@@ -1704,6 +1797,8 @@ def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the l
         for day in days
     }
     moved = _moved_classes(model, classes, days, after_sets, bases)
+    lined = _trial_lined(same)
+    held_calls: dict[int, Callable[..., Forecast]] = {}
     entries: list[DistrictForecast] = []
     carried = 0
     for index in range(len(model.directory.district_ids)):
@@ -1747,47 +1842,50 @@ def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the l
                         situation.key not in forecast_adjust.SKIP
                     ):
                         read = Read(fc=1)
-            outlooks.append(
-                _forecast(
-                    _Cell(
-                        p=float(model.p[index, k]),
-                        q=float(model.q[index, k]),
-                        q_rate=float(model.q_rate[index, k]) if model.q_rate.size else None,
-                        own=bool(model.own[index, k]),
-                        scope=SCOPES[int(model.scope[index, k])],
-                        counted=SITUATIONS[counted],
-                        live=bool(model.anchored and model.anchored[counted]),
-                        records=model.records[index] if fit.records else {},
-                        of="districts",
-                        whole=bool(model.whole[index, k]) if model.whole.size else False,
-                        thin=bool(model.thin.size and model.thin[index, k]),
-                        classed=bool(model.classed and model.classed[k]),
-                        standing=STANDINGS[int(model.standing[index, k])]
-                        if model.standing.size
-                        else "usual",
-                        usual=model.usual[k] if model.usual else None,
-                        tropical=bool(model.tropical.size and model.tropical[index]),
-                    ),
-                    situation,
-                    day,
-                    earlier.get((index, day)),
-                    generated,
-                    said_open=said.district(day, index),
-                    terms=model.terms if extra is not None else NO_TERMS,
-                    extra=extra,
-                    limits=(model.artifact.settings.floor, model.artifact.settings.ceiling),
-                    announces=announces_at(usual, day, model.time_zone[index]),
-                    outlook=None
-                    if line is None or outlook is None
-                    else (float(outlook.p[index, d]), float(outlook.delay[index, d]), line),
-                    adjusted=moved_by,
-                    forecast_read=forecast_read,
-                    last_read=read_last is not None and (index, day) in read_last,
-                    snapshot=snapshot,
-                    level_moved=_level_moved(moved, bases.get((index, day)), weather),
-                    read=read,
-                )
+            call = functools.partial(
+                _forecast,
+                _Cell(
+                    p=float(model.p[index, k]),
+                    q=float(model.q[index, k]),
+                    q_rate=float(model.q_rate[index, k]) if model.q_rate.size else None,
+                    own=bool(model.own[index, k]),
+                    scope=SCOPES[int(model.scope[index, k])],
+                    counted=SITUATIONS[counted],
+                    live=bool(model.anchored and model.anchored[counted]),
+                    records=model.records[index] if fit.records else {},
+                    of="districts",
+                    whole=bool(model.whole[index, k]) if model.whole.size else False,
+                    thin=bool(model.thin.size and model.thin[index, k]),
+                    classed=bool(model.classed and model.classed[k]),
+                    standing=STANDINGS[int(model.standing[index, k])]
+                    if model.standing.size
+                    else "usual",
+                    usual=model.usual[k] if model.usual else None,
+                    tropical=bool(model.tropical.size and model.tropical[index]),
+                ),
+                situation,
+                day,
+                earlier.get((index, day)),
+                generated,
+                said_open=said.district(day, index),
+                terms=model.terms if extra is not None else NO_TERMS,
+                extra=extra,
+                limits=(model.artifact.settings.floor, model.artifact.settings.ceiling),
+                announces=announces_at(usual, day, model.time_zone[index]),
+                outlook=None
+                if line is None or outlook is None
+                else (float(outlook.p[index, d]), float(outlook.delay[index, d]), line),
+                adjusted=moved_by,
+                forecast_read=forecast_read,
+                last_read=read_last is not None and (index, day) in read_last,
+                snapshot=snapshot,
+                level_moved=_level_moved(moved, bases.get((index, day)), weather),
+                read=read,
             )
+            # A on every day first; a day the last file served C on is another regime now.
+            outlooks.append(call(trial_moved=(index, day) in lined))
+            if trial is not None and trial.served and day == trial.day:
+                held_calls[index] = call
             night = nights.get(day, index) if fit.nights else None
             made = outlooks[-1]
             if night is not None and isinstance(made, Forecast):
@@ -1801,6 +1899,33 @@ def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the l
                 days=tuple(outlooks),
             )
         )
+    if trial_out is not None:
+        trial_out.clear()
+    if trial is not None and trial.day in days:
+        regime = (
+            trial_last.regime
+            if trial_last is not None
+            and same is not None
+            and trial_last.generated_at == same.generated_at
+            else None
+        )
+        try:
+            _with_trial(
+                entries,
+                list(days),
+                trial,
+                held_calls,
+                nights if fit.nights else None,
+                lined,
+                regime,
+                trial_out,
+            )
+        except Exception as error:  # the dry C never touches the file; a served one is retried as A
+            if trial.served:
+                raise
+            if trial_out is not None:
+                trial_out.clear()
+            trial.failed(error)
     schools: tuple[SchoolForecast, ...] = ()
     table: tuple[Forecast | NoThreat, ...] = ()
     zones: tuple[str, ...] = ()
@@ -1834,6 +1959,50 @@ def forecast_file(  # noqa: PLR0913 - the model, the classes, the days and the l
         standing=standing,
         forecast_check=_forecast_check(model, entries),
     )
+
+
+def _with_trial(  # noqa: PLR0913, PLR0917 - the file's days, the plan and what it reads
+    entries: list[DistrictForecast],
+    days: list[date],
+    trial: TrialPlan,
+    calls: Mapping[int, Callable[..., Forecast]],
+    nights: Nights | None,
+    lined: frozenset[tuple[int, date]],
+    regime: str | None,
+    out: list[tuple[int, int, int]] | None,
+) -> None:
+    """C on the trial's day (:func:`forecast_file`'s ``trial``): the day's active districts as
+    made (A), C for them all in one vector call, noted; where served and C is not A, the day is
+    made again with the trial's step (``calls``: each district's day as it was made)."""
+    d = days.index(trial.day)
+    picked: list[tuple[int, int, float]] = []
+    for index, entry in enumerate(entries):
+        item = entry.days[d]
+        if not isinstance(item, Forecast) or not trial.ok(index):
+            continue
+        warning = trial.active(item)
+        if warning is not None:
+            picked.append((index, round(item.p_no_school * 100), warning))
+    if not picked:
+        return
+    ks = np.array([index for index, _a, _w in picked], dtype=np.int64)
+    a = np.array([a for _index, a, _w in picked], dtype=np.int64)
+    c = trial.chances(ks, a, np.array([w for _index, _a, w in picked], dtype=np.float64))
+    if out is not None:
+        out.extend(zip(ks.tolist(), a.tolist(), c.tolist(), strict=True))
+    if not trial.served:
+        return
+    for index, a_k, c_k in zip(ks.tolist(), a.tolist(), c.tolist(), strict=True):
+        if c_k == a_k:
+            continue
+        same = (index, trial.day) in lined and regime == trial.regime
+        made = calls[index](trial=(c_k, index, trial.line), trial_moved=not same)
+        night = nights.get(trial.day, index) if nights is not None else None
+        if night is not None:
+            made = made.model_copy(update={"night": night})
+        entry = entries[index]
+        changed = (*entry.days[:d], made, *entry.days[d + 1 :])
+        entries[index] = entry.model_copy(update={"days": changed})
 
 
 def _forecast_check(
@@ -1928,7 +2097,9 @@ def _kept(last: PredictionsFile | None, model: ServeModel) -> Kept:
     )
     for entry in last.districts:
         zone = model.time_zone[entry.district]
-        for day, item in zip(last.days, entry.days, strict=True):
+        for day, shown in zip(last.days, entry.days, strict=True):
+            # A's lines and chance (P-B3): a C pass keeps exactly what an A pass would.
+            item = without_trial(shown) if isinstance(shown, Forecast) else shown
             if (
                 calm
                 and isinstance(item, Forecast)
@@ -2611,7 +2782,7 @@ def _level_moved(
     return last is not None and last[0] in moved and last[0] == CLASS_OF_WEATHER.get(int(weather))
 
 
-def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chance
+def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its last chance
     cell: _Cell,
     situation: Situation,
     day: date,
@@ -2630,6 +2801,8 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
     last_read: bool = False,
     level_moved: bool = False,
     read: Read | None = None,
+    trial: tuple[int, int, Callable[[int, int, float | None], TrialReason]] | None = None,
+    trial_moved: bool = False,
 ) -> Forecast:
     """One unit's forecast for one school day. ``said_open``: the unit said school is on that
     day, so its chance of no school is the floor and of a delay 0 (:mod:`snowlight.predict.
@@ -2643,7 +2816,11 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
     ``snapshot``: its class snapshot, where the adjustment is on for it; ``last_read``: the
     pass that made the last file read its forecast too; ``level_moved``: the last file served
     the day from the same storm class's level, and that level moved since
-    (:func:`_level_moved`)."""
+    (:func:`_level_moved`). ``trial``: C in whole percent, the district and its step's maker
+    (stage 2): the chance shown is C, the late start A's held under 1 - C, and the trial's step
+    is the last line; ``trial_moved``: the last file and this one differ in whether C served
+    the day, or served it under another fit or phase (a regime change, never a change in the
+    weather: no new previous chance, the level-moved rule's way)."""
     p, q = cell.p, cell.q
     floor = FLOOR if said_open else None
     lines = None
@@ -2664,6 +2841,13 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
             q_rate=cell.q_rate,
         )
     shown = floor if floor is not None else p if lines is None else lines.p_no_school
+    delay = 0.0 if said_open else q if lines is None else lines.p_delay
+    step: TrialReason | None = None
+    if trial is not None and floor is None:
+        c, index, make_step = trial
+        held = min(delay, round(1 - c / 100, 2))
+        step = make_step(index, c - round(shown * 100), delay if held < delay else None)
+        shown, delay = c / 100, held
     record = record_for(cell.records.get(cell.counted.key, ()), day) if cell.own else None
     previous: PreviousChance | None = None
     if earlier is not None and not said_open:
@@ -2702,7 +2886,7 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
             # as it worsening. A quiet day's chance before an alert came, or a storm day's
             # before it passed, is one: "Up from 3% at 5 PM" stays.
             previous = None
-        elif level_moved and cell.classed:
+        elif (level_moved and cell.classed) or trial_moved:
             # The class level itself moved since the last file (a refit on a newly labeled
             # date, a take-back, a deploy): not a change in the weather, so no new "Up from"
             # is made from the last file. A previous chance that file already carried stays
@@ -2735,6 +2919,8 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
     )
     if lines is not None:
         why = Why(base=why.base, reasons=lines.reasons)
+    if step is not None:
+        why = Why(base=why.base, reasons=(*why.reasons, step))
     if (
         read is not None
         and floor is None
@@ -2753,7 +2939,7 @@ def _forecast(  # noqa: PLR0912, PLR0913 - one unit, one day, and its last chanc
     return Forecast(
         state="forecast",
         p_no_school=shown,
-        p_delay=0.0 if said_open else q if lines is None else lines.p_delay,
+        p_delay=delay,
         reasons=weather,
         previous=previous,
         announces_at=announces,

@@ -130,6 +130,7 @@ from snowlight.schemas.predictions import (
     SnowTotalReason,
     TimingReason,
     WindChillReason,
+    without_trial,
 )
 
 type Floats = npt.NDArray[np.float64]
@@ -1640,8 +1641,11 @@ def shift_note(made: PredictionsFile, settings: AdjustSettings | None = None) ->
     moved: dict[str, int] = {}
     floored: dict[str, int] = {}
     for item in made.districts:
-        for forecast in item.days:
-            if not isinstance(forecast, Forecast) or forecast.why.base.kind != "class":
+        for shown in item.days:
+            if not isinstance(shown, Forecast):
+                continue
+            forecast = without_trial(shown)  # A's step off its class level, never the trial's
+            if forecast.why.base.kind != "class":
                 continue
             base = forecast.why.base
             alert = str(base.alert or base.weather or "class")
