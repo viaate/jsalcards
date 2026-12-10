@@ -90,6 +90,7 @@ from snowlight.predict import (
     terms_cli,
     terms_file,
     train,
+    trial_guard,
     trial_read,
     trial_serve,
     tuning_cli,
@@ -1866,7 +1867,9 @@ def one_pass(run: Pass, *, grid: bool = True) -> int:
     The moment between the serving part and the live view is kept (``run._served_at``), so
     the loop can print the two times apart.
     """
-    code = _serve_pass(run, grid=grid)
+    with trial_guard.collecting():
+        code = _serve_pass(run, grid=grid)
+        _trial_faults(run)
     run._served_at = run.now()
     live_view(run)
     return code
@@ -2019,9 +2022,21 @@ def _pass_directory(
     return found
 
 
+def _trial_faults(run: Pass) -> None:
+    """The faults A's own readers of the trial's step took so far this pass (:mod:`snowlight.
+    predict.trial_guard`, each read as the file is): each latches the trial off for the run and
+    is said once. With no trial on the run, each is said. Never raises."""
+    for said in trial_guard.taken():
+        if run.trial is not None:
+            run.trial.fault(said)
+        else:
+            _warn(f"predict: trial: {said}; read as A with no trial step")
+
+
 def _trial_after(run: Pass, built: _Made) -> None:
-    """After publishing, the frozen record and the outlook's (S3): the dry build, then the
-    pass's trial health in the state. Never raises."""
+    """After publishing, the frozen record and the outlook's (S3): the faults A's readers took,
+    the dry build, then the pass's trial health in the state. Never raises."""
+    _trial_faults(run)
     trial_run = run.trial
     if trial_run is None:
         return
@@ -2072,7 +2087,7 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
             shadows=frozen_shadows(run.config, run.switch),
             heads=frozen_heads(run.config, run.switch),
             es=run.es,
-            trial=_trial_frozen(built),
+            trial=trial_guard.total("the frozen header's trial", None, _trial_frozen, built),
         )
         started = time.monotonic()
         taken = frozen.record(inputs, run.frozen)

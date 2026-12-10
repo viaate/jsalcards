@@ -34,7 +34,7 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.directory.points import NO_DISTRICT, Points
-from snowlight.predict import forecast_adjust, forecast_values
+from snowlight.predict import forecast_adjust, forecast_values, trial_guard
 from snowlight.predict import standing as standing_file
 from snowlight.predict.alerts_live import LiveEvent, UgcIndex
 from snowlight.predict.anchor import (
@@ -1627,6 +1627,13 @@ def _earlier(item: Forecast, at: datetime) -> Earlier:
 
 TRIAL_KIND: Final = "trial"
 
+_NONE: Final[frozenset[tuple[int, date]]] = frozenset()
+
+
+class TrialReadError(Exception):
+    """A reader of A fell back on the last file's trial steps while the plan serves C: the C
+    file is refused, so the pass serves A's ladder and the trial latches (S3)."""
+
 
 def _trial_lined(last: PredictionsFile | None) -> frozenset[tuple[int, date]]:
     """The district-days the last file served C on (a trial step)."""
@@ -1785,10 +1792,15 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
 
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
+        TrialReadError: a served ``trial`` where a reader of A fell back on the last file's
+            trial steps (:mod:`snowlight.predict.trial_guard`): the pass serves A's ladder.
     """
     generated = now.astimezone(UTC).replace(microsecond=0)
     same = last if last is not None and last.directory == model.directory.stamp else None
     earlier, bases = _previous(same) if fit.previous else ({}, {})
+    # A's readers of the last file's trial steps never fail (S3, trial_guard): a fault reads
+    # the last file as it is, and a served plan then serves A (the ladder's C file fails).
+    faults = trial_guard.count()
     kept = _kept(same, model) if adjust else {}
     after_sets = {
         day: (closed_on(previous_school_day(day)) or frozenset())
@@ -1797,7 +1809,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         for day in days
     }
     moved = _moved_classes(model, classes, days, after_sets, bases)
-    lined = _trial_lined(same)
+    lined = trial_guard.total("the last file's trial steps", _NONE, _trial_lined, same)
+    if trial is not None and trial.served and trial_guard.count() != faults:
+        raise TrialReadError("a reader of A failed on the last file's trial steps")
     held_calls: dict[int, Callable[..., Forecast]] = {}
     entries: list[DistrictForecast] = []
     carried = 0
@@ -2098,8 +2112,13 @@ def _kept(last: PredictionsFile | None, model: ServeModel) -> Kept:
     for entry in last.districts:
         zone = model.time_zone[entry.district]
         for day, shown in zip(last.days, entry.days, strict=True):
-            # A's lines and chance (P-B3): a C pass keeps exactly what an A pass would.
-            item = without_trial(shown) if isinstance(shown, Forecast) else shown
+            # A's lines and chance (P-B3): a C pass keeps exactly what an A pass would. The read
+            # never fails (S3): a fault keeps the day as it is.
+            item = (
+                trial_guard.total("the kept lines", shown, without_trial, shown)
+                if isinstance(shown, Forecast)
+                else shown
+            )
             if (
                 calm
                 and isinstance(item, Forecast)

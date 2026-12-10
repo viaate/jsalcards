@@ -41,6 +41,7 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.output import write_bytes_atomic
+from snowlight.predict import trial_guard
 from snowlight.predict.alerts_live import LiveEvent
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.config import PIPELINE_ROOT
@@ -708,8 +709,13 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0917 - one district's fields, each where
     row: dict[str, object] = {"l": model.directory.district_ids[i]}
     shown = made.districts[i].days[d] if i < len(made.districts) else None
     # A's chain (P-B3): every field below is A's, read through the trial's step; a day C served
-    # also keeps the chance shown (``pc``) and the step's points (``tr``).
-    item = without_trial(shown) if isinstance(shown, Forecast) else shown
+    # also keeps the chance shown (``pc``) and the step's points (``tr``). Neither read fails
+    # (S3, trial_guard): a fault reads the day as it is, with no step.
+    item = (
+        trial_guard.total("the frozen row", shown, without_trial, shown)
+        if isinstance(shown, Forecast)
+        else shown
+    )
     if not isinstance(item, Forecast):
         row.update(s=0, why="no_chance", v={})
         return row
@@ -738,7 +744,11 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0917 - one district's fields, each where
         row["o"] = _r(float(offsets[i, CLASSES.index(klass)]), TERM_ROUND)
     if item.why.reasons:
         row["rs"] = [[reason.kind, reason.points] for reason in item.why.reasons]
-    step = trial_line(shown) if isinstance(shown, Forecast) else None
+    step = (
+        trial_guard.total("the frozen row's step", None, trial_line, shown)
+        if isinstance(shown, Forecast)
+        else None
+    )
     if step is not None and isinstance(shown, Forecast):
         row.update(pc=round(shown.p_no_school * 100), tr=step.points)
     if "said_open" in kinds:

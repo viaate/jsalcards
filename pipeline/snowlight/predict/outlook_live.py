@@ -20,7 +20,7 @@ import httpx
 import numpy as np
 import numpy.typing as npt
 
-from snowlight.predict import forecast_adjust, forecast_history, forecast_live, ndfd
+from snowlight.predict import forecast_adjust, forecast_history, forecast_live, ndfd, trial_guard
 from snowlight.predict.alerts_live import ProductLog, UgcIndex
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.forecast_values import DistrictForecast, Forecasts
@@ -281,7 +281,8 @@ def published_percent(made: PredictionsFile, districts: int, d: int) -> npt.NDAr
     for entry in made.districts:
         item = entry.days[d]
         if isinstance(item, Forecast) and entry.district < districts:
-            found[entry.district] = round(without_trial(item).p_no_school * 100)
+            a = trial_guard.total("the outlook's published chance", item, without_trial, item)
+            found[entry.district] = round(a.p_no_school * 100)
     return found
 
 

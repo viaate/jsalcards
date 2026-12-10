@@ -115,7 +115,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from snowlight.predict import ndfd
+from snowlight.predict import ndfd, trial_guard
 from snowlight.predict.config import PIPELINE_ROOT, PredictConfig
 from snowlight.predict.forecast_values import DistrictForecast, SnowPart, bus_share, commute_share
 from snowlight.predict.geography import REGION_OF
@@ -1644,7 +1644,8 @@ def shift_note(made: PredictionsFile, settings: AdjustSettings | None = None) ->
         for shown in item.days:
             if not isinstance(shown, Forecast):
                 continue
-            forecast = without_trial(shown)  # A's step off its class level, never the trial's
+            # A's step off its class level, never the trial's (a fault reads the day as it is)
+            forecast = trial_guard.total("the adjustment's note", shown, without_trial, shown)
             if forecast.why.base.kind != "class":
                 continue
             base = forecast.why.base

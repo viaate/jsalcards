@@ -19,7 +19,16 @@ from predict import test_forecast_adjust as fa_test
 from predict import test_frozen as fz
 from predict import world
 from predict.test_publish import MemoryHost
-from snowlight.predict import cli, frozen, trial, trial_serve
+from snowlight.predict import (
+    cli,
+    forecast_adjust,
+    frozen,
+    outlook_live,
+    serve,
+    trial,
+    trial_guard,
+    trial_serve,
+)
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
 from snowlight.schemas.predictions import Forecast, PredictionsFile, trial_line
 
@@ -211,6 +220,82 @@ def test_every_trial_step_that_fails_serves_a_and_freezes(
         assert _frozen(tmp_path / "broken") == _frozen(tmp_path / "plain")
     assert run.trial is not None
     assert run.trial.latched is not None
+
+
+@pytest.mark.parametrize(
+    ("module", "name", "where"),
+    [
+        (serve, "_trial_lined", "the last file's trial steps"),
+        (serve, "without_trial", "the kept lines"),
+        (frozen, "without_trial", "the frozen row"),
+        (frozen, "trial_line", "the frozen row's step"),
+        (forecast_adjust, "without_trial", "the adjustment's note"),
+        (cli, "_trial_frozen", "the frozen header's trial"),
+    ],
+)
+def test_every_reader_of_a_that_fails_on_the_trial_step_publishes_and_freezes_stage_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module: Any, name: str, where: str
+) -> None:
+    # A's own readers of the trial's step (the regime, the kept lines, the frozen row and
+    # header, the adjustment's note) run on every pass while switch.json says A. A fault in any
+    # reads the file as it is: the stage-1 bytes go up, the stage-1 frozen day is written, and
+    # the trial latches off for the run, said once.
+    def boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError(f"{name} broke")
+
+    monkeypatch.setattr(module, name, boom)
+    made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+    published, _run, _host = passes(tmp_path, lambda: made)
+    assert [_digest(data) for data in published] == STAGE_ONE["adjusting_passes"]
+    assert {k: _digest(v) for k, v in _frozen(tmp_path).items()} == STAGE_ONE["adjusting_frozen"]
+    assert frozen.day_path(tmp_path, fa_test.DAY.isoformat()).is_file()
+    assert made.latched == f"{where}: RuntimeError"
+    assert f"{where}: RuntimeError" in made.said
+
+
+def test_a_reader_of_a_that_fails_on_a_served_pass_serves_a_that_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # switch.json says C and every check holds, but the regime's read of the last file fails:
+    # the C file is refused, A's ladder serves that same pass and every later one, and every
+    # freeze is taken as with no trial at all.
+    plain, _run, _host = passes(tmp_path / "plain", lambda: None)
+
+    def boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("the regime's read broke")
+
+    monkeypatch.setattr(serve, "_trial_lined", boom)
+    made = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)))
+    broken, _run, host = passes(tmp_path / "broken", lambda: made)
+    assert broken == plain
+    assert not any(_lined(found) for found in broken)
+    assert _frozen(tmp_path / "broken") == _frozen(tmp_path / "plain")
+    assert made.latched == "the C file: TrialReadError"
+    assert "the last file's trial steps: RuntimeError" in made.said
+    # The dry run goes on after the latch (its record says A, and why).
+    record = json.loads(host.files[RECORD])
+    assert (record["served"], record["why"]) == ("A", "a trial step failed this run")
+
+
+def test_the_outlook_records_a_published_chance_when_its_read_of_a_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The outlook's record reads A's published chance through the trial's step (T-N7); a fault
+    # there reads the day as it is, and the pass takes the fault.
+    published, _run, _host = passes(tmp_path, lambda: None)
+    made = PredictionsFile.from_json_bytes(published[-1])
+    count = len(made.districts)
+    before = [outlook_live.published_percent(made, count, d) for d in range(len(made.days))]
+
+    def boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("the outlook's read broke")
+
+    monkeypatch.setattr(outlook_live, "without_trial", boom)
+    with trial_guard.collecting():
+        after = [outlook_live.published_percent(made, count, d) for d in range(len(made.days))]
+        taken = trial_guard.taken()
+    assert all(np.array_equal(a, b) for a, b in zip(before, after, strict=True))
+    assert taken == ("the outlook's published chance: RuntimeError",)
 
 
 def test_the_pass_never_waits_while_the_copy_it_holds_says_a(tmp_path: Path) -> None:

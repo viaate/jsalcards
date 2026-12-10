@@ -6767,7 +6767,12 @@ the step's points, the late start before it, the lines but the step. Every reade
 through it: the pass's kept lines after a failed read (P-B3), the frozen record's rows (A's `p`,
 `pr`, `qr`, kinds and `fr`, with `pc` the published C and `tr` the step's points on rows with a
 step, and the header naming the trial's state that pass), the outlook record (T-N7), the drift
-note, the storm drill's counts, and the competitor job's boards (`served.ours_on`).
+note, the storm drill's counts, and the competitor job's boards (`served.ours_on`). In the pass
+these reads never fail (`predict/trial_guard.py`): the regime's read of the last file, the kept
+lines, the frozen row and header, the drift note and the outlook record each read the day as it is
+(no step, no day served C, no trial in the header) on any exception, which on every pass before a
+switch is what A was. The fault latches the trial off for the run with one warning, and a served
+plan whose read of the last file fell back serves A that same pass (its C file is refused).
 
 **The previous chance.** None is made across a regime change: the fit or the phase changing, a
 switch or a revert, a pass that falls back to A, the day before going back to A, a restart. One is
@@ -6798,7 +6803,8 @@ districts).
 **Every fallback.** Each trial step (the start, the plan, the conditions, plausibility, the
 projection, the record, the dry build, the regime, the C cells, the line) runs inside a guard: a
 step that raises logs one warning, latches the trial off for the rest of the run, and the pass
-publishes A with its frozen record (S3; one fault-injection test per step). A dry C that raises
+publishes A with its frozen record (S3; one fault-injection test per step, and one per reader
+of A above, each publishing and freezing the stage-1 code's bytes). A dry C that raises
 inside the file's making changes nothing; a served one that raises makes that pass A. The run's
 `state.json` carries `trial_health` (when, why, the read's readiness). Each pass logs one line:
 `predict: trial (dry|served): <day> <phase>: C on N active districts, M would move; fit ...,

@@ -396,13 +396,18 @@ class TrialRun:
         try:
             return call()
         except Exception as error:  # the trial never touches A
-            said = f"{step}: {type(error).__name__}"
-            if self.latched is None:
-                self.latched = said
-            if said not in self.said:
-                self.said.add(said)
-                _warn(f"predict: trial: {said}; A serves, the trial is off for the run")
+            self.fault(f"{step}: {type(error).__name__}")
             return fallback
+
+    def fault(self, said: str) -> None:
+        """A trial step failed (``said``: the step and the exception's type), or one of A's own
+        readers of the trial's step fell back (:mod:`snowlight.predict.trial_guard`): the trial
+        latched off for the run, said once."""
+        if self.latched is None:
+            self.latched = said
+        if said not in self.said:
+            self.said.add(said)
+            _warn(f"predict: trial: {said}; A serves, the trial is off for the run")
 
     def t0(self) -> float | None:
         """When this pass's reads started (monotonic), or ``None``."""
