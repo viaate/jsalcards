@@ -755,8 +755,9 @@ HAZARDS_OFF = "Alerts for floods, thunderstorms, tornadoes, high wind and fog do
 CALM_NO_FORECAST = "On these days, the snow forecast does not change the chance."
 """The How page's words on a no-alert day while its situations are served from the chain."""
 CALM_FOLLOW = (
-    "From 9 PM the evening before, the forecast can raise the chance. It takes half an inch of"
-    " snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9"
+    "From 9 PM the evening before, the National Weather Service forecast can raise the chance. It"
+    " takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an"
+    " inch, 2, 4, 6 and 9"
     " inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the"
     " ice in place of the snow. More ice raises it more. It never goes above a winter advisory"
     " day\u2019s chance with the same forecast."

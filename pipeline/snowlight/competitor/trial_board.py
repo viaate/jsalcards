@@ -263,7 +263,7 @@ def parity_verdicts(files: Sequence[CFile]) -> list[dict[str, Any]]:
             {
                 "day": cf.day.isoformat(),
                 "issue": cf.issue.value,
-                "verdict": str(cf.passed.get("record")),
+                "verdict": str(cf.passed.get("verdict")),
                 "faults": len(cf.passed.get("faults") or ()),
             }
         )
@@ -278,7 +278,7 @@ def parity_board(files: Sequence[CFile]) -> dict[str, Any]:
         for cf in sorted(files, key=lambda f: (f.day, f.issue is Issue.MORNING), reverse=True)
         if cf.passed is not None
     ][:PARITY_KEEP]
-    counts = Counter(str((cf.passed or {}).get("record")) for cf in newest)
+    counts = Counter(str((cf.passed or {}).get("verdict")) for cf in newest)
     causes = Counter(
         str((cf.passed or {}).get("cause"))
         for cf in newest
@@ -291,7 +291,7 @@ def parity_board(files: Sequence[CFile]) -> dict[str, Any]:
             "rows": list((cf.passed or {}).get("faults") or ())[: trial_issue.FAULT_ROWS],
         }
         for cf in newest
-        if (cf.passed or {}).get("record") == "fault"
+        if (cf.passed or {}).get("verdict") == "fault"
     ][:FAULTS_SHOWN]
     return {
         "verdicts": parity_verdicts(newest),

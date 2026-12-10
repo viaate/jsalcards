@@ -541,7 +541,7 @@ def _c_of(
 
 def _block(verdict: str, record: PassRecord | None, **more: Any) -> dict[str, Any]:
     found: dict[str, Any] = {
-        "record": verdict,
+        "verdict": verdict,
         "served": None if record is None else record.served,
         "why": None if record is None else record.why,
         "fit": None if record is None else (record.fit or "base")[:12],
@@ -859,7 +859,7 @@ class Maker:
             f"cycle {zulu(made.cycle)})"
         )
         passed = made.passed or {}
-        if passed.get("record") == "fault":
+        if passed.get("verdict") == "fault":
             count = len(passed.get("faults") or ())
             _out(
                 f"::warning::competitor: trial: parity fault on {made.day} {made.issue.value} "

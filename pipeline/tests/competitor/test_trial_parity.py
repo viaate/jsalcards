@@ -63,7 +63,7 @@ def test_a_record_of_the_same_inputs_is_compared_exact() -> None:
     plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
     assert plain.passed is None  # no record asked: a stage-1 C file, byte for byte
     made = _check(world, pair, found, inputs, cycle, _record(pair, plain))
-    assert made.passed["record"] == "compared"
+    assert made.passed["verdict"] == "compared"
     assert made.passed["exact"] == len(plain.rows) == made.passed["rows"]
     assert made.passed["faults"] == []
     assert made.rows == plain.rows
@@ -85,7 +85,7 @@ def test_a_record_that_cannot_be_the_pass_s_is_a_fault(change: dict[str, Any], w
     world, pair, found, inputs, cycle = _base()
     plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
     made = _check(world, pair, found, inputs, cycle, _record(pair, plain, **change))
-    assert made.passed["record"] == "fault"
+    assert made.passed["verdict"] == "fault"
     assert any(why in f["why"] for f in made.passed["faults"]), made.passed
 
 
@@ -94,7 +94,7 @@ def test_a_directory_of_another_edition_is_a_fault() -> None:
     plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
     other = {**plain.directory, "generated_on": "2020-01-01"}
     made = _check(world, pair, found, inputs, cycle, _record(pair, plain, directory=other))
-    assert made.passed["record"] == "fault"
+    assert made.passed["verdict"] == "fault"
     assert "directory" in made.passed["faults"][0]["why"]
 
 
@@ -122,11 +122,11 @@ def test_a_newer_fit_than_the_file_could_have_had_is_a_fault_and_an_older_one_co
     job = trial_issue.c_file(setup, pair, found, world.directory, _zips(world), inputs, cycle)
     body = _record(pair, job, fit={"through": "x", "made_at": "x", "sha256": older.sha256})
     made = _check(world, pair, found, inputs, cycle, body, setup=setup)
-    assert made.passed["record"] == "compared"
+    assert made.passed["verdict"] == "compared"
     # The record on the base while the job's own C uses the older fit: recomputed with the
     # record's own fit (the base), so compared, never "explained".
     made = _check(world, pair, found, inputs, cycle, _record(pair, plain), setup=setup)
-    assert made.passed["record"] == "compared"
+    assert made.passed["verdict"] == "compared"
 
 
 @pytest.mark.parametrize(
@@ -143,24 +143,24 @@ def test_any_difference_in_a_row_is_a_fault(what: str, why: str) -> None:
     changed["set"] = [k + 1, a, c, snow, ice]
     body["districts"][0] = changed[what]
     made = _check(world, pair, found, inputs, cycle, body)
-    assert made.passed["record"] == "fault"
+    assert made.passed["verdict"] == "fault"
     assert any(why in f["why"] for f in made.passed["faults"]), made.passed
 
 
 def test_no_record_another_file_s_not_ready_and_another_model() -> None:
     world, pair, found, inputs, cycle = _base()
     plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
-    assert _check(world, pair, found, inputs, cycle, None).passed["record"] == "none"
+    assert _check(world, pair, found, inputs, cycle, None).passed["verdict"] == "none"
     # Another file's record (an earlier pass's left in the tree): compared as moments.
     earlier = _record(pair, plain, generated_at="2026-12-07T02:37:00Z")
-    assert _check(world, pair, found, inputs, cycle, earlier).passed["record"] == "none"
+    assert _check(world, pair, found, inputs, cycle, earlier).passed["verdict"] == "none"
     same = _record(pair, plain, generated_at=pair.predictions_at.replace("Z", "+00:00"))
-    assert _check(world, pair, found, inputs, cycle, same).passed["record"] == "compared"
+    assert _check(world, pair, found, inputs, cycle, same).passed["verdict"] == "compared"
     late = _record(pair, plain, read={"ready": False, "ms": 15000, "bytes": 0}, districts=[])
-    assert _check(world, pair, found, inputs, cycle, late).passed["record"] == "not_ready"
+    assert _check(world, pair, found, inputs, cycle, late).passed["verdict"] == "not_ready"
     other = _record(pair, plain, model="0" * 64)
     found_other = _check(world, pair, found, inputs, cycle, other).passed
-    assert (found_other["record"], found_other["cause"]) == ("explained", "model")
+    assert (found_other["verdict"], found_other["cause"]) == ("explained", "model")
 
 
 def test_an_older_cycle_is_read_here_and_compared_or_left_unchecked() -> None:
@@ -177,9 +177,9 @@ def test_an_older_cycle_is_read_here_and_compared_or_left_unchecked() -> None:
     body = _record(pair, plain, cycle=trial_issue.zulu(older))
     made = _check(world, pair, found, inputs, cycle, body, read=read)
     assert asked == [older]
-    assert made.passed["record"] == "compared"  # the fake blend's values do not move with it
+    assert made.passed["verdict"] == "compared"  # the fake blend's values do not move with it
     unread = _check(world, pair, found, inputs, cycle, body, read=None)
-    assert unread.passed["record"] == "unchecked"
+    assert unread.passed["verdict"] == "unchecked"
 
 
 def test_after_a_switch_the_published_c_is_scored_and_a_step_less_cell_is_a_fault() -> None:
@@ -198,7 +198,7 @@ def test_after_a_switch_the_published_c_is_scored_and_a_step_less_cell_is_a_faul
     assert any("another C" in f["why"] for f in made.passed["faults"])  # c_job differs
     # A served file with no record is a fault.
     none = _check(world, pair, lined, inputs, cycle, None)
-    assert none.passed["record"] == "fault"
+    assert none.passed["verdict"] == "fault"
     # The record says C was served but the file shows no step on a cell where C is not A.
     a_file = _predictions()
     pair, found, inputs, cycle = _parts(world, Issue.MORNING)

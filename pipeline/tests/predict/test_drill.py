@@ -48,6 +48,7 @@ from snowlight.predict import (
     ndfd,
     outlook_live,
     serve,
+    trial_serve,
 )
 from snowlight.predict.alerts_live import live_events, live_heads_ups
 from snowlight.predict.anchor import Grid
@@ -754,9 +755,15 @@ def test_the_host_is_the_drills_and_only_the_public_keys_move(story: Spied) -> N
     assert story.mode == Mode.ON
     written = {key for _when, key, _data in run.host.log}
     # The stamp beside the chances (predict-next, after the spec) goes up in the same commit,
-    # and so does the standing file the chances name (WHY-TRANSPARENT), once per stamp.
+    # and so does the standing file the chances name (WHY-TRANSPARENT), once per stamp, and the
+    # dry trial's beside record of a file made in an issue's window (stage 2, DECISIONS2 5).
     standing = {key for key in written if key.startswith("v1/predictions/standing/")}
-    assert written - standing == {drill.LATEST, "v1/predictions/stamp.json", drill.TIMELINE}
+    assert written - standing == {
+        drill.LATEST,
+        "v1/predictions/stamp.json",
+        drill.TIMELINE,
+        trial_serve.record_key(drill.LATEST),
+    }
     assert len(standing) == 1  # the drill's real model passes the guard
     assert all(re.fullmatch(r"v1/predictions/standing/[0-9a-f]{12}\.json", key) for key in standing)
     assert run.host.reads
