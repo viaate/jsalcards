@@ -1524,7 +1524,7 @@ test.describe('the admin view with a directory', () => {
     );
     const section = page.getByTestId('winning');
     await expect(page.getByTestId('winning-legend')).toHaveText(
-      'A: the public chance. B: the competitor’s formula. C: the trial.',
+      'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
     );
     // In the section's own flow, not pinned where the map's legend goes.
     await expect(page.getByTestId('winning-legend')).toHaveCSS('position', 'static');

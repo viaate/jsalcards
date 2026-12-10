@@ -13,6 +13,7 @@ import {
   TRIAL_MEASURES,
   better,
   parseScoreboard,
+  parityOf,
   stormOf,
   trialOf,
   type Trial,
@@ -82,6 +83,63 @@ describe('the trial on the scoreboard', () => {
     expect(trial.failed).toBe(false);
   });
 
+  it('reads what the newest issue served, why, and the parity block (stage 2)', () => {
+    const trial = trialOfFixture();
+    expect(trial.serving).toBe('A');
+    expect(trial.servingWhy).toBe('parity: only 3 compared issues');
+    expect(trial.note).toBe(
+      'switch.json says C; the newest issue served A (parity: only 3 compared issues)',
+    );
+    expect(trial.parity?.verdicts.map((line) => line.verdict)).toEqual([
+      'compared',
+      'compared',
+      'explained',
+      'compared',
+      'none',
+    ]);
+    expect(trial.parity?.counts).toEqual({ compared: 3, explained: 1, none: 1 });
+    expect(trial.parity?.causes).toEqual([['directory', 1]]);
+    expect(trial.parity?.faults).toEqual([]);
+    const fault = parityOf({
+      verdicts: [
+        { day: '2027-03-19', issue: 'evening', verdict: 'fault', faults: 2 },
+        { day: '2027-03-18', issue: 'morning', verdict: 'other' },
+        { day: 3 },
+      ],
+      counts: { fault: 1, other: 4 },
+      faults: [
+        {
+          day: '2027-03-19',
+          issue: 'evening',
+          rows: [
+            [1, 40, 52, 51],
+            [2, 30, 31, 30],
+          ],
+        },
+      ],
+    });
+    expect(fault?.verdicts).toEqual([
+      { day: '2027-03-19', issue: 'evening', verdict: 'fault', faults: 2 },
+    ]);
+    expect(fault?.counts).toEqual({ fault: 1 });
+    expect(fault?.faults).toEqual([{ day: '2027-03-19', issue: 'evening', rows: 2 }]);
+  });
+
+  it('reads a stage-1 scoreboard without parity or serving as it was', () => {
+    const raw = structuredClone(TRIAL) as { trial: Record<string, unknown> };
+    delete raw.trial.parity;
+    delete raw.trial.serving;
+    delete raw.trial.serving_why;
+    raw.trial.note = null;
+    const trial = parseScoreboard(raw)?.trial;
+    expect(trial?.parity).toBeNull();
+    expect(trial?.serving).toBeNull();
+    expect(trial?.servingWhy).toBeNull();
+    expect(trial?.note).toBeNull();
+    expect(trial?.served).toBe('C');
+    expect(trial?.rule).toHaveLength(8);
+  });
+
   it('leaves an older scoreboard without the trial as it was', () => {
     const board = parseScoreboard(OLDER);
     expect(board?.trial).toBeNull();
@@ -126,7 +184,7 @@ describe('the trial section', () => {
     const text = target.textContent;
     const legend = target.querySelector('[data-testid="competitor-trial-legend"]');
     expect(legend?.textContent).toBe(
-      'A: the public chance. B: the competitor’s formula. C: the trial.',
+      'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
     );
     // In the section's own flow: index.html pins anything of class "legend" to the map's corner.
     expect(legend?.classList.contains('legend')).toBe(false);
@@ -142,6 +200,39 @@ describe('the trial section', () => {
     expect(rule).toHaveLength(8);
     expect(text).toContain(copy.actions.switch);
     expect(text).toContain(copy.killAuto);
+  });
+
+  it('shows what the newest issue served, the job’s note and the parity table', () => {
+    const target = show(trialOfFixture());
+    expect(target.querySelector('[data-testid="competitor-trial-serving"]')?.textContent).toBe(
+      `A${copy.serving}`,
+    );
+    expect(target.querySelector('[data-testid="competitor-trial-note"]')?.textContent).toBe(
+      'switch.json says C; the newest issue served A (parity: only 3 compared issues)',
+    );
+    const rows = target.querySelectorAll('[data-testid="competitor-trial-parity"] tbody tr');
+    expect(rows).toHaveLength(5);
+    expect(rows[0]?.textContent).toContain(copy.parity.verdicts.compared);
+    expect(
+      target.querySelector('[data-testid="competitor-trial-parity-counts"]')?.textContent.trim(),
+    ).toBe('Compared 3 · Explained 1 · No record 1');
+    expect(target.textContent).toContain(copy.parity.intro);
+    expect(target.textContent).not.toMatch(/until the pass path ships/u);
+  });
+
+  it('shows no parity table on a stage-1 scoreboard, and says when no record came yet', () => {
+    const older = trialOf({ served: 'A', history: [] });
+    if (older === null) throw new Error('unread');
+    const target = show(older);
+    expect(target.querySelector('[data-testid="competitor-trial-parity"]')).toBeNull();
+    expect(target.querySelector('[data-testid="competitor-trial-serving"]')).toBeNull();
+    const empty = trialOf({ served: 'A', serving: 'A', parity: { verdicts: [] } });
+    if (empty === null) throw new Error('unread');
+    if (component !== undefined) void unmount(component);
+    component = undefined;
+    const again = show(empty);
+    expect(again.textContent).toContain(copy.parity.none);
+    expect(again.querySelector('[data-testid="competitor-trial-parity"]')).toBeNull();
   });
 
   it('says nothing is scored yet, and what failed, without a table', () => {

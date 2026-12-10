@@ -1,6 +1,7 @@
 <script lang="ts">
   import { accountFormat, adminCopy } from '../copy-account';
   import {
+    PARITY_VERDICTS,
     TRIAL_MEASURES,
     better,
     type Trial,
@@ -92,9 +93,19 @@
       <span class="value small">{trial.killSwitch === 'off' ? copy.killOff : copy.killAuto}</span
       ><span class="label">{copy.killSwitch}</span>
     </div>
+    {#if trial.serving !== null}
+      <div class="tile" data-testid="competitor-trial-serving">
+        <span class="value">{trial.serving}</span><span class="label">{copy.serving}</span>
+      </div>
+    {/if}
   </div>
   {#if trial.served === 'C'}
     <p class="note" data-testid="competitor-trial-stage">{copy.ruleMet}</p>
+  {/if}
+  {#if trial.note !== null}
+    <p class="note" data-testid="competitor-trial-note">{trial.note}</p>
+  {:else if trial.serving === 'A' && trial.servingWhy !== null}
+    <p class="muted">{copy.servingWhy}: {trial.servingWhy}</p>
   {/if}
   {#if trial.held}
     <p class="muted">{copy.held}</p>
@@ -257,6 +268,50 @@
       </tbody>
     </table>
   </div>
+
+  {#if trial.parity !== null}
+    {@const parity = trial.parity}
+    <h4>{copy.parity.title}</h4>
+    <p class="muted intro">{copy.parity.intro}</p>
+    {#if parity.verdicts.length === 0}
+      <p class="muted">{copy.parity.none}</p>
+    {:else}
+      <p class="muted" data-testid="competitor-trial-parity-counts">
+        {PARITY_VERDICTS.filter((name) => (parity.counts[name] ?? 0) > 0)
+          .map((name) => `${copy.parity.verdicts[name]} ${String(parity.counts[name] ?? 0)}`)
+          .join(' · ')}
+      </p>
+      {#if parity.causes.length > 0}
+        <p class="muted">
+          {copy.parity.causes}: {parity.causes
+            .map(([cause, n]) => `${cause} ${String(n)}`)
+            .join(' · ')}
+        </p>
+      {/if}
+      <div class="scroll">
+        <table data-testid="competitor-trial-parity">
+          <thead>
+            <tr>
+              <th>{copy.parity.day}</th><th>{copy.parity.issue}</th><th>{copy.parity.verdict}</th
+              ><th>{copy.parity.faults}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each parity.verdicts as line (`${line.day}|${line.issue}`)}
+              <tr>
+                <th scope="row">{accountFormat.scoredDay(line.day)}</th>
+                <td>{line.issue}</td>
+                <td class:best={line.verdict === 'compared'}
+                  >{copy.parity.verdicts[line.verdict]}</td
+                >
+                <td>{line.faults === 0 ? '' : accountFormat.number(line.faults)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  {/if}
 
   <h4>{copy.history}</h4>
   {#if trial.history.length === 0}

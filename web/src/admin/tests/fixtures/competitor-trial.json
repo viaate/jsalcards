@@ -197,7 +197,50 @@
     },
     "mo_closing_storms": ["ohio_valley:2026-12-23", "ohio_valley:2027-01-25"],
     "model_sha256": "3d18950e958eb98b50e9faa2b18c00e8ca0a6794efe36d519e968270dc19735c",
-    "note": "the rule is met; C is not served until the pass path ships",
+    "note": "switch.json says C; the newest issue served A (parity: only 3 compared issues)",
+    "parity": {
+      "causes": {
+        "directory": 1
+      },
+      "counts": {
+        "compared": 3,
+        "explained": 1,
+        "none": 1
+      },
+      "faults": [],
+      "verdicts": [
+        {
+          "day": "2027-03-19",
+          "faults": 0,
+          "issue": "morning",
+          "verdict": "compared"
+        },
+        {
+          "day": "2027-03-19",
+          "faults": 0,
+          "issue": "evening",
+          "verdict": "compared"
+        },
+        {
+          "day": "2027-03-18",
+          "faults": 0,
+          "issue": "morning",
+          "verdict": "explained"
+        },
+        {
+          "day": "2027-03-18",
+          "faults": 0,
+          "issue": "evening",
+          "verdict": "compared"
+        },
+        {
+          "day": "2027-03-17",
+          "faults": 0,
+          "issue": "evening",
+          "verdict": "none"
+        }
+      ]
+    },
     "pending": null,
     "reverted": false,
     "rows": 1840,
@@ -258,6 +301,7 @@
     "schools": 5472.0,
     "served": "C",
     "serving": "A",
+    "serving_why": "parity: only 3 compared issues",
     "since": "2027-02-04T13:00:00Z",
     "start": "2026-12-14T03:00:00Z",
     "storms": 16,

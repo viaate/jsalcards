@@ -202,6 +202,37 @@ export interface TrialStorm {
   readonly first: string;
 }
 
+/** How the job's own C compared with a pass's record (docs/competitor.md, "Parity"). */
+export type ParityVerdict = 'none' | 'not_ready' | 'explained' | 'unchecked' | 'compared' | 'fault';
+export const PARITY_VERDICTS: readonly ParityVerdict[] = [
+  'compared',
+  'fault',
+  'explained',
+  'unchecked',
+  'not_ready',
+  'none',
+];
+
+/** One C file's parity verdict, newest first. */
+export interface ParityLine {
+  readonly day: string;
+  readonly issue: string;
+  readonly verdict: ParityVerdict;
+  readonly faults: number;
+}
+
+/** The scoreboard's `parity` block (stage 2): the newest verdicts, their counts and faults. */
+export interface TrialParity {
+  readonly verdicts: readonly ParityLine[];
+  readonly counts: Readonly<Partial<Record<ParityVerdict, number>>>;
+  readonly causes: readonly (readonly [string, number])[];
+  readonly faults: readonly {
+    readonly day: string;
+    readonly issue: string;
+    readonly rows: number;
+  }[];
+}
+
 export interface Trial {
   readonly start: string | null;
   readonly checkedThrough: string | null;
@@ -240,8 +271,19 @@ export interface Trial {
     readonly b: TrialSide;
     readonly c: TrialSide;
   } | null;
-  /** What switch.json says (null: it does not read). Stage 1 serves A whatever it says. */
+  /**
+   * What switch.json says (null: it does not read). The pass serves C only where it says C and
+   * every check on the pass holds: `serving` is what the newest issue served, by its record.
+   */
   readonly served: 'A' | 'C' | null;
+  /** What the newest issue's file served, by the pass's record (null: an older scoreboard). */
+  readonly serving: 'A' | 'C' | null;
+  /** Why it served A (the pass's own line), or null. */
+  readonly servingWhy: string | null;
+  /** The job's note when switch.json says C and the newest issue served A. */
+  readonly note: string | null;
+  /** The parity block, or null on an older scoreboard. */
+  readonly parity: TrialParity | null;
   readonly since: string | null;
   readonly history: readonly TrialHistory[];
   readonly killSwitch: 'auto' | 'off' | null;
@@ -500,6 +542,45 @@ function ruleLine(raw: unknown): TrialRuleLine | null {
   return { name, met: raw.met === true, value, need: num(raw.need), blocks };
 }
 
+function parityVerdict(raw: unknown): ParityVerdict | null {
+  return PARITY_VERDICTS.find((item) => item === raw) ?? null;
+}
+
+/** The scoreboard's `parity` block, or null when there is none (a stage-1 scoreboard). */
+export function parityOf(raw: unknown): TrialParity | null {
+  if (!isObject(raw)) return null;
+  const counts: Partial<Record<ParityVerdict, number>> = {};
+  const rawCounts = isObject(raw.counts) ? raw.counts : {};
+  for (const verdict of PARITY_VERDICTS) {
+    const n = num(rawCounts[verdict]);
+    if (n !== null) counts[verdict] = n;
+  }
+  const rawCauses = isObject(raw.causes) ? raw.causes : {};
+  const causes: (readonly [string, number])[] = [];
+  for (const [cause, n] of Object.entries(rawCauses)) {
+    const count = num(n);
+    if (count !== null) causes.push([cause, count]);
+  }
+  return {
+    verdicts: kept(list(raw.verdicts), (item): ParityLine | null => {
+      if (!isObject(item)) return null;
+      const day = text(item.day);
+      const issue = text(item.issue);
+      const verdict = parityVerdict(item.verdict);
+      if (day === null || issue === null || verdict === null) return null;
+      return { day, issue, verdict, faults: num(item.faults) ?? 0 };
+    }),
+    counts,
+    causes,
+    faults: kept(list(raw.faults), (item) => {
+      if (!isObject(item)) return null;
+      const day = text(item.day);
+      const issue = text(item.issue);
+      return day === null || issue === null ? null : { day, issue, rows: list(item.rows).length };
+    }),
+  };
+}
+
 /** The scoreboard's `trial` key, or null when there is none (an older scoreboard). */
 export function trialOf(raw: unknown): Trial | null {
   if (!isObject(raw)) return null;
@@ -518,6 +599,7 @@ export function trialOf(raw: unknown): Trial | null {
   const boardB = board === null ? null : trialSide(board.B);
   const boardC = board === null ? null : trialSide(board.C);
   const served = raw.served === 'A' || raw.served === 'C' ? raw.served : null;
+  const serving = raw.serving === 'A' || raw.serving === 'C' ? raw.serving : null;
   const killSwitch =
     raw.kill_switch === 'auto' || raw.kill_switch === 'off' ? raw.kill_switch : null;
   return {
@@ -557,6 +639,10 @@ export function trialOf(raw: unknown): Trial | null {
         ? { rows: num(board.rows) ?? 0, a: boardA, b: boardB, c: boardC }
         : null,
     served,
+    serving,
+    servingWhy: text(raw.serving_why),
+    note: text(raw.note),
+    parity: parityOf(raw.parity),
     since: text(raw.since),
     history: kept(list(raw.history), (item): TrialHistory | null => {
       if (!isObject(item)) return null;
