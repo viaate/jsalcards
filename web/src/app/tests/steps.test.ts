@@ -859,9 +859,11 @@ describe('the build-up says nothing false at its edges (WHY-V2 r2)', () => {
     const view = viewOf([4, 1.4, 0.3], 10, read);
     expect(view?.rows.map((row) => row.key)).toEqual(['start']);
     expect(view?.still).toBe(build.still('advisory', true, 'usual', 'both'));
-    expect(view?.still).toMatch(/the National Weather Service snow, ice or cold\./u);
+    expect(view?.still).toMatch(/the National Weather Service forecast’s snow, ice or cold\./u);
     const iceOnly = viewOf([4, 1.4, 0.3], 10, { ...read, feels: null });
-    expect(iceOnly?.still).toMatch(/No change from the National Weather Service snow or ice\./u);
+    expect(iceOnly?.still).toMatch(
+      /No change from the National Weather Service forecast’s snow or ice\./u,
+    );
   });
 
   it('says the snow before the ice and cold that joined its row, its fold under its bar (look S3)', () => {
@@ -940,7 +942,7 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     }
     // The snow is named once, in the quiet line.
     expect(view?.still).toBe(build.still('advisory', true, 'plain', null));
-    expect(view?.still).toMatch(/No change from the National Weather Service snow\.$/u);
+    expect(view?.still).toMatch(/No change from the National Weather Service forecast’s snow\.$/u);
     expect(view?.headline).toBe(headline.ice);
     if (view !== null) readsPlain(view);
   });
@@ -951,7 +953,9 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     expect(view?.rows.map((one) => one.key)).toEqual(['start', 'cold']);
     expect(view?.rows[1]?.title).toBe(build.coldTitle);
     expect(view?.rows[1]?.parts).toBeNull();
-    expect(view?.still).toMatch(/No change from the National Weather Service snow or ice\./u);
+    expect(view?.still).toMatch(
+      /No change from the National Weather Service forecast’s snow or ice\./u,
+    );
     expect(view?.rows.map((one) => one.text).join(' ')).not.toContain(row.iceSmall);
   });
 });
@@ -1388,7 +1392,8 @@ describe('the test step (stage 2)', () => {
     const quiet = { fc: null, snow: 1.2, feels: null, ice: null, held: null } as const;
     const base = input(classDay(30, [], quiet), 0.3);
     const c = stepsView(withStep(base, -6));
-    if (typeof c?.still === 'string') expect(c.still).toMatch(/National Weather Service snow/u);
+    if (typeof c?.still === 'string')
+      expect(c.still).toMatch(/National Weather Service forecast’s snow/u);
     const floor = { fc: null, snow: 0.2, feels: null, ice: null, held: 'floor' } as const;
     const low = stepsView(withStep(input(classDay(30, [snow(-4)], floor), 0.26), -5));
     for (const text of low === null ? [] : strings(low)) {

@@ -59,15 +59,15 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'At 9 PM the evening before, we look at the National Weather Service forecast. Before that, the chance does not use it. Only the test step below can use a forecast sooner.',
       'From then on, the chance follows how much snow and ice the forecast has. On alert days, more raises it and less than usual lowers it.',
       'We count the snow still to come by late morning. The school’s page shows the exact time. We use the amount that half of the main schools get or more.',
-      'On alert days, each place has a usual amount of snow. With that much, snow does not change the chance. More snow raises it, and less lowers it.',
+      'On alert days, each place has a usual amount of snow. With that much, the National Weather Service forecast’s snow does not change the chance. More snow raises it, and less lowers it.',
       'We set the usual amount from past forecasts on its days with that kind of alert. We add 10 days from its county or part of the country, when they have any. Where past days had ice, the usual snow alone can be lower. It is never under a third of the usual amount.',
       'Ice counts too. Each 0.1 inch of ice counts like 1 inch of snow. On alert days, cold counts a little. Each degree under 15 degrees at 7 AM adds a bit, down to 0 degrees.',
-      'A forecast can lower an alert day only so far. Past a lot of snow, more adds less and less. A winter advisory day never goes above a storm warning day with the same forecast.',
+      'The National Weather Service forecast can lower an alert day only so far. Past a lot of snow, more adds less and less. A winter advisory day never goes above a storm warning day with the same forecast.',
       'The National Weather Service forecast does not change blizzard, cold, hurricane or tropical storm warning days. It does not change private schools either, since they have no district. When the test step below is on, it can change blizzard and cold warning days.',
     ]),
     section('Keeping days off normal', [
       'Before the test step, no district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them.',
-      'We also keep the whole country’s alert-day chances in a normal range. If the forecast would push them too high, we leave the forecast out of every day’s chance that day. The test step has the same check. If it fails, the step is left out that day.',
+      'We also keep the whole country’s alert-day chances in a normal range. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check. If it fails, the step is left out until a check passes.',
     ]),
     section('A test step: this winter’s alert days', [
       'We are testing one more step on alert days. It learns from how often districts in each state closed on this winter’s alert days.',

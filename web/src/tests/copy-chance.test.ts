@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/plain-reading';
-import { chanceCopy, chanceFormat } from '../copy-chance';
+import { chanceCopy, chanceFormat, trialSaid } from '../copy-chance';
 import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
 import { howCopy } from '../copy-how';
 
@@ -660,25 +660,25 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     );
     // The ice and cold that joined a folded snow row are named with it.
     expect(build.still('warning', false, 'plain', 'ice')).toBe(
-      'No change from the National Weather Service snow or ice.',
+      'No change from the National Weather Service forecast’s snow or ice.',
     );
     expect(build.still('warning', false, 'usual', 'both')).toBe(
-      'No change from the National Weather Service snow, ice or cold. The snow is about usual here.',
+      'No change from the National Weather Service forecast’s snow, ice or cold. The snow is about usual here.',
     );
     expect(build.still('advisory', true, 'plain', 'cold')).toBe(
-      'No change from how often winter advisories come here. No change from the National Weather Service snow or cold.',
+      'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow or cold.',
     );
     expect(build.still('warning', true, 'usual')).toBe(
-      'No change from how often storm warnings come here. No change from the National Weather Service snow. The snow is about usual here.',
+      'No change from how often storm warnings come here. No change from the National Weather Service forecast’s snow. The snow is about usual here.',
     );
     expect(build.still('advisory', true, 'plain')).toBe(
-      'No change from how often winter advisories come here. No change from the National Weather Service snow.',
+      'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow.',
     );
     expect(build.still('warning', false, 'plain')).toBe(
-      'No change from the National Weather Service snow.',
+      'No change from the National Weather Service forecast’s snow.',
     );
     expect(build.still('cold', false, 'usual')).toBe(
-      'No change from the National Weather Service snow, which is about usual.',
+      'No change from the National Weather Service forecast’s snow, which is about usual.',
     );
     expect(build.still('warning', false, null)).toBeNull();
   });
@@ -900,6 +900,16 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
     );
     expect(failing).toEqual([]);
     expect(sections.join(' ')).toContain('Before the test step, it never goes above');
+  });
+
+  it('gives the District of Columbia its article, as no state name takes one', () => {
+    expect(trialSaid('District of Columbia', 0)).toContain(
+      'No alert day in the District of Columbia has counted yet this winter.',
+    );
+    expect(trialSaid('District of Columbia', 3)).toContain(
+      'This test looks at 3 alert days in the District of Columbia this winter.',
+    );
+    expect(trialSaid('Ohio', 1)).toContain('This test looks at 1 alert day in Ohio this winter.');
   });
 
   it('names the test step’s forecast apart from the weather service’s', () => {

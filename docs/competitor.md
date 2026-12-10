@@ -3,9 +3,10 @@
 The owner asked for our competitor's snow-day formula to run beside ours at every ZIP code and be
 scored the same way, with the result in the admin view (Dec 7, 2026; the Sep 27 rule that kept
 the formula to a private yardstick is lifted). Nothing here moves a chance we publish by itself:
-the comparison reads our published file and the closings, and writes only its own files. The one
-file that can move one is the trial's switch state (`v1/competitor/trial/switch.json`, "C, the
-trial" below): the predict pass reads it on every pass and serves C only where it says C and every
+the comparison reads our published file and the closings, and writes only its own files. Two of
+them can move one: the trial's switch state (`v1/competitor/trial/switch.json`, "C, the trial"
+below) and its fits (`v1/competitor/trial/fits.json`, which set C's value). The predict pass reads
+both on every pass and serves C, by the newest fit, only where the switch state says C and every
 check on the pass holds, among them the parity this job writes (docs/predict.md, "The trial on the
 passes"). It is called "our competitor" or "Competitor" everywhere; its site is never named and
 never queried.
@@ -316,7 +317,8 @@ data, at all times, sortable by time period. It is the admin view's **Who's winn
 (`Leaderboard.svelte`, `LeaderboardView.svelte`, `leaderboard.ts`), read from
 `v1/competitor/leaderboard.json`, which `competitor score` writes
 (`pipeline/snowlight/competitor/leaderboard.py`). It says A, B and C only, under the legend "A: the
-public chance. B: the competitor's formula. C: the trial.", and one line says it is live only.
+chance without the test step. B: the competitor's formula. C: the trial." (A is read through the
+trial's step on every board), and one line says it is live only.
 
 **Live only.** Finished live school days, those of the live board (its first is Oct 28, 2026; the
 leaderboard takes the board's days as they are, with no date floor of its own), each scored by

@@ -1145,7 +1145,9 @@ function reason(input: ReasonInput, district: string, now: Date, zones: Zones): 
  * before it read (DECISIONS2 12).
  */
 export function trialSaid(state: string | null, days: number): string {
-  const where = state ?? 'this state';
+  // "the District of Columbia" takes its article, as no state name does.
+  const where =
+    state === null ? 'this state' : state === 'District of Columbia' ? `the ${state}` : state;
   const blend = 'Its snow and ice come from a NOAA forecast that blends many other forecasts.';
   if (days < 1) {
     return `This test uses past winters’ alert days. ${blend} No alert day in ${where} has counted yet this winter.`;
@@ -1685,7 +1687,7 @@ const row = {
       : ice
         ? 'The National Weather Service forecast cannot lower it more here. So the ice does not change it.'
         : 'The National Weather Service forecast cannot lower it more here. So the cold does not change it.',
-  floorSnow: 'The National Weather Service snow cannot lower it more than this here.',
+  floorSnow: 'The National Weather Service forecast’s snow cannot lower it more than this here.',
   ice: (i: string | null, end: string) =>
     i === null
       ? `The forecast shows a little ice by ${end}.`
@@ -2303,7 +2305,7 @@ const build = {
     const usual = snow === 'usual' ? ' The snow is about usual here.' : '';
     // The National Weather Service forecast's snow (S4): the test step reads another forecast,
     // so "no change from the snow" alone would be false beside its row.
-    const nws = 'the National Weather Service snow';
+    const nws = 'the National Weather Service forecast’s snow';
     const what =
       joined === 'both' ? `${nws}, ice or cold` : joined === null ? nws : `${nws} or ${joined}`;
     if (place && snow !== null)

@@ -1537,10 +1537,13 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   most, the headline says the parts add up. Its sentence says what it learns from (the state's
   alert days this winter, past winters, and "a NOAA forecast that blends many other forecasts"),
   true before and after a switch. Every row sentence that denies a forecast names "the National
-  Weather Service forecast" (DECISIONS2 S4, 12): a second forecast can move a served chance, so
-  "the forecast" alone would be false beside the step; a copy guard
-  (`src/app/tests/plain-reading.ts` `unnamedDenials`) holds every panel row, build-up sentence and
-  How page section to it.
+  Weather Service forecast" (DECISIONS2 S4, 12), in itself or earlier in its row or section, or
+  points back to the one forecast the row shows ("this forecast", "its snow", as `row.same` does):
+  a second forecast can move a served chance, so "the forecast" alone would be false beside the
+  step; a copy guard (`src/app/tests/plain-reading.ts` `unnamedDenials`) holds every panel row,
+  build-up sentence and How page section to it, and `unscopedOrders` holds every sentence that
+  puts a day under an advisory day to "before the test step" (A's no-alert cap is A's advisory
+  chance; a switched advisory day can show C below it).
 
 * **The headline** is the published part that moved the chance most, up or down (largest
   absolute amount; ties in this order): the standing part, the region part, the held parts
@@ -5871,7 +5874,9 @@ dates) and the owner approves its words; the lead then sets it `on`. Its words i
 page's: with the outlook on, a no-alert day's chance follows the forecast, so the line "On these
 days, the snow forecast does not change the chance." (`web/src/copy-how.ts`) changes with it (its
 test reads the config, not the Actions variable). Since snow follow (Dec 9, 2026) that line is
-gone: a no-alert day already rises with the 9 PM forecast's snow and ice.
+gone: a no-alert day already rises with the 9 PM forecast's snow and ice. Since stage 2 the How
+page's "Only the test step below can use a forecast sooner." (before 9 PM) holds only while the
+outlook is not `on`: turning it on changes that line too.
 
 - **off**: the pass is S7-L's, byte for byte (`tests/predict/test_outlook_serve.py` holds a
   synthetic night of 44 passes to the bytes the pass wrote before this piece,

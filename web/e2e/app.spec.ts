@@ -5399,7 +5399,7 @@ test.describe('with data staged', () => {
     ]);
     await expect(section.locator('.total')).toHaveText('All together 7%');
     await expect(section.locator('.quiet')).toHaveText(
-      'No change from the National Weather Service snow.',
+      'No change from the National Weather Service forecast’s snow.',
     );
     await expect(section.locator('.habit-title')).toHaveText(
       'Shawnee Mission’s past winter advisory days',
@@ -5812,7 +5812,7 @@ test.describe('with data staged', () => {
       );
       const quiet = section.locator('.quiet');
       await expect(quiet).toHaveText(
-        'No change from how often winter advisories come here. No change from the National Weather Service snow, ice or cold. The snow is about usual here.',
+        'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow, ice or cold. The snow is about usual here.',
       );
       await expect(section.locator('button.fold')).toHaveCount(0);
       // Whole: it wraps inside the card, nothing clipped or spilling onto the past days.

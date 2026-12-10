@@ -1,8 +1,9 @@
 """Our competitor's snow-day formula, run beside our chances at every ZIP code (docs/competitor.md).
 
-Nothing here moves a chance we publish: it is a yardstick, scored against the real closings. The
-trial's switch state (:mod:`~snowlight.competitor.trial_switch`) is read by the predict pass
-(stage 2), which serves C only where it says C and every check on the pass holds, the parity this
+The formula moves no chance we publish: it is a yardstick, scored against the real closings. Two
+of the trial's files can: the predict pass reads its switch state
+(:mod:`~snowlight.competitor.trial_switch`) and its fits (``fits.json``) every pass, and serves C
+by the newest fit only where the state says C and every check on the pass holds, the parity this
 job writes among them (docs/predict.md, "The trial on the passes").
 
 * :mod:`~snowlight.competitor.formula`: the competitor's published-calculator formula, exactly

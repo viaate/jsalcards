@@ -1,8 +1,8 @@
 /**
  * The admin's Competitor tab: the scoreboard the competitor job publishes on the live host
  * (v1/competitor/scoreboard.json, docs/competitor.md), read and checked. Our chance and our
- * competitor's formula are scored on the same rows, and with them C, the trial (A the public
- * chance, B the competitor's formula); nothing here moves a published chance.
+ * competitor's formula are scored on the same rows, and with them C, the trial (A the chance
+ * without the test step, B the competitor's formula); this view moves no chance.
  */
 
 import type { DataFiles } from '../data/files';

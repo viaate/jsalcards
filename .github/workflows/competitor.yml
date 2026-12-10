@@ -12,10 +12,11 @@
 # repository can run hours late, so neither is relied on for the time: every issue is taken as
 # it stood at its own moment, whenever the job runs). A predict run started by another
 # workflow's own token starts no workflow_run here (GitHub's rule); the schedule covers those.
-# A run with nothing new writes nothing. Nothing here changes a chance we publish, reads D1, or
-# costs anything (a public repository's runners, public buckets): the score step also writes the
-# trial's switch state (v1/competitor/trial/switch.json) with its parity verdicts, which the predict
-# pass reads every pass and serves C from only where it says C and every check on the pass holds.
+# A run with nothing new writes nothing. Nothing here reads D1 or costs anything (a public
+# repository's runners, public buckets). Two files the score step writes can change a chance we
+# publish: the trial's switch state (v1/competitor/trial/switch.json, with its parity verdicts)
+# and its fits (fits.json). The predict pass reads both every pass and serves C, by the newest
+# fit, only where switch.json says C and every check on the pass holds.
 name: competitor
 
 on:

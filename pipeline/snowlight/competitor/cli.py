@@ -11,10 +11,11 @@
 * ``competitor calibrate``: each model's calibration (tables, ECE, MCE, intercept and slope,
   cumulative calls, precision targets, intervals over dates) on a scored frame (``--frame``).
 
-Nothing here changes a chance we publish. ``competitor score`` also writes the trial's switch
-state (:mod:`trial_switch`), which the predict pass reads every pass: it serves C only where the
-state says C and every check on the pass holds (docs/predict.md, "The trial on the passes"). Exit
-codes: 0 done, 1 an error.
+The formula and the boards change no chance we publish. ``competitor score`` also writes the
+trial's switch state (:mod:`trial_switch`) and its fits (``fits.json``), which the predict pass
+reads every pass: it serves C by the newest fit only where the state says C and every check on
+the pass holds (docs/predict.md, "The trial on the passes"), so those two files can change a
+published chance. Exit codes: 0 done, 1 an error.
 """
 
 import argparse

@@ -33,10 +33,12 @@ ROOT = WORKFLOW.parents[2]
 STAGE_ONE_WORDS = re.compile(
     r"until the pass path ships|nothing serves (?:c\b|the trial)|stage 2's predict pass will"
     r"|until that ships nothing reads it|the pass path \(next, not built\)"
-    r"|stage 1 serves a whatever|stage 2, not built",
+    r"|stage 1 serves a whatever|stage 2, not built"
+    r"|nothing here (?:moves|changes) a (?:chance we publish|published chance)(?! by itself)",
     re.IGNORECASE,
 )
-"""The stage-1 sentences that said stage 2 was not built (S-N5): none may come back."""
+"""The stage-1 sentences that said stage 2 was not built (S-N5), or that nothing the job writes
+moves a published chance (switch.json and fits.json do): none may come back."""
 
 
 def test_no_trial_file_still_says_the_pass_path_is_not_built() -> None:

@@ -404,7 +404,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       b: 'B',
       c: 'C',
       intro:
-        'Scored on every finished school day with a winter alert since the trial began, each chance on the same rows. Nothing here moves a published chance. The trial is served only when switch.json says so and every check on the pass holds.',
+        'Scored on every finished school day with a winter alert since the trial began, each chance on the same rows. This section moves no chance. The trial is served only when switch.json says so and every check on the pass holds.',
       ruleRows: 'Every active district with an outcome',
       boardRows: 'The board’s own rows',
       measure: 'Measure',
