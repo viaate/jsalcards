@@ -2,6 +2,7 @@
 files and the blend window under one budget, on a worker the pass never waits past. Every file,
 host and value here is made up."""
 
+import json
 import time
 from datetime import timedelta
 
@@ -226,3 +227,36 @@ def test_a_range_404_is_not_found_and_an_answer_is_only_200_304_or_404() -> None
         assert http.answer(f"https://api.example/{ok}", {}, 100).status_code == ok
     with pytest.raises(nbm.NbmUnreadableError, match="403"):
         http.answer("https://api.example/403", {}, 100)
+
+
+def test_a_spent_budget_places_no_zip_and_reads_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The ZIP placement takes about a second on the national directory: a worker whose budget
+    # a slow files task used up never starts it past the deadline.
+    bucket = tf.Bucket()
+    read = tf.reader(bucket, tf.api_with(None))
+    placed: list[int] = []
+    monkeypatch.setattr(zips, "zip_places", lambda *_a, **_k: placed.append(1))
+    read.budget.until = read.budget.clock() - 1.0
+    with pytest.raises(nbm.NbmSlowError):
+        read.blend(tf.directory(), tf.DAY, tf.CYCLE, NOW)
+    assert placed == []
+    assert bucket.requests == []
+
+
+def test_a_fits_json_is_parsed_once_a_body_and_a_left_out_fit_said_once(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    body = {"schema_version": trial.FILES_SCHEMA_VERSION, "fits": [{"not": "a fit"}]}
+    api = tf.api_with(tf.switch_bytes("A"), json.dumps(body).encode())
+    read = tf.reader(tf.Bucket(), api)
+    for _ in range(3):  # the first read, then two 304s
+        found = read.files()
+        assert found.fits == ()
+        assert found.fits_fresh
+    assert capsys.readouterr().out.count("a fit is left out") == 1
+    # A new body is parsed anew.
+    api.files[f"{trial_read.LIVE_PREFIX}/{trial_read.FITS}"] = json.dumps(
+        {**body, "fits": [{"still": "not one"}]}
+    ).encode()
+    assert read.files().fits == ()
+    assert capsys.readouterr().out.count("a fit is left out") == 1

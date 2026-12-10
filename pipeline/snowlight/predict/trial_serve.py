@@ -409,6 +409,17 @@ class TrialRun:
             self.said.add(said)
             _warn(f"predict: trial: {said}; A serves, the trial is off for the run")
 
+    def close(self) -> None:
+        """Stop the reader's worker without waiting (every read ends by its deadline), at the
+        end of the run. Never raises."""
+        close = getattr(self.reader, "close", None)
+        if close is None:
+            return
+        try:
+            close()
+        except Exception as error:  # the run is over: one warning
+            _warn(f"predict: trial: the reader's close: {type(error).__name__}")
+
     def t0(self) -> float | None:
         """When this pass's reads started (monotonic), or ``None``."""
         return None if self.pending is None else self.pending.t0
@@ -532,9 +543,11 @@ class TrialRun:
         says_c = (
             fresh is not None
             and fresh.switch_fresh
+            and fresh.kill != "off"  # the kill switch at the branch head: no blend wait either
             and self._could_serve(fresh.switch, day) is None
         )
-        blend = reader.collect_blend(reader.left() if wait and says_c else 0.0)
+        waited = max(reader.left(), 0.0) if wait and says_c else 0.0
+        blend = reader.collect_blend(waited)
         read: BlendRead | None = blend if isinstance(blend, BlendRead) else None
         blend_why = "" if read is not None else blend if isinstance(blend, str) else ""
         if read is None:
@@ -561,7 +574,11 @@ class TrialRun:
                 fit, why = self._fit_says(fresh.fits, made, day)
         if why is None and read is None:
             why = (
-                f"the blend read was not ready in {serving.hold_seconds:g} s"
+                (
+                    f"the blend read was not ready in {waited:.0f} s"
+                    if waited > 0
+                    else "the blend read was not ready (the pass did not wait for it)"
+                )
                 if blend_why == "not ready"
                 else f"no blend ({blend_why})"
             )

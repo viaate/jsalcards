@@ -198,6 +198,7 @@ class TrialRead:
         self._zctas: zips.Zctas | None = None
         self._cells: ndfd.Cells | None = None
         self._places: _Places | None = None
+        self._fits_parsed: tuple[bytes | None, tuple[trial.Fit, ...]] | None = None
         self._answered: dict[str, Answered] = {}
         self._held: dict[tuple[date, str], BlendRead] = {}
         self._started: _Started | None = None
@@ -293,6 +294,20 @@ class TrialRead:
 
     # --- the files (on the worker) -----------------------------------------------------------
 
+    def _fits_of(self, body: bytes | None) -> tuple[trial.Fit, ...]:
+        """The fits of one fits.json body, parsed once per body: a 304 gives the held body
+        again, so neither the parse nor a left-out fit's line repeats each pass.
+
+        Raises:
+            trial.TrialError: the body does not read.
+        """
+        held = self._fits_parsed
+        if held is not None and held[0] == body:
+            return held[1]
+        found = tuple(trial.fits_from_bytes(body, _said))
+        self._fits_parsed = (body, found)
+        return found
+
     def _live_url(self, name: str) -> str:
         return f"{self._api}/repos/{self._live}/contents/{LIVE_PREFIX}/{name}?ref=main"
 
@@ -344,14 +359,14 @@ class TrialRead:
         fits_fresh, fits_why, fits_at = False, "", None
         try:
             got = self._ask(FITS, self._live_url(FITS), self._live_token)
-            fits = tuple(trial.fits_from_bytes(got.body, _said))
+            fits = self._fits_of(got.body)
             fits_fresh, fits_at = True, got.at
         except Exception as error:  # as above
             fits_why = _why(error)
             held = self._answered.get(FITS)
             if held is not None:
                 try:
-                    fits = tuple(trial.fits_from_bytes(held.body, _said))
+                    fits = self._fits_of(held.body)
                     fits_at = held.at
                 except trial.TrialError:
                     fits = None
@@ -427,6 +442,7 @@ class TrialRead:
             held = self._held.get((day, directory.content))
         if held is not None and held.top == top and held.stepped == 0:
             return replace(held, reused=True, ms=0, ended=self._clock())
+        self.budget.check()  # the ZIP places take about a second: none starts past the budget
         places = self._places_of(directory)
         self.budget.check()
         window = places.windows.get(day)

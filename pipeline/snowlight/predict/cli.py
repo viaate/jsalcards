@@ -1961,7 +1961,7 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
         _record_frozen(run, built, model, directory, classes, counted, feed, window)
     if code == 0 and run.outlook_mode is not OutlookMode.OFF:
         _outlook_after(run, model, directory, classes, days, now, window, feed, built)
-    _trial_after(run, built)
+    _trial_after(run, built, published=code == 0)
     return code
 
 
@@ -2033,14 +2033,15 @@ def _trial_faults(run: Pass) -> None:
             _warn(f"predict: trial: {said}; read as A with no trial step")
 
 
-def _trial_after(run: Pass, built: _Made) -> None:
+def _trial_after(run: Pass, built: _Made, *, published: bool = True) -> None:
     """After publishing, the frozen record and the outlook's (S3): the faults A's readers took,
-    the dry build, then the pass's trial health in the state. Never raises."""
+    the dry build (only after a pass that published, as the frozen record), then the pass's
+    trial health in the state. Never raises."""
     _trial_faults(run)
     trial_run = run.trial
     if trial_run is None:
         return
-    if built.trial_after is not None:
+    if built.trial_after is not None and published:
         trial_run.guarded("the dry build", built.trial_after, None)
     if trial_run.health:
         run.state.trial_health = dict(trial_run.health)
@@ -4298,6 +4299,8 @@ def run_once(
     finally:
         if run.live_reads is not None:
             run.live_reads.close()
+        if run.trial is not None:
+            run.trial.close()
     return code
 
 
@@ -4632,6 +4635,8 @@ def run_loop(args: argparse.Namespace) -> int:  # pragma: no cover - the real wo
         if run.live_reads is not None:
             _out(run.live_reads.summary())
             run.live_reads.close()
+        if run.trial is not None:
+            run.trial.close()
     _out(f"predict run: done, {dark} dark passes")
     return 0
 

@@ -6720,8 +6720,12 @@ read as unchanged) and `config/trial.yaml`'s `serve` at this code's branch head 
 token, `contents: read`), and one for the blend's 24-hour window for the open C day (the same
 fields, cycles and step-back as the competitor job's own read, under `max_read_bytes`, one message
 under `max_message_bytes`, `workers` at once). Every read ends by `hold_seconds` (15) from its
-start. The pass waits for the blend only when the copy of `switch.json` it holds says C (S2);
-otherwise every collect has a timeout of 0, so a pass serving A is never slower for the trial. A
+start. The pass waits for the blend only when the copy of `switch.json` it holds says C (S2) and
+the fresh copy still does with `serve` not `off` at the branch head; otherwise every collect has a
+timeout of 0, so a pass serving A is never slower for the trial (its health then says the blend
+"was not ready (the pass did not wait for it)", else "not ready in N s", the wait it had). The
+worker checks the budget before it places the ZIP codes, parses one `fits.json` body once (a 304
+neither parses it again nor repeats a left-out fit's line), and the run closes it at its end. A
 read that is not ready reuses the newest read of the same day and the same directory content at
 most `hold_cycles` hours older; a read made for another directory content serves A (S1). The
 reader's proof is the job's own: on the same bucket the pass's window equals the job's read to the
@@ -6799,8 +6803,9 @@ from a key of -2 down, so a fit with keys near 0 serves A.
 `trial_margin_gzip` (10,000) under the budgets. C is tried only at A's first step of the size
 ladder; a C file over the budget there serves A at that step.
 
-**The dry build.** Once a phase a day, after publishing and after the frozen record (S3), the pass
-builds the C file in memory as it would serve it, checks it against the budgets and logs it
+**The dry build.** Once a phase a day, after a pass that published and after its frozen record
+(S3; a dark pass leaves it due), the pass builds the C file in memory as it would serve it,
+checks it against the budgets and logs it
 (`predict: trial (dry build): ... lines, ... bytes (gzip ...), within budget, ... s`), with its own
 `noted` and `fits` (S-N2). On the drill's size night it took 22 to 30 s of CPU after publishing,
 on 3 of 9 passes; the plan's C itself added at most 1.3 s of CPU to a pass, within the passes' own

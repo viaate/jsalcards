@@ -27,6 +27,7 @@ from snowlight.predict import (
     serve,
     trial,
     trial_guard,
+    trial_read,
     trial_serve,
 )
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
@@ -326,6 +327,109 @@ def test_a_held_c_copy_then_a_fresh_a_waits_only_for_the_files(tmp_path: Path) -
     assert not any(
         trial_line(day) for e in published.districts for day in e.days if isinstance(day, Forecast)
     )
+
+
+def test_the_kill_switch_at_the_branch_head_waits_for_no_blend(tmp_path: Path) -> None:
+    # A held C copy and a fresh C copy, with serve: off at the branch head: the pass waits for
+    # the files (the held copy said C), never for a blend it will not serve.
+    kill: list[str | None] = [None]
+    made = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,), kill=kill[0]))
+    clock = fz.Clock(TIMES[2])
+    host = MemoryHost()
+    run = fz.adjusting_pass(tmp_path, clock, host)
+    run.trial = made
+    assert cli.one_pass(run, grid=True) == 0
+    reader = made.reader
+    assert isinstance(reader, trial_serve.ScriptedRead)
+    reader.asked.clear()
+    kill[0] = "off"
+    clock.to("2026-01-14T04:05:00")
+    assert cli.one_pass(run, grid=True) == 0
+    assert reader.asked == [("files", reader.hold), ("blend", 0.0)]
+    assert made.health["why"] == "kill switch off"
+
+
+def test_the_health_says_the_wait_the_blend_was_given(tmp_path: Path) -> None:
+    # Nothing held on the first pass, so it does not wait; once a C copy is held it waits the
+    # time left, and the health says which.
+    made = trial_run(
+        lambda: trial_serve.files_of(switch("C"), (FIT,)), lambda _d, _day, _top: "not ready"
+    )
+    clock = fz.Clock(TIMES[2])
+    run = fz.adjusting_pass(tmp_path, clock, MemoryHost())
+    run.trial = made
+    assert cli.one_pass(run, grid=True) == 0
+    assert made.health["why"] == "the blend read was not ready (the pass did not wait for it)"
+    clock.to("2026-01-14T04:05:00")
+    assert cli.one_pass(run, grid=True) == 0
+    assert made.health["why"] == "the blend read was not ready in 15 s"
+
+
+def test_a_pass_that_did_not_publish_runs_no_dry_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The dry build runs after a pass that published (as the frozen record), never before the
+    # loop's next attempt at a dark one; it stays due for the next pass that publishes.
+    builds: list[int] = []
+    monkeypatch.setattr(cli, "_trial_dry_build", lambda *_a, **_k: builds.append(1))
+    publish = cli._publish_pass
+    monkeypatch.setattr(cli, "_publish_pass", lambda *_a, **_k: cli.EXIT_DARK)
+    made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+    clock = fz.Clock(TIMES[1])
+    run = fz.adjusting_pass(tmp_path, clock, MemoryHost())
+    run.trial = made
+    assert cli.one_pass(run, grid=True) == cli.EXIT_DARK
+    assert builds == []
+    monkeypatch.setattr(cli, "_publish_pass", publish)
+    clock.to("2026-01-14T02:55:00")
+    assert cli.one_pass(run, grid=True) == 0
+    assert builds == [1]
+
+
+def test_the_run_closes_its_reader_and_a_scripted_one_has_nothing_to_close() -> None:
+    closed: list[int] = []
+
+    class Closing(trial_serve.ScriptedRead):
+        def close(self) -> None:
+            closed.append(1)
+
+    made = trial_serve.TrialRun(
+        SETUP, "", Closing(files=lambda: "none", blend=blend), clock=lambda: 0.0
+    )
+    made.close()
+    assert closed == [1]
+    trial_run(lambda: "none").close()  # no close: nothing to do, nothing raised
+
+
+def test_the_live_run_makes_its_reader_from_the_live_host_and_the_code_branch() -> None:
+    env = {
+        "GITHUB_REF_TYPE": "branch",
+        "GITHUB_REF_NAME": "main",
+        "GITHUB_REPOSITORY": "owner/code",
+        "GITHUB_TOKEN": "code-token",
+        "LIVE_HOST_TOKEN": "live-token",
+    }
+    made = cli.make_trial(env)
+    try:
+        assert made.loaded == ""
+        reader = made.reader
+        assert isinstance(reader, trial_read.TrialRead)
+        assert reader._live == cli.LIVE_REPOSITORY
+        assert reader._live_token == "live-token"  # noqa: S105 - made up
+        assert reader._code == ("owner/code", "main", "code-token")
+        assert reader.serving.hold_seconds == SETTINGS.serving.hold_seconds
+        assert reader.serving.dry_run == SETTINGS.serving.dry_run
+    finally:
+        made.close()
+    # On a tag the code's kill switch is not read (no branch head), the live host still is.
+    tagged = cli.make_trial({**env, "GITHUB_REF_TYPE": "tag"})
+    try:
+        reader = tagged.reader
+        assert isinstance(reader, trial_read.TrialRead)
+        assert reader._code[:2] == (None, None)
+        assert reader._live_token == "live-token"  # noqa: S105 - made up
+    finally:
+        tagged.close()
 
 
 def test_a_read_of_another_directory_serves_a(tmp_path: Path) -> None:
