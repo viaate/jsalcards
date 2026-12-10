@@ -1993,7 +1993,8 @@ export type ReasonPoints =
   | SunReason
   | IcyRoadsReason
   | IceReason
-  | SaidOpenReason;
+  | SaidOpenReason
+  | TrialReason;
 
 /** The district's own record in storms like this one (the file's ``record``). */
 export interface RecordReason {
@@ -2117,6 +2118,12 @@ export interface SnowTotalReason {
   readonly low?: Inches | null;
 }
 
+/**
+ * A state's two capitals, as its postal code.
+ * @pattern ^[A-Z]{2}$
+ */
+export type StateCode = string;
+
 /** Sun the afternoon before helps melt the ice: it only takes points away. */
 export interface SunReason {
   readonly kind: 'sun';
@@ -2135,6 +2142,23 @@ export interface TimingReason {
   readonly points: Points;
   readonly start: UtcInstant;
   readonly end: UtcInstant;
+}
+
+/**
+ * The trial's step (stage 2, docs/predict.md "The trial on the passes"): served only when
+ * its live record switched it on and every check on the pass held. Always the last line, on
+ * a district's storm-class day: ``points`` is C less the chance without it (A), in whole
+ * percent, so the steps still add up to the chance shown. ``state`` is the district's state
+ * (from its LEAID) and ``days`` the state's alert days this winter the trial's fit counted.
+ * ``delay_before``: A's chance of a delay where the trial held it under 1 - C (the two never
+ * add past 1), so A can be read back from the file alone.
+ */
+export interface TrialReason {
+  readonly kind: 'trial';
+  readonly points: Points;
+  readonly state: StateCode;
+  readonly days: number;
+  readonly delay_before?: Probability | null;
 }
 
 /** Weather that already happened, with its time. */

@@ -826,6 +826,30 @@ class SaidOpenReason(CompactModel):
         return self
 
 
+type StateCode = Annotated[
+    str,
+    Field(pattern=r"^[A-Z]{2}$", description="A state's two capitals, as its postal code."),
+]
+
+TRIAL_KIND: Final = "trial"
+
+
+class TrialReason(CompactModel):
+    """The trial's step (stage 2, docs/predict.md "The trial on the passes"): served only when
+    its live record switched it on and every check on the pass held. Always the last line, on
+    a district's storm-class day: ``points`` is C less the chance without it (A), in whole
+    percent, so the steps still add up to the chance shown. ``state`` is the district's state
+    (from its LEAID) and ``days`` the state's alert days this winter the trial's fit counted.
+    ``delay_before``: A's chance of a delay where the trial held it under 1 - C (the two never
+    add past 1), so A can be read back from the file alone."""
+
+    kind: Literal["trial"]
+    points: Points
+    state: StateCode
+    days: Annotated[int, Field(ge=0, le=366)]
+    delay_before: Probability | None = None
+
+
 OUTLOOK_SNOW: Final = 0
 OUTLOOK_ICE: Final = 1
 OUTLOOK_FEELS: Final = 2
@@ -917,7 +941,8 @@ type ReasonPoints = Annotated[
     | SunReason
     | IcyRoadsReason
     | IceReason
-    | SaidOpenReason,
+    | SaidOpenReason
+    | TrialReason,
     Field(discriminator="kind", description="One reason, of a kind, and the points it adds."),
 ]
 
@@ -1014,9 +1039,24 @@ class Why(CompactModel):
             raise ValueError("why: a forecast left out reads nothing")
         if self.snow is None and any(v is not None for v in read):
             raise ValueError("why: a forecast read says its snow")
-        if self.fc is not None and self.fc != 6 and self.reasons:  # noqa: PLR2004
+        lines = [reason for reason in self.reasons if reason.kind != TRIAL_KIND]
+        if self.fc is not None and self.fc != 6 and lines:  # noqa: PLR2004
+            # The trial's step is not the forecast step: it can move a day whose forecast step
+            # has not read yet (fc 0 before 9 PM), so it never counts here.
             raise ValueError("why: a forecast left out moves nothing")
+        self._check_trial()
         return self
+
+    def _check_trial(self) -> None:
+        kinds = [reason.kind for reason in self.reasons]
+        if TRIAL_KIND not in kinds:
+            return
+        if kinds[-1] != TRIAL_KIND:
+            raise ValueError("why: the trial's step is the last line")
+        if not isinstance(self.base, ClassBase) or self.base.of != "districts":
+            raise ValueError("why: the trial's step is only on a district's storm-class day")
+        if {"said_open", "outlook"} & set(kinds):
+            raise ValueError("why: no trial step on a day said open or an outlook's")
 
     def total(self) -> int:
         """The base plus every reason's points."""
@@ -1168,6 +1208,15 @@ class Forecast(CompactModel):
         if counts_record and (self.record is None or self.record.proves != "record"):
             raise ValueError("a record reason needs the record it counts")
         reasons = why.reasons
+        trial = next((r for r in reasons if isinstance(r, TrialReason)), None)
+        if (
+            trial is not None
+            and trial.delay_before is not None
+            and (
+                trial.delay_before <= self.p_delay or self.p_delay != round(1 - self.p_no_school, 2)
+            )
+        ):
+            raise ValueError("delay_before is A's delay where the trial held it under 1 - C")
         stops = next((r for r in reasons if isinstance(r, SnowStopsReason)), None)
         if stops is not None and self.buses_at is not None and stops.at < self.buses_at:
             _takes_away("snow_stops before the buses", stops.points)

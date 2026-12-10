@@ -1028,6 +1028,7 @@
           "snow_total": "#/$defs/SnowTotalReason",
           "sun": "#/$defs/SunReason",
           "timing": "#/$defs/TimingReason",
+          "trial": "#/$defs/TrialReason",
           "wind_chill": "#/$defs/WindChillReason"
         },
         "propertyName": "kind"
@@ -1071,6 +1072,9 @@
         },
         {
           "$ref": "#/$defs/SaidOpenReason"
+        },
+        {
+          "$ref": "#/$defs/TrialReason"
         }
       ]
     },
@@ -1352,6 +1356,11 @@
       "title": "SnowTotalReason",
       "type": "object"
     },
+    "StateCode": {
+      "description": "A state's two capitals, as its postal code.",
+      "pattern": "^[A-Z]{2}$",
+      "type": "string"
+    },
     "Status": {
       "description": "What a school is doing on a day because of weather.\n\n0 closed, 1 delayed start, 2 remote or e-learning, 3 early dismissal.",
       "enum": [
@@ -1418,6 +1427,45 @@
         "end"
       ],
       "title": "TimingReason",
+      "type": "object"
+    },
+    "TrialReason": {
+      "additionalProperties": false,
+      "description": "The trial's step (stage 2, docs/predict.md \"The trial on the passes\"): served only when\nits live record switched it on and every check on the pass held. Always the last line, on\na district's storm-class day: ``points`` is C less the chance without it (A), in whole\npercent, so the steps still add up to the chance shown. ``state`` is the district's state\n(from its LEAID) and ``days`` the state's alert days this winter the trial's fit counted.\n``delay_before``: A's chance of a delay where the trial held it under 1 - C (the two never\nadd past 1), so A can be read back from the file alone.",
+      "properties": {
+        "days": {
+          "maximum": 366,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "delay_before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Probability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "const": "trial",
+          "type": "string"
+        },
+        "points": {
+          "$ref": "#/$defs/Points"
+        },
+        "state": {
+          "$ref": "#/$defs/StateCode"
+        }
+      },
+      "required": [
+        "kind",
+        "points",
+        "state",
+        "days"
+      ],
+      "title": "TrialReason",
       "type": "object"
     },
     "UtcInstant": {
