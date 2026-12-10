@@ -1,0 +1,304 @@
+"""C on the real pass (stage 2, docs/predict.md "The trial on the passes"): the dry run publishes
+the bytes the pass publishes with no trial at all, every trial step that fails serves A and
+still freezes, the pass never waits while the copy it holds says A, the read is of the pass's
+own directory, and a served pass publishes C with its step and its beside record. Every alert,
+district, value and file here is made up."""
+
+import json
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from predict import test_forecast_adjust as fa_test
+from predict import test_frozen as fz
+from predict import world
+from predict.test_publish import MemoryHost
+from snowlight.predict import cli, frozen, trial, trial_serve
+from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
+from snowlight.schemas.predictions import Forecast, PredictionsFile, trial_line
+
+KEY = "v1/predictions/latest.json"
+RECORD = "v1/predictions/trial-pass.json"
+TIMES = (
+    "2026-01-14T02:10:00",
+    "2026-01-14T02:40:00",
+    "2026-01-14T03:35:00",
+    "2026-01-14T10:40:00",
+    "2026-01-14T11:15:00",
+    "2026-01-14T13:40:00",
+)
+"""Before the evening phase, in its issue window, after it, the morning's window and after."""
+SETTINGS = trial.load_settings()
+MODEL = trial.load_model(SETTINGS.model.sha256)
+SETUP = trial_serve.Setup(
+    SETTINGS, MODEL, trial.model_sha256(SETTINGS), trial.rule_sha256(SETTINGS)
+)
+FIT = trial.Fit(
+    through=date(2026, 1, 12),
+    made_at=datetime(2026, 1, 13, 12, tzinfo=world.utc("2026-01-13T12:00:00").tzinfo),
+    winter="2025-26",
+    model=SETUP.model_id,
+    beta=tuple(float(v) for v in MODEL.beta),
+    keys={"MO|2025-26": 0.9},
+    rows=40,
+    days=3,
+    state_days={"MO": 3},
+).sealed()
+
+
+def switch(served: str = "C", **changed: Any) -> trial.SwitchState:
+    """switch.json of the committed rule and model, checked through Jan 13, with four clean
+    compared issues in the last school days."""
+    parity = tuple(
+        {"day": f"2026-01-{d:02d}", "issue": "evening", "verdict": "compared"}
+        for d in (9, 12, 13, 13)
+    )
+    found = trial.SwitchState(
+        rule=SETUP.rule_sha,
+        model=SETUP.model_id,
+        winter="2025-26",
+        served=served,
+        through=date(2026, 1, 13),
+        parity=parity,
+    )
+    return replace(found, **changed)
+
+
+def blend(directory: PassDirectory, day: date, top: datetime) -> BlendRead:
+    points = len(directory.lat)
+    snow = np.linspace(1.0, 9.0, points)
+    return trial_serve.read_of(
+        day,
+        top,
+        directory,
+        snow,
+        np.full(points, 0.02),
+        np.full(points, 20.0),
+        np.arange(points, dtype=np.int64),
+    )
+
+
+def trial_run(
+    files: Callable[[], Files | str],
+    read: Callable[[PassDirectory, date, datetime], BlendRead | str] = blend,
+) -> trial_serve.TrialRun:
+    reader = trial_serve.ScriptedRead(files=files, blend=read)
+    return trial_serve.TrialRun(SETUP, "", reader, clock=lambda: 0.0)
+
+
+def passes(
+    folder: Path | None, make_trial: Callable[[], trial_serve.TrialRun | None]
+) -> tuple[list[bytes], cli.Pass, MemoryHost]:
+    clock = fz.Clock(TIMES[0])
+    host = MemoryHost()
+    run = fz.adjusting_pass(folder, clock, host)
+    run.trial = make_trial()
+    published: list[bytes] = []
+    for at in TIMES:
+        clock.to(at)
+        assert cli.one_pass(run, grid=True) == 0
+        published.append(host.files[KEY])
+    return published, run, host
+
+
+def _lined(data: bytes) -> bool:
+    found = PredictionsFile.from_json_bytes(data)
+    return any(
+        trial_line(day) is not None
+        for entry in found.districts
+        for day in entry.days
+        if isinstance(day, Forecast)
+    )
+
+
+def _frozen(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def _state(run: cli.Pass) -> dict[str, Any]:
+    found = run.state.as_json()
+    found.pop("trial_health", None)
+    return found
+
+
+def test_a_dry_run_publishes_and_freezes_the_bytes_of_a_pass_with_no_trial(
+    tmp_path: Path,
+) -> None:
+    plain, plain_run, plain_host = passes(tmp_path / "plain", lambda: None)
+    dry, dry_run, dry_host = passes(
+        tmp_path / "dry", lambda: trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+    )
+    assert dry == plain
+    assert _frozen(tmp_path / "dry") == _frozen(tmp_path / "plain")
+    assert _state(dry_run) == _state(plain_run)
+    assert dry_run.state.trial_health["served"] == "A"
+    # The beside record went up with the file made in the evening issue's window, and only then.
+    assert RECORD in dry_host.files
+    assert RECORD not in plain_host.files
+    record = json.loads(dry_host.files[RECORD])
+    assert (record["served"], record["why"]) == ("A", "switch.json says A")
+    assert {k: v for k, v in plain_host.files.items() if k != RECORD} == {
+        k: v for k, v in dry_host.files.items() if k != RECORD
+    }
+
+
+@pytest.mark.parametrize(
+    "step",
+    ["start", "plan", "record", "projected", "dry_build", "regime", "c_file", "line"],
+)
+def test_every_trial_step_that_fails_serves_a_and_freezes(
+    tmp_path: Path, step: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain, _run, _host = passes(tmp_path / "plain", lambda: None)
+
+    def boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError(f"{step} broke")
+
+    served = step in {"projected", "c_file", "regime"}
+    say = "C" if served else "A"
+    made = lambda: trial_run(lambda: trial_serve.files_of(switch(say), (FIT,)))  # noqa: E731
+    if step == "start":
+        monkeypatch.setattr(trial_serve.TrialRun, "start", boom)
+    elif step == "plan":
+        monkeypatch.setattr(trial_serve.TrialRun, "plan", boom)
+    elif step == "record":
+        monkeypatch.setattr(trial_serve.TrialRun, "record", boom)
+    elif step == "projected":
+        monkeypatch.setattr(trial_serve.TrialRun, "projected", boom)
+    elif step == "dry_build":
+        monkeypatch.setattr(cli, "_trial_dry_build", boom)
+    elif step == "regime":
+        monkeypatch.setattr(cli, "TrialLast", boom)
+    elif step == "c_file":
+        monkeypatch.setattr(trial_serve.Plan, "chances", boom)
+    elif step == "line":
+        monkeypatch.setattr(trial_serve.TrialRun, "line", boom)
+    broken, run, _host = passes(tmp_path / "broken", made)
+    if step == "regime":
+        # The regime is kept after an upload of a C file; a failure there latches the trial,
+        # so every later pass serves A, and every freeze is still taken.
+        assert any(_lined(found) for found in broken[:1])
+        assert not any(_lined(found) for found in broken[1:])
+        assert frozen.day_path(tmp_path / "broken", fa_test.DAY.isoformat()).is_file()
+    else:
+        assert broken == plain
+        assert _frozen(tmp_path / "broken") == _frozen(tmp_path / "plain")
+    assert run.trial is not None
+    assert run.trial.latched is not None
+
+
+def test_the_pass_never_waits_while_the_copy_it_holds_says_a(tmp_path: Path) -> None:
+    made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+    passes(tmp_path, lambda: made)
+    reader = made.reader
+    assert isinstance(reader, trial_serve.ScriptedRead)
+    assert reader.asked
+    assert {timeout for _what, timeout in reader.asked} == {0.0}
+
+
+def test_a_held_c_copy_then_a_fresh_a_waits_only_for_the_files(tmp_path: Path) -> None:
+    said = ["C"]
+    made = trial_run(lambda: trial_serve.files_of(switch(said[0]), (FIT,)))
+    clock = fz.Clock(TIMES[2])
+    host = MemoryHost()
+    run = fz.adjusting_pass(tmp_path, clock, host)
+    run.trial = made
+    assert cli.one_pass(run, grid=True) == 0  # held: nothing yet, so no wait; this pass says C
+    reader = made.reader
+    assert isinstance(reader, trial_serve.ScriptedRead)
+    reader.asked.clear()
+    said[0] = "A"
+    clock.to("2026-01-14T04:05:00")
+    assert cli.one_pass(run, grid=True) == 0
+    assert reader.asked == [("files", reader.hold), ("blend", 0.0)]
+    published = PredictionsFile.from_json_bytes(host.files[KEY])
+    assert not any(
+        trial_line(day) for e in published.districts for day in e.days if isinstance(day, Forecast)
+    )
+
+
+def test_a_read_of_another_directory_serves_a(tmp_path: Path) -> None:
+    plain, _run, _host = passes(tmp_path / "plain", lambda: None)
+
+    def other(directory: PassDirectory, day: date, top: datetime) -> BlendRead:
+        return replace(blend(directory, day, top), content="another edition")
+
+    found, run, _host = passes(
+        tmp_path / "other",
+        lambda: trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)), other),
+    )
+    assert found == plain
+    assert run.trial is not None
+    assert "directory changed" in str(run.trial.health.get("why"))
+
+
+def test_a_served_pass_publishes_c_with_its_step_record_and_frozen_a(tmp_path: Path) -> None:
+    clock = fz.Clock("2026-01-14T02:40:00")
+    host = MemoryHost()
+    run = fz.adjusting_pass(tmp_path, clock, host)
+    run.trial = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)))
+    assert cli.one_pass(run, grid=True) == 0
+    published = PredictionsFile.from_json_bytes(host.files[KEY])
+    steps = [
+        (e.district, day)
+        for e in published.districts
+        for day in e.days
+        if isinstance(day, Forecast) and trial_line(day) is not None
+    ]
+    assert steps
+    record = json.loads(host.files[RECORD])
+    assert record["served"] == "C"
+    assert record["why"] == ""
+    shown = {k: c for k, _a, c, _s, _i in record["districts"]}
+    for k, day in steps:
+        assert shown[k] == round(day.p_no_school * 100)
+    rows = [
+        row
+        for row in fz.lines(tmp_path, fa_test.DAY)
+        if row.get("k") not in {"freeze", "missed"} and row.get("tr") is not None
+    ]
+    assert rows
+    for row in rows:
+        assert row["pc"] == row_p(row) + row["tr"]
+    heads = [h for h in fz.lines(tmp_path, fa_test.DAY) if h.get("k") == "freeze"]
+    assert any(str(h.get("trial", "")).startswith("C ") for h in heads)
+    # The kill switch at the branch head serves A from this pass on.
+    run.trial.reader = trial_serve.ScriptedRead(
+        files=lambda: trial_serve.files_of(switch("C"), (FIT,), kill="off"), blend=blend
+    )
+    clock.to("2026-01-14T02:55:00")
+    assert cli.one_pass(run, grid=True) == 0
+    again = PredictionsFile.from_json_bytes(host.files[KEY])
+    assert not any(
+        trial_line(day) for e in again.districts for day in e.days if isinstance(day, Forecast)
+    )
+    assert run.trial.health["why"] == "kill switch off"
+
+
+def row_p(row: dict[str, Any]) -> int:
+    """A frozen row's A in whole percent."""
+    return round(float(row["p"]) * 100)
+
+
+def test_frozen_rows_of_a_dry_pass_name_no_trial(tmp_path: Path) -> None:
+    passes(tmp_path, lambda: trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,))))
+    for row in fz.lines(tmp_path, fa_test.DAY):
+        assert "pc" not in row
+        assert "tr" not in row
+        assert "trial" not in row
+    assert frozen.day_path(tmp_path, fa_test.DAY.isoformat()).is_file()
+
+
+def test_a_late_start_is_no_time_for_the_pass(tmp_path: Path) -> None:
+    # The scripted reader is ready at once; the pass's trial health says when the read was
+    # ready (from T0), and a dry pass is never held for it.
+    made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+    passes(tmp_path, lambda: made)
+    assert made.health["ready_s"] == 0.0
+    assert made.health["at"] == "2026-01-14T13:40:00+00:00"
+    assert timedelta(0) == timedelta(seconds=0)

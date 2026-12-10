@@ -230,6 +230,10 @@ class State:
     outlook_health: dict[str, object] = field(default_factory=dict)
     """The last outlook pass: when, the forecast run it read, and how many rows it gave the
     issued-alerts-only chance for a stale forecast."""
+    trial_health: dict[str, object] = field(default_factory=dict)
+    """The last pass's trial (stage 2, :mod:`snowlight.predict.trial_serve`): the day and
+    phase, whether C served and why not, the fit, the blend cycle and when the read was ready;
+    empty while the trial has never run (nothing else of the state changes with it)."""
     evidence: dict[str, object] = field(default_factory=dict)
     """What the evidence databases are known to hold of the snapshots and their district
     tables (:class:`snowlight.live.kept.PredictKept`), written by ``predict evidence`` only:
@@ -282,6 +286,8 @@ class State:
             found["outlook"] = self.outlook
         if self.outlook_health:
             found["outlook_health"] = self.outlook_health
+        if self.trial_health:
+            found["trial_health"] = self.trial_health
         if self.evidence:
             found["evidence"] = self.evidence
         if self.tables:
@@ -315,6 +321,7 @@ class State:
         products_observed = value.get("products_observed")
         outlook = value.get("outlook")
         health = value.get("outlook_health")
+        trial_health = value.get("trial_health")
         evidence = value.get("evidence")
         tables = value.get("tables")
         chart = value.get("chart_health")
@@ -355,6 +362,7 @@ class State:
             else None,
             outlook=dict(outlook) if isinstance(outlook, dict) else {},
             outlook_health=dict(health) if isinstance(health, dict) else {},
+            trial_health=dict(trial_health) if isinstance(trial_health, dict) else {},
             evidence=dict(evidence) if isinstance(evidence, dict) else {},
             tables={
                 str(content): [str(leaid) for leaid in table]

@@ -23,6 +23,7 @@ deployments), ``PREDICT_PUBLISH`` (``on``, ``shadow`` or ``off``, the default).
 
 import argparse
 import functools
+import gzip
 import json
 import logging
 import math
@@ -89,6 +90,8 @@ from snowlight.predict import (
     terms_cli,
     terms_file,
     train,
+    trial_read,
+    trial_serve,
     tuning_cli,
 )
 from snowlight.predict import artifact as artifact_module
@@ -204,6 +207,8 @@ from snowlight.predict.serve import (
     ServeError,
     ServeModel,
     TableError,
+    TrialLast,
+    _adjust_check,
     build_model,
     closed_districts,
     closed_private,
@@ -220,7 +225,8 @@ from snowlight.predict.standing import full_records_read as standing_full_record
 from snowlight.predict.standing import guard as standing_guard
 from snowlight.predict.standing import path_of as standing_path
 from snowlight.schemas.live import DayTimeline
-from snowlight.schemas.predictions import PredictionsFile
+from snowlight.schemas.predictions import Forecast as ServedForecast
+from snowlight.schemas.predictions import PredictionsFile, trial_line
 from snowlight.sources.nws.alerts import NwsAlert
 
 if TYPE_CHECKING:
@@ -1444,6 +1450,10 @@ class Pass:
     """The directory content and LEAIDs the last pass's outlook record was of (a new content
     in the same run carries the record over by LEAID)."""
     _history: tuple[tuple[datetime, datetime], Sequence[NwsAlert]] | None = None
+    trial: trial_serve.TrialRun | None = None
+    """C, the trial, on the passes (stage 2, :mod:`snowlight.predict.trial_serve`): its reads,
+    held copies, latch and the last file's regime; ``None``: no trial code runs (tests, and
+    ``predict read-labels``)."""
 
     def alert_history(self, start: datetime, end: datetime) -> Sequence[NwsAlert]:
         """The NWS alert products issued in a span (:attr:`history`), asked once per span: the
@@ -1828,6 +1838,14 @@ class _Made:
     """What made the file's chances: ``model`` or ``outlook`` (the frozen record's)."""
     uploaded: bool = False
     """Whether this pass uploaded the file (the frozen record reads the host otherwise)."""
+    trial_plan: trial_serve.Plan | None = None
+    """The trial's plan the file was made with (served or dry; ``None``: none)."""
+    trial_out: list[tuple[int, int, int]] = field(default_factory=list)
+    """Each active district's (k, A, C) of the published build (T-N4)."""
+    trial_record: bytes | None = None
+    """The beside record (``predictions/trial-pass.json``), for a file the pairs job can pair."""
+    trial_after: Callable[[], None] | None = None
+    """The dry build (``serving.dry_build``), run after publishing and the frozen record."""
 
 
 def one_pass(run: Pass, *, grid: bool = True) -> int:
@@ -1868,7 +1886,7 @@ def live_view(run: Pass) -> dict[str, Any] | None:
         return None
 
 
-def _serve_pass(run: Pass, *, grid: bool) -> int:
+def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's steps, in order
     config = run.config
     now = run.now()
     weather = config.weather
@@ -1886,6 +1904,7 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:
         events = live_events(feed)
         check_collapse(winter_count(events), run.state, config.serve)
         days = pass_days(now, config)
+        _trial_start(run, directory, model, days, now, winter_count(events))
         reach = memory_reach(days, model.time_zone, window)
         counted = remember(run, feed, events, now, reach)
         classes, private_classes, whole_zones, said_heights = _classes(
@@ -1939,7 +1958,77 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:
         _record_frozen(run, built, model, directory, classes, counted, feed, window)
     if code == 0 and run.outlook_mode is not OutlookMode.OFF:
         _outlook_after(run, model, directory, classes, days, now, window, feed, built)
+    _trial_after(run, built)
     return code
+
+
+def _trial_start(  # noqa: PLR0913, PLR0917 - the pass, its directory, model, days and alerts
+    run: Pass,
+    directory: DeployedDirectory,
+    model: ServeModel,
+    days: tuple[date, date],
+    now: datetime,
+    alerts: int,
+) -> None:
+    """Start the trial's reads for this pass (T0), right after the pass read its directory and
+    built its model (S1): the worker is handed that directory, immutable, with its content key,
+    and never reads one of its own. Never raises."""
+    trial_run = run.trial
+    if trial_run is None:
+        return
+
+    def start() -> None:
+        trial_run.start(_pass_directory(trial_run, directory, model), days, now, alerts)
+
+    trial_run.guarded("start", start, None)
+
+
+def _pass_directory(
+    trial_run: trial_serve.TrialRun, directory: DeployedDirectory, model: ServeModel
+) -> trial_read.PassDirectory:
+    """The directory as the trial's worker reads it, built once per directory content: each
+    school's point, district, kind and the time zone the file gives it (its district's, a
+    private school's own: the job's ``served.school_zones``)."""
+    content = learn.content_key(directory)
+    held = trial_run.directory
+    if held is not None and held.content == content:
+        return held
+    from snowlight.predict.zips import school_arrays  # noqa: PLC0415
+
+    arrays = school_arrays(directory.points)
+    zone: list[str | None] = [
+        model.time_zone[k] if 0 <= k < len(model.time_zone) else None
+        for k in arrays.district.tolist()
+    ]
+    if model.private is not None:
+        for position, own in zip(
+            model.private.positions.tolist(), model.private.time_zone, strict=True
+        ):
+            if 0 <= position < len(zone):
+                zone[position] = own
+    found = trial_read.pass_directory(
+        content,
+        directory.district_ids,
+        arrays.lat,
+        arrays.lon,
+        arrays.district,
+        arrays.kind,
+        zone,
+    )
+    trial_run.directory = found
+    return found
+
+
+def _trial_after(run: Pass, built: _Made) -> None:
+    """After publishing, the frozen record and the outlook's (S3): the dry build, then the
+    pass's trial health in the state. Never raises."""
+    trial_run = run.trial
+    if trial_run is None:
+        return
+    if built.trial_after is not None:
+        trial_run.guarded("the dry build", built.trial_after, None)
+    if trial_run.health:
+        run.state.trial_health = dict(trial_run.health)
 
 
 def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and made it from
@@ -1983,6 +2072,7 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
             shadows=frozen_shadows(run.config, run.switch),
             heads=frozen_heads(run.config, run.switch),
             es=run.es,
+            trial=_trial_frozen(built),
         )
         started = time.monotonic()
         taken = frozen.record(inputs, run.frozen)
@@ -1997,6 +2087,16 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
             run.es.refresh(built.made.generated_at, run.anchor)
         except Exception as error:  # refresh never raises; this is its last guard
             _warn(f"predict lines: the nightly step: {type(error).__name__}: the last fit kept")
+
+
+def _trial_frozen(built: _Made) -> str | None:
+    """The frozen header's ``trial``: ``C`` with its regime where the file served C on any
+    district; ``None`` otherwise (every pass before a switch: the record is as it was)."""
+    plan = getattr(built, "trial_plan", None)  # a pass with no trial code holds none
+    out = getattr(built, "trial_out", ())
+    if plan is None or not plan.served or not any(a != c for _k, a, c in out):
+        return None
+    return f"C {plan.regime}"
 
 
 _SHADOWS: list[tuple[PredictConfig, live_switch.Served, tuple[frozen.Shadow, ...]]] = []
@@ -2116,7 +2216,12 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
         return 0
     try:
         standing = _standing_extra(run, key, made)
-        extra = {**(_shadow_summary(run, key, now) or {}), **_stamp(key, data), **standing}
+        extra = {
+            **(_shadow_summary(run, key, now) or {}),
+            **_stamp(key, data),
+            **standing,
+            **_trial_extra(run, built, key),
+        }
         upload(run.host, key, data, extra=extra)
     except (DarkError, PublishError) as error:
         _err(f"predict: dark ({error})")
@@ -2126,9 +2231,37 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     run.state.alerts_digest = handled
     _sent_standing(run, made, standing)
     built.uploaded = True
+    _trial_published(run, built)
     _out(f"predict: uploaded {key}")
     _after_publish(run, made, directory, now)
     return 0
+
+
+def _trial_extra(run: Pass, built: _Made, key: str) -> dict[str, bytes]:
+    """The beside record (``predictions/trial-pass.json``) in the same commit as the file, for a
+    file the pairs job can pair; it never changes the file, its digest or when it goes up."""
+    trial_run, record = run.trial, built.trial_record
+    if trial_run is None or record is None:
+        return {}
+    return trial_run.guarded(
+        "the record's upload", lambda: {trial_serve.record_key(key): record}, {}
+    )
+
+
+def _trial_published(run: Pass, built: _Made) -> None:
+    """After an upload: the file's regime and sizes, for the next pass (its previous chances
+    and the size projection)."""
+    trial_run = run.trial
+    if trial_run is None:
+        return
+    plan = built.trial_plan
+    regime = plan.regime if plan is not None and plan.served else "A"
+
+    def keep() -> None:
+        trial_run.last = TrialLast(built.made.generated_at, regime)
+        trial_run.sizes = (len(built.data), built.packed)
+
+    trial_run.guarded("the regime", keep, None)
 
 
 def _standing(run: Pass, model: ServeModel, now: datetime) -> str | None:
@@ -2538,7 +2671,7 @@ def _after_publish(
         _warn(f"notify: {type(error).__name__} {said}".rstrip() + ": nothing sent this pass")
 
 
-def _pass_file(  # noqa: PLR0913, PLR0917 - the pass, its model, days and classes
+def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days and classes
     run: Pass,
     model: ServeModel,
     days: tuple[date, date],
@@ -2573,6 +2706,10 @@ def _pass_file(  # noqa: PLR0913, PLR0917 - the pass, its model, days and classe
     reasons = serve.reasons and outlook is None
     adjust = outlook is None and _adjusting(model)
     fits: dict[int, Fit] = {}
+    trial_run = run.trial
+    plan = _trial_plan(run, model, now) if outlook is None else None
+    current: list[trial_serve.Plan | None] = [plan]
+    outs: dict[int, tuple[list[tuple[int, int, int]], trial_serve.Plan | None]] = {}
     if outlook is not None:
         chances, forecast_at = outlook(after)
     elif serve.reasons and model.terms.fits:
@@ -2581,8 +2718,14 @@ def _pass_file(  # noqa: PLR0913, PLR0917 - the pass, its model, days and classe
     elif adjust:
         forecasts = _forecasts(run, model, days, now)
 
-    def make(fit: Fit, nights: Nights) -> PredictionsFile:
-        found = forecast_file(
+    def make_with(
+        fit: Fit,
+        nights: Nights,
+        used: trial_serve.Plan | None,
+        noted_here: dict[tuple[int, date], Noted],
+        out: list[tuple[int, int, int]],
+    ) -> PredictionsFile:
+        return forecast_file(
             model,
             classes,
             days,
@@ -2602,10 +2745,19 @@ def _pass_file(  # noqa: PLR0913, PLR0917 - the pass, its model, days and classe
             nights=nights,
             adjust=adjust and not reasons,
             read_last=run.adjust_reads.get(last.generated_at) if last is not None else None,
-            noted=noted,
+            noted=noted_here,
             standing=_standing(run, model, now),
+            trial=used,
+            trial_last=trial_run.last if trial_run is not None else None,
+            trial_out=out if used is not None else None,
         )
+
+    def make(fit: Fit, nights: Nights) -> PredictionsFile:
+        out: list[tuple[int, int, int]] = []
+        used = current[0]
+        found = make_with(fit, nights, used, noted, out)
         fits[id(found)] = fit
+        outs[id(found)] = (out, used)
         return found
 
     def recorded(made: PredictionsFile) -> dict[str, Any]:
@@ -2618,17 +2770,44 @@ def _pass_file(  # noqa: PLR0913, PLR0917 - the pass, its model, days and classe
             "maker": "model" if outlook is None else "outlook",
         }
 
+    def trial_of(made: PredictionsFile, built: _Made, nights: Nights) -> _Made:
+        out, used = outs.get(id(made), ([], None))
+        built.trial_plan, built.trial_out = used, out
+        if trial_run is None or used is None:
+            return built
+        content = learn.content_key(model.directory)
+        built.trial_record = trial_run.guarded(
+            "the record", lambda: trial_run.record(made, used, out, content), None
+        )
+
+        def said() -> None:
+            _out(trial_run.line(used, out, trial_run.clock() - (trial_run.t0() or 0.0)))
+            if not used.served and _dry_build_due(trial_run, used):
+                served = replace(used, served=True, why="")
+
+                def dry_build() -> None:
+                    _trial_dry_build(run, served, make_with, serve, nights)
+
+                built.trial_after = dry_build
+
+        trial_run.guarded("the trial's line", said, None)
+        return built
+
     if serve.chart == "on":
         stage = _nights(run, model, days, now, classes)
         started = time.monotonic()
-        made, data, packed, more = fitted(make, serve, stage.nights)
+        made, data, packed, more = _ladder(run, current, make, serve, stage.nights, last)
         _adjust_note(made, adjust and not reasons, model)
         _follow_note(made, adjust and not reasons, model, forecasts)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
         _chart_report(run, made, stage.nights, stage.withheld + more, stage.read_ms, built_ms, now)
-        return _Made(made, data, packed, after, chances=chances, said=said, **recorded(made))
-    made, data, packed, _none = fitted(make, serve)
+        return trial_of(
+            made,
+            _Made(made, data, packed, after, chances=chances, said=said, **recorded(made)),
+            stage.nights,
+        )
+    made, data, packed, _none = _ladder(run, current, make, serve, NO_NIGHTS, last)
     _adjust_note(made, adjust and not reasons, model)
     _follow_note(made, adjust and not reasons, model, forecasts)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
@@ -2639,8 +2818,154 @@ def _pass_file(  # noqa: PLR0913, PLR0917 - the pass, its model, days and classe
         def shadow(fault: str | None) -> None:
             _shadow_chart(run, model, days, now, classes, make, published, fault)
 
-    return _Made(
-        made, data, packed, after, chances=chances, said=said, chart_after=shadow, **recorded(made)
+    return trial_of(
+        made,
+        _Made(
+            made,
+            data,
+            packed,
+            after,
+            chances=chances,
+            said=said,
+            chart_after=shadow,
+            **recorded(made),
+        ),
+        NO_NIGHTS,
+    )
+
+
+def _trial_plan(run: Pass, model: ServeModel, now: datetime) -> trial_serve.Plan | None:
+    """This pass's trial plan (:meth:`snowlight.predict.trial_serve.TrialRun.plan`), or
+    ``None``; any failure latches the trial off and serves A (S3)."""
+    trial_run = run.trial
+    if trial_run is None:
+        return None
+    publishing = run.mode is Mode.ON and run.host is not None and run.mode.key is not None
+
+    def judge(
+        c_mean: npt.NDArray[np.float64],
+        a_mean: npt.NDArray[np.float64],
+        days: npt.NDArray[np.float64],
+    ) -> tuple[str, ...]:
+        if model.anchor is None:
+            return ("no class anchor",)
+        return _adjust_check(model.anchor, c_mean, a_mean, days, 0).failing
+
+    return trial_run.guarded(
+        "the plan", lambda: trial_run.plan(model, now, publishing, judge), None
+    )
+
+
+def _trial_cells(last: PredictionsFile | None, plan: trial_serve.Plan) -> int:
+    """The C cells a served plan may change, for the size projection: the class days of its day
+    in the last file (its active days then), else every district that can take C."""
+    if last is not None and plan.day in last.days:
+        d = last.days.index(plan.day)
+        return sum(
+            1
+            for entry in last.districts
+            if isinstance(item := entry.days[d], ServedForecast) and item.why.base.kind == "class"
+        )
+    return sum(1 for k in range(len(plan.states)) if plan.ok(k))
+
+
+def _ladder(  # noqa: PLR0913, PLR0917 - the pass, its plan, the maker, the settings and nights
+    run: Pass,
+    current: list[trial_serve.Plan | None],
+    make: Callable[[Fit, Nights], PredictionsFile],
+    serve: ServeSettings,
+    nights: Nights,
+    last: PredictionsFile | None,
+) -> tuple[PredictionsFile, bytes, int, Withheld]:
+    """The pass's file (:func:`fitted`). With C served, it rides only on A's own first step (the
+    whole file, with or without nights): that C file over the projection or a budget, or
+    failing, makes A's ladder as today, so C never pushes A to a step that drops record days or
+    previous chances (DESIGN2 3.6)."""
+    plan, trial_run = current[0], run.trial
+    if plan is not None and plan.served and trial_run is not None:
+        first, carried = next(_fit_steps(nights, keep_records=serve.reasons))
+
+        def project() -> str | None:
+            return trial_run.projected(
+                _trial_cells(last, plan), serve.budget_raw_bytes, serve.budget_gzip_bytes
+            )
+
+        refused: str | None = "the projection failed"
+        why = trial_run.guarded("the projection", project, refused)
+        if why is None:
+            try:
+                made, data, carry, failed = _made(make, first, carried)
+                if carry is not NO_NIGHTS and len(data) > serve.night_max_raw_bytes:
+                    raise DarkError(Dark.SIZE, "the C file with nights is over its raw cap")
+                return made, data, check_budget(data, serve), failed
+            except (DarkError, TableError):
+                why = "the C file is over the size budget"
+            except Exception as error:  # the C file never touches A: A's ladder, latched
+                trial_run.latch(error, "the C file")
+                why = "the C file did not build"
+        current[0] = plan.dry(why) if trial_run.latched is None else None
+        _out(f"predict: trial: serving A ({why})")
+    return fitted(make, serve, nights)
+
+
+def _dry_build_due(trial_run: trial_serve.TrialRun, plan: trial_serve.Plan) -> bool:
+    """Once a phase a day, with ``serving.dry_build`` on."""
+    serving = trial_run.serving
+    return (
+        serving is not None
+        and serving.dry_build
+        and (plan.day, plan.morning) not in trial_run.dry_built
+    )
+
+
+def _trial_dry_build(
+    run: Pass,
+    plan: trial_serve.Plan,
+    make_with: Callable[
+        [
+            Fit,
+            Nights,
+            trial_serve.Plan | None,
+            dict[tuple[int, date], Noted],
+            list[tuple[int, int, int]],
+        ],
+        PredictionsFile,
+    ],
+    serve: ServeSettings,
+    nights: Nights,
+) -> None:
+    """The dry build (DESIGN2 2.3, S-N2): the file C would serve, built in memory at A's own
+    first step with its own noted and fits, after publishing and the frozen record; it proves
+    the schema, the previous-chance code and the size budget on live data and is never
+    published. A failure is said and latches the trial (the guard)."""
+    trial_run = run.trial
+    if trial_run is None:
+        return
+    trial_run.dry_built.add((plan.day, plan.morning))
+    started = time.monotonic()
+    first, carried = next(_fit_steps(nights, keep_records=serve.reasons))
+    out: list[tuple[int, int, int]] = []
+    made, data, _carry, _failed = _made(
+        lambda fit, wanted: make_with(fit, wanted, plan, {}, out), first, carried
+    )
+    PredictionsFile.from_json_bytes(data)  # the strict parse the pass gives its file
+    steps = sum(
+        1
+        for entry in made.districts
+        for item in entry.days
+        if isinstance(item, ServedForecast) and trial_line(item) is not None
+    )
+    seconds = time.monotonic() - started
+    try:
+        packed = check_budget(data, serve)
+        fits = "within budget"
+    except DarkError:
+        packed = len(gzip.compress(data, mtime=0))
+        fits = "OVER the size budget: A's ladder would serve"
+    slow = trial_run.serving is not None and seconds > trial_run.serving.dry_build_seconds
+    _out(
+        f"predict: trial (dry build): {steps:,} lines, {len(data):,} bytes (gzip {packed:,}), "
+        f"{fits}, {seconds:.1f} s{' (slow)' if slow else ''}"
     )
 
 
