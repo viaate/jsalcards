@@ -5,9 +5,9 @@ winning (live)").
 ``competitor score`` writes ``v1/competitor/leaderboard.json`` on the live host. For each finished
 live school day and issue, each **comparison** (every model in it on identical rows):
 
-* ``ab``: A (the public chance) and B (the competitor's formula) on the live board's own rows
-  (``score.board``'s ``live``: each labeled district's eligible schools in each ZIP code, scored by
-  the board's truth rule, every closing);
+* ``ab``: A (the chance without the test step) and B (the competitor's formula) on the live
+  board's own rows (``score.board``'s ``live``: each labeled district's eligible schools in each
+  ZIP code, scored by the board's truth rule, every closing);
 * ``ac``: A and C (the trial) on the trial's rows (:mod:`trial_score`: every active district-issue
   of a C file with a known outcome, from ``trial.start``, of a weekday final for the rule: one
   still open waits, and one given up never enters, :attr:`trial_board.Result.rows`);

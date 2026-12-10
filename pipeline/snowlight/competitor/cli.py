@@ -12,8 +12,9 @@
   cumulative calls, precision targets, intervals over dates) on a scored frame (``--frame``).
 
 Nothing here changes a chance we publish. ``competitor score`` also writes the trial's switch
-state (:mod:`trial_switch`), which stage 2's predict pass will read; until that ships nothing reads
-it. Exit codes: 0 done, 1 an error.
+state (:mod:`trial_switch`), which the predict pass reads every pass: it serves C only where the
+state says C and every check on the pass holds (docs/predict.md, "The trial on the passes"). Exit
+codes: 0 done, 1 an error.
 """
 
 import argparse

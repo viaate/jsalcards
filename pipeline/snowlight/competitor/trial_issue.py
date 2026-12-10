@@ -8,7 +8,7 @@ the LEAID's state, its eligible schools, A (the paired file's chance less any tr
 the pass that made the paired file would have had it (``c_job``: that file's phase, the newest fit
 committed before it was made, and the snow and ice of the newest blend cycle posted by the time it
 was made, :func:`c_cycle`, never the newer cycle the pair reads at the issue moment), the published
-C where one was served (stage 2; ``c`` is ``c_job`` until then), the snow and ice and the warning
+C where one was served (``c`` is ``c_job`` where none was), the snow and ice and the warning
 flag. A calm issue writes an empty list, so "no C made" differs from "nothing active", and reads
 no blend of C's own (:func:`any_active`).
 

@@ -20,8 +20,12 @@ the rule and the last state (rule2's ``run_once``, DECISIONS 8 and the addenda):
 * A changed rule (its sha256) or a changed model starts a fresh state, served A, the history kept;
   so does a new winter (from July 1).
 
-Stage 1: nothing serves C whatever this file says; the scoreboard says so. The owner's kill
-switch (``trial.serve: off``) is outside every hash.
+The predict pass reads this file every pass (stage 2) and serves C only where it says C and
+every other check on the pass holds: the parity verdicts it carries (``parity``, written by the
+job, never part of the rule), the kill switch, the fit, plausibility and the size budget
+(docs/predict.md, "The trial on the passes"). A copy the pass holds from an earlier pass only ever
+gives A. The owner's kill switch (``trial.serve: off``) is outside every hash and wins within one
+pass.
 """
 
 from collections.abc import Mapping, Sequence

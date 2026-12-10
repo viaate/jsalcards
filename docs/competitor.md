@@ -2,12 +2,13 @@
 
 The owner asked for our competitor's snow-day formula to run beside ours at every ZIP code and be
 scored the same way, with the result in the admin view (Dec 7, 2026; the Sep 27 rule that kept
-the formula to a private yardstick is lifted). Nothing here moves a chance we publish today: the
-comparison reads our published file and the closings, and writes only its own files. The one file
-meant to move one later is the trial's switch state (`v1/competitor/trial/switch.json`, "C, the
-trial" below): stage 2's predict pass will read it; until that ships nothing reads it, so the
-public chance is A whatever it says. It is called "our competitor" or "Competitor" everywhere; its
-site is never named and never queried.
+the formula to a private yardstick is lifted). Nothing here moves a chance we publish by itself:
+the comparison reads our published file and the closings, and writes only its own files. The one
+file that can move one is the trial's switch state (`v1/competitor/trial/switch.json`, "C, the
+trial" below): the predict pass reads it on every pass and serves C only where it says C and every
+check on the pass holds, among them the parity this job writes (docs/predict.md, "The trial on the
+passes"). It is called "our competitor" or "Competitor" everywhere; its site is never named and
+never queried.
 
 - `pipeline/snowlight/competitor/`: the formula, the mapping, the blend reader, the scoring, and
   the trial's files, scoring and switch (`trial_issue.py`, `trial_score.py`, `trial_switch.py`,
@@ -293,16 +294,20 @@ thin fit is flagged). "School-days, a closing or a delay" scores our chance of e
 competitor's one number, whose bands mix delays and closings. The calibration table is of the unit
 picked.
 
-Below them, "The trial beside the public chance" (`CompetitorTrial.svelte`) reads the
-scoreboard's `trial` key and says A, B and C only, under the legend "A: the public chance. B: the
-competitor's formula. C: the trial." (the older sections keep "Ours" and "Competitor"): what the
-switch state says and since when, the day it is checked through, the kill switch, the 8 measures
+Below them, "The trial beside the chance without it" (`CompetitorTrial.svelte`) reads the
+scoreboard's `trial` key and says A, B and C only, under the legend "A: the chance without the
+test step. B: the competitor's formula. C: the trial." (DECISIONS2 3; the older sections keep
+"Ours" and "Competitor"): what the switch state says and since when, the day it is checked
+through, the kill switch, what the newest issue served (`serving`) and why, the job's note when
+the switch says C and the newest issue served A, the parity verdicts (newest first, their counts
+and causes: "Parity" below), the 8 measures
 for A and C on the rule's rows with the calls at 50%, 90% and 99% and each measure's verdict, the
 rows, closing storms and closed district-days, the Brier gain with its 90% ranges over storms and
 over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B and C on the board's
 own rows, the rule's checklist (each condition met or not, now and what it needs) and the
-switches. When the switch state says C it adds "The rule is met. Nothing serves the trial until
-the pass path ships."
+switches. When the switch state says C it adds "The rule is met. The pass serves the trial only
+while every check on it holds." A scoreboard from before stage 2 (no `parity`, no `serving`) reads
+as it did, without those parts.
 
 ## Who's winning (live)
 
@@ -405,17 +410,17 @@ that the fixture is the one it makes (`SNOWLIGHT_WRITE_FIXTURES=1` writes it).
 
 The owner's decision: keep A public, run the trial C beside it this winter, and turn C on by
 itself only once its live record shows it is better on every measure. Labels everywhere: **A** the
-public chance, **B** the competitor's formula, **C** the trial. It is built in two stages, each
-reviewed and pushed on its own:
+chance without the test step (the public chance while C is not served), **B** the competitor's
+formula, **C** the trial. It is built in two stages, each reviewed and pushed on its own:
 
-- **Stage 1, the shadow (this).** The competitor job makes C at every issue, keeps it for good,
-  scores it against A (and B) on the same finished live rows, refits it once per finished day,
-  evaluates the switch rule and writes `switch.json`. Nothing in the predict job changes: the
-  public chance cannot move. `switch.json` may come to say the rule is met; nothing serves C, and
-  the scoreboard says so.
-- **Stage 2, the pass path (next, not built).** A budgeted blend reader in the pass, C computed
-  by the pass with this same module, a dry run, serving on `switch.json`, the step line and the
-  words. It is designed and reviewed after stage 1 lands.
+- **Stage 1, the shadow.** The competitor job makes C at every issue, keeps it for good, scores it
+  against A (and B) on the same finished live rows, refits it once per finished day, evaluates
+  the switch rule and writes `switch.json`.
+- **Stage 2, the pass path.** The predict pass reads `switch.json`, `fits.json` and the kill
+  switch on every pass, reads the blend under a hard time limit, computes C with this same module
+  in one vector call, runs it dry while A is served (with a beside record of each issue's file),
+  and serves C, with its own step line, only where every check holds (docs/predict.md, "The
+  trial on the passes"). The job checks every record against its own C ("Parity" below).
 
 ### What C is
 
@@ -439,7 +444,7 @@ a test holds it), and a file of another sha256 makes no C (one line). A parity f
 active, with round 2's own predictions under the committed globals, with and without the fit's
 state keys; no district, day or outcome) is reproduced by `trial.chance` to 1e-12.
 
-**Where it applies** (`trial.active`, one predicate the job uses and stage 2's pass will): a
+**Where it applies** (`trial.active`, one predicate the job and the pass use): a
 district's own storm-class day at the issue (advisory, cold, lake snow, snow warning, ice storm or
 blizzard; never tropical), with no said-open or outlook line, an eligible school on the blend's
 grid, and a state of the 48 or DC by its LEAID. Every other district-day keeps A, as do private
@@ -447,7 +452,8 @@ schools.
 
 **Its inputs at an issue**, as the pass that made the paired file would have had them:
 
-- A: the paired file's chance less any trial line's points (none in stage 1), so A is that file's;
+- A: the paired file's chance read through `without_trial` (less the trial step's points, its
+  late start before the step), so A is that file's A whether or not C was served;
 - the snow and ice: the competitor mapping's 24-hour window totals from the newest blend cycle
   posted (2 hours old, the pair's own rule) when the paired file was made, the C file's `cycle`
   (DECISIONS 4, L-B1), as the school-weighted means over the district's eligible schools' ZIP
@@ -466,8 +472,8 @@ schools.
   UTC on the day and the morning phase 30 minutes before 11:00 UTC, so the 02:37 and 10:37 passes
   the issues pair carry the phase of their issue (DECISIONS 12). A file made before the evening
   phase would show A, so its C is A.
-- The pass in stage 2 will read the blend at its own moment, the newest cycle posted then, which
-  is the cycle `c_job` takes for the file that pass makes: `c - c_job` will be the parity monitor.
+- The pass reads the blend at its own moment, the newest cycle posted then, which is the cycle
+  `c_job` takes for the file that pass makes; "Parity" below compares the two.
 
 ### In-season learning: the Laplace route
 
@@ -492,8 +498,10 @@ day order, each made at the run's own clock, never backdated, to `v1/competitor/
 through), of the issue's own winter and model, made at least `model.fit_commit_minutes` (8, the
 score step's time limit, so it was committed on the live host by then) before the paired
 predictions file was made (DECISIONS 4). A new winter (from July 1) starts with the committed
-globals and no key. Stage 2's pass will read `fits.json` on every pass by the same rule, so the
-shadow is never fresher than the pass could be.
+globals and no key. The pass reads `fits.json` on every pass by the same rule, so the job's C is
+never fresher than the pass could be. Each fit also keeps each state's alert days it learned from
+(`state_days`, in its sealed body only when there are any, so older fits still verify); the step
+line names that count, and the pass serves only from a fit that has it (DECISIONS2 11).
 
 - **The deviation from round 2** (DECISIONS 4): because the fit is the newest one made by the
   paired file, a storm's second day learns from its first; round 2 refit only at a storm's first
@@ -521,8 +529,9 @@ shadow is never fresher than the pass could be.
 | `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning; an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
 | `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
-| `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history |
-| `v1/competitor/scoreboard.json` | `competitor score` | gains the `trial` key (aggregates only) |
+| `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history, and the newest parity verdicts (`parity`, never part of the rule) |
+| `v1/competitor/scoreboard.json` | `competitor score` | gains the `trial` key (aggregates only), with `parity`, `serving`, `serving_why` and `note` |
+| `v1/predictions/trial-pass.json` | the predict pass, in the same commit as `latest.json` | the beside record of a file made in an issue's window for the issue's own day (docs/predict.md, "The trial on the passes") |
 
 - The index, the fits and the switch state are read through the publisher, as the pair index is;
   the per-issue files never change and are read from the public copy.
@@ -540,6 +549,39 @@ shadow is never fresher than the pass could be.
   one line. An index or fits file that does not read is never written over. A read of either
   that fails (the host answering with an error) makes no C that run, rather than a C made with
   the wrong fit; the backfill makes it the next run.
+
+### Parity: the pass's C against the job's (stage 2)
+
+At each paired commit the job reads the pass's beside record from that commit
+(`raw.githubusercontent.com/<live>/<sha>/v1/predictions/trial-pass.json`, the sha cached): a 404 is
+"no record"; any other failure raises, so the C file is made next run (DECISIONS2 1). The C file
+gains a `pass` block with one verdict:
+
+- `none`: no record of this file (a 404, or a record of another file, its `generated_at` compared
+  as a time);
+- `not_ready`: the pass's read was not ready;
+- `explained`: the record is of another model (its `cause`);
+- `unchecked`: the record's blend cycle cannot be read here now;
+- `compared`: C recomputed here from the record's own inputs (its fit by sha256, its blend cycle
+  read by this job's own reader, its phase, day and directory) equals the record's, with
+  tolerance 0, as do A and the districts; snow and ice agree to the stored rounding (input
+  parity);
+- `fault`, with its rows (`k`, `a`, `c`, `c_job`): another day, phase or directory; a fit unknown
+  or newer than the file could have had; a newer cycle; a district in one set only; another A or
+  C; snow or ice beyond the rounding; a served cell whose C is not A with no step, or a step that
+  is not the record's C (T-N2); a file that served C with no record.
+
+The C file's `c` is the record's C where C was served (what the public saw), else `c_job`. The
+score run puts the newest verdicts (day, issue, verdict, faults) in `switch.json`'s `parity` and in
+the scoreboard's `parity` with their counts, causes and the newest faults' rows, and warns on a
+fault. The pass serves C only while the newest 10 compared issues number at least 4, all within
+the last 10 school days, with no fault (the parity gate). The scoreboard's `serving` is what the
+newest issue's file served by its record, with `serving_why`, and its `note` says so when
+`switch.json` says C and that issue served A.
+
+On every board A stays A's chain: `served.ours_on` takes a trial step off (its points and its
+late start) before scoring "ours", so the pairs' A, the live board, the leaderboard's A and the C
+files' `a` are the chance without the test step whatever was served.
 
 ### A and C on the same rows
 
@@ -600,8 +642,10 @@ judged scenarios and two settled forks are the tests (`tests/competitor/test_tri
 - **A changed rule** (its sha256) **or a changed C** (`model:` or `trial.json`) starts a fresh
   state: served A, the history kept, with one entry saying so.
 - **The kill switch** is `serve:` in `config/trial.yaml`, outside every hash: `off` never serves
-  C whatever `switch.json` says. Stage 2's pass will read it, so a config commit saying `off`
-  serves A from the next predict run; it needs no pin change.
+  C whatever `switch.json` says. The pass reads it at its run's start and on every pass at its
+  branch head (the job's own token, `contents: read`), so a config commit saying `off` serves A
+  from the next pass; it needs no pin change. A YAML `off` written bare (read as false) is read as
+  `off`.
 
 `switch.json` holds the rule's and C's sha256, the winter, what it serves, the checked-through day,
 the first hold's day, whether it reverted, and the history (each switch or revert with its numbers,

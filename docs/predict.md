@@ -1290,9 +1290,10 @@ missed that.) On the 78-day board's 3,230 district-days the switch-on build, wit
 evaluation's formula on every row (0 differ; at the live values in place of the walk-forward ones
 its school-day Brier is 0.0807).
 
-**What comes next.** A second candidate, C (the trial), runs alongside this one this winter
-without being published, and is to take its place only once it is proven better on every measure
-("The trial beside the public chance" below, and docs/competitor.md).
+**What comes next.** A second candidate, C (the trial), runs alongside this one this winter and
+is served in its place only once its live record proves it better on every measure and every
+check on the pass holds ("The trial beside the chance without it" and "The trial on the passes"
+below, and docs/competitor.md).
 
 **Known limits.** The no-alert ramp reads the code, as it was fit and scored, so a day's
 amount inside its bucket does not move it (2.1 and 3.9 in read the same), and a day with 0.3 in
@@ -1522,6 +1523,18 @@ total line ("= 22%", "Add these up and you get 22%.") with 2 or more rows; the l
 "How Snowlight guesses" (`?how`, web/src/copy-how.ts); then the evening's timeline and the night
 chart, so the chart never pushes the why down. The words are web/src/copy-chance.ts
 `chanceFormat.plain`; web/src/app/steps.ts builds the view.
+
+* **The test step** (C, stage 2: "The trial on the passes" below) is always the last row, titled
+  "This winter’s alert days", after every other row, so the rows still add up to the chance shown;
+  A's rows above it are built from the day without it, so a blizzard or cold day with only a step
+  keeps its "does not change" line. It is never the headline's pick: where it moved the chance
+  most, the headline says the parts add up. Its sentence says what it learns from (the state's
+  alert days this winter, past winters, and "a NOAA forecast that blends many other forecasts"),
+  true before and after a switch. Every row sentence that denies a forecast names "the National
+  Weather Service forecast" (DECISIONS2 S4, 12): a second forecast can move a served chance, so
+  "the forecast" alone would be false beside the step; a copy guard
+  (`src/app/tests/plain-reading.ts` `unnamedDenials`) holds every panel row, build-up sentence and
+  How page section to it.
 
 * **The headline** is the published part that moved the chance most, up or down (largest
   absolute amount; ties in this order): the standing part, the region part, the held parts
@@ -3102,6 +3115,12 @@ running chance job refused every file with a key it did not know, and nothing to
 more than three hours. This section is what keeps that from happening again. It changes no
 chance and no rule about when a pass may publish: the list above stands as it is.
 
+The trial (stage 2) never takes a pass off the air: every trial step runs in a guard that falls
+back to A and latches the trial off for the run, its reads never hold a pass past
+`serving.hold_seconds` and never at all while the copy it holds says A, and its dry build runs
+after publishing and the frozen record. Its health is `state.json`'s `trial_health` and one
+`predict: trial (...)` line a pass ("The trial on the passes").
+
 ### The files the chance job reads from our other chains
 
 Six files, written by two other chains:
@@ -3610,6 +3629,11 @@ it took a step, and whether the file is whole: a forecast line, the private scho
 previous chances, a night on the storm (on every storm district through the evening), the
 districts' previous chances through the evening, and a record day wherever an own base shows.
 Then the frozen day's size and what storing it costs.
+
+The size night runs with the trial dry (stage 2): every byte is the same as with no trial, and
+the dry build checks the C file it would serve against the same budget after publishing; on
+the 37% night the C file came to 11.6 to 13.6 MB raw (0.84 to 0.93 MB gzip), within budget
+("The trial on the passes").
 
 Two forecast mixes, the two bounds, so a size claim says which storm it is about: **worst**,
 every storm school with snow, 0.05 in of ice and a 12 F morning (a snow, an ice and a cold line
@@ -6019,6 +6043,10 @@ pictures (design `chart-on/spec.md`), with `chart_fault: none` in the same chang
 the web that never names the forecast's time had reached returning visitors (an installed copy
 runs its first session on the old code: chart-on critic S1).
 
+The trial (stage 2) reads the same bucket for its own 24-hour window, with the competitor job's
+fields and step-back, on its own worker thread under its own budget (`serving.max_read_bytes`,
+`serving.hold_seconds`); the chart's read is unchanged ("The trial on the passes").
+
 **What it shows.** "New snow, hour by hour" on the panel's headline day, when that day carries a
 `night`: an empty first bar at Start (the first whole hour after the file's time, never before
 6 PM the evening before; labelled by its clock time, never "Now"), then one bar an hour to 7 AM on
@@ -6662,16 +6690,120 @@ under any of R1 or R2.
    per district and the owner's OK.
 5. **More live storms:** the board's alert record is 19 district-days on 6 dates in 4 states.
 
-## The trial beside the public chance (C: a shadow in the competitor job, nothing served)
+## The trial beside the chance without it (C: made by the competitor job, scored beside A)
 
 C, the trial, is round 2's model on A's logit with the blend's snow and ice, learning this winter's
 state levels as the days finish (docs/competitor.md, "C, the trial: beside A on the live board").
-Stage 1 is a shadow: the competitor job makes it at every issue, keeps it for good, scores it
-against A and the competitor's formula on the same finished live rows, refits it and evaluates the
-switch rule into `v1/competitor/trial/switch.json`. Nothing in the predict job reads that file or
-imports the trial's module (`snowlight/predict/trial.py`, with `data/predict/trial.json` and
-`config/trial.yaml`; a test holds that no module of the pass imports it), so every published chance
-is A whatever the file says. Stage 2, not built, will have the pass read `switch.json` and
-`fits.json`, make C itself on active district-days with the same module from the evening phase on
-(30 minutes before 03:00 UTC), read the blend under a hard time limit, add one step line, and serve
-A on any doubt; `trial.serve: off` in `config/trial.yaml` will be the owner's kill switch.
+The competitor job makes it at every issue, keeps it for good, scores it against A (the chance
+without the test step) and the competitor's formula on the same finished live rows, refits it and
+evaluates the switch rule into `v1/competitor/trial/switch.json`. The predict pass reads that file
+on every pass and serves C only where it says C and every check below holds ("The trial on the
+passes"). The trial's module is `snowlight/predict/trial.py`, with `data/predict/trial.json` and
+`config/trial.yaml`; in the pass only `trial_read.py` and `trial_serve.py` import it (a test holds
+that closed list, and another that no module under `snowlight/predict` imports the competitor
+package: the shared code, the blend window and the ZIP places, lives in `predict/blendwin.py` and
+`predict/zips.py`, which the job imports back under its old names).
+
+## The trial on the passes (C: served only when its live record switches it on)
+
+**The reader** (`predict/trial_read.py`). Each pass starts the trial's reads right after it reads
+the directory (S1), on one worker thread the pass never waits past: two futures, one for
+`switch.json` and `fits.json` from the live host (with the live host's token, `ETag`s kept, a 304
+read as unchanged) and `config/trial.yaml`'s `serve` at this code's branch head (the job's own
+token, `contents: read`), and one for the blend's 24-hour window for the open C day (the same
+fields, cycles and step-back as the competitor job's own read, under `max_read_bytes`, one message
+under `max_message_bytes`, `workers` at once). Every read ends by `hold_seconds` (15) from its
+start. The pass waits for the blend only when the copy of `switch.json` it holds says C (S2);
+otherwise every collect has a timeout of 0, so a pass serving A is never slower for the trial. A
+read that is not ready reuses the newest read of the same day and the same directory content at
+most `hold_cycles` hours older; a read made for another directory content serves A (S1). The
+reader's proof is the job's own: on the same bucket the pass's window equals the job's read to the
+byte, with and without ice, stepped back or not (tests/predict/test_trial_read.py); the job keeps
+its own read path as the independent check (DECISIONS2 2).
+
+**The phase and the one-day rule.** C applies from the evening phase (30 minutes before 03:00 UTC
+on the school day) and the morning phase (30 minutes before 11:00 UTC), on one day only: the open
+day, the school day whose phase is open at the pass. Every other day of the file is A. Where it
+applies is `trial.active_of`, the one predicate the job uses: a district's own storm-class day
+(advisory, cold, lake snow, snow warning, ice storm or blizzard; never tropical), no said-open or
+outlook line, an eligible school on the blend's grid, a state of the 48 or DC.
+
+**One computation for the dry run and for serving.** The pass makes the file as A, then computes C
+for every active district of the open day in one vector call (`trial.c_whole`, the job's own, so
+the two agree to the bit: T-N1, tolerance 0), then makes again only the cells C serves, with the
+trial's step last. A dry plan (`switch.json` says A, or any check fails) changes no byte of the
+file: the published `latest.json`, the frozen record and the pass state are byte-identical to a
+pass with no trial code at all, on the goldens and through the storm drill (tests hold all three).
+
+**The beside record.** A file made in an issue's window (30 minutes before 03:00 or 11:00 UTC up to
+the moment) whose open day is the issue's own day carries `v1/predictions/trial-pass.json` in the
+same commit as `latest.json` (T-N3): the issue, the phase, what it served and why, the model, the
+fit (through, made_at, sha256), the blend cycle and how far it stepped back, and for each active
+district `k`, A, C, snow (hundredths of an inch) and ice (thousandths). It is public, as every file
+on the live host is. The competitor job reads it at the paired commit and recomputes C from the
+record's own inputs (docs/competitor.md, "Parity").
+
+**The serving conditions**, in order, each with its own line: the trial loaded; the kill switch is
+`auto` (at the run's start and at the branch head this pass); the pass publishes; no trial step
+failed this run; `switch.json` this pass (a copy held from an earlier pass only ever gives A, T-N6)
+says C, for this rule, this model and this winter, checked through a school day at most
+`stale_days` (3) back; the parity gate holds (the newest `parity_window` (10) compared issues, all
+within the last `parity_days` (10) school days, number at least `parity_min` (4), with
+`parity_faults` (0) faults: DECISIONS2 1); an in-season fit of this winter and model committed
+before the file, in the new format with each state's days (`state_days`: serving waits for the
+first such fit, DECISIONS2 11); the blend read in time; C plausible for that fit; the C file
+projected within the size budget. Any one failing serves A, and the dry run records the first
+reason.
+
+**The step.** A served cell keeps A's lines and adds one last `TrialReason` (`kind: "trial"`): its
+points are the published C less A (both whole percent), its state, the state's alert days this
+winter the fit learned from (`days`; 0 only where the state has none, never claimed where a key
+exists), and `delay_before`, A's late-start chance where it was held: the late start under C is
+A's, held under 1 - C (DECISIONS2 7). The why still adds up to the chance shown; the step is never
+counted as the forecast step.
+
+**A's chain stays A's.** `schemas.predictions.without_trial` gives the day as A: the chance less
+the step's points, the late start before it, the lines but the step. Every reader of A reads
+through it: the pass's kept lines after a failed read (P-B3), the frozen record's rows (A's `p`,
+`pr`, `qr`, kinds and `fr`, with `pc` the published C and `tr` the step's points on rows with a
+step, and the header naming the trial's state that pass), the outlook record (T-N7), the drift
+note, the storm drill's counts, and the competitor job's boards (`served.ours_on`).
+
+**The previous chance.** None is made across a regime change: the fit or the phase changing, a
+switch or a revert, a pass that falls back to A, the day before going back to A, a restart. One is
+made across a new blend cycle within a regime.
+
+**Plausibility** (DECISIONS 11, DECISIONS2 8). Once per fit, C is judged on the serving model's
+national clauses at each class's adjusted mean (A's level where not adjusted), snow and ice at the
+model's centring, the warning flag on the warning class, morning 0.5, the state's key and the fit's
+globals: a clause fails only where C breaks it and comes to more than A's means do. This is an
+approximation of C's winter mean (C at a typical storm of the class), accepted for now. On the
+storm drill's world (the committed model and exposure) it refuses a key of 0 in every state
+(advisory mean, advisory 99th percentile, advisory and warning mean, `district_max`) and passes
+from a key of -2 down, so a fit with keys near 0 serves A.
+
+**The size rule.** Before the build, the last published file's sizes plus `row_bytes` (64) raw and
+`row_gzip_bytes` (16) gzip for each cell C would serve must leave `trial_margin_raw` (100,000) and
+`trial_margin_gzip` (10,000) under the budgets. C is tried only at A's first step of the size
+ladder; a C file over the budget there serves A at that step.
+
+**The dry build.** Once a phase a day, after publishing and after the frozen record (S3), the pass
+builds the C file in memory as it would serve it, checks it against the budgets and logs it
+(`predict: trial (dry build): ... lines, ... bytes (gzip ...), within budget, ... s`), with its own
+`noted` and `fits` (S-N2). On the drill's size night it took 22 to 30 s of CPU after publishing,
+on 3 of 9 passes; the plan's C itself added at most 1.3 s of CPU to a pass, within the passes' own
+noise (tests/predict/test_trial_dry_perf.py holds the vector call under 0.5 s for 13,500
+districts).
+
+**Every fallback.** Each trial step (the start, the plan, the conditions, plausibility, the
+projection, the record, the dry build, the regime, the C cells, the line) runs inside a guard: a
+step that raises logs one warning, latches the trial off for the rest of the run, and the pass
+publishes A with its frozen record (S3; one fault-injection test per step). A dry C that raises
+inside the file's making changes nothing; a served one that raises makes that pass A. The run's
+`state.json` carries `trial_health` (when, why, the read's readiness). Each pass logs one line:
+`predict: trial (dry|served): <day> <phase>: C on N active districts, M would move; fit ...,
+cycle ... (stepped s), read ... s, ready at +... s, built at +... s; would serve A (<why>)`.
+
+**The storm drill** runs its story with the trial dry (every upload byte-identical to a story with
+no trial) and once more with a synthetic `switch.json` saying C and every check holding (C served,
+no pass dark): `drill trial: switch.json says C: ... passes, 0 dark, ... uploads served C ...`.

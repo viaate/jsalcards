@@ -1,6 +1,8 @@
 """The competitor workflow: it makes the missing pairs (with their C files), scores them (with the
-trial's switch state, which only stage 2's predict pass will read), and touches nothing else."""
+trial's switch state and its parity verdicts, which the predict pass reads), and touches nothing
+else."""
 
+import re
 from pathlib import Path
 
 import yaml  # type: ignore[import-untyped, unused-ignore]
@@ -25,3 +27,37 @@ def test_the_workflow_runs_the_two_steps_on_the_default_branch_only() -> None:
     assert "snowlight predict" not in text
     assert "gh workflow" not in text
     assert "gh run" not in text
+
+
+ROOT = WORKFLOW.parents[2]
+STAGE_ONE_WORDS = re.compile(
+    r"until the pass path ships|nothing serves (?:c\b|the trial)|stage 2's predict pass will"
+    r"|until that ships nothing reads it|the pass path \(next, not built\)"
+    r"|stage 1 serves a whatever|stage 2, not built",
+    re.IGNORECASE,
+)
+"""The stage-1 sentences that said stage 2 was not built (S-N5): none may come back."""
+
+
+def test_no_trial_file_still_says_the_pass_path_is_not_built() -> None:
+    files = [
+        ROOT / "docs" / "competitor.md",
+        ROOT / "docs" / "predict.md",
+        WORKFLOW,
+        ROOT / "pipeline" / "config" / "trial.yaml",
+        *sorted((ROOT / "pipeline" / "snowlight" / "competitor").glob("*.py")),
+        *sorted((ROOT / "pipeline" / "snowlight" / "predict").glob("trial*.py")),
+        ROOT / "web" / "src" / "copy-account.ts",
+        *sorted((ROOT / "web" / "src" / "admin").glob("*.ts")),
+        *sorted((ROOT / "web" / "src" / "admin").glob("*.svelte")),
+    ]
+    found = [
+        f"{path.relative_to(ROOT)}: {match.group(0)}"
+        for path in files
+        for match in STAGE_ONE_WORDS.finditer(
+            # A sentence may break over lines: read each file as one line.
+            " ".join(path.read_text(encoding="utf-8").split())
+        )
+    ]
+    assert len(files) > 10
+    assert found == []

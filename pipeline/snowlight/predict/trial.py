@@ -1,8 +1,10 @@
-"""C, the trial: the model beside the public chance A (docs/competitor.md, "C, the trial").
+"""C, the trial: the model beside A, the chance without the test step (docs/competitor.md, "C,
+the trial").
 
-Stage 1 is the shadow: only the competitor job imports this module (``snowlight.competitor``'s
-``trial_issue`` and ``trial_score``), so nothing here can move a published chance. Nothing in the
-predict pass imports it; stage 2 will, for the pass's own C.
+The competitor job imports this module for its C files and scores (``snowlight.competitor``'s
+``trial_issue`` and ``trial_score``); in the predict pass only :mod:`trial_read` and
+:mod:`trial_serve` import it (stage 2), and C moves a published chance only where switch.json says
+C and every check on the pass holds (docs/predict.md, "The trial on the passes").
 
 **The model** (``data/predict/trial.json``, aggregates only, its sha256 pinned in
 ``config/trial.yaml``) is a logistic on A's logit, fitted once on the round-2 frame (winters
@@ -64,7 +66,7 @@ LEFT_AT_A: Final = frozenset({"said_open", "outlook"})
 """Reasons whose day keeps A: the district said school is on (the floor wins), or the
 night-before outlook lines the day."""
 TRIAL_KIND: Final = "trial"
-"""The reason kind stage 2's trial line will have; A is the chance less its points."""
+"""The reason kind of the trial's step line (stage 2); A is the chance less its points."""
 FORECAST: Final = "forecast"
 EVENING_UTC: Final = time(3, 0)
 MORNING_UTC: Final = time(11, 0)
@@ -388,7 +390,7 @@ class Active:
 
 
 def trial_points(entry: Mapping[str, Any]) -> int:
-    """The points of a day's trial line (0 when it has none: always, in stage 1)."""
+    """The points of a day's trial line (0 when it has none: every file before stage 2)."""
     reasons = entry.get("why", {}).get("reasons", ())
     return sum(int(r.get("points", 0)) for r in reasons if r.get("kind") == TRIAL_KIND)
 
