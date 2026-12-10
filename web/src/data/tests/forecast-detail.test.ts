@@ -698,3 +698,73 @@ describe('a storm-class day’s forecast step (WHY-TRANSPARENT)', () => {
     }
   });
 });
+
+describe('the test step (stage 2)', () => {
+  /** A warning-class day at 30 whose forecast step adds 14 and whose test step adds `points`. */
+  const stepped = (step: Json, points = 6, base: Json = {}): Json => ({
+    ...night(),
+    p_no_school: (44 + points) / 100,
+    why: {
+      base: { kind: 'class', points: 30, alert: 'winter_storm_warning', ...base },
+      snow: 6.2,
+      reasons: [
+        { kind: 'snow_total', points: 14, low: 6, high: 9, overnight: true },
+        { kind: 'trial', points, state: 'MO', days: 3, ...step },
+      ],
+    },
+  });
+
+  it('reads the step, last, with its state, its days and the late start it held', () => {
+    const found = read(stepped({}));
+    expect(found.why?.reasons.at(-1)).toEqual({
+      kind: 'trial',
+      points: 6,
+      state: 'MO',
+      days: 3,
+      delayBefore: null,
+    });
+    const held = read(stepped({ delay_before: 0.08 }, -9));
+    expect(held.why?.reasons.at(-1)).toEqual({
+      kind: 'trial',
+      points: -9,
+      state: 'MO',
+      days: 3,
+      delayBefore: 0.08,
+    });
+  });
+
+  it('reads no why where the step is not last, or on another base, or a field is wrong', () => {
+    const early = stepped({});
+    const list = reasons(early);
+    reasons(early).splice(0, 2, list[1], list[0]);
+    expect(read(early).why ?? null).toBeNull();
+    expect(read(stepped({}, 6, { of: 'private_schools' })).why ?? null).toBeNull();
+    const alert = stepped({});
+    (alert.why as Json).base = { kind: 'alert', points: 30, alert: 'winter_storm_warning' };
+    expect(read(alert).why ?? null).toBeNull();
+    const said = stepped({});
+    reasons(said).splice(1, 0, { kind: 'said_open', points: -40 });
+    said.p_no_school = 0.1;
+    expect(read(said).why ?? null).toBeNull();
+    // Each of those reads once the step is taken off (it is the step that is refused).
+    for (const value of [early, alert, said]) {
+      const off = structuredClone(value);
+      const left = reasons(off);
+      const at = left.findIndex((item) => (item as Json).kind === 'trial');
+      const points = (left[at] as Json).points as number;
+      left.splice(at, 1);
+      off.p_no_school = Math.round((off.p_no_school as number) * 100 - points) / 100;
+      expect(read(off).why).not.toBeNull();
+    }
+    for (const wrong of [
+      { state: 'Missouri' },
+      { state: 'mo' },
+      { days: -1 },
+      { days: 1.5 },
+      { delay_before: 1.2 },
+      { delay_before: 0.083 },
+    ]) {
+      expect(read(stepped(wrong)).why ?? null).toBeNull();
+    }
+  });
+});

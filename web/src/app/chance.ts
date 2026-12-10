@@ -43,6 +43,7 @@ import type {
   RecordDetail,
 } from '../data/forecast-detail';
 import type { DayOutlook, Outlook } from '../data/school-day';
+import { STATES } from '../search/states';
 import { parseInstant } from '../state/instant';
 import { stepsView } from './steps';
 import type { PlainWhyView, StepsSource } from './steps';
@@ -1352,8 +1353,18 @@ function reasonInput(
     case 'icy_roads':
     case 'said_open':
       return reason;
+    case 'trial':
+      return {
+        kind: 'trial',
+        points: reason.points,
+        state: STATE_NAME.get(reason.state) ?? null,
+        days: reason.days,
+      };
   }
 }
+
+/** Each state's name by its two capitals (the test step names the district's state). */
+const STATE_NAME: ReadonlyMap<string, string> = new Map(STATES);
 
 /** Whether a day is today on the school's clock (the why says "today’s" only then). */
 function isToday(day: LocalDate, now: Date, timeZone: string): boolean {

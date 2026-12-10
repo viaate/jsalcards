@@ -3,14 +3,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { chanceFormat } from '../../copy-chance';
+import { chanceFormat, trialSaid } from '../../copy-chance';
 import type { Zones } from '../../copy-chance';
 import { NO_DETAIL } from '../../data/forecast-detail';
 import type { ForecastDetail, ReasonDetail, WhyDetail } from '../../data/forecast-detail';
 import type { StandingFile } from '../../types/generated';
 import { HABIT_MIN_SCHOOL, amountOf, pickOf, stepsView, tails, verdictOf } from '../steps';
 import type { HabitView, PlainWhyView, StepsInput, StepsSource } from '../steps';
-import { bannedIn, measure } from './plain-reading';
+import { bannedIn, measure, unnamedDenials } from './plain-reading';
 
 // The house style lives in scripts/check-copy.mjs, a plain Node module (see src/copy.test.ts).
 const checkCopy = path.resolve(
@@ -21,7 +21,15 @@ const { problems } = (await import(/* @vite-ignore */ checkCopy)) as {
   problems: (text: string, file?: string) => string[];
 };
 
-const NAMES = ['Tahoe-Truckee', 'Creekside Charter', 'Lake Tahoe School'];
+const NAMES = [
+  'Tahoe-Truckee',
+  'Creekside Charter',
+  'Lake Tahoe School',
+  // The forecast agency, named whole (DECISIONS2 12): a name reads as one word, as the others.
+  'National Weather Service',
+  // The state the test step's row names (stage 2).
+  'California',
+];
 /** The copy rules' problems with a text, a name read as "the district" (a name keeps its case). */
 function rules(text: string): string[] {
   let plainText = text;
@@ -199,7 +207,7 @@ describe('the why in plain words', () => {
     // The hero already says why, so the place row does not say it again.
     expect(view.rows[1]?.text).toBe('About 11 a winter. That is 8 times a typical district.');
     expect(view.rows[2]?.text).toBe(
-      'About 1 inch less than usual here. At 7 AM it will feel like 12 degrees or colder. The chance cannot go lower here, so the cold does not change it.',
+      'About 1 inch less than usual here. At 7 AM it will feel like 12 degrees or colder. The National Weather Service forecast cannot lower it more here. So the cold does not change it.',
     );
     expect(view.still).toBeNull();
     expect(view.total).toEqual({ label: 'All together', number: '22%' });
@@ -229,7 +237,7 @@ describe('the why in plain words', () => {
     const view = stepsView(input(classDay(30, [], WAIT), 0.3));
     expect(view?.rows.map((row) => row.key)).toEqual(['start', 'place']);
     expect(view?.still).toBe(
-      'The forecast is not in this chance yet. We add it at 9 PM Wednesday.',
+      'The National Weather Service forecast is not in this chance yet. We add it at 9 PM Wednesday.',
     );
     if (view !== null) readsPlain(view);
   });
@@ -265,7 +273,9 @@ describe('the why in plain words', () => {
       /^For a private school, we use the districts in its county\./u,
     );
     expect(school?.rows.map((row) => row.key)).toEqual(['start', 'place']);
-    expect(school?.still).toBe('The forecast does not change a private school’s chance.');
+    expect(school?.still).toBe(
+      'The National Weather Service forecast does not change a private school’s chance.',
+    );
     for (const view of [charter, school]) if (view !== null) readsPlain(view);
   });
 
@@ -849,9 +859,9 @@ describe('the build-up says nothing false at its edges (WHY-V2 r2)', () => {
     const view = viewOf([4, 1.4, 0.3], 10, read);
     expect(view?.rows.map((row) => row.key)).toEqual(['start']);
     expect(view?.still).toBe(build.still('advisory', true, 'usual', 'both'));
-    expect(view?.still).toMatch(/the snow, ice or cold\./u);
+    expect(view?.still).toMatch(/the National Weather Service snow, ice or cold\./u);
     const iceOnly = viewOf([4, 1.4, 0.3], 10, { ...read, feels: null });
-    expect(iceOnly?.still).toMatch(/No change from the snow or ice\./u);
+    expect(iceOnly?.still).toMatch(/No change from the National Weather Service snow or ice\./u);
   });
 
   it('says the snow before the ice and cold that joined its row, its fold under its bar (look S3)', () => {
@@ -930,7 +940,7 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     }
     // The snow is named once, in the quiet line.
     expect(view?.still).toBe(build.still('advisory', true, 'plain', null));
-    expect(view?.still).toMatch(/or from the snow\.$/u);
+    expect(view?.still).toMatch(/No change from the National Weather Service snow\.$/u);
     expect(view?.headline).toBe(headline.ice);
     if (view !== null) readsPlain(view);
   });
@@ -941,7 +951,7 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     expect(view?.rows.map((one) => one.key)).toEqual(['start', 'cold']);
     expect(view?.rows[1]?.title).toBe(build.coldTitle);
     expect(view?.rows[1]?.parts).toBeNull();
-    expect(view?.still).toMatch(/No change from the snow or ice\./u);
+    expect(view?.still).toMatch(/No change from the National Weather Service snow or ice\./u);
     expect(view?.rows.map((one) => one.text).join(' ')).not.toContain(row.iceSmall);
   });
 });
@@ -1308,5 +1318,91 @@ describe('a complete record (records-mo, WHY-V2 3)', () => {
     }
     expect(byTenths).toBeGreaterThan(0);
     expect(byHundredths * 10).toBeLessThanOrEqual(byTenths);
+  });
+});
+
+describe('the test step (stage 2)', () => {
+  const step = (points: number, days = 4): ReasonDetail =>
+    ({ kind: 'trial', points, state: 'CA', days, delayBefore: null }) as unknown as ReasonDetail;
+  const said = trialSaid('California', 4);
+  const withStep = (base: StepsInput, points: number): StepsInput => {
+    const why = base.detail.why;
+    if (why === null) throw new Error('no why');
+    return {
+      ...base,
+      chance: base.chance + points / 100,
+      detail: detail({ ...why, reasons: [...why.reasons, step(points)] }),
+      lines: [...base.lines, said],
+    };
+  };
+
+  it('shows its row after every other row, adding up, in the full view and the fallback', () => {
+    const read = { fc: null, snow: 4.7, feels: 12, ice: null, held: 'low' } as const;
+    const without = input(classDay(30, [snow(-9), cold(1, 12)], read), 0.22);
+    const a = stepsView(without);
+    const c = stepsView(withStep(without, 7));
+    expect(a).not.toBeNull();
+    expect(c).not.toBeNull();
+    if (a === null || c === null) return;
+    expect(c.rows.slice(0, -1)).toEqual(a.rows);
+    expect(c.rows.at(-1)).toEqual({
+      key: 'trial',
+      number: '+7',
+      points: 7,
+      title: 'This winter’s alert days',
+      text: said,
+      parts: null,
+    });
+    expect(c.title).toBe('Why 29%');
+    expect(c.total.number).toBe('29%');
+    expect(c.habit.end).toBe('This does not change Thursday’s 29% yet.');
+    // A held-low day keeps its "as low as" sentence, scoped to the weather service's forecast,
+    // and the step below it may lower the chance more (S4).
+    expect(c.rows[2]?.text).toMatch(/The National Weather Service forecast cannot lower it more/u);
+    readsPlain(c);
+    // No line beside the step denies a forecast without naming the weather service's (S4).
+    expect(strings(c).flatMap(unnamedDenials)).toEqual([]);
+    const fallback = stepsView({ ...withStep(without, -5), source: null });
+    expect(fallback?.rows.at(-1)?.key).toBe('trial');
+    expect(fallback?.total.number).toBe('17%');
+    if (fallback !== null) readsPlain(fallback);
+    if (fallback !== null) expect(strings(fallback).flatMap(unnamedDenials)).toEqual([]);
+  });
+
+  it('keeps a blizzard day’s "does not change" line beside a step, and waits at fc 0 with one', () => {
+    const blizzard = input(classDay(40, [], null, { alert: 'blizzard_warning' }), 0.4, {
+      unit: { kind: 'district', index: 0 },
+    });
+    const a = stepsView({ ...blizzard, source: null });
+    const c = stepsView({ ...withStep(blizzard, 6), source: null });
+    expect(a?.still).toMatch(/does not change a blizzard warning day/u);
+    expect(c?.still).toBe(a?.still);
+    expect(c?.rows.map((row) => row.key)).toEqual([...(a?.rows ?? []).map((r) => r.key), 'trial']);
+    const waiting = input(classDay(30, [], WAIT), 0.3);
+    const early = stepsView(withStep(waiting, 4));
+    expect(early?.still).toBe(stepsView(waiting)?.still);
+    expect(early?.rows.at(-1)?.key).toBe('trial');
+  });
+
+  it('says a quiet-snow day and a floor day with a step only of the weather service’s snow', () => {
+    const quiet = { fc: null, snow: 1.2, feels: null, ice: null, held: null } as const;
+    const base = input(classDay(30, [], quiet), 0.3);
+    const c = stepsView(withStep(base, -6));
+    if (typeof c?.still === 'string') expect(c.still).toMatch(/National Weather Service snow/u);
+    const floor = { fc: null, snow: 0.2, feels: null, ice: null, held: 'floor' } as const;
+    const low = stepsView(withStep(input(classDay(30, [snow(-4)], floor), 0.26), -5));
+    for (const text of low === null ? [] : strings(low)) {
+      expect(text).not.toMatch(/^The snow cannot lower it/u);
+    }
+    for (const view of [c, low]) {
+      expect(view === null ? [] : strings(view).flatMap(unnamedDenials)).toEqual([]);
+    }
+  });
+
+  it('is never the headline’s pick: where it moved most, the parts add up', () => {
+    const read = { fc: null, snow: 4.7, feels: 12, ice: null, held: 'low' } as const;
+    const without = input(classDay(30, [snow(-2)], read), 0.28);
+    const c = stepsView(withStep(without, 20));
+    expect(c?.headline).toMatch(/add up|parts/u);
   });
 });

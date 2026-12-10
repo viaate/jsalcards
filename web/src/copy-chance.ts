@@ -408,6 +408,16 @@ export type ReasonInput =
     }
   /** The district or the school said school is on: the chance drops to the floor. */
   | { readonly kind: 'said_open'; readonly points: number }
+  /**
+   * The test step (stage 2): `state` the district's state by name (null where the table has
+   * none), `days` the state's alert days this winter the step learned from.
+   */
+  | {
+      readonly kind: 'trial';
+      readonly points: number;
+      readonly state: string | null;
+      readonly days: number;
+    }
   | OutlookInput;
 
 /**
@@ -1122,9 +1132,26 @@ function reason(input: ReasonInput, district: string, now: Date, zones: Zones): 
     }
     case 'said_open':
       return `${district} said school is on.`;
+    case 'trial':
+      return trialSaid(input.state, input.days);
     case 'outlook':
       return outlookReason(input, district, zones);
   }
+}
+
+/**
+ * The test step's sentences (stage 2): what it learns from, true before and after it is on.
+ * The forecast it reads is named apart from the National Weather Service forecast the steps
+ * before it read (DECISIONS2 12).
+ */
+export function trialSaid(state: string | null, days: number): string {
+  const where = state ?? 'this state';
+  const blend = 'Its snow and ice come from a NOAA forecast that blends many other forecasts.';
+  if (days < 1) {
+    return `This test uses past winters’ alert days. ${blend} No alert day in ${where} has counted yet this winter.`;
+  }
+  const count = days === 1 ? '1 alert day' : `${String(days)} alert days`;
+  return `This test looks at ${count} in ${where} this winter. It sees how often schools there closed. It also uses past winters. ${blend}`;
 }
 
 // The outlook (S7-F) ---------------------------------------------------------------------------
@@ -1638,9 +1665,9 @@ const row = {
       : `About ${inchTenths(b)} to ${inchesSaid(u)} is usual here on days like this.`,
   /** The snow's part by its sign alone, where the amounts as shown do not take its side (LR-V5). */
   snowMoves: (up: boolean) => `This snow ${up ? 'raises' : 'lowers'} the chance.`,
-  same: 'This forecast has about that much, so snow does not change it.',
+  same: 'This forecast has about that much, so its snow does not change it.',
   high: 'Each extra inch adds a little less.',
-  low: 'That is as low as a forecast can take it here.',
+  low: 'That is as low as the National Weather Service forecast can take it here.',
   capped: 'Days like this never go higher than storm warning days with this forecast.',
   iceJoined: (i: string | null) =>
     i === null
@@ -1654,28 +1681,32 @@ const row = {
   coldAdds: 'That adds a little.',
   lowNoChange: (ice: boolean, cold: boolean) =>
     ice && cold
-      ? 'The chance cannot go lower here, so the ice and cold do not change it.'
+      ? 'The National Weather Service forecast cannot lower it more here. So the ice and cold do not change it.'
       : ice
-        ? 'The chance cannot go lower here, so the ice does not change it.'
-        : 'The chance cannot go lower here, so the cold does not change it.',
-  floorSnow: 'The snow cannot lower it more than this here.',
+        ? 'The National Weather Service forecast cannot lower it more here. So the ice does not change it.'
+        : 'The National Weather Service forecast cannot lower it more here. So the cold does not change it.',
+  floorSnow: 'The National Weather Service snow cannot lower it more than this here.',
   ice: (i: string | null, end: string) =>
     i === null
       ? `The forecast shows a little ice by ${end}.`
       : `The forecast shows at least ${i} ${inchWord(i)} of ice by ${end}.`,
   coldRow: 'Very cold mornings raise the chance a little.',
-  wait: (day: string) => `The forecast is not in this chance yet. We add it at 9 PM ${day}.`,
-  offAll: 'The forecast is not in any chance right now.',
-  unread: 'The forecast did not come in this time. So it is not in this chance.',
+  wait: (day: string) =>
+    `The National Weather Service forecast is not in this chance yet. We add it at 9 PM ${day}.`,
+  offAll: 'The National Weather Service forecast is not in any chance right now.',
+  unread:
+    'The National Weather Service forecast did not come in this time. So it is not in this chance.',
   limit:
-    'The forecast is left out of this chance. That keeps days off in one winter in a normal range.',
-  noPast: 'We have no past forecasts here to compare with. So the forecast is left out.',
-  coldDay: 'The forecast does not change a cold warning day. The cold is the warning.',
+    'The National Weather Service forecast is left out of this chance. That keeps days off in one winter in a normal range.',
+  noPast:
+    'We have no past National Weather Service forecasts here to compare with. So that forecast is left out.',
+  coldDay:
+    'The National Weather Service forecast does not change a cold warning day. The cold is the warning.',
   blizzard:
-    'The forecast does not change a blizzard warning day. Wind matters as much as snow, and we do not count wind.',
+    'The National Weather Service forecast does not change a blizzard warning day. Wind matters as much as snow, and we do not count wind.',
   tropical:
-    'The forecast does not change a hurricane or tropical storm warning day. Its danger is not snow.',
-  privateDay: 'The forecast does not change a private school’s chance.',
+    'The National Weather Service forecast does not change a hurricane or tropical storm warning day. Its danger is not snow.',
+  privateDay: 'The National Weather Service forecast does not change a private school’s chance.',
   saidOpen: (d: string) => `${d} said school is on, so the chance drops this far.`,
   ordFrom: (who: string) => `This chance comes from past days like this. We look at ${who}.`,
   ordOwn: (d: string) => `This chance comes from ${d}’s own past days like this.`,
@@ -2109,6 +2140,9 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
     case 'said_open':
       said.push(`${district} said school is on.`);
       break;
+    case 'trial':
+      said.push(trialSaid(input.state, input.days));
+      break;
     case 'outlook':
       said.push(...outlookSaid(input, district, zones));
       break;
@@ -2159,6 +2193,7 @@ const LINE_TITLES = {
   ice: 'Ice',
   said_open: 'Said school is on',
   outlook: 'The outlook',
+  trial: 'This winter’s alert days',
 } as const;
 
 /**
@@ -2266,19 +2301,17 @@ const build = {
   ): string | null => {
     const often = `how often ${words(k).plural} come here`;
     const usual = snow === 'usual' ? ' The snow is about usual here.' : '';
+    // The National Weather Service forecast's snow (S4): the test step reads another forecast,
+    // so "no change from the snow" alone would be false beside its row.
+    const nws = 'the National Weather Service snow';
     const what =
-      joined === 'both'
-        ? 'the snow, ice or cold'
-        : joined === null
-          ? 'the snow'
-          : `the snow or ${joined}`;
+      joined === 'both' ? `${nws}, ice or cold` : joined === null ? nws : `${nws} or ${joined}`;
     if (place && snow !== null)
       return joined === null
-        ? `No change from ${often}, or from the snow.${usual}`
+        ? `No change from ${often}. No change from ${nws}.${usual}`
         : `No change from ${often}. No change from ${what}.${usual}`;
     if (place) return `${k === 'advisory' ? 'There is no' : 'No'} change from ${often}.`;
-    if (snow === 'usual' && joined === null)
-      return 'No change from the snow, which is about usual.';
+    if (snow === 'usual' && joined === null) return `No change from ${nws}, which is about usual.`;
     if (snow !== null) return `No change from ${what}.${usual}`;
     return null;
   },

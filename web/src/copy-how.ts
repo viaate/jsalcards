@@ -56,18 +56,27 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'A district’s main schools are its schools that are not charter or online schools. A district of only charter or online schools uses all of them.',
     ]),
     section('The snow forecast', [
-      'At 9 PM the evening before, we look at the forecast. Before that, the chance does not use it.',
+      'At 9 PM the evening before, we look at the National Weather Service forecast. Before that, the chance does not use it. Only the test step below can use a forecast sooner.',
       'From then on, the chance follows how much snow and ice the forecast has. On alert days, more raises it and less than usual lowers it.',
       'We count the snow still to come by late morning. The school’s page shows the exact time. We use the amount that half of the main schools get or more.',
       'On alert days, each place has a usual amount of snow. With that much, snow does not change the chance. More snow raises it, and less lowers it.',
       'We set the usual amount from past forecasts on its days with that kind of alert. We add 10 days from its county or part of the country, when they have any. Where past days had ice, the usual snow alone can be lower. It is never under a third of the usual amount.',
       'Ice counts too. Each 0.1 inch of ice counts like 1 inch of snow. On alert days, cold counts a little. Each degree under 15 degrees at 7 AM adds a bit, down to 0 degrees.',
       'A forecast can lower an alert day only so far. Past a lot of snow, more adds less and less. A winter advisory day never goes above a storm warning day with the same forecast.',
-      'The forecast does not change blizzard, cold, hurricane or tropical storm warning days. It does not change private schools either, since they have no district.',
+      'The National Weather Service forecast does not change blizzard, cold, hurricane or tropical storm warning days. It does not change private schools either, since they have no district. When the test step below is on, it can change blizzard and cold warning days.',
     ]),
     section('Keeping days off normal', [
-      'We do not let any district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them.',
-      'We also keep the whole country’s alert-day chances in a normal range. If the forecast would push them too high, we leave the forecast out of every day’s chance that day.',
+      'Before the test step, no district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them.',
+      'We also keep the whole country’s alert-day chances in a normal range. If the forecast would push them too high, we leave the forecast out of every day’s chance that day. The test step has the same check. If it fails, the step is left out that day.',
+    ]),
+    section('A test step: this winter’s alert days', [
+      'We are testing one more step on alert days. It learns from how often districts in each state closed on this winter’s alert days.',
+      'It also uses past winters’ alert days and a NOAA forecast of snow and ice. That forecast blends many other forecasts. The night chart uses it too.',
+      'The step is on only after it did better than the chance without it, on this winter’s school days. We check that every school day.',
+      'It turns off for the rest of the winter if it falls behind on the latest storms. It also stays off while our daily check is late or finds a problem.',
+      'When it is on, it can start the evening before, between 6:30 and 10:30 PM on the school’s clock.',
+      'When it moves a chance, the school’s page shows it as its own step, after the others.',
+      'It does not change days with no alert, private schools, or hurricane and tropical storm warning days. It does not cover Alaska or Hawaii.',
     ]),
     section('A late start', [
       'When school is on during a storm alert, some schools start late. For each kind of alert, we set how often that happens. The school’s page shows the chance of a late start.',
@@ -86,14 +95,14 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'From 9 PM the evening before, the forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. It never goes above a winter advisory day’s chance with the same forecast.',
+      'From 9 PM the evening before, the National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. It never goes above a winter advisory day’s chance with the same forecast.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [
       'We do not count the day of the week, wind or how high a school is. The only height that counts is for alerts for high places.',
       'When districts next door post a closing, that does not change the chance.',
-      'We do not count the hour by hour snow in the night chart. We count the forecast at 9 PM.',
+      'We count the National Weather Service forecast at 9 PM, not the hour by hour snow in the night chart. When the test step above is on, it counts the NOAA forecast that draws the night chart.',
     ]),
     section('When a school posts', [
       'When a school or district posts that it is closed, late or remote, we show that instead of a chance.',

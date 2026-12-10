@@ -204,6 +204,19 @@ export type ReasonDetail =
     }
   /** The district or the school said school is on: it takes the chance down to the floor. */
   | { readonly kind: 'said_open'; readonly points: number }
+  /**
+   * The test step (stage 2): served only once its live record switched it on. Always the last
+   * line, on a district's storm-class day: C less the chance without it. `state` is the
+   * district's state (two capitals), `days` the state's alert days this winter it learned from,
+   * `delayBefore` the late start without it where the step held it, else null.
+   */
+  | {
+      readonly kind: 'trial';
+      readonly points: number;
+      readonly state: string;
+      readonly days: number;
+      readonly delayBefore: number | null;
+    }
   | OutlookDetail;
 
 /** The forecast kind an outlook line reads: snow, ice, or how cold it feels at 7 AM. */
@@ -671,9 +684,24 @@ function reasonOf(
     }
     case 'outlook':
       return outlookOf(reason, points, times);
+    case 'trial': {
+      const state = reason.state;
+      const before = reason.delay_before ?? null;
+      if (typeof state !== 'string' || !/^[A-Z]{2}$/.test(state)) return null;
+      if (!isWhole(reason.days, 0, 366)) return null;
+      if (before !== null && !isHundredths(before)) return null;
+      return { kind: 'trial', points, state, days: reason.days, delayBefore: before };
+    }
     default:
       return null;
   }
+}
+
+/** A chance in hundredths from 0 to 1 (a late start the test step held). */
+function isHundredths(value: unknown): value is number {
+  return (
+    typeof value === 'number' && value >= 0 && value <= 1 && Math.round(value * 100) / 100 === value
+  );
 }
 
 /** What a sum's parts are checked against: the district's neighbors, buses and chart. */
@@ -717,6 +745,18 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const reasons = list.map((item) => reasonOf(item, context.districts, context));
   if (!reasons.every((item): item is ReasonDetail => item !== null)) return null;
   if (new Set(reasons.map((item) => item.kind)).size !== reasons.length) return null;
+  // The test step is last, on a district's storm-class day only (never with a said-open or
+  // outlook line): anywhere else the sum would not say what the file means.
+  const step = reasons.findIndex((item) => item.kind === 'trial');
+  if (
+    step !== -1 &&
+    (step !== reasons.length - 1 ||
+      base.kind !== 'class' ||
+      base.of !== 'districts' ||
+      reasons.some((item) => item.kind === 'said_open' || item.kind === 'outlook'))
+  ) {
+    return null;
+  }
   if (!reasons.every((item) => agrees(item, context))) return null;
   const read = readOf(why);
   return read === null ? { base, reasons } : { base, reasons, read };

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { bannedIn, measure } from '../app/tests/plain-reading';
+import { bannedIn, measure, unnamedDenials } from '../app/tests/plain-reading';
 import { chanceCopy, chanceFormat } from '../copy-chance';
 import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
 import { howCopy } from '../copy-how';
@@ -21,6 +21,9 @@ const { plain } = chanceFormat;
 const { headline, row, build } = plain;
 /** Each form filled with each of three names (WHY-PLAIN 5). */
 const NAMES = ['Danbury', 'Tahoe-Truckee', 'Creekside Charter'] as const;
+/** The names the reading test reads as one word: the three, and the forecast agency named whole
+ * (DECISIONS2 12). */
+const READ_AS_ONE = [...NAMES, 'National Weather Service'] as const;
 const CLASSES: readonly StepClass[] = ['warning', 'advisory', 'cold'];
 const ALERTS = [
   'winter_storm_warning',
@@ -500,7 +503,7 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
   it('keeps every sentence at grade 6 or under, 15 words a sentence, no banned word, never "like most"', () => {
     const failing: string[] = [];
     for (const text of sentences) {
-      const { grade, longest } = measure(text, NAMES);
+      const { grade, longest } = measure(text, READ_AS_ONE);
       if ((grade !== null && grade > 6) || longest > 15 || bannedIn(text).length > 0) {
         failing.push(`${String(grade)} ${String(longest)} ${bannedIn(text).join(',')} | ${text}`);
       }
@@ -654,22 +657,26 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
       'No change from how often cold warnings come here.',
     );
     // The ice and cold that joined a folded snow row are named with it.
-    expect(build.still('warning', false, 'plain', 'ice')).toBe('No change from the snow or ice.');
+    expect(build.still('warning', false, 'plain', 'ice')).toBe(
+      'No change from the National Weather Service snow or ice.',
+    );
     expect(build.still('warning', false, 'usual', 'both')).toBe(
-      'No change from the snow, ice or cold. The snow is about usual here.',
+      'No change from the National Weather Service snow, ice or cold. The snow is about usual here.',
     );
     expect(build.still('advisory', true, 'plain', 'cold')).toBe(
-      'No change from how often winter advisories come here. No change from the snow or cold.',
+      'No change from how often winter advisories come here. No change from the National Weather Service snow or cold.',
     );
     expect(build.still('warning', true, 'usual')).toBe(
-      'No change from how often storm warnings come here, or from the snow. The snow is about usual here.',
+      'No change from how often storm warnings come here. No change from the National Weather Service snow. The snow is about usual here.',
     );
     expect(build.still('advisory', true, 'plain')).toBe(
-      'No change from how often winter advisories come here, or from the snow.',
+      'No change from how often winter advisories come here. No change from the National Weather Service snow.',
     );
-    expect(build.still('warning', false, 'plain')).toBe('No change from the snow.');
+    expect(build.still('warning', false, 'plain')).toBe(
+      'No change from the National Weather Service snow.',
+    );
     expect(build.still('cold', false, 'usual')).toBe(
-      'No change from the snow, which is about usual.',
+      'No change from the National Weather Service snow, which is about usual.',
     );
     expect(build.still('warning', false, null)).toBeNull();
   });
@@ -765,7 +772,7 @@ describe('the plain why reads at grade 6', () => {
     let highest = -99;
     const failing: string[] = [];
     for (const text of all) {
-      const { grade, longest } = measure(text, NAMES);
+      const { grade, longest } = measure(text, READ_AS_ONE);
       if (grade !== null) highest = Math.max(highest, grade);
       if ((grade !== null && grade > 6) || longest > 15 || bannedIn(text).length > 0) {
         failing.push(`${String(grade)} ${String(longest)} ${bannedIn(text).join(',')} | ${text}`);
@@ -834,6 +841,52 @@ describe('the page How Snowlight guesses', () => {
           expect([sentence, grade === null || grade <= 6]).toEqual([sentence, true]);
         }
       }
+    }
+  });
+});
+
+describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
+  it('finds each sentence the test step would have made false', () => {
+    // The words before stage 2, each of which a second forecast makes false.
+    for (const old of [
+      'At 9 PM the evening before, we look at the forecast. Before that, the chance does not use it.',
+      'The forecast does not change blizzard, cold, hurricane or tropical storm warning days.',
+      'We do not count the hour by hour snow in the night chart. We count the forecast at 9 PM.',
+      'The forecast shows at least 6 inches of snow by 10 AM. This forecast has about that much, so snow does not change it.',
+      'That is as low as a forecast can take it here.',
+      'The chance cannot go lower here, so the ice and cold do not change it.',
+      'The snow cannot lower it more than this here.',
+      'No change from how often storm warnings come here, or from the snow.',
+      'No change from the snow, which is about usual.',
+      'The forecast is not in this chance yet. We add it at 9 PM Thursday.',
+    ]) {
+      expect([old, unnamedDenials(old).length > 0]).toEqual([old, true]);
+    }
+  });
+
+  it('passes every panel row, every build-up sentence and every How page section', () => {
+    const sections = [
+      howCopy.blocks.flatMap((block) => ('p' in block ? [block.p] : [])).join(' '),
+      ...howCopy.sections.map((section) =>
+        section.blocks.flatMap((block) => ('p' in block ? [block.p] : [])).join(' '),
+      ),
+    ];
+    const failing = [...new Set([...forms(), ...buildForms(), ...sections])].flatMap((block) =>
+      unnamedDenials(block).map((clause) => `${clause} | ${block}`),
+    );
+    expect(failing).toEqual([]);
+  });
+
+  it('names the test step’s forecast apart from the weather service’s', () => {
+    for (const days of [0, 1, 4]) {
+      const now = new Date('2027-01-12T03:00:00Z');
+      const said = plain.line({ kind: 'trial', points: 6, state: 'Ohio', days }, 'Danbury', now, {
+        school: 'America/New_York',
+        viewer: 'America/New_York',
+      });
+      expect(said).toContain('a NOAA forecast that blends many other forecasts');
+      expect(said).not.toContain('National Weather Service');
+      expect(unnamedDenials(said)).toEqual([]);
     }
   });
 });

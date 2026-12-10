@@ -689,7 +689,7 @@ describe('the why in plain words (WHY-PLAIN)', () => {
           text: 'Districts near it had no school on about 3 of those 3 days.',
           end: 'This does not change Tuesday’s 64% yet.',
         },
-        still: 'No change from the snow.',
+        still: 'No change from the National Weather Service snow.',
         rows: [
           {
             key: 'start',
@@ -765,7 +765,7 @@ describe('the why in plain words (WHY-PLAIN)', () => {
     ]);
     expect(words(target, '.build > li .amount')).toEqual(['45%', '+12', '+7']);
     expect(words(target, '.total')).toEqual(['All together 64%']);
-    expect(words(target, '.quiet')).toEqual(['No change from the snow.']);
+    expect(words(target, '.quiet')).toEqual(['No change from the National Weather Service snow.']);
     // The past days: the title names the group; the marks are drawn, the key and words read.
     const habit = target.querySelector('.habit');
     expect(habit?.getAttribute('role')).toBe('group');

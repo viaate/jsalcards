@@ -256,6 +256,9 @@ export const PROPER_NOUNS = new Set([
   'ZIP',
   // The Federal Aviation Administration, as people say it (src/copy-flights.ts).
   'FAA',
+  // The forecast agency the test step's forecast comes from (src/copy-chance.ts, src/copy-how.ts:
+  // "a NOAA forecast that blends many other forecasts", DECISIONS2 12, with "model" banned above).
+  'NOAA',
   // Connect Google, for calendar flights and the alert email (src/copy-trips.ts).
   'Google',
   'Gmail',
@@ -275,6 +278,9 @@ export const PROPER_NOUNS = new Set([
   'English',
   // A state whose own school calendars the How page names (src/copy-how.ts, records-mo).
   'Missouri',
+  // The two states the How page's test step says it does not cover (src/copy-how.ts, stage 2).
+  'Alaska',
+  'Hawaii',
   ...['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August'],
   ...['September', 'October', 'November', 'December'],
   ...['Jan', 'Feb', 'Mar', 'Apr', 'Jun', 'Jul', 'Aug', 'Sep', 'Sept', 'Oct', 'Nov', 'Dec'],
@@ -296,10 +302,20 @@ export const IOS_NAMES = [
   'App Store',
 ];
 
+/**
+ * Names that keep their capitals only as the whole name: the agency whose forecast the chance's
+ * forecast step reads, named apart from the test step's (DECISIONS2 12). "Weather" or "Service"
+ * alone is still Title Case.
+ */
+export const WHOLE_NAMES = ['National Weather Service'];
+
 // Whole words by Unicode letters and digits, not just ASCII \b.
 const BEFORE = '(?<![\\p{L}\\p{N}_])';
 const AFTER = '(?![\\p{L}\\p{N}_])';
-const IOS_NAME = new RegExp(`${BEFORE}(?:${IOS_NAMES.join('|')})${AFTER}`, 'gu');
+const IOS_NAME = new RegExp(
+  `${BEFORE}(?:${[...IOS_NAMES, ...WHOLE_NAMES].join('|')})${AFTER}`,
+  'gu',
+);
 
 /** @type {ReadonlyArray<readonly [string, RegExp]> | undefined} */
 let bannedPatterns;

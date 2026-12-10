@@ -195,3 +195,35 @@ export function measure(text: string, names: readonly string[]): Measure {
   const grade = 0.39 * (words / sentences.length) + 11.8 * (syl / words) - 15.59;
   return { grade: Math.round(grade * 10) / 10, longest };
 }
+
+/**
+ * The copy guard of the test step (P-B4 fix 2, DECISIONS2 S4). Once the test step is on, a second
+ * forecast (a NOAA forecast that blends many others) can move a chance. So a clause that denies
+ * a forecast, its snow, ice or cold (not in the chance before 9 PM, the night chart's snow, no
+ * change on a blizzard or cold day, a floor, no change) names the National Weather Service
+ * forecast, in itself or earlier in its row or section, or points back to the one forecast the
+ * panel shows ("this forecast", "its snow"). True before and after a switch.
+ */
+const DENIES = /\b(?:not|never|cannot|no change|as low as)\b/iu;
+// "cold" as the weather, never a cold warning (a kind of alert day).
+const ABOUT_A_FORECAST =
+  /\bforecasts?\b|\bsnow\b|\bice\b|\bcold\b(?! warnings?)|night chart|hour by hour/iu;
+const BACK = /\b(?:this|its|that) (?:forecast|snow)\b/iu;
+
+/** The clauses of a row or section that deny a forecast without naming which one. */
+export function unnamedDenials(block: string): string[] {
+  const found: string[] = [];
+  let named = false;
+  for (const sentence of block.split(/(?<=[.?])\s+/u)) {
+    named ||= sentence.includes('National Weather Service');
+    // "Before that, ..." denies the forecast the sentence before it named (a time, 9 PM).
+    const before = /^before that\b/iu.test(sentence);
+    // "No change from A, or from B" denies each thing it lists.
+    const none = /^no change\b/iu.test(sentence);
+    for (const clause of sentence.split(/,\s*(?:so\s+|and\s+|but\s+)?/u)) {
+      const denies = (none || DENIES.test(clause)) && (before || ABOUT_A_FORECAST.test(clause));
+      if (denies && !named && !BACK.test(clause)) found.push(clause);
+    }
+  }
+  return found;
+}

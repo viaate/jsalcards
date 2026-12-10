@@ -360,6 +360,11 @@ export interface StepsInput {
   readonly helps?: readonly (string | undefined)[];
   /** Whether `day` is today on the school's clock: the habit box says "today’s" only then. */
   readonly today?: boolean;
+  /**
+   * The chance shown, where it is not `chance`: a day the test step moved is worded as the
+   * chance without the step (`chance`), then the step's row; the habit box names the one shown.
+   */
+  readonly shown?: number;
 }
 
 /** The why in plain words, or null where neither the full rows nor the fallback add up. */
@@ -369,6 +374,15 @@ export function stepsView(input: StepsInput): PlainWhyView | null {
   if (why === null || percent < 1 || percent > 99) return null;
   const total = why.base.points + why.reasons.reduce((sum, reason) => sum + reason.points, 0);
   if (total !== percent) return null;
+  const step = why.reasons.at(-1);
+  if (step?.kind === 'trial') {
+    try {
+      const view = trialView(input, step, percent);
+      return view !== null && adds(view, percent) ? view : null;
+    } catch {
+      return null;
+    }
+  }
   const attempts = [
     () => (why.base.kind === 'class' ? classView(input) : ordinaryView(input)),
     () => (why.base.kind === 'class' ? fallbackView(input) : null),
@@ -382,6 +396,53 @@ export function stepsView(input: StepsInput): PlainWhyView | null {
     }
   }
   return null;
+}
+
+/**
+ * A storm-class day the test step moved (stage 2, DESIGN2 5.1): the rows of the chance without
+ * the step (every forecast row and its "does not change" sentence as they are), then the step's
+ * row after every other one, so the rows still add up to the chance shown. The step is never a
+ * headline pick: where it moved the chance most, the headline says the parts add up.
+ */
+function trialView(
+  input: StepsInput,
+  step: Extract<ReasonDetail, { kind: 'trial' }>,
+  percent: number,
+): PlainWhyView | null {
+  const why = input.detail.why;
+  if (why?.base.kind !== 'class') return null;
+  const reasons = why.reasons.slice(0, -1);
+  const a = percent - step.points;
+  if (a < 1 || a > 99) return null;
+  const text = input.lines[reasons.length] ?? null;
+  if (text === null) return null;
+  const without: StepsInput = {
+    ...input,
+    chance: a / 100,
+    detail: { ...input.detail, why: { ...why, reasons } },
+    lines: input.lines.slice(0, reasons.length),
+    ...(input.helps === undefined ? {} : { helps: input.helps.slice(0, reasons.length) }),
+    shown: percent,
+  };
+  const view = stepsView(without);
+  if (view === null) return null;
+  const trialRow: WhyRowView = {
+    key: 'trial',
+    number: plain.rowPoints(step.points),
+    points: step.points,
+    title: build.lineTitle('trial'),
+    text,
+    parts: null,
+  };
+  const day = classDayOf(input);
+  const most = view.rows.slice(1).every((one) => Math.abs(one.points) < Math.abs(step.points));
+  return {
+    ...view,
+    title: plain.why(percent),
+    headline: most && day !== null ? headline.parts(day.named, day.dayWord) : view.headline,
+    rows: [...view.rows, trialRow],
+    total: { label: build.total, number: `${String(percent)}%` },
+  };
 }
 
 /** The rows' amounts add to the chance, each row's number says its points, and the total says
@@ -678,7 +739,12 @@ function classView(input: StepsInput): PlainWhyView | null {
   return finish(
     percent,
     reason,
-    habitView(unit, klass, { kind: 'storm', day: dayNamed(input), percent }, d),
+    habitView(
+      unit,
+      klass,
+      { kind: 'storm', day: dayNamed(input), percent: input.shown ?? percent },
+      d,
+    ),
     rows,
     still.length === 0 ? null : still.join(' '),
   );
@@ -968,7 +1034,12 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
   return finish(
     percent,
     reason,
-    habitView(null, day.klass, { kind: 'storm', day: dayNamed(input), percent }, d),
+    habitView(
+      null,
+      day.klass,
+      { kind: 'storm', day: dayNamed(input), percent: input.shown ?? percent },
+      d,
+    ),
     rows,
     quietOf(forecast, day.klass, false),
   );
