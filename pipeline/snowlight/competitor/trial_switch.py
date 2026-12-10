@@ -24,9 +24,8 @@ Stage 1: nothing serves C whatever this file says; the scoreboard says so. The o
 switch (``trial.serve: off``) is outside every hash.
 """
 
-import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final
 
@@ -42,73 +41,15 @@ OPEN: Final = "open"
 UNREAD: Final = "unread"
 
 
-class SwitchError(ValueError):
-    """A switch state that does not read (it is then never written over)."""
+SwitchError = trial.SwitchError
+State = trial.SwitchState
+"""The switch state as ``switch.json`` holds it (:class:`snowlight.predict.trial.SwitchState`,
+which the predict pass reads too)."""
+state_of = trial.switch_of
 
 
 def _z(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
-
-
-@dataclass(frozen=True, slots=True)
-class State:
-    """The switch state as ``switch.json`` holds it."""
-
-    rule: str
-    model: str
-    winter: str | None = None
-    served: str = "A"
-    through: date | None = None
-    pending: date | None = None
-    reverted: bool = False
-    history: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
-
-    def to_bytes(self) -> bytes:
-        """``switch.json``."""
-        body = {
-            "schema_version": SCHEMA_VERSION,
-            "rule_sha256": self.rule,
-            "model_sha256": self.model,
-            "winter": self.winter,
-            "served": self.served,
-            "checked_through": None if self.through is None else self.through.isoformat(),
-            "pending": None if self.pending is None else self.pending.isoformat(),
-            "reverted": self.reverted,
-            "history": [dict(h) for h in self.history],
-        }
-        return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
-
-
-def state_of(data: bytes | None, rule: str, model: str) -> State:
-    """The held state, or a fresh one when there is none.
-
-    Raises:
-        SwitchError: it does not read.
-    """
-    if data is None:
-        return State(rule=rule, model=model)
-    try:
-        body = json.loads(data)
-        if not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION:
-            raise SwitchError("switch.json does not read: not an object of this schema")
-        served = str(body["served"])
-        if served not in {"A", "C"}:
-            raise SwitchError(f"switch.json serves {served!r}")
-        through, pending = body["checked_through"], body["pending"]
-        return State(
-            rule=str(body["rule_sha256"]),
-            model=str(body["model_sha256"]),
-            winter=None if body["winter"] is None else str(body["winter"]),
-            served=served,
-            through=None if through is None else date.fromisoformat(through),
-            pending=None if pending is None else date.fromisoformat(pending),
-            reverted=bool(body["reverted"]),
-            history=tuple(dict(h) for h in body["history"]),
-        )
-    except (KeyError, TypeError, ValueError) as error:
-        if isinstance(error, SwitchError):
-            raise
-        raise SwitchError(f"switch.json does not read: {type(error).__name__}") from error
 
 
 def day_over(day: date) -> datetime:

@@ -33,7 +33,6 @@ from snowlight.competitor import blend, mapping, pairs, served
 from snowlight.competitor.pairs import Issue, PairFile
 from snowlight.competitor.places import Directory, ZipPlaces
 from snowlight.predict import trial
-from snowlight.predict.geography import REGION_OF, STATE_BY_FIPS
 
 type Floats = npt.NDArray[np.float64]
 
@@ -281,29 +280,16 @@ def index_of(data: bytes | None) -> Index:
 
 def fits_of(data: bytes | None) -> list[trial.Fit]:
     """Every in-season fit of ``fits.json``, oldest first; a fit that is not its own sha256 is
-    left out (logged), never used.
+    left out (logged), never used (:func:`snowlight.predict.trial.fits_from_bytes`, which the
+    predict pass reads it with too).
 
     Raises:
         TrialFileError: the file does not read (it is then never written over).
     """
-    if data is None:
-        return []
     try:
-        body = json.loads(data)
-        if not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION:
-            raise TrialFileError("fits.json does not read: not an object of this schema")
-        entries = list(body["fits"])
-    except (KeyError, TypeError, ValueError) as error:
-        if isinstance(error, TrialFileError):
-            raise
-        raise TrialFileError(f"fits.json does not read: {type(error).__name__}") from error
-    found: list[trial.Fit] = []
-    for entry in entries:
-        try:
-            found.append(trial.fit_of(entry))
-        except trial.TrialError as error:
-            _out(f"competitor: trial: a fit is left out: {error}")
-    return found
+        return trial.fits_from_bytes(data, lambda said: _out(f"competitor: trial: {said}"))
+    except trial.TrialError as error:
+        raise TrialFileError(str(error)) from error
 
 
 def fits_bytes(entries: Sequence[Mapping[str, Any]]) -> bytes:
@@ -332,10 +318,8 @@ class Setup:
     fits: tuple[trial.Fit, ...]
 
 
-def state_of(leaid: str) -> str | None:
-    """A district's state from its LEAID, where it has a climate region (the 48 and DC)."""
-    state = STATE_BY_FIPS.get(leaid[:2])
-    return state if state is not None and state in REGION_OF else None
+state_of = trial.state_of
+"""A district's state from its LEAID (:func:`snowlight.predict.trial.state_of`)."""
 
 
 def made_of(pair: PairFile) -> datetime:

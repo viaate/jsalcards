@@ -11,83 +11,53 @@ the ZIP code next door, whose forecast is all but the same. Each ZIP code takes 
 and state of the school nearest its point.
 """
 
-import csv
-import gzip
-import io
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
 import numpy.typing as npt
-from scipy.spatial import cKDTree  # type: ignore[import-untyped]
 
-from snowlight.directory.points import NO_DISTRICT, Points, decode
-from snowlight.predict.geography import REGION_OF, STATE_BY_FIPS
+from snowlight.directory.points import Points, decode
+from snowlight.predict import zips
+from snowlight.predict.zips import (
+    PIPELINE_ROOT,
+    ZCTA_PATH,
+    Zctas,
+    ZipPlaces,
+    load_zctas,
+    nearest,
+    read_zctas,
+)
 from snowlight.schemas.directory import SchoolDirectoryMeta
+
+__all__ = [
+    "CHARTER_FLAG",
+    "PIPELINE_ROOT",
+    "PRIVATE_FLAG",
+    "VIRTUAL_FLAG",
+    "ZCTA_PATH",
+    "Directory",
+    "Zctas",
+    "ZipPlaces",
+    "directory_of",
+    "load_zctas",
+    "nearest",
+    "read_directory",
+    "read_zctas",
+    "state_of_school",
+    "zip_places",
+]
 
 type Floats = npt.NDArray[np.float64]
 type Ints = npt.NDArray[np.int64]
 
-PIPELINE_ROOT: Final = Path(__file__).resolve().parents[2]
-ZCTA_PATH: Final = PIPELINE_ROOT / "data" / "competitor" / "zcta.csv.gz"
+# The ZIP code points and the nearest-point placing live in snowlight.predict.zips (stage 2: the
+# predict pass places its schools by the same lines without importing this package).
 
 PRIVATE_FLAG: Final = 0x01
 CHARTER_FLAG: Final = 0x02
 VIRTUAL_FLAG: Final = 0x04
-
-
-@dataclass(frozen=True, slots=True)
-class Zctas:
-    """ZIP code points: the five-digit codes and their latitude and longitude."""
-
-    codes: tuple[str, ...]
-    lat: Floats
-    lon: Floats
-
-    def __len__(self) -> int:
-        return len(self.codes)
-
-
-def read_zctas(data: bytes) -> Zctas:
-    """The ZIP code points of a ``zcta.csv.gz`` file's bytes.
-
-    Raises:
-        ValueError: a row does not read.
-    """
-    text = gzip.decompress(data).decode("utf-8")
-    codes: list[str] = []
-    lat: list[float] = []
-    lon: list[float] = []
-    for row in csv.DictReader(io.StringIO(text)):
-        code = row["zcta"]
-        if len(code) != 5 or not code.isdigit():  # noqa: PLR2004 - five digits
-            raise ValueError(f"not a ZIP code: {code!r}")
-        codes.append(code)
-        lat.append(float(row["lat"]))
-        lon.append(float(row["lon"]))
-    return Zctas(tuple(codes), np.array(lat), np.array(lon))
-
-
-def load_zctas(path: Path = ZCTA_PATH) -> Zctas:
-    """The committed ZIP code points."""
-    return read_zctas(path.read_bytes())
-
-
-def _unit(lat: Floats, lon: Floats) -> Floats:
-    phi = np.radians(np.asarray(lat, dtype=np.float64))
-    lam = np.radians(np.asarray(lon, dtype=np.float64))
-    return np.column_stack([np.cos(phi) * np.cos(lam), np.cos(phi) * np.sin(lam), np.sin(phi)])
-
-
-def nearest(from_lat: Floats, from_lon: Floats, to_lat: Floats, to_lon: Floats) -> Ints:
-    """For each ``from`` point, the index of the nearest ``to`` point (great-circle)."""
-    if len(to_lat) == 0:
-        raise ValueError("no points to be nearest to")
-    tree = cKDTree(_unit(to_lat, to_lon))
-    _distance, index = tree.query(_unit(from_lat, from_lon))
-    return np.asarray(index, dtype=np.int64)
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,15 +130,14 @@ def directory_of(meta: SchoolDirectoryMeta, points: Points) -> Directory:
     """
     if len(points) != len(meta.ids) or points.district_count != len(meta.districts.ids):
         raise ValueError("points.bin and meta.json count other schools or districts")
-    district = points.district.astype(np.int64)
-    district[points.district == NO_DISTRICT] = -1
+    arrays = zips.school_arrays(points)
     return Directory(
         school_ids=tuple(meta.ids),
         district_ids=tuple(meta.districts.ids),
-        lat=points.lat_e6.astype(np.float64) / 1e6,
-        lon=points.lon_e6.astype(np.float64) / 1e6,
-        district=district,
-        kind=points.kind,
+        lat=arrays.lat,
+        lon=arrays.lon,
+        district=arrays.district,
+        kind=arrays.kind,
         generated_on=meta.generated_on.isoformat(),
     )
 
@@ -185,36 +154,12 @@ def read_directory(meta: bytes, points: bytes) -> Directory:
 def state_of_school(directory: Directory, i: int) -> str | None:
     """A school's state, from its district's LEAID; ``None`` for a school with no district (a
     private school's id names no state) or outside the contiguous 48 and DC."""
-    k = int(directory.district[i])
-    return STATE_BY_FIPS.get(directory.district_ids[k][:2]) if k >= 0 else None
-
-
-@dataclass(frozen=True, slots=True)
-class ZipPlaces:
-    """Each ZIP code's time zone, state and region, and each school's ZIP code."""
-
-    zone: tuple[str, ...]
-    state: tuple[str | None, ...]
-    region: tuple[str | None, ...]
-    school_zip: Ints
+    return zips.state_of_district(directory.district_ids, int(directory.district[i]))
 
 
 def zip_places(zctas: Zctas, directory: Directory, school_zone: Sequence[str | None]) -> ZipPlaces:
-    """Each school's ZIP code, and each ZIP code's zone from the school nearest its point
-    (among the schools with a known zone), and its state and region from the nearest school
-    with a district (a district's LEAID names its state)."""
-    school_zip = nearest(directory.lat, directory.lon, zctas.lat, zctas.lon)
-    zoned = np.array([zone is not None for zone in school_zone])
-    if not zoned.any():
-        raise ValueError("no school has a time zone")
-    keep = np.flatnonzero(zoned)
-    near = keep[nearest(zctas.lat, zctas.lon, directory.lat[keep], directory.lon[keep])]
-    zones = tuple(str(school_zone[int(i)]) for i in near)
-    public = np.flatnonzero(directory.district >= 0)
-    if len(public):
-        stated = public[nearest(zctas.lat, zctas.lon, directory.lat[public], directory.lon[public])]
-        states = tuple(state_of_school(directory, int(i)) for i in stated)
-    else:
-        states = (None,) * len(zctas)
-    regions = tuple(None if state is None else REGION_OF.get(state) for state in states)
-    return ZipPlaces(zone=zones, state=states, region=regions, school_zip=school_zip)
+    """Each school's ZIP code, and each ZIP code's zone and state
+    (:func:`snowlight.predict.zips.zip_places` on the directory's arrays)."""
+    return zips.zip_places(
+        zctas, directory.lat, directory.lon, directory.district, directory.district_ids, school_zone
+    )

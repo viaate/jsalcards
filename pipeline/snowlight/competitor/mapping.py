@@ -32,12 +32,19 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.competitor import formula
+from snowlight.predict.blendwin import FIRST_HOUR, WINDOW_HOURS, Hourly, window_sums
+
+__all__ = [
+    "FIRST_HOUR",
+    "WINDOW_HOURS",
+    "Hourly",
+    "Inputs",
+    "inputs_of",
+    "storm_type",
+    "values",
+]
 
 type Floats = npt.NDArray[np.float64]
-
-WINDOW_HOURS: Final = 24
-FIRST_HOUR: Final = -12
-"""The window's hours, -12 (noon the day before) to 11 (11 AM to noon on the day)."""
 
 STORM_POP: Final = 20.0
 WINTRY_SHARE: Final = 30.0
@@ -46,21 +53,6 @@ HEAVY_INCHES: Final = 6.0
 SNOW_INCHES: Final = 2.0
 SHOWERS_INCHES: Final = 0.5
 ICE_INCHES: Final = 0.05
-
-
-@dataclass(frozen=True, slots=True)
-class Hourly:
-    """A window's forecast at ``P`` points, hour by hour (``P x 24``, NaN where not read).
-
-    ``pop`` is the chance of precipitation in the hour (0 to 100), ``frozen`` the share of the
-    precipitation forecast as snow, freezing rain or sleet (0 to 100), ``snow`` and ``ice`` the
-    hour's new snow and ice in inches; ``temp7`` the temperature at 7 AM (degrees F)."""
-
-    pop: Floats
-    frozen: Floats
-    snow: Floats
-    ice: Floats
-    temp7: Floats
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,15 +99,14 @@ def inputs_of(hourly: Hourly, wintry_share: float = WINTRY_SHARE) -> Inputs:
     f = np.where(any_storm, last + 1.0, 0.0)
     c = np.where(any_storm, np.where(storm, pop, 0.0).max(axis=1), 0.0)
     mixed = (storm & (100.0 - frozen >= MIX_LIQUID_SHARE)).any(axis=1)
-    snow_total = snow.sum(axis=1)
-    ice_total = ice.sum(axis=1)
+    snow_total, ice_total, t = window_sums(hourly)  # C's own reads (the predict pass's too)
     st = np.where(any_storm, storm_type(snow_total, ice_total, mixed), formula.STORM_TYPES["none"])
     return Inputs(
         s=s,
         f=f,
         st=st,
         c=c,
-        t=np.asarray(hourly.temp7, dtype=np.float64),
+        t=t,
         storm_hours=storm.sum(axis=1).astype(np.int64),
         snow=snow_total,
         ice=ice_total,

@@ -1,5 +1,6 @@
 """Tests for the command-line entry point."""
 
+import ast
 import json
 import runpy
 import subprocess
@@ -40,6 +41,9 @@ with contextlib.redirect_stdout(shown):
     except SystemExit as done:
         assert done.code == 0
 handler = cli.build_parser().parse_args(["predict", "check"]).handler
+# Stage 2's trial code in the pass: the blend window, the ZIP places, the model, the reader and
+# the serving step import nothing of the competitor package either.
+import snowlight.predict.blendwin, snowlight.predict.zips, snowlight.predict.trial
 loaded = sorted(m for m in sys.modules if m.split(".")[:2] == ["snowlight", "competitor"])
 try:
     cli.main(["competitor", "score"])
@@ -107,6 +111,24 @@ def test_no_other_command_imports_the_competitor_package() -> None:
     assert cli.COMPETITOR_HELP in result["help"]
     assert "usage: snowlight predict" in result["help"]
     assert result["competitor"] == "snowlight.competitor does not import"
+
+
+def test_no_predict_module_imports_the_competitor_package() -> None:
+    # Stage 2 (docs/predict.md, "The trial on the passes"): the pass's C read runs the code the
+    # competitor job runs because that code moved into snowlight.predict, never by an import of
+    # the competitor package from the pass.
+    found: list[str] = []
+    for path in sorted((PIPELINE / "snowlight" / "predict").glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = (
+                [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else [node.module or ""]
+                if isinstance(node, ast.ImportFrom)
+                else []
+            )
+            found += [f"{path.name}: {n}" for n in names if n.startswith("snowlight.competitor")]
+    assert found == []
 
 
 def test_a_competitor_command_loads_the_competitor_s_own_parser(

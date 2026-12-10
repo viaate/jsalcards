@@ -29,7 +29,7 @@ the live host by then (DECISIONS 4, L-B2), and of the issue's own winter.
 import hashlib
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -40,6 +40,8 @@ import numpy.typing as npt
 import yaml  # type: ignore[import-untyped, unused-ignore]
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from snowlight.predict.geography import REGION_OF, STATE_BY_FIPS
+
 type Floats = npt.NDArray[np.float64]
 type Ints = npt.NDArray[np.int64]
 type Bools = npt.NDArray[np.bool_]
@@ -48,6 +50,8 @@ PIPELINE_ROOT: Final = Path(__file__).resolve().parents[2]
 MODEL_PATH: Final = PIPELINE_ROOT / "data" / "predict" / "trial.json"
 CONFIG_PATH: Final = PIPELINE_ROOT / "config" / "trial.yaml"
 SCHEMA_VERSION: Final = 1
+FILES_SCHEMA_VERSION: Final = 1
+"""The schema of the trial's files on the live host (``fits.json``, ``switch.json``)."""
 
 GLOBALS: Final = ("beta0", "beta_o", "beta_snow", "beta_ice", "beta_warn", "beta_morn")
 WARNING_ALERTS: Final = frozenset({"winter_storm_warning", "blizzard_warning", "ice_storm_warning"})
@@ -672,3 +676,110 @@ def refit(  # noqa: PLR0913 - the model, the rows and what the fit is stamped wi
         rows=len(rows),
         days=days,
     ).sealed()
+
+
+def state_of(leaid: str) -> str | None:
+    """A district's state from its LEAID, where it has a climate region (the 48 and DC)."""
+    state = STATE_BY_FIPS.get(leaid[:2])
+    return state if state is not None and state in REGION_OF else None
+
+
+def fits_from_bytes(data: bytes | None, say: Callable[[str], None]) -> list[Fit]:
+    """Every in-season fit of ``fits.json``, oldest first; a fit that is not its own sha256 is
+    left out (``say`` tells it), never used. ``None`` (no file) is no fit.
+
+    Raises:
+        TrialError: the file does not read.
+    """
+    if data is None:
+        return []
+    try:
+        body = json.loads(data)
+        if not isinstance(body, dict) or body.get("schema_version") != FILES_SCHEMA_VERSION:
+            raise TrialError("fits.json does not read: not an object of this schema")
+        entries = list(body["fits"])
+    except (KeyError, TypeError, ValueError) as error:
+        if isinstance(error, TrialError):
+            raise
+        raise TrialError(f"fits.json does not read: {type(error).__name__}") from error
+    found: list[Fit] = []
+    for entry in entries:
+        try:
+            found.append(fit_of(entry))
+        except TrialError as error:
+            say(f"a fit is left out: {error}")
+    return found
+
+
+# --- the switch state ---------------------------------------------------------------------------
+
+
+class SwitchError(ValueError):
+    """A switch state that does not read (it is then never written over)."""
+
+
+@dataclass(frozen=True, slots=True)
+class SwitchState:
+    """The switch state as ``switch.json`` holds it (the competitor job writes it; the predict
+    pass reads it every pass). ``parity``: the score step's newest compared parity verdicts of
+    the pass's C against the job's (stage 2; outside the rule's fields, which never read it)."""
+
+    rule: str
+    model: str
+    winter: str | None = None
+    served: str = "A"
+    through: date | None = None
+    pending: date | None = None
+    reverted: bool = False
+    history: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
+    parity: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
+
+    def to_bytes(self) -> bytes:
+        """``switch.json`` (``parity`` only once there is a verdict)."""
+        body: dict[str, Any] = {
+            "schema_version": FILES_SCHEMA_VERSION,
+            "rule_sha256": self.rule,
+            "model_sha256": self.model,
+            "winter": self.winter,
+            "served": self.served,
+            "checked_through": None if self.through is None else self.through.isoformat(),
+            "pending": None if self.pending is None else self.pending.isoformat(),
+            "reverted": self.reverted,
+            "history": [dict(h) for h in self.history],
+        }
+        if self.parity:
+            body["parity"] = [dict(p) for p in self.parity]
+        return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
+
+
+def switch_of(data: bytes | None, rule: str, model: str) -> SwitchState:
+    """The held switch state, or a fresh one (``rule``, ``model``, served A) when there is none.
+
+    Raises:
+        SwitchError: it does not read.
+    """
+    if data is None:
+        return SwitchState(rule=rule, model=model)
+    try:
+        body = json.loads(data)
+        if not isinstance(body, dict) or body.get("schema_version") != FILES_SCHEMA_VERSION:
+            raise SwitchError("switch.json does not read: not an object of this schema")
+        served = str(body["served"])
+        if served not in {"A", "C"}:
+            raise SwitchError(f"switch.json serves {served!r}")
+        through, pending = body["checked_through"], body["pending"]
+        return SwitchState(
+            rule=str(body["rule_sha256"]),
+            model=str(body["model_sha256"]),
+            winter=None if body["winter"] is None else str(body["winter"]),
+            served=served,
+            through=None if through is None else date.fromisoformat(through),
+            pending=None if pending is None else date.fromisoformat(pending),
+            reverted=bool(body["reverted"]),
+            history=tuple(dict(h) for h in body["history"]),
+            parity=tuple(dict(p) for p in body.get("parity", ())),
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        if isinstance(error, SwitchError):
+            raise
+        raise SwitchError(f"switch.json does not read: {type(error).__name__}") from error
