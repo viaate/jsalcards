@@ -145,8 +145,8 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     top: 'Highest chances',
     /** The list's first column; the others are headed by their days' dates. */
     district: 'District',
-    /** A district with no forecast on the list's second day. */
-    noThreat: 'No threat',
+    /** The list's second day when it is not a school day (`no_threat`: no school anywhere that day). */
+    noThreat: 'No school',
     closings: 'Closings file',
     manual: 'Manual statuses on now',
     busyNetworks: 'Networks with 5 or more sign-ups in a day this week',

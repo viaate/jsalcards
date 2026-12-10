@@ -3155,7 +3155,7 @@ describe('account copy (src/copy-account.ts)', () => {
     ]);
     expect(allProblems(shown)).toEqual([]);
     expect(adminCopy.overview.district).toBe('District');
-    expect(adminCopy.overview.noThreat).toBe('No threat');
+    expect(adminCopy.overview.noThreat).toBe('No school');
   });
 });
 
