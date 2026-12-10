@@ -63,6 +63,9 @@ from snowlight.predict import (
     live_switch,
     ndfd,
     serve,
+    trial,
+    trial_read,
+    trial_serve,
 )
 from snowlight.predict import frozen as frozen_record
 from snowlight.predict.alerts_live import LiveEvent, UgcIndex
@@ -77,7 +80,7 @@ from snowlight.predict.serve import PRIVATE, DeployedDirectory, ServeModel
 from snowlight.predict.situations import Event, Situation, WeatherClass, Window
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import DayTimeline
-from snowlight.schemas.predictions import Forecast, PredictionsFile
+from snowlight.schemas.predictions import Forecast, PredictionsFile, trial_line
 from snowlight.schemas.vocab import Reason, Status
 from snowlight.sources.nws.alerts import NwsAlert, parse_active, parse_alert
 
@@ -830,16 +833,84 @@ class StoryRun:
     frozen_xz: int
 
 
-def story_drill(
+TRIAL_MODES: Final = ("none", "dry", "served")
+"""The story's trial (stage 2): no trial code at all, the dry run (switch.json says A), or a
+synthetic switch.json saying C with every check on the pass holding."""
+
+
+def drill_trial(world: "World", served: bool) -> trial_serve.TrialRun:
+    """The story's trial on a scripted reader (no network): the committed model and settings,
+    a switch.json of this rule and model (``C`` when ``served``, else ``A``) checked through
+    two school days back with four clean compared issues, one in-season fit made the week
+    before with each story state's days, and the blend's snow, ice and 7 AM temperature at
+    every school (a heavy band where the story's snow is). Each state's key is -2: C's
+    plausibility check (centred, DECISIONS2 8) refuses a key of 0 on this world's means (it
+    passes from -2 down), and the served story is for the serving path, not that check."""
+    settings = trial.load_settings()
+    model = trial.load_model(settings.model.sha256)
+    setup = trial_serve.Setup(
+        settings, model, trial.model_sha256(settings), trial.rule_sha256(settings)
+    )
+    winter = trial.winter_of(DAY)
+    states = sorted({s for s in (trial.state_of(leaid) for leaid in world.leaids) if s})
+    fit = trial.Fit(
+        through=DAY - timedelta(days=7),
+        made_at=START - timedelta(days=6),
+        winter=winter,
+        model=setup.model_id,
+        beta=tuple(float(v) for v in model.beta),
+        keys={f"{state}|{winter}": -2.0 for state in states},
+        rows=60,
+        days=3,
+        state_days=dict.fromkeys(states, 3),
+    ).sealed()
+    parity = tuple(
+        {"day": (DAY - timedelta(days=d)).isoformat(), "issue": "evening", "verdict": "compared"}
+        for d in (1, 4, 5, 6)
+    )
+    switch = trial.SwitchState(
+        rule=setup.rule_sha,
+        model=setup.model_id,
+        winter=winter,
+        served="C" if served else "A",
+        through=DAY - timedelta(days=4),
+        parity=parity,
+    )
+
+    def blend(
+        directory: trial_read.PassDirectory, day: date, top: datetime
+    ) -> trial_read.BlendRead:
+        points = len(directory.lat)
+        heavy = (directory.lat > np.median(directory.lat)).astype(np.float64)
+        return trial_serve.read_of(
+            day,
+            top,
+            directory,
+            2.0 + 6.0 * heavy,
+            0.02 * heavy,
+            np.full(points, 18.0),
+            np.arange(points, dtype=np.int64),
+        )
+
+    reader = trial_serve.ScriptedRead(
+        files=lambda: trial_serve.files_of(switch, (fit,)), blend=blend
+    )
+    return trial_serve.TrialRun(setup, "", reader, clock=time.monotonic)
+
+
+def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the trial
     config: PredictConfig,
     committed: ModelArtifact,
     exposure: Exposure,
     labels: Path,
     folder: Path,
+    *,
+    trial_mode: str = "none",
 ) -> StoryRun:
     """Run the story (What 5 and 6): the real loop over the real pass on a faked clock from
     :data:`START` to :data:`UNTIL`, publishing on to a :class:`DrillHost`; the pass's lines are
-    kept, never printed. ``folder``: the frozen record's folder (removed by the caller)."""
+    kept, never printed. ``folder``: the frozen record's folder (removed by the caller).
+    ``trial_mode`` (:data:`TRIAL_MODES`): the pass's trial, scripted (:func:`drill_trial`)."""
     from snowlight.predict import cli  # noqa: PLC0415 - cli imports this module at its top
 
     for day in (DAY - timedelta(days=1), DAY, DAY + timedelta(days=1)):
@@ -876,6 +947,8 @@ def story_drill(
             story_blend(world), timedelta(minutes=config.serve.chart_nbm_max_age_minutes)
         ),
     )
+    if trial_mode != "none":
+        run.trial = drill_trial(world, served=trial_mode == "served")
     out, err = io.StringIO(), io.StringIO()
     started = time.monotonic()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -2636,11 +2709,62 @@ def run_story(
     measured."""
     frozen = temp / "frozen"
     try:
-        story = story_drill(config, committed, exposure, labels, frozen)
+        story = story_drill(config, committed, exposure, labels, frozen, trial_mode="dry")
     finally:
         _remove(frozen)
     found = cells(story, config)
     return Result(story, found, verdicts(story, found, config))
+
+
+@dataclass(frozen=True, slots=True)
+class TrialStory:
+    """The story once more with a synthetic switch.json saying C (stage 2): its passes, the
+    dark ones, the uploads that served C and the district-days with a trial step."""
+
+    passes: int
+    dark: int
+    served: int
+    steps: int
+    records: int
+    lines: tuple[str, ...]
+
+    def line(self) -> str:
+        """The drill's one line of it."""
+        return (
+            f"drill trial: switch.json says C: {self.passes} passes, {self.dark} dark, "
+            f"{self.served} uploads served C on {self.steps:,} district-days, "
+            f"{self.records} beside records"
+        )
+
+
+def run_trial_story(
+    config: PredictConfig,
+    committed: ModelArtifact,
+    exposure: Exposure,
+    labels: Path,
+    temp: Path,
+) -> TrialStory:
+    """The story with a synthetic switch.json saying C (DESIGN2 7): every check on the pass
+    holds, so C is served in its phases; the drill reports it and fails nothing on it."""
+    frozen = temp / "frozen-trial"
+    try:
+        story = story_drill(config, committed, exposure, labels, frozen, trial_mode="served")
+    finally:
+        _remove(frozen)
+    served = steps = 0
+    for _when, data in story.host.uploads():
+        found = PredictionsFile.from_json_bytes(data)
+        lined = sum(
+            1
+            for entry in found.districts
+            for item in entry.days
+            if isinstance(item, Forecast) and trial_line(item) is not None
+        )
+        served += lined > 0
+        steps += lined
+    records = sum(1 for _when, key, _data in story.host.log if key.endswith("trial-pass.json"))
+    lines = tuple(line for line in story.out if line.startswith("predict: trial"))
+    return TrialStory(story.passes, story.dark, served, steps, records, lines)
 
 
 def run_frozen_day(  # noqa: PLR0913 - the config, the model, the folders and the day's flags
@@ -2685,13 +2809,18 @@ def _run(args: argparse.Namespace) -> int:
             if args.json is not None:
                 args.json.write_text(frozen_day_json(day))
             return code
-        result = run_story(config, committed, exposure.load(), labels, temp)
+        exposed = exposure.load()
+        result = run_story(config, committed, exposed, labels, temp)
         if args.verbose:
             for line in [*result.story.out, *result.story.err]:
                 _out(line)
         for line in render(result):
             _out(line)
         code = 0
+        trial_story = run_trial_story(config, committed, exposed, labels, temp)
+        _out(trial_story.line())
+        if trial_story.dark:
+            code = SIZE_EXIT
         if args.size:
             result.size = size_night(
                 config, committed, labels, temp, scale=args.scale, full=args.full, say=_out

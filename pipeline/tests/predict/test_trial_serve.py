@@ -17,7 +17,15 @@ from predict.test_forecast_adjust import forecast
 from predict.test_why_steps import _model
 from snowlight.competitor import mapping, places, trial_issue
 from snowlight.competitor.pairs import Issue, PairFile
-from snowlight.predict import serve, trial, trial_read, trial_serve
+from snowlight.predict import (
+    drill,
+    forecast_adjust,
+    outlook_live,
+    serve,
+    trial,
+    trial_read,
+    trial_serve,
+)
 from snowlight.predict.forecast_values import Forecasts
 from snowlight.predict.serve import ServeModel, TrialLast, forecast_file
 from snowlight.predict.situations import WeatherClass
@@ -243,6 +251,22 @@ def test_a_served_plan_puts_the_step_last_and_reads_back_to_a(model: ServeModel)
     assert moved > 0
     # A's kept lines after a C pass are exactly those after an A pass (P-B3).
     assert serve._kept(c_file, model) == serve._kept(a_file, model)
+    # Every other reader of A reads the same A through the step: the pass's drift note, the
+    # outlook record's published chance (T-N7) and the storm drill's counts of forecast lines.
+    assert forecast_adjust.shift_note(c_file) == forecast_adjust.shift_note(a_file)
+    districts = 1 + max(entry.district for entry in a_file.districts)
+    assert np.array_equal(
+        outlook_live.published_percent(c_file, districts, 0),
+        outlook_live.published_percent(a_file, districts, 0),
+    )
+    c_json = json.loads(c_file.to_json_bytes())["districts"]
+    a_json = json.loads(a_file.to_json_bytes())["districts"]
+    for c_entry, a_entry in zip(c_json, a_json, strict=True):
+        for c_day, a_day in zip(c_entry["days"], a_entry["days"], strict=True):
+            assert (
+                drill._kinds(c_day) & serve.ADJUST_KINDS == drill._kinds(a_day) & serve.ADJUST_KINDS
+            )
+            assert drill._base(c_day) == drill._base(a_day)
 
 
 def test_the_job_scores_the_shown_c_and_reads_a_back_from_the_file(model: ServeModel) -> None:
@@ -357,7 +381,7 @@ def test_a_dry_c_that_raises_changes_nothing_and_a_served_one_raises(model: Serv
         made(model, trial_plan=served)  # type: ignore[arg-type]
 
 
-def test_a_wild_key_fails_plausibility_and_the_base_passes(model: ServeModel) -> None:
+def test_a_wild_key_fails_plausibility_and_a_low_one_passes(model: ServeModel) -> None:
     anchor = model.anchor
     assert anchor is not None
 

@@ -44,6 +44,11 @@ handler = cli.build_parser().parse_args(["predict", "check"]).handler
 # Stage 2's trial code in the pass: the blend window, the ZIP places, the model, the reader and
 # the serving step import nothing of the competitor package either.
 import snowlight.predict.blendwin, snowlight.predict.zips, snowlight.predict.trial
+import snowlight.predict.trial_read, snowlight.predict.trial_serve
+from datetime import datetime, timedelta, timezone
+assert snowlight.predict.trial_serve.issue_of(
+    datetime(2026, 12, 11, 2, 37, tzinfo=timezone.utc), timedelta(minutes=30)
+)[1] == "evening"
 loaded = sorted(m for m in sys.modules if m.split(".")[:2] == ["snowlight", "competitor"])
 try:
     cli.main(["competitor", "score"])

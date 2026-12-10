@@ -1577,3 +1577,51 @@ def test_every_served_byte_is_the_same_with_p6a_on_in_the_drills_world(
     due_es = frozen.day_path(tmp_path / "due" / "frozen" / "es", key).read_bytes()
     assert {f.fit for f in frozen.parse_es(due_es)} == {night[0].isoformat()}
     assert districts_moved(due_es, day_of["due"]), "the due fit moves es lines"
+
+
+# --- stage 2: the trial in the story --------------------------------------------------------
+
+
+def test_the_story_publishes_the_same_bytes_with_the_dry_trial_as_with_no_trial(
+    story: Spied, world_inputs: Inputs, tmp_path: Path
+) -> None:
+    # The story the drill tells runs the trial dry (switch.json says A): every predictions file
+    # it uploads, at every moment, is the one the pass with no trial code at all uploads.
+    labels = tmp_path / "labels"
+    labels.mkdir()
+    plain = drill.story_drill(
+        world_inputs.config,
+        world_inputs.committed,
+        world_inputs.exposure,
+        labels,
+        tmp_path / "frozen",
+        trial_mode="none",
+    )
+    dry_host = cast(drill.DrillHost, story.host)
+    assert [data for _when, data in dry_host.uploads()] == [
+        data for _when, data in plain.host.uploads()
+    ]
+    assert [when for when, _data in dry_host.uploads()] == [
+        when for when, _data in plain.host.uploads()
+    ]
+    assert story.result.story.frozen_raw == plain.frozen_raw
+    assert story.result.story.dark == plain.dark == 0
+    # The dry run said what it would do, and put its beside records up in the issue windows.
+    assert any(line.startswith("predict: trial (dry)") for line in story.result.story.out)
+    assert any(key.endswith("trial-pass.json") for _when, key, _data in dry_host.log)
+
+
+def test_the_story_with_switch_json_saying_c_serves_c_and_never_goes_dark(
+    world_inputs: Inputs, tmp_path: Path
+) -> None:
+    labels = tmp_path / "labels"
+    labels.mkdir()
+    found = drill.run_trial_story(
+        world_inputs.config, world_inputs.committed, world_inputs.exposure, labels, tmp_path
+    )
+    assert found.dark == 0
+    assert found.served > 0
+    assert found.steps > 0
+    assert found.records > 0
+    assert any(line.startswith("predict: trial (served)") for line in found.lines)
+    assert found.line().startswith("drill trial: switch.json says C:")

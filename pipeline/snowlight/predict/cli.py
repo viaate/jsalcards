@@ -3638,9 +3638,35 @@ def make_pass(  # pragma: no cover
     )
     run.boundaries_held = catalog.held
     run.boundaries_pages = {str(kind): page for kind, page in catalog.held_pages.items()}
+    if serving:
+        run.trial = make_trial(env)
     if serving and config.serve.live_reads and getattr(args, "live_view", False):
         run.live_reads = _make_live_reads(args, env, run, committed)
     return run
+
+
+def make_trial(env: Mapping[str, str]) -> trial_serve.TrialRun:
+    """The run's trial (stage 2, :mod:`snowlight.predict.trial_serve`): the settings and the
+    pinned model read once, and the pass's own reader (:class:`trial_read.TrialRead`): the live
+    host's switch.json and fits.json with the live host's token, per request; the kill switch at
+    this code's branch head with the job's own token (as :func:`branch_head` asks), only on a
+    branch. A failure turns the trial off for the run with one warning, and A serves."""
+    on_branch = env.get("GITHUB_REF_TYPE") == "branch"
+
+    def reader(settings: Any, rule: str, model: str) -> trial_serve.Reader:
+        return trial_read.TrialRead(
+            settings.serving,
+            rule=rule,
+            model=model,
+            live_repository=LIVE_REPOSITORY,
+            live_token=env.get("LIVE_HOST_TOKEN") or None,
+            code_repository=(env.get("GITHUB_REPOSITORY") or None) if on_branch else None,
+            code_branch=(env.get("GITHUB_REF_NAME") or None) if on_branch else None,
+            code_token=env.get("GITHUB_TOKEN") or None,
+            api=env.get("GITHUB_API_URL") or GITHUB_API,
+        )
+
+    return trial_serve.load(reader, time.monotonic)
 
 
 def shadow_or_none(make: Callable[[], "lines.Shadow | None"]) -> "lines.Shadow | None":
