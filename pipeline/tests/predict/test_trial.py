@@ -155,15 +155,47 @@ def test_a_model_file_that_does_not_hold_is_refused() -> None:
             trial.read_model(raw, sha)
 
 
-def test_no_module_of_the_predict_pass_imports_the_trial() -> None:
-    # Stage 1: the shared model module is the competitor job's only.
+TRIAL_IN_THE_PASS = frozenset(
+    {
+        "snowlight/predict/trial_read.py",
+    }
+)
+"""Stage 2: the only predict modules that import the trial (the pass's reader, its serving step
+and the places that wire them); every other importer is the competitor job's."""
+
+
+def test_only_the_pass_s_trial_modules_import_the_trial() -> None:
+    # Stage 1 held the shared model module to the competitor job; stage 2 lets the pass's own
+    # trial modules (and only them) import it, so nothing else of the pass can reach C.
     importers = sorted(
         str(path.relative_to(PIPELINE))
         for path in (PIPELINE / "snowlight").rglob("*.py")
         if path.name != "trial.py"
         and re.search(r"snowlight\.predict(\.trial\b| import [^\n]*\btrial\b)", path.read_text())
     )
-    assert all(path.startswith("snowlight/competitor/") for path in importers), importers
+    outside = [p for p in importers if not p.startswith("snowlight/competitor/")]
+    assert set(outside) <= TRIAL_IN_THE_PASS, outside
+
+
+def test_the_kill_switch_written_unquoted_is_off_never_unreadable() -> None:
+    # YAML reads a bare off as false: that is the kill switch, never a file that does not read
+    # (a branch-head copy that does not read keeps the run's own value).
+    text = trial.CONFIG_PATH.read_text(encoding="utf-8")
+    assert trial.read_settings(text.replace("serve: auto", "serve: off")).serve == "off"
+    assert trial.read_settings(text.replace("serve: auto", 'serve: "off"')).serve == "off"
+
+
+def test_the_serving_block_moves_neither_sha() -> None:
+    text = trial.CONFIG_PATH.read_text(encoding="utf-8")
+    base = trial.read_settings(text)
+    changed = trial.read_settings(
+        text.replace("dry_run: true", "dry_run: false")
+        .replace("hold_seconds: 15", "hold_seconds: 9")
+        .replace("parity_min: 4", "parity_min: 7")
+    )
+    assert changed.serving != base.serving
+    assert trial.rule_sha256(changed) == trial.rule_sha256(base) == trial.TRIAL_RULE_SHA256
+    assert trial.model_sha256(changed) == trial.model_sha256(base)
 
 
 # --- the chance ---------------------------------------------------------------------------------

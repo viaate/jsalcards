@@ -164,12 +164,46 @@ class Rule(_Settings):
         return value.astimezone(UTC)
 
 
+class ServingSettings(_Settings):
+    """The predict pass's C (``serving:``, stage 2, docs/predict.md "The trial on the passes"):
+    outside every hash, so a change here moves neither :func:`rule_sha256` nor
+    :func:`model_sha256`."""
+
+    dry_run: bool
+    dry_build: bool
+    hold_seconds: float = Field(gt=0, le=60)
+    workers: int = Field(ge=1, le=16)
+    max_api_bytes: int = Field(gt=0)
+    max_message_bytes: int = Field(gt=0)
+    max_read_bytes: int = Field(gt=0)
+    hold_cycles: int = Field(ge=0, le=6)
+    hold_minutes: int = Field(ge=0, le=120)
+    stale_days: int = Field(ge=1)
+    parity_window: int = Field(ge=1)
+    parity_min: int = Field(ge=1)
+    parity_faults: int = Field(ge=0)
+    parity_days: int = Field(ge=1)
+    trial_margin_raw: int = Field(ge=0)
+    trial_margin_gzip: int = Field(ge=0)
+    row_bytes: int = Field(ge=0)
+    row_gzip_bytes: int = Field(ge=0)
+    dry_build_seconds: float = Field(gt=0)
+
+
 class Settings(_Settings):
     """Every setting of ``config/trial.yaml``."""
 
     serve: Literal["off", "auto"]
     model: ModelSettings
     rule: Rule
+    serving: ServingSettings
+
+    @field_validator("serve", mode="before")
+    @classmethod
+    def _off(cls, value: object) -> object:
+        """``serve: off`` unquoted is YAML's false: it is the kill switch, never unreadable
+        (an unreadable branch-head copy would keep the run's own value)."""
+        return "off" if value is False else value
 
 
 def read_settings(text: str) -> Settings:

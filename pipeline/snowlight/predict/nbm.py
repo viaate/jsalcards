@@ -374,6 +374,26 @@ class NbmHttp:
         self.budget.check()  # a timeout cut short by the budget is the budget's: nbm_slow
         raise NbmUnreadableError(f"{url}: {error}")
 
+    def answer(self, url: str, headers: Mapping[str, str], most: int) -> httpx.Response:
+        """One answer that is a 200, a 304 or a 404 (``headers`` this request's own, as a
+        conditional ``If-None-Match`` or an ``Authorization`` for the GitHub API only): the
+        trial's small files (:mod:`snowlight.predict.trial_read`), under the same budget, tries
+        and cap as every blend read.
+
+        Raises:
+            NbmUnreadableError: any other answer (a 403 for a rate limit too), or a body past
+                ``most``.
+            NbmSlowError: the budget is up.
+        """
+        response = self._read(url, headers, most)
+        if response.status_code not in {
+            httpx.codes.OK,
+            httpx.codes.NOT_MODIFIED,
+            httpx.codes.NOT_FOUND,
+        }:
+            raise NbmUnreadableError(f"HTTP {response.status_code} for {url}")
+        return response
+
     def get(self, url: str) -> bytes:
         """The body of a 200.
 
@@ -391,11 +411,15 @@ class NbmHttp:
 
     def ranged(self, url: str) -> Ranged:
         """Range reads of one file, each checked to hold the bytes the file holds there
-        (:func:`snowlight.predict.ndfd.steady_reader`, at most :data:`READ_ATTEMPTS` tries)."""
+        (:func:`snowlight.predict.ndfd.steady_reader`, at most :data:`READ_ATTEMPTS` tries); a 404
+        raises :class:`~snowlight.predict.ndfd.NotFoundError`, as :meth:`get` does (the night
+        chart's reader maps every ``NdfdError`` to ``nbm_unreadable`` either way)."""
 
         def fetch(offset: int, size: int) -> ndfd.RangeAnswer:
             headers = {"Range": f"bytes={offset}-{offset + size - 1}"}
             response = self._read(url, headers, size)
+            if response.status_code == httpx.codes.NOT_FOUND:
+                raise ndfd.NotFoundError(f"HTTP 404 for a range of {url}")
             if response.status_code != httpx.codes.PARTIAL_CONTENT:
                 raise NbmUnreadableError(f"HTTP {response.status_code} for a range of {url}")
             said = _CONTENT_RANGE.fullmatch(response.headers.get("content-range", "").strip())

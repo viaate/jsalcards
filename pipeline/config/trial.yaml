@@ -1,11 +1,12 @@
-# C, the trial, beside the public chance A (docs/competitor.md, "C, the trial: beside A on the live
-# board"). Read by snowlight.predict.trial; only the competitor job reads it today (stage 1, the
-# shadow): nothing here can move a published chance. Labels: A the public chance, B the
-# competitor's formula, C the trial.
+# C, the trial, beside the chance without it, A (docs/competitor.md, "C, the trial: beside A on the
+# live board"; docs/predict.md, "The trial on the passes"). Read by snowlight.predict.trial: the
+# competitor job computes C at each issue and keeps switch.json; the predict pass computes C in its
+# phases and serves it only when switch.json says C and every check on the pass holds. Labels: A
+# the chance without the test step, B the competitor's formula, C the trial.
 
 # The owner's kill switch, outside every hash: "off" never serves C, whatever switch.json says.
-# Stage 1 serves nothing either way; the predict pass will read this (stage 2), so a config commit
-# saying "off" serves A from the next predict run.
+# The predict pass reads it at the start of its run and again on every pass from this branch's
+# head (the job's own token), so a config commit saying "off" serves A from the next pass.
 serve: auto
 
 # C itself. A change here, or to data/predict/trial.json, makes C another model: the switch state
@@ -41,3 +42,26 @@ rule:
   revert_storms: 6                  # C falls behind A (Brier) over the newest 6 closing region storms: back to A
   reswitch_after_revert: false
   giveup_hours: 72                  # a weekday still not final 72 hours after it ends is given up (Addendum 1.5)
+
+# Stage 2: the predict pass's C (docs/predict.md, "The trial on the passes"). Outside every hash: a
+# change here moves neither the rule's sha256 nor the model's (a test holds it).
+serving:
+  dry_run: true                # compute and record C in its phases while A is served
+  dry_build: true              # once a phase a day, after publishing and the frozen record, build the C file in memory and check it
+  hold_seconds: 15             # every trial read of a pass (switch.json, fits.json, trial.yaml's head, the blend) ends by this
+  workers: 8                   # blend reads at once
+  max_api_bytes: 2000000       # switch.json, fits.json or trial.yaml past this is refused unread
+  max_message_bytes: 4000000   # one blend message (an .idx: nbm.MAX_GET_BYTES)
+  max_read_bytes: 80000000     # a pass's blend bytes past this end the read
+  hold_cycles: 3               # a read not ready reuses the newest read of the same day and directory at most this many hours older
+  hold_minutes: 60             # a failed switch.json or fits.json read reuses this process's last good one this recent, only ever to give A (the dry run's C)
+  stale_days: 3                # serve only while switch.json is checked through a school day this recent
+  parity_window: 10            # serve only while the newest compared issues, at most this many,
+  parity_min: 4                # number at least this many,
+  parity_faults: 0             # with at most this many faults,
+  parity_days: 10              # all within this many school days
+  trial_margin_raw: 100000     # the size projection's margins under the budgets (bytes)
+  trial_margin_gzip: 10000
+  row_bytes: 64                # the projection's bytes per C cell served (raw, then gzip)
+  row_gzip_bytes: 16
+  dry_build_seconds: 30        # a dry build past this is reported as slow (it runs after publishing)
