@@ -93,9 +93,11 @@ The admin view has six parts:
 
 - **Overview**: how many accounts there are and how many are new, the latest
   chances file (when it was made, how old it is, how many districts are at 50%
-  or more today and tomorrow, the 20 highest chances), how old the closings file
-  is, how many manual statuses are on, the latest run of each workflow, and any
-  open issues. Workflow runs and issues are read from GitHub's public API; if
+  or more today and tomorrow, each day named by its date, and the 20 highest
+  chances on the file's first day, each with its chance on the second beside it:
+  from 3:30 PM on a school's own clock the map shows it the second day), how old
+  the closings file is, how many manual statuses are on, the latest run of each
+  workflow, and any open issues. Workflow runs and issues are read from GitHub's public API; if
   GitHub limits reads from your network, the page says so.
 - **Statuses**: find a school or district (by name, or by typing its NCES id),
   see what the map shows for it now, and set **Closed**, **Delayed** (minutes),

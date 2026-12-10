@@ -3139,6 +3139,24 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(accountFormat.monthName('2026-12')).toBe('December 2026');
     expect(() => accountFormat.monthName('2026-13')).toThrow(RangeError);
   });
+
+  it('names the overview’s chance days by their dates', () => {
+    const shown = [
+      accountFormat.dayChoice(adminCopy.overview.today, '2026-12-10'),
+      accountFormat.dayChoice(adminCopy.overview.tomorrow, '2026-12-11'),
+      accountFormat.topNote('2026-12-10'),
+      accountFormat.listedDay('2026-12-11'),
+    ];
+    expect(shown).toEqual([
+      'Districts at 50% or more today (Thu, Dec 10)',
+      'Districts at 50% or more tomorrow (Fri, Dec 11)',
+      'Sorted by Thu, Dec 10. From 3:30 PM on a school’s own clock, the map shows its next day.',
+      'Fri, Dec 11',
+    ]);
+    expect(allProblems(shown)).toEqual([]);
+    expect(adminCopy.overview.district).toBe('District');
+    expect(adminCopy.overview.noThreat).toBe('No threat');
+  });
 });
 
 describe('notification copy (src/copy-notify.ts)', () => {

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import type { Directory } from '../../data/directory';
+import { MAP_DAY_TURN } from '../../data/map-day';
 import { Status, type ClosingsFile, type PredictionsFile } from '../../types/generated';
 import {
   dayOptions,
@@ -107,6 +108,68 @@ describe('summarizePredictions', () => {
     expect(summary.today).toBe(2);
     expect(summary.tomorrow).toBe(2);
     expect(summary.top.map((r) => r.district)).toEqual([0, 1, 3]);
+  });
+
+  it('names both of the file’s days, and gives each listed district its second day too', () => {
+    const forecast = (p: number) => ({ state: 'forecast', p_no_school: p });
+    // After 3:30 PM on its own clock the map shows a school the file's second day: a district
+    // at 5% on the first day and 1% on the second shows 1% then, so the list carries both.
+    const file = {
+      generated_at: '2026-12-10T21:00:00Z',
+      days: ['2026-12-10', '2026-12-11'],
+      districts: [
+        { district: 0, days: [forecast(0.05), forecast(0.01)] },
+        { district: 1, days: [forecast(0.3), { state: 'no_threat' }] },
+        { district: 2, days: [forecast(0.05), forecast(0.6)] },
+        { district: 3, days: [{ state: 'no_threat' }, forecast(0.9)] },
+      ],
+    } as unknown as PredictionsFile;
+    const summary = summarizePredictions(file);
+    expect(summary.todayDate).toBe('2026-12-10');
+    expect(summary.tomorrowDate).toBe('2026-12-11');
+    // The list's note gives this turn as 3:30 PM (copy-account.ts topNote).
+    expect(MAP_DAY_TURN).toEqual({ hour: 15, minute: 30 });
+    expect(summary.today).toBe(0);
+    expect(summary.tomorrow).toBe(2);
+    // Sorted by the first day alone (ties by district), never by the second.
+    expect(summary.top).toEqual([
+      { district: 1, today: 0.3, tomorrow: null },
+      { district: 0, today: 0.05, tomorrow: 0.01 },
+      { district: 2, today: 0.05, tomorrow: 0.6 },
+    ]);
+  });
+
+  it('has no second day, count or chance from a file of one day', () => {
+    const file = {
+      generated_at: '2026-12-10T12:00:00Z',
+      days: ['2026-12-10'],
+      districts: [{ district: 4, days: [{ state: 'forecast', p_no_school: 0.72 }] }],
+    } as unknown as PredictionsFile;
+    const summary = summarizePredictions(file);
+    expect(summary.todayDate).toBe('2026-12-10');
+    expect(summary.tomorrowDate).toBeNull();
+    expect(summary.today).toBe(1);
+    expect(summary.tomorrow).toBeNull();
+    expect(summary.top).toEqual([{ district: 4, today: 0.72, tomorrow: null }]);
+  });
+
+  it('keeps the 20 highest of the first day, each with its second', () => {
+    const file = {
+      generated_at: '2026-12-10T12:00:00Z',
+      days: ['2026-12-10', '2026-12-11'],
+      districts: Array.from({ length: 25 }, (_, district) => ({
+        district,
+        days: [
+          { state: 'forecast', p_no_school: 0.01 + district * 0.01 },
+          { state: 'forecast', p_no_school: 0.99 - district * 0.01 },
+        ],
+      })),
+    } as unknown as PredictionsFile;
+    const top = summarizePredictions(file).top;
+    expect(top).toHaveLength(20);
+    expect(top[0]?.district).toBe(24);
+    expect(top.at(-1)?.district).toBe(5);
+    expect(top[0]?.tomorrow).toBeCloseTo(0.75);
   });
 });
 
