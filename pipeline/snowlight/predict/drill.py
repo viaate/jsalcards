@@ -893,7 +893,7 @@ def drill_trial(world: "World", served: bool) -> trial_serve.TrialRun:
         )
 
     reader = trial_serve.ScriptedRead(
-        files=lambda: trial_serve.files_of(switch, (fit,)), blend=blend
+        files=lambda: trial_serve.files_of(switch, (fit,)), blend=blend, clock=time.monotonic
     )
     return trial_serve.TrialRun(setup, "", reader, clock=time.monotonic)
 

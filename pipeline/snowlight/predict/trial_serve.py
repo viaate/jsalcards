@@ -762,13 +762,15 @@ class ScriptedRead:
     """A trial reader with no network (the storm drill's, and the tests'): ``files`` gives this
     pass's files, ``blend`` the window read for (directory, day, top cycle). Every collect is
     noted with the timeout it was given, so a test can see the pass never waits while the copy
-    it holds says A (S2)."""
+    it holds says A (S2). ``clock``, where given, stamps when each read was collected (the run's
+    own clock, so its "ready at" line reads from the pass's start)."""
 
     files: Callable[[], Files | str]
     blend: Callable[[PassDirectory, date, datetime], BlendRead | str]
     asked: list[tuple[str, float]] = field(default_factory=list)
     hold: float = 15.0
     started: tuple[PassDirectory | None, date | None, datetime | None] | None = None
+    clock: Callable[[], float] | None = None
 
     def running(self) -> bool:
         return False
@@ -792,7 +794,10 @@ class ScriptedRead:
         started = self.started
         if started is None or started[0] is None or started[1] is None or started[2] is None:
             return "no blend read was started"
-        return self.blend(started[0], started[1], started[2])
+        found = self.blend(started[0], started[1], started[2])
+        if self.clock is None or isinstance(found, str):
+            return found
+        return replace(found, ended=self.clock())
 
     def held_read(self, day: date, content: str, top: datetime) -> BlendRead | None:
         del day, content, top

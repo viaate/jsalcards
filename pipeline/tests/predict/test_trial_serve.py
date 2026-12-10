@@ -12,7 +12,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
-from predict import world
+from predict import test_golden, world
 from predict.test_forecast_adjust import forecast
 from predict.test_why_steps import _model
 from snowlight.competitor import mapping, places, trial_issue
@@ -204,6 +204,25 @@ def _job_c(
     found = json.loads(file.to_json_bytes())
     cfile = trial_issue.c_file(setup, pair, found, found_directory, zips, inputs, TOP)
     return {row.k: (row.a, row.c_job) for row in cfile.rows}
+
+
+def test_a_dry_plan_leaves_the_contract_golden_file_byte_for_byte() -> None:
+    # The contract golden (tests/predict/golden/synthetic_predictions.json), made again with a
+    # dry trial plan on its storm day (switch.json says A): the same bytes. Its world has no class
+    # levels, so no day is a storm-class day and C applies to none; the stage-1 golden of the
+    # adjusting passes (test_trial_pass.py) and the storm drill are where C is computed.
+    def dry(golden: ServeModel, days: list[date]) -> trial_serve.Plan:
+        found = directory(golden)
+        read = trial_serve.read_of(
+            days[0], TOP, found, SNOW, ICE, T7, np.arange(len(SNOW), dtype=np.int64)
+        )
+        return trial_serve.plan_of(
+            days[0], 0, SETUP, (fit(),), EVENING, read, found, False, "switch.json says A"
+        )
+
+    out: list[tuple[int, int, int]] = []
+    assert test_golden.golden_file(dry, out).to_json_bytes() == test_golden.GOLDEN.read_bytes()
+    assert out == []
 
 
 def test_the_pass_s_predicate_is_the_job_s_on_every_district_day(model: ServeModel) -> None:

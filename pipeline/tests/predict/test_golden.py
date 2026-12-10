@@ -8,13 +8,21 @@ Set SNOWLIGHT_WRITE_GOLDEN=1 to write it again after a deliberate change.
 
 import json
 import os
-from datetime import time
+from collections.abc import Callable
+from datetime import date, time
 from pathlib import Path
 
 from predict import world
 from snowlight.predict.alerts_live import UgcIndex, live_events
 from snowlight.predict.opens import SaidOpen
-from snowlight.predict.serve import build_model, forecast_file, pass_days, unit_classes
+from snowlight.predict.serve import (
+    ServeModel,
+    TrialPlan,
+    build_model,
+    forecast_file,
+    pass_days,
+    unit_classes,
+)
 from snowlight.predict.situations import Window
 from snowlight.schemas.predictions import Forecast, NoThreat, PredictionsFile
 from snowlight.sources.nws.alerts import parse_active
@@ -23,10 +31,14 @@ GOLDEN = Path(__file__).parent / "golden" / "synthetic_predictions.json"
 NOW = world.utc("2026-01-07T02:00:00")  # 8 PM in Chicago on a Tuesday
 
 
-def golden_file() -> PredictionsFile:
+def golden_file(
+    trial_for: Callable[[ServeModel, list[date]], TrialPlan] | None = None,
+    trial_out: list[tuple[int, int, int]] | None = None,
+) -> PredictionsFile:
     """Two passes over a SYNTHETIC storm: the second carries the first as ``previous``; the
     private schools get their own chances, and one SYNTHETIC private school said school is on
-    for the second day."""
+    for the second day. ``trial_for`` makes the second pass's trial plan (stage 2: a dry one
+    changes no byte), its C cells put in ``trial_out``."""
     model = build_model(world.directory(), world.model(), world.CONFIG, lambda _lon, _lat: None)
     lon, lat = world.lon_lat()
     index = UgcIndex.build(lon, lat, world.ugc_areas())
@@ -61,6 +73,8 @@ def golden_file() -> PredictionsFile:
         last=first,
         private_classes=storm_private,
         said=SaidOpen(schools={days[1]: frozenset({8})}),
+        trial=None if trial_for is None else trial_for(model, list(days)),
+        trial_out=trial_out,
     )
 
 

@@ -1611,6 +1611,17 @@ def test_the_story_publishes_the_same_bytes_with_the_dry_trial_as_with_no_trial(
     assert any(key.endswith("trial-pass.json") for _when, key, _data in dry_host.log)
 
 
+def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(story: Spied) -> None:
+    # Every upload of the dry story is, byte for byte, what the code before stage 2 uploaded
+    # (golden/stage1_trial_off.json, written once with that code).
+    golden = json.loads(
+        (Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text(encoding="utf-8")
+    )
+    host = cast(drill.DrillHost, story.host)
+    found = [[when.isoformat(), hashlib.sha256(data).hexdigest()] for when, data in host.uploads()]
+    assert found == golden["story_uploads"]
+
+
 def test_the_story_with_switch_json_saying_c_serves_c_and_never_goes_dark(
     world_inputs: Inputs, tmp_path: Path
 ) -> None:

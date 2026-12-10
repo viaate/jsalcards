@@ -4,6 +4,7 @@ still freezes, the pass never waits while the copy it holds says A, the read is 
 own directory, and a served pass publishes C with its step and its beside record. Every alert,
 district, value and file here is made up."""
 
+import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import replace
@@ -145,6 +146,26 @@ def test_a_dry_run_publishes_and_freezes_the_bytes_of_a_pass_with_no_trial(
     assert {k: v for k, v in plain_host.files.items() if k != RECORD} == {
         k: v for k, v in dry_host.files.items() if k != RECORD
     }
+
+
+STAGE_ONE = json.loads((Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text())
+"""What the stage-1 code (before the trial on the passes) published on these passes and on the
+storm drill's story (golden/stage1_trial_off.json, written once with that code)."""
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> None:
+    # Byte for byte what the code before stage 2 published and froze on these passes, while the
+    # dry run computes C on every one of them in its phases.
+    made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+    dry, _run, host = passes(tmp_path, lambda: made)
+    assert [_digest(data) for data in dry] == STAGE_ONE["adjusting_passes"]
+    assert {k: _digest(v) for k, v in _frozen(tmp_path).items()} == STAGE_ONE["adjusting_frozen"]
+    assert made.health["served"] == "A"
+    assert RECORD in host.files
 
 
 @pytest.mark.parametrize(
