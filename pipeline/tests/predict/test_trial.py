@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -158,6 +159,7 @@ def test_a_model_file_that_does_not_hold_is_refused() -> None:
 TRIAL_IN_THE_PASS = frozenset(
     {
         "snowlight/predict/trial_read.py",
+        "snowlight/predict/trial_serve.py",
     }
 )
 """Stage 2: the only predict modules that import the trial (the pass's reader, its serving step
@@ -462,3 +464,25 @@ def test_a_fit_entry_that_is_not_its_own_is_refused() -> None:
         trial.fit_of({**entry, "through": "soon"})
     with pytest.raises(trial.TrialError, match="6 globals"):
         trial.fit_of({**entry, "globals": [0.0]})
+
+
+def test_a_fit_without_state_days_keeps_its_sha256_and_one_with_them_verifies() -> None:
+    # Every fit before stage 2 has no state_days: its body, so its sha256, is as it was.
+    old = trial.Fit(
+        through=date(2026, 12, 8),
+        made_at=datetime(2026, 12, 8, 13, tzinfo=UTC),
+        winter="2026-27",
+        model="m",
+        beta=(0.0,) * len(trial.GLOBALS),
+        keys={"OH|2026-27": 0.5},
+        rows=3,
+        days=1,
+    ).sealed()
+    assert "state_days" not in old.body()
+    assert trial.fit_of(old.entry()) == old
+    new = replace(old, state_days={"OH": 2}).sealed()
+    assert new.sha256 != old.sha256
+    assert trial.fit_of(new.entry()).state_days == {"OH": 2}
+    tampered = {**new.entry(), "state_days": {"OH": 3}}
+    with pytest.raises(trial.TrialError, match="not its own sha256"):
+        trial.fit_of(tampered)

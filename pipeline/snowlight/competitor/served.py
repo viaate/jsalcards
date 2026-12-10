@@ -4,6 +4,11 @@ The file is read as plain JSON (it is ours and already checked when it was publi
 district's ``p_no_school`` for the day asked, where the day is a school day of the file
 (``state: forecast``), and whether that day's base counted an alert class (``why.base.kind`` is
 ``class``: a winter advisory, warning or cold day as the pass saw the alerts).
+
+Ours on every board is A, the chance without the trial (stage 2): a day the pass served C on
+carries the trial's step, which :func:`ours_on` takes off, so the pairs, the live board and the
+leaderboard's A stay A after a switch (DECISIONS2 3); the published C per district-day is in
+the C files (``c`` where a step was shown).
 """
 
 import json
@@ -16,6 +21,7 @@ from snowlight.competitor.rows import Ours
 
 FORECAST: Final = "forecast"
 CLASS_BASE: Final = "class"
+TRIAL_KIND: Final = "trial"
 
 
 class ServedError(ValueError):
@@ -62,11 +68,25 @@ def ours_on(found: Mapping[str, Any], day: date, districts: int | None = None) -
         k = int(item["district"])
         if districts is not None and not 0 <= k < districts:
             raise ServedError(f"the predictions file names district {k} of {districts}")
-        p[k] = float(entry["p_no_school"])
-        delay[k] = float(entry.get("p_delay", 0.0))
+        # A on every board (DECISIONS2 3): the chance without the trial's step, whose points
+        # are whole percent, and A's own late start where the step held it.
+        step = _trial_step(entry)
+        if step is None:
+            p[k] = float(entry["p_no_school"])
+            delay[k] = float(entry.get("p_delay", 0.0))
+        else:
+            p[k] = (round(float(entry["p_no_school"]) * 100) - int(step.get("points", 0))) / 100
+            held = step.get("delay_before")
+            delay[k] = float(entry.get("p_delay", 0.0) if held is None else held)
         base = entry.get("why", {}).get("base", {})
         alert[k] = base.get("kind") == CLASS_BASE
     return Ours(p=p, alert=alert, delay=delay)
+
+
+def _trial_step(entry: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """A day's trial step (stage 2), or ``None``."""
+    reasons = entry.get("why", {}).get("reasons", ())
+    return next((r for r in reasons if r.get("kind") == TRIAL_KIND), None)
 
 
 def school_zones(found: Mapping[str, Any], directory: Directory) -> list[str | None]:

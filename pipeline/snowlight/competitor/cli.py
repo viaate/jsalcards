@@ -22,7 +22,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final, Protocol
@@ -641,31 +641,57 @@ class Http:  # pragma: no cover - the network
         raise error
 
 
-def predictions_history(
-    http: Http, token: str | None
-) -> Callable[[datetime], bytes]:  # pragma: no cover - GitHub's API
-    """Our published file as it stood at a moment: the live host's last commit of it at or
-    before then."""
-    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+TRIAL_RECORD_KEY: Final = "v1/predictions/trial-pass.json"
+"""The predict pass's beside record (stage 2), in the same commit as the file it describes."""
 
-    def at(moment: datetime) -> bytes:
-        until = moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        answer = http.client.get(
-            f"https://api.github.com/repos/{LIVE_REPOSITORY}/commits",
-            params={"path": PREDICTIONS_KEY, "until": until, "per_page": 1},
-            headers=headers,
-        )
-        answer.raise_for_status()
-        commits = answer.json()
-        if not commits:
-            raise served.ServedError(f"no predictions file before {until}")
-        sha = commits[0]["sha"]
-        raw = f"https://raw.githubusercontent.com/{LIVE_REPOSITORY}/{sha}/{PREDICTIONS_KEY}"
-        return http.get(raw)
 
-    return at
+@dataclass(slots=True)
+class History:  # pragma: no cover - GitHub's API
+    """Our published file as it stood at a moment (the live host's last commit of it at or
+    before then), and the predict pass's beside record at that same commit."""
+
+    http: Http
+    token: str | None
+    shas: dict[datetime, str] = field(default_factory=dict)
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        return headers
+
+    def sha(self, moment: datetime) -> str:
+        if moment not in self.shas:
+            until = moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            answer = self.http.client.get(
+                f"https://api.github.com/repos/{LIVE_REPOSITORY}/commits",
+                params={"path": PREDICTIONS_KEY, "until": until, "per_page": 1},
+                headers=self._headers(),
+            )
+            answer.raise_for_status()
+            commits = answer.json()
+            if not commits:
+                raise served.ServedError(f"no predictions file before {until}")
+            self.shas[moment] = str(commits[0]["sha"])
+        return self.shas[moment]
+
+    def __call__(self, moment: datetime) -> bytes:
+        raw = f"https://raw.githubusercontent.com/{LIVE_REPOSITORY}/{self.sha(moment)}/"
+        return self.http.get(raw + PREDICTIONS_KEY)
+
+    def record(self, moment: datetime) -> bytes | None:
+        """The beside record at the paired file's commit: ``None`` only for a 404 (no record);
+        any other failure raises, so the C file is made next run (DECISIONS2 1)."""
+        raw = f"https://raw.githubusercontent.com/{LIVE_REPOSITORY}/{self.sha(moment)}/"
+        try:
+            return self.http.get(raw + TRIAL_RECORD_KEY)
+        except blend.MissingFileError:
+            return None
+
+
+def predictions_history(http: Http, token: str | None) -> History:  # pragma: no cover - GitHub
+    """Our published file as it stood at a moment, with the beside record at its commit."""
+    return History(http, token)
 
 
 @dataclass(frozen=True, slots=True)
@@ -775,10 +801,13 @@ def run_run(args: argparse.Namespace) -> int:  # pragma: no cover - the network
     store = _store(args, http)
     directory = _directory(args)
     zctas = places.load_zctas()
-    history = predictions_history(http, os.environ.get("GITHUB_TOKEN"))
+    found_history = predictions_history(http, os.environ.get("GITHUB_TOKEN"))
+    history: Callable[[datetime], bytes] = found_history
+    record: Callable[[datetime], bytes | None] | None = found_history.record
     if args.predictions is not None:
         fixed = args.predictions.read_bytes()
         history = lambda _moment: fixed  # noqa: E731 - one file for every issue
+        record = None
     reader = blend.Reader(http.get, http.get_range, nbm.cells(zctas.lat, zctas.lon), workers=8)
     world = World(directory, zctas, reader, history)
     now = datetime.now(UTC) if args.now is None else datetime.fromisoformat(args.now)
@@ -803,13 +832,13 @@ def run_run(args: argparse.Namespace) -> int:  # pragma: no cover - the network
     early = None if args.issued_at is None else datetime.fromisoformat(args.issued_at)
     clock = lambda: datetime.now(UTC)  # noqa: E731 - the wall clock
     c_read = trial_issue.blend_read(reader)
-    maker = None if early is not None else trial_issue.maker_of(store, c_read)
+    maker = None if early is not None else trial_issue.maker_of(store, c_read, record)
     written = run_issues(world, store, zips, issues, clock, keep, early, trial=maker)
     _out(f"competitor: {written} of {len(issues)} issues written")
     if maker is not None:
         try:
             filled = trial_issue.backfill(
-                trial_issue.Backfill(history, c_read, directory),
+                trial_issue.Backfill(history, c_read, directory, record),
                 store,
                 zips,
                 maker,

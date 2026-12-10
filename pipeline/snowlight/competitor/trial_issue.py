@@ -140,6 +140,10 @@ class CFile:
     served: str
     """``A``, or ``C`` where the paired file served C on any district (stage 2)."""
     rows: tuple[CRow, ...]
+    passed: Mapping[str, Any] | None = None
+    """Stage 2's parity block (``pass``): the predict pass's beside record of the paired file
+    against C recomputed here from the record's own inputs (:func:`parity`); ``None`` on every
+    C file before stage 2."""
 
 
 def to_bytes(found: CFile) -> bytes:
@@ -160,6 +164,8 @@ def to_bytes(found: CFile) -> bytes:
         "columns": list(COLUMNS),
         "districts": [row.values() for row in found.rows],
     }
+    if found.passed is not None:
+        body["pass"] = dict(found.passed)
     return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
 
 
@@ -208,6 +214,7 @@ def from_bytes(data: bytes) -> CFile:
             fit=None if body["fit"] is None else dict(body["fit"]),
             served=str(body["served"]),
             rows=tuple(rows),
+            passed=None if body.get("pass") is None else dict(body["pass"]),
         )
     except (KeyError, TypeError, ValueError) as error:
         if isinstance(error, TrialFileError):
@@ -404,6 +411,269 @@ def any_active(day: date, found: Mapping[str, Any], directory: Directory) -> boo
         return True
 
 
+class _NotAsked:
+    """No record was asked for (every stage-1 caller): the C file has no ``pass`` block."""
+
+
+NOT_ASKED: Final = _NotAsked()
+RECORD_COLUMNS: Final = ("k", "a", "c", "snow", "ice")
+"""The predict pass's beside record's columns (``snowlight.predict.trial_serve``)."""
+FAULT_ROWS: Final = 20
+
+
+@dataclass(frozen=True, slots=True)
+class PassRecord:
+    """The predict pass's beside record of a paired file (``predictions/trial-pass.json``)."""
+
+    generated_at: datetime
+    day: date
+    issue: str
+    morning: int | None
+    served: str
+    why: str
+    model: str
+    fit: str | None
+    """The fit's sha256 (``None``: the committed base)."""
+    cycle: datetime
+    directory: Mapping[str, Any]
+    ready: bool
+    rows: Mapping[int, tuple[int, int, int, int]]
+    """Each district's (a, c, snow in hundredths, ice in thousandths)."""
+
+
+def record_of(data: bytes) -> PassRecord:
+    """A beside record.
+
+    Raises:
+        TrialFileError: it does not read, or its columns are not :data:`RECORD_COLUMNS`.
+    """
+    try:
+        body = json.loads(data)
+        if not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION:
+            raise TrialFileError("the record does not read: not an object of this schema")
+        if tuple(body["columns"]) != RECORD_COLUMNS:
+            raise TrialFileError(f"the record holds columns {body['columns']!r}")
+        fit = body.get("fit")
+        morning = body.get("morning")
+        rows = {
+            int(k): (int(a), int(c), int(snow), int(ice))
+            for k, a, c, snow, ice in body["districts"]
+        }
+        return PassRecord(
+            generated_at=datetime.fromisoformat(str(body["generated_at"])).astimezone(UTC),
+            day=date.fromisoformat(str(body["day"])),
+            issue=str(body["issue"]),
+            morning=None if morning is None else int(morning),
+            served=str(body["served"]),
+            why=str(body.get("why", "")),
+            model=str(body["model"]),
+            fit=None if fit is None else str(fit["sha256"]),
+            cycle=datetime.fromisoformat(str(body["cycle"])).astimezone(UTC),
+            directory=dict(body["directory"]),
+            ready=bool(body["read"]["ready"]),
+            rows=rows,
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        if isinstance(error, TrialFileError):
+            raise
+        raise TrialFileError(f"the record does not read: {type(error).__name__}") from error
+
+
+type Keep = list[tuple[int, trial.Active, str, str, float, float, int]]
+
+
+def _keep_of(
+    picked: Sequence[tuple[int, trial.Active]],
+    directory: Directory,
+    zips: ZipPlaces,
+    inputs: mapping.Inputs | None,
+) -> Keep:
+    """The active districts C is made for: a state with a climate region, snow on the grid and
+    an eligible school (each with its snow, ice and schools from ``inputs``)."""
+    ks = [k for k, _ in picked]
+    if inputs is None:
+        snow = ice = np.zeros(0)
+        schools = np.zeros(0, dtype=np.int64)
+    else:
+        snow, ice, schools = trial.amounts(
+            ks,
+            directory.district,
+            directory.eligible,
+            zips.school_zip,
+            np.isfinite(np.asarray(inputs.t, dtype=np.float64)),
+            np.asarray(inputs.snow, dtype=np.float64),
+            np.asarray(inputs.ice, dtype=np.float64),
+        )
+    keep: Keep = []
+    for j, (k, act) in enumerate(picked):
+        leaid = directory.district_ids[k]
+        state = state_of(leaid)
+        if state is None or not np.isfinite(snow[j]) or schools[j] <= 0:
+            continue
+        keep.append((k, act, leaid, state, float(snow[j]), float(ice[j]), int(schools[j])))
+    return keep
+
+
+def _c_of(
+    setup: Setup, keep: Keep, morning: int | None, winter: str, fit: trial.Fit | None
+) -> npt.NDArray[np.int64]:
+    """C for each kept district (A where the file was made before the evening phase): the one
+    vector call the pass makes too (:func:`trial.c_whole`)."""
+    settings = setup.settings.model
+    a = np.array([x[1].a for x in keep])
+    if morning is None or not keep:
+        return trial.whole_percent(a, settings.floor, settings.ceiling)
+    beta = setup.model.beta if fit is None else np.array(fit.beta)
+    keys: Mapping[str, float] = {} if fit is None else fit.keys
+    return trial.c_whole(
+        setup.model,
+        a,
+        np.array([x[4] for x in keep]),
+        np.array([x[5] for x in keep]),
+        np.array([x[1].warning for x in keep]),
+        np.full(len(keep), float(morning)),
+        np.array([keys.get(f"{x[3]}|{winter}", 0.0) for x in keep]),
+        beta,
+        settings.floor,
+        settings.ceiling,
+    )
+
+
+def _block(verdict: str, record: PassRecord | None, **more: Any) -> dict[str, Any]:
+    found: dict[str, Any] = {
+        "record": verdict,
+        "served": None if record is None else record.served,
+        "why": None if record is None else record.why,
+        "fit": None if record is None else (record.fit or "base")[:12],
+        "cycle": None if record is None else zulu(record.cycle),
+    }
+    found.update(more)
+    return found
+
+
+def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class of verdict, in order
+    setup: Setup,
+    pair: PairFile,
+    entries: Mapping[int, Mapping[str, Any]],
+    picked: Sequence[tuple[int, trial.Active]],
+    directory: Directory,
+    zips: ZipPlaces,
+    own: tuple[mapping.Inputs | None, datetime],
+    data: bytes | None,
+    read: Read | None,
+) -> tuple[dict[str, Any], dict[int, int]]:
+    """The parity block (DECISIONS2 1, T-B1): the pass's record of the paired file against C
+    recomputed here from the record's own inputs (its fit by sha256, its blend cycle read here
+    by this job's own reader, its phase, day and directory), tolerance 0; and the record's C of
+    each district where the record says C was served (T-N2: what the public saw).
+
+    Verdicts: ``none`` (no record of this file: a 404, or a record of another time, compared as
+    a moment), ``not_ready``, ``explained`` (another model), ``unchecked`` (the record's cycle
+    cannot be read here now), ``compared`` or ``fault``. Faults: another day, morning or
+    directory; an unknown fit or one newer than the file could have had; a newer cycle; a
+    district in one set only; another A; another C; snow or ice beyond the stored rounding; a
+    served cell whose C is not A with no step, or a step that is not the record's C; and a
+    file that served C (a step) with no record."""
+    made = made_of(pair)
+    lined = {k for k, entry in entries.items() if trial.trial_points(entry) != 0}
+    no_record = [{"why": "a served file with no record"}] if lined else []
+    if data is None:
+        return _block("fault" if lined else "none", None, faults=no_record), {}
+    try:
+        record = record_of(data)
+    except TrialFileError as error:
+        return _block("fault" if lined else "none", None, cause=str(error), faults=no_record), {}
+    if record.generated_at != made:
+        cause = "the record is of another file"
+        return _block("fault" if lined else "none", None, cause=cause, faults=no_record), {}
+    if not record.ready:
+        return _block("not_ready", record), {}
+    if record.model != setup.model_id:
+        return _block("explained", record, cause="model"), {}
+    settings = setup.settings.model
+    faults: list[dict[str, Any]] = []
+    morning = trial.phase(made, pair.day, timedelta(minutes=settings.lead_minutes))
+    if record.day != pair.day:
+        faults.append({"why": f"the record is of {record.day}"})
+    if record.morning != morning:
+        faults.append({"why": f"the record's morning is {record.morning}, not {morning}"})
+    other = directory.edition_of(record.directory)
+    if other:
+        faults.append({"why": f"the record's directory: {other}"})
+    fit: trial.Fit | None = None
+    if record.fit is not None:
+        fit = next((f for f in setup.fits if f.sha256 == record.fit), None)
+        if fit is None:
+            faults.append({"why": "the record's fit is not in fits.json"})
+        elif fit.made_at + timedelta(minutes=settings.fit_commit_minutes) > made:
+            faults.append({"why": "the record's fit is newer than the file could have had"})
+    if record.cycle > c_cycle(pair):
+        faults.append({"why": "the record's cycle is newer than the file could have read"})
+    if faults:
+        return _block("fault", record, faults=faults), {}
+    inputs, cycle = own
+    if record.cycle != cycle:
+        if read is None:
+            return _block("unchecked", record, cause="no blend read for the record's cycle"), {}
+        try:
+            hourly, got = read(pair.day, zips.zone, pair.issued_at, record.cycle)
+        except Exception as error:  # the bucket: unchecked, never a fault
+            return _block("unchecked", record, cause=type(error).__name__), {}
+        if got != record.cycle:
+            return _block("unchecked", record, cause=f"the bucket gave {zulu(got)}"), {}
+        inputs = mapping.inputs_of(hourly)
+    keep = _keep_of(picked, directory, zips, inputs)
+    c_rec = _c_of(setup, keep, record.morning, trial.winter_of(pair.day), fit)
+    job = {
+        x[0]: (round(x[1].a * 100), int(c), round(x[4] * 100), round(x[5] * 1000))
+        for x, c in zip(keep, c_rec.tolist(), strict=True)
+    }
+    rows = record.rows
+    only_pass = sorted(set(rows) - set(job))
+    only_job = sorted(set(job) - set(rows))
+    for k in only_pass:
+        faults.append({"k": k, "why": "in the record only"})
+    for k in only_job:
+        faults.append({"k": k, "why": "in the job only"})
+    exact = 0
+    for k in sorted(set(rows) & set(job)):
+        a, c, snow, ice = rows[k]
+        ja, jc, jsnow, jice = job[k]
+        row = {"k": k, "a": a, "c": c, "c_job": jc}
+        if a != ja:
+            faults.append({**row, "why": "another A"})
+        elif c != jc:
+            faults.append({**row, "why": "another C"})
+        elif (snow, ice) != (jsnow, jice):
+            faults.append({**row, "why": "other snow or ice"})
+        else:
+            exact += 1
+    shown: dict[int, int] = {}
+    if record.served == "C":
+        for k, (a, c, _snow, _ice) in rows.items():
+            entry = entries.get(k)
+            if entry is None:
+                continue
+            step = trial.trial_points(entry)
+            if c != a and step == 0:
+                faults.append({"k": k, "a": a, "c": c, "why": "a served C with no step"})
+            elif step != 0 and round(float(entry["p_no_school"]) * 100) != c:
+                faults.append({"k": k, "a": a, "c": c, "why": "a step that is not the record's"})
+            shown[k] = c
+    elif lined:
+        faults.append({"why": "a step on a file the record says served A"})
+    block = _block(
+        "fault" if faults else "compared",
+        record,
+        rows=len(rows),
+        exact=exact,
+        only_pass=len(only_pass),
+        only_job=len(only_job),
+        faults=faults[:FAULT_ROWS],
+    )
+    return block, shown
+
+
 def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the places and the forecast
     setup: Setup,
     pair: PairFile,
@@ -412,6 +682,9 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     zips: ZipPlaces,
     inputs: mapping.Inputs | None,
     cycle: datetime,
+    *,
+    record: bytes | _NotAsked | None = NOT_ASKED,
+    read: Read | None = None,
 ) -> CFile:
     """The issue's C file from its pair, the predictions file it paired (``found``) and C's own
     blend read (``inputs`` at every ZIP code, of ``cycle``: :func:`c_blend`). On a calm issue
@@ -437,50 +710,20 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     ]
     if picked and inputs is None:
         raise TrialFileError(f"{len(picked)} districts are active and C read no blend")
-    ks = [k for k, _ in picked]
-    if inputs is None:
-        snow = ice = np.zeros(0)
-        schools = np.zeros(0, dtype=np.int64)
-    else:
-        snow, ice, schools = trial.amounts(
-            ks,
-            directory.district,
-            directory.eligible,
-            zips.school_zip,
-            np.isfinite(np.asarray(inputs.t, dtype=np.float64)),
-            np.asarray(inputs.snow, dtype=np.float64),
-            np.asarray(inputs.ice, dtype=np.float64),
-        )
     settings = setup.settings.model
     morning = trial.phase(made, day, timedelta(minutes=settings.lead_minutes))
     winter = trial.winter_of(day)
     fit = trial.fit_for(
         setup.fits, made, timedelta(minutes=settings.fit_commit_minutes), winter, setup.model_id
     )
-    beta = setup.model.beta if fit is None else np.array(fit.beta)
-    keys: Mapping[str, float] = {} if fit is None else fit.keys
-    keep: list[tuple[int, trial.Active, str, str, float, float, int]] = []
-    for j, (k, act) in enumerate(picked):
-        leaid = directory.district_ids[k]
-        state = state_of(leaid)
-        if state is None or not np.isfinite(snow[j]) or schools[j] <= 0:
-            continue
-        keep.append((k, act, leaid, state, float(snow[j]), float(ice[j]), int(schools[j])))
-    a = np.array([x[1].a for x in keep])
-    if morning is None or not keep:
-        c_job = trial.whole_percent(a, settings.floor, settings.ceiling)
-    else:
-        p = trial.chance(
-            setup.model,
-            a,
-            np.array([x[4] for x in keep]),
-            np.array([x[5] for x in keep]),
-            np.array([x[1].warning for x in keep]),
-            np.full(len(keep), float(morning)),
-            np.array([keys.get(f"{x[3]}|{winter}", 0.0) for x in keep]),
-            beta,
+    keep = _keep_of(picked, directory, zips, inputs)
+    c_job = _c_of(setup, keep, morning, winter, fit)
+    passed: dict[str, Any] | None = None
+    seen: dict[int, int] = {}
+    if not isinstance(record, _NotAsked):
+        passed, seen = parity(
+            setup, pair, entries, picked, directory, zips, (inputs, cycle), record, read
         )
-        c_job = trial.whole_percent(p, settings.floor, settings.ceiling)
     rows: list[CRow] = []
     any_served = False
     for (k, act, leaid, state, s, i, w), cj in zip(keep, c_job.tolist(), strict=True):
@@ -494,7 +737,7 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
                 state=state,
                 weight=w,
                 a=round(act.a * 100),
-                c=shown if lined else int(cj),
+                c=shown if lined else seen.get(k, int(cj)),
                 c_job=int(cj),
                 snow=round(s * 100),
                 ice=round(i * 1000),
@@ -520,6 +763,7 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
         },
         served="C" if any_served else "A",
         rows=tuple(rows),
+        passed=passed,
     )
 
 
@@ -543,6 +787,10 @@ class Maker:
     start: datetime
     read: Read | None = None
     """C's own blend read (:func:`blend_read`), where its cycle is older than the pair's."""
+    record: Callable[[datetime], bytes | None] | None = None
+    """Stage 2: the predict pass's beside record at the paired file's commit (``None`` for a
+    404; a failed read raises, so the C file is made next run); ``None``: not asked (no
+    ``pass`` block)."""
     pending: dict[str, bytes] = field(default_factory=dict)
     changed: bool = False
 
@@ -573,7 +821,21 @@ class Maker:
                 if any_active(pair.day, found, directory)
                 else (None, c_cycle(pair))  # a calm issue: nothing of the blend is used
             )
-            made = c_file(self.setup, pair, found, directory, zips, own, cycle)
+            if self.record is None:
+                made = c_file(self.setup, pair, found, directory, zips, own, cycle)
+            else:
+                record = self.record(pair.issued_at)
+                made = c_file(
+                    self.setup,
+                    pair,
+                    found,
+                    directory,
+                    zips,
+                    own,
+                    cycle,
+                    record=record,
+                    read=self.read,
+                )
         except Exception as error:  # nothing in C may stop a pair
             _out(f"competitor: trial: {pair.day} {pair.issue.value}: no C ({error!r})")
             return False
@@ -596,6 +858,13 @@ class Maker:
             f"districts (fit {'base' if made.fit is None else made.fit['through']}, "
             f"cycle {zulu(made.cycle)})"
         )
+        passed = made.passed or {}
+        if passed.get("record") == "fault":
+            count = len(passed.get("faults") or ())
+            _out(
+                f"::warning::competitor: trial: parity fault on {made.day} {made.issue.value} "
+                f"({count} row{'s' * (count != 1)})"
+            )
 
     def skip(self, day: date, issue: Issue, why: str) -> None:
         """Record an issue that gets no C file, for good."""
@@ -617,7 +886,11 @@ class Maker:
         return found
 
 
-def maker_of(store: Store, read: Read | None = None) -> Maker | None:
+def maker_of(
+    store: Store,
+    read: Read | None = None,
+    record: Callable[[datetime], bytes | None] | None = None,
+) -> Maker | None:
     """The run's maker (``read``: C's own blend read), or ``None`` with one line when C cannot
     be made this run: the model or the settings do not hold, the index does not read (it is then
     never written over), or a read of the index or the fits failed (the host answered with an
@@ -638,7 +911,7 @@ def maker_of(store: Store, read: Read | None = None) -> Maker | None:
         _out(f"competitor: trial: C from the committed base this run ({error})")
         fits = ()
     setup = Setup(model, settings, trial.model_sha256(settings), fits)
-    return Maker(setup=setup, index=index, start=settings.rule.start, read=read)
+    return Maker(setup=setup, index=index, start=settings.rule.start, read=read, record=record)
 
 
 def blend_read(reader: blend.Reader) -> Read:
@@ -664,6 +937,9 @@ class Backfill:
     predictions_at: Callable[[datetime], bytes]
     read: Read
     directory: Directory
+    record: Callable[[datetime], bytes | None] | None = None
+    """Stage 2: the predict pass's beside record at the paired file's commit (as
+    :attr:`Maker.record`)."""
 
 
 def backfill(  # noqa: PLR0913, PLR0917 - the world, the store, the places and the clock
@@ -757,7 +1033,19 @@ def _backfill_one(  # noqa: PLR0911, PLR0913, PLR0917 - as backfill, for one iss
         _out(f"competitor: trial: {day} {issue.value}: not made ({_said(error)})")
         return 0
     try:
-        made = c_file(maker.setup, pair, found, world.directory, zips, inputs, cycle)
+        record = None if world.record is None else world.record(pair.issued_at)
+    except Exception as error:  # a failed read of the record: asked again (only a 404 is none)
+        _out(f"competitor: trial: {day} {issue.value}: not made (the record: {_said(error)})")
+        return 0
+    try:
+        made = (
+            c_file(maker.setup, pair, found, world.directory, zips, inputs, cycle)
+            if world.record is None
+            else c_file(
+                maker.setup, pair, found, world.directory, zips, inputs, cycle,
+                record=record, read=world.read,
+            )
+        )  # fmt: skip
     except Exception as error:  # a C that does not compute: asked again, then given up on
         if now() - pairs.issued_at(day, issue) > GIVE_UP_AFTER:
             maker.skip(day, issue, f"C failed: {error!r}")

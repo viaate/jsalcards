@@ -157,7 +157,9 @@ def test_the_refit_takes_each_row_s_own_phase_and_leaves_out_rows_where_c_was_a(
         model_id=setup.model_id,
         bound=setup.settings.model.refit_key_bound,
         days=1,
+        state_days={row.row.state: 1},
     )
+    assert fit.state_days == {row.row.state: 1}  # stage 2: the state's labeled days it counted
     assert fit.keys == alone.keys
     assert fit.sha256 == alone.sha256
     # Only rows where C was A: no fit.
@@ -344,7 +346,9 @@ def test_a_switch_or_a_revert_writes_one_warning_line(
     monkeypatch.setattr(trial_switch, "advance", switched)
     found = _score(store, world, datetime(2026, 12, 8, 13, tzinfo=UTC))
     assert found.action == "switch"
-    assert found.key["note"] == trial_board.STAGE_NOTE
+    # Stage 2: switch.json says C, and the newest issue's pass record (none here) says what the
+    # paired file served: A, so the note says why.
+    assert found.key["note"] == "switch.json says C; the newest issue served A (no record)"
     assert found.key["serving"] == "A"
     assert found.key["since"] == "2026-12-08T13:00:00Z"
     assert "::warning::competitor: trial: switch through 2026-12-07" in capsys.readouterr().out

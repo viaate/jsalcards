@@ -393,24 +393,64 @@ def trial_points(entry: Mapping[str, Any]) -> int:
     return sum(int(r.get("points", 0)) for r in reasons if r.get("kind") == TRIAL_KIND)
 
 
-def active(entry: Mapping[str, Any]) -> Active | None:
-    """Whether C applies to a district's day entry of a predictions file, and its inputs there:
-    a forecast day whose base is a storm class (advisory, cold, lake snow, snow warning, ice or
-    blizzard; never tropical), a district's own, with no said-open or outlook line. ``a`` is the
-    file's chance less any trial line's points (L-N3), so A is the paired file's own."""
-    if entry.get("state") != FORECAST:
+def active_of(  # noqa: PLR0913, PLR0917 - the day's fields the predicate reads
+    state: str | None,
+    base_kind: str | None,
+    base_of: str | None,
+    weather: str | None,
+    alert: str | None,
+    kinds: Sequence[str],
+) -> float | None:
+    """The predicate both sides run (L-N1): C applies to a forecast day whose base is a storm
+    class (advisory, cold, lake snow, snow warning, ice or blizzard; never tropical), a
+    district's own, with no said-open or outlook line; its warning input (1 on a warning class),
+    else ``None``. The predict pass calls it on the values it holds; :func:`active` on a file's
+    JSON."""
+    if state != FORECAST or base_kind != "class" or (base_of or "districts") != "districts":
         return None
+    if weather in INACTIVE_WEATHERS or any(kind in LEFT_AT_A for kind in kinds):
+        return None
+    warning = alert in WARNING_ALERTS or weather in WARNING_WEATHERS
+    return 1.0 if warning else 0.0
+
+
+def active(entry: Mapping[str, Any]) -> Active | None:
+    """Whether C applies to a district's day entry of a predictions file, and its inputs there
+    (:func:`active_of` on its fields). ``a`` is the file's chance less any trial line's points
+    (L-N3), so A is the paired file's own."""
     why = entry.get("why", {})
     base = why.get("base", {})
-    if base.get("kind") != "class" or base.get("of", "districts") != "districts":
+    warning = active_of(
+        entry.get("state"),
+        base.get("kind"),
+        base.get("of"),
+        base.get("weather"),
+        base.get("alert"),
+        [str(r.get("kind")) for r in why.get("reasons", ())],
+    )
+    if warning is None:
         return None
-    if base.get("weather") in INACTIVE_WEATHERS:
-        return None
-    if any(r.get("kind") in LEFT_AT_A for r in why.get("reasons", ())):
-        return None
-    warning = base.get("alert") in WARNING_ALERTS or base.get("weather") in WARNING_WEATHERS
     a = round(float(entry["p_no_school"]) * 100 - trial_points(entry)) / 100
-    return Active(a=a, warning=1.0 if warning else 0.0)
+    return Active(a=a, warning=warning)
+
+
+def c_whole(  # noqa: PLR0913, PLR0917 - the model, each input, the keys, the globals and the range
+    model: Model,
+    a: Floats,
+    snow: Floats,
+    ice: Floats,
+    warning: Floats,
+    morning: Floats,
+    key: Floats,
+    beta: Floats,
+    floor: float,
+    ceiling: float,
+) -> Ints:
+    """C as published, in whole percent, for every row at once: the one vector call both the
+    job (``trial_issue.c_file``) and the predict pass (``trial_serve.Plan.chances``) make on
+    the same arrays, so the two agree to the bit (T-N1: tolerance 0)."""
+    p = chance(model, a, snow, ice, warning, morning, key, beta)
+    return whole_percent(p, floor, ceiling)
 
 
 def phase(made: datetime, day: date, lead: timedelta) -> int | None:
@@ -473,10 +513,14 @@ class Fit:
     rows: int
     days: int
     sha256: str = ""
+    state_days: Mapping[str, int] = field(default_factory=dict)
+    """Stage 2: each state's distinct finished days of this winter with a labeled active row the
+    fit counted (the trial step's ``days``); empty on every fit before stage 2."""
 
     def body(self) -> dict[str, Any]:
-        """The fit as fits.json holds it, less its sha256."""
-        return {
+        """The fit as fits.json holds it, less its sha256 (``state_days`` only where it holds
+        any, so every earlier fit still matches its sha256)."""
+        found: dict[str, Any] = {
             "through": self.through.isoformat(),
             "made_at": self.made_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
             "winter": self.winter,
@@ -486,6 +530,9 @@ class Fit:
             "rows": self.rows,
             "days": self.days,
         }
+        if self.state_days:
+            found["state_days"] = {k: int(v) for k, v in sorted(self.state_days.items())}
+        return found
 
     def sealed(self) -> "Fit":
         """The fit with its sha256 (of :meth:`body` as key-sorted compact JSON)."""
@@ -499,6 +546,7 @@ class Fit:
             rows=self.rows,
             days=self.days,
             sha256=_digest(self.body()),
+            state_days=dict(self.state_days),
         )
 
     def entry(self) -> dict[str, Any]:
@@ -523,6 +571,7 @@ def fit_of(entry: Mapping[str, Any]) -> Fit:
             rows=int(entry["rows"]),
             days=int(entry["days"]),
             sha256=str(entry["sha256"]),
+            state_days={str(k): int(v) for k, v in dict(entry.get("state_days", {})).items()},
         )
     except (KeyError, TypeError, ValueError) as error:
         raise TrialError(f"a fit does not read: {type(error).__name__}") from error
@@ -679,6 +728,7 @@ def refit(  # noqa: PLR0913 - the model, the rows and what the fit is stamped wi
     model_id: str,
     bound: float,
     days: int,
+    state_days: Mapping[str, int] | None = None,
 ) -> Fit:
     """One in-season fit (:func:`optimum`) through ``through``, of ``through``'s winter.
 
@@ -709,6 +759,7 @@ def refit(  # noqa: PLR0913 - the model, the rows and what the fit is stamped wi
         keys=found.keys,
         rows=len(rows),
         days=days,
+        state_days=dict(state_days or {}),
     ).sealed()
 
 

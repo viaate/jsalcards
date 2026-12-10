@@ -12,8 +12,9 @@ appended per new labeled day, the switch state moves at most once, and the score
 
 import json
 import sys
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Final
 
@@ -28,8 +29,9 @@ from snowlight.competitor.trial_score import Row
 from snowlight.predict import trial
 from snowlight.predict.geography import REGION_OF, STATE_BY_FIPS
 
-STAGE_NOTE: Final = "the rule is met; C is not served until the pass path ships"
-"""Stage 1: whatever switch.json says, the public chance is A (DECISIONS, two stages)."""
+PARITY_KEEP: Final = 20
+"""The newest parity verdicts the scoreboard and switch.json keep."""
+FAULTS_SHOWN: Final = 5
 
 
 def _out(text: str) -> None:
@@ -146,6 +148,16 @@ def items_of(
     return found
 
 
+def state_days(items: Sequence[Item]) -> dict[str, int]:
+    """Each state's distinct finished days with a labeled active row the fit counts (stage 2:
+    the trial step's ``days``, so the panel says how many of this winter's alert days the
+    state's key learned from)."""
+    found: dict[str, set[date]] = {}
+    for it in items:
+        found.setdefault(it.row.state, set()).add(it.row.day)
+    return {state: len(days) for state, days in sorted(found.items())}
+
+
 def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation, the fits and the clock
     setup: trial_issue.Setup,
     items: Sequence[Item],
@@ -194,6 +206,7 @@ def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation
                 model_id=setup.model_id,
                 bound=setup.settings.model.refit_key_bound,
                 days=len({it.row.day for it in part}),
+                state_days=state_days(part),
             )
         except trial.TrialError as error:
             _out(f"competitor: trial: no fit through {day}: {error}; the last good fit stays")
@@ -236,6 +249,67 @@ def board_rows(
                 col.append(float(v))
     a, b, c, y, w = (np.array(col, dtype=np.float64) for col in cols)
     return a, b, c, y, w
+
+
+def parity_verdicts(files: Sequence[CFile]) -> list[dict[str, Any]]:
+    """Each C file's parity verdict (its ``pass`` block, stage 2), newest first: the day, the
+    issue, the verdict and how many faults. The predict pass's gate reads these from
+    switch.json (DECISIONS2 1)."""
+    found: list[dict[str, Any]] = []
+    for cf in sorted(files, key=lambda f: (f.day, f.issue is Issue.MORNING), reverse=True):
+        if cf.passed is None:
+            continue
+        found.append(
+            {
+                "day": cf.day.isoformat(),
+                "issue": cf.issue.value,
+                "verdict": str(cf.passed.get("record")),
+                "faults": len(cf.passed.get("faults") or ()),
+            }
+        )
+    return found[:PARITY_KEEP]
+
+
+def parity_board(files: Sequence[CFile]) -> dict[str, Any]:
+    """The scoreboard's ``parity``: the newest verdicts, their counts by class and cause, and
+    the newest faults with their rows (k, a, c, c_job)."""
+    newest = [
+        cf
+        for cf in sorted(files, key=lambda f: (f.day, f.issue is Issue.MORNING), reverse=True)
+        if cf.passed is not None
+    ][:PARITY_KEEP]
+    counts = Counter(str((cf.passed or {}).get("record")) for cf in newest)
+    causes = Counter(
+        str((cf.passed or {}).get("cause"))
+        for cf in newest
+        if (cf.passed or {}).get("cause") is not None
+    )
+    faults = [
+        {
+            "day": cf.day.isoformat(),
+            "issue": cf.issue.value,
+            "rows": list((cf.passed or {}).get("faults") or ())[: trial_issue.FAULT_ROWS],
+        }
+        for cf in newest
+        if (cf.passed or {}).get("record") == "fault"
+    ][:FAULTS_SHOWN]
+    return {
+        "verdicts": parity_verdicts(newest),
+        "counts": dict(sorted(counts.items())),
+        "causes": dict(sorted(causes.items())),
+        "faults": faults,
+    }
+
+
+def serving_of(files: Sequence[CFile]) -> tuple[str, str | None]:
+    """What the newest issue's paired file served, by its pass record, and why (``A`` with no
+    record: nothing served C)."""
+    for cf in sorted(files, key=lambda f: (f.day, f.issue is Issue.MORNING), reverse=True):
+        passed = cf.passed
+        if passed is None or passed.get("served") is None:
+            continue
+        return str(passed["served"]), passed.get("why") or None
+    return "A", None
 
 
 def _since(state: trial_switch.State, start: datetime) -> str:
@@ -281,7 +355,11 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
     except trial_switch.SwitchError as error:
         _out(f"competitor: trial: {error}; it is left as it is and no decision is made")
         state = None
-    files, unread = trial_issue.read_c_files(store, index, now.date() - timedelta(days=1))
+    yesterday = now.date() - timedelta(days=1)
+    every, unread_all = trial_issue.read_c_files(store, index, now.date())
+    # The rule reads through yesterday; the parity monitor also reads today's issues.
+    files = [cf for cf in every if cf.day <= yesterday]
+    unread = {key for key in unread_all if key[0] <= yesterday}
     by_issue = {(cf.day, cf.issue.value): cf for cf in files}
     items = items_of(files, outcome)
     status, unknown = statuses(start, now.date(), index, unread, final)
@@ -301,6 +379,7 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
         _out(f"competitor: trial: {len(added)} in-season fit(s) through {added[-1].through}")
     if state is not None:
         new, found.action = trial_switch.advance(state, evaluation, rule, rule_sha, model_id, now)
+        new = replace(new, parity=tuple(parity_verdicts(every)) or new.parity)
         data = new.to_bytes()
         if data != held_switch:
             found.files[trial_issue.SWITCH_KEY] = data
@@ -308,7 +387,8 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
     if found.action in {"switch", "revert"} and state is not None:
         _out(
             f"::warning::competitor: trial: {found.action} through {evaluation.through}: "
-            f"switch.json now says {state.served}; nothing serves C until the pass path ships"
+            f"switch.json now says {state.served}; the predict pass serves C only while every "
+            "check on it holds"
         )
     key: dict[str, Any] = {
         "start": trial_issue.zulu(start),
@@ -341,6 +421,8 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
             dates,
         )
         key["board"] = trial_score.board_block(a, b, c, y, w)
+    serving, why = serving_of(every)
+    key["parity"] = parity_board(every)
     if state is not None:
         key.update(
             served=state.served,
@@ -348,8 +430,11 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
             pending=None if state.pending is None else state.pending.isoformat(),
             reverted=state.reverted,
             history=[dict(h) for h in state.history],
-            serving="A",
-            note=STAGE_NOTE if state.served == "C" else None,
+            serving=serving,
+            serving_why=why,
+            note=f"switch.json says C; the newest issue served A ({why or 'no record'})"
+            if state.served == "C" and serving != "C"
+            else None,
         )
     else:
         key["switch_error"] = "switch.json does not read: left as it is"
