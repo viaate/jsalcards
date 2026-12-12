@@ -85,6 +85,10 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
       - name: Build for the simulator, unsigned
         run: bash ios/tools/build.sh
+      - name: The phone script, dry, and the path of its settings file, unsigned (M6)
+        run: |
+          /bin/bash ios/tools/phone.sh --dry-run
+          /bin/bash ios/tools/phone.sh --prove-include
       - name: Picture tour
         run: bash ios/tools/tour.sh
       - name: Colors at named points in the pictures

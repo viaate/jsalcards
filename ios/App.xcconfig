@@ -1,0 +1,12 @@
+// The app target's settings file (M6): project.yml names it for Debug and Release.
+//
+// It gives the app its real identifier, com.snowlightmap.app, which a free Apple ID never
+// signs. Then it takes ios/Local.xcconfig if that file is there. Git ignores that file: it
+// exists only on the Mac that puts the app on the owner's own iPhone, where tools/phone.sh
+// writes it, and it holds the owner's free personal team and a separate identifier
+// (com.snowlightmap.phone.<ten hex characters>), which then replace this one. Where it is
+// missing, as in CI, the question mark keeps the include quiet and nothing else changes: the
+// identifier is the real one and there is no team. No team value is written in this file or
+// anywhere in the repository (tools/check-ios.mjs, rules signing.*).
+SNOWLIGHT_APP_ID = com.snowlightmap.app
+#include? "Local.xcconfig"

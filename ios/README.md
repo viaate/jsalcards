@@ -6,7 +6,9 @@ part of the site or the data pipeline, and nothing here changes them.
 
 It is built and tested on GitHub's standard hosted machines, which are free for this public
 repository. No Mac, no Apple account, no signing identity and no secret is needed for any
-of it.
+of it. Putting it on the owner's own iPhone is the one exception: that is done on the owner's
+Mac mini with the owner's free Apple ID, and nothing of it is committed ("On your iPhone (M6)"
+below).
 
 | Folder | What it is |
 |---|---|
@@ -14,7 +16,9 @@ of it.
 | `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. |
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
-| `tools/` | The scripts the workflows run, and the files they compare against. |
+| `App.xcconfig` | The app target's settings file (M6): the real identifier, and the git-ignored `Local.xcconfig` where it exists. |
+| `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
+| `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6). |
 
 ## The rules
 
@@ -151,7 +155,9 @@ change rarely.
   core tests on Apple's Foundation, fetches XcodeGen (pinned by version and checksum),
   generates the project, builds Debug and Release unsigned for the simulator, takes the
   picture tour, prints the colors at named points, and uploads the small pictures:
-  `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 job then runs the UI test
+  `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 app job also runs the phone
+  script's dry run and proves the path of its settings file, unsigned (M6). The macos-26
+  job then runs the UI test
   (`tools/ui-test.sh`, on a simulator of its own, at most 15 minutes): the only step the two
   jobs do not share.
 - **`ios-words-watch.yml`, iOS words watch** (Linux, under a minute). On a push that
@@ -221,7 +227,9 @@ once and stays black.
 What the Mac job checks: the pinned Xcode exists; the core tests; XcodeGen's checksum; the
 two unsigned builds for the simulator and, on the macos-26 job, one unsigned Release build
 for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team), so the
-code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; every tour screen says
+code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
+the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
+file's path (M6); every tour screen says
 it is ready; the words of 22 iPhone pictures equal
 `tools/tour-words/` (23 pictures with the probe, whose file is printed only); the pixel
 lines; and, on the macos-26 job, the UI test. The words file of a picture is **the words its
@@ -572,6 +580,115 @@ the status block as one element (the site's "Closed today" in place of the word,
 day, Posted and the details) and the season card as one; the map's ground, the marker, the
 stem, the grabber and the clock are decoration. The number of UI tests run must equal
 `tools/ui-test-count.txt` (6).
+
+## On your iPhone (M6)
+
+M6 puts the app on the owner's own iPhone (an iPhone Duo on iOS 27.1) from the owner's Mac
+mini, signed by the owner's free Apple ID (its personal team): no paid account, nothing
+bought, no sign-up. The lead runs one script on the Mac in a Remote Control session; the
+owner's part (Xcode from the App Store, signing in to Xcode, Trust, Developer Mode, and
+again every 7 days) is in `ON-YOUR-IPHONE.md`, one page in plain words. Until M5 what goes on
+the phone is the current app, the plain tabs of a Release build. It settles what only a real
+phone can: the closed Duo's real width (466 or 457 pt, "Its sizes") and its model name (the
+script prints the phone's model, `iPhone19,4` on the simulator; rule 11).
+
+| File | What it does |
+|---|---|
+| `tools/phone.sh` | Checks Xcode and the phone, finds the team, makes the project, builds, installs and starts the app; stops with one plain sentence when the owner has something to do. |
+| `open.command` | Double-clicked on the Mac: `tools/phone.sh --open`, which makes the project with the team and the separate identifier and opens it in Xcode, where Run puts the app on the phone. |
+| `App.xcconfig` | The app target's settings file, named for Debug and Release in `project.yml`: `SNOWLIGHT_APP_ID = com.snowlightmap.app`, then `#include? "Local.xcconfig"`. |
+| `Local.xcconfig` | Never committed (`.gitignore`, `signing.ignore`); written by the script on the Mac: `SNOWLIGHT_TEAM` (the team), `DEVELOPMENT_TEAM = $(SNOWLIGHT_TEAM)`, `SNOWLIGHT_APP_ID` (the separate identifier) and `CODE_SIGN_STYLE = Automatic`. |
+| `ON-YOUR-IPHONE.md` | The owner's guide. |
+
+**How the team and the identifier reach the build.** The app target's
+`PRODUCT_BUNDLE_IDENTIFIER` is `$(SNOWLIGHT_APP_ID)`: named in `project.yml` so XcodeGen
+makes none from `bundleIdPrefix`, and a reference because a target's own setting would win
+over any settings file. `App.xcconfig` gives it the real identifier, then takes
+`Local.xcconfig` if it is there, whose lines come later and so win. Xcode documents the
+question mark: a missing file is passed over quietly. XcodeGen reads at most
+`App.xcconfig`'s own lines (for `bundleIdPrefix` and the target's attributes) and does not
+follow `#include?` (XcodeProj's reader takes only `#include "..."`), so the project it makes
+is the same with or without `Local.xcconfig`, and a fresh generate never clears the team: it
+stays in `Local.xcconfig`.
+
+**CI is unaffected**: CI never has `Local.xcconfig`, so every setting a CI build resolves is
+what it was (the identifier `com.snowlightmap.app`, no team, and `CODE_SIGNING_ALLOWED=NO`
+on every build's command line); the project file itself differs only by the settings file's
+reference and the identifier written as a reference. The macos-26 app job proves it on
+every push (below).
+
+**The separate identifier** is `com.snowlightmap.phone.` and the first ten hex characters of
+the sha256 of the team id: the same every time for the same team (a reinstall replaces the
+app rather than adding a second, and a free team may make only 10 identifiers a week), its
+own to that team (a free team cannot register an identifier another team holds), and saying
+nothing of the team. The real identifier is never signed by a free Apple ID: the script
+reads back from Xcode itself the identifier and the team it will build with and stops
+unless they are the phone identifier and the team, and it reads the built app's own
+identifier before installing it. It never passes a team on the command line. In Xcode,
+the owner leaves Signing & Capabilities as they are.
+
+**The script**, run from the repository's folder on the Mac (it finds its own way there):
+
+```
+bash ios/tools/phone.sh --dry-run    # say every command, run none (also on Linux)
+bash ios/tools/phone.sh --check      # the checks alone: no build, no settings file written
+bash ios/tools/phone.sh              # Release: build, install on the phone, start
+bash ios/tools/phone.sh --debug      # the same with Debug
+bash ios/tools/phone.sh --open       # make the project and open it in Xcode (what open.command runs)
+```
+
+1. **Xcode:** `DEVELOPER_DIR` if set, else the one `xcode-select` names when it is a whole
+   Xcode, else the App Store's `/Applications/Xcode.app` (no system setting is changed); the
+   App Store's current Xcode is expected, not CI's pin. It must run (`xcodebuild -version`),
+   have no first-launch work pending, and have an iOS SDK at least the app's deployment target
+   (read from `project.yml`).
+2. **The phone:** Xcode's own list (`xcrun devicectl list devices --json-output`), read with
+   `plutil`: exactly one physical iPhone connected (others known but unavailable are only
+   counted), paired, Developer Mode on, its iOS at least the deployment target and no newer
+   in major version than Xcode's SDK (newer in minor version is said and goes on).
+3. **The team:** from `Local.xcconfig` when it is there (refused unless it is as the script
+   writes it, or when it names a team Xcode plainly no longer holds); else from Xcode's own
+   settings (`defaults export com.apple.dt.Xcode`, made XML by `plutil`): the `teamID` of
+   each team marked `isFreeProvisioningTeam`, never a paid team; exactly one, which is written
+   to `Local.xcconfig`. The copy of Xcode's settings is deleted at once. No password or token
+   passes through the script: the owner signs in to Xcode, and the signing is Xcode's.
+4. **The project:** XcodeGen fetched as CI does it (`tools/get-xcodegen.sh`, with the version
+   and the checksum `ios-app.yml` pins, read from it), then generated.
+5. **Before the build:** `xcodebuild -showBuildSettings` must say the phone identifier and the
+   team, else nothing is built.
+6. **The build:** `xcodebuild build` for the phone (`platform=iOS,id=...`) with
+   `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`: automatic signing with
+   the free team. Release unless `--debug`.
+7. **Install and start:** the built app's own identifier must be the phone one; then
+   `xcrun devicectl device install app` and `xcrun devicectl device process launch
+   --terminate-existing`. It ends by saying the day the install stops opening (7 days).
+
+It asks nothing and waits for no one. Where the owner has something to do it stops with one
+plain sentence: install Xcode; open it once (licence, first-launch parts); get iOS in Xcode's
+Components; sign in under Accounts (none, or more than one free team); plug the phone in and
+unlock it; tap Trust; turn on Developer Mode and restart; update Xcode or the phone; unlock the
+Mac's keychain or allow codesign; trust the developer on the phone (Settings > General > VPN &
+Device Management); remove an app (three at most on a free Apple ID) or wait (10 identifiers
+a week). A build, install or launch error it does not know prints its lines that say error.
+It prints no team id, phone id, phone name, person's name or email: the commands it shows
+carry `<team>` and `<phone>`, and every log stays in `ios/out/phone/` (git-ignored), from
+which only error lines are shown, with those values hidden. It is written for the Mac's own
+`/bin/bash` 3.2.
+
+**What CI proves** (the macos-26 app job, after its build; no account, no phone, unsigned):
+the dry run under `/bin/bash`, and `--prove-include`: without `Local.xcconfig` Xcode says the
+app is `com.snowlightmap.app` with no team; with a throwaway one whose team is empty it says
+`com.snowlightmap.phone.proof`, still no team, automatic signing; the throwaway file is then
+removed. `check-ios` holds rule 1's M6 rules, each with refused samples.
+
+**What only the Mac can prove**, on the first run there: the field names of devicectl's JSON
+(`connectionProperties.pairingState` and `tunnelState`, `deviceProperties.developerModeStatus`
+and `osVersionNumber`, `hardwareProperties.udid`, `identifier`) and of Xcode's teams
+(`isFreeProvisioningTeam`, `teamID`), written from what is known of them and walked only
+against stand-ins on Linux; command-line signing with a free personal team; the error words
+the script turns into sentences; whether a keychain box comes up; the real width and the
+model name; the 7 days. If command-line signing balks, `open.command` and Run in Xcode do
+the same with the same files.
 
 ## Making the golden files again
 

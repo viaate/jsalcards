@@ -1,6 +1,10 @@
 # The only definition of the Xcode project. XcodeGen (pinned in
 # .github/workflows/ios-app.yml) turns this file into ios/Snowlight.xcodeproj, which is
 # never committed. No team, no signing identity and no profile belongs in this file.
+# The app's identifier comes from App.xcconfig (M6), which takes the git-ignored
+# Local.xcconfig where it exists (tools/phone.sh writes it on the Mac that puts the app on
+# the owner's phone): there it gives the owner's team and a separate identifier. In CI there
+# is no Local.xcconfig, so the identifier is com.snowlightmap.app and there is no team.
 name: Snowlight
 options:
   bundleIdPrefix: com.snowlightmap
@@ -26,9 +30,13 @@ targets:
     dependencies:
       - package: SnowlightKit
       - package: SnowlightCore
+    configFiles:
+      Debug: App.xcconfig
+      Release: App.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app
+        # Named here so XcodeGen makes none from bundleIdPrefix; App.xcconfig gives its value.
+        PRODUCT_BUNDLE_IDENTIFIER: $(SNOWLIGHT_APP_ID)
         PRODUCT_NAME: Snowlight
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: "YES"
