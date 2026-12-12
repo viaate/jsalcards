@@ -20,13 +20,19 @@ of it.
 
 Each rule is held by a script, a test or the compiler, named beside it.
 
-1. **No signing material, no secret, no billed machine.** No certificate, key, profile, team
-   value or token anywhere in the repository; builds pass `CODE_SIGNING_ALLOWED=NO`. The iOS
-   workflows read no secret, have `permissions: contents: read`, run only on
-   `ubuntu-24.04`, `macos-26` or `xcode-27`, and use only `actions/checkout@v7`,
-   `actions/setup-node@v7` and `actions/upload-artifact@v7`. (`tools/check-ios.mjs`, rules
-   `signing.*`, `workflow.*`, `runner.label`.) `ios/Local.xcconfig` is git-ignored: it
-   exists only on the borrowed Mac.
+1. **No signing material, no secret, no billed machine.** No certificate, key, profile,
+   signed app, team value or token anywhere in the repository; builds pass
+   `CODE_SIGNING_ALLOWED=NO`. The iOS workflows read no secret, have
+   `permissions: contents: read`, run only on `ubuntu-24.04`, `macos-26` or `xcode-27`, and
+   use only `actions/checkout@v7`, `actions/setup-node@v7` and `actions/upload-artifact@v7`.
+   (`tools/check-ios.mjs`, rules `signing.*`, `workflow.*`, `runner.label`.)
+   `ios/Local.xcconfig` is git-ignored (`signing.ignore` holds the line): it exists only on
+   the Mac that puts the app on the owner's phone, and holds the owner's team. A team
+   setting is only ever given a reference, `$(SNOWLIGHT_TEAM)`, never a value
+   (`signing.team`). Read in every file whole, comments, this README and `check-ios`
+   itself included: no team value on a line that says team (`signing.team`), no iPhone's id
+   or name (`signing.device`) and no email address, which is how an Apple ID is written,
+   but a placeholder of a domain kept for examples such as example.com (`signing.email`).
 2. **The app says nothing the site would not.** Every shown string is a `ShownText`. Only
    `SnowlightCore/Sources/SnowlightCore/Words/` can make one: the initializer is not public
    (the compiler holds that for the kit), and `check-ios` refuses every other way to make
@@ -107,7 +113,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    other rule holds in it (`words.literal`, `view.device`, with samples).
 
 `check-ios.mjs` reads code, not comments, and skips itself and this file, which both name
-what is banned. It tests itself on every run first: a list of samples, at least one for
+what is banned; the values of rule 1 (a team value, an iPhone's id or name, an email address)
+it reads everywhere, since naming a rule never needs one. It tests itself on every run
+first: a list of samples, at least one for
 every rule and one for every entry of its lists of the clock, the zone, the environment,
 the network, the device, the machine and the ways around the type system (each planted
 wherever its list applies: in SnowlightCore, in a test, in a view), each of which must be
