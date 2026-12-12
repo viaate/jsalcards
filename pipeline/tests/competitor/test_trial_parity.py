@@ -48,6 +48,20 @@ def _record(pair: Any, made: trial_issue.CFile, **changed: Any) -> dict[str, Any
     return body
 
 
+def _v2(**more: Any) -> dict[str, Any]:
+    """A schema-2 record's held set (stage 3): the committed gate and nothing held unless
+    given."""
+    body: dict[str, Any] = {
+        "schema_version": 2,
+        "least": {"days": 3, "neff": 20.0, "key": 1.0},
+        "held": [],
+        "inside": [],
+        "states": {},
+    }
+    body.update(more)
+    return body
+
+
 def _check(  # noqa: PLR0913, PLR0917 - the issue's parts and the record
     world: Any, pair: Any, found: Any, inputs: Any, cycle: Any, body: Any, **kw: Any
 ) -> Any:
@@ -208,7 +222,7 @@ def test_after_a_switch_the_published_c_is_scored_and_a_step_less_cell_is_a_faul
     ]
     pair, _found, inputs, cycle = _parts(world, Issue.MORNING)
     plain = trial_issue.c_file(_setup(), pair, lined, world.directory, _zips(world), inputs, cycle)
-    body = _record(pair, plain, served="C", why="")
+    body = _record(pair, plain, served="C", why="", **_v2())
     body["districts"] = [[r.k, r.a, 70, r.snow, r.ice] for r in plain.rows]
     made = _check(world, pair, lined, inputs, cycle, body)
     (row,) = made.rows
@@ -221,7 +235,7 @@ def test_after_a_switch_the_published_c_is_scored_and_a_step_less_cell_is_a_faul
     a_file = _predictions()
     pair, found, inputs, cycle = _parts(world, Issue.MORNING)
     a_made = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
-    body = _record(pair, a_made, served="C", why="")
+    body = _record(pair, a_made, served="C", why="", **_v2())
     body["districts"] = [[r.k, r.a, r.a + 5, r.snow, r.ice] for r in a_made.rows]
     made = _check(world, pair, a_file, inputs, cycle, body)
     assert any("no step" in f["why"] for f in made.passed["faults"])
@@ -245,14 +259,14 @@ def test_a_served_record_scores_what_the_public_saw_whatever_the_verdict(
     plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
     if change.get("cycle") == "older":
         change = {"cycle": trial_issue.zulu(cycle - timedelta(hours=1))}
-    body = _record(pair, plain, served="C", why="", **change)
+    body = _record(pair, plain, served="C", why="", **{**_v2(), **change})
     body["districts"] = [[r.k, r.a, r.a, r.snow, r.ice] for r in plain.rows]
     made = _check(world, pair, found, inputs, cycle, body, read=None)
     assert made.passed["verdict"] == verdict
     assert [row.c for row in made.rows] == [row.a for row in plain.rows]
     assert [row.c_job for row in made.rows] == [row.c_job for row in plain.rows]
     # A record of another file scores C the job computes, as with no record.
-    other = _record(pair, plain, served="C", generated_at="2026-12-07T02:37:00Z")
+    other = _record(pair, plain, served="C", generated_at="2026-12-07T02:37:00Z", **_v2())
     elsewhere = _check(world, pair, found, inputs, cycle, other, read=None)
     assert [row.c for row in elsewhere.rows] == [row.c_job for row in plain.rows]
 
@@ -289,3 +303,272 @@ def test_ours_on_every_board_is_a_read_through_the_trial_step() -> None:
     plain = served.ours_on(_predictions(), DAY)
     assert plain.p[1] == pytest.approx(0.62)
     assert datetime(2026, 12, 7, tzinfo=UTC).date() == DAY
+
+
+# --- stage 3: the held set in the record, the parity and the scoring --------------------------
+
+
+def _fit_for(pair: Any, **changed: Any) -> trial.Fit:
+    """An in-season fit made well before the paired file, NY live by default."""
+    made_at = datetime.fromisoformat(pair.predictions_at)
+    found = trial.Fit(
+        through=DAY - timedelta(days=3),
+        made_at=made_at - timedelta(hours=2),
+        winter="2026-27",
+        model=_setup().model_id,
+        beta=tuple(float(v) for v in _setup().model.beta),
+        keys={"NY|2026-27": 0.5},
+        rows=40,
+        days=3,
+        state_days={"NY": 3},
+        state_neff={"NY": 25.0},
+    )
+    return replace(found, **changed).sealed()
+
+
+def _with_fit(fit: trial.Fit) -> tuple[Any, ...]:
+    world, pair, found, inputs, cycle = _base()
+    setup = _setup((fit,))
+    job = trial_issue.c_file(setup, pair, found, world.directory, _zips(world), inputs, cycle)
+    entry = {"through": "x", "made_at": "x", "sha256": fit.sha256}
+    return world, pair, found, inputs, cycle, setup, job, entry
+
+
+def test_a_schema_1_record_still_reads_with_no_held_rows() -> None:
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    body = _record(pair, plain)
+    record = trial_issue.record_of(json.dumps(body).encode())
+    assert (record.schema, record.least, record.held, record.states) == (1, None, frozenset(), {})
+    made = _check(world, pair, found, inputs, cycle, body)
+    assert made.passed["verdict"] == "compared"
+    assert "held" not in made.passed  # a stage-2 record's block is as it was
+
+
+def test_a_schema_1_record_that_served_c_is_a_fault() -> None:
+    # Only a stage-2 pass writes one, and it served C on the whole country.
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    body = _record(pair, plain, served="C", why="")
+    made = _check(world, pair, found, inputs, cycle, body)
+    assert made.passed["verdict"] == "fault"
+    assert made.passed["faults"] == [{"why": "a record without the held set served C"}]
+
+
+def test_a_held_row_with_no_step_on_a_served_file_is_no_fault() -> None:
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    (row,) = plain.rows
+    assert row.c_job != row.a  # C would move it: only the hold keeps it at A
+    body = _record(pair, plain, served="C", why="", **_v2(held=[row.k]))
+    made = _check(world, pair, found, inputs, cycle, body)
+    assert made.passed["verdict"] == "compared", made.passed
+    # Unheld, the same row with no step is a fault (as in stage 2).
+    loose = _record(pair, plain, served="C", why="", **_v2())
+    faults = _check(world, pair, found, inputs, cycle, loose).passed["faults"]
+    assert any(f["why"] == "a served C with no step" for f in faults)
+
+
+def test_a_step_on_a_held_row_is_a_fault() -> None:
+    world = _world(_predictions())
+    lined = _predictions(p_no_school=0.70)
+    lined["districts"][0]["days"][0]["why"]["reasons"] = [
+        {"kind": "trial", "points": 8, "state": "NY", "days": 1}
+    ]
+    pair, _found, inputs, cycle = _parts(world, Issue.MORNING)
+    plain = trial_issue.c_file(_setup(), pair, lined, world.directory, _zips(world), inputs, cycle)
+    body = _record(pair, plain, served="C", why="", **_v2(held=[plain.rows[0].k]))
+    body["districts"] = [[r.k, r.a, 70, r.snow, r.ice] for r in plain.rows]
+    made = _check(world, pair, lined, inputs, cycle, body)
+    assert made.passed["verdict"] == "fault"
+    assert any(f["why"] == "a step on a held district" for f in made.passed["faults"])
+
+
+@pytest.mark.parametrize(
+    ("fit_change", "least", "why"),
+    [
+        ({}, None, None),
+        ({"state_days": {"NY": 2}}, None, "C not held in a state under the evidence gate"),
+        ({"state_neff": {"NY": 5.0}}, None, "C not held in a state under the evidence gate"),
+        ({"state_neff": {}}, None, "C not held in a state under the evidence gate"),
+        ({"keys": {"NY|2026-27": 1.5}}, None, "C not held in a state over the key bound"),
+        (
+            {},
+            {"days": 2, "neff": 20.0, "key": 1.0},
+            "the record's gate is under the job's settings",
+        ),
+        (
+            {},
+            {"days": 3, "neff": 10.0, "key": 1.0},
+            "the record's gate is under the job's settings",
+        ),
+        (
+            {},
+            {"days": 3, "neff": 20.0, "key": 2.0},
+            "the record's gate is under the job's settings",
+        ),
+    ],
+    ids=["live", "days", "neff", "no-neff", "key", "least-days", "least-neff", "least-key"],
+)
+def test_a_row_under_the_evidence_gate_that_is_not_held_is_a_fault(
+    fit_change: dict[str, Any], least: dict[str, Any] | None, why: str | None
+) -> None:
+    # The legs of the held set the job can check from the record's own fit, on a dry record as
+    # on a served one: the evidence, the key bound and the gate's own settings (DECISIONS3 3).
+    fit = _fit_for(_base()[1], **fit_change)
+    world, pair, found, inputs, cycle, setup, job, entry = _with_fit(fit)
+    gate = {} if least is None else {"least": least}
+    body = _record(pair, job, fit=entry, **_v2(**gate))
+    made = _check(world, pair, found, inputs, cycle, body, setup=setup)
+    faults = [f["why"] for f in made.passed["faults"]]
+    if why is None:
+        assert made.passed["verdict"] == "compared", made.passed
+    else:
+        assert made.passed["verdict"] == "fault"
+        assert why in faults
+    # Held, the row is no fault of the gate's legs (the gate's own settings still are).
+    held = _record(pair, job, fit=entry, **_v2(held=[job.rows[0].k], **gate))
+    again = [
+        f["why"]
+        for f in _check(world, pair, found, inputs, cycle, held, setup=setup).passed["faults"]
+    ]
+    assert ("the record's gate is under the job's settings" in again) == (least is not None)
+    assert not any("C not held" in f for f in again)
+
+
+def test_with_no_in_season_fit_every_row_must_be_held() -> None:
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    loose = _check(world, pair, found, inputs, cycle, _record(pair, plain, **_v2()))
+    assert [f["why"] for f in loose.passed["faults"]] == [
+        "C not held in a state under the evidence gate"
+    ]
+    held = _record(pair, plain, **_v2(held=[r.k for r in plain.rows]))
+    assert _check(world, pair, found, inputs, cycle, held).passed["verdict"] == "compared"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"held": [5]}, {"held": ["1"]}, {"held": None}, {"inside": [1]}, {"least": {"days": 3}}],
+    ids=["not-a-row", "a-string", "none", "inside-not-held", "no-gate"],
+)
+def test_a_held_list_naming_a_row_not_in_the_record_does_not_read(change: dict[str, Any]) -> None:
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    body = _record(pair, plain, **_v2(**change))
+    with pytest.raises(trial_issue.TrialFileError):
+        trial_issue.record_of(json.dumps(body).encode())
+    made = _check(world, pair, found, inputs, cycle, body)
+    assert made.passed["verdict"] == "none"  # no step on the file: the record does not read
+    lined = _predictions(p_no_school=0.70)
+    lined["districts"][0]["days"][0]["why"]["reasons"] = [
+        {"kind": "trial", "points": 8, "state": "NY", "days": 1}
+    ]
+    assert _check(world, pair, lined, inputs, cycle, body).passed["verdict"] == "fault"
+
+
+def test_a_held_row_s_c_is_still_compared_with_c_job() -> None:
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    body = _record(pair, plain, **_v2(held=[plain.rows[0].k]))
+    k, a, c, snow, ice = body["districts"][0]
+    body["districts"][0] = [k, a, c + 1, snow, ice]
+    made = _check(world, pair, found, inputs, cycle, body)
+    assert any(f["why"] == "another C" for f in made.passed["faults"])
+
+
+def test_a_held_row_on_a_served_file_scores_a() -> None:
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    (row,) = plain.rows
+    body = _record(pair, plain, served="C", why="", **_v2(held=[row.k]))
+    made = _check(world, pair, found, inputs, cycle, body)
+    assert [r.c for r in made.rows] == [row.a]  # what the public saw: A
+    assert [r.c_job for r in made.rows] == [row.c_job]
+
+
+def test_c_job_the_scored_rows_and_the_rule_s_sha_are_unchanged_by_the_held_set() -> None:
+    # Before a switch the C file's c is c_job everywhere, held or not: the rule is earned on the
+    # whole country's C, as locked; nothing of the rule changes.
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    held = _check(world, pair, found, inputs, cycle, _record(pair, plain, **_v2(held=[1])))
+    assert held.rows == plain.rows
+    assert [r.c for r in held.rows] == [r.c_job for r in plain.rows]
+    settings = trial.load_settings()
+    assert trial.rule_sha256(settings) == trial.TRIAL_RULE_SHA256
+
+
+def test_the_pass_block_and_scoreboard_count_held_rows_per_state() -> None:
+    fit = _fit_for(_base()[1], keys={"NY|2026-27": 1.5})
+    world, pair, found, inputs, cycle, setup, job, entry = _with_fit(fit)
+    k = job.rows[0].k
+    states = {"NY": "key +1.50 over +1.0"}
+    body = _record(pair, job, fit=entry, **_v2(held=[k], states=states))
+    made = _check(world, pair, found, inputs, cycle, body, setup=setup)
+    assert made.passed["verdict"] == "compared", made.passed
+    assert made.passed["held"] == 1
+    assert made.passed["states"] == {"NY": [1, 1, 0, "key +1.50 over +1.0"]}
+    again = trial_issue.from_bytes(trial_issue.to_bytes(made))
+    assert again.passed == made.passed
+    board = trial_board.held_of([made])
+    assert board == {
+        "day": DAY.isoformat(),
+        "issue": "morning",
+        "served": "A",
+        "held": 1,
+        "rows": 1,
+        "states": {"NY": [1, 1, 0, "key +1.50 over +1.0"]},
+    }
+    assert trial_board.serving_states(board) == []
+    serving = {**board, "states": {"NY": [1, 0, 0, "serves"]}}
+    assert trial_board.serving_states(serving) == ["NY"]
+    # A C file before stage 3 (no held set in its pass block) shows nothing new.
+    assert trial_board.held_of([replace(made, passed={"verdict": "compared"})]) is None
+
+
+# --- scoring after a switch (truth B4) --------------------------------------------------------
+
+
+def _history(at: str, *more: tuple[str, str]) -> tuple[dict[str, Any], ...]:
+    return ({"at": at, "action": "switch"}, *({"at": a, "action": x} for a, x in more))
+
+
+def test_switched_at_reads_the_history_at_the_file_s_time() -> None:
+    at = datetime(2026, 12, 7, 10, 37, tzinfo=UTC)
+    assert not trial_issue.switched_at((), at)
+    assert trial_issue.switched_at(_history("2026-12-06T13:00:00Z"), at)
+    assert not trial_issue.switched_at(_history("2026-12-07T13:00:00Z"), at)
+    reverted = _history("2026-12-05T13:00:00Z", ("2026-12-06T13:00:00Z", "revert"))
+    assert not trial_issue.switched_at(reverted, at)
+    fresh = _history("2026-12-05T13:00:00Z", ("2026-12-06T13:00:00Z", "new winter: served A"))
+    assert not trial_issue.switched_at(fresh, at)
+    unreadable = ({"at": "soon", "action": "switch"}, {"action": "switch"})
+    assert not trial_issue.switched_at(unreadable, at)
+
+
+@pytest.mark.parametrize("record", ["404", "unreadable", "another file", "says A", "says C"])
+def test_after_a_switch_a_file_scores_what_it_showed_whatever_its_record_says(
+    record: str,
+) -> None:
+    # DECISIONS3 (truth B4): a file made while the job's switch state said C scores the chance
+    # the public saw on every row (A where it has no step: a held or unstepped row), never C the
+    # job computes, whatever its record says or if it is missing.
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    (row,) = plain.rows
+    assert row.c_job != row.a
+    body: Any = {
+        "404": None,
+        "unreadable": {"not": "a record"},
+        "another file": _record(pair, plain, generated_at="2026-12-07T02:37:00Z", **_v2()),
+        "says A": _record(pair, plain, **_v2(held=[row.k])),
+        "says C": _record(pair, plain, served="C", why="", **_v2(held=[row.k])),
+    }[record]
+    after = replace(_setup(), history=_history("2026-12-06T13:00:00Z"))
+    made = _check(world, pair, found, inputs, cycle, body, setup=after)
+    assert [r.c for r in made.rows] == [row.a]
+    assert [r.c_job for r in made.rows] == [row.c_job]
+    # Before a switch nothing changes: C the job computes (or what a served record says).
+    before = _check(world, pair, found, inputs, cycle, body, setup=_setup())
+    assert [r.c for r in before.rows] == [row.a if record == "says C" else row.c_job]

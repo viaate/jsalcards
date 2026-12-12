@@ -333,6 +333,83 @@ def serving_of(files: Sequence[CFile]) -> tuple[str, str | None]:
     return "A", None
 
 
+def held_of(files: Sequence[CFile]) -> dict[str, Any] | None:
+    """Where the newest issue's pass would serve C, or serves it (stage 3, display only): the
+    newest C file whose pass block carries the held set (schema 2): its day, issue, what was
+    served, the rows held at A and each state's [active, held, held inside, verdict]. ``None``
+    before stage 3's first record."""
+    for cf in sorted(files, key=lambda f: (f.day, f.issue is Issue.MORNING), reverse=True):
+        passed = cf.passed
+        if passed is None or not isinstance(passed.get("states"), dict):
+            continue
+        return {
+            "day": cf.day.isoformat(),
+            "issue": cf.issue.value,
+            "served": passed.get("served"),
+            "held": passed.get("held"),
+            "rows": passed.get("rows"),
+            "states": dict(passed["states"]),
+        }
+    return None
+
+
+def serving_states(held: Mapping[str, Any] | None) -> list[str]:
+    """The states the newest held set serves C in (``serves``)."""
+    if held is None:
+        return []
+    return sorted(
+        state
+        for state, entry in dict(held.get("states") or {}).items()
+        if isinstance(entry, list) and entry and entry[-1] == "serves"
+    )
+
+
+def served_share(rows: Sequence[Row], states: Sequence[str]) -> dict[str, Any]:
+    """The rule's 8 measures of A and C on the scored rows of ``states`` (where the newest held
+    set would serve), and their share of the rows and of the schools (display only: the rule is
+    earned on the whole country's rows, DECISIONS3)."""
+    scored = [r for r in rows if r.y is not None]
+    mine = [r for r in scored if r.state in set(states)]
+    total_w = sum(r.w for r in scored)
+    found: dict[str, Any] = {
+        "states": list(states),
+        "rows": len(mine),
+        "row_share": None if not scored else round(len(mine) / len(scored), 4),
+        "school_share": None if total_w <= 0 else round(sum(r.w for r in mine) / total_w, 4),
+    }
+    if not mine:
+        return found
+    y = np.array([float(r.y or 0) for r in mine])
+    w = np.array([r.w for r in mine])
+    a = np.array([r.a for r in mine])
+    c = np.array([r.c for r in mine])
+    measures = {
+        "A": trial_score.measures(a, y, w, a, of_a=True),
+        "C": trial_score.measures(c, y, w, a, of_a=False),
+    }
+    found["measures"] = {
+        side: {name: None if v is None else round(float(v), 6) for name, v in values.items()}
+        for side, values in measures.items()
+    }
+    return found
+
+
+def moved_last6(
+    rows: Sequence[Row], last6: Sequence[str], unknown: Sequence[date]
+) -> dict[str, int]:
+    """The scored rows of the newest 6 closing region storms (the revert's window) and how many
+    of them C moved off A (``c != a``): what the revert can judge (display only)."""
+    ids = trial_score.storm_ids(rows, unknown)
+    window = set(last6)
+    inside = [r for r in rows if r.y is not None and ids.get((r.region, r.day)) in window]
+    moved = [r for r in inside if r.c != r.a]
+    return {
+        "rows": len(inside),
+        "moved": len(moved),
+        "storms_moved": len({ids[(r.region, r.day)] for r in moved}),
+    }
+
+
 def _since(state: trial_switch.State, start: datetime) -> str:
     moved = [h for h in state.history if h.get("action") in {"switch", "revert"}]
     if moved:
@@ -444,6 +521,16 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
         key["board"] = trial_score.board_block(a, b, c, y, w)
     serving, why = serving_of(every)
     key["parity"] = parity_board(every)
+    # Stage 3 (display only): where the newest pass would serve C, the rule's measures on those
+    # states' rows, and the revert window's rows C moved.
+    held = held_of(every)
+    if held is not None:
+        key["held"] = held
+        key["served_share"] = served_share(found.rows, serving_states(held))
+    if evaluation.found is not None and "last6" in evaluation.found:
+        key["moved_last6"] = moved_last6(
+            [it.row for it in items], list(evaluation.found["last6"]), unknown
+        )
     if state is not None:
         key.update(
             served=state.served,

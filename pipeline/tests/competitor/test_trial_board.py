@@ -387,3 +387,68 @@ def test_state_neff_counts_district_days_by_their_school_weight() -> None:
     # Each state on its own.
     both = [*one, _item("1900001", DAY, "evening", 4, state="IA")]
     assert trial_board.state_neff(both) == {"IA": 1.0, "MO": 3.0}
+
+
+def test_the_maker_reads_the_switch_history_and_an_unreadable_switch_makes_no_c(
+    tmp_path: Path,
+) -> None:
+    # Stage 3 (truth B4): each C file scores what it showed once its file was made under C, so
+    # the maker carries switch.json's history; a switch state that does not read makes no C
+    # this run (as an index that does not read), and the backfill makes it next run.
+    store = DirPublisher(tmp_path)
+    fresh = trial_issue.maker_of(store)
+    assert fresh is not None
+    assert fresh.setup.history == ()
+    settings = trial.load_settings()
+    state = trial.SwitchState(
+        rule=trial.rule_sha256(settings),
+        model=trial.model_sha256(settings),
+        winter="2026-27",
+        served="C",
+        history=({"at": "2026-12-06T13:00:00Z", "action": "switch"},),
+    )
+    store.write({trial_issue.SWITCH_KEY: state.to_bytes()})
+    made = trial_issue.maker_of(store)
+    assert made is not None
+    assert made.setup.history == ({"at": "2026-12-06T13:00:00Z", "action": "switch"},)
+    store.write({trial_issue.SWITCH_KEY: b"{"})
+    assert trial_issue.maker_of(store) is None
+
+
+def _row(  # noqa: PLR0913, PLR0917 - one scored row's values
+    state: str, day: date, y: int, a: float, c: float, leaid: str = "2900001"
+) -> trial_score.Row:
+    return trial_score.Row(
+        leaid=leaid,
+        state=state,
+        region=trial_score.region_of(state),
+        day=day,
+        issue="evening",
+        w=2.0,
+        y=y,
+        a=a,
+        c=c,
+    )
+
+
+def test_the_board_shows_the_rule_s_measures_where_c_would_serve_and_the_revert_window() -> None:
+    # Display only (DECISIONS3, open question 7): the rule is earned on the whole country's rows;
+    # the board adds the 8 measures and the row share on the rows of the states that would
+    # serve, and how many rows of the revert's window C moved off A.
+    rows = [
+        _row("MO", DAY, 1, 0.3, 0.6),
+        _row("MO", DAY, 0, 0.2, 0.1, leaid="2900002"),
+        _row("KY", DAY, 1, 0.4, 0.4, leaid="2100001"),
+        _row("KY", DAY, 0, 0.1, 0.5, leaid="2100002"),
+    ]
+    found = trial_board.served_share(rows, ["MO"])
+    assert (found["rows"], found["row_share"], found["school_share"]) == (2, 0.5, 0.5)
+    assert set(found["measures"]) == {"A", "C"}
+    assert list(found["measures"]["C"]) == list(trial.MEASURES)
+    assert found["measures"]["C"]["brier"] == pytest.approx((0.4**2 + 0.1**2) / 2, abs=1e-6)
+    assert trial_board.served_share(rows, [])["rows"] == 0
+    ids = trial_score.storm_ids(rows)
+    window = sorted(set(ids.values()))
+    moved = trial_board.moved_last6(rows, window, [])
+    assert moved == {"rows": 4, "moved": 3, "storms_moved": len(window)}
+    assert trial_board.moved_last6(rows, [], [])["rows"] == 0

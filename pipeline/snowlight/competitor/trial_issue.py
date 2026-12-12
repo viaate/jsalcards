@@ -317,12 +317,31 @@ def fit_entries(data: bytes | None) -> list[dict[str, Any]]:
 
 @dataclass(frozen=True, slots=True)
 class Setup:
-    """What every C file of a run is made with: the model, the settings, the fits."""
+    """What every C file of a run is made with: the model, the settings, the fits and (stage 3)
+    the switch state's history, which says what each file was made under."""
 
     model: trial.Model
     settings: trial.Settings
     model_id: str
     fits: tuple[trial.Fit, ...]
+    history: tuple[Mapping[str, Any], ...] = ()
+    """``switch.json``'s history (empty: never switched, so every file was made under A)."""
+
+
+def switched_at(history: Sequence[Mapping[str, Any]], moment: datetime) -> bool:
+    """Whether the switch state said C at ``moment`` (a file's ``generated_at``): the newest
+    entry of its history at or before then is a switch (a revert, a fresh state or a new winter
+    says A). DECISIONS3: a file made under C scores what it showed, whatever its record says."""
+    said = False
+    for entry in sorted(history, key=lambda h: str(h.get("at", ""))):
+        try:
+            at = datetime.fromisoformat(str(entry["at"])).astimezone(UTC)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if at > moment:
+            break
+        said = entry.get("action") == "switch"
+    return said
 
 
 state_of = trial.state_of
@@ -418,6 +437,8 @@ class _NotAsked:
 NOT_ASKED: Final = _NotAsked()
 RECORD_COLUMNS: Final = ("k", "a", "c", "snow", "ice")
 """The predict pass's beside record's columns (``snowlight.predict.trial_serve``)."""
+RECORD_SCHEMAS: Final = frozenset({1, 2})
+"""The beside record's schemas this job reads: 1 (stage 2) and 2 (stage 3, the held set)."""
 FAULT_ROWS: Final = 20
 
 
@@ -439,17 +460,35 @@ class PassRecord:
     ready: bool
     rows: Mapping[int, tuple[int, int, int, int]]
     """Each district's (a, c, snow in hundredths, ice in thousandths)."""
+    schema: int = 1
+    least: tuple[int, float, float] | None = None
+    """Schema 2: the gate's settings the pass used (alert days, effective count, key bound)."""
+    held: frozenset[int] = frozenset()
+    """Schema 2: the rows the pass held at A (no step is expected there; one is a fault)."""
+    inside: frozenset[int] = frozenset()
+    """Schema 2: the held rows of a state that serves (over ``district_max``, exposure unknown)."""
+    states: Mapping[str, str] = field(default_factory=dict)
+    """Schema 2: each of the record's states' verdict (``serves`` or why it is held)."""
+
+
+def _ks(value: Any, rows: Mapping[int, Any], what: str) -> frozenset[int]:
+    if not isinstance(value, list) or not all(type(k) is int for k in value):
+        raise TrialFileError(f"the record's {what} is not a list of rows")
+    if not set(value) <= set(rows):
+        raise TrialFileError(f"the record's {what} names a row it does not hold")
+    return frozenset(value)
 
 
 def record_of(data: bytes) -> PassRecord:
-    """A beside record.
+    """A beside record (schema 1 or 2).
 
     Raises:
-        TrialFileError: it does not read, or its columns are not :data:`RECORD_COLUMNS`.
+        TrialFileError: it does not read, its columns are not :data:`RECORD_COLUMNS`, or (schema
+            2) its held set does not read or names a row it does not hold.
     """
     try:
         body = json.loads(data)
-        if not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION:
+        if not isinstance(body, dict) or body.get("schema_version") not in RECORD_SCHEMAS:
             raise TrialFileError("the record does not read: not an object of this schema")
         if tuple(body["columns"]) != RECORD_COLUMNS:
             raise TrialFileError(f"the record holds columns {body['columns']!r}")
@@ -459,6 +498,19 @@ def record_of(data: bytes) -> PassRecord:
             int(k): (int(a), int(c), int(snow), int(ice))
             for k, a, c, snow, ice in body["districts"]
         }
+        schema = int(body["schema_version"])
+        least: tuple[int, float, float] | None = None
+        held: frozenset[int] = frozenset()
+        inside: frozenset[int] = frozenset()
+        states: dict[str, str] = {}
+        if schema >= 2:  # noqa: PLR2004 - the held set's schema
+            gate = body["least"]
+            least = (int(gate["days"]), float(gate["neff"]), float(gate["key"]))
+            held = _ks(body["held"], rows, "held list")
+            inside = _ks(body["inside"], rows, "inside list")
+            if not inside <= held:
+                raise TrialFileError("the record's inside list names a row it does not hold")
+            states = {str(st): str(v) for st, v in dict(body["states"]).items()}
         return PassRecord(
             generated_at=datetime.fromisoformat(str(body["generated_at"])).astimezone(UTC),
             day=date.fromisoformat(str(body["day"])),
@@ -472,6 +524,11 @@ def record_of(data: bytes) -> PassRecord:
             directory=dict(body["directory"]),
             ready=bool(body["read"]["ready"]),
             rows=rows,
+            schema=schema,
+            least=least,
+            held=held,
+            inside=inside,
+            states=states,
         )
     except (KeyError, TypeError, ValueError) as error:
         if isinstance(error, TrialFileError):
@@ -590,6 +647,10 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
     # The record is of this file: where it says C was served, the chance the public saw on
     # each of its cells is scored from every verdict on (T-N2), never C the job computes.
     seen = _seen(record, entries)
+    if record.served == "C" and record.schema < 2:  # noqa: PLR2004 - the held set's schema
+        # Only a stage-2 pass writes one, and it served C on the whole country (stage 3).
+        why = [{"why": "a record without the held set served C"}]
+        return _block("fault", record, faults=why), seen
     if not record.ready:
         return _block("not_ready", record), seen
     if record.model != setup.model_id:
@@ -658,12 +719,19 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
             if entry is None:
                 continue
             step = trial.trial_points(entry)
-            if c != a and step == 0:
+            if k in record.held:
+                if step != 0:
+                    faults.append({"k": k, "a": a, "c": c, "why": "a step on a held district"})
+            elif c != a and step == 0:
                 faults.append({"k": k, "a": a, "c": c, "why": "a served C with no step"})
             elif step != 0 and round(float(entry["p_no_school"]) * 100) != c:
                 faults.append({"k": k, "a": a, "c": c, "why": "a step that is not the record's"})
     elif lined:
         faults.append({"why": "a step on a file the record says served A"})
+    faults.extend(_gate_faults(setup, record, keep, fit, trial.winter_of(pair.day)))
+    more: dict[str, Any] = {}
+    if record.schema >= 2:  # noqa: PLR2004 - the held set's schema
+        more = {"held": len(record.held & set(rows)), "states": _states_block(record, keep)}
     block = _block(
         "fault" if faults else "compared",
         record,
@@ -672,8 +740,66 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
         only_pass=len(only_pass),
         only_job=len(only_job),
         faults=faults[:FAULT_ROWS],
+        **more,
     )
     return block, seen
+
+
+def _gate_faults(
+    setup: Setup, record: PassRecord, keep: Keep, fit: trial.Fit | None, winter: str
+) -> list[dict[str, Any]]:
+    """The legs of the held set this job can check from the record's own fit (stage 3, schema
+    2, served or not): the record's gate is at least the job's own settings, and every row of a
+    state under the evidence gate or over the key bound is held. The pass's other verdicts
+    (each state's own clauses, ``district_max``) need its serving model: carried for the board,
+    never trusted for scoring."""
+    if record.schema < 2:  # noqa: PLR2004 - the held set's schema
+        return []
+    serving = setup.settings.serving
+    least = record.least
+    if least is None:
+        return [{"why": "the record has no gate"}]
+    days, neff, bound = least
+    faults: list[dict[str, Any]] = []
+    if (
+        days < serving.min_state_days
+        or neff < serving.min_state_neff
+        or bound > serving.max_state_key
+    ):
+        faults.append({"why": "the record's gate is under the job's settings"})
+    days, neff, bound = (
+        max(days, serving.min_state_days),
+        max(neff, serving.min_state_neff),
+        min(bound, serving.max_state_key),
+    )
+    state_days = {} if fit is None else dict(fit.state_days)
+    state_neff = {} if fit is None else dict(fit.state_neff)
+    keys = {} if fit is None else dict(fit.keys)
+    for x in keep:
+        k, state = x[0], x[3]
+        if k not in record.rows or k in record.held:
+            continue
+        found = state_neff.get(state)
+        if state_days.get(state, 0) < days or found is None or found < neff:
+            faults.append({"k": k, "why": "C not held in a state under the evidence gate"})
+        elif keys.get(f"{state}|{winter}", 0.0) > bound:
+            faults.append({"k": k, "why": "C not held in a state over the key bound"})
+    return faults
+
+
+def _states_block(record: PassRecord, keep: Keep) -> dict[str, list[Any]]:
+    """Each state of the record's rows: [active, held at A, held inside a state that serves,
+    the pass's verdict] (the C file's pass block, for the board)."""
+    found: dict[str, list[Any]] = {}
+    for x in keep:
+        k, state = x[0], x[3]
+        if k not in record.rows:
+            continue
+        entry = found.setdefault(state, [0, 0, 0, record.states.get(state, "")])
+        entry[0] += 1
+        entry[1] += k in record.held
+        entry[2] += k in record.inside
+    return dict(sorted(found.items()))
 
 
 def _seen(record: PassRecord, entries: Mapping[int, Mapping[str, Any]]) -> dict[int, int]:
@@ -755,6 +881,10 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
         )
     rows: list[CRow] = []
     any_served = False
+    # Made while the job's own switch state said C (stage 3, DECISIONS3): every row scores what
+    # the file showed (C with its step, A where it was held or not stepped), whatever the record
+    # says or if it is missing; before a switch, nothing changes (C the job computes).
+    under_c = switched_at(setup.history, made)
     for (k, act, leaid, state, s, i, w), cj in zip(keep, c_job.tolist(), strict=True):
         shown = round(float(entries[k]["p_no_school"]) * 100)
         lined = trial.trial_points(entries[k]) != 0
@@ -766,7 +896,7 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
                 state=state,
                 weight=w,
                 a=round(act.a * 100),
-                c=shown if lined else seen.get(k, int(cj)),
+                c=shown if lined or under_c else seen.get(k, int(cj)),
                 c_job=int(cj),
                 snow=round(s * 100),
                 ice=round(i * 1000),
@@ -931,6 +1061,11 @@ def maker_of(
         model = trial.load_model(settings.model.sha256)
         index = index_of(store.read(INDEX_KEY))
         held_fits = store.read(FITS_KEY)
+        # What each file was made under (stage 3): a file made while the switch said C scores
+        # what it showed. A switch state that does not read makes no C this run (as the index).
+        state = trial.switch_of(
+            store.read(SWITCH_KEY), trial.rule_sha256(settings), trial.model_sha256(settings)
+        )
     except Exception as error:  # nothing in C may stop a pair: no C this run
         _out(f"competitor: trial: no C this run ({error})")
         return None
@@ -939,7 +1074,7 @@ def maker_of(
     except TrialFileError as error:
         _out(f"competitor: trial: C from the committed base this run ({error})")
         fits = ()
-    setup = Setup(model, settings, trial.model_sha256(settings), fits)
+    setup = Setup(model, settings, trial.model_sha256(settings), fits, tuple(state.history))
     return Maker(setup=setup, index=index, start=settings.rule.start, read=read, record=record)
 
 
