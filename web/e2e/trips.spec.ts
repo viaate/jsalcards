@@ -76,7 +76,11 @@ test('saves a flight, asks the ticket type once, and shows Backup plans with the
   });
   await press(page, tap.getByRole('button', { name: tripsCopy.ticket.basic }));
   await expect(tap).toHaveCount(0);
-  expect(api.sent.find((s) => s.method === 'PATCH')?.body).toEqual({ ticket: 'basic' });
+  // The tap closes as it is pressed and its PATCH goes out after: waited for, never read the same
+  // moment.
+  await expect
+    .poll(() => api.sent.find((s) => s.method === 'PATCH')?.body)
+    .toEqual({ ticket: 'basic' });
   const row = panel.getByTestId('ticket-row');
   await expect(row.getByRole('button', { name: tripsCopy.ticket.basic })).toHaveAttribute(
     'aria-pressed',
