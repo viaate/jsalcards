@@ -54,7 +54,9 @@ type Floats = npt.NDArray[np.float64]
 type Ints = npt.NDArray[np.int64]
 
 RECORD_NAME: Final = "trial-pass.json"
-RECORD_SCHEMA: Final = 1
+RECORD_SCHEMA: Final = 2
+"""Stage 3: the record also carries the gate's settings, the held rows and each state's verdict
+(the job reads 1 and 2)."""
 RECORD_COLUMNS: Final = ("k", "a", "c", "snow", "ice")
 """A record row: the district's index in the file's directory edition, A and C in whole percent,
 the snow in hundredths of an inch and the ice in thousandths (the C files' own rounding)."""
@@ -965,7 +967,10 @@ class TrialRun:
         """The beside record (``predictions/trial-pass.json``) for a file the pairs job can
         pair (:func:`issue_of`) whose ``D*`` is the issue's own day (T-N3), else ``None``: what
         the pass computed for each active district (k, a, c, snow, ice) and why it served what
-        it did, so the job can recompute C from the record's own inputs (T-B1)."""
+        it did, so the job can recompute C from the record's own inputs (T-B1). Schema 2 (stage
+        3) adds the held set: the gate's settings (``least``), the rows held at A (``held``:
+        every row where the plan has none), those held inside a state that serves (``inside``)
+        and each state's verdict (``states``, the record's states only)."""
         setup = self.setup
         if setup is None:
             return None
@@ -982,6 +987,12 @@ class TrialRun:
             ]
             for k, a, c in sorted(out)
         ]
+        ks = [row[0] for row in rows]
+        least = plan.least
+        serving = setup.settings.serving
+        if least is None:  # no held set (it failed, or another directory): every row is held
+            least = (serving.min_state_days, serving.min_state_neff, serving.max_state_key)
+        states = sorted({str(plan.states[k]) for k in ks if plan.states[k] is not None})
         body = {
             "schema_version": RECORD_SCHEMA,
             "generated_at": _zulu(made.generated_at),
@@ -1004,6 +1015,10 @@ class TrialRun:
             "directory": {**made.directory.model_dump(mode="json"), "content": content},
             "columns": list(RECORD_COLUMNS),
             "districts": rows,
+            "least": {"days": least[0], "neff": least[1], "key": least[2]},
+            "held": held_rows(plan, ks),
+            "inside": sorted(k for k in ks if k in plan.inside),
+            "states": {s: plan.verdicts.get(s, "no held set") for s in states},
         }
         return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
 
@@ -1035,6 +1050,11 @@ class TrialRun:
             return
         self.health["held"] = sum(1 for k, _a, _c in out if plan.held_at(k))
         self.health["states"] = sorted(s for s, v in plan.verdicts.items() if v == SERVES)
+
+
+def held_rows(plan: Plan, ks: Sequence[int]) -> list[int]:
+    """The record's rows held at A (every row where the plan has no held set)."""
+    return sorted(k for k in ks if plan.held_at(k))
 
 
 def _states_said(plan: Plan, out: Sequence[tuple[int, int, int]]) -> str:

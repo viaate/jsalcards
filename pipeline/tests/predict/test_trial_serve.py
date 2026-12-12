@@ -731,3 +731,38 @@ def test_a_plan_whose_read_is_of_another_directory_than_the_serving_model_s_serv
     assert found.held is None
     assert run.held_set is None
     assert all(found.held_at(k) for k in range(len(found.states)))
+
+
+def test_the_record_is_schema_2_with_its_held_rows_least_and_state_verdicts(
+    model: ServeModel,
+) -> None:
+    run, found = _run_plan(model, "C", (fit(keys={"MO|2025-26": -2.0}, **EVIDENCE),))
+    assert found is not None
+    assert found.served
+    at = world.utc("2026-01-14T02:37:00")
+    found = replace(found, held=frozenset({0, 4, 2}), inside=frozenset({2}))
+    out: list[tuple[int, int, int]] = []
+    file = made(model, trial_plan=found, at=at, out=out)
+    record = run.record(file, found, out, "content-1")
+    assert record is not None
+    body = json.loads(record)
+    assert body["schema_version"] == trial_serve.RECORD_SCHEMA == 2  # noqa: PLR2004
+    assert body["least"] == {"days": 3, "neff": 20.0, "key": 1.0}
+    ks = [row[0] for row in body["districts"]]
+    assert body["held"] == sorted(k for k in ks if k in {0, 2, 4})
+    assert body["inside"] == [2]
+    assert body["states"] == {s: found.verdicts[s] for s in {str(found.states[k]) for k in ks}}
+    # The job reads it back as it was written.
+    read = trial_issue.record_of(record)
+    assert (read.schema, read.least, read.held, read.inside) == (
+        2,
+        (3, 20.0, 1.0),
+        frozenset(body["held"]),
+        frozenset({2}),
+    )
+    # No held set (it failed, or another directory): every row is held, under the settings.
+    none = run.record(file, replace(found, held=None, least=None, inside=frozenset()), out, "c")
+    assert none is not None
+    whole = json.loads(none)
+    assert whole["held"] == ks
+    assert whole["least"] == {"days": 3, "neff": 20.0, "key": 1.0}
