@@ -163,6 +163,14 @@ STAGE_ONE = json.loads((Path(__file__).parent / "golden" / "stage1_trial_off.jso
 storm drill's story (golden/stage1_trial_off.json, written once with that code)."""
 
 
+@pytest.fixture(autouse=True)
+def _outside_a_github_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The golden was written outside a GitHub job, where the frozen header's run id and commit
+    (``GITHUB_RUN_ID``, ``GITHUB_SHA``) are unset; every pass here runs the same way, in CI too."""
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+
+
 def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
