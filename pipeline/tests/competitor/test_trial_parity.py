@@ -259,7 +259,9 @@ def test_a_served_record_scores_what_the_public_saw_whatever_the_verdict(
     plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
     if change.get("cycle") == "older":
         change = {"cycle": trial_issue.zulu(cycle - timedelta(hours=1))}
-    body = _record(pair, plain, served="C", why="", **{**_v2(), **change})
+    # Every row held, as a served record with no in-season fit must (stage 3's gate).
+    held = _v2(held=[r.k for r in plain.rows])
+    body = _record(pair, plain, served="C", why="", **{**held, **change})
     body["districts"] = [[r.k, r.a, r.a, r.snow, r.ice] for r in plain.rows]
     made = _check(world, pair, found, inputs, cycle, body, read=None)
     assert made.passed["verdict"] == verdict
@@ -269,6 +271,39 @@ def test_a_served_record_scores_what_the_public_saw_whatever_the_verdict(
     other = _record(pair, plain, served="C", generated_at="2026-12-07T02:37:00Z", **_v2())
     elsewhere = _check(world, pair, found, inputs, cycle, other, read=None)
     assert [row.c for row in elsewhere.rows] == [row.c_job for row in plain.rows]
+
+
+def test_a_record_whose_cycle_cannot_be_read_is_still_checked_for_its_held_set() -> None:
+    # Truth review: the held set's legs need no blend read, so a record whose cycle cannot be
+    # read here (unchecked) is still a fault where it leaves a row unheld under the evidence
+    # gate, or puts a step on a held row; with neither it stays unchecked.
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    older = trial_issue.zulu(cycle - timedelta(hours=1))
+    loose = _record(pair, plain, cycle=older, **_v2())
+    made = _check(world, pair, found, inputs, cycle, loose, read=None)
+    assert made.passed["verdict"] == "fault"
+    assert made.passed["cause"] == "no blend read for the record's cycle"
+    assert [f["why"] for f in made.passed["faults"]] == [
+        "C not held in a state under the evidence gate"
+    ]
+    every = [r.k for r in plain.rows]
+    held = _record(pair, plain, cycle=older, **_v2(held=every))
+    made = _check(world, pair, found, inputs, cycle, held, read=None)
+    assert made.passed["verdict"] == "unchecked"
+    # A served record with a step on a row it holds.
+    lined = _predictions(p_no_school=0.70)
+    lined["districts"][0]["days"][0]["why"]["reasons"] = [
+        {"kind": "trial", "points": 8, "state": "NY", "days": 1}
+    ]
+    stepped = trial_issue.c_file(
+        _setup(), pair, lined, world.directory, _zips(world), inputs, cycle
+    )
+    body = _record(pair, stepped, served="C", why="", cycle=older, **_v2(held=every))
+    body["districts"] = [[r.k, r.a, 70, r.snow, r.ice] for r in stepped.rows]
+    made = _check(world, pair, lined, inputs, cycle, body, read=None)
+    assert made.passed["verdict"] == "fault"
+    assert "a step on a held district" in [f["why"] for f in made.passed["faults"]]
 
 
 def test_the_scoreboard_keeps_the_newest_verdicts_and_switch_json_carries_them() -> None:
@@ -407,8 +442,36 @@ def test_a_step_on_a_held_row_is_a_fault() -> None:
             {"days": 3, "neff": 20.0, "key": 2.0},
             "the record's gate is under the job's settings",
         ),
+        # Truth review: a count or a bound that is not a number fails its leg, as on the pass.
+        (
+            {"state_neff": {"NY": float("nan")}},
+            None,
+            "C not held in a state under the evidence gate",
+        ),
+        (
+            {},
+            {"days": 3, "neff": float("nan"), "key": 1.0},
+            "the record's gate is under the job's settings",
+        ),
+        (
+            {},
+            {"days": 3, "neff": 20.0, "key": float("nan")},
+            "the record's gate is under the job's settings",
+        ),
     ],
-    ids=["live", "days", "neff", "no-neff", "key", "least-days", "least-neff", "least-key"],
+    ids=[
+        "live",
+        "days",
+        "neff",
+        "no-neff",
+        "key",
+        "least-days",
+        "least-neff",
+        "least-key",
+        "nan-neff",
+        "least-nan-neff",
+        "least-nan-key",
+    ],
 )
 def test_a_row_under_the_evidence_gate_that_is_not_held_is_a_fault(
     fit_change: dict[str, Any], least: dict[str, Any] | None, why: str | None
@@ -434,6 +497,19 @@ def test_a_row_under_the_evidence_gate_that_is_not_held_is_a_fault(
     ]
     assert ("the record's gate is under the job's settings" in again) == (least is not None)
     assert not any("C not held" in f for f in again)
+
+
+@pytest.mark.filterwarnings("ignore:invalid value encountered in cast:RuntimeWarning")
+def test_a_row_of_a_state_whose_key_is_not_a_number_that_is_not_held_is_a_fault() -> None:
+    # Truth review: the pass holds a key that is not a number as one over the bound (c076d65);
+    # the job's leg is the same predicate, so such a row left unheld is a fault (C of a key that
+    # is not a number casts with a warning, which this test expects).
+    fit = _fit_for(_base()[1], keys={"NY|2026-27": float("nan")})
+    world, pair, found, inputs, cycle, setup, job, entry = _with_fit(fit)
+    body = _record(pair, job, fit=entry, **_v2())
+    made = _check(world, pair, found, inputs, cycle, body, setup=setup)
+    assert made.passed["verdict"] == "fault"
+    assert "C not held in a state over the key bound" in [f["why"] for f in made.passed["faults"]]
 
 
 def test_with_no_in_season_fit_every_row_must_be_held() -> None:

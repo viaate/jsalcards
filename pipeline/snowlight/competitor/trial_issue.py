@@ -688,18 +688,29 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
             faults.append({"why": "the record's fit is newer than the file could have had"})
     if record.cycle > c_cycle(pair):
         faults.append({"why": "the record's cycle is newer than the file could have read"})
+    # The legs that need no blend read (the steps against the record's held set and what it
+    # served, the evidence, the key bound, the gate's settings) run on every record of this
+    # file and model, so one whose cycle cannot be read here is still checked for them.
+    legs = _step_faults(record, entries, lined)
+    legs += _gate_faults(
+        setup, record, _row_states(record, directory), fit, trial.winter_of(pair.day)
+    )
     if faults:
-        return _block("fault", record, faults=faults), seen
+        return _block("fault", record, faults=(faults + legs)[:FAULT_ROWS]), seen
+    # A cycle that cannot be read here is unchecked, never a fault, unless a leg above failed.
+    unread = "fault" if legs else "unchecked"
+    shown: dict[str, Any] = {"faults": legs[:FAULT_ROWS]} if legs else {}
     inputs, cycle = own
     if record.cycle != cycle:
         if read is None:
-            return _block("unchecked", record, cause="no blend read for the record's cycle"), seen
+            cause = "no blend read for the record's cycle"
+            return _block(unread, record, cause=cause, **shown), seen
         try:
             hourly, got = read(pair.day, zips.zone, pair.issued_at, record.cycle)
         except Exception as error:  # the bucket: unchecked, never a fault
-            return _block("unchecked", record, cause=type(error).__name__), seen
+            return _block(unread, record, cause=type(error).__name__, **shown), seen
         if got != record.cycle:
-            return _block("unchecked", record, cause=f"the bucket gave {zulu(got)}"), seen
+            return _block(unread, record, cause=f"the bucket gave {zulu(got)}", **shown), seen
         inputs = mapping.inputs_of(hourly)
     keep = _keep_of(picked, directory, zips, inputs)
     c_rec = _c_of(setup, keep, record.morning, trial.winter_of(pair.day), fit)
@@ -727,22 +738,7 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
             faults.append({**row, "why": "other snow or ice"})
         else:
             exact += 1
-    if record.served == "C":
-        for k, (a, c, _snow, _ice) in rows.items():
-            entry = entries.get(k)
-            if entry is None:
-                continue
-            step = trial.trial_points(entry)
-            if k in record.held:
-                if step != 0:
-                    faults.append({"k": k, "a": a, "c": c, "why": "a step on a held district"})
-            elif c != a and step == 0:
-                faults.append({"k": k, "a": a, "c": c, "why": "a served C with no step"})
-            elif step != 0 and round(float(entry["p_no_school"]) * 100) != c:
-                faults.append({"k": k, "a": a, "c": c, "why": "a step that is not the record's"})
-    elif lined:
-        faults.append({"why": "a step on a file the record says served A"})
-    faults.extend(_gate_faults(setup, record, keep, fit, trial.winter_of(pair.day)))
+    faults.extend(legs)
     more: dict[str, Any] = {}
     if record.schema >= 2:  # noqa: PLR2004 - the held set's schema
         more = {
@@ -762,8 +758,47 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
     return block, seen
 
 
+def _step_faults(
+    record: PassRecord, entries: Mapping[int, Mapping[str, Any]], lined: set[int]
+) -> list[dict[str, Any]]:
+    """The file's steps against its record (no blend read): where it says C was served, a step
+    on a held district, a served C with no step, or a step that is not the record's C; where it
+    says A, any step."""
+    faults: list[dict[str, Any]] = []
+    if record.served != "C":
+        return [{"why": "a step on a file the record says served A"}] if lined else []
+    for k, (a, c, _snow, _ice) in record.rows.items():
+        entry = entries.get(k)
+        if entry is None:
+            continue
+        step = trial.trial_points(entry)
+        if k in record.held:
+            if step != 0:
+                faults.append({"k": k, "a": a, "c": c, "why": "a step on a held district"})
+        elif c != a and step == 0:
+            faults.append({"k": k, "a": a, "c": c, "why": "a served C with no step"})
+        elif step != 0 and round(float(entry["p_no_school"]) * 100) != c:
+            faults.append({"k": k, "a": a, "c": c, "why": "a step that is not the record's"})
+    return faults
+
+
+def _row_states(record: PassRecord, directory: Directory) -> list[tuple[int, str]]:
+    """Each of the record's rows with its district's state, by the directory (no blend read)."""
+    ids = directory.district_ids
+    found: list[tuple[int, str]] = []
+    for k in sorted(record.rows):
+        state = state_of(ids[k]) if 0 <= k < len(ids) else None
+        if state is not None:
+            found.append((k, state))
+    return found
+
+
 def _gate_faults(
-    setup: Setup, record: PassRecord, keep: Keep, fit: trial.Fit | None, winter: str
+    setup: Setup,
+    record: PassRecord,
+    rows: Sequence[tuple[int, str]],
+    fit: trial.Fit | None,
+    winter: str,
 ) -> list[dict[str, Any]]:
     """The legs of the held set this job can check from the record's own fit (stage 3, schema
     2, served or not): the record's gate is at least the job's own settings, and every row of a
@@ -778,28 +813,27 @@ def _gate_faults(
         return [{"why": "the record has no gate"}]
     days, neff, bound = least
     faults: list[dict[str, Any]] = []
-    if (
-        days < serving.min_state_days
-        or neff < serving.min_state_neff
-        or bound > serving.max_state_key
+    # Each leg is the pass's own predicate, so a value that is not a number fails it (c076d65):
+    # ``not x >= least`` and ``not key <= bound``, never ``x < least`` or ``key > bound``.
+    if not (
+        days >= serving.min_state_days
+        and neff >= serving.min_state_neff
+        and bound <= serving.max_state_key
     ):
         faults.append({"why": "the record's gate is under the job's settings"})
-    days, neff, bound = (
-        max(days, serving.min_state_days),
-        max(neff, serving.min_state_neff),
-        min(bound, serving.max_state_key),
-    )
+    days = days if days >= serving.min_state_days else serving.min_state_days
+    neff = neff if neff >= serving.min_state_neff else serving.min_state_neff
+    bound = bound if bound <= serving.max_state_key else serving.max_state_key
     state_days = {} if fit is None else dict(fit.state_days)
     state_neff = {} if fit is None else dict(fit.state_neff)
     keys = {} if fit is None else dict(fit.keys)
-    for x in keep:
-        k, state = x[0], x[3]
+    for k, state in rows:
         if k not in record.rows or k in record.held:
             continue
         found = state_neff.get(state)
-        if state_days.get(state, 0) < days or found is None or found < neff:
+        if not (state_days.get(state, 0) >= days and found is not None and found >= neff):
             faults.append({"k": k, "why": "C not held in a state under the evidence gate"})
-        elif keys.get(f"{state}|{winter}", 0.0) > bound:
+        elif not keys.get(f"{state}|{winter}", 0.0) <= bound:
             faults.append({"k": k, "why": "C not held in a state over the key bound"})
     return faults
 

@@ -569,7 +569,9 @@ inside list is not a list of its own rows, or that has no gate, does not read. T
   as a time);
 - `not_ready`: the pass's read was not ready;
 - `explained`: the record is of another model (its `cause`);
-- `unchecked`: the record's blend cycle cannot be read here now;
+- `unchecked`: the record's blend cycle cannot be read here now, and every leg that needs no blend
+  read passed (the steps against what the record served and held, the evidence, the key bound and
+  the gate's settings run before the cycle is read: a failure there is a `fault`);
 - `compared`: C recomputed here from the record's own inputs (its fit by sha256, its blend cycle
   read by this job's own reader, its phase, day and directory) equals the record's, with
   tolerance 0, as do A and the districts; snow and ice agree to the stored rounding (input
@@ -583,7 +585,8 @@ inside list is not a list of its own rows, or that has no gate, does not read. T
   whole country); a step on a row the record holds at A; a row the record does not hold in a state
   under the evidence gate by the record's own fit (its `state_days` under 3, or its `state_neff`
   missing or under 20; every row with no in-season fit), or over the key bound; and a gate under
-  the job's own settings (`least`'s days or effective count lower, or its key bound higher). A held
+  the job's own settings (`least`'s days or effective count lower, or its key bound higher; each leg
+is the pass's own predicate, so a count, key or bound that is not a number fails it). A held
   row's C is still compared with `c_job`; with no step it is no fault. The pass's other verdicts
   (each state's own clauses, `district_max`) need its serving model, so the job carries them for
   the board and never trusts them for scoring.
