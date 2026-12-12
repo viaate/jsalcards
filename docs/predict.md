@@ -6722,7 +6722,10 @@ package: the shared code, the blend window and the ZIP places, lives in `predict
 the directory (S1), on one worker thread the pass never waits past: two futures, one for
 `switch.json` and `fits.json` from the live host (with the live host's token, `ETag`s kept, a 304
 read as unchanged) and `config/trial.yaml`'s `serve` at this code's branch head (the job's own
-token, `contents: read`), and one for the blend's 24-hour window for the open C day (the same
+token, `contents: read`; read alone, stage 3: only exactly `auto` lets C serve, any other value, a
+missing key or a document that is not a mapping is `off`, and only a copy that does not arrive or
+is not YAML keeps the run's own value, so no later setting can blind the kill switch), and one for
+the blend's 24-hour window for the open C day (the same
 fields, cycles and step-back as the competitor job's own read, under `max_read_bytes`, one message
 under `max_message_bytes`, `workers` at once). Every read ends by `hold_seconds` (15) from its
 start. The pass waits for the blend only when the copy of `switch.json` it holds says C (S2) and
@@ -6755,9 +6758,12 @@ pass with no trial code at all, on the goldens and through the storm drill (test
 the moment) whose open day is the issue's own day carries `v1/predictions/trial-pass.json` in the
 same commit as `latest.json` (T-N3): the issue, the phase, what it served and why, the model, the
 fit (through, made_at, sha256), the blend cycle and how far it stepped back, and for each active
-district `k`, A, C, snow (hundredths of an inch) and ice (thousandths). It is public, as every file
-on the live host is. The competitor job reads it at the paired commit and recomputes C from the
-record's own inputs (docs/competitor.md, "Parity").
+district `k`, A, C, snow (hundredths of an inch) and ice (thousandths). Schema 2 (stage 3) adds the
+held set: the gate's settings the pass used (`least`: `days`, `neff`, `key`), the record's rows held
+at A (`held`: every row where the plan has no held set), those held inside a state that serves
+(`inside`) and each of the record's states' verdict (`states`: `serves`, or why it is held). It is
+public, as every file on the live host is. The competitor job reads it at the paired commit and
+recomputes C from the record's own inputs (docs/competitor.md, "Parity").
 
 **The serving conditions**, in order, each with its own line: the trial loaded; the kill switch is
 `auto` (at the run's start and at the branch head this pass); the pass publishes; no trial step
@@ -6767,9 +6773,10 @@ says C, for this rule, this model and this winter, checked through a school day 
 within the last `parity_days` (10) school days, number at least `parity_min` (4), with
 `parity_faults` (0) faults: DECISIONS2 1); an in-season fit of this winter and model committed
 before the file, in the new format with each state's days (`state_days`: serving waits for the
-first such fit, DECISIONS2 11); the blend read in time; C plausible for that fit; the C file
-projected within the size budget. Any one failing serves A, and the dry run records the first
-reason.
+first such fit, DECISIONS2 11); the blend read in time; the serving model of the directory the
+read is of (below); the held set leaving some district serving ("Where C serves" below); the C
+file projected within the size budget. Any one failing serves A, and the dry run records the
+first reason.
 
 **The step.** A served cell keeps A's lines and adds one last `TrialReason` (`kind: "trial"`): its
 points are the published C less A (both whole percent), its state, the state's alert days this
@@ -6784,25 +6791,127 @@ through it: the pass's kept lines after a failed read (P-B3), the frozen record'
 `pr`, `qr`, kinds and `fr`, with `pc` the published C and `tr` the step's points on rows with a
 step, and the header naming the trial's state that pass), the outlook record (T-N7), the drift
 note, the storm drill's counts, and the competitor job's boards (`served.ours_on`). In the pass
-these reads never fail (`predict/trial_guard.py`): the regime's read of the last file, the kept
-lines, the frozen row and header, the drift note and the outlook record each read the day as it is
-(no step, no day served C, no trial in the header) on any exception, which on every pass before a
-switch is what A was. The fault latches the trial off for the run with one warning, even on a pass
-that then fails for another reason, and a served plan whose read of the last file fell back serves
-A that same pass (its C file is refused).
+these reads never fail (`predict/trial_guard.py`). The fault latches the trial off for the run
+with one warning, even on a pass that then fails for another reason, and a served plan whose read
+of the last file fell back serves A that same pass (its C file is refused).
+
+**No C in A's fields** (stage 3, the residual). On a served day the day as it is carries C's
+chance and lines, so stage 3 never falls back to it where a step may be:
+
+- This pass's own file is read from memory: the pass keeps A's own day of every cell that took the
+  step, as it made it before the step (`trial_a`, only where the remade day carries the step). The
+  frozen rows (and their `pc` and `tr`, worked out from it), the outlook record and the drift note
+  of this pass's file take A from there, with no read left to fail.
+- The last file (after a restart too) has no A in memory. Its readers take the day less its step
+  (`trial_guard.a_day`); where that read fails, the day as it is only where it carries no step
+  (`trial_guard.stepped`, read without the schema's helpers, a day that does not read counting as
+  stepped), and otherwise nothing: the kept lines keep no such day, the outlook record writes no
+  chance for it, the note leaves it out, and a frozen row is written `s: 0, why: "trial_unread"`
+  with no A field (`frozen.ROW_KEYS`; the live lines skip it).
+- The days the last file stepped (the regime's read): where that read fails, every day of the
+  last file that may carry a step counts as stepped (worked out only then, itself guarded; where it
+  fails too, every day counts), so no previous chance is ever made from a chance C showed. A served
+  plan still serves A on any such fault.
+- The frozen header names `C unread` where its own read fails on a pass that stepped a cell.
+
+While switch.json says A no day has a step: nothing is kept, no day is stepped, and every
+fallback is the day as it is, so the stage-1 bytes are published and frozen (the goldens hold it).
+On every served cell the day less its step has A's chance, late start and lines (what the job
+takes, `a = p - points`); its `previous` can differ across a regime change, and no reader of A
+takes it.
 
 **The previous chance.** None is made across a regime change: the fit or the phase changing, a
 switch or a revert, a pass that falls back to A, the day before going back to A, a restart. One is
 made across a new blend cycle within a regime.
 
-**Plausibility** (DECISIONS 11, DECISIONS2 8). Once per fit, C is judged on the serving model's
-national clauses at each class's adjusted mean (A's level where not adjusted), snow and ice at the
-model's centring, the warning flag on the warning class, morning 0.5, the state's key and the fit's
-globals: a clause fails only where C breaks it and comes to more than A's means do. This is an
-approximation of C's winter mean (C at a typical storm of the class), accepted for now. On the
-storm drill's world (the committed model and exposure) it refuses a key of 0 in every state
-(advisory mean, advisory 99th percentile, advisory and warning mean, `district_max`) and passes
-from a key of -2 down, so a fit with keys near 0 serves A.
+**Where C serves** (stage 3, DECISIONS3; `trial_serve.held_of`). Even with every condition
+above holding, C serves only where it has evidence and passes the serving model's own clauses on
+its own districts. Every plan, served or dry, carries a **held set**: the districts that can take C
+(a state from the LEAID with a climate region and an eligible school) but are kept at A. A held
+district's C is still computed, recorded and compared with the job's; it carries no trial step,
+and its day is A's to the byte. The order, each step only adding to the set, any doubt holding
+everything:
+
+1. **One directory.** The worker reads the serving model's own directory (the model is kept by the
+   directory's stamp, so a directory republished with the same stamp and other content still makes
+   the file on the model's indexes), the plan serves A unless the read is of that content, and
+   the held set holds everything unless its arrays are the model's length.
+2. **A's own check passes.** Where A's own plausibility check fails (A then serves its class
+   levels), or A does not serve its adjusted means this pass (the adjustment off, or the reasons'
+   terms on), C is not judged: everything is held.
+3. **The evidence.** A state is live only with `min_state_days` (3) alert days this winter in the
+   fit (`state_days`) and an effective count of `min_state_neff` (20) labeled district-days
+   (`state_neff`, (sum w)^2 / sum w^2 over the state's labeled district-days, w each one's fit
+   weight: three days of one large district count about 3, twenty one-school districts on one day
+   about 20). A fit with no effective count (every fit before stage 3) holds every state.
+4. **The key bound.** A live state whose key is above `max_state_key` (+1.0) is held whole. The
+   bound never changes C, so the record's C is still the job's.
+5. **Unknown exposure.** A district of a live state with any class's days unknown is held.
+6. **Each state on its own C.** The three clauses (advisory mean, its 99th percentile, advisory and
+   warning mean), the serving model's own `_adjust_check`, unchanged, on C over the state's own
+   districts that can take C (known days), before any district hold: a clause fails only where C
+   breaks its bar (1, 3, 2) and comes to more than A's means there. A state that fails is held
+   whole. This reading is monotone in the key: raising a state's key never turns a held district
+   of it into a served one (a test holds it from -4 to +4 in five state shapes; on the real serve
+   model's arrays every one of the 49 states is monotone).
+7. **`district_max` per district** inside a state that passes: a district C would take over 6 days
+   off a winter, and over A's own, is held (as A's own cap holds an adjusted day).
+8. **The national backstop.** The clauses on the mix actually served (C where it serves, A
+   elsewhere): a failure holds everything.
+
+No district left serving makes a served plan dry with the first reason: "no in-season fit", "no
+state has 3 alert days and an effective count of 20 this winter", "every state with the evidence
+is held (KY: advisory_mean 1.19 > 1 and > A 0.35; ...)", or the backstop's. The held set is computed
+once per fit, model, the serving model's directory content, the gate's settings, the bars and
+whether A adjusts, and holds A's check by reference (a hit needs the same object, so a new
+serving model at a reused id is never a hit); the morning phase and the pass's snow values are
+not in it (it reads neither). It runs inside the guard: one that raises makes the plan dry ("the
+held set failed", every row held) and latches the trial. Each state's C is the centred
+approximation of its winter mean (C at each class's adjusted mean, snow and ice at the model's
+centring, warning on the warning class, morning 0.5, the state's key and the fit's globals),
+accepted (DECISIONS2 8, DECISIONS3 9): at strongly negative keys an integrated check would hold a
+few warning-heavy western districts the centred check serves; to revisit if a live fit puts a
+western state under -1.
+
+**Measured on the real serve model** (the arrays the plausibility side check saved, 18,227
+districts, 13,828 that can take C, all with known days; A's own check: advisory mean 0.310, p99
+0.880, advisory and warning mean 0.972, most 5.58, passing), with the built held set on the
+critiques' scenarios (a read-only measurement, Dec 12):
+
+| scenario | served | states that serve | national mix (adv mean / p99 / adv+warn / most) |
+|---|---|---|---|
+| today's live fit (through Dec 11, NC +0.047, TN +0.218, no `state_days`) | 0 | none: no state has 3 alert days and an effective count of 20 | A's |
+| the same with its days written (NC 1, TN 1) | 0 | none | A's |
+| mid-winter: MO -0.5, KY +0.3, RI -2.5, 3 days and an effective count of 25 each | 569 | MO 527, RI 42 (KY held) | 0.320 / 0.907 / 0.989 / 5.58 |
+| the same with an effective count of 19 | 0 | none | A's |
+| mid-winter and the 2025-26 pre-season keys TX -0.32, MA +0.58, OH +0.66 | 1,588 | MO, RI, TX 1,019 (KY, MA, OH held) | 0.325 / 0.907 / 1.005 / 5.58 |
+| every state live, key -1.0 | 10,041 | 36 | 0.359 / 1.042 / 1.113 / 5.82 |
+| every state live, key -0.5 | 8,242 | 27 | 0.410 / 1.120 / 1.184 / 6.00 |
+| every state live, key 0 | 3,482 | 16 | 0.357 / 1.124 / 1.080 / 5.58 |
+| every state live, key +0.5 | 3,027 | 13 | 0.365 / 1.199 / 1.090 / 5.58 |
+| every state live, key +1.0 (the bound) | 2,372 | 10: AL AR AZ FL GA LA MS SC TN TX | 0.356 / 1.135 / 1.069 / 5.90 |
+| every state live, key +2 or +4 | 0 | none (the key bound) | A's |
+| every state live, key +4, the bound raised to 4 | 710 | 6: AL FL GA LA MS SC | 0.325 / 0.961 / 1.007 / 5.58 |
+
+In the mid-winter scenario, on each state's own districts that can take C (C against A):
+
+| state | can take C | adv mean | adv p99 | adv+warn mean | advisory-day chance | verdict |
+|---|---|---|---|---|---|---|
+| MO | 527 of 566 | 0.753 against 0.386 | 0.927 against 0.462 | 1.554 against 0.914 | 19.8% against 10.1% | serves |
+| RI | 42 of 64 | 0.108 against 0.276 | 0.145 against 0.360 | 0.744 against 1.408 | 3.0% against 7.6% | serves (C under A) |
+| KY | 175 of 175 | 1.188 against 0.348 | 1.729 against 0.446 | 2.406 against 0.999 | 35.6% against 10.4% | held: advisory mean, advisory and warning mean |
+
+The clauses bound closures a winter, not a day's level: a state with few alert days a year cannot
+reach their bars. At the key bound the ten states that serve show an advisory-day C of 54% to 58%
+against A's 13% to 20% (a warning day 91% against 44% to 48%); with the bound raised to 4, six of
+them (AL FL GA LA MS SC) would serve at about 96% against 15% (the truth critique's measure). The
+bound and the effective count are the guards there, with the national rule and the revert. At key
+0 Ohio no longer serves (its advisory mean 0.894 judged with the state's districts that cannot take
+C at A; on its own 1.73 at the pre-season +0.66). In the 2025-26 pre-season keys MO is +1.02:
+over the bound.
+
+The beside record is schema 2 (below), the trial line names each state's verdict, and the pass's
+health counts the held rows and names the states that serve.
 
 **The size rule.** Before the build, the last published file's sizes plus `row_bytes` (64) raw and
 `row_gzip_bytes` (16) gzip for each cell C would serve must leave `trial_margin_raw` (100,000) and
@@ -6810,24 +6919,36 @@ from a key of -2 down, so a fit with keys near 0 serves A.
 ladder; a C file over the budget there serves A at that step.
 
 **The dry build.** Once a phase a day, after a pass that published and after its frozen record
-(S3; a dark pass leaves it due), the pass builds the C file in memory as it would serve it,
-checks it against the budgets and logs it
-(`predict: trial (dry build): ... lines, ... bytes (gzip ...), within budget, ... s`), with its own
-`noted` and `fits` (S-N2). On the drill's size night it took 22 to 30 s of CPU after publishing,
+(S3; a dark pass leaves it due), the pass builds the C file in memory as it would serve it on
+every district that can take C, the held set aside (the size's worst case: while every state is
+held it would otherwise build no step), checks it against the budgets and logs it
+(`predict: trial (dry build, every district that can take C): ... lines, ... bytes (gzip ...),
+within budget, ... s`), with its own `noted` and `fits` (S-N2). On the drill's size night it took 22 to 30 s of CPU after publishing,
 on 3 of 9 passes; the plan's C itself added at most 1.3 s of CPU to a pass, within the passes' own
 noise (tests/predict/test_trial_dry_perf.py holds the vector call under 0.5 s for 13,500
-districts).
+districts, and the held set's first computation, every state live on 18,227 districts, under a
+second; measured 0.15 s, once per fit).
 
-**Every fallback.** Each trial step (the start, the plan, the conditions, plausibility, the
-projection, the record, the dry build, the regime, the C cells, the line) runs inside a guard: a
+**Every fallback.** Each trial step (the start, the plan, the conditions, the held set, a
+district's hold in the build, the projection, the record and its held rows, the dry build, the
+regime, the C cells, the line and the health's counts) runs inside a guard: a
 step that raises logs one warning, latches the trial off for the rest of the run, and the pass
 publishes A with its frozen record (S3; one fault-injection test per step, and one per reader
 of A above, each publishing and freezing the stage-1 code's bytes). A dry C that raises
 inside the file's making changes nothing; a served one that raises makes that pass A. The run's
 `state.json` carries `trial_health` (when, why, the read's readiness). Each pass logs one line:
-`predict: trial (dry|served): <day> <phase>: C on N active districts, M would move; fit ...,
-cycle ... (stepped s), read ... s, ready at +... s, built at +... s; would serve A (<why>)`.
+`predict: trial (dry|served): <day> <phase>: C on N active districts, M would move, H held at A
+(MO serves; KY held: advisory_mean ...; ...); fit ..., cycle ... (stepped s), read ... s, ready at
++... s, built at +... s; would serve A (<why>)`.
 
 **The storm drill** runs its story with the trial dry (every upload byte-identical to a story with
 no trial) and once more with a synthetic `switch.json` saying C and every check holding (C served,
 no pass dark): `drill trial: switch.json says C: ... passes, 0 dark, ... uploads served C ...`.
+Stage 3 adds the split story (`drill trial (split): ...`): C served in Missouri (key -2, 3 alert
+days), Washington held by its evidence (2 alert days of 3), Massachusetts by its own clauses (+0.5),
+New York by the key bound (+1.5), the other story states with no alert day, and one Missouri
+district of unknown exposure held inside a state that serves; every district it does not step
+publishes the dry story's days, byte for byte. No key under the bound takes a district of the
+drill's world over `district_max` while its state passes its own clauses (each story state has at
+most six districts that can take C, so its 99th percentile is about its most), so that hold is
+held by the unit tests (`tests/predict/test_trial_held.py`).

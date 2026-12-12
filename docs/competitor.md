@@ -503,7 +503,11 @@ predictions file was made (DECISIONS 4). A new winter (from July 1) starts with 
 globals and no key. The pass reads `fits.json` on every pass by the same rule, so the job's C is
 never fresher than the pass could be. Each fit also keeps each state's alert days it learned from
 (`state_days`, in its sealed body only when there are any, so older fits still verify); the step
-line names that count, and the pass serves only from a fit that has it (DECISIONS2 11).
+line names that count, and the pass serves only from a fit that has it (DECISIONS2 11). Stage 3
+adds each state's effective count of the labeled district-days it learned from (`state_neff`,
+(sum w)^2 / sum w^2 with w each district-day's fit weight, to 3 decimals; in the sealed body only
+when there are any): the pass serves C only in a state with 3 alert days and an effective count of
+20 (docs/predict.md, "Where C serves"), and holds every state on a fit without it.
 
 - **The deviation from round 2** (DECISIONS 4): because the fit is the newest one made by the
   paired file, a storm's second day learns from its first; round 2 refit only at a storm's first
@@ -533,7 +537,7 @@ line names that count, and the pass serves only from a fit that has it (DECISION
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
 | `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history, and the newest parity verdicts (`parity`, never part of the rule) |
 | `v1/competitor/scoreboard.json` | `competitor score` | gains the `trial` key (aggregates only), with `parity`, `serving`, `serving_why` and `note` |
-| `v1/predictions/trial-pass.json` | the predict pass, in the same commit as `latest.json` | the beside record of a file made in an issue's window for the issue's own day (docs/predict.md, "The trial on the passes") |
+| `v1/predictions/trial-pass.json` | the predict pass, in the same commit as `latest.json` | the beside record of a file made in an issue's window for the issue's own day, schema 2 with its held set since stage 3 (docs/predict.md, "The trial on the passes") |
 
 - The index, the fits and the switch state are read through the publisher, as the pair index is;
   the per-issue files never change and are read from the public copy.
@@ -552,12 +556,14 @@ line names that count, and the pass serves only from a fit that has it (DECISION
   that fails (the host answering with an error) makes no C that run, rather than a C made with
   the wrong fit; the backfill makes it the next run.
 
-### Parity: the pass's C against the job's (stage 2)
+### Parity: the pass's C against the job's (stage 2, the held set: stage 3)
 
 At each paired commit the job reads the pass's beside record from that commit
 (`raw.githubusercontent.com/<live>/<sha>/v1/predictions/trial-pass.json`, the sha cached): a 404 is
-"no record"; any other failure raises, so the C file is made next run (DECISIONS2 1). The C file
-gains a `pass` block with one verdict:
+"no record"; any other failure raises, so the C file is made next run (DECISIONS2 1). It reads
+records of schema 1 (stage 2) and 2 (stage 3, with the held set); a schema-2 record whose held or
+inside list is not a list of its own rows, or that has no gate, does not read. The C file gains a
+`pass` block with one verdict:
 
 - `none`: no record of this file (a 404, or a record of another file, its `generated_at` compared
   as a time);
@@ -572,16 +578,47 @@ gains a `pass` block with one verdict:
   and its content digest, which the record names `content`, where both sides know one); a fit
   unknown or newer than the file could have had; a newer cycle; a district in one set only;
   another A or C; snow or ice beyond the rounding; a served cell whose C is not A with no step,
-  or a step that is not the record's C (T-N2); a file that served C with no record.
+  or a step that is not the record's C (T-N2); a file that served C with no record. Stage 3 adds:
+  a schema-1 record that says C was served (only stage-2 code writes one, and it served C on the
+  whole country); a step on a row the record holds at A; a row the record does not hold in a state
+  under the evidence gate by the record's own fit (its `state_days` under 3, or its `state_neff`
+  missing or under 20; every row with no in-season fit), or over the key bound; and a gate under
+  the job's own settings (`least`'s days or effective count lower, or its key bound higher). A held
+  row's C is still compared with `c_job`; with no step it is no fault. The pass's other verdicts
+  (each state's own clauses, `district_max`) need its serving model, so the job carries them for
+  the board and never trusts them for scoring.
 
 The C file's `c` is what the public saw wherever the record of that file says C was served,
 whatever the verdict (the step's C on a cell with a step, else A, which C rounded to), else
-`c_job`. The score run puts the newest verdicts (day, issue, verdict, faults) in `switch.json`'s
+`c_job`. Stage 3 (DECISIONS3): a file made while the job's own switch state said C (the newest
+entry of `switch.json`'s history at or before the file's `generated_at` is a switch) scores what it
+showed on every row, whatever its record says or if it is missing (a 404, a record that does not
+read, a record of another file, one that says A): the step's C where it has one, else A, held rows
+included. Before a switch nothing changes: `c_job`, so the rule is still earned on the whole
+country's C, as locked. A switch state that does not read makes no C file that run (the backfill
+makes it next run). The `pass` block of a schema-2 record also counts its `held` rows and gives
+each state's `[active, held at A, held inside a serving state, the pass's verdict]` (`states`). The score run puts the newest verdicts (day, issue, verdict, faults) in `switch.json`'s
 `parity` and in the scoreboard's `parity` with their counts, causes and the newest faults' rows,
 and warns on a fault. The pass serves C only while the newest 10 compared issues number at least 4, all within
 the last 10 school days, with no fault (the parity gate). The scoreboard's `serving` is what the
 newest issue's file served by its record, with `serving_why`, and its `note` says so when
 `switch.json` says C and that issue served A.
+
+Stage 3 adds to the scoreboard, display only: `held`, where the newest issue's pass would serve C
+(or serves it, once it served C): each state's active rows, rows at A, rows at A inside a serving
+state, the pass's verdict, and the alert days, effective count and key of the file's own fit;
+`served_share`, the rule's 8 measures of A and C on the scored rows of the states that would serve
+with their share of the rows and of the schools; and `moved_last6`, the rows of the newest 6
+closing storms (the revert's window) and how many of them C moved off A. The admin's trial section
+shows them under "Where the trial would serve" ("serves" after a switch). The switch proves C on
+the whole country and serves it on a part: with every state live at one key, the states that
+would serve hold under a fifth of the alert-day rows at key 0 and under half at -0.5 (the truth
+critique's measure, 18.2% and 44.0% on a looser reading that served more states), and Missouri,
+whose two closing storms the rule needs, serves only up to a key of -0.25. The switch proves no
+single state. After a switch the revert scores
+what was published (above): on every held row C equals A, so the revert's margin comes from the
+served states' rows alone, and storms from before the switch in its window still score the whole
+country's `c_job`.
 
 On every board A stays A's chain: `served.ours_on` takes a trial step off (its points and its
 late start) before scoring "ours", so the pairs' A, the live board, the leaderboard's A and the C
