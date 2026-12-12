@@ -66,13 +66,13 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'The National Weather Service forecast does not change blizzard, cold, hurricane or tropical storm warning days. It does not change private schools either, since they have no district. When the test step below is on, it can change blizzard and cold warning days.',
     ]),
     section('Keeping days off normal', [
-      'Before the test step, no district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them.',
-      'We also keep the whole country’s alert-day chances in a normal range. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check. If it fails, the step is left out until a check passes.',
+      'Before the test step, no district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them. Where the test step would take a district over 6, it is left out there.',
+      'We also keep the whole country’s alert-day chances in a normal range. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check, one state at a time. Where a state fails it, the step is left out there until a check passes.',
     ]),
     section('A test step: this winter’s alert days', [
-      'We are testing one more step on alert days. It learns from how often districts in each state closed on this winter’s alert days.',
+      'We are testing one more step on alert days. It learns from how often districts in each state closed on this winter’s alert days. It is used only in a state where it has learned from 3 or more of them. In the rest of the country, the chance has no test step.',
       'It also uses past winters’ alert days and a NOAA forecast of snow and ice. That forecast blends many other forecasts. The night chart uses it too.',
-      'The step is on only after it did better than the chance without it, on this winter’s school days. We check that every school day.',
+      'The step is on only after it did better than the chance without it, over the whole country this winter. We check that every school day.',
       'It turns off for the rest of the winter if it falls behind on the latest storms. It also stays off while our daily check is late or finds a problem.',
       'When it is on, it can start the evening before, between 6:30 and 10:30 PM on the school’s clock.',
       'When it moves a chance, the school’s page shows it as its own step, after the others.',

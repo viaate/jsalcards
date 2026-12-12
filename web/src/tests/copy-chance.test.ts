@@ -902,6 +902,29 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
     expect(sections.join(' ')).toContain('Before the test step, it never goes above');
   });
 
+  it('says where the test step works, true before and after a switch (stage 3)', () => {
+    const page = howCopy.sections
+      .flatMap((section) => section.blocks)
+      .flatMap((block) => ('p' in block ? [block.p] : []))
+      .join(' ');
+    for (const sentence of [
+      'Where the test step would take a district over 6, it is left out there.',
+      'The test step has the same check, one state at a time.',
+      'Where a state fails it, the step is left out there until a check passes.',
+      'It is used only in a state where it has learned from 3 or more of them.',
+      'In the rest of the country, the chance has no test step.',
+      'The step is on only after it did better than the chance without it, over the whole country this winter.',
+    ]) {
+      expect(page).toContain(sentence);
+      expect([sentence, problems(sentence, 'src/copy-how.ts')]).toEqual([sentence, []]);
+      expect(unnamedDenials(sentence)).toEqual([]);
+      expect(unscopedOrders(sentence)).toEqual([]);
+    }
+    // Stage 2's words, false once a state can fail its own check while another serves.
+    expect(page).not.toContain('If it fails, the step is left out until a check passes.');
+    expect(page).not.toContain('on this winter’s school days');
+  });
+
   it('gives the District of Columbia its article, as no state name takes one', () => {
     expect(trialSaid('District of Columbia', 0)).toContain(
       'No alert day in the District of Columbia has counted yet this winter.',

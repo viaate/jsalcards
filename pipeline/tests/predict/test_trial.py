@@ -519,3 +519,12 @@ def test_a_fit_without_state_neff_keeps_its_sha256_and_one_with_it_verifies() ->
     tampered = {**new.entry(), "state_neff": {"OH": 25.0}}
     with pytest.raises(trial.TrialError, match="not its own sha256"):
         trial.fit_of(tampered)
+
+
+def test_the_how_page_names_min_state_days() -> None:
+    # Stage 3: the How page says the test step is used only in a state where it learned from
+    # this many alert days; the words cannot drift from the setting.
+    how = (PIPELINE.parent / "web" / "src" / "copy-how.ts").read_text(encoding="utf-8")
+    found = re.findall(r"has learned from (\d+) or more of them", how)
+    assert found == [str(trial.load_settings().serving.min_state_days)]
+    assert "In the rest of the country, the chance has no test step." in how

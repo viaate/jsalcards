@@ -1410,4 +1410,23 @@ describe('the test step (stage 2)', () => {
     const c = stepsView(withStep(without, 20));
     expect(c?.headline).toMatch(/add up|parts/u);
   });
+
+  it('renders a held district’s day as the same day with no trial line (stage 3)', () => {
+    // A district the held set keeps at A carries no step: its panel is A's, word for word, as
+    // the same day's with the step taken off.
+    const read = { fc: null, snow: 4.7, feels: 12, ice: null, held: 'low' } as const;
+    const held = input(classDay(30, [snow(-9), cold(1, 12)], read), 0.22);
+    const stepped = withStep(held, 7);
+    const why = stepped.detail.why;
+    if (why === null) throw new Error('no why');
+    const back: StepsInput = {
+      ...stepped,
+      chance: stepped.chance - 7 / 100,
+      detail: detail({ ...why, reasons: why.reasons.filter((r) => r.kind !== 'trial') }),
+      lines: stepped.lines.slice(0, -1),
+    };
+    expect(stepsView(back)).toEqual(stepsView(held));
+    expect(JSON.stringify(stepsView(held))).not.toContain('trial');
+    expect(stepsView({ ...back, source: null })).toEqual(stepsView({ ...held, source: null }));
+  });
 });
