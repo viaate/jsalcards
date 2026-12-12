@@ -47,6 +47,10 @@ nothing of the district.
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
 `web/scripts/fetch-live.mjs` fetched into `web/.live/` just before (the preview's build step).
+The writing itself runs in a Node process of its own (`web/tools/school-pages-writer.ts`), which
+loads `web/src/pages/` from source with Node's loader alone, whatever process runs the build: the
+e2e specs build in Playwright's workers, whose loader once handed a build a module it was still
+writing, empty (CI, Dec 7 and Dec 12).
 They are rebuilt with every deploy, and the site is deployed about every 5 minutes (below), so
 the raw HTML that crawlers and AI tools read is at most about 10 minutes behind the live files.
 

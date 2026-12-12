@@ -18,8 +18,8 @@
  * answers the root alone, so a visit to a school's address always gets the school's page.
  *
  * The pages are made with the school panel's own modules (src/data/school-day.ts and the rest),
- * which are typed for the browser: they are loaded here when the pages are written, by Node from
- * their source, so this file's types (tsconfig.node.json) stay Node's.
+ * by the pages' writer (tools/school-pages-writer.ts): a Node process of its own, which loads them
+ * from their source, apart from whatever process runs the build (an e2e worker, say).
  *
  * In a build that names a live root (VITE_SNOWLIGHT_LIVE_ROOT, and its second root), each school
  * page also names the live refresh (src/pages/live.ts): one small script, bundled here on its own
@@ -27,11 +27,10 @@
  * status and chance out again from the live files for a visitor with JavaScript on. The map's
  * scripts, its first script among them, are untouched.
  */
+import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { build } from 'vite';
 import type { Plugin, ResolvedConfig } from 'vite';
@@ -39,8 +38,7 @@ import type { Plugin, ResolvedConfig } from 'vite';
 import { plainPath } from '../src/data/paths.ts';
 import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
 import { listDataFiles } from './data-files.ts';
-import { stagedNaming } from './school-names.ts';
-import type { NameFixes } from '../src/text/school-names.ts';
+import type { PagesJob, PagesReply } from './school-pages-writer.ts';
 
 /** What decides whether the site is open, and so whether the pages are built. */
 export interface SiteOpenInput {
@@ -93,77 +91,6 @@ export function stagedFiles(dataDir: string): StagedFiles | null {
   const meta = files.find((file) => plainPath(file) === META);
   const detailsIndex = files.find((file) => plainPath(file) === DETAILS_INDEX);
   return meta === undefined || detailsIndex === undefined ? null : { meta, detailsIndex };
-}
-
-/** The builder's inputs and outputs (src/pages/build.ts; tests/school-pages.test.ts holds the two to one shape). */
-export interface PagesInputs {
-  readonly meta: unknown;
-  readonly detailsIndex: unknown;
-  readonly shard: (name: string) => unknown;
-  readonly fixes: NameFixes;
-  readonly alike: readonly string[];
-  readonly closings: unknown;
-  readonly predictions: unknown;
-  readonly standing: unknown;
-  readonly builtAt: Date;
-  readonly css: string;
-  readonly live?: string;
-}
-
-export interface PagesBuilder {
-  readonly PAGE_CSS: string;
-  /** Hands each file to `write` as it is made; returns the counts for the build's log. */
-  buildPages(inputs: PagesInputs, write: (file: string, text: string) => void): object;
-}
-
-function readJson(file: string): unknown {
-  return JSON.parse(readFileSync(file, 'utf8')) as unknown;
-}
-
-/** A live file's JSON, or null when it is not there or does not parse. */
-function liveJson(dir: string, file: string): unknown {
-  try {
-    return readJson(path.join(dir, file));
-  } catch {
-    return null;
-  }
-}
-
-/** The pages' style sheet's address: named by its content, as the site's other files are. */
-export function cssPath(css: string): string {
-  return `/pages/page.${createHash('sha256').update(css).digest('hex').slice(0, 10)}.css`;
-}
-
-/** The inputs for the directory staged in `dataDir` and the live files in `liveDir`. */
-export function pagesInputs(
-  dataDir: string,
-  staged: StagedFiles,
-  liveDir: string,
-  builtAt: Date,
-  css: string,
-): PagesInputs {
-  const folder = path.join(dataDir, path.dirname(staged.detailsIndex));
-  const { fixes, alike } = stagedNaming(dataDir);
-  const predictions = liveJson(liveDir, 'predictions/latest.json');
-  const stamp = standingStamp(predictions);
-  return {
-    meta: readJson(path.join(dataDir, staged.meta)),
-    detailsIndex: readJson(path.join(dataDir, staged.detailsIndex)),
-    shard: (name) => readJson(path.join(folder, name)),
-    fixes,
-    alike,
-    closings: liveJson(liveDir, 'live/closings.json'),
-    predictions,
-    standing: stamp === null ? null : liveJson(liveDir, `predictions/standing/${stamp}.json`),
-    builtAt,
-    css: cssPath(css),
-  };
-}
-
-/** The standing file's stamp a predictions file names (data/standing.ts), or null. */
-export function standingStamp(predictions: unknown): string | null {
-  const stamp = (predictions as { standing?: unknown } | null)?.standing;
-  return typeof stamp === 'string' && /^[0-9a-f]{12}$/u.test(stamp) ? stamp : null;
 }
 
 /** The directory's stamp, as staged meta.json gives it (src/pages/build.ts reads the same). */
@@ -228,50 +155,41 @@ export async function liveScript(
   throw new Error('school pages: bundling src/pages/live-entry.ts gave no script');
 }
 
-/** A writer of files under `outDir`, each folder made once. */
-export function pagesWriter(outDir: string): (file: string, text: string) => void {
-  const made = new Set<string>();
-  return (file, text) => {
-    const target = path.join(outDir, file);
-    const folder = path.dirname(target);
-    if (!made.has(folder)) {
-      mkdirSync(folder, { recursive: true });
-      made.add(folder);
-    }
-    writeFileSync(target, text);
-  };
-}
-
-let hooked = false;
-
 /**
- * Lets Node load the site's modules from their source: their relative imports name no extension
- * ("../copy-format") or a folder ("../types/generated"), as the bundler reads them.
+ * Writes the pages in a Node process of its own (tools/school-pages-writer.ts says why); the
+ * counts it sends back, for the build's log.
  */
-function hookSiteImports(): void {
-  if (hooked) return;
-  hooked = true;
-  registerHooks({
-    resolve(specifier, context, nextResolve) {
-      try {
-        return nextResolve(specifier, context);
-      } catch (error) {
-        if (!/^\.\.?\//u.test(specifier) || /\.[cm]?[jt]s$/u.test(specifier)) throw error;
-        try {
-          return nextResolve(`${specifier}.ts`, context);
-        } catch {
-          return nextResolve(`${specifier}/index.ts`, context);
-        }
+function runWriter(job: PagesJob): Promise<object> {
+  return new Promise((resolve, reject) => {
+    const child = fork(
+      path.join(job.root, 'tools', 'school-pages-writer.ts'),
+      [JSON.stringify(job)],
+      {
+        // Node's own loader alone: none of this process's flags, and none of its loader hooks.
+        execArgv: [],
+        stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      },
+    );
+    let reply: PagesReply | null = null;
+    child.on('message', (message) => {
+      reply = message as PagesReply;
+    });
+    child.once('error', reject);
+    // After the channel closes, so every message it carried has come.
+    child.once('close', (code, signal) => {
+      if (reply === null) {
+        reject(
+          new Error(
+            `school pages: the writer stopped (${String(code ?? signal)}) and said nothing`,
+          ),
+        );
+      } else if ('error' in reply) {
+        reject(new Error(`school pages: ${reply.error}`));
+      } else {
+        resolve(reply.summary);
       }
-    },
+    });
   });
-}
-
-/** The builder, loaded from its source under `root` (the web folder). */
-export async function loadBuilder(root: string): Promise<PagesBuilder> {
-  hookSiteImports();
-  const url = pathToFileURL(path.join(root, 'src', 'pages', 'build.ts')).href;
-  return (await import(url)) as PagesBuilder;
 }
 
 export interface SchoolPagesOptions {
@@ -312,21 +230,29 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           staged: staged !== null,
         });
         if (!open || staged === null) return;
-        const builder = await loadBuilder(options.root);
-        const liveDir = options.liveDir ?? path.join(options.root, '.live');
-        const read = pagesInputs(dataDir, staged, liveDir, new Date(), builder.PAGE_CSS);
-        const write = pagesWriter(path.resolve(config.root, config.build.outDir));
+        const outDir = path.resolve(config.root, config.build.outDir);
+        const job: PagesJob = {
+          root: options.root,
+          dataDir,
+          staged,
+          liveDir: options.liveDir ?? path.join(options.root, '.live'),
+          builtAt: new Date().toISOString(),
+          outDir,
+        };
         // The live refresh, in a build that names a live root.
         const roots = liveRoots(config.env as Readonly<Record<string, unknown>> | undefined);
-        const stamp = stampOf(read.meta);
-        let inputs = read;
+        const stamp = stampOf(
+          JSON.parse(readFileSync(path.join(dataDir, staged.meta), 'utf8')) as unknown,
+        );
+        let live: string | undefined;
         if (roots.length > 0 && stamp !== null) {
           const script = await liveScript(options.root, { roots, stamp });
-          write(script.path.slice(1), script.code);
-          inputs = { ...read, live: script.path };
+          const target = path.join(outDir, script.path.slice(1));
+          mkdirSync(path.dirname(target), { recursive: true });
+          writeFileSync(target, script.code);
+          live = script.path;
         }
-        const summary = builder.buildPages(inputs, write);
-        write(inputs.css.slice(1), builder.PAGE_CSS);
+        const summary = await runWriter(live === undefined ? job : { ...job, live });
         config.logger.info(`school pages: ${JSON.stringify(summary)}`);
       },
     },

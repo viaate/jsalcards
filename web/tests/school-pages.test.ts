@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 
@@ -41,8 +43,10 @@ import {
   schoolPath,
   slugOf,
 } from '../src/pages/slug';
-import { PAGE_PATHS, cssPath, schoolPages, siteOpen, standingStamp } from '../tools/school-pages';
-import type { PagesBuilder, SiteOpenInput } from '../tools/school-pages';
+import { PAGE_PATHS, schoolPages, siteOpen } from '../tools/school-pages';
+import type { SiteOpenInput } from '../tools/school-pages';
+import { cssPath, standingStamp } from '../tools/school-pages-writer';
+import type { PagesBuilder } from '../tools/school-pages-writer';
 import {
   BELINDER,
   BORDER_STAR,
@@ -223,6 +227,63 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
         expect(open, file).toContain(file);
       }
       for (const locked of [1, 2, 3, 4]) expect(written(locked)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('writes the pages in a process of its own, whatever the building process has loaded', () => {
+    // An e2e worker's loader once handed its build src/pages/slug.ts empty, and the build stopped:
+    // "The requested module './slug.ts' does not provide an export named 'INDEX_PATH'" (CI, Dec
+    // 12). Here the building process's own loader hands the module out empty, as that one did.
+    const root = mkdtempSync(path.join(tmpdir(), 'school-pages-own-process-'));
+    try {
+      const data = path.join(root, 'public', 'data');
+      mkdirSync(path.join(data, 'schools', 'details'), { recursive: true });
+      writeFileSync(path.join(data, 'schools', 'meta.json'), JSON.stringify(meta()));
+      writeFileSync(
+        path.join(data, 'schools', 'details', 'index.json'),
+        JSON.stringify(detailsIndex()),
+      );
+      writeFileSync(path.join(data, 'schools', 'details', '0.json'), JSON.stringify(shard()));
+      const indexFile = path.join(root, 'index.html');
+      writeFileSync(indexFile, '<p></p>');
+      const out = path.join(root, 'out');
+      mkdirSync(out);
+      const source = (file: string): string =>
+        JSON.stringify(pathToFileURL(path.join(WEB, file)).href);
+      const options = {
+        waitlistOff: true,
+        ship: true,
+        root: WEB,
+        indexFile,
+        liveDir: path.join(root, 'no-live'),
+      };
+      const config = {
+        root,
+        base: '/',
+        publicDir: path.join(root, 'public'),
+        build: { outDir: out, ssr: false },
+      };
+      // The build as vite runs it, in a Node process of its own, the plugin loaded from source.
+      const build = `
+        import { registerHooks } from 'node:module';
+        registerHooks({
+          load: (url, context, nextLoad) =>
+            url.endsWith('/src/pages/slug.ts')
+              ? { format: 'module', source: '', shortCircuit: true }
+              : nextLoad(url, context),
+        });
+        if ('INDEX_PATH' in (await import(${source('src/pages/slug.ts')}))) {
+          throw new Error('slug.ts came out whole');
+        }
+        const { schoolPages } = await import(${source('tools/school-pages.ts')});
+        const plugin = schoolPages(${JSON.stringify(options)});
+        plugin.configResolved({ ...${JSON.stringify(config)}, logger: { info: () => undefined } });
+        await plugin.closeBundle.handler();
+      `;
+      execFileSync(process.execPath, ['--input-type=module', '--eval', build], { stdio: 'pipe' });
+      expect(readdirSync(out).sort()).toEqual([...PAGE_PATHS, 'robots.txt'].sort());
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
