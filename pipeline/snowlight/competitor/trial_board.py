@@ -158,6 +158,26 @@ def state_days(items: Sequence[Item]) -> dict[str, int]:
     return {state: len(days) for state, days in sorted(found.items())}
 
 
+def state_neff(items: Sequence[Item]) -> dict[str, float]:
+    """Each state's effective count of the labeled district-days the fit counts (stage 3, Kish):
+    ``(sum w)^2 / sum w^2``, ``w`` each district-day's fit weight (half its schools at each of its
+    issues, :func:`snowlight.predict.trial.optimum`), to 3 decimals. Three days of one large
+    district count about 3, however many schools it has; 20 small districts on one day count
+    about 20 (docs/predict.md, "Where C serves")."""
+    weights: dict[str, dict[tuple[str, date], float]] = {}
+    for it in items:
+        days = weights.setdefault(it.row.state, {})
+        key = (it.row.leaid, it.row.day)
+        days[key] = days.get(key, 0.0) + it.row.w / 2.0
+    found: dict[str, float] = {}
+    for state, days in sorted(weights.items()):
+        w = np.array(list(days.values()), dtype=np.float64)
+        squares = float(np.sum(w**2))
+        if squares > 0:
+            found[state] = round(float(np.sum(w)) ** 2 / squares, 3)
+    return found
+
+
 def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation, the fits and the clock
     setup: trial_issue.Setup,
     items: Sequence[Item],
@@ -207,6 +227,7 @@ def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation
                 bound=setup.settings.model.refit_key_bound,
                 days=len({it.row.day for it in part}),
                 state_days=state_days(part),
+                state_neff=state_neff(part),
             )
         except trial.TrialError as error:
             _out(f"competitor: trial: no fit through {day}: {error}; the last good fit stays")

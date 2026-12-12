@@ -13,7 +13,7 @@ import pytest
 from competitor import test_places_truth as fixtures
 from competitor.test_pass import DAY, _index, _world, _zips
 from competitor.test_trial_pass import START, _c, _maker, _predictions, _settings, _setup
-from snowlight.competitor import cli, score, trial_board, trial_issue, trial_switch
+from snowlight.competitor import cli, score, trial_board, trial_issue, trial_score, trial_switch
 from snowlight.competitor.pairs import Issue
 from snowlight.live.publishers import DirPublisher
 from snowlight.predict import trial
@@ -158,8 +158,10 @@ def test_the_refit_takes_each_row_s_own_phase_and_leaves_out_rows_where_c_was_a(
         bound=setup.settings.model.refit_key_bound,
         days=1,
         state_days={row.row.state: 1},
+        state_neff={row.row.state: 1.0},
     )
     assert fit.state_days == {row.row.state: 1}  # stage 2: the state's labeled days it counted
+    assert fit.state_neff == {row.row.state: 1.0}  # stage 3: one district-day counts one
     assert fit.keys == alone.keys
     assert fit.sha256 == alone.sha256
     # Only rows where C was A: no fit.
@@ -352,3 +354,36 @@ def test_a_switch_or_a_revert_writes_one_warning_line(
     assert found.key["serving"] == "A"
     assert found.key["since"] == "2026-12-08T13:00:00Z"
     assert "::warning::competitor: trial: switch through 2026-12-07" in capsys.readouterr().out
+
+
+def _item(leaid: str, day: date, issue: str, schools: int, state: str = "MO") -> trial_board.Item:
+    row = trial_score.Row(
+        leaid=leaid,
+        state=state,
+        region="midwest",
+        day=day,
+        issue=issue,
+        w=float(schools),
+        y=1,
+        a=0.1,
+        c=0.2,
+    )
+    return trial_board.Item(row, 3.0, 0.0, 0.0, 0.0)
+
+
+def test_state_neff_counts_district_days_by_their_school_weight() -> None:
+    # Stage 3 (DECISIONS3 3): the evidence a state's key learned from, as an effective count of
+    # labeled district-days (Kish), each district-day weighted as the fit weights it.
+    days = [DAY + timedelta(days=d) for d in range(3)]
+    # One district of 60 schools on 3 days, at both issues: 3, however large it is.
+    one = [_item("2900001", d, i, 60) for d in days for i in ("evening", "morning")]
+    assert trial_board.state_neff(one) == {"MO": 3.0}
+    # 20 districts of one school each on one day: 20.
+    small = [_item(f"29{k:05d}", DAY, "evening", 1) for k in range(20)]
+    assert trial_board.state_neff(small) == {"MO": 20.0}
+    # Mixed: one district of 60 and ten of 1 on one day: 70^2 / (60^2 + 10) = 1.357.
+    mixed = [_item("2999999", DAY, "evening", 60), *small[:10]]
+    assert trial_board.state_neff(mixed) == {"MO": round(70**2 / (60**2 + 10), 3)}
+    # Each state on its own.
+    both = [*one, _item("1900001", DAY, "evening", 4, state="IA")]
+    assert trial_board.state_neff(both) == {"IA": 1.0, "MO": 3.0}
