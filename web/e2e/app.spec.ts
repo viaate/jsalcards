@@ -3293,15 +3293,22 @@ test.describe('with data staged', () => {
       await page.locator('button.menu-button').click();
       await expect(menu, name).toHaveCount(0);
       // 3:30 PM in Kansas City, with no reload: its schools on Tuesday, which has no row for
-      // them, so only the East's two closings stay lit, and the map names Tuesday alone.
+      // them, so only the East's two closings stay lit, and the map names Tuesday alone. The
+      // page's clock is stepped on to the turn, and again whenever it is found short of it, until
+      // the line says so: Playwright's clock can fall back after a step, when a run of its own
+      // timers it had begun before the step ends after it and sets the clock back to where that
+      // run began, and the page must then relight when its clock reaches the turn once more.
       const turn = Date.parse('2026-01-12T21:30:05Z');
-      for (let step = 0; step < 5; step += 1) {
-        const left = turn - (await page.evaluate(() => Date.now()));
-        if (left <= 0) break;
-        await page.clock.fastForward(left);
-        await page.waitForTimeout(250);
-      }
-      await expect(line, name).toHaveText('Showing Tuesday', { timeout: 30_000 });
+      await expect
+        .poll(
+          async () => {
+            const left = turn - (await page.evaluate(() => Date.now()));
+            if (left > 0) await page.clock.fastForward(left);
+            return page.evaluate(() => document.querySelector('.map-day')?.textContent ?? null);
+          },
+          { message: name, timeout: 30_000 },
+        )
+        .toBe('Showing Tuesday');
       await expect(counts.nth(0).locator('.count'), name).toHaveText(format.number(2));
       await expect(counts.nth(1).locator('.count'), name).toHaveCount(0);
       await page.locator('button.menu-button').click();
