@@ -1008,23 +1008,57 @@ class TrialRun:
         return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
 
     def line(self, plan: Plan | None, out: Sequence[tuple[int, int, int]], built_s: float) -> str:
-        """The pass's one trial line."""
+        """The pass's one trial line: how many active districts C was computed for, how many it
+        moves (or would move, dry) where C serves, how many the held set keeps at A, and each
+        state's verdict (at most 6 named)."""
         health = self.health
         if plan is None:
             return f"predict: trial: no C this pass ({health.get('why') or 'no open phase'})"
-        moved = sum(1 for _k, a, c in out if a != c)
+        moved = sum(1 for k, a, c in out if a != c and not plan.held_at(k))
+        held = sum(1 for k, _a, _c in out if plan.held_at(k))
         fit = "base" if plan.fit is None else f"{plan.fit.through} ({plan.fit.sha256[:12]})"
-        state = "C served" if plan.served else f"would serve A ({plan.why})"
-        if plan.served:
-            state = f"served C on {moved:,}"
+        state = f"served C on {moved:,}" if plan.served else f"would serve A ({plan.why})"
         return (
             f"predict: trial ({'served' if plan.served else 'dry'}): {plan.day} "
             f"{'morning' if plan.morning else 'evening'}: C on {len(out):,} active districts, "
-            f"{moved:,} {'moved' if plan.served else 'would move'}; fit {fit}, cycle "
+            f"{moved:,} {'moved' if plan.served else 'would move'}, {held:,} held at A "
+            f"({_states_said(plan, out)}); fit {fit}, cycle "
             f"{plan.read.cycle:%Y-%m-%dT%HZ} (stepped {plan.read.stepped}), read "
             f"{plan.read.ms / 1000:.1f} s, ready at +{health.get('ready_s')} s, built at "
             f"+{built_s:.1f} s; {state}"
         )
+
+    def counted(self, plan: Plan | None, out: Sequence[tuple[int, int, int]]) -> None:
+        """The pass health's held rows and served states, once the file's active districts are
+        known (stage 3)."""
+        if plan is None or not self.health:
+            return
+        self.health["held"] = sum(1 for k, _a, _c in out if plan.held_at(k))
+        self.health["states"] = sorted(s for s, v in plan.verdicts.items() if v == SERVES)
+
+
+def _states_said(plan: Plan, out: Sequence[tuple[int, int, int]]) -> str:
+    """Each state with an active district's verdict, serving states first, then by active
+    districts; at most 6 named."""
+    active: dict[str, int] = {}
+    for k, _a, _c in out:
+        state = plan.states[k] if 0 <= k < len(plan.states) else None
+        if state is not None:
+            active[state] = active.get(state, 0) + 1
+    if plan.held is None:
+        return "no held set: every district held"
+    named = sorted(
+        (s for s in active if s in plan.verdicts),
+        key=lambda s: (plan.verdicts[s] != SERVES, -active[s], s),
+    )
+    if not named:
+        return "no state with an active district can take C"
+    said = [
+        f"{s} {'serves' if plan.verdicts[s] == SERVES else 'held: ' + plan.verdicts[s]}"
+        for s in named[:6]
+    ]
+    more = f", and {len(named) - 6} more" if len(named) > 6 else ""  # noqa: PLR2004
+    return "; ".join(said) + more
 
 
 def _raise(error: Exception) -> None:

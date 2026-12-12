@@ -585,3 +585,35 @@ def test_a_late_start_is_no_time_for_the_pass(tmp_path: Path) -> None:
     assert made.health["ready_s"] == 0.0
     assert made.health["at"] == "2026-01-14T13:40:00+00:00"
     assert timedelta(0) == timedelta(seconds=0)
+
+
+def test_a_same_stamp_directory_of_other_content_reads_the_serving_model_s_own(
+    tmp_path: Path,
+) -> None:
+    # DECISIONS3 1 (safety B1): the pass keeps its serving model by the directory's stamp, so a
+    # directory republished with the same stamp and other content still makes the file on the
+    # model's indexes. The trial's read, C and the held set index that same edition: the worker
+    # is handed the model's directory, never the newer one, and the record names it.
+    clock = fz.Clock("2026-01-14T02:40:00")
+    host = MemoryHost()
+    run = known_pass(tmp_path, clock, host)
+    made = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)))
+    run.trial = made
+    first = replace(run.directory(), content_sha256="a" * 64)
+    run.directory = lambda: first
+    assert cli.one_pass(run, grid=True) == 0
+    other = replace(first, content_sha256="b" * 64)
+    assert other.stamp == first.stamp
+    run.directory = lambda: other
+    clock.to("2026-01-14T02:55:00")
+    assert cli.one_pass(run, grid=True) == 0
+    reader = made.reader
+    assert isinstance(reader, trial_serve.ScriptedRead)
+    assert reader.started is not None
+    started = reader.started[0]
+    assert started is not None
+    assert started.content == "a" * 64
+    record = json.loads(host.files[RECORD])
+    assert record["directory"]["content"] == "a" * 64
+    assert made.latched is None
+    assert _lined(host.files[KEY])  # one edition throughout: C still serves

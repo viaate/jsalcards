@@ -7,6 +7,7 @@ district, value and file here is made up."""
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any, cast
 
 import numpy as np
@@ -18,6 +19,7 @@ from predict.test_why_steps import _model
 from snowlight.competitor import mapping, places, trial_issue
 from snowlight.competitor.pairs import Issue, PairFile
 from snowlight.predict import (
+    cli,
     drill,
     forecast_adjust,
     outlook_live,
@@ -520,3 +522,212 @@ def test_a_step_is_a_trial_reason_of_the_district_s_state(model: ServeModel) -> 
     served = plan(model, served=True, fits=(fit(),))
     step = served.line(1, 7, None)
     assert step == TrialReason(kind="trial", points=7, state="MO", days=3)
+
+
+# --- stage 3: the held set in the file's making --------------------------------------------
+
+
+def _day_json(file: PredictionsFile, k: int) -> list[Any]:
+    found: list[Any] = json.loads(file.to_json_bytes())["districts"][k]["days"]
+    return found
+
+
+def test_a_held_district_carries_no_step_and_its_day_is_a_s_byte_for_byte(
+    model: ServeModel,
+) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    out: list[tuple[int, int, int]] = []
+    kept: dict[tuple[int, date], Forecast] = {}
+    held = replace(served, held=frozenset({1}))
+    c_file = forecast_file(
+        model,
+        np.full((len(world.DISTRICTS), 2), int(WeatherClass.SNOW_WARNING), dtype=np.int64),
+        DAYS,
+        EVENING,
+        closed_on=lambda _d: None,
+        last=None,
+        forecasts=Forecasts({DAYS[0]: {1: forecast(6.0), 2: forecast(0.5)}}),
+        adjust=True,
+        trial=held,
+        trial_out=out,
+        trial_a=kept,
+    )
+    a_file = made(model)
+    moved = {k for k, a, c in out if a != c}
+    assert 1 in moved  # C would move it: the hold is what keeps it at A
+    assert _day_json(c_file, 1) == _day_json(a_file, 1)
+    stepped = {
+        e.district for e in c_file.districts if trial_line(cast(Forecast, e.days[0])) is not None
+    }
+    assert stepped == moved - {1}
+    # A's day of every stepped cell is kept as the pass made it, and reads back from the file.
+    assert set(kept) == {(k, DAYS[0]) for k in stepped}
+    for (k, _day), a_day in kept.items():
+        assert a_day == a_file.districts[k].days[0]
+        shown = cast(Forecast, c_file.districts[k].days[0])
+        assert without_trial(shown).p_no_school == a_day.p_no_school
+        assert without_trial(shown).p_delay == a_day.p_delay
+        assert without_trial(shown).why == a_day.why
+
+
+def test_c_is_noted_for_every_active_district_held_or_not(model: ServeModel) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    every: list[tuple[int, int, int]] = []
+    none: list[tuple[int, int, int]] = []
+    made(model, trial_plan=served, out=every)
+    all_held = replace(served, held=None)
+    c_file = made(model, trial_plan=all_held, out=none)
+    assert every == none
+    assert every
+    assert c_file.to_json_bytes() == made(model).to_json_bytes()
+
+
+def test_a_district_from_held_to_served_makes_no_previous_chance(model: ServeModel) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    first = made(model, trial_plan=replace(served, held=frozenset({1})))
+    regime = TrialLast(first.generated_at, served.regime)
+    later = EVENING + timedelta(minutes=30)
+    now_served = plan(model, served=True, fits=(fit(),), made=later)
+    on = made(model, trial_plan=now_served, at=later, last=first, last_regime=regime)
+    day = cast(Forecast, on.districts[1].days[0])
+    assert trial_line(day) is not None
+    assert round(day.p_no_school * 100) != round(
+        cast(Forecast, first.districts[1].days[0]).p_no_school * 100
+    )
+    assert day.previous is None  # A to C is no change in the weather
+
+
+def test_a_district_from_served_to_held_makes_no_previous_chance(model: ServeModel) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    first = made(model, trial_plan=served)
+    assert trial_line(cast(Forecast, first.districts[1].days[0])) is not None
+    regime = TrialLast(first.generated_at, served.regime)
+    later = EVENING + timedelta(minutes=30)
+    held = replace(plan(model, served=True, fits=(fit(),), made=later), held=frozenset({1}))
+    back = made(model, trial_plan=held, at=later, last=first, last_regime=regime)
+    day = cast(Forecast, back.districts[1].days[0])
+    assert trial_line(day) is None
+    assert day.previous is None  # C to A is no change in the weather either
+
+
+def test_the_frozen_header_names_no_trial_when_every_moved_district_is_held(
+    model: ServeModel,
+) -> None:
+    served = plan(model, served=True, fits=(fit(),))
+    out: list[tuple[int, int, int]] = []
+    made(model, trial_plan=served, out=out)
+    moved = frozenset(k for k, a, c in out if a != c)
+    assert moved
+    lined = SimpleNamespace(trial_plan=served, trial_out=out)
+    assert cli._trial_frozen(lined) == f"C {served.regime}"  # type: ignore[arg-type]
+    every = SimpleNamespace(trial_plan=replace(served, held=moved), trial_out=out)
+    assert cli._trial_frozen(every) is None  # type: ignore[arg-type]
+    unknown = SimpleNamespace(trial_plan=replace(served, held=None), trial_out=out)
+    assert cli._trial_frozen(unknown) is None  # type: ignore[arg-type]
+
+
+def _judge(model: ServeModel) -> trial_serve.Judge:
+    anchor = model.anchor
+    assert anchor is not None
+    rules = anchor.settings.plausibility
+
+    def failing(c: np.ndarray, a: np.ndarray, days: np.ndarray) -> tuple[str, ...]:
+        assert anchor is not None
+        return serve._adjust_check(anchor, c, a, days, 0).failing
+
+    return trial_serve.Judge(
+        failing=failing,
+        bars=trial_serve.Bars(
+            rules.advisory_mean, rules.advisory_p99, rules.advisory_warning_mean, rules.district_max
+        ),
+        adjusting=True,
+    )
+
+
+def _switch(served: str) -> trial.SwitchState:
+    return trial.SwitchState(
+        rule=SETUP.rule_sha,
+        model=SETUP.model_id,
+        winter="2025-26",
+        served=served,
+        through=date(2026, 1, 13),
+        parity=tuple(
+            {"day": f"2026-01-{d:02d}", "issue": "evening", "verdict": "compared"}
+            for d in (9, 12, 13, 13)
+        ),
+    )
+
+
+def _run_plan(
+    model: ServeModel, served: str, fits: tuple[trial.Fit, ...], content: str = "content-1"
+) -> tuple[trial_serve.TrialRun, trial_serve.Plan | None]:
+    found = directory(model)
+
+    def blend(_d: trial_read.PassDirectory, day: date, top: datetime) -> trial_read.BlendRead:
+        return trial_serve.read_of(
+            day, top, found, SNOW, ICE, T7, np.arange(len(SNOW), dtype=np.int64)
+        )
+
+    reader = trial_serve.ScriptedRead(
+        files=lambda: trial_serve.files_of(_switch(served), fits), blend=blend
+    )
+    run = trial_serve.TrialRun(SETUP, "", reader, clock=lambda: 0.0)
+    run.start(found, DAYS, EVENING, 1)
+    return run, run.plan(model, EVENING, True, _judge(model), content)
+
+
+EVIDENCE: dict[str, Any] = {"state_days": {"MO": 3, "KS": 3}, "state_neff": {"MO": 25.0, "KS": 2.0}}
+
+
+def test_a_dry_plan_carries_the_held_set_and_its_line_names_the_states(model: ServeModel) -> None:
+    run, found = _run_plan(model, "A", (fit(keys={"MO|2025-26": -2.0}, **EVIDENCE),))
+    assert found is not None
+    assert not found.served
+    assert found.why == "switch.json says A"
+    assert found.held is not None
+    assert found.verdicts == {
+        "MO": trial_serve.SERVES,
+        "KS": "an effective count of 2.0 of 20",
+        "UT": "0 alert days of 3",
+    }
+    assert found.least == (3, 20.0, 1.0)
+    out: list[tuple[int, int, int]] = []
+    made(model, trial_plan=found, out=out)
+    run.counted(found, out)
+    line = run.line(found, out, 0.0)
+    assert "held at A (MO serves; KS held: an effective count of 2.0 of 20" in line
+    assert line.endswith("would serve A (switch.json says A)")
+    assert run.health["states"] == ["MO"]
+    assert run.health["held"] == sum(1 for k, _a, _c in out if found.held_at(k))
+
+
+def test_a_served_switch_with_no_live_state_is_dry_with_the_first_reason(
+    model: ServeModel,
+) -> None:
+    quiet = {"state_days": {"MO": 2}, "state_neff": {"MO": 25.0}}
+    _run, found = _run_plan(model, "C", (fit(keys={"MO|2025-26": -2.0}, **quiet),))
+    assert found is not None
+    assert not found.served
+    assert found.why == "no state has 3 alert days and an effective count of 20 this winter"
+    assert found.held == frozenset(trial_serve.candidates(found))
+    _run, ok = _run_plan(model, "C", (fit(keys={"MO|2025-26": -2.0}, **EVIDENCE),))
+    assert ok is not None
+    assert ok.served
+    assert ok.held == frozenset({0, 4})  # KS (its count) and UT (no days)
+
+
+def test_a_plan_whose_read_is_of_another_directory_than_the_serving_model_s_serves_a(
+    model: ServeModel,
+) -> None:
+    # DECISIONS3 1 (safety B1): the read and the plan's districts index the directory the worker
+    # was handed; a serving model of another content would index another edition. Served A,
+    # with no held set computed.
+    run, found = _run_plan(
+        model, "C", (fit(keys={"MO|2025-26": -2.0}, **EVIDENCE),), content="content-2"
+    )
+    assert found is not None
+    assert not found.served
+    assert found.why == trial_serve.OTHER_DIRECTORY
+    assert found.held is None
+    assert run.held_set is None
+    assert all(found.held_at(k) for k in range(len(found.states)))

@@ -165,6 +165,11 @@ class TrialPlan(Protocol):
         and an eligible school (the job's ``c_file`` keeps the same)."""
         ...
 
+    def held_at(self, index: int) -> bool:
+        """Whether the district is held at A (stage 3, where C serves): C is computed and noted
+        for it, but its day carries no trial step."""
+        ...
+
     def active(self, item: Forecast) -> float | None:
         """The day's warning input where C applies to it (``trial.active_of``), else ``None``."""
         ...
@@ -1737,6 +1742,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     trial: TrialPlan | None = None,
     trial_last: TrialLast | None = None,
     trial_out: list[tuple[int, int, int]] | None = None,
+    trial_a: dict[tuple[int, date], Forecast] | None = None,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
     ``private_classes`` (from :func:`unit_classes`) every served private school; ``fit``: what
@@ -1789,6 +1795,10 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     chance is never made across a regime change (C served on one file and not the other, or
     another fit or phase: ``trial_last``, the last file's regime this process knows), the
     level-moved rule's way. With no trial step in either file, nothing here changes a byte.
+    A district the plan holds at A (stage 3, ``trial.held_at``) is noted but never stepped: its
+    day is A's to the byte. ``trial_a``: where given (cleared first), A's own day of each cell
+    that took the step, as it was made before the step (the readers of A of this pass's file
+    take A from it, never from the file).
 
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
@@ -1915,6 +1925,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         )
     if trial_out is not None:
         trial_out.clear()
+    if trial_a is not None:
+        trial_a.clear()
     if trial is not None and trial.day in days:
         regime = (
             trial_last.regime
@@ -1933,12 +1945,15 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
                 lined,
                 regime,
                 trial_out,
+                trial_a,
             )
         except Exception as error:  # the dry C never touches the file; a served one is retried as A
             if trial.served:
                 raise
             if trial_out is not None:
                 trial_out.clear()
+            if trial_a is not None:
+                trial_a.clear()
             trial.failed(error)
     schools: tuple[SchoolForecast, ...] = ()
     table: tuple[Forecast | NoThreat, ...] = ()
@@ -1984,10 +1999,12 @@ def _with_trial(  # noqa: PLR0913, PLR0917 - the file's days, the plan and what 
     lined: frozenset[tuple[int, date]],
     regime: str | None,
     out: list[tuple[int, int, int]] | None,
+    kept: dict[tuple[int, date], Forecast] | None = None,
 ) -> None:
     """C on the trial's day (:func:`forecast_file`'s ``trial``): the day's active districts as
-    made (A), C for them all in one vector call, noted; where served and C is not A, the day is
-    made again with the trial's step (``calls``: each district's day as it was made)."""
+    made (A), C for them all in one vector call, noted; where served, C is not A and the district
+    is not held at A, the day is made again with the trial's step (``calls``: each district's day
+    as it was made), and A's day as made is kept in ``kept`` where the new day has the step."""
     d = days.index(trial.day)
     picked: list[tuple[int, int, float]] = []
     for index, entry in enumerate(entries):
@@ -2007,14 +2024,17 @@ def _with_trial(  # noqa: PLR0913, PLR0917 - the file's days, the plan and what 
     if not trial.served:
         return
     for index, a_k, c_k in zip(ks.tolist(), a.tolist(), c.tolist(), strict=True):
-        if c_k == a_k:
-            continue
+        if c_k == a_k or trial.held_at(index):
+            continue  # a held district carries no trial step: its day is A's
         same = (index, trial.day) in lined and regime == trial.regime
         made = calls[index](trial=(c_k, index, trial.line), trial_moved=not same)
         night = nights.get(trial.day, index) if nights is not None else None
         if night is not None:
             made = made.model_copy(update={"night": night})
         entry = entries[index]
+        a_day = entry.days[d]
+        if kept is not None and isinstance(a_day, Forecast) and trial_line(made) is not None:
+            kept[(index, trial.day)] = a_day
         changed = (*entry.days[:d], made, *entry.days[d + 1 :])
         entries[index] = entry.model_copy(update={"days": changed})
 

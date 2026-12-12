@@ -1843,6 +1843,10 @@ class _Made:
     """The trial's plan the file was made with (served or dry; ``None``: none)."""
     trial_out: list[tuple[int, int, int]] = field(default_factory=list)
     """Each active district's (k, A, C) of the published build (T-N4)."""
+    trial_a: dict[tuple[int, date], ServedForecast] = field(default_factory=dict)
+    """Stage 3: A's own day of each cell of the published build that took the trial's step, as
+    the pass made it before the step (empty while switch.json says A): the readers of A of this
+    file take A from here."""
     trial_record: bytes | None = None
     """The beside record (``predictions/trial-pass.json``), for a file the pairs job can pair."""
     trial_after: Callable[[], None] | None = None
@@ -2114,8 +2118,10 @@ def _trial_frozen(built: _Made) -> str | None:
     district; ``None`` otherwise (every pass before a switch: the record is as it was)."""
     plan = getattr(built, "trial_plan", None)  # a pass with no trial code holds none
     out = getattr(built, "trial_out", ())
-    if plan is None or not plan.served or not any(a != c for _k, a, c in out):
+    if plan is None or not plan.served:
         return None
+    if not any(a != c and not plan.held_at(k) for k, a, c in out):
+        return None  # stage 3: every district C moved is held at A, so no day has a step
     return f"C {plan.regime}"
 
 
@@ -2729,7 +2735,14 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     trial_run = run.trial
     plan = _trial_plan(run, model, now) if outlook is None else None
     current: list[trial_serve.Plan | None] = [plan]
-    outs: dict[int, tuple[list[tuple[int, int, int]], trial_serve.Plan | None]] = {}
+    outs: dict[
+        int,
+        tuple[
+            list[tuple[int, int, int]],
+            trial_serve.Plan | None,
+            dict[tuple[int, date], ServedForecast],
+        ],
+    ] = {}
     if outlook is not None:
         chances, forecast_at = outlook(after)
     elif serve.reasons and model.terms.fits:
@@ -2738,12 +2751,13 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     elif adjust:
         forecasts = _forecasts(run, model, days, now)
 
-    def make_with(
+    def make_with(  # noqa: PLR0913, PLR0917 - the step, the nights, the plan and what it notes
         fit: Fit,
         nights: Nights,
         used: trial_serve.Plan | None,
         noted_here: dict[tuple[int, date], Noted],
         out: list[tuple[int, int, int]],
+        kept: dict[tuple[int, date], ServedForecast],
     ) -> PredictionsFile:
         return forecast_file(
             model,
@@ -2770,14 +2784,16 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             trial=used,
             trial_last=trial_run.last if trial_run is not None else None,
             trial_out=out if used is not None else None,
+            trial_a=kept,
         )
 
     def make(fit: Fit, nights: Nights) -> PredictionsFile:
         out: list[tuple[int, int, int]] = []
+        kept: dict[tuple[int, date], ServedForecast] = {}
         used = current[0]
-        found = make_with(fit, nights, used, noted, out)
+        found = make_with(fit, nights, used, noted, out, kept)
         fits[id(found)] = fit
-        outs[id(found)] = (out, used)
+        outs[id(found)] = (out, used, kept)
         return found
 
     def recorded(made: PredictionsFile) -> dict[str, Any]:
@@ -2791,8 +2807,8 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         }
 
     def trial_of(made: PredictionsFile, built: _Made, nights: Nights) -> _Made:
-        out, used = outs.get(id(made), ([], None))
-        built.trial_plan, built.trial_out = used, out
+        out, used, kept = outs.get(id(made), ([], None, {}))
+        built.trial_plan, built.trial_out, built.trial_a = used, out, kept
         if trial_run is None or used is None:
             return built
         content = learn.content_key(model.directory)
@@ -2801,6 +2817,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         )
 
         def said() -> None:
+            trial_run.counted(used, out)
             _out(trial_run.line(used, out, trial_run.clock() - (trial_run.t0() or 0.0)))
             if not used.served and _dry_build_due(trial_run, used):
                 # The size's worst case: every district that can take C steps, the held set
@@ -2964,6 +2981,7 @@ def _trial_dry_build(
             trial_serve.Plan | None,
             dict[tuple[int, date], Noted],
             list[tuple[int, int, int]],
+            dict[tuple[int, date], ServedForecast],
         ],
         PredictionsFile,
     ],
@@ -2983,7 +3001,7 @@ def _trial_dry_build(
     first, carried = next(_fit_steps(nights, keep_records=serve.reasons))
     out: list[tuple[int, int, int]] = []
     made, data, _carry, _failed = _made(
-        lambda fit, wanted: make_with(fit, wanted, plan, {}, out), first, carried
+        lambda fit, wanted: make_with(fit, wanted, plan, {}, out, {}), first, carried
     )
     PredictionsFile.from_json_bytes(data)  # the strict parse the pass gives its file
     steps = sum(
