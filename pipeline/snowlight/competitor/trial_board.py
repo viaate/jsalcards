@@ -333,22 +333,40 @@ def serving_of(files: Sequence[CFile]) -> tuple[str, str | None]:
     return "A", None
 
 
-def held_of(files: Sequence[CFile]) -> dict[str, Any] | None:
+def held_of(files: Sequence[CFile], fits: Sequence[trial.Fit] = ()) -> dict[str, Any] | None:
     """Where the newest issue's pass would serve C, or serves it (stage 3, display only): the
     newest C file whose pass block carries the held set (schema 2): its day, issue, what was
-    served, the rows held at A and each state's [active, held, held inside, verdict]. ``None``
+    served, the rows held at A, and each state's active rows, rows at A, rows at A inside a
+    state that serves, the pass's verdict, and the fit's alert days, effective count and key
+    there (the C file's own fit, ``None`` where it is the base or not in ``fits``). ``None``
     before stage 3's first record."""
     for cf in sorted(files, key=lambda f: (f.day, f.issue is Issue.MORNING), reverse=True):
         passed = cf.passed
         if passed is None or not isinstance(passed.get("states"), dict):
             continue
+        sha = None if cf.fit is None else cf.fit.get("sha256")
+        fit = next((f for f in fits if f.sha256 == sha), None)
+        winter = trial.winter_of(cf.day)
+        states: dict[str, Any] = {}
+        for state, entry in dict(passed["states"]).items():
+            if not isinstance(entry, list) or len(entry) != 4:  # noqa: PLR2004 - the block's
+                continue
+            states[state] = {
+                "active": entry[0],
+                "at_a": entry[1],
+                "inside": entry[2],
+                "why": entry[3],
+                "days": None if fit is None else fit.state_days.get(state, 0),
+                "neff": None if fit is None else fit.state_neff.get(state),
+                "key": None if fit is None else fit.keys.get(f"{state}|{winter}"),
+            }
         return {
             "day": cf.day.isoformat(),
             "issue": cf.issue.value,
             "served": passed.get("served"),
             "held": passed.get("held"),
             "rows": passed.get("rows"),
-            "states": dict(passed["states"]),
+            "states": states,
         }
     return None
 
@@ -360,7 +378,7 @@ def serving_states(held: Mapping[str, Any] | None) -> list[str]:
     return sorted(
         state
         for state, entry in dict(held.get("states") or {}).items()
-        if isinstance(entry, list) and entry and entry[-1] == "serves"
+        if isinstance(entry, Mapping) and entry.get("why") == "serves"
     )
 
 
@@ -523,7 +541,7 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
     key["parity"] = parity_board(every)
     # Stage 3 (display only): where the newest pass would serve C, the rule's measures on those
     # states' rows, and the revert window's rows C moved.
-    held = held_of(every)
+    held = held_of(every, [*fits, *added])
     if held is not None:
         key["held"] = held
         key["served_share"] = served_share(found.rows, serving_states(held))

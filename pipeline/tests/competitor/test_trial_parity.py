@@ -511,18 +511,32 @@ def test_the_pass_block_and_scoreboard_count_held_rows_per_state() -> None:
     assert made.passed["states"] == {"NY": [1, 1, 0, "key +1.50 over +1.0"]}
     again = trial_issue.from_bytes(trial_issue.to_bytes(made))
     assert again.passed == made.passed
-    board = trial_board.held_of([made])
+    board = trial_board.held_of([made], (fit,))
     assert board == {
         "day": DAY.isoformat(),
         "issue": "morning",
         "served": "A",
         "held": 1,
         "rows": 1,
-        "states": {"NY": [1, 1, 0, "key +1.50 over +1.0"]},
+        "states": {
+            "NY": {
+                "active": 1,
+                "at_a": 1,
+                "inside": 0,
+                "why": "key +1.50 over +1.0",
+                "days": 3,
+                "neff": 25.0,
+                "key": 1.5,
+            }
+        },
     }
     assert trial_board.serving_states(board) == []
-    serving = {**board, "states": {"NY": [1, 0, 0, "serves"]}}
+    serving = {**board, "states": {"NY": {**board["states"]["NY"], "why": "serves"}}}
     assert trial_board.serving_states(serving) == ["NY"]
+    # Without the fit (the base, or not in fits.json) the fit's numbers are not known.
+    unknown = trial_board.held_of([made])
+    assert unknown is not None
+    assert unknown["states"]["NY"]["days"] is None
     # A C file before stage 3 (no held set in its pass block) shows nothing new.
     assert trial_board.held_of([replace(made, passed={"verdict": "compared"})]) is None
 
