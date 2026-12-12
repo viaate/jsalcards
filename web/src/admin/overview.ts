@@ -145,15 +145,30 @@ export async function readIssues(
 
 export interface ChanceRow {
   readonly district: number;
-  readonly chance: number;
+  /** The chance of no school on the file's first day, which the list is sorted by. */
+  readonly today: number;
+  /**
+   * On the file's second day: null without one, or with no forecast for the district that day
+   * (no threat).
+   */
+  readonly tomorrow: number | null;
 }
 
+/**
+ * The predictions file at a glance. The map shows each school one of the file's days, its map
+ * day (data/map-day.ts): the first until 3:30 PM on the school's own clock, the second from then.
+ * So the counts and the list name each day by its date, and the list gives both days' chances:
+ * late in the day, a school's light on the site is the second.
+ */
 export interface PredictionSummary {
   readonly generatedAt: string;
+  /** The file's first day and its second (null without one), as local dates. */
+  readonly todayDate: LocalDate;
+  readonly tomorrowDate: LocalDate | null;
   /** Districts at 50% or more, for the file's first day and its second (null without one). */
   readonly today: number;
   readonly tomorrow: number | null;
-  /** The 20 highest chances of no school on the first day, highest first. */
+  /** The 20 highest chances of no school on the first day, highest first, each with its second. */
   readonly top: readonly ChanceRow[];
 }
 
@@ -173,16 +188,20 @@ export function summarizePredictions(file: PredictionsFile): PredictionSummary {
     const first = chanceOn(forecast.days[0]);
     const second = chanceOn(forecast.days[1]);
     if (first !== null) {
-      rows.push({ district: forecast.district, chance: first });
+      rows.push({ district: forecast.district, today: first, tomorrow: second });
       if (first >= 0.5) today++;
     }
     if (second !== null && second >= 0.5) tomorrow++;
   }
-  rows.sort((a, b) => b.chance - a.chance || a.district - b.district);
+  rows.sort((a, b) => b.today - a.today || a.district - b.district);
+  // A checked file (map-day.ts parsePredictions) holds at least one day.
+  const secondDay = file.days[1] ?? null;
   return {
     generatedAt: file.generated_at,
+    todayDate: file.days[0] ?? '',
+    tomorrowDate: secondDay,
     today,
-    tomorrow: file.days.length > 1 ? tomorrow : null,
+    tomorrow: secondDay === null ? null : tomorrow,
     top: rows.slice(0, 20),
   };
 }

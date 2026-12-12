@@ -160,30 +160,52 @@
       </div>
       <div class="tile">
         <span class="value">{accountFormat.number(predictions.today)}</span><span class="label"
-          >{adminCopy.overview.today}</span
+          >{accountFormat.dayChoice(adminCopy.overview.today, predictions.todayDate)}</span
         >
       </div>
-      {#if predictions.tomorrow !== null}
+      {#if predictions.tomorrow !== null && predictions.tomorrowDate !== null}
         <div class="tile">
           <span class="value">{accountFormat.number(predictions.tomorrow)}</span><span class="label"
-            >{adminCopy.overview.tomorrow}</span
+            >{accountFormat.dayChoice(adminCopy.overview.tomorrow, predictions.tomorrowDate)}</span
           >
         </div>
       {/if}
     </div>
     {#if predictions.top.length > 0}
+      {@const second = predictions.tomorrowDate}
       <h3 class="sub">{adminCopy.overview.top}</h3>
-      <ol class="top">
-        {#each predictions.top as row (row.district)}
-          <li>
-            <span
-              >{names?.(row.district) ??
-                accountFormat.target('district', String(row.district))}</span
-            >
-            <span class="muted">{accountFormat.percent(row.chance)}</span>
-          </li>
-        {/each}
-      </ol>
+      <p class="muted note">{accountFormat.topNote(predictions.todayDate)}</p>
+      <div class="scroll">
+        <table class="top" data-testid="overview-top">
+          <thead>
+            <tr>
+              <th>{adminCopy.overview.district}</th>
+              <th>{accountFormat.listedDay(predictions.todayDate)}</th>
+              {#if second !== null}
+                <th>{accountFormat.listedDay(second)}</th>
+              {/if}
+            </tr>
+          </thead>
+          <tbody>
+            {#each predictions.top as row (row.district)}
+              <tr>
+                <td
+                  >{names?.(row.district) ??
+                    accountFormat.target('district', String(row.district))}</td
+                >
+                <td>{accountFormat.percent(row.today)}</td>
+                {#if second !== null}
+                  <td class:muted={row.tomorrow === null}
+                    >{row.tomorrow === null
+                      ? adminCopy.overview.noThreat
+                      : accountFormat.percent(row.tomorrow)}</td
+                  >
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   {/if}
 </section>
@@ -263,21 +285,32 @@
 </section>
 
 <style>
-  .sub {
+  /* After the tiles: outranks the admin view's own h3 margin (AdminView.svelte). */
+  .tiles + .sub {
     margin-top: 16px;
   }
 
-  .top {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 4px 16px;
-    margin: 0;
-    padding: 0 0 0 20px;
-    font-size: 13px;
+  .note {
+    margin: 0 0 8px;
+    font-size: 12px;
   }
 
-  .top li span:first-child {
-    margin-right: 8px;
+  /* Each district's name, then its chance on each of the file's days: as wide as they need, not
+     the admin view's full width, and spaced apart. Each rule outranks the admin view's own for
+     tables (AdminView.svelte), which load after these. */
+  .scroll .top {
+    width: auto;
+  }
+
+  .scroll .top th,
+  .scroll .top td {
+    padding: 5px 32px 5px 0;
+  }
+
+  .scroll .top th + th,
+  .scroll .top td + td {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .issues {

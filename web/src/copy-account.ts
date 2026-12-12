@@ -143,6 +143,10 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     today: 'Districts at 50% or more today',
     tomorrow: 'Districts at 50% or more tomorrow',
     top: 'Highest chances',
+    /** The list's first column; the others are headed by their days' dates. */
+    district: 'District',
+    /** The list's second day when it is not a school day (`no_threat`: no school anywhere that day). */
+    noThreat: 'No school',
     closings: 'Closings file',
     manual: 'Manual statuses on now',
     busyNetworks: 'Networks with 5 or more sign-ups in a day this week',
@@ -677,7 +681,10 @@ function busyNetwork(network: string, count: number, utcDate: string): string {
   return `${network}: ${format.number(count)} sign-ups on ${format.day(utcDate)}`;
 }
 
-/** "Today (Tue, Oct 20)": a day the form offers, with its date in the school's zone. */
+/**
+ * "Today (Tue, Oct 20)": a day the form offers, with its date in the school's zone, or a count of
+ * the chances' day with the date the file gives it.
+ */
 function dayChoice(label: string, localDate: string): string {
   return `${label} (${format.day(localDate)})`;
 }
@@ -685,6 +692,14 @@ function dayChoice(label: string, localDate: string): string {
 /** "Today and tomorrow (Wed, Oct 21 and Thu, Oct 22)": both days, with their dates. */
 function bothChoice(label: string, today: string, tomorrow: string): string {
   return `${label} (${format.day(today)} and ${format.day(tomorrow)})`;
+}
+
+/**
+ * "Sorted by Thu, Dec 10. …": the order of the highest chances, by the file's first day, and why
+ * the site can show a school the second.
+ */
+function topNote(localDate: string): string {
+  return `Sorted by ${format.day(localDate)}. From 3:30 PM on a school’s own clock, the map shows its next day.`;
 }
 
 /** A chance as a whole percent: "72%". */
@@ -802,6 +817,7 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   scoredDay,
   dayChoice,
   bothChoice,
+  topNote,
   busyNetwork,
   number: (n: number): string => format.number(n),
   score,
