@@ -6723,8 +6723,10 @@ the directory (S1), on one worker thread the pass never waits past: two futures,
 `switch.json` and `fits.json` from the live host (with the live host's token, `ETag`s kept, a 304
 read as unchanged) and `config/trial.yaml`'s `serve` at this code's branch head (the job's own
 token, `contents: read`; read alone, stage 3: only exactly `auto` lets C serve, any other value, a
-missing key or a document that is not a mapping is `off`, and only a copy that does not arrive or
-is not YAML keeps the run's own value, so no later setting can blind the kill switch), and one for
+missing key or a document that is not a mapping is `off`; a copy that is not YAML, a slip anywhere
+in it, is read by its top-level `serve:` lines alone, `off` where any says other than `auto`; only a
+copy that does not arrive, or is not YAML with every `serve:` line `auto` or none, keeps the run's
+own value, so no later setting can blind the kill switch), and one for
 the blend's 24-hour window for the open C day (the same
 fields, cycles and step-back as the competitor job's own read, under `max_read_bytes`, one message
 under `max_message_bytes`, `workers` at once). Every read ends by `hold_seconds` (15) from its

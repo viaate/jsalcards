@@ -159,10 +159,32 @@ def test_a_readable_head_copy_whose_serve_is_not_auto_is_off(line: str) -> None:
 
 
 def test_an_unparseable_head_copy_keeps_the_run_s_own_kill_switch() -> None:
-    # A head copy that is not YAML (or not UTF-8) is not read: the run keeps its own value.
-    for body in (b"serve: [auto\n", b"\xff\xfe serve: off"):
+    # A head copy that is not UTF-8 is not read, nor one that is not YAML whose serve lines
+    # all say auto (or that has none): the run keeps its own value.
+    text = trial.CONFIG_PATH.read_text(encoding="utf-8")
+    slip = text + "\nnewer: [1\n"
+    for body in (b"\xff\xfe serve: off", slip.encode(), b"other: [1\n"):
         found = tf.reader(tf.Bucket(), tf.api_with(None, None, body)).files()
         assert found.kill is None
+
+
+@pytest.mark.parametrize(
+    "serve",
+    ["off", "off  # for the night", "'off'", "disabled", "[auto", "Auto", ""],
+    ids=["off", "comment", "quoted", "disabled", "list-slip", "capital", "empty"],
+)
+def test_a_head_copy_with_a_slip_elsewhere_still_reads_its_serve_line(serve: str) -> None:
+    # Safety review: an operator who sets ``serve: off`` and slips anywhere else in the file
+    # (here a broken list after it, a tab, a second document) still stops C for the run.
+    text = trial.CONFIG_PATH.read_text(encoding="utf-8").replace("serve: auto", f"serve: {serve}")
+    for slip in ("\nnewer: [1\n", "\n\tnewer: 1\n", "\n---\nother: 1\n"):
+        assert trial.serve_of(text + slip) == "off", slip
+        found = tf.reader(tf.Bucket(), tf.api_with(None, None, (text + slip).encode())).files()
+        assert found.kill == "off"
+    auto = trial.CONFIG_PATH.read_text(encoding="utf-8")
+    for slip in ("\nnewer: [1\n", "\n---\nother: 1\n"):
+        assert trial.serve_of(auto + slip) is None
+    assert trial.serve_of(auto.replace("serve: auto", "serve: 'auto'  # yes") + "\n[") is None
 
 
 def test_a_failed_read_keeps_the_last_good_copy_and_says_it_is_not_fresh() -> None:

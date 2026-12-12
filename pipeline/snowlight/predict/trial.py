@@ -31,6 +31,7 @@ the live host by then (DECISIONS 4, L-B2), and of the issue's own winter.
 import hashlib
 import json
 import math
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -218,14 +219,30 @@ class Settings(_Settings):
 def serve_of(text: str) -> str | None:
     """The kill switch of a ``trial.yaml``'s text, read alone (the branch head's copy, stage 3):
     ``auto`` only where ``serve`` is exactly ``auto``; ``off`` for any other value, a missing
-    key or a document that is not a mapping; ``None`` where the text is not YAML (the run keeps
-    its own value). No other setting is read, so no later setting can blind the kill switch."""
+    key or a document that is not a mapping. Where the text is not YAML (a slip anywhere in
+    it), its top-level ``serve:`` lines alone: ``off`` where any says other than ``auto``, else
+    ``None`` (the run keeps its own value). No other setting is read, so no later setting can
+    blind the kill switch."""
     try:
         body = yaml.safe_load(text)
     except yaml.YAMLError:
-        return None
+        said = [_bare(found.group(1)) for found in SERVE_LINE.finditer(text)]
+        return "off" if any(value != "auto" for value in said) else None
     value = body.get("serve") if isinstance(body, dict) else None
     return "auto" if isinstance(value, str) and value == "auto" else "off"
+
+
+SERVE_LINE: Final = re.compile(r"^serve:(.*)$", re.MULTILINE)
+"""A top-level ``serve:`` line of a ``trial.yaml`` that is not YAML (:func:`serve_of`)."""
+
+
+def _bare(value: str) -> str:
+    """A ``serve:`` line's value as written: its comment, its spaces and one pair of quotes
+    off."""
+    found = re.sub(r"\s+#.*$", "", value).strip()
+    if len(found) > 1 and found[0] == found[-1] and found[0] in "'\"":
+        found = found[1:-1]
+    return found
 
 
 def read_settings(text: str) -> Settings:
