@@ -194,8 +194,17 @@ def test_the_serving_block_moves_neither_sha() -> None:
         text.replace("dry_run: true", "dry_run: false")
         .replace("hold_seconds: 15", "hold_seconds: 9")
         .replace("parity_min: 4", "parity_min: 7")
+        .replace("min_state_days: 3", "min_state_days: 5")
+        .replace("min_state_neff: 20", "min_state_neff: 40")
+        .replace("max_state_key: 1.0", "max_state_key: 0.5")
     )
     assert changed.serving != base.serving
+    # Stage 3's settings of where C serves are in the serving block too (test 19).
+    assert (
+        changed.serving.min_state_days,
+        changed.serving.min_state_neff,
+        changed.serving.max_state_key,
+    ) == (5, 40.0, 0.5)
     assert trial.rule_sha256(changed) == trial.rule_sha256(base) == trial.TRIAL_RULE_SHA256
     assert trial.model_sha256(changed) == trial.model_sha256(base)
 
@@ -484,5 +493,29 @@ def test_a_fit_without_state_days_keeps_its_sha256_and_one_with_them_verifies() 
     assert new.sha256 != old.sha256
     assert trial.fit_of(new.entry()).state_days == {"OH": 2}
     tampered = {**new.entry(), "state_days": {"OH": 3}}
+    with pytest.raises(trial.TrialError, match="not its own sha256"):
+        trial.fit_of(tampered)
+
+
+def test_a_fit_without_state_neff_keeps_its_sha256_and_one_with_it_verifies() -> None:
+    # Every fit before stage 3 has no state_neff: its body, so its sha256, is as it was, and
+    # serving holds every state on it (docs/predict.md, "Where C serves").
+    old = trial.Fit(
+        through=date(2026, 12, 8),
+        made_at=datetime(2026, 12, 8, 13, tzinfo=UTC),
+        winter="2026-27",
+        model="m",
+        beta=(0.0,) * len(trial.GLOBALS),
+        keys={"OH|2026-27": 0.5},
+        rows=3,
+        days=1,
+        state_days={"OH": 1},
+    ).sealed()
+    assert "state_neff" not in old.body()
+    assert trial.fit_of(old.entry()) == old
+    new = replace(old, state_neff={"OH": 2.5}).sealed()
+    assert new.sha256 != old.sha256
+    assert trial.fit_of(new.entry()).state_neff == {"OH": 2.5}
+    tampered = {**new.entry(), "state_neff": {"OH": 25.0}}
     with pytest.raises(trial.TrialError, match="not its own sha256"):
         trial.fit_of(tampered)

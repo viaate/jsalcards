@@ -106,8 +106,9 @@ def test_the_files_are_read_with_etags_and_the_tokens_go_only_where_they_belong(
     assert first.switch_fresh
     assert first.fits == ()
     assert first.fits_fresh
-    # The code's trial.yaml does not read as settings: the kill switch is not taken from it.
-    assert first.kill is None
+    # The code's trial.yaml is read for its kill switch alone (stage 3): a copy holding only
+    # ``serve: off`` is off, though it does not read as settings.
+    assert first.kill == "off"
     second = read.files()
     assert second.switch == first.switch
     assert second.switch_fresh
@@ -130,6 +131,38 @@ def test_the_kill_switch_is_read_from_the_branch_head() -> None:
     assert found.switch is None
     assert found.switch_why == "none"
     assert found.switch_fresh
+
+
+def test_a_head_copy_of_trial_yaml_with_an_unknown_key_still_reads_its_kill_switch() -> None:
+    # Stage 3 (test 20): a newer trial.yaml at the branch head (a setting this run's code does
+    # not know) still gives its kill switch; only the ``serve`` line is read.
+    text = trial.CONFIG_PATH.read_text(encoding="utf-8")
+    for serve, kill in (("auto", "auto"), ("off", "off")):
+        newer = text.replace("serve: auto", f"serve: {serve}") + "\nnewer_setting: 1\n"
+        with pytest.raises(trial.TrialError):
+            trial.read_settings(newer)
+        found = tf.reader(tf.Bucket(), tf.api_with(None, None, newer.encode())).files()
+        assert found.kill == kill
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["serve: disabled", 'serve: "off "', "serve: Auto", "serve: 1", "serve: [auto]", "other: 1"],
+    ids=["disabled", "off-space", "capital", "number", "list", "missing"],
+)
+def test_a_readable_head_copy_whose_serve_is_not_auto_is_off(line: str) -> None:
+    # Anything but exactly ``auto`` at the branch head turns C off (a value the run's own
+    # settings would refuse, a trailing space, a number, a list or no ``serve`` at all).
+    text = trial.CONFIG_PATH.read_text(encoding="utf-8").replace("serve: auto", line)
+    found = tf.reader(tf.Bucket(), tf.api_with(None, None, text.encode())).files()
+    assert found.kill == "off"
+
+
+def test_an_unparseable_head_copy_keeps_the_run_s_own_kill_switch() -> None:
+    # A head copy that is not YAML (or not UTF-8) is not read: the run keeps its own value.
+    for body in (b"serve: [auto\n", b"\xff\xfe serve: off"):
+        found = tf.reader(tf.Bucket(), tf.api_with(None, None, body)).files()
+        assert found.kill is None
 
 
 def test_a_failed_read_keeps_the_last_good_copy_and_says_it_is_not_fresh() -> None:

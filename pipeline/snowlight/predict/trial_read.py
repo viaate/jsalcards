@@ -377,8 +377,8 @@ class TrialRead:
             try:
                 got = self._ask("trial.yaml", url, token)
                 if got.body is not None:
-                    kill = trial.read_settings(got.body.decode("utf-8")).serve
-            except Exception:  # an unreadable head copy keeps the run's own value
+                    kill = trial.serve_of(got.body.decode("utf-8"))
+            except Exception:  # an unreachable or unparseable head copy keeps the run's own value
                 kill = None
         return Files(
             switch=switch,

@@ -190,6 +190,13 @@ class ServingSettings(_Settings):
     row_bytes: int = Field(ge=0)
     row_gzip_bytes: int = Field(ge=0)
     dry_build_seconds: float = Field(gt=0)
+    min_state_days: int = Field(ge=1)
+    """Stage 3: C serves only in a state whose fit counted this many alert days this winter
+    (``Fit.state_days``)."""
+    min_state_neff: float = Field(gt=0)
+    """Stage 3: and this effective count of labeled district-days (``Fit.state_neff``)."""
+    max_state_key: float = Field(ge=-10, le=10)
+    """Stage 3: a state whose key is above this is held at A whole (C itself never changes)."""
 
 
 class Settings(_Settings):
@@ -206,6 +213,19 @@ class Settings(_Settings):
         """``serve: off`` unquoted is YAML's false: it is the kill switch, never unreadable
         (an unreadable branch-head copy would keep the run's own value)."""
         return "off" if value is False else value
+
+
+def serve_of(text: str) -> str | None:
+    """The kill switch of a ``trial.yaml``'s text, read alone (the branch head's copy, stage 3):
+    ``auto`` only where ``serve`` is exactly ``auto``; ``off`` for any other value, a missing
+    key or a document that is not a mapping; ``None`` where the text is not YAML (the run keeps
+    its own value). No other setting is read, so no later setting can blind the kill switch."""
+    try:
+        body = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return None
+    value = body.get("serve") if isinstance(body, dict) else None
+    return "auto" if isinstance(value, str) and value == "auto" else "off"
 
 
 def read_settings(text: str) -> Settings:
@@ -518,6 +538,10 @@ class Fit:
     state_days: Mapping[str, int] = field(default_factory=dict)
     """Stage 2: each state's distinct finished days of this winter with a labeled active row the
     fit counted (the trial step's ``days``); empty on every fit before stage 2."""
+    state_neff: Mapping[str, float] = field(default_factory=dict)
+    """Stage 3: each state's effective count of the labeled district-days the fit counted,
+    ``(sum w)^2 / sum w^2`` with ``w`` each district-day's fit weight (Kish); empty on every fit
+    before stage 3 (serving then holds every state)."""
 
     def body(self) -> dict[str, Any]:
         """The fit as fits.json holds it, less its sha256 (``state_days`` only where it holds
@@ -534,6 +558,8 @@ class Fit:
         }
         if self.state_days:
             found["state_days"] = {k: int(v) for k, v in sorted(self.state_days.items())}
+        if self.state_neff:
+            found["state_neff"] = {k: float(v) for k, v in sorted(self.state_neff.items())}
         return found
 
     def sealed(self) -> "Fit":
@@ -549,6 +575,7 @@ class Fit:
             days=self.days,
             sha256=_digest(self.body()),
             state_days=dict(self.state_days),
+            state_neff=dict(self.state_neff),
         )
 
     def entry(self) -> dict[str, Any]:
@@ -574,6 +601,7 @@ def fit_of(entry: Mapping[str, Any]) -> Fit:
             days=int(entry["days"]),
             sha256=str(entry["sha256"]),
             state_days={str(k): int(v) for k, v in dict(entry.get("state_days", {})).items()},
+            state_neff={str(k): float(v) for k, v in dict(entry.get("state_neff", {})).items()},
         )
     except (KeyError, TypeError, ValueError) as error:
         raise TrialError(f"a fit does not read: {type(error).__name__}") from error
@@ -731,6 +759,7 @@ def refit(  # noqa: PLR0913 - the model, the rows and what the fit is stamped wi
     bound: float,
     days: int,
     state_days: Mapping[str, int] | None = None,
+    state_neff: Mapping[str, float] | None = None,
 ) -> Fit:
     """One in-season fit (:func:`optimum`) through ``through``, of ``through``'s winter.
 
@@ -762,6 +791,7 @@ def refit(  # noqa: PLR0913 - the model, the rows and what the fit is stamped wi
         rows=len(rows),
         days=days,
         state_days=dict(state_days or {}),
+        state_neff=dict(state_neff or {}),
     ).sealed()
 
 

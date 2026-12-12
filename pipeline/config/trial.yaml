@@ -65,3 +65,8 @@ serving:
   row_bytes: 64                # the projection's bytes per C cell served (raw, then gzip)
   row_gzip_bytes: 16
   dry_build_seconds: 30        # a dry build past this is reported as slow (it runs after publishing)
+  # Stage 3: where C serves (docs/predict.md, "Where C serves"). A state is live only with both
+  # of these in the fit, and is then judged on its own C; everything else serves A.
+  min_state_days: 3            # alert days of this winter with a labeled row the fit counted (state_days)
+  min_state_neff: 20           # and an effective count of labeled district-days, (sum w)^2 / sum w^2 by school weight (state_neff)
+  max_state_key: 1.0           # a state whose key is above this is held at A whole (C itself never changes)
