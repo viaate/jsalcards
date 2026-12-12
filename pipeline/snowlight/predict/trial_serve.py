@@ -1,6 +1,7 @@
 """C on the predict pass (stage 2, docs/predict.md "The trial on the passes"): which day, whether
-C is served or only recorded (the dry run), the plan the file is made with, C's plausibility,
-the size projection, the beside record, and the guard every main-thread step runs under.
+C is served or only recorded (the dry run), the plan the file is made with, where C serves (the
+held set, stage 3), the size projection, the beside record, and the guard every main-thread step
+runs under.
 
 **One computation for the dry run and for serving.** The plan (:class:`Plan`) holds what C needs
 for the one school day whose C phase is open (``D*``): the fit the job would use for the file
@@ -15,9 +16,18 @@ served only when the trial loaded, the kill switch is ``auto`` (at the run's sta
 branch head this pass), publishing is on, no trial step failed this run, this pass's
 ``switch.json`` says C for this rule, model and winter (a held copy only ever gives A), it is
 checked through a recent school day, the parity gate holds, an in-season fit with its
-``state_days`` is in this pass's ``fits.json``, C is plausible for that fit, the blend read is
-of this pass's directory and was ready (or a held read of ``D*`` at most ``hold_cycles`` hours
-older is), and the C file fits the budget at A's own first step.
+``state_days`` is in this pass's ``fits.json``, the blend read is of this pass's directory and
+was ready (or a held read of ``D*`` at most ``hold_cycles`` hours older is), the serving model is
+of that directory, the held set leaves some district serving, and the C file fits the budget at
+A's own first step.
+
+**Where C serves** (stage 3, :func:`held_of`, DECISIONS3): even then, only in a state with the
+evidence (``min_state_days`` alert days and an effective count of ``min_state_neff`` labeled
+district-days in the fit), a key no higher than ``max_state_key``, and C passing the serving
+model's own clauses on that state's own districts; inside such a state, never in a district of
+unknown exposure or one C would take over ``district_max``; and only while the mix actually
+served passes the national clauses. Every other district is held: it carries no trial step, and
+its day is A's to the byte. C is still computed and recorded for every active district.
 
 **Nothing here can darken a pass** (S3): every step runs under :meth:`TrialRun.guarded`, which
 on any exception latches the trial off for the run, says the step and the exception's type once,
@@ -35,6 +45,7 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.predict import blendwin, trial
+from snowlight.predict.anchor import implied_summary
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
 from snowlight.schemas.predictions import Forecast, PredictionsFile, TrialReason
@@ -51,6 +62,17 @@ EVENING: Final = time(3, 0)
 MORNING: Final = time(11, 0)
 CLASSES: Final = ("advisory", "warning", "cold")
 WARNING_CLASS: Final = 1
+SERVES: Final = "serves"
+"""A state's verdict where C serves there (else the verdict says why the state is held)."""
+STATE_CLAUSES: Final = ("advisory_mean", "advisory_p99", "advisory_warning_mean")
+"""The clauses a state is judged on (``district_max`` is held per district, never a state's)."""
+NOT_JUDGED: Final = "C's plausibility cannot be judged (no adjusted means)"
+A_FAILS: Final = "A's own plausibility check fails: C is not judged"
+A_NOT_ADJUSTED: Final = "A does not serve its adjusted means this pass: C is not judged"
+OTHER_DIRECTORY: Final = "the serving model is of another directory content"
+OTHER_ARRAYS: Final = "the serving model's arrays are not of this directory"
+NO_FIT: Final = "no in-season fit"
+HELD_FAILED: Final = "the held set failed"
 
 
 def _say(text: str) -> None:
@@ -164,11 +186,27 @@ class Plan:
     states: tuple[str | None, ...]
     failed: Callable[[Exception], None] = field(default=lambda _error: None, compare=False)
     """Called when the dry computation inside the file's making raised (the run's latch)."""
+    held: frozenset[int] | None = None
+    """Stage 3: the districts that can take C but are held at A (:func:`held_of`); ``None``
+    (every plan before its held set is computed, or where it failed) holds every district."""
+    verdicts: Mapping[str, str] = field(default_factory=dict)
+    """Each state with a district that can take C: :data:`SERVES`, or why it is held."""
+    inside: frozenset[int] = frozenset()
+    """The held districts of a state that serves (over ``district_max``, or exposure unknown)."""
+    least: tuple[int, float, float] | None = None
+    """The gate's settings the held set was computed with: ``min_state_days``,
+    ``min_state_neff`` and ``max_state_key`` (``None``: no held set)."""
 
     @property
     def regime(self) -> str:
         """What a previous chance is never made across: the fit and the phase."""
         return f"{'base' if self.fit is None else self.fit.sha256}/{self.morning}"
+
+    def held_at(self, index: int) -> bool:
+        """Whether the district is held at A (stage 3): every district while no held set is
+        known (any doubt means A)."""
+        held = self.held
+        return True if held is None else index in held
 
     def ok(self, index: int) -> bool:
         """A state with a climate region, snow on the grid and an eligible school (as the
@@ -263,11 +301,14 @@ def plan_of(  # noqa: PLR0913, PLR0917 - the day, the model, the fits, the read 
     )
 
 
-# --- plausibility (DECISIONS 11, DESIGN2 3.5) ---------------------------------------------------
+# --- where C serves (stage 3, docs/predict.md "Where C serves") ---------------------------------
 
 
 class AdjustCheckLike(Protocol):
     """What the serving model's own check (:class:`snowlight.predict.serve.AdjustCheck`) keeps."""
+
+    @property
+    def failing(self) -> tuple[str, ...]: ...
 
     @property
     def mean(self) -> Floats | None: ...
@@ -279,46 +320,247 @@ class AdjustCheckLike(Protocol):
     def days(self) -> Floats | None: ...
 
 
-def plausible(
+@dataclass(frozen=True, slots=True)
+class Bars:
+    """The plausibility clauses' bars (the serving anchor's ``plausibility``)."""
+
+    advisory_mean: float
+    advisory_p99: float
+    advisory_warning_mean: float
+    district_max: float
+
+    def of(self, clause: str) -> float:
+        """One clause's bar."""
+        return float(getattr(self, clause))
+
+
+@dataclass(frozen=True, slots=True)
+class Judge:
+    """The serving model's own plausibility clauses as C is judged on them (cli:
+    ``serve._adjust_check`` on its anchor, unchanged): ``failing(c_means, a_means, days)``
+    gives the clauses that fail over the districts whose days are known, each only where C
+    breaks its bar and comes to more than A's means do. ``adjusting``: A serves the adjusted
+    means this pass (the forecast adjustment on, the reasons' terms off), the means C is
+    judged against."""
+
+    failing: Callable[[Floats, Floats, Floats], Sequence[str]]
+    bars: Bars | None
+    adjusting: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Held:
+    """The held set of one (fit, model, directory, check): the districts that can take C but
+    are held at A, and each state's verdict."""
+
+    districts: frozenset[int]
+    """Every district that can take C and is held at A (every reason)."""
+    states: Mapping[str, str]
+    """Each state with a district that can take C: :data:`SERVES`, or why it is held."""
+    why: str | None
+    """Why no district serves (``None``: some district does)."""
+    backstop: tuple[str, ...] = ()
+    """The national clauses failing on the served mix (empty: it passes)."""
+    inside: frozenset[int] = frozenset()
+    """The held districts of a state that serves (over ``district_max``, or exposure unknown)."""
+
+
+def candidates(plan: Plan) -> list[int]:
+    """The districts that can take C: a state with a climate region from the LEAID and an
+    eligible school (the grid coverage aside, so the held set reads none of the pass's
+    snow values)."""
+    schools = plan.read.schools_d
+    return [
+        k
+        for k, state in enumerate(plan.states)
+        if state is not None and k < len(schools) and int(schools[k]) > 0
+    ]
+
+
+def _everything(plan: Plan, rows: Sequence[int], why: str) -> Held:
+    states = sorted({str(plan.states[k]) for k in rows})
+    return Held(frozenset(rows), dict.fromkeys(states, why), why)
+
+
+def _c_means(plan: Plan, a_mean: Floats, rows: Sequence[int]) -> Floats:
+    """C's class means per district (the centred approximation of C's winter mean, DECISIONS2
+    8): each class's adjusted mean as A, snow and ice at the model's centring, the warning flag
+    on the warning class only, the two phases' mean morning, the state's key and the fit's
+    globals; A where C does not apply."""
+    c_mean = a_mean.copy()
+    if not rows:
+        return c_mean
+    snow = float(np.expm1(plan.model.m_s))
+    ice = float(np.expm1(plan.model.m_i) / 10)
+    index = np.array(rows, dtype=np.int64)
+    keys = np.array(
+        [plan.keys.get(f"{plan.states[k]}|{plan.winter}", 0.0) for k in rows], dtype=np.float64
+    )
+    for j in range(min(len(CLASSES), a_mean.shape[1])):
+        a = np.clip(a_mean[index, j], 0.0, 1.0)
+        c_mean[index, j] = trial.chance(
+            plan.model,
+            a,
+            np.full(len(rows), snow),
+            np.full(len(rows), ice),
+            np.full(len(rows), 1.0 if j == WARNING_CLASS else 0.0),
+            np.full(len(rows), 0.5),
+            keys,
+            plan.beta,
+        )
+    return c_mean
+
+
+def _evidence(fit: trial.Fit, state: str, serving: trial.ServingSettings) -> str | None:
+    """Why a state's fit is not evidence enough (``None``: it is live, DECISIONS3 3)."""
+    days = int(fit.state_days.get(state, 0))
+    if days < serving.min_state_days:
+        return f"{days} alert day{'s' * (days != 1)} of {serving.min_state_days}"
+    neff = fit.state_neff.get(state)
+    if neff is None:
+        return "no effective count in the fit"
+    if not neff >= serving.min_state_neff:
+        return f"an effective count of {neff:.1f} of {serving.min_state_neff:g}"
+    return None
+
+
+def _clauses_why(  # noqa: PLR0913, PLR0917 - the clauses, the means, the days and the bars
+    failing: Sequence[str],
+    c: Floats,
+    a: Floats,
+    known: Floats,
+    mask: npt.NDArray[np.bool_],
+    bars: Bars,
+) -> str:
+    said_c = implied_summary(c, known, mask)
+    said_a = implied_summary(a, known, mask)
+    return ", ".join(
+        f"{clause} {said_c.get(clause, 0.0):.2f} > {bars.of(clause):g} and > A "
+        f"{said_a.get(clause, 0.0):.2f}"
+        for clause in failing
+    )
+
+
+def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in order
     plan: Plan,
     check: AdjustCheckLike | None,
-    judge: Callable[[Floats, Floats, Floats], Sequence[str]],
-) -> str | None:
-    """Why C fails the national plausibility clauses for its fit, or ``None``: each district's
-    C at each class's adjusted mean (A's level where not adjusted), snow and ice at the model's
-    centring, the warning flag on the warning class only, the two phases' mean morning, the
-    state's key and the fit's globals; A where C does not apply. ``judge(c_means, a_means,
-    days)`` is the serving model's own clauses (``serve._adjust_check``): a clause fails only
-    where C breaks it and comes to more than A's means do (the centred approximation of C's
-    winter mean, DECISIONS2 8)."""
-    if check is None or check.mean is None or check.level is None or check.days is None:
-        return "C's plausibility cannot be judged (no adjusted means)"
+    judge: Judge,
+    serving: trial.ServingSettings,
+    districts: int,
+) -> Held:
+    """Where C serves (DECISIONS3, in this order; each step only adds to the held set, and
+    any doubt holds everything):
+
+    1. the arrays are of the model's directory (``districts`` long), else everything is held;
+    2. A's own check passes and A serves the means it judged, else C is not judged;
+    3. the evidence: a state is live only with ``min_state_days`` alert days and an effective
+       count of ``min_state_neff`` labeled district-days in the fit (none in a fit without);
+    4. the key bound: a live state whose key is above ``max_state_key`` is held whole;
+    5. a district of a live state whose exposure is unknown is held;
+    6. each live state is judged on its own C: the three clauses on C over its districts that
+       can take C (known days), before any district hold; a state that fails is held whole;
+    7. ``district_max`` per district inside a state that passes (as A's own cap);
+    8. the national backstop: the clauses on the mix actually served; a failure holds all.
+    """
+    rows = candidates(plan)
+    if (
+        check is None
+        or check.mean is None
+        or check.level is None
+        or check.days is None
+        or judge.bars is None
+    ):
+        return _everything(plan, rows, NOT_JUDGED)
+    days = np.asarray(check.days, dtype=np.float64)
+    if not (
+        len(plan.states) == districts == days.shape[0] == len(plan.read.schools_d)
+        and check.mean.shape == check.level.shape == days.shape
+    ):
+        return _everything(plan, rows, OTHER_ARRAYS)
+    if check.failing:
+        return _everything(plan, rows, A_FAILS)
+    if not judge.adjusting:
+        return _everything(plan, rows, A_NOT_ADJUSTED)
+    fit = plan.fit
+    if fit is None:
+        return _everything(plan, rows, NO_FIT)
+    bars = judge.bars
     a_mean = np.where(np.isfinite(check.mean), check.mean, np.nan_to_num(check.level))
-    rows = [k for k in range(min(len(plan.states), a_mean.shape[0])) if plan.ok(k)]
-    c_mean = a_mean.copy()
-    if rows:
-        snow = float(np.expm1(plan.model.m_s))
-        ice = float(np.expm1(plan.model.m_i) / 10)
-        index = np.array(rows, dtype=np.int64)
-        keys = np.array(
-            [plan.keys.get(f"{plan.states[k]}|{plan.winter}", 0.0) for k in rows], dtype=np.float64
+    known = np.isfinite(days).all(axis=1)
+    by_state: dict[str, list[int]] = {}
+    for k in rows:
+        by_state.setdefault(str(plan.states[k]), []).append(k)
+    verdicts: dict[str, str] = {}
+    unproven: set[str] = set()
+    live: dict[str, list[int]] = {}
+    for state, ks in sorted(by_state.items()):
+        why = _evidence(fit, state, serving)
+        if why is not None:
+            unproven.add(state)
+        key = float(plan.keys.get(f"{state}|{plan.winter}", 0.0))
+        if why is None and key > serving.max_state_key:
+            why = f"key {key:+.2f} over {serving.max_state_key:+.1f}"
+        mine = [k for k in ks if known[k]]
+        if why is None and not mine:
+            why = "no district with known exposure"
+        if why is not None:
+            verdicts[state] = why
+            continue
+        live[state] = mine
+    # Each live state on its own C, before any district hold (DECISIONS3 6).
+    c_mean = _c_means(plan, a_mean, [k for ks in live.values() for k in ks])
+    level = np.nan_to_num(a_mean)
+    known_days = np.nan_to_num(days)
+    served: list[int] = []
+    inside: set[int] = set()
+    for state, mine in sorted(live.items()):
+        only = np.zeros(len(plan.states), dtype=np.bool_)
+        only[mine] = True
+        days_s = np.where(only[:, None], days, np.nan)
+        failing = [c for c in judge.failing(c_mean, a_mean, days_s) if c in STATE_CLAUSES]
+        if failing:
+            verdicts[state] = _clauses_why(failing, c_mean, level, known_days, only, bars)
+            continue
+        # district_max per district inside a state that passes (DECISIONS3 7).
+        index = np.array(mine, dtype=np.int64)
+        most_c = (c_mean[index] * known_days[index]).sum(axis=1)
+        most_a = (level[index] * known_days[index]).sum(axis=1)
+        over = (most_c > bars.district_max + 1e-9) & (most_c > most_a + 1e-9)
+        left = [k for k, o in zip(mine, over.tolist(), strict=True) if not o]
+        if not left:
+            verdicts[state] = f"every district over {bars.district_max:g} days off a winter"
+            continue
+        verdicts[state] = SERVES
+        served.extend(left)
+        inside.update(set(by_state[state]) - set(left))
+    if not served:
+        return Held(frozenset(rows), verdicts, _none_serve(verdicts, unproven, serving))
+    # The national backstop on the mix actually served (DECISIONS3 8).
+    mix = a_mean.copy()
+    index = np.array(served, dtype=np.int64)
+    mix[index] = c_mean[index]
+    backstop = tuple(judge.failing(mix, a_mean, days))
+    if backstop:
+        why = f"C fails plausibility on the served states together ({', '.join(backstop)})"
+        states = {s: (why if v == SERVES else v) for s, v in verdicts.items()}
+        return Held(frozenset(rows), states, why, backstop)
+    return Held(frozenset(rows) - frozenset(served), verdicts, None, (), frozenset(inside))
+
+
+def _none_serve(
+    verdicts: Mapping[str, str], unproven: set[str], serving: trial.ServingSettings
+) -> str:
+    """Why no district serves, the first reason in order: no state with the evidence, or every
+    state with it held (each named)."""
+    live = {s: v for s, v in verdicts.items() if s not in unproven}
+    if not live:
+        return (
+            f"no state has {serving.min_state_days} alert days and an effective count of "
+            f"{serving.min_state_neff:g} this winter"
         )
-        for j in range(min(len(CLASSES), a_mean.shape[1])):
-            a = np.clip(a_mean[index, j], 0.0, 1.0)
-            c_mean[index, j] = trial.chance(
-                plan.model,
-                a,
-                np.full(len(rows), snow),
-                np.full(len(rows), ice),
-                np.full(len(rows), 1.0 if j == WARNING_CLASS else 0.0),
-                np.full(len(rows), 0.5),
-                keys,
-                plan.beta,
-            )
-    failing = judge(c_mean, a_mean, check.days)
-    if failing:
-        return f"C fails plausibility ({', '.join(failing)})"
-    return None
+    named = "; ".join(f"{s}: {v}" for s, v in sorted(live.items())[:6])
+    more = f"; and {len(live) - 6} more" if len(live) > 6 else ""  # noqa: PLR2004
+    return f"every state with the evidence is held ({named}{more})"
 
 
 # --- the run --------------------------------------------------------------------------------------
@@ -382,7 +624,11 @@ class TrialRun:
     pending: Pending | None = None
     health: dict[str, Any] = field(default_factory=dict)
     said: set[str] = field(default_factory=set)
-    plausibility: dict[tuple[str, str, int], str | None] = field(default_factory=dict)
+    held_set: tuple[tuple[object, ...], AdjustCheckLike, Held] | None = None
+    """The last held set (stage 3): its key (the fit, the model, the serving model's directory
+    content, the gate's settings, the bars and whether A adjusts), the check it was judged on
+    (held by reference: a hit needs the same object, so a freed check's reused id is never a
+    hit) and the set."""
     sizes: tuple[int, int] | None = None
     """The raw and gzip size of the last file this process published."""
     dry_built: set[tuple[date, int]] = field(default_factory=set)
@@ -513,16 +759,21 @@ class TrialRun:
             return fit, "the fit has no state days"
         return fit, None
 
-    def plan(  # noqa: PLR0912, PLR0915 - each serving condition in order, each its own return
+    def plan(  # noqa: PLR0912, PLR0915 - each serving condition in order
         self,
         model: Any,
         now: datetime,
         publishing: bool,
-        judge: Callable[[Floats, Floats, Floats], Sequence[str]],
+        judge: Judge,
+        content: str,
     ) -> Plan | None:
         """This pass's plan: served when every condition holds, else dry (when the dry run is
         on) with the first reason that failed, else ``None``. ``model`` is the serving model
-        (its plausibility arrays); ``judge`` its clauses."""
+        (its plausibility arrays and its directory, whose content key is ``content``); ``judge``
+        its clauses. Every plan, served or dry, carries its held set (:func:`held_of`), so the
+        record and the dry log show where C would serve; a served plan with no district left
+        to serve is dry with why. A plan whose read is of another directory than the serving
+        model's carries no held set (every district held)."""
         setup, reader, pending = self.setup, self.reader, self.pending
         made = now.astimezone(UTC).replace(microsecond=0)
         if setup is None or reader is None or pending is None:
@@ -600,13 +851,28 @@ class TrialRun:
             why=why or "",
         )
         built = replace(built, failed=self.latch)
-        if built.served:
-            failed = self._plausible(built, model, judge)
-            if failed is not None and not serving.dry_run:
-                self._note(made, day, pending, read, failed, fit)
-                return None
-            if failed is not None:
-                built = built.dry(failed)
+        if pending.directory.content != content:
+            built = built.dry(OTHER_DIRECTORY) if built.served else built
+        else:
+            count = len(getattr(getattr(model, "directory", None), "district_ids", ()))
+            found = self.guarded(
+                "the held set", lambda: self._held(built, model, judge, count, content), None
+            )
+            if found is None:
+                built = built.dry(HELD_FAILED) if built.served else built
+            else:
+                built = replace(
+                    built,
+                    held=found.districts,
+                    verdicts=dict(found.states),
+                    inside=found.inside,
+                    least=(serving.min_state_days, serving.min_state_neff, serving.max_state_key),
+                )
+                if built.served and found.why is not None:
+                    built = built.dry(found.why)
+        if not built.served and not serving.dry_run:
+            self._note(made, day, pending, read, built.why, fit)
+            return None
         self._note(made, day, pending, read, built.why, built.fit)
         return built
 
@@ -626,14 +892,32 @@ class TrialRun:
             return "a trial step failed this run"
         return None
 
-    def _plausible(
-        self, plan: Plan, model: Any, judge: Callable[[Floats, Floats, Floats], Sequence[str]]
-    ) -> str | None:
+    def _held(self, plan: Plan, model: Any, judge: Judge, count: int, content: str) -> Held:
+        """The plan's held set, computed once per (fit, model, the serving model's directory
+        content, the gate's settings, the bars, A adjusting, the check object): the morning
+        phase and the pass's snow values are not in it (:func:`held_of` reads neither)."""
         check = getattr(model, "adjust_check", None)
-        key = (plan.regime, plan.read.content, id(check))
-        if key not in self.plausibility:
-            self.plausibility[key] = plausible(plan, check, judge)
-        return self.plausibility[key]
+        setup, serving = self.setup, self.serving
+        if setup is None or serving is None:
+            raise RuntimeError("the trial did not load")
+        key: tuple[object, ...] = (
+            "base" if plan.fit is None else plan.fit.sha256,
+            setup.model_id,
+            content,
+            count,
+            serving.min_state_days,
+            serving.min_state_neff,
+            serving.max_state_key,
+            judge.bars,
+            judge.adjusting,
+        )
+        found = self.held_set
+        if found is not None and found[0] == key and found[1] is check:
+            return found[2]
+        held = held_of(plan, check, judge, serving, count)
+        if check is not None:
+            self.held_set = (key, check, held)
+        return held
 
     def _note(  # noqa: PLR0913, PLR0917 - what the pass's health says of the trial
         self,

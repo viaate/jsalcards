@@ -1909,7 +1909,7 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
         events = live_events(feed)
         check_collapse(winter_count(events), run.state, config.serve)
         days = pass_days(now, config)
-        _trial_start(run, directory, model, days, now, winter_count(events))
+        _trial_start(run, model, days, now, winter_count(events))
         reach = memory_reach(days, model.time_zone, window)
         counted = remember(run, feed, events, now, reach)
         classes, private_classes, whole_zones, said_heights = _classes(
@@ -1967,23 +1967,25 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
     return code
 
 
-def _trial_start(  # noqa: PLR0913, PLR0917 - the pass, its directory, model, days and alerts
+def _trial_start(
     run: Pass,
-    directory: DeployedDirectory,
     model: ServeModel,
     days: tuple[date, date],
     now: datetime,
     alerts: int,
 ) -> None:
     """Start the trial's reads for this pass (T0), right after the pass read its directory and
-    built its model (S1): the worker is handed that directory, immutable, with its content key,
-    and never reads one of its own. Never raises."""
+    built its model (S1): the worker is handed the serving model's own directory, immutable,
+    with its content key, and never reads one of its own. The file is made on that directory's
+    indexes, and the model is kept by the directory's stamp, so a directory republished with the
+    same stamp and other content still makes the file on the model's (stage 3, B1): the read,
+    C and the held set index the same edition as the file. Never raises."""
     trial_run = run.trial
     if trial_run is None:
         return
 
     def start() -> None:
-        trial_run.start(_pass_directory(trial_run, directory, model), days, now, alerts)
+        trial_run.start(_pass_directory(trial_run, model.directory, model), days, now, alerts)
 
     trial_run.guarded("start", start, None)
 
@@ -2801,7 +2803,9 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         def said() -> None:
             _out(trial_run.line(used, out, trial_run.clock() - (trial_run.t0() or 0.0)))
             if not used.served and _dry_build_due(trial_run, used):
-                served = replace(used, served=True, why="")
+                # The size's worst case: every district that can take C steps, the held set
+                # aside (stage 3: while every state is held, the build would hold no step).
+                served = replace(used, served=True, why="", held=frozenset())
 
                 def dry_build() -> None:
                     _trial_dry_build(run, served, make_with, serve, nights)
@@ -2860,7 +2864,7 @@ def _trial_plan(run: Pass, model: ServeModel, now: datetime) -> trial_serve.Plan
         return None
     publishing = run.mode is Mode.ON and run.host is not None and run.mode.key is not None
 
-    def judge(
+    def failing(
         c_mean: npt.NDArray[np.float64],
         a_mean: npt.NDArray[np.float64],
         days: npt.NDArray[np.float64],
@@ -2869,9 +2873,23 @@ def _trial_plan(run: Pass, model: ServeModel, now: datetime) -> trial_serve.Plan
             return ("no class anchor",)
         return _adjust_check(model.anchor, c_mean, a_mean, days, 0).failing
 
-    return trial_run.guarded(
-        "the plan", lambda: trial_run.plan(model, now, publishing, judge), None
-    )
+    def plan() -> trial_serve.Plan | None:
+        rules = None if model.anchor is None else model.anchor.settings.plausibility
+        judge = trial_serve.Judge(
+            failing=failing,
+            bars=None
+            if rules is None
+            else trial_serve.Bars(
+                advisory_mean=rules.advisory_mean,
+                advisory_p99=rules.advisory_p99,
+                advisory_warning_mean=rules.advisory_warning_mean,
+                district_max=rules.district_max,
+            ),
+            adjusting=_adjusting(model) and not run.config.serve.reasons,
+        )
+        return trial_run.plan(model, now, publishing, judge, learn.content_key(model.directory))
+
+    return trial_run.guarded("the plan", plan, None)
 
 
 def _trial_cells(last: PredictionsFile | None, plan: trial_serve.Plan) -> int:
@@ -2955,7 +2973,8 @@ def _trial_dry_build(
     """The dry build (DESIGN2 2.3, S-N2): the file C would serve, built in memory at A's own
     first step with its own noted and fits, after publishing and the frozen record; it proves
     the schema, the previous-chance code and the size budget on live data and is never
-    published. A failure is said and latches the trial (the guard)."""
+    published. ``plan`` holds no district (stage 3: the worst case for the size, wherever the
+    held set would serve). A failure is said and latches the trial (the guard)."""
     trial_run = run.trial
     if trial_run is None:
         return
@@ -2982,8 +3001,8 @@ def _trial_dry_build(
         fits = "OVER the size budget: A's ladder would serve"
     slow = trial_run.serving is not None and seconds > trial_run.serving.dry_build_seconds
     _out(
-        f"predict: trial (dry build): {steps:,} lines, {len(data):,} bytes (gzip {packed:,}), "
-        f"{fits}, {seconds:.1f} s{' (slow)' if slow else ''}"
+        f"predict: trial (dry build, every district that can take C): {steps:,} lines, "
+        f"{len(data):,} bytes (gzip {packed:,}), {fits}, {seconds:.1f} s{' (slow)' if slow else ''}"
     )
 
 

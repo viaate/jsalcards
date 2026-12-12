@@ -59,6 +59,7 @@ FIT = trial.Fit(
     rows=40,
     days=3,
     state_days={"MO": 3},
+    state_neff={"MO": 25.0},
 ).sealed()
 
 
@@ -102,12 +103,34 @@ def trial_run(
     return trial_serve.TrialRun(SETUP, "", reader, clock=lambda: 0.0)
 
 
+KNOWN_DAYS = (1.0, 0.3, 0.1)
+"""Each district's alert days a winter by class in the served world (:func:`known_pass`)."""
+
+
+def known_pass(folder: Path | None, clock: fz.Clock, host: MemoryHost) -> cli.Pass:
+    """The adjusting pass with each district's exposure known (the stage-1 world has none, so
+    stage 3 holds every district there: a state with no district of known exposure never
+    serves C). Missouri then passes its own clauses at the fit's key and C serves there."""
+    run = fz.adjusting_pass(folder, clock, host)
+    anchor = run.anchor
+    assert anchor is not None
+    known = dict.fromkeys(world.DISTRICTS, KNOWN_DAYS)
+    # Each class's reference days are the districts' own, so no exposure offset moves A.
+    reference = dict(zip(("advisory", "warning", "cold"), KNOWN_DAYS, strict=True))
+    exposure = replace(anchor.exposure, districts=known, f_ref=reference)
+    run.anchor = replace(anchor, exposure=exposure)
+    return run
+
+
 def passes(
-    folder: Path | None, make_trial: Callable[[], trial_serve.TrialRun | None]
+    folder: Path | None,
+    make_trial: Callable[[], trial_serve.TrialRun | None],
+    *,
+    known: bool = False,
 ) -> tuple[list[bytes], cli.Pass, MemoryHost]:
     clock = fz.Clock(TIMES[0])
     host = MemoryHost()
-    run = fz.adjusting_pass(folder, clock, host)
+    run = (known_pass if known else fz.adjusting_pass)(folder, clock, host)
     run.trial = make_trial()
     published: list[bytes] = []
     for at in TIMES:
@@ -193,14 +216,19 @@ def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> No
 def test_every_trial_step_that_fails_serves_a_and_freezes(
     tmp_path: Path, step: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    plain, _run, _host = passes(tmp_path / "plain", lambda: None)
+    served = step in {"projected", "c_file", "regime"}
+    plain, _run, _host = passes(tmp_path / "plain", lambda: None, known=served)
 
     def boom(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError(f"{step} broke")
 
-    served = step in {"projected", "c_file", "regime"}
     say = "C" if served else "A"
     made = lambda: trial_run(lambda: trial_serve.files_of(switch(say), (FIT,)))  # noqa: E731
+    if served:
+        # The served path really runs here (stage 3 holds every district of a world with no
+        # known exposure): with no fault the same passes serve C on some district.
+        control, _run, _host = passes(tmp_path / "control", made, known=True)
+        assert any(_lined(found) for found in control)
     if step == "start":
         monkeypatch.setattr(trial_serve.TrialRun, "start", boom)
     elif step == "plan":
@@ -217,7 +245,7 @@ def test_every_trial_step_that_fails_serves_a_and_freezes(
         monkeypatch.setattr(trial_serve.Plan, "chances", boom)
     elif step == "line":
         monkeypatch.setattr(trial_serve.TrialRun, "line", boom)
-    broken, run, _host = passes(tmp_path / "broken", made)
+    broken, run, _host = passes(tmp_path / "broken", made, known=served)
     if step == "regime":
         # The regime is kept after an upload of a C file; a failure there latches the trial,
         # so every later pass serves A, and every freeze is still taken.
@@ -292,14 +320,20 @@ def test_a_reader_of_a_that_fails_on_a_served_pass_serves_a_that_pass(
     # switch.json says C and every check holds, but the regime's read of the last file fails:
     # the C file is refused, A's ladder serves that same pass and every later one, and every
     # freeze is taken as with no trial at all.
-    plain, _run, _host = passes(tmp_path / "plain", lambda: None)
+    plain, _run, _host = passes(tmp_path / "plain", lambda: None, known=True)
+    control, _run, _host = passes(
+        tmp_path / "control",
+        lambda: trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,))),
+        known=True,
+    )
+    assert any(_lined(found) for found in control)  # with no fault, C serves
 
     def boom(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("the regime's read broke")
 
     monkeypatch.setattr(serve, "_trial_lined", boom)
     made = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)))
-    broken, _run, host = passes(tmp_path / "broken", lambda: made)
+    broken, _run, host = passes(tmp_path / "broken", lambda: made, known=True)
     assert broken == plain
     assert not any(_lined(found) for found in broken)
     assert _frozen(tmp_path / "broken") == _frozen(tmp_path / "plain")
@@ -465,7 +499,13 @@ def test_the_live_run_makes_its_reader_from_the_live_host_and_the_code_branch() 
 
 
 def test_a_read_of_another_directory_serves_a(tmp_path: Path) -> None:
-    plain, _run, _host = passes(tmp_path / "plain", lambda: None)
+    plain, _run, _host = passes(tmp_path / "plain", lambda: None, known=True)
+    control, _run, _host = passes(
+        tmp_path / "control",
+        lambda: trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,))),
+        known=True,
+    )
+    assert any(_lined(found) for found in control)  # of the pass's own directory, C serves
 
     def other(directory: PassDirectory, day: date, top: datetime) -> BlendRead:
         return replace(blend(directory, day, top), content="another edition")
@@ -473,6 +513,7 @@ def test_a_read_of_another_directory_serves_a(tmp_path: Path) -> None:
     found, run, _host = passes(
         tmp_path / "other",
         lambda: trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)), other),
+        known=True,
     )
     assert found == plain
     assert run.trial is not None
@@ -482,7 +523,7 @@ def test_a_read_of_another_directory_serves_a(tmp_path: Path) -> None:
 def test_a_served_pass_publishes_c_with_its_step_record_and_frozen_a(tmp_path: Path) -> None:
     clock = fz.Clock("2026-01-14T02:40:00")
     host = MemoryHost()
-    run = fz.adjusting_pass(tmp_path, clock, host)
+    run = known_pass(tmp_path, clock, host)
     run.trial = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)))
     assert cli.one_pass(run, grid=True) == 0
     published = PredictionsFile.from_json_bytes(host.files[KEY])

@@ -102,9 +102,12 @@ def plan(  # noqa: PLR0913 - what a plan is made of
     read = trial_serve.read_of(
         DAYS[0], TOP, found, snow, ICE, T7, np.arange(len(snow), dtype=np.int64)
     )
-    return trial_serve.plan_of(
+    built = trial_serve.plan_of(
         DAYS[0], morning, SETUP, fits, made, read, found, served, "" if served else "dry"
     )
+    # The serving path itself: every district that can take C serves (the held set, which a
+    # plan from plan_of holds all of until it is computed, is test_trial_held.py's).
+    return replace(built, held=frozenset()) if served else built
 
 
 def made(  # noqa: PLR0913 - one file's inputs
@@ -401,22 +404,49 @@ def test_a_dry_c_that_raises_changes_nothing_and_a_served_one_raises(model: Serv
 
 
 def test_a_wild_key_fails_plausibility_and_a_low_one_passes(model: ServeModel) -> None:
+    # Stage 3: the stage-2 national check became the held set (test_trial_held.py), judged
+    # state by state on the serving model's own clauses.
     anchor = model.anchor
     assert anchor is not None
+    rules = anchor.settings.plausibility
 
-    def judge(c: np.ndarray, a: np.ndarray, days: np.ndarray) -> tuple[str, ...]:
+    def failing(c: np.ndarray, a: np.ndarray, days: np.ndarray) -> tuple[str, ...]:
         assert anchor is not None
         return serve._adjust_check(anchor, c, a, days, 0).failing
 
+    judge = trial_serve.Judge(
+        failing=failing,
+        bars=trial_serve.Bars(
+            rules.advisory_mean, rules.advisory_p99, rules.advisory_warning_mean, rules.district_max
+        ),
+        adjusting=True,
+    )
+    count = len(model.directory.district_ids)
+    evidence: dict[str, Any] = {
+        "state_days": {"MO": 3, "KS": 3},
+        "state_neff": {"MO": 25.0, "KS": 25.0},
+    }
     # C under A everywhere never fails: a clause fails only where C comes to more than A.
-    low = plan(model, served=True, fits=(fit(keys={"MO|2025-26": -4.0, "KS|2025-26": -4.0}),))
-    assert trial_serve.plausible(low, model.adjust_check, judge) is None
-    # A key near the bound in a state with many alert days takes a district past 6 days off.
-    wild = plan(model, served=True, fits=(fit(keys={"MO|2025-26": 4.0, "KS|2025-26": 4.0}),))
-    found = trial_serve.plausible(wild, model.adjust_check, judge)
-    assert found is not None
-    assert "district_max" in found
-    assert "cannot be judged" in str(trial_serve.plausible(low, None, judge))
+    low = plan(
+        model, served=True, fits=(fit(keys={"MO|2025-26": -4.0, "KS|2025-26": -4.0}, **evidence),)
+    )
+    found = trial_serve.held_of(low, model.adjust_check, judge, SETTINGS.serving, count)
+    assert found.why is None
+    assert found.states["MO"] == found.states["KS"] == trial_serve.SERVES
+    # A key near the bound in a state with many alert days: held by the key bound, and judged
+    # on its own clauses past it, held whole by them.
+    wild = plan(
+        model, served=True, fits=(fit(keys={"MO|2025-26": 4.0, "KS|2025-26": 4.0}, **evidence),)
+    )
+    found = trial_serve.held_of(wild, model.adjust_check, judge, SETTINGS.serving, count)
+    assert found.why is not None
+    assert found.states["MO"] == "key +4.00 over +1.0"
+    wide = SETTINGS.serving.model_copy(update={"max_state_key": 4.0})
+    found = trial_serve.held_of(wild, model.adjust_check, judge, wide, count)
+    assert found.why is not None
+    assert "advisory_mean" in found.states["MO"]
+    assert set(trial_serve.candidates(wild)) <= found.districts
+    assert "cannot be judged" in str(trial_serve.held_of(low, None, judge, wide, count).why)
 
 
 # --- the issue window, the parity gate and the record --------------------------------------
