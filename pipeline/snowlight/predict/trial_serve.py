@@ -500,7 +500,7 @@ def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in ord
         if why is not None:
             unproven.add(state)
         key = float(plan.keys.get(f"{state}|{plan.winter}", 0.0))
-        if why is None and key > serving.max_state_key:
+        if why is None and not key <= serving.max_state_key:  # a key that is not a number too
             why = f"key {key:+.2f} over {serving.max_state_key:+.1f}"
         mine = [k for k in ks if known[k]]
         if why is None and not mine:

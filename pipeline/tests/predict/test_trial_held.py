@@ -255,6 +255,8 @@ def test_a_live_state_whose_key_is_over_the_bound_is_held_whole_and_c_is_unchang
     assert found.states["OH"] == "key +1.20 over +1.0"
     assert set(oh) <= found.districts
     assert found.states["MO"] == trial_serve.SERVES
+    # A key that is not a number is held as one over the bound (any doubt means A).
+    assert set(oh) <= world.held({"MO": -0.5, "OH": float("nan")}).districts
     # OH's own clauses pass at +1.2 (few alert days): only the bound holds it.
     assert world.held(keys, serving=wide(max_state_key=4.0)).states["OH"] == trial_serve.SERVES
     # C itself is the same with the bound or without it: the bound only holds.
