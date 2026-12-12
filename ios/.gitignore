@@ -3,4 +3,4 @@ out/
 .build/
 DerivedData/
 .swiftpm/
-Local.xcconfig
+Local.xcconfig*

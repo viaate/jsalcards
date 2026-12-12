@@ -5,14 +5,19 @@
 // What it keeps out, under ios/ and in .github/workflows/ios-*.yml:
 //
 //   (a) signing material, secrets and billed machines, in whatever form a workflow or a
-//       settings file writes them: a certificate, key, profile, signed app or archive; a
-//       signing identity; a team setting given anything but a reference ($(SNOWLIGHT_TEAM),
-//       the value ios/Local.xcconfig holds on the Mac that installs the app on the owner's
-//       phone, M6); and, read in every text file whole (comments, ios/README.md and this
-//       file included, since a value is never needed to name a rule), a team value on a line
-//       that says team, an iPhone's id or name, and an email address (an Apple ID) that is
-//       not a placeholder of a reserved domain; and an ios/.gitignore that stops ignoring
-//       Local.xcconfig;
+//       settings file writes them: a certificate, key, profile, keychain, account export,
+//       certificate request, signed app or archive, or a copy of ios/Local.xcconfig; a
+//       signing identity; a build that may sign or asks Xcode for a profile anywhere but
+//       tools/phone.sh, and that script in a workflow other than as its dry run or its
+//       proof (M6); and, read in every text file whole (comments, ios/README.md and this
+//       file included, since a value is never needed to name a rule): a team setting given
+//       anything but a reference ($(SNOWLIGHT_TEAM), the value ios/Local.xcconfig holds on
+//       the Mac that installs the app on the owner's phone, M6), a team value on a line that
+//       says team, an App ID's prefix, the phone builds' separate identifier, a signing
+//       identity or a personal team (each names a person), an iPhone's id, ECID, serial
+//       number or name, and an email address (an Apple ID) that is not a placeholder of a
+//       reserved domain; and an ios/.gitignore that stops ignoring Local.xcconfig (and any
+//       copy of it), the build's folder or the project;
 //   (b) words: any way for a view to draw text that did not come from its screen model,
 //       and any text SnowlightCore hands out through its public surface;
 //       and a view laid out by the device's screen, idiom or orientation, or by a length
@@ -96,6 +101,8 @@ const APP_FORMAT = 'ios/SnowlightCore/Sources/SnowlightCore/Words/AppFormat.swif
 /** The 12 month names of AppWords.months, in calendar order (M1 4.2a, RD-7 (a)). */
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const LOCAL_CONFIG = 'ios/Local.xcconfig';
+/** The one script that signs, on the owner's Mac (M6). */
+const PHONE_SCRIPT_PATH = 'ios/tools/phone.sh';
 /** The ignore file that keeps Local.xcconfig, which holds the owner's team, out of every commit (M6). */
 const IOS_GITIGNORE = 'ios/.gitignore';
 const THIS_MACHINE = 'ThisMachineTests.swift';
@@ -138,7 +145,12 @@ const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedD
 
 const RUNNERS = ['ubuntu-24.04', 'macos-26', 'xcode-27'];
 const ACTIONS = ['actions/checkout@v7', 'actions/setup-node@v7', 'actions/upload-artifact@v7'];
-const SIGNING_ENDINGS = ['.p8', '.p12', '.cer', '.mobileprovision', '.provisionprofile', '.pem', '.ipa'];
+/**
+ * (a) Files that hold a key, a certificate, a profile, a signed app, or the owner's Apple ID:
+ * Xcode's export of an account and its signing assets (.developerprofile), a request for a
+ * certificate (.certSigningRequest, .csr: the email and the full name), a keychain.
+ */
+const SIGNING_ENDINGS = ['.p8', '.p12', '.cer', '.mobileprovision', '.provisionprofile', '.pem', '.ipa', '.developerprofile', '.certsigningrequest', '.csr', '.keychain', '.keychain-db'];
 const LANGUAGE_ENDINGS = ['.strings', '.stringsdict', '.xcstrings'];
 const TEXT_ENDINGS = ['.swift', '.mjs', '.js', '.sh', '.yml', '.yaml', '.txt', '.md', '.json', '.xcconfig', '.plist', '.gitignore', '.command', '.svg'];
 const NAME_LITERAL = /^[a-z0-9.]+$/;
@@ -698,7 +710,9 @@ function checkTree(files, banned) {
     if (SIGNING_ENDINGS.some((ending) => path.toLowerCase().endsWith(ending))) {
       hit('signing.file', path, 0, 'a certificate, key or profile file');
     }
-    if (path === LOCAL_CONFIG) hit('signing.file', path, 0, 'Local.xcconfig is never committed');
+    if (underIos && (path.split('/').pop() ?? '').startsWith('Local.xcconfig')) {
+      hit('signing.file', path, 0, 'Local.xcconfig, or a copy of it, is never committed: it holds the owner\'s team');
+    }
     if (path.split('/').slice(0, -1).some((part) => part.endsWith('.xcarchive'))) {
       hit('signing.file', path, 0, 'an archive of a signed build');
     }
@@ -728,15 +742,15 @@ function checkTree(files, banned) {
       const first = value.split(/\s+/)[0].replace(/^(["'])(.*)\1$/, '$2');
       if (first !== '-') hit('signing.identity', path, found.line, `CODE_SIGN_IDENTITY is given '${value}', not '-'`);
     }
-    // The build setting, for every kit or none, XcodeGen's target attribute, the app's own
-    // setting and the keys of an export, an entitlements file or a profile; in a settings
-    // file, a project file, a command line or a property list. Its value may only be empty
-    // or a reference: the team itself lives in ios/Local.xcconfig, on the Mac.
-    for (const found of matches(values, TEAM_SETTING)) {
-      const value = teamValue(found.match[2]);
-      if (value !== '' && !TEAM_REFERENCE.test(value)) {
-        hit('signing.team', path, found.line, `${found.match[1]} is given '${value}': a team is only ever a reference, $(SNOWLIGHT_TEAM), whose value ios/Local.xcconfig holds`);
+    // (a) A signed build is made only by tools/phone.sh, on the owner's Mac: no other file
+    // asks Xcode to make a profile or register a device, and no file allows signing.
+    if (path !== PHONE_SCRIPT_PATH) {
+      for (const found of matches(values, PROVISIONING_FLAGS)) {
+        hit('signing.build', path, found.line, `${found.text}: only tools/phone.sh, on the owner's Mac, asks Xcode to make a profile or register a phone`);
       }
+    }
+    for (const found of matches(values, SIGNING_ALLOWED)) {
+      if (found.match[1] !== 'NO') hit('signing.build', path, found.line, `CODE_SIGNING_ALLOWED is given '${found.match[1]}': every build but tools/phone.sh's passes NO`);
     }
 
     if (workflow) checkWorkflow(path, values, hit);
@@ -1206,9 +1220,11 @@ function checkTestCount(files, hit, folder, countFile) {
  * (a) A setting or key that holds a team, and what follows it: Xcode's build setting (for
  * every kit or one), XcodeGen's attribute, the app's own setting (SNOWLIGHT_TEAM, which
  * ios/Local.xcconfig gives), an export's or a tool's team id, an entitlements file's and a
- * profile's key; assigned with = or :, or as a property list's key and its string.
+ * profile's keys (the team's name is a person's name on a free team); assigned with = or :,
+ * as a property list's key and its string, or as codesign prints a key and its value
+ * ([Key] ... [Value] [String] ...). Read in the whole text of every file (checkPrivate).
  */
-const TEAM_SETTING = /(?<![A-Za-z0-9_.-])(DEVELOPMENT_TEAM|DevelopmentTeam|SNOWLIGHT_TEAM|TeamIdentifier|com\.apple\.developer\.team-identifier|team[_-]?id)(?:\[[^\]\n]*\])?["']?[ \t]*(?:[=:]|<\/key>\s*<(?:string|array)>\s*(?:<string>)?)[ \t]*([^\n]*)/i;
+const TEAM_SETTING = /(?<![A-Za-z0-9_.-])(DEVELOPMENT_TEAM|DevelopmentTeam|SNOWLIGHT_TEAM|TeamIdentifier|TeamName|com\.apple\.developer\.team-identifier|team[_-]?id)(?:\[[^\]\n]*\])?["']?[ \t]*(?:[=:]|<\/key>\s*<(?:string|array)>\s*(?:<string>)?|\s*\[Value\]\s*(?:\[Array\]\s*)?\[String\])[ \t]*([^\n]*)/i;
 /** A reference, the one value a team setting may be given: $(NAME), ${NAME}, $name, or \$( in a here-document. */
 const TEAM_REFERENCE = /^\\?\$/;
 
@@ -1223,13 +1239,34 @@ function teamValue(rest) {
 /** A provisioning profile's setting, an export's list of them, or a profile's own keys. (a) */
 const PROFILE_NAMES = /(?<![A-Za-z0-9_])(?:PROVISIONING_PROFILE[A-Z_]*|provisioningProfiles|ProvisionedDevices|ProvisionsAllDevices|AppIDName)(?![A-Za-z0-9_])/;
 
+/** (a) What asks Xcode to make a profile or register a phone: tools/phone.sh alone may. */
+const PROVISIONING_FLAGS = /-allowProvisioning(?:Updates|DeviceRegistration)(?![A-Za-z0-9_])/;
+/** (a) A value given to CODE_SIGNING_ALLOWED; only NO is ever given. */
+const SIGNING_ALLOWED = /(?<![A-Za-z0-9_$(])CODE_SIGNING_ALLOWED["']?[ \t]*[=:][ \t]*["']?([^\s"',;)]*)/;
+
 /** (a) The values read in the whole text of every file (checkPrivate). */
 const TEAM_LINE = /team/i;
-const TEAM_SHAPED = /(?<![A-Za-z0-9_-])(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10}(?![A-Za-z0-9_-])/;
+/**
+ * Ten capital letters and digits standing alone (a team may be letters only); a - before it
+ * does not hide it, as in ${OWNER:-<team>}.
+ */
+const TEAM_SHAPED = /(?<![A-Za-z0-9_])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10}(?![A-Za-z0-9_-])/;
+/** An App ID's prefix, which is the team: <team>.com.snowlightmap..., as an entitlements file, a profile and codesign write it. */
+const APP_ID_PREFIX = /(?<![A-Za-z0-9_.-])[A-Z0-9]{10}\.(?:com|org|net|\*)(?![A-Za-z0-9_-])/;
+/** The separate identifier of the phone builds, which anyone holding a team id can check against it. */
+const PHONE_APP_ID = /com\.snowlightmap\.phone\.[0-9a-f]{10}(?![A-Za-z0-9])/;
+/** A signing identity as codesign and Xcode print it, which names its person. */
+const IDENTITY_NAME = /(?:Apple|iPhone|Mac) (?:Development|Developer|Distribution): \p{L}/u;
+/** A free team's name as Xcode shows it: the person's own name, then (Personal Team). */
+const PERSONAL_TEAM = /(?<![\p{L}\p{M}])\p{Lu}[\p{L}\p{M}'\u2019.-]*(?: \p{Lu}[\p{L}\p{M}'\u2019.-]*)* \(Personal Team\)/u;
 const PHONE_UDID = /(?<![0-9A-Fa-f-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}(?![0-9A-Fa-f-])/;
 const DEVICE_LINE = /udid|device|destination|(?<![A-Za-z])id=|ecid|serial/i;
 const DEVICE_ID = /(?<![0-9A-Fa-f-])(?:[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})(?![0-9A-Fa-f-])/;
-const DEVICE_NAME = /(?<![A-Za-z])(?!(?:Apple|Snowlight)['\u2019]s )[A-Z][a-z]+['\u2019]s (?:iPhone|iPad|Mac|MacBook|Apple Watch)(?![A-Za-z])/;
+/** A phone's ECID or serial number, as devicectl and Finder print them. */
+const ECID_VALUE = /(?<![A-Za-z0-9_])"?(?:ecid|ECID|Ecid)"?\s*[:=]\s*"?(?:0x)?[0-9A-Fa-f]{8,}/;
+const SERIAL_VALUE = /(?<![A-Za-z0-9_])"?(?:serialNumber|SerialNumber|serial_number|serial number|Serial Number|Serial number)"?\s*[:=]\s*"?[0-9A-Z]{8,}/;
+/** A device's own name, "<Name>'s iPhone", accented names included. */
+const DEVICE_NAME = /(?<![\p{L}\p{M}])(?!(?:Apple|Snowlight)['\u2019]s )\p{Lu}[\p{L}\p{M}]+['\u2019]s (?:iPhone|iPad|iPod|Mac|MacBook|Apple Watch)(?![\p{L}\p{M}])/u;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 
 /** An address of a domain kept for examples (RFC 2606), or an image's scale suffix (name@2x.png). */
@@ -1239,20 +1276,34 @@ function isPlaceholderAddress(address) {
 }
 
 /**
- * (a) The values that are never committed, read line by line in a file's whole text: a team
- * value on a line that says team; an iPhone's UDID anywhere, and an older UDID or a
- * CoreDevice identifier on a line about a device; a phone's own name ("<Name>'s iPhone");
- * an email address, which is how an Apple ID is written, unless it is a placeholder.
+ * (a) The values that are never committed, read in a file's whole text, comments, ios/README.md
+ * and this file included: a team setting given anything but a reference; a team value on a
+ * line that says team; an App ID's prefix, which is the team; the phone builds' separate
+ * identifier; a signing identity or a personal team, which name a person; an iPhone's UDID
+ * anywhere, and an older UDID or a CoreDevice identifier on a line about a device; a phone's
+ * ECID or serial number; a phone's own name ("<Name>'s iPhone"); an email address, which is
+ * how an Apple ID is written, unless it is a placeholder.
  */
 function checkPrivate(path, text, hit) {
+  for (const found of matches(text, TEAM_SETTING)) {
+    const value = teamValue(found.match[2]);
+    if (value !== '' && !TEAM_REFERENCE.test(value)) {
+      hit('signing.team', path, found.line, `${found.match[1]} is given '${value}': a team is only ever a reference, $(SNOWLIGHT_TEAM), whose value ios/Local.xcconfig holds`);
+    }
+  }
   text.split('\n').forEach((line, index) => {
     const number = index + 1;
     if (TEAM_LINE.test(line) && TEAM_SHAPED.test(line)) {
       hit('signing.team', path, number, 'a team value (ten capital letters and digits) on a line that says team');
     }
+    if (APP_ID_PREFIX.test(line)) hit('signing.team', path, number, "an App ID's prefix, which is the team");
+    if (PHONE_APP_ID.test(line)) hit('signing.team', path, number, "the phone builds' separate identifier, which a team id can be checked against");
+    if (IDENTITY_NAME.test(line)) hit('signing.identity', path, number, "a signing identity, which names its person");
+    if (PERSONAL_TEAM.test(line)) hit('signing.identity', path, number, "a personal team's name, which is a person's name");
     if (PHONE_UDID.test(line)) hit('signing.device', path, number, "an iPhone's UDID");
     if (DEVICE_LINE.test(line) && DEVICE_ID.test(line)) hit('signing.device', path, number, "a device's id on a line about a device");
-    if (DEVICE_NAME.test(line)) hit('signing.device', path, number, "a phone's own name");
+    if (ECID_VALUE.test(line) || SERIAL_VALUE.test(line)) hit('signing.device', path, number, "a phone's ECID or serial number");
+    if (DEVICE_NAME.test(line)) hit('signing.device', path, number, "a device's own name, such as <Name>'s iPhone");
     for (const found of line.matchAll(EMAIL)) {
       if (!isPlaceholderAddress(found[0])) hit('signing.email', path, number, 'an email address, which is how an Apple ID is written (a placeholder uses example.com)');
     }
@@ -1260,15 +1311,84 @@ function checkPrivate(path, text, hit) {
 }
 
 /**
- * (a) ios/.gitignore keeps ignoring Local.xcconfig, the file that holds the owner's team on
- * the Mac: CI never has that file, so only this rule sees the line go. The last line that
- * names it must ignore it, not undo that with !.
+ * (a) What ios/.gitignore must keep out of every commit, each tested as git tests it: the
+ * owner's settings file and any file whose name starts with it (a copy being written), the
+ * build's folder (its logs name the signing identity, its derived data holds the profile)
+ * and the project XcodeGen makes (Xcode keeps the Mac's user name in it).
+ */
+const MUST_IGNORE = [
+  { name: 'Local.xcconfig', folder: false },
+  { name: 'Local.xcconfig.new', folder: false },
+  { name: 'out', folder: true },
+  { name: 'Snowlight.xcodeproj', folder: true },
+];
+
+/**
+ * One line of an ignore file as git reads it, or null for a blank line or a comment:
+ * whether it takes a name back (!), whether it names folders only (a trailing /), and its
+ * pattern as a regular expression over the path below the file's folder.
+ */
+function ignoreLine(raw) {
+  let line = raw.replace(/(?<!\\)\s+$/, '');
+  if (line === '' || line.startsWith('#')) return null;
+  const negated = line.startsWith('!');
+  if (negated) line = line.slice(1);
+  const folderOnly = line.endsWith('/');
+  if (folderOnly) line = line.slice(0, -1);
+  const anchored = line.includes('/');
+  if (line.startsWith('/')) line = line.slice(1);
+  let source = '';
+  for (let at = 0; at < line.length; at += 1) {
+    const one = line[at];
+    if (one === '\\' && at + 1 < line.length) {
+      at += 1;
+      source += line[at].replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    } else if (line.startsWith('**/', at)) {
+      source += '(?:.*/)?';
+      at += 2;
+    } else if (line.startsWith('/**', at) && at + 3 === line.length) {
+      source += '/.*';
+      at += 2;
+    } else if (line.startsWith('**', at)) {
+      source += '.*';
+      at += 1;
+    } else if (one === '*') {
+      source += '[^/]*';
+    } else if (one === '?') {
+      source += '[^/]';
+    } else if (one === '[') {
+      const end = line.indexOf(']', at + 2);
+      if (end < 0) {
+        source += '\\[';
+      } else {
+        const inside = line.slice(at + 1, end).replace(/^!/, '^').replace(/\\/g, '\\\\');
+        source += `[${inside}]`;
+        at = end;
+      }
+    } else {
+      source += one.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    }
+  }
+  return { negated, folderOnly, pattern: new RegExp(anchored ? `^${source}$` : `(?:^|/)${source}$`) };
+}
+
+/**
+ * (a) ios/.gitignore keeps ignoring what MUST_IGNORE names: the last line that matches each
+ * must ignore it, as git reads the file (a later !, such as !*.xcconfig or !*, takes it back).
+ * CI never has Local.xcconfig, so only this rule sees the line go.
  */
 function checkIgnored(files, hit) {
   const text = files.get(IOS_GITIGNORE);
-  const named = typeof text === 'string' ? text.split('\n').map((line) => line.trim()).filter((line) => /^!?\/?Local\.xcconfig$/.test(line)) : [];
-  if (named.length === 0 || named[named.length - 1].startsWith('!')) {
-    hit('signing.ignore', IOS_GITIGNORE, 0, 'ios/.gitignore must ignore Local.xcconfig, which holds the owner\'s team on the Mac');
+  const lines = typeof text === 'string' ? text.split('\n').map(ignoreLine).filter((line) => line !== null) : [];
+  for (const { name, folder } of MUST_IGNORE) {
+    let ignored = false;
+    for (const line of lines) {
+      if (line.folderOnly && !folder) continue;
+      if (line.pattern.test(name)) ignored = !line.negated;
+    }
+    if (!ignored) {
+      hit('signing.ignore', IOS_GITIGNORE, 0, `ios/.gitignore must ignore ${name}${folder ? '/' : ''} (the owner's team, the signing identity's name and the Mac's user name stay on the Mac)`);
+    }
   }
 }
 
@@ -1295,6 +1415,19 @@ const UTC_NAMES = /^:?(?:UTC|UCT|GMT|GMT0|GMT[+-]0|Zulu|Universal|Greenwich|Z|Et
 function checkWorkflow(path, values, hit) {
   for (const [pattern, what] of WORKFLOW_SECRETS) {
     for (const found of matches(values, pattern)) hit('workflow.secrets', path, found.line, `a workflow reaches for a secret: ${what}`);
+  }
+  // CI never signs (M6): the phone script runs only as its dry run or its proof, never
+  // through open.command, and Xcode is never asked to make a profile or register a phone.
+  for (const found of matches(values, PROVISIONING_FLAGS)) {
+    hit('workflow.signing', path, found.line, `${found.text}: CI never asks Xcode to make a profile or register a phone`);
+  }
+  for (const found of matches(values, /(?<![A-Za-z0-9_-])open\.command(?![A-Za-z0-9_-])/)) {
+    hit('workflow.signing', path, found.line, 'open.command in a workflow: it writes the owner\'s settings file and opens Xcode');
+  }
+  for (const found of matches(values, /phone\.sh(?![A-Za-z0-9_-])([^\n;&|)`]*)/)) {
+    if (!/(?:^|\s)--(?:dry-run|prove-include)(?=\s|["']|$)/.test(found.match[1])) {
+      hit('workflow.signing', path, found.line, 'tools/phone.sh in a workflow without --dry-run or --prove-include: CI never builds for a phone or signs');
+    }
   }
   for (const found of matches(values, /\\[xuU][0-9A-Fa-f]/)) {
     hit('workflow.syntax', path, found.line, 'an escape by number, which can spell any key or value in other characters');
@@ -1559,11 +1692,21 @@ const OLD_UDID_LIKE = 'ab'.repeat(20);
 const UUID_LIKE = ['A'.repeat(8), 'B'.repeat(4), 'C'.repeat(4), 'D'.repeat(4), 'E'.repeat(12)].join('-');
 const EMAIL_LIKE = ['someone', 'icloud.com'].join('@');
 const NAME_LIKE = ['Sample', 's iPhone'].join('\u2019');
+/** A team of letters only; a person's name, as a signing identity or a free team carries it; words a team setting may not be given. */
+const TEAM_LETTERS = 'AB'.repeat(5);
+const PERSON_LIKE = ['Sample', 'Person'].join(' ');
+const OWNER_WORD = 'owner';
+const TEAM_WORD = 'team1';
+/** The phone builds' separate identifier, with ten hex characters of a team's digest. */
+const PHONE_APP_ID_LIKE = ['com.snowlightmap.phone', '0a'.repeat(5)].join('.');
+/** A clean ios/.gitignore, which each of its samples changes in one way. */
+const IGNORE_CLEAN = 'Snowlight.xcodeproj/\nout/\nLocal.xcconfig*\n';
 /** M6's files of the self-test: the app's settings file, the phone script, the owner's guide. */
 const APP_CONFIG = 'ios/App.xcconfig';
 const PHONE_SCRIPT = 'ios/tools/phone.sh';
 const GUIDE = 'ios/ON-YOUR-IPHONE.md';
 const EXPORT_OPTIONS = 'ios/tools/ExportOptions.plist';
+const PHONE_WORKFLOW = '.github/workflows/ios-sample-phone.yml';
 
 const view = (body) => `import SwiftUI\nstruct Sample: View {\n    var body: some View {\n        ${body}\n    }\n}\n`;
 const core = (body) => `import Foundation\nfunc sample() {\n    ${body}\n}\n`;
@@ -1642,8 +1785,10 @@ const CLEAN = new Map([
   // (a) M6: the ignore file; the app's settings file; the phone script, whose team is a
   // reference or what it read at run time and whose phone is a variable; the guide, whose
   // address is a placeholder; an image's scale suffix, which is not an address.
-  [IOS_GITIGNORE, 'Snowlight.xcodeproj/\nout/\nLocal.xcconfig\n'],
-  [APP_CONFIG, '// The team is only ever a reference: DEVELOPMENT_TEAM = $(SNOWLIGHT_TEAM).\nSNOWLIGHT_APP_ID = com.snowlightmap.app\n#include? "Local.xcconfig"\n'],
+  [IOS_GITIGNORE, `# the build\n${IGNORE_CLEAN}`],
+  // (a) M6: the phone script in a workflow, as its dry run and its proof only.
+  [PHONE_WORKFLOW, workflow({ run: '|\n          /bin/bash ios/tools/phone.sh --dry-run\n          /bin/bash ios/tools/phone.sh --prove-include\n          bash ios/tools/build.sh # CODE_SIGNING_ALLOWED=NO' })],
+  [APP_CONFIG, '// The team is only ever a reference: DEVELOPMENT_TEAM = $(SNOWLIGHT_TEAM).\nSNOWLIGHT_APP_ID_NO = com.snowlightmap.app\nSNOWLIGHT_APP_ID_YES = com.snowlightmap.phone.unset\nSNOWLIGHT_APP_ID = $(SNOWLIGHT_APP_ID_$(CODE_SIGNING_ALLOWED))\n#include? "Local.xcconfig"\n'],
   [PHONE_SCRIPT, 'TEAM_FORM=\'^[A-Z0-9]{10}$\'\nSNOWLIGHT_TEAM=""\ncase "$key" in SNOWLIGHT_TEAM) team=$value ;; DEVELOPMENT_TEAM) seen=$value ;; esac\n[ "$team_id" = "" ] || echo "the team: from Local.xcconfig"\ncat > "$local" <<EOF\nSNOWLIGHT_TEAM = $team\nDEVELOPMENT_TEAM = \\$(SNOWLIGHT_TEAM)\nSNOWLIGHT_APP_ID = $2\nEOF\nxcodebuild build -destination "platform=iOS,id=$UDID" -allowProvisioningUpdates\nxcrun devicectl device install app --device "$DEVICE_ID" "$app"\n'],
   [GUIDE, '# On your iPhone\n\nSign in to Xcode with your Apple ID (an address such as you@example.com). Your team, ten\nletters and digits, is kept on the Mac only. Plug the owner\'s iPhone into the Mac; Apple\'s iPhone rules apply.\n'],
   ['ios/App/Assets.xcassets/Sample.imageset/Contents.json', '{"images":[{"filename":"sample@2x.png","scale":"2x"}]}\n'],
@@ -1863,27 +2008,57 @@ const SAMPLES = [
   { name: 'a provisioning profile file', rules: ['signing.file'], files: [['ios/Snowlight.mobileprovision', null]] },
   { name: 'a .pem file', rules: ['signing.file'], files: [['ios/tools/key.pem', 'x\n']] },
   { name: 'a committed Local.xcconfig', rules: ['signing.file'], files: [[LOCAL_CONFIG, 'DEVELOPMENT_TEAM = $(inherited)\n']] },
+  { name: 'a copy of Local.xcconfig being written', rules: ['signing.file'], files: [[`${LOCAL_CONFIG}.new`, 'DEVELOPMENT_TEAM = $(inherited)\n']] },
+  { name: "Xcode's export of an account and its signing assets", rules: ['signing.file'], files: [['ios/owner.developerprofile', null]] },
+  { name: 'a request for a certificate', rules: ['signing.file'], files: [['ios/tools/Snowlight.certSigningRequest', null]] },
+  { name: 'a request for a certificate, short form', rules: ['signing.file'], files: [['ios/tools/request.csr', 'x\n']] },
+  { name: 'a keychain', rules: ['signing.file'], files: [['ios/tools/signing.keychain', null]] },
+  { name: "a keychain's database", rules: ['signing.file'], files: [['ios/tools/signing.keychain-db', null]] },
   // (a) M6: a profile, a signed app or an archive committed; the ignore line gone.
   { name: 'a macOS provisioning profile file', rules: ['signing.file'], files: [['ios/Snowlight.provisionprofile', null]] },
   { name: 'a signed app', rules: ['signing.file'], files: [['ios/out-phone/Snowlight.ipa', null]] },
   { name: 'a file of an archive', rules: ['signing.file'], files: [['ios/Snowlight.xcarchive/Info.plist', '<dict>\n</dict>\n']] },
   { name: 'ios/.gitignore without Local.xcconfig', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, 'Snowlight.xcodeproj/\nout/\n']] },
-  { name: 'ios/.gitignore that ignores Local.xcconfig, then takes it back', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, 'Local.xcconfig\n!Local.xcconfig\n']] },
-  { name: 'ios/.gitignore with Local.xcconfig in a comment only', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, '# Local.xcconfig\nout/\n']] },
+  { name: 'ios/.gitignore that ignores Local.xcconfig, then takes it back', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, `${IGNORE_CLEAN}!Local.xcconfig\n`]] },
+  { name: 'ios/.gitignore with Local.xcconfig in a comment only', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, 'Snowlight.xcodeproj/\nout/\n# Local.xcconfig*\n']] },
+  { name: 'ios/.gitignore that ignores Local.xcconfig but not a copy being written', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, 'Snowlight.xcodeproj/\nout/\nLocal.xcconfig\n']] },
+  { name: 'ios/.gitignore that takes every settings file back', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, `${IGNORE_CLEAN}!*.xcconfig\n`]] },
+  { name: 'ios/.gitignore that takes everything back', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, `${IGNORE_CLEAN}!*\n`]] },
+  { name: 'ios/.gitignore that takes Local* back', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, `${IGNORE_CLEAN}!/Local*\n`]] },
+  { name: 'ios/.gitignore without out/', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, 'Snowlight.xcodeproj/\nLocal.xcconfig*\n']] },
+  { name: 'ios/.gitignore without the project', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, 'out/\nLocal.xcconfig*\n']] },
+  { name: 'ios/.gitignore that takes the build folder back', rules: ['signing.ignore'], files: [[IOS_GITIGNORE, `${IGNORE_CLEAN}!out/\n`]] },
   // (a) M6: a team value given to a team setting, in each place and form.
   { name: "the app's own team setting with a team value", rules: ['signing.team'], files: [[PHONE_SCRIPT, `SNOWLIGHT_TEAM = ${TEAM_LIKE}\n`]] },
-  { name: 'DEVELOPMENT_TEAM given a word, not a reference', rules: ['signing.team'], files: [[APP_CONFIG, 'DEVELOPMENT_TEAM = owner\n']] },
-  { name: 'DEVELOPMENT_TEAM given a quoted value on a command line', rules: ['signing.team'], files: [[PHONE_SCRIPT, 'xcodebuild build "DEVELOPMENT_TEAM=team1"\n']] },
+  { name: 'DEVELOPMENT_TEAM given a word, not a reference', rules: ['signing.team'], files: [[APP_CONFIG, `DEVELOPMENT_TEAM = ${OWNER_WORD}\n`]] },
+  { name: 'DEVELOPMENT_TEAM given a quoted value on a command line', rules: ['signing.team'], files: [[PHONE_SCRIPT, `xcodebuild build "DEVELOPMENT_TEAM=${TEAM_WORD}"\n`]] },
   { name: "an export's team id", rules: ['signing.team'], files: [[EXPORT_OPTIONS, `<dict>\n  <key>teamID</key>\n  <string>${TEAM_LIKE}</string>\n</dict>\n`]] },
   { name: "an entitlements file's team", rules: ['signing.team'], files: [['ios/App/Snowlight.entitlements', '<dict>\n  <key>com.apple.developer.team-identifier</key>\n  <string>owner</string>\n</dict>\n']] },
   { name: "a profile's team, pasted as text", rules: ['signing.team'], files: [['ios/tools/profile.plist', `<key>TeamIdentifier</key>\n<array>\n  <string>${TEAM_LIKE}</string>\n</array>\n`]] },
-  { name: 'a team id given to a tool', rules: ['signing.team'], files: [[PHONE_SCRIPT, 'TEAM_ID=team1 bash other.sh\n']] },
+  { name: 'a team id given to a tool', rules: ['signing.team'], files: [[PHONE_SCRIPT, `TEAM_ID=${TEAM_WORD} bash other.sh\n`]] },
+  { name: 'a team setting given a value in a comment', rules: ['signing.team'], files: [['ios/tools/build.sh', `# DEVELOPMENT_TEAM = ${TEAM_LIKE}\nxcodebuild build CODE_SIGNING_ALLOWED=NO\n`]] },
   // (a) M6: a team value on a line that says team, wherever it is, comments included.
   { name: 'a team value in the guide', rules: ['signing.team'], files: [[GUIDE, `Your team is ${TEAM_LIKE}.\n`]] },
   { name: 'a team value in a comment of a script', rules: ['signing.team'], files: [['ios/tools/build.sh', `# the owner's team: ${TEAM_LIKE}\nxcodebuild build CODE_SIGNING_ALLOWED=NO\n`]] },
   { name: 'a team value in ios/README.md', rules: ['signing.team'], files: [[README, `The team: ${TEAM_LIKE}\n`]] },
   { name: 'a team value in check-ios.mjs itself', rules: ['signing.team'], files: [[SELF, `// the team ${TEAM_LIKE}\n`]] },
   { name: 'a team value in a workflow', rules: ['signing.team'], files: [[WORKFLOW, workflow({ run: `echo team ${TEAM_LIKE}` })]] },
+  { name: "a team value as a shell's default", rules: ['signing.team'], files: [[PHONE_SCRIPT, `export TEAM="\${OWNER:-${TEAM_LIKE}}"\n`]] },
+  { name: "a team value as a shell's default, short form", rules: ['signing.team'], files: [[PHONE_SCRIPT, `team=\${1-${TEAM_LIKE}}\n`]] },
+  { name: 'a team of letters only on a line that says team', rules: ['signing.team'], files: [[GUIDE, `Your team is ${TEAM_LETTERS}.\n`]] },
+  // (a) M6: codesign's own output pasted into ios/README.md, the likeliest leak.
+  { name: "an entitlements file's team pasted into ios/README.md", rules: ['signing.team'], files: [[README, `<key>com.apple.developer.team-identifier</key>\n<string>${TEAM_LIKE}</string>\n`]] },
+  { name: "codesign's team key and value pasted into ios/README.md", rules: ['signing.team'], files: [[README, `\t[Key] com.apple.developer.team-identifier\n\t[Value]\n\t\t[String] ${TEAM_LIKE}\n`]] },
+  { name: "codesign's TeamIdentifier pasted into ios/README.md", rules: ['signing.team'], files: [[README, `TeamIdentifier=${TEAM_LIKE}\n`]] },
+  { name: "an App ID's prefix pasted into ios/README.md", rules: ['signing.team'], files: [[README, `\t\t[String] ${TEAM_LIKE}.com.snowlightmap.phone.proof\n`]] },
+  { name: "a keychain group's prefix in a property list", rules: ['signing.team'], files: [['ios/App/Snowlight.entitlements', `<array>\n  <string>${TEAM_LIKE}.*</string>\n</array>\n`]] },
+  { name: "the phone builds' separate identifier in ios/README.md", rules: ['signing.team'], files: [[README, `Installed ${PHONE_APP_ID_LIKE}.\n`]] },
+  { name: "a profile's team name, pasted as text", rules: ['signing.team'], files: [['ios/tools/profile.plist', `<key>TeamName</key>\n<string>${PERSON_LIKE}</string>\n`]] },
+  { name: 'a signing identity with its person, pasted into ios/README.md', rules: ['signing.identity'], files: [[README, `Authority=Apple Development: ${PERSON_LIKE} (${'B2'.repeat(5)})\n`]] },
+  { name: 'an older signing identity with its person', rules: ['signing.identity'], files: [[GUIDE, `iPhone Developer: ${PERSON_LIKE}\n`]] },
+  { name: "a personal team's name in the guide", rules: ['signing.identity'], files: [[GUIDE, `Choose ${PERSON_LIKE} (Personal Team).\n`]] },
+  { name: "a personal team's name with an accent, in ios/README.md", rules: ['signing.identity'], files: [[README, `${['Zo\u00eb', 'Sample'].join(' ')} (Personal Team)\n`]] },
+  { name: 'a team value in check-ios.mjs, given to a team setting', rules: ['signing.team'], files: [[SELF, `// TeamIdentifier = ${OWNER_WORD}\n`]] },
   // (a) M6: a device's id or name.
   { name: "an iPhone's UDID in a destination", rules: ['signing.device'], files: [[PHONE_SCRIPT, `xcodebuild build -destination 'platform=iOS,id=${UDID_LIKE}'\n`]] },
   { name: "an iPhone's UDID in a note", rules: ['signing.device'], files: [['ios/tools/notes.txt', `${UDID_LIKE}\n`]] },
@@ -1892,6 +2067,14 @@ const SAMPLES = [
   { name: 'a CoreDevice identifier given to devicectl', rules: ['signing.device'], files: [[PHONE_SCRIPT, `xcrun devicectl device install app --device ${UUID_LIKE} Snowlight.app\n`]] },
   { name: "a phone's own name", rules: ['signing.device'], files: [[GUIDE, `${NAME_LIKE} is plugged in.\n`]] },
   { name: "a phone's own name in a workflow", rules: ['signing.device'], files: [[WORKFLOW, workflow({ run: `echo "${NAME_LIKE}"` })]] },
+  { name: "an iPad's own name", rules: ['signing.device'], files: [[README, `${['Sample', 's iPad'].join("'")} was there.\n`]] },
+  { name: "a Mac's own name", rules: ['signing.device'], files: [[GUIDE, `${['Sample', 's Mac'].join("'")} builds it.\n`]] },
+  { name: "an Apple Watch's own name", rules: ['signing.device'], files: [[GUIDE, `${['Sample', 's Apple Watch'].join('\u2019')} was near.\n`]] },
+  { name: "a phone's own name with an accent", rules: ['signing.device'], files: [[GUIDE, `${['Jos\u00e9', 's iPhone'].join("'")} is plugged in.\n`]] },
+  { name: "an iPad's own name with a diaeresis", rules: ['signing.device'], files: [[README, `${['Zo\u00eb', 's iPad'].join('\u2019')} is off.\n`]] },
+  { name: "a phone's ECID, as devicectl's JSON writes it", rules: ['signing.device'], files: [['ios/tools/devices.json', `{"ecid" : ${'1'.repeat(16)}}\n`]] },
+  { name: "a phone's serial number, as devicectl's JSON writes it", rules: ['signing.device'], files: [[README, `"serialNumber" : "${'F2'.repeat(5)}",\n`]] },
+  { name: "a phone's ECID in hex", rules: ['signing.device'], files: [[GUIDE, `ECID: 0x${'0a'.repeat(7)}\n`]] },
   // (a) M6: an Apple ID.
   { name: 'an Apple ID in a comment of a script', rules: ['signing.email'], files: [['ios/tools/build.sh', `# signed in as ${EMAIL_LIKE}\nxcodebuild build CODE_SIGNING_ALLOWED=NO\n`]] },
   { name: 'an Apple ID in the guide', rules: ['signing.email'], files: [[GUIDE, `Sign in as ${EMAIL_LIKE}.\n`]] },
@@ -1900,6 +2083,19 @@ const SAMPLES = [
   // (a) M6: a profile named or pasted.
   { name: "an export's provisioning profiles", rules: ['signing.profile'], files: [[EXPORT_OPTIONS, '<dict>\n  <key>provisioningProfiles</key>\n  <dict/>\n</dict>\n']] },
   { name: "a profile's own keys, pasted as text", rules: ['signing.profile'], files: [['ios/tools/profile.plist', '<key>ProvisionedDevices</key>\n<array/>\n']] },
+  { name: "a profile's every-device key", rules: ['signing.profile'], files: [['ios/tools/profile.plist', '<key>ProvisionsAllDevices</key>\n<true/>\n']] },
+  { name: "a profile's App ID name", rules: ['signing.profile'], files: [['ios/tools/profile.plist', '<key>AppIDName</key>\n<string>Snowlight</string>\n']] },
+  // (a) M6: only tools/phone.sh signs, on the owner's Mac; CI never does.
+  { name: "Xcode's provisioning flag in a CI script", rules: ['signing.build'], files: [['ios/tools/build.sh', 'xcodebuild build -allowProvisioningUpdates\n']] },
+  { name: "Xcode's device registration flag in a CI script", rules: ['signing.build'], files: [['ios/tools/ui-test.sh', 'xcodebuild test -allowProvisioningDeviceRegistration\n']] },
+  { name: 'signing allowed in a CI script', rules: ['signing.build'], files: [['ios/tools/build.sh', 'xcodebuild build CODE_SIGNING_ALLOWED=YES\n']] },
+  { name: 'signing allowed in the project', rules: ['signing.build'], files: [[PROJECT, 'settings:\n  CODE_SIGNING_ALLOWED: "YES"\n']] },
+  { name: 'the phone script in a workflow, signing', rules: ['workflow.signing'], files: [[WORKFLOW, workflow({ run: 'bash ios/tools/phone.sh' })]] },
+  { name: 'the phone script in a workflow, with Debug', rules: ['workflow.signing'], files: [[WORKFLOW, workflow({ run: 'bash ios/tools/phone.sh --debug' })]] },
+  { name: 'the phone script in a workflow, dry and then not', rules: ['workflow.signing'], files: [[WORKFLOW, workflow({ run: 'bash ios/tools/phone.sh --dry-run && bash ios/tools/phone.sh --open' })]] },
+  { name: 'open.command in a workflow', rules: ['workflow.signing'], files: [[WORKFLOW, workflow({ run: 'bash ios/open.command' })]] },
+  { name: "Xcode's provisioning flag in a workflow", rules: ['workflow.signing', 'signing.build'], files: [[WORKFLOW, workflow({ run: 'xcodebuild build -allowProvisioningUpdates' })]] },
+  { name: 'signing allowed in a workflow', rules: ['signing.build'], files: [[WORKFLOW, workflow({ run: 'xcodebuild build CODE_SIGNING_ALLOWED=YES' })]] },
   { name: 'runs-on: macos-latest', rules: ['runner.label'], files: [[WORKFLOW, workflow({ runner: 'macos-latest' })]] },
   { name: 'runs-on: macos-26-xlarge', rules: ['runner.label'], files: [[WORKFLOW, workflow({ runner: 'macos-26-xlarge' })]] },
   { name: 'runs-on: macos-26-large', rules: ['runner.label'], files: [[WORKFLOW, workflow({ runner: 'macos-26-large' })]] },
@@ -2054,6 +2250,7 @@ SAMPLES.push(
 /** The rules, each of which at least one sample must hold. */
 const RULES = [
   'signing.file', 'signing.profile', 'signing.identity', 'signing.team', 'signing.device', 'signing.email', 'signing.ignore',
+  'signing.build', 'workflow.signing',
   'workflow.secrets', 'runner.label', 'workflow.uses', 'workflow.permissions', 'workflow.syntax', 'workflow.zone',
   'words.literal', 'words.names', 'words.text', 'words.table', 'words.drawn', 'words.system', 'words.value',
   'view.device', 'view.layout', 'view.network', 'view.import', 'code.unsafe',
