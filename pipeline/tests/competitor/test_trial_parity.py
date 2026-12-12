@@ -561,6 +561,31 @@ def test_switched_at_reads_the_history_at_the_file_s_time() -> None:
     assert not trial_issue.switched_at(unreadable, at)
 
 
+def test_a_switch_of_another_winter_is_no_switch_for_a_file_of_this_one() -> None:
+    # A switch from last winter reads as C until the job appends "new winter: served A", on its
+    # first run whose checked-through day is past July 1; the pass refuses a switch of another
+    # winter, so a file of the new winter made before that entry served A and scores C the job
+    # computes, as before any switch.
+    at = datetime(2027, 7, 2, 10, 37, tzinfo=UTC)
+    last = ({"at": "2027-02-01T13:00:00Z", "through": "2027-01-29", "action": "switch"},)
+    assert not trial_issue.switched_at(last, at, date(2027, 7, 2))
+    assert trial_issue.switched_at(last, at, date(2027, 6, 30))
+    assert trial_issue.switched_at(last, at)
+    # An entry whose day does not read keeps the switch (as before stage 3's winter check).
+    assert trial_issue.switched_at(_history("2027-02-01T13:00:00Z"), at, date(2027, 7, 2))
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    (row,) = plain.rows
+    winter = trial.winter_of(pair.day)
+    other = f"{int(winter[:4]) - 1}-01-29"
+    old = ({"at": "2026-02-01T13:00:00Z", "through": other, "action": "switch"},)
+    made = _check(world, pair, found, inputs, cycle, None, setup=replace(_setup(), history=old))
+    assert [r.c for r in made.rows] == [row.c_job]
+    this = ({"at": "2026-12-06T13:00:00Z", "through": "2026-12-04", "action": "switch"},)
+    made = _check(world, pair, found, inputs, cycle, None, setup=replace(_setup(), history=this))
+    assert [r.c for r in made.rows] == [row.a]
+
+
 @pytest.mark.parametrize("record", ["404", "unreadable", "another file", "says A", "says C"])
 def test_after_a_switch_a_file_scores_what_it_showed_whatever_its_record_says(
     record: str,

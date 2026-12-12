@@ -328,10 +328,14 @@ class Setup:
     """``switch.json``'s history (empty: never switched, so every file was made under A)."""
 
 
-def switched_at(history: Sequence[Mapping[str, Any]], moment: datetime) -> bool:
+def switched_at(
+    history: Sequence[Mapping[str, Any]], moment: datetime, day: date | None = None
+) -> bool:
     """Whether the switch state said C at ``moment`` (a file's ``generated_at``): the newest
     entry of its history at or before then is a switch (a revert, a fresh state or a new winter
-    says A). DECISIONS3: a file made under C scores what it showed, whatever its record says."""
+    says A) and, for a file of ``day``, a switch of that day's winter (its ``through``'s; the
+    pass refuses a switch of another winter, so such a file served A). DECISIONS3: a file made
+    under C scores what it showed, whatever its record says."""
     said = False
     for entry in sorted(history, key=lambda h: str(h.get("at", ""))):
         try:
@@ -340,8 +344,18 @@ def switched_at(history: Sequence[Mapping[str, Any]], moment: datetime) -> bool:
             continue
         if at > moment:
             break
-        said = entry.get("action") == "switch"
+        said = entry.get("action") == "switch" and (
+            day is None or _winter_of(entry) in {None, trial.winter_of(day)}
+        )
     return said
+
+
+def _winter_of(entry: Mapping[str, Any]) -> str | None:
+    """The winter of a history entry's ``through`` (``None`` where it has none that reads)."""
+    try:
+        return trial.winter_of(date.fromisoformat(str(entry["through"])))
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 state_of = trial.state_of
@@ -887,7 +901,7 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     # Made while the job's own switch state said C (stage 3, DECISIONS3): every row scores what
     # the file showed (C with its step, A where it was held or not stepped), whatever the record
     # says or if it is missing; before a switch, nothing changes (C the job computes).
-    under_c = switched_at(setup.history, made)
+    under_c = switched_at(setup.history, made, day)
     for (k, act, leaid, state, s, i, w), cj in zip(keep, c_job.tolist(), strict=True):
         shown = round(float(entries[k]["p_no_school"]) * 100)
         lined = trial.trial_points(entries[k]) != 0

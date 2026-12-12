@@ -591,7 +591,8 @@ inside list is not a list of its own rows, or that has no gate, does not read. T
 The C file's `c` is what the public saw wherever the record of that file says C was served,
 whatever the verdict (the step's C on a cell with a step, else A, which C rounded to), else
 `c_job`. Stage 3 (DECISIONS3): a file made while the job's own switch state said C (the newest
-entry of `switch.json`'s history at or before the file's `generated_at` is a switch) scores what it
+entry of `switch.json`'s history at or before the file's `generated_at` is a switch of the file's
+winter, by its `through`: the pass refuses a switch of another winter) scores what it
 showed on every row, whatever its record says or if it is missing (a 404, a record that does not
 read, a record of another file, one that says A): the step's C where it has one, else A, held rows
 included. Before a switch nothing changes: `c_job`, so the rule is still earned on the whole
