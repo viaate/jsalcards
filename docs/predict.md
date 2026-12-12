@@ -6787,8 +6787,9 @@ note, the storm drill's counts, and the competitor job's boards (`served.ours_on
 these reads never fail (`predict/trial_guard.py`): the regime's read of the last file, the kept
 lines, the frozen row and header, the drift note and the outlook record each read the day as it is
 (no step, no day served C, no trial in the header) on any exception, which on every pass before a
-switch is what A was. The fault latches the trial off for the run with one warning, and a served
-plan whose read of the last file fell back serves A that same pass (its C file is refused).
+switch is what A was. The fault latches the trial off for the run with one warning, even on a pass
+that then fails for another reason, and a served plan whose read of the last file fell back serves
+A that same pass (its C file is refused).
 
 **The previous chance.** None is made across a regime change: the fit or the phase changing, a
 switch or a revert, a pass that falls back to A, the day before going back to A, a restart. One is

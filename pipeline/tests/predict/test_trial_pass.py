@@ -254,6 +254,30 @@ def test_every_reader_of_a_that_fails_on_the_trial_step_publishes_and_freezes_st
     assert f"{where}: RuntimeError" in made.said
 
 
+def test_a_reader_of_a_that_fails_on_a_pass_that_then_raises_still_latches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The kept lines fall back on the trial's step, then something later in the pass raises
+    # (the loop marks it dark): the fault is still said once and latches the trial for the run.
+    made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+    clock = fz.Clock(TIMES[0])
+    run = fz.adjusting_pass(tmp_path, clock, MemoryHost())
+    run.trial = made
+    assert cli.one_pass(run, grid=True) == 0
+
+    def boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("broke")
+
+    monkeypatch.setattr(serve, "without_trial", boom)
+    monkeypatch.setattr(cli, "_follow_note", boom)
+    for at in TIMES[1:]:
+        clock.to(at)
+        with pytest.raises(RuntimeError, match="broke"):
+            cli.one_pass(run, grid=True)
+    assert made.latched == "the kept lines: RuntimeError"
+    assert made.said == {"the kept lines: RuntimeError"}
+
+
 def test_a_reader_of_a_that_fails_on_a_served_pass_serves_a_that_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

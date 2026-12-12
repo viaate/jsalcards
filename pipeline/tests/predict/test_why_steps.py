@@ -806,7 +806,8 @@ def test_the_how_page_says_what_a_no_alert_day_counts() -> None:
     follow = CONFIG.live_score["forecast_adjustment"].get("snow_follow") is True
     assert (CALM_NO_FORECAST in words) is (chain and not CONFIG.serve.reasons and not follow)
     # The snow-follow switch (docs/predict.md, "Snow follow"): the page says the forecast's snow
-    # or ice raises the chance, and never past an advisory day's, exactly while it is on.
+    # or ice raises the chance, and, before the test step, never past an advisory day's (the cap
+    # is A's advisory chance; a switched advisory day can show C below it), exactly while it is on.
     assert (CALM_FOLLOW in words) is follow
     assert (FOLLOW_AMOUNTS in words) is follow
     # The steps it names are the codes the ramp reads: the snow buckets from half an inch and

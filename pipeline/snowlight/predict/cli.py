@@ -1868,8 +1868,10 @@ def one_pass(run: Pass, *, grid: bool = True) -> int:
     the loop can print the two times apart.
     """
     with trial_guard.collecting():
-        code = _serve_pass(run, grid=grid)
-        _trial_faults(run)
+        try:
+            code = _serve_pass(run, grid=grid)
+        finally:  # a pass that raises still latches and says what A's readers took (S3)
+            _trial_faults(run)
     run._served_at = run.now()
     live_view(run)
     return code
