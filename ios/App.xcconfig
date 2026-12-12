@@ -1,12 +1,17 @@
 // The app target's settings file (M6): project.yml names it for Debug and Release.
 //
-// It gives the app its real identifier, com.snowlightmap.app, which a free Apple ID never
-// signs. Then it takes ios/Local.xcconfig if that file is there. Git ignores that file: it
-// exists only on the Mac that puts the app on the owner's own iPhone, where tools/phone.sh
-// writes it, and it holds the owner's free personal team and a separate identifier
-// (com.snowlightmap.phone.<ten hex characters>), which then replace this one. Where it is
-// missing, as in CI, the question mark keeps the include quiet and nothing else changes: the
-// identifier is the real one and there is no team. No team value is written in this file or
-// anywhere in the repository (tools/check-ios.mjs, rules signing.*).
-SNOWLIGHT_APP_ID = com.snowlightmap.app
+// It gives the app its real identifier, com.snowlightmap.app, only where signing is off
+// (CODE_SIGNING_ALLOWED=NO, which every CI build passes): a free Apple ID never signs it.
+// Where Xcode may sign, the identifier is a placeholder that is no one's app, so a team
+// picked by hand in Xcode signs that and never the real one. Then it takes ios/Local.xcconfig
+// if that file is there. Git ignores that file: it exists only on the Mac that puts the app
+// on the owner's own iPhone, where tools/phone.sh writes it, and it holds the owner's free
+// personal team and a separate identifier (com.snowlightmap.phone.<ten hex characters>),
+// which then replace both. Where it is missing, as in CI, the question mark keeps the include
+// quiet and nothing else changes: the identifier is the real one and there is no team. No
+// team value is written in this file or anywhere in the repository (tools/check-ios.mjs,
+// rules signing.*). tools/phone.sh --prove-include reads all three answers back from Xcode.
+SNOWLIGHT_APP_ID_NO = com.snowlightmap.app
+SNOWLIGHT_APP_ID_YES = com.snowlightmap.phone.unset
+SNOWLIGHT_APP_ID = $(SNOWLIGHT_APP_ID_$(CODE_SIGNING_ALLOWED))
 #include? "Local.xcconfig"
