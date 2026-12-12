@@ -43,7 +43,7 @@ import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
@@ -833,19 +833,55 @@ class StoryRun:
     frozen_xz: int
 
 
-TRIAL_MODES: Final = ("none", "dry", "served")
-"""The story's trial (stage 2): no trial code at all, the dry run (switch.json says A), or a
-synthetic switch.json saying C with every check on the pass holding."""
+TRIAL_MODES: Final = ("none", "dry", "served", "split")
+"""The story's trial (stage 2): no trial code at all, the dry run (switch.json says A), a
+synthetic switch.json saying C with every check on the pass holding, or (stage 3) the split
+story: switch.json saying C with C served in one state and held in the others."""
+SPLIT: Final[Mapping[str, tuple[float, int]]] = {
+    "MO": (-2.0, 3),
+    "WA": (-2.0, 2),
+    "MA": (0.5, 3),
+    "NY": (1.5, 3),
+}
+"""The split story's fit (stage 3), each state's key and alert days: Missouri serves (its own
+clauses pass at -2), Washington is held by the evidence (2 alert days of 3), Massachusetts by its
+own clauses (its advisory mean at +0.5), New York by the key bound (+1.5 over +1.0); every
+other story state has no alert day. One Missouri district's exposure is unknown, so it is held
+inside a state that serves. No key under the bound takes a district of this world over
+``district_max`` while its state passes its own clauses (each state has at most six districts
+that can take C, so its 99th percentile is about its most), so that hold is the unit tests'."""
+SPLIT_NEFF: Final = 25.0
+"""Each state's effective count of labeled district-days in the story's fits (over 20)."""
 
 
-def drill_trial(world: "World", served: bool) -> trial_serve.TrialRun:
+def split_unknown(world: "World") -> tuple[str, ...]:
+    """The split story's Missouri district of unknown exposure: the first of the world's."""
+    found = sorted(leaid for leaid in world.leaids if trial.state_of(leaid) == "MO")
+    return tuple(found[:1])
+
+
+@dataclass(frozen=True, slots=True)
+class UnknownExposure(Exposure):
+    """The exposure file with some districts' days not known (the split story's): the anchor
+    then holds no days for them, so the trial holds them at A inside a state that serves."""
+
+    unknown: frozenset[str] = frozenset()
+
+    def of(self, leaid: str | None, county: str | None) -> tuple[tuple[float, ...] | None, bool]:
+        if leaid is not None and leaid in self.unknown:
+            return None, False
+        return Exposure.of(self, leaid, county)
+
+
+def drill_trial(world: "World", mode: str) -> trial_serve.TrialRun:
     """The story's trial on a scripted reader (no network): the committed model and settings,
-    a switch.json of this rule and model (``C`` when ``served``, else ``A``) checked through
+    a switch.json of this rule and model (``C`` unless ``mode`` is ``dry``) checked through
     two school days back with four clean compared issues, one in-season fit made the week
-    before with each story state's days, and the blend's snow, ice and 7 AM temperature at
-    every school (a heavy band where the story's snow is). Each state's key is -2: C's
-    plausibility check (centred, DECISIONS2 8) refuses a key of 0 on this world's means (it
-    passes from -2 down), and the served story is for the serving path, not that check."""
+    before, and the blend's snow, ice and 7 AM temperature at every school (a heavy band where
+    the story's snow is). Served or dry, each state's key is -2 with 3 alert days and an
+    effective count of :data:`SPLIT_NEFF`: C's plausibility check (centred, DECISIONS2 8)
+    refuses a key of 0 on this world's means (it passes from -2 down), and the served story is
+    for the serving path, not that check. ``split``: the keys and days of :data:`SPLIT`."""
     settings = trial.load_settings()
     model = trial.load_model(settings.model.sha256)
     setup = trial_serve.Setup(
@@ -853,16 +889,22 @@ def drill_trial(world: "World", served: bool) -> trial_serve.TrialRun:
     )
     winter = trial.winter_of(DAY)
     states = sorted({s for s in (trial.state_of(leaid) for leaid in world.leaids) if s})
+    chosen = (
+        {state: SPLIT.get(state, (0.0, 0)) for state in states}
+        if mode == "split"
+        else dict.fromkeys(states, (-2.0, 3))
+    )
     fit = trial.Fit(
         through=DAY - timedelta(days=7),
         made_at=START - timedelta(days=6),
         winter=winter,
         model=setup.model_id,
         beta=tuple(float(v) for v in model.beta),
-        keys={f"{state}|{winter}": -2.0 for state in states},
+        keys={f"{state}|{winter}": key for state, (key, _days) in chosen.items()},
         rows=60,
         days=3,
-        state_days=dict.fromkeys(states, 3),
+        state_days={state: days for state, (_key, days) in chosen.items() if days},
+        state_neff={state: SPLIT_NEFF for state, (_key, days) in chosen.items() if days},
     ).sealed()
     parity = tuple(
         {"day": (DAY - timedelta(days=d)).isoformat(), "issue": "evening", "verdict": "compared"}
@@ -872,7 +914,7 @@ def drill_trial(world: "World", served: bool) -> trial_serve.TrialRun:
         rule=setup.rule_sha,
         model=setup.model_id,
         winter=winter,
-        served="C" if served else "A",
+        served="A" if mode == "dry" else "C",
         through=DAY - timedelta(days=4),
         parity=parity,
     )
@@ -906,11 +948,14 @@ def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the t
     folder: Path,
     *,
     trial_mode: str = "none",
+    unknown: tuple[str, ...] | None = None,
 ) -> StoryRun:
     """Run the story (What 5 and 6): the real loop over the real pass on a faked clock from
     :data:`START` to :data:`UNTIL`, publishing on to a :class:`DrillHost`; the pass's lines are
     kept, never printed. ``folder``: the frozen record's folder (removed by the caller).
-    ``trial_mode`` (:data:`TRIAL_MODES`): the pass's trial, scripted (:func:`drill_trial`)."""
+    ``trial_mode`` (:data:`TRIAL_MODES`): the pass's trial, scripted (:func:`drill_trial`).
+    ``unknown``: districts whose exposure the anchor does not know (the split story's own by
+    default, :func:`split_unknown`; none otherwise)."""
     from snowlight.predict import cli  # noqa: PLC0415 - cli imports this module at its top
 
     for day in (DAY - timedelta(days=1), DAY, DAY + timedelta(days=1)):
@@ -918,6 +963,16 @@ def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the t
             raise ValueError(f"{day} is not a school day")
     world = build_world(committed, exposure)
     anchor = anchor_labels.serving_anchor(config, committed, folder=labels)
+    lost = split_unknown(world) if unknown is None and trial_mode == "split" else unknown or ()
+    if lost and anchor is not None:
+        held = anchor.exposure
+        anchor = replace(
+            anchor,
+            exposure=UnknownExposure(
+                **{f.name: getattr(held, f.name) for f in fields(Exposure)},
+                unknown=frozenset(lost),
+            ),
+        )
     clock = FakeClock(START)
     host = DrillHost(clock.now)
     closing = local(world.tz_of["daytwo"], DAY, dtime(7, 45))
@@ -948,7 +1003,7 @@ def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the t
         ),
     )
     if trial_mode != "none":
-        run.trial = drill_trial(world, served=trial_mode == "served")
+        run.trial = drill_trial(world, trial_mode)
     out, err = io.StringIO(), io.StringIO()
     started = time.monotonic()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -2767,6 +2822,72 @@ def run_trial_story(
     return TrialStory(story.passes, story.dark, served, steps, records, lines)
 
 
+@dataclass(frozen=True, slots=True)
+class SplitStory:
+    """The story with switch.json saying C and C served in one state only (stage 3): its passes,
+    the dark ones, the uploads that served C, the states their steps were in, the newest beside
+    record's held rows, and each state's verdict in the run's last held set (every state with a
+    district that can take C)."""
+
+    passes: int
+    dark: int
+    served: int
+    stepped: frozenset[str]
+    """The states of every district-day with a trial step."""
+    held: tuple[int, ...]
+    states: Mapping[str, str]
+
+    def line(self) -> str:
+        """The drill's one line of it."""
+        said = "; ".join(f"{s} {v}" for s, v in sorted(self.states.items()))
+        return (
+            f"drill trial (split): {self.passes} passes, {self.dark} dark, {self.served} uploads "
+            f"served C in {', '.join(sorted(self.stepped)) or 'no state'}; held "
+            f"{len(self.held)} rows of the newest record ({said})"
+        )
+
+
+def run_split_story(
+    config: PredictConfig,
+    committed: ModelArtifact,
+    exposure: Exposure,
+    labels: Path,
+    temp: Path,
+) -> SplitStory:
+    """The split story (:data:`SPLIT`): C served in Missouri, held everywhere else (the
+    evidence, its own clauses, the key bound) and in one Missouri district of unknown exposure;
+    the drill reports it and fails nothing on it but a dark pass."""
+    frozen = temp / "frozen-split"
+    try:
+        story = story_drill(config, committed, exposure, labels, frozen, trial_mode="split")
+    finally:
+        _remove(frozen)
+    served = 0
+    stepped: set[str] = set()
+    for _when, data in story.host.uploads():
+        found = PredictionsFile.from_json_bytes(data)
+        lined = [
+            story.world.leaids[entry.district]
+            for entry in found.districts
+            for item in entry.days
+            if isinstance(item, Forecast) and trial_line(item) is not None
+        ]
+        served += bool(lined)
+        stepped.update(s for s in (trial.state_of(leaid) for leaid in lined) if s)
+    records = [data for _when, key, data in story.host.log if key.endswith("trial-pass.json")]
+    newest = json.loads(records[-1]) if records else {}
+    trial_run = story.run.trial
+    held = None if trial_run is None or trial_run.held_set is None else trial_run.held_set[2]
+    return SplitStory(
+        passes=story.passes,
+        dark=story.dark,
+        served=served,
+        stepped=frozenset(stepped),
+        held=tuple(newest.get("held") or ()),
+        states={} if held is None else dict(held.states),
+    )
+
+
 def run_frozen_day(  # noqa: PLR0913 - the config, the model, the folders and the day's flags
     config: PredictConfig,
     committed: ModelArtifact,
@@ -2819,7 +2940,9 @@ def _run(args: argparse.Namespace) -> int:
         code = 0
         trial_story = run_trial_story(config, committed, exposed, labels, temp)
         _out(trial_story.line())
-        if trial_story.dark:
+        split = run_split_story(config, committed, exposed, labels, temp)
+        _out(split.line())
+        if trial_story.dark or split.dark:
             code = SIZE_EXIT
         if args.size:
             result.size = size_night(

@@ -1643,3 +1643,74 @@ def test_the_story_with_switch_json_saying_c_serves_c_and_never_goes_dark(
     assert found.records > 0
     assert any(line.startswith("predict: trial (served)") for line in found.lines)
     assert found.line().startswith("drill trial: switch.json says C:")
+
+
+# --- stage 3: the split story --------------------------------------------------------------------
+
+
+def test_the_split_story_serves_c_in_one_state_holds_the_others_and_never_goes_dark(
+    world_inputs: Inputs, tmp_path: Path
+) -> None:
+    labels = tmp_path / "labels"
+    labels.mkdir()
+    found = drill.run_split_story(
+        world_inputs.config, world_inputs.committed, world_inputs.exposure, labels, tmp_path
+    )
+    assert found.dark == 0
+    assert found.served > 0
+    assert found.stepped == {"MO"}  # C's step is in Missouri only
+    assert found.states["MO"] == trial_serve.SERVES
+    assert found.states["WA"] == "2 alert days of 3"  # the evidence
+    assert found.states["MA"].startswith("advisory_mean ")  # its own clauses
+    assert found.states["NY"] == "key +1.50 over +1.0"  # the key bound
+    assert all(v == "0 alert days of 3" for s, v in found.states.items() if s not in drill.SPLIT)
+    assert found.line().startswith("drill trial (split): ")
+
+
+def test_the_split_story_s_held_districts_publish_the_dry_story_s_bytes(
+    world_inputs: Inputs, tmp_path: Path
+) -> None:
+    # The split story beside the dry story of the same world (the same Missouri district of
+    # unknown exposure): every district C does not step publishes the dry story's days, byte
+    # for byte, at every moment both uploaded; the held one inside Missouri among them.
+    runs: dict[str, drill.StoryRun] = {}
+    for mode in ("split", "dry"):
+        labels = tmp_path / mode / "labels"
+        labels.mkdir(parents=True)
+        runs[mode] = drill.story_drill(
+            world_inputs.config,
+            world_inputs.committed,
+            world_inputs.exposure,
+            labels,
+            tmp_path / mode / "frozen",
+            trial_mode=mode,
+            unknown=None if mode == "split" else drill.split_unknown(runs["split"].world),
+        )
+    split, dry = runs["split"], runs["dry"]
+    lost = drill.split_unknown(split.world)
+    assert lost
+    lost_k = split.world.leaids.index(lost[0])
+    dry_at = dict(dry.host.uploads())
+    stepped_ever: set[int] = set()
+    compared = 0
+    for when, data in split.host.uploads():
+        made = json.loads(data)
+        stepped = {
+            k
+            for k, entry in enumerate(made["districts"])
+            for day in entry["days"]
+            if any(r.get("kind") == "trial" for r in day.get("why", {}).get("reasons", ()))
+        }
+        stepped_ever |= stepped
+        if when not in dry_at:
+            continue
+        plain = json.loads(dry_at[when])
+        for k, entry in enumerate(made["districts"]):
+            if k not in stepped:
+                assert entry == plain["districts"][k], (when, k)
+                compared += 1
+    assert compared > 0
+    assert stepped_ever
+    assert lost_k not in stepped_ever  # Missouri serves, its district of unknown exposure never
+    records = [json.loads(d) for _w, key, d in split.host.log if key.endswith("trial-pass.json")]
+    assert any(lost_k in r["inside"] for r in records)
