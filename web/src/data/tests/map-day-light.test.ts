@@ -179,6 +179,7 @@ interface Run {
   readonly reads: () => { closings: number; predictions: number };
   readonly stop: () => void;
   readonly host: LiveHost & { document: FakeDocument };
+  /** The closings file to serve, or a promise of it (a read still on its way). */
   file: unknown;
   /** The predictions file to serve, or a promise of it (a read still on its way). */
   predictions: unknown;
@@ -228,7 +229,10 @@ function run(
           : Promise.resolve(jsonResponse(served));
       }
       counts.closings += 1;
-      return Promise.resolve(jsonResponse(state.file));
+      const file: unknown = state.file;
+      return file instanceof Promise
+        ? file.then((value) => jsonResponse(value))
+        : Promise.resolve(jsonResponse(file));
     },
     now: () => new Date(Date.now()),
     clock: () => performance.now(),
@@ -639,6 +643,34 @@ describe('the live map at the turn of a school’s day', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(runs).toHaveLength(2);
     timer.stop();
+  });
+
+  it('relights at a turn its timer ran for once the clock reaches it again, after a set-back while a read was on its way', async () => {
+    // 3:29 PM in New York; the poll reads again at 3:30:00, just before the turn's timer fires.
+    vi.setSystemTime(new Date('2026-11-09T20:29:00Z'));
+    const map = run();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(statusOf(map.lights.at(-1), 0)).toBe(0);
+    let answer: (file: unknown) => void = () => undefined;
+    map.file = new Promise((resolve) => {
+      answer = resolve;
+    });
+    // The turn's timer fires at 3:30 PM with that read on its way, so the map's relight waits for it.
+    await vi.advanceTimersByTimeAsync(Date.parse('2026-11-09T20:30:00.300Z') - Date.now());
+    const reads = map.reads();
+    expect(reads.closings).toBeGreaterThan(1);
+    // The wall clock is set back half a minute before the read comes: the map shows Monday, by it.
+    vi.setSystemTime(new Date('2026-11-09T20:29:30Z'));
+    answer(FILE);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(statusOf(map.lights.at(-1), 0)).toBe(0);
+    expect(map.days.at(-1)?.days.map((shown) => shown.day)).toContain('2026-11-09');
+    // At 3:30 PM again: Tuesday's row, by the turn, not a read a minute later.
+    await vi.advanceTimersByTimeAsync(30_500);
+    expect(map.reads()).toEqual(reads);
+    expect(statusOf(map.lights.at(-1), 0)).toBe(2);
+    expect(map.days.at(-1)?.days.map((shown) => shown.day)).toEqual(['2026-11-10', '2026-11-09']);
+    map.stop();
   });
 
   it('lights every school on the day that is today everywhere in a build without predictions', async () => {

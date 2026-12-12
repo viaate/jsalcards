@@ -1124,7 +1124,10 @@ const TURN_SLACK_MS = 250;
 
 /** A timer for the next turn of a panel's day (app/chance.ts nextTurn). */
 export interface TurnTimer {
-  /** Waits for `at` (null: for nothing), measured from `now`; the same turn is not waited for twice. */
+  /**
+   * Waits for `at` (null: for nothing), measured from `now`; the same turn is not waited for
+   * twice, unless `now` is short of it again after it ran (turnTimer).
+   */
   readonly set: (at: Date | null, now: Date) => void;
   readonly stop: () => void;
 }
@@ -1135,7 +1138,10 @@ export interface TurnTimer {
  * read. A turn it already ran for, or already waits for, is not waited for again. With `clock`
  * (the one `set` is told the time by), a turn is run for only once that clock has reached it:
  * a timer that fires early, or a wall clock set back meanwhile, runs `run` all the same, and
- * the turn is waited for again when `run` sets it once more.
+ * the turn is waited for again when `run` sets it once more. So is a turn it ran for that `set`
+ * is told is still ahead: the clock was set back after the timer and before `run` read it (the
+ * map's run reads it only after a read on its way), so what `run` showed is the day before
+ * the turn, and the turn must come again.
  */
 export function turnTimer(run: () => void, clock?: () => number): TurnTimer {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -1150,7 +1156,9 @@ export function turnTimer(run: () => void, clock?: () => number): TurnTimer {
     const turn = at === null ? null : at.getTime();
     if (turn === waiting) return;
     stop();
-    if (turn === null || turn === ran || !Number.isFinite(turn)) return;
+    if (turn === null || !Number.isFinite(turn)) return;
+    // Run for already, by the clock the caller read: at or past it, or told by no clock.
+    if (turn === ran && (clock === undefined || now.getTime() >= turn)) return;
     const left = Math.max(turn - now.getTime(), 0);
     const wait = Math.min(left, MAX_TURN_WAIT_MS);
     waiting = turn;
