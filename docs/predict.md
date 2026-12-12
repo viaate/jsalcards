@@ -6859,7 +6859,10 @@ everything:
    breaks its bar (1, 3, 2) and comes to more than A's means there. A state that fails is held
    whole. This reading is monotone in the key: raising a state's key never turns a held district
    of it into a served one (a test holds it from -4 to +4 in five state shapes; on the real serve
-   model's arrays every one of the 49 states is monotone).
+   model's arrays every one of the 49 states is monotone). The national backstop (8) is not
+   monotone by construction: raising one state's key can take its top districts over
+   `district_max`, out of the served mix, and let the backstop pass; on the real arrays the whole
+   held set was monotone in each state's key (steps of 0.05).
 7. **`district_max` per district** inside a state that passes: a district C would take over 6 days
    off a winter, and over A's own, is held (as A's own cap holds an adjusted day).
 8. **The national backstop.** The clauses on the mix actually served (C where it serves, A
@@ -6872,8 +6875,9 @@ the states that would serve, together (...)", the same words on a dry plan). The
 once per fit, model, the serving model's directory content, the gate's settings, the bars and
 whether A adjusts, and holds A's check by reference (a hit needs the same object, so a new
 serving model at a reused id is never a hit); the morning phase and the pass's snow values are
-not in it (it reads neither). It runs inside the guard: one that raises makes the plan dry ("the
-held set failed", every row held) and latches the trial. Each state's C is the centred
+not in it (it reads neither). It runs inside the guard: one that raises holds every row and
+latches the trial; a served plan turns dry with "the held set failed", and a plan already dry keeps
+its own why. Each state's C is the centred
 approximation of its winter mean (C at each class's adjusted mean, snow and ice at the model's
 centring, warning on the warning class, morning 0.5, the state's key and the fit's globals),
 accepted (DECISIONS2 8, DECISIONS3 9): at strongly negative keys an integrated check would hold a
@@ -6913,8 +6917,9 @@ reach their bars. At the key bound the ten states that serve show an advisory-da
 against A's 13% to 20% (a warning day 91% against 44% to 48%); with the bound raised to 4, six of
 them (AL FL GA LA MS SC) would serve at about 96% against 15% (the truth critique's measure). The
 bound and the effective count are the guards there, with the national rule and the revert. At key
-0 Ohio no longer serves (its advisory mean 0.894 judged with the state's districts that cannot take
-C at A; on its own 1.73 at the pre-season +0.66). In the 2025-26 pre-season keys MO is +1.02:
+0 Ohio no longer serves (its advisory mean on its own C, over the 668 of its 1,007 districts that
+can take C, is 1.135 at key 0 and 1.73 at the pre-season +0.66; judged with the districts that
+cannot take C at A it would read 0.894 at key 0). In the 2025-26 pre-season keys MO is +1.02:
 over the bound.
 
 The beside record is schema 2 (below), the trial line names each state's verdict, and the pass's

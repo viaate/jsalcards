@@ -720,6 +720,7 @@ def test_the_rule_numbers_the_steps_state_are_the_config_s() -> None:
         (zero_at, "down to {} degrees."),
         (adjust.ice_snow * 0.1, "Each 0.1 inch of ice counts like {} of snow."),
         (plausible.district_max, "add up to more than {} days off a winter"),
+        (plausible.district_max, "would take a district over {}, it is left out there"),
     ):  # fmt: skip
         shown = f"{round(setting, 6):g}"
         if "{} of snow" in text:
