@@ -115,14 +115,17 @@ KNOWN_DAYS = (1.0, 0.3, 0.1)
 """Each district's alert days a winter by class in the served world (:func:`known_pass`)."""
 
 
-def known_pass(folder: Path | None, clock: fz.Clock, host: MemoryHost) -> cli.Pass:
+def known_pass(
+    folder: Path | None, clock: fz.Clock, host: MemoryHost, *, unknown: tuple[str, ...] = ()
+) -> cli.Pass:
     """The adjusting pass with each district's exposure known (the stage-1 world has none, so
     stage 3 holds every district there: a state with no district of known exposure never
-    serves C). Missouri then passes its own clauses at the fit's key and C serves there."""
+    serves C), but the ``unknown`` LEAIDs'. Missouri then passes its own clauses at the fit's
+    key and C serves there."""
     run = fz.adjusting_pass(folder, clock, host)
     anchor = run.anchor
     assert anchor is not None
-    known = dict.fromkeys(world.DISTRICTS, KNOWN_DAYS)
+    known = {leaid: KNOWN_DAYS for leaid in world.DISTRICTS if leaid not in unknown}
     # Each class's reference days are the districts' own, so no exposure offset moves A.
     reference = dict(zip(("advisory", "warning", "cold"), KNOWN_DAYS, strict=True))
     exposure = replace(anchor.exposure, districts=known, f_ref=reference)
@@ -219,12 +222,25 @@ def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> No
 
 @pytest.mark.parametrize(
     "step",
-    ["start", "plan", "record", "projected", "dry_build", "regime", "c_file", "line"],
+    [
+        "start",
+        "plan",
+        "record",
+        "projected",
+        "dry_build",
+        "regime",
+        "c_file",
+        "line",
+        "held",
+        "held_cell",
+        "record_held",
+        "counted",
+    ],
 )
 def test_every_trial_step_that_fails_serves_a_and_freezes(
     tmp_path: Path, step: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    served = step in {"projected", "c_file", "regime"}
+    served = step in {"projected", "c_file", "regime", "held", "held_cell"}
     plain, _run, _host = passes(tmp_path / "plain", lambda: None, known=served)
 
     def boom(*_args: Any, **_kwargs: Any) -> Any:
@@ -253,6 +269,14 @@ def test_every_trial_step_that_fails_serves_a_and_freezes(
         monkeypatch.setattr(trial_serve.Plan, "chances", boom)
     elif step == "line":
         monkeypatch.setattr(trial_serve.TrialRun, "line", boom)
+    elif step == "held":  # stage 3: the held set itself
+        monkeypatch.setattr(trial_serve, "held_of", boom)
+    elif step == "held_cell":  # stage 3: a district's hold, read inside the served build
+        monkeypatch.setattr(trial_serve.Plan, "held_at", boom)
+    elif step == "record_held":  # stage 3: the record's held rows
+        monkeypatch.setattr(trial_serve, "held_rows", boom)
+    elif step == "counted":  # stage 3: the health's held rows and served states
+        monkeypatch.setattr(trial_serve.TrialRun, "counted", boom)
     broken, run, _host = passes(tmp_path / "broken", made, known=served)
     if step == "regime":
         # The regime is kept after an upload of a C file; a failure there latches the trial,
@@ -864,3 +888,72 @@ def test_a_stepped_scan_that_raises_reads_as_a_step(
             "y: RuntimeError",
             "y (its fallback): RuntimeError",
         )
+
+
+def test_a_held_set_that_fails_serves_a_and_its_record_holds_every_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The held set raising is a fault of the trial (latched for the run): the plan is dry, A is
+    # published, and the record says every row is held, so the job's gate legs find no fault.
+    monkeypatch.setattr(trial_serve, "held_of", _boom)
+    made = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)))
+    clock = fz.Clock(SERVED_AT)
+    host = MemoryHost()
+    run = known_pass(tmp_path, clock, host)
+    run.trial = made
+    assert cli.one_pass(run, grid=True) == 0
+    assert not _lined(host.files[KEY])
+    assert made.latched == "the held set: RuntimeError"
+    record = json.loads(host.files[RECORD])
+    assert (record["served"], record["why"]) == ("A", trial_serve.HELD_FAILED)
+    assert record["held"] == [row[0] for row in record["districts"]]
+    assert record["held"]
+
+
+def test_a_switch_saying_c_with_no_live_state_publishes_and_freezes_the_stage_1_bytes(
+    tmp_path: Path,
+) -> None:
+    # switch.json says C and every other check holds, but no state has 3 alert days in the fit:
+    # the plan is dry, and the stage-1 bytes are published and frozen.
+    quiet = replace(FIT, state_days={"MO": 2}).sealed()
+    made = trial_run(lambda: trial_serve.files_of(switch("C"), (quiet,)))
+    published, _run, host = passes(tmp_path, lambda: made)
+    assert [_digest(data) for data in published] == STAGE_ONE["adjusting_passes"]
+    assert {k: _digest(v) for k, v in _frozen(tmp_path).items()} == STAGE_ONE["adjusting_frozen"]
+    record = json.loads(host.files[RECORD])
+    assert record["served"] == "A"
+    assert record["why"] == "no state has 3 alert days and an effective count of 20 this winter"
+    assert record["states"] == {"MO": "2 alert days of 3"}
+    assert made.latched is None
+
+
+def test_a_held_district_s_day_on_a_served_pass_is_the_dry_pass_s(tmp_path: Path) -> None:
+    # One Missouri district of unknown exposure is held while the others serve: on every pass
+    # its days are the dry pass's, byte for byte, in the file and the frozen record.
+    def world_with(folder: Path, say: str) -> tuple[list[bytes], MemoryHost]:
+        clock = fz.Clock(TIMES[0])
+        host = MemoryHost()
+        run = known_pass(folder, clock, host, unknown=("2900003",))
+        run.trial = trial_run(lambda: trial_serve.files_of(switch(say), (FIT,)))
+        found: list[bytes] = []
+        for at in TIMES:
+            clock.to(at)
+            assert cli.one_pass(run, grid=True) == 0
+            found.append(host.files[KEY])
+        return found, host
+
+    served, served_host = world_with(tmp_path / "served", "C")
+    dry, _dry_host = world_with(tmp_path / "dry", "A")
+    held = world.DISTRICTS.index("2900003")
+    assert any(_lined(data) for data in served)
+    assert not any(_lined(data) for data in dry)
+    for c_data, a_data in zip(served, dry, strict=True):
+        c_days = json.loads(c_data)["districts"][held]["days"]
+        a_days = json.loads(a_data)["districts"][held]["days"]
+        assert c_days == a_days
+    record = json.loads(served_host.files[RECORD])
+    assert held in record["held"]
+    assert held in record["inside"]
+    assert record["states"] == {"MO": trial_serve.SERVES}
+    c_rows, a_rows = _rows(tmp_path / "served"), _rows(tmp_path / "dry")
+    assert c_rows["2900003"] == a_rows["2900003"]

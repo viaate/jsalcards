@@ -746,7 +746,7 @@ def test_the_record_is_schema_2_with_its_held_rows_least_and_state_verdicts(
     record = run.record(file, found, out, "content-1")
     assert record is not None
     body = json.loads(record)
-    assert body["schema_version"] == trial_serve.RECORD_SCHEMA == 2  # noqa: PLR2004
+    assert body["schema_version"] == trial_serve.RECORD_SCHEMA == 2
     assert body["least"] == {"days": 3, "neff": 20.0, "key": 1.0}
     ks = [row[0] for row in body["districts"]]
     assert body["held"] == sorted(k for k in ks if k in {0, 2, 4})
