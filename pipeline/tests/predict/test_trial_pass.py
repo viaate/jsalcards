@@ -253,30 +253,24 @@ def test_every_trial_step_that_fails_serves_a_and_freezes(
         # known exposure): with no fault the same passes serve C on some district.
         control, _run, _host = passes(tmp_path / "control", made, known=True)
         assert any(_lined(found) for found in control)
-    if step == "start":
-        monkeypatch.setattr(trial_serve.TrialRun, "start", boom)
-    elif step == "plan":
-        monkeypatch.setattr(trial_serve.TrialRun, "plan", boom)
-    elif step == "record":
-        monkeypatch.setattr(trial_serve.TrialRun, "record", boom)
-    elif step == "projected":
-        monkeypatch.setattr(trial_serve.TrialRun, "projected", boom)
-    elif step == "dry_build":
-        monkeypatch.setattr(cli, "_trial_dry_build", boom)
-    elif step == "regime":
-        monkeypatch.setattr(cli, "TrialLast", boom)
-    elif step == "c_file":
-        monkeypatch.setattr(trial_serve.Plan, "chances", boom)
-    elif step == "line":
-        monkeypatch.setattr(trial_serve.TrialRun, "line", boom)
-    elif step == "held":  # stage 3: the held set itself
-        monkeypatch.setattr(trial_serve, "held_of", boom)
-    elif step == "held_cell":  # stage 3: a district's hold, read inside the served build
-        monkeypatch.setattr(trial_serve.Plan, "held_at", boom)
-    elif step == "record_held":  # stage 3: the record's held rows
-        monkeypatch.setattr(trial_serve, "held_rows", boom)
-    elif step == "counted":  # stage 3: the health's held rows and served states
-        monkeypatch.setattr(trial_serve.TrialRun, "counted", boom)
+    where: dict[str, tuple[Any, str]] = {
+        "start": (trial_serve.TrialRun, "start"),
+        "plan": (trial_serve.TrialRun, "plan"),
+        "record": (trial_serve.TrialRun, "record"),
+        "projected": (trial_serve.TrialRun, "projected"),
+        "dry_build": (cli, "_trial_dry_build"),
+        "regime": (cli, "TrialLast"),
+        "c_file": (trial_serve.Plan, "chances"),
+        "line": (trial_serve.TrialRun, "line"),
+        # Stage 3: the held set itself, a district's hold read inside the served build, the
+        # record's held rows, and the health's held rows and served states.
+        "held": (trial_serve, "held_of"),
+        "held_cell": (trial_serve.Plan, "held_at"),
+        "record_held": (trial_serve, "held_rows"),
+        "counted": (trial_serve.TrialRun, "counted"),
+    }
+    target, name = where[step]
+    monkeypatch.setattr(target, name, boom)
     broken, run, _host = passes(tmp_path / "broken", made, known=served)
     if step == "regime":
         # The regime is kept after an upload of a C file; a failure there latches the trial,
