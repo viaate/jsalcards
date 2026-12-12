@@ -2074,6 +2074,8 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
     try:
         ugcs = run.ugc_index(directory)
         heights = run.school_heights(directory)
+        # A's own day of each stepped cell (stage 3); a pass with no trial code holds none.
+        kept = getattr(built, "trial_a", None) or {}
         margin = run.config.serve.elevation_margin_feet
         inputs = frozen.PassInputs(
             made=built.made,
@@ -2097,12 +2099,9 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
             heads=frozen_heads(run.config, run.switch),
             es=run.es,
             trial=trial_guard.total(
-                "the frozen header's trial",
-                "C unread" if built.trial_a else None,
-                _trial_frozen,
-                built,
+                "the frozen header's trial", "C unread" if kept else None, _trial_frozen, built
             ),
-            trial_a=built.trial_a,
+            trial_a=kept,
         )
         started = time.monotonic()
         taken = frozen.record(inputs, run.frozen)

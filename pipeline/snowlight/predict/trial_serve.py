@@ -207,8 +207,7 @@ class Plan:
     def held_at(self, index: int) -> bool:
         """Whether the district is held at A (stage 3): every district while no held set is
         known (any doubt means A)."""
-        held = self.held
-        return True if held is None else index in held
+        return True if self.held is None else index in self.held
 
     def ok(self, index: int) -> bool:
         """A state with a climate region, snow on the grid and an eligible school (as the
@@ -333,7 +332,12 @@ class Bars:
 
     def of(self, clause: str) -> float:
         """One clause's bar."""
-        return float(getattr(self, clause))
+        return {
+            "advisory_mean": self.advisory_mean,
+            "advisory_p99": self.advisory_p99,
+            "advisory_warning_mean": self.advisory_warning_mean,
+            "district_max": self.district_max,
+        }[clause]
 
 
 @dataclass(frozen=True, slots=True)

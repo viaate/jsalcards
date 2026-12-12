@@ -731,7 +731,10 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
     faults.extend(_gate_faults(setup, record, keep, fit, trial.winter_of(pair.day)))
     more: dict[str, Any] = {}
     if record.schema >= 2:  # noqa: PLR2004 - the held set's schema
-        more = {"held": len(record.held & set(rows)), "states": _states_block(record, keep)}
+        more = {
+            "held": sum(1 for k in rows if k in record.held),
+            "states": _states_block(record, keep),
+        }
     block = _block(
         "fault" if faults else "compared",
         record,

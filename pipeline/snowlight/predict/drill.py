@@ -43,7 +43,7 @@ import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
@@ -965,11 +965,18 @@ def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the t
     anchor = anchor_labels.serving_anchor(config, committed, folder=labels)
     lost = split_unknown(world) if unknown is None and trial_mode == "split" else unknown or ()
     if lost and anchor is not None:
-        held = anchor.exposure
+        known = anchor.exposure
         anchor = replace(
             anchor,
             exposure=UnknownExposure(
-                **{f.name: getattr(held, f.name) for f in fields(Exposure)},
+                seasons=known.seasons,
+                districts=known.districts,
+                counties=known.counties,
+                f_ref=known.f_ref,
+                nation=known.nation,
+                regions=known.regions,
+                tropical=known.tropical,
+                tropical_counties=known.tropical_counties,
                 unknown=frozenset(lost),
             ),
         )
