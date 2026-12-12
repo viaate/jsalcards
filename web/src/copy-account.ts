@@ -499,6 +499,30 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       killOff: 'Off: the chance without the test step only',
       failed: 'The trial’s numbers do not read right now.',
       none: 'No finished storm day yet.',
+      where: {
+        titleWould: 'Where the trial would serve, by the newest issue',
+        titleServes: 'Where the trial serves, by the newest issue',
+        intro:
+          'The trial serves only in a state with enough alert days and districts behind its key, a key under the bound, and its own check passing. Every other district keeps the chance without the test step.',
+        state: 'State',
+        active: 'Active districts',
+        kept: 'Kept on the chance without the test step',
+        inside: 'Kept inside a serving state',
+        days: 'Alert days',
+        neff: 'Effective district days',
+        key: 'Key',
+        why: 'Why',
+        would: 'Would serve',
+        serves: 'Serves',
+        share: 'The rule’s measures on the states that would serve',
+        shareServes: 'The rule’s measures on the states that serve',
+        rows: 'Their rows',
+        rowShare: 'Their share of the rows',
+        schoolShare: 'Their share of the schools',
+        noShare: 'No state would serve yet.',
+        moved: 'Rows of the newest 6 closing storms the trial moved',
+        movedStorms: 'Storms with a moved row',
+      },
     },
   },
   winning: {
@@ -722,6 +746,16 @@ function scoreRange(low: number, high: number): string {
   return `${signedScore(low)} to ${signedScore(high)}`;
 }
 
+/** A state's key in the trial's fit, signed to two places: "+0.50", "−2.51". */
+function signedKey(n: number): string {
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
+}
+
+/** A count to one place: "24.6". */
+function tenths(n: number): string {
+  return n.toFixed(1);
+}
+
 /** A share as a percent to one place: "12.5%". */
 function share(p: number): string {
   return `${(p * 100).toFixed(1)}%`;
@@ -823,6 +857,8 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   score,
   signedScore,
   scoreRange,
+  signedKey,
+  tenths,
   share,
   relative,
   ahead,

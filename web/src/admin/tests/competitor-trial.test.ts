@@ -259,3 +259,113 @@ describe('the trial section', () => {
     expect(again.textContent).toContain(copy.gaveUp);
   });
 });
+
+describe('where the trial serves (stage 3)', () => {
+  // SYNTHETIC: the scoreboard's stage-3 keys as the pipeline's board writes them, on made-up
+  // states and numbers.
+  const HELD = {
+    day: '2027-01-14',
+    issue: 'evening',
+    served: 'A',
+    held: 160,
+    rows: 260,
+    states: {
+      KY: {
+        active: 60,
+        at_a: 60,
+        inside: 0,
+        why: 'advisory_mean 1.19 > 1 and > A 0.35',
+        days: 4,
+        neff: 31.5,
+        key: 0.3,
+      },
+      MO: { active: 100, at_a: 2, inside: 2, why: 'serves', days: 5, neff: 44.25, key: -0.5 },
+      WA: {
+        active: 100,
+        at_a: 100,
+        inside: 0,
+        why: '2 alert days of 3',
+        days: 2,
+        neff: 12,
+        key: -2,
+      },
+    },
+  };
+  const SHARE = {
+    states: ['MO'],
+    rows: 410,
+    row_share: 0.22,
+    school_share: 0.25,
+    measures: {
+      A: Object.fromEntries(TRIAL_MEASURES.map((name) => [name, 0.1])),
+      C: Object.fromEntries(TRIAL_MEASURES.map((name) => [name, 0.09])),
+    },
+  };
+  const withWhere = (more: Record<string, unknown>): Trial => {
+    const base = (TRIAL as { trial: Record<string, unknown> }).trial;
+    const found = trialOf({ ...base, ...more });
+    if (found === null) throw new Error('unread');
+    return found;
+  };
+
+  it('reads the held set, the measures where it would serve and the revert window', () => {
+    const trial = withWhere({
+      held: HELD,
+      served_share: SHARE,
+      moved_last6: { rows: 300, moved: 40, storms_moved: 3 },
+    });
+    expect(trial.where?.states.map((s) => s.state)).toEqual(['MO', 'WA', 'KY']);
+    expect(trial.where?.states[0]).toEqual({
+      state: 'MO',
+      active: 100,
+      atA: 2,
+      inside: 2,
+      why: 'serves',
+      days: 5,
+      neff: 44.25,
+      key: -0.5,
+    });
+    expect(trial.servedShare?.rowShare).toBe(0.22);
+    expect(trial.servedShare?.c?.brier).toBe(0.09);
+    expect(trial.movedLast6).toEqual({ rows: 300, moved: 40, stormsMoved: 3 });
+    expect(trialOfFixture().where).toBeNull();
+    expect(trialOfFixture().servedShare).toBeNull();
+  });
+
+  it('shows where the trial would serve before a switch, and serves after one', () => {
+    const before = show(withWhere({ held: HELD, served_share: SHARE }));
+    expect(
+      before.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
+    ).toBe(copy.where.titleWould);
+    const rows = [...before.querySelectorAll('[data-testid="competitor-trial-where"] tbody tr')];
+    expect(rows.map((tr) => tr.querySelector('th')?.textContent)).toEqual(['MO', 'WA', 'KY']);
+    expect(rows[0]?.textContent).toContain(copy.where.would);
+    expect(rows[0]?.textContent).toContain('−0.50');
+    expect(rows[0]?.textContent).toContain('44.3');
+    expect(rows[1]?.textContent).toContain('2 alert days of 3');
+    expect(before.textContent).toContain(copy.where.share);
+    const measures = before.querySelectorAll(
+      '[data-testid="competitor-trial-where-measures"] tbody tr',
+    );
+    expect(measures).toHaveLength(8);
+    // "Held" is the board's own word for a run's evaluation hold: the trial keeps districts.
+    expect(before.textContent).toContain(copy.where.kept);
+    if (component !== undefined) void unmount(component);
+    component = undefined;
+    const after = show(withWhere({ held: { ...HELD, served: 'C' } }));
+    expect(
+      after.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
+    ).toBe(copy.where.titleServes);
+    const first = after.querySelector('[data-testid="competitor-trial-where"] tbody tr');
+    expect(first?.textContent).toContain(copy.where.serves);
+    expect(first?.textContent).not.toContain(copy.where.would);
+  });
+
+  it('shows nothing new on a scoreboard without the held set', () => {
+    const target = show(trialOfFixture());
+    expect(target.querySelector('[data-testid="competitor-trial-where"]')).toBeNull();
+    expect(target.querySelector('[data-testid="competitor-trial-where-title"]')).toBeNull();
+    expect(target.querySelector('[data-testid="competitor-trial-moved"]')).toBeNull();
+    expect(target.textContent).not.toContain(copy.where.intro);
+  });
+});

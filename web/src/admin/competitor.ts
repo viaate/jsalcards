@@ -233,6 +233,42 @@ export interface TrialParity {
   }[];
 }
 
+/** One state of the newest issue's held set (stage 3, display only). */
+export interface TrialState {
+  readonly state: string;
+  readonly active: number;
+  /** Active rows kept on the chance without the test step (every reason). */
+  readonly atA: number;
+  /** Of those, rows kept inside a state that serves (over 6 days off, exposure unknown). */
+  readonly inside: number;
+  /** The pass's verdict: `serves`, or why the state is kept. */
+  readonly why: string;
+  readonly days: number | null;
+  readonly neff: number | null;
+  readonly key: number | null;
+}
+
+/** Where the newest issue's pass would serve the trial, or serves it (stage 3). */
+export interface TrialWhere {
+  readonly day: string;
+  readonly issue: string;
+  readonly served: 'A' | 'C' | null;
+  readonly rows: number;
+  readonly atA: number;
+  /** Serving states first, then by active rows. */
+  readonly states: readonly TrialState[];
+}
+
+/** The rule's 8 measures on the rows of the states that would serve (display only). */
+export interface TrialServedShare {
+  readonly states: readonly string[];
+  readonly rows: number;
+  readonly rowShare: number | null;
+  readonly schoolShare: number | null;
+  readonly a: Readonly<Record<TrialMeasure, number | null>> | null;
+  readonly c: Readonly<Record<TrialMeasure, number | null>> | null;
+}
+
 export interface Trial {
   readonly start: string | null;
   readonly checkedThrough: string | null;
@@ -289,6 +325,16 @@ export interface Trial {
   readonly killSwitch: 'auto' | 'off' | null;
   /** The trial's part of the score run did not read or failed. */
   readonly failed: boolean;
+  /** Stage 3: where the newest issue would serve or serves the trial (null: older). */
+  readonly where: TrialWhere | null;
+  /** Stage 3: the rule's measures where the trial would serve (null: older). */
+  readonly servedShare: TrialServedShare | null;
+  /** Stage 3: the rows of the newest 6 closing storms, and those the trial moved. */
+  readonly movedLast6: {
+    readonly rows: number;
+    readonly moved: number;
+    readonly stormsMoved: number;
+  } | null;
 }
 
 type Raw = Record<string, unknown>;
@@ -581,6 +627,60 @@ export function parityOf(raw: unknown): TrialParity | null {
   };
 }
 
+function valuesOf(raw: unknown): Readonly<Record<TrialMeasure, number | null>> | null {
+  if (!isObject(raw)) return null;
+  const found = {} as Record<TrialMeasure, number | null>;
+  for (const name of TRIAL_MEASURES) found[name] = num(raw[name]);
+  return found;
+}
+
+/** The scoreboard's `held` block (stage 3), or null on an older scoreboard. */
+export function whereOf(raw: unknown): TrialWhere | null {
+  if (!isObject(raw)) return null;
+  const day = text(raw.day);
+  const issue = text(raw.issue);
+  if (day === null || issue === null) return null;
+  const states = isObject(raw.states) ? raw.states : {};
+  const found: TrialState[] = [];
+  for (const [state, entry] of Object.entries(states)) {
+    if (!isObject(entry)) continue;
+    const why = text(entry.why);
+    if (why === null) continue;
+    found.push({
+      state,
+      active: num(entry.active) ?? 0,
+      atA: num(entry.at_a) ?? 0,
+      inside: num(entry.inside) ?? 0,
+      why,
+      days: num(entry.days),
+      neff: num(entry.neff),
+      key: num(entry.key),
+    });
+  }
+  found.sort(
+    (one, other) =>
+      Number(other.why === 'serves') - Number(one.why === 'serves') ||
+      other.active - one.active ||
+      one.state.localeCompare(other.state),
+  );
+  const served = raw.served === 'A' || raw.served === 'C' ? raw.served : null;
+  return { day, issue, served, rows: num(raw.rows) ?? 0, atA: num(raw.held) ?? 0, states: found };
+}
+
+/** The scoreboard's `served_share` block (stage 3), or null on an older scoreboard. */
+export function servedShareOf(raw: unknown): TrialServedShare | null {
+  if (!isObject(raw)) return null;
+  const measures = isObject(raw.measures) ? raw.measures : {};
+  return {
+    states: kept(list(raw.states), (item) => text(item)),
+    rows: num(raw.rows) ?? 0,
+    rowShare: num(raw.row_share),
+    schoolShare: num(raw.school_share),
+    a: valuesOf(measures.A),
+    c: valuesOf(measures.C),
+  };
+}
+
 /** The scoreboard's `trial` key, or null when there is none (an older scoreboard). */
 export function trialOf(raw: unknown): Trial | null {
   if (!isObject(raw)) return null;
@@ -652,6 +752,15 @@ export function trialOf(raw: unknown): Trial | null {
     }),
     killSwitch,
     failed: typeof raw.error === 'string' || typeof raw.switch_error === 'string',
+    where: whereOf(raw.held),
+    servedShare: servedShareOf(raw.served_share),
+    movedLast6: isObject(raw.moved_last6)
+      ? {
+          rows: num(raw.moved_last6.rows) ?? 0,
+          moved: num(raw.moved_last6.moved) ?? 0,
+          stormsMoved: num(raw.moved_last6.storms_moved) ?? 0,
+        }
+      : null,
   };
 }
 
