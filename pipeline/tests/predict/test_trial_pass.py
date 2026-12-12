@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -24,6 +25,7 @@ from snowlight.predict import (
     forecast_adjust,
     frozen,
     outlook_live,
+    outlook_record,
     serve,
     trial,
     trial_guard,
@@ -31,7 +33,13 @@ from snowlight.predict import (
     trial_serve,
 )
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
-from snowlight.schemas.predictions import Forecast, PredictionsFile, trial_line
+from snowlight.schemas.predictions import (
+    Forecast,
+    NoThreat,
+    PredictionsFile,
+    trial_line,
+    without_trial,
+)
 
 KEY = "v1/predictions/latest.json"
 RECORD = "v1/predictions/trial-pass.json"
@@ -617,3 +625,242 @@ def test_a_same_stamp_directory_of_other_content_reads_the_serving_model_s_own(
     assert record["directory"]["content"] == "a" * 64
     assert made.latched is None
     assert _lined(host.files[KEY])  # one edition throughout: C still serves
+
+
+# --- stage 3: the residual (no C in A's fields on a served day) --------------------------------
+
+SERVED_AT = "2026-01-14T02:40:00"
+RECORD_FROZEN = frozen.record
+
+
+def _served_pass(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, *, say: str = "C"
+) -> tuple[cli.Pass, MemoryHost, list[frozen.PassInputs]]:
+    """One pass in the known world at 02:40 (the evening issue's window); the frozen record's
+    inputs are kept."""
+    taken: list[frozen.PassInputs] = []
+
+    def keep(inputs: frozen.PassInputs, where: Path = frozen.FOLDER) -> list[frozen.Taken]:
+        taken.append(inputs)
+        return RECORD_FROZEN(inputs, where)
+
+    monkeypatch.setattr(frozen, "record", keep)
+    clock = fz.Clock(SERVED_AT)
+    host = MemoryHost()
+    run = known_pass(folder, clock, host)
+    run.trial = trial_run(lambda: trial_serve.files_of(switch(say), (FIT,)))
+    assert cli.one_pass(run, grid=True) == 0
+    return run, host, taken
+
+
+def _rows(folder: Path) -> dict[str, dict[str, Any]]:
+    return {
+        str(row["l"]): row
+        for row in fz.lines(folder, fa_test.DAY)
+        if row.get("k") not in {"freeze", "missed"} and row.get("freeze") is None
+    }
+
+
+def _stepped(data: bytes) -> dict[int, int]:
+    """Each district stepped on the trial's day (the story's day), its chance shown."""
+    found = PredictionsFile.from_json_bytes(data)
+    d = found.days.index(fa_test.DAY)
+    return {
+        e.district: round(day.p_no_school * 100)
+        for e in found.districts
+        if isinstance(day := e.days[d], Forecast) and trial_line(day) is not None
+    }
+
+
+def test_on_a_served_day_the_frozen_rows_are_a_s_own_day_from_the_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _run, plain_host, _taken = _served_pass(tmp_path / "plain", monkeypatch, say="A")
+    _run, host, taken = _served_pass(tmp_path / "served", monkeypatch)
+    stepped = _stepped(host.files[KEY])
+    assert stepped
+    assert not _stepped(plain_host.files[KEY])
+    assert taken[-1].trial_a  # A's own day of each stepped cell, from the pass
+    plain, served = _rows(tmp_path / "plain"), _rows(tmp_path / "served")
+    assert set(plain) == set(served)
+    for leaid, row in served.items():
+        a_row = {k: v for k, v in row.items() if k not in {"pc", "tr"}}
+        assert a_row == plain[leaid]  # every A field is A's
+        if "pc" in row:
+            assert row["pc"] == row_p(row) + row["tr"]
+            assert row["pc"] != row_p(row)
+    # From memory: the frozen row reads no day for its A, so a reader that fails cannot reach it.
+    monkeypatch.setattr(frozen, "without_trial", _boom)
+    again = tmp_path / "again"
+    RECORD_FROZEN(taken[-1], again)
+    assert _rows(again) == served
+
+
+def _boom(*_args: Any, **_kwargs: Any) -> Any:
+    raise RuntimeError("the read broke")
+
+
+def test_without_trial_equals_the_pass_s_own_a_day_on_every_served_cell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # What the job takes (a = p - points) is exact: on every served cell the day less its step
+    # has A's chance, late start and lines. ``previous`` may differ across a regime flip (C's
+    # day is made with trial_moved, A's with the last file's step); no reader of A takes it.
+    _run, host, taken = _served_pass(tmp_path, monkeypatch)
+    made = PredictionsFile.from_json_bytes(host.files[KEY])
+    kept = taken[-1].trial_a
+    assert kept
+    for (k, day), a_day in kept.items():
+        shown = made.districts[k].days[made.days.index(day)]
+        assert isinstance(shown, Forecast)
+        back = without_trial(shown)
+        assert (back.p_no_school, back.p_delay, back.why) == (
+            a_day.p_no_school,
+            a_day.p_delay,
+            a_day.why,
+        )
+
+
+@pytest.mark.parametrize(
+    "reader", ["frozen row", "outlook record", "adjustment note", "kept lines", "days with a step"]
+)
+def test_on_a_served_day_a_failing_reader_never_writes_c_into_a_s_fields(  # noqa: PLR0915
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: str
+) -> None:
+    # Each reader of A, on a served-C file, with its read of A failing and no A day from the
+    # pass to fall back on (the last file's case): A's value, or unknown, never C's.
+    run, host, taken = _served_pass(tmp_path / "served", monkeypatch)
+    _plain_run, plain_host, _plain = _served_pass(tmp_path / "plain", monkeypatch, say="A")
+    made = PredictionsFile.from_json_bytes(host.files[KEY])
+    plain = PredictionsFile.from_json_bytes(plain_host.files[KEY])
+    stepped = _stepped(host.files[KEY])
+    assert stepped
+    count = len(made.districts)
+    with trial_guard.collecting():
+        if reader == "frozen row":
+            monkeypatch.setattr(frozen, "without_trial", _boom)
+            folder = tmp_path / "unread"
+            RECORD_FROZEN(replace(taken[-1], trial_a={}), folder)
+            rows, a_rows = _rows(folder), _rows(tmp_path / "plain")
+            ids = made.districts
+            for k in stepped:
+                row = rows[run.directory().district_ids[ids[k].district]]
+                assert (row["s"], row["why"]) == (0, "trial_unread")
+                assert not {"p", "q", "pr", "qr", "rs", "pc", "tr"} & set(row)
+            for leaid, row in rows.items():
+                if row.get("why") != "trial_unread":
+                    assert row == a_rows[leaid]
+        elif reader == "outlook record":
+            monkeypatch.setattr(outlook_live, "without_trial", _boom)
+            d = made.days.index(fa_test.DAY)
+            unknown = outlook_live.published_percent(made, count, d)
+            known = outlook_live.published_percent(made, count, d, taken[-1].trial_a)
+            a = outlook_live.published_percent(plain, count, d)
+            for k in range(count):
+                assert unknown[k] == (outlook_record.NOT_TAKEN8 if k in stepped else a[k])
+            assert np.array_equal(known, a)
+        elif reader == "adjustment note":
+            monkeypatch.setattr(forecast_adjust, "without_trial", _boom)
+            note = forecast_adjust.shift_note(made, None, taken[-1].trial_a)
+            assert note == forecast_adjust.shift_note(plain)
+            without = forecast_adjust.shift_note(made)
+            left_out = _without_days(plain, stepped)
+            assert without == forecast_adjust.shift_note(left_out)
+        elif reader == "kept lines":
+            model = run.serve_model(run.directory())
+            monkeypatch.setattr(serve, "without_trial", _boom)
+            found = serve._kept(made, model)
+            monkeypatch.undo()
+            a_kept = serve._kept(plain, model)
+            assert found == {key: v for key, v in a_kept.items() if key[0] not in stepped}
+        else:
+            # The next pass serves A (switch.json says A again), and the last file's steps do
+            # not read: no previous chance is made from the chance C showed ("Down from").
+            monkeypatch.setattr(serve, "_trial_lined", _boom)
+            assert run.trial is not None
+            run.trial.reader = trial_serve.ScriptedRead(
+                files=lambda: trial_serve.files_of(switch("A"), (FIT,)), blend=blend
+            )
+            clock = fz.Clock("2026-01-14T02:55:00")
+            run.now = clock
+            assert cli.one_pass(run, grid=True) == 0
+            after = PredictionsFile.from_json_bytes(host.files[KEY])
+            for k in stepped:
+                day = after.districts[k].days[after.days.index(fa_test.DAY)]
+                assert isinstance(day, Forecast)
+                assert trial_line(day) is None
+                assert day.previous is None
+            assert "the last file's trial steps: RuntimeError" in run.trial.said
+            return
+        assert trial_guard.taken()  # each fault is kept for the pass
+
+
+def _without_days(file: PredictionsFile, districts: dict[int, int]) -> PredictionsFile:
+    """The file with the trial's day of ``districts`` left out (no chance there)."""
+    d = file.days.index(fa_test.DAY)
+    entries = tuple(
+        e.model_copy(update={"days": (*e.days[:d], NoThreat(state="no_threat"), *e.days[d + 1 :])})
+        if e.district in districts
+        else e
+        for e in file.districts
+    )
+    return file.model_copy(update={"districts": entries})
+
+
+def test_a_day_whose_step_cannot_be_read_is_hidden_from_the_frozen_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A day that may carry the step and whose A cannot be read writes no A field: s 0 and
+    # trial_unread (the live lines skip it). A day with no step reads as it is.
+    _run, host, taken = _served_pass(tmp_path / "served", monkeypatch)
+    stepped = _stepped(host.files[KEY])
+    monkeypatch.setattr(frozen, "without_trial", _boom)
+    folder = tmp_path / "unread"
+    with trial_guard.collecting():
+        RECORD_FROZEN(replace(taken[-1], trial_a={}), folder)
+        assert trial_guard.taken() == ("the frozen row: RuntimeError",)
+    unread = [row for row in _rows(folder).values() if row.get("why") == "trial_unread"]
+    assert len(unread) == len(stepped)
+    assert all(row["s"] == 0 and "p" not in row for row in unread)
+    assert "trial_unread" in frozen.ROW_KEYS["why"]
+
+
+def test_a_stepped_scan_that_raises_reads_as_a_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _run, host, _taken = _served_pass(tmp_path, monkeypatch)
+    made = PredictionsFile.from_json_bytes(host.files[KEY])
+    stepped = _stepped(host.files[KEY])
+    d = made.days.index(fa_test.DAY)
+    first = made.districts[next(iter(stepped))].days[d]
+    plain = made.districts[0].days[d]
+    assert trial_guard.stepped(first)
+    assert not trial_guard.stepped(plain)
+
+    class Unreadable:
+        @property
+        def why(self) -> Any:
+            raise RuntimeError("no why")
+
+    assert trial_guard.stepped(Unreadable())
+    assert trial_guard.stepped(SimpleNamespace(why=SimpleNamespace(reasons=None)))
+    # The fallback of the last file's steps: the stepped scan, and where it fails too, every
+    # district-day (no previous chance at all).
+    assert serve._stepped_days(made) == serve._trial_lined(made)
+    with trial_guard.collecting():
+        monkeypatch.setattr(serve, "_trial_lined", _boom)
+        lined = trial_guard.lazily(
+            "x", lambda: serve._stepped_days(made), serve.EVERY, serve._trial_lined, made
+        )
+        assert lined == serve._stepped_days(made)
+        monkeypatch.setattr(serve, "_stepped_days", _boom)
+        every = trial_guard.lazily(
+            "y", lambda: serve._stepped_days(made), serve.EVERY, serve._trial_lined, made
+        )
+        assert every is serve.EVERY
+        assert (12345, date(2030, 1, 1)) in every
+        assert trial_guard.taken() == (
+            "x: RuntimeError",
+            "y: RuntimeError",
+            "y (its fallback): RuntimeError",
+        )

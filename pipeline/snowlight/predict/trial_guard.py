@@ -12,11 +12,20 @@ exactly what it would with no trial code, and the fault is kept.
 The pass collects the faults (:func:`collecting`, around each serving pass) and hands them to
 its run (:func:`taken`), which latches the trial off for the run and says each once. Outside a
 pass (the drill, a test) a fault is said once, as it happens. Nothing here raises.
+
+**No C in A's fields** (stage 3, the residual): on a served day "the day as it is" is C's.
+:func:`a_day` gives A's own day from the pass's memory where it has it (this pass's file: the
+day the pass made before the step), else the day less its step; where that read fails, the day
+as it is only when it carries no step (:func:`stepped`, read without the schema's helpers), and
+``None`` (unknown) where it may: doubt reads as "may carry a step", so no reader ever takes C's
+chance or lines as A's. While switch.json says A no day has a step, so every fallback is the day
+as it is, as before.
 """
 
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Any
 
 _COLLECTING: list[list[str]] = []
 """The faults of each open :func:`collecting` (the innermost is the pass's)."""
@@ -38,6 +47,51 @@ def total[**P, T](
     except Exception as error:  # a reader of A never fails on the trial's step
         _taken(f"{where}: {type(error).__name__}")
         return fallback
+
+
+def lazily[**P, T](
+    where: str,
+    fallback: Callable[[], T],
+    last: T,
+    call: Callable[P, T],
+    /,
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> T:
+    """:func:`total` whose fallback is worked out only on a fault (``fallback()``, itself total:
+    ``last`` where it fails too), so the reader's usual path does no extra work."""
+    try:
+        return call(*args, **kwargs)
+    except Exception as error:  # a reader of A never fails on the trial's step
+        _taken(f"{where}: {type(error).__name__}")
+    try:
+        return fallback()
+    except Exception as error:  # the fallback's own fault: the last answer, said too
+        _taken(f"{where} (its fallback): {type(error).__name__}")
+        return last
+
+
+def stepped(item: Any) -> bool:
+    """Whether a day may carry the trial's step: any reason of kind ``trial``, read without the
+    schema's helpers; ``True`` where the day cannot be read (doubt reads as a step)."""
+    try:
+        return any(getattr(r, "kind", None) == "trial" for r in item.why.reasons)
+    except Exception:  # an unreadable day may carry a step
+        return True
+
+
+def a_day[T](where: str, item: T, read: Callable[[T], T], kept: T | None = None) -> T | None:
+    """A's own day of a day a file shows (stage 3): ``kept`` (A's day as the pass made it before
+    the step) where the pass has it; else ``read(item)`` (the day less its step, the reader's
+    ``without_trial``); on a fault there, the day as it is where it carries no step, and
+    ``None`` (the reader's "unknown") where it may (:func:`stepped`), the fault kept."""
+    if kept is not None:
+        return kept
+    try:
+        return read(item)
+    except Exception as error:  # a reader of A never fails on the trial's step
+        _taken(f"{where}: {type(error).__name__}")
+        return None if stepped(item) else item
 
 
 def count() -> int:

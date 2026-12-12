@@ -108,8 +108,9 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "l": "LEAID",
     "s": "1 when the chance was served in the public file, else 0",
     "why": "with s 0: no_chance (none in the file for the day), not_public (no public file), "
-    "not_shown (the public file was not this pass's: held dark, or not yet uploaded) or "
-    "unconfirmed (the public file did not read back)",
+    "not_shown (the public file was not this pass's: held dark, or not yet uploaded), "
+    "unconfirmed (the public file did not read back) or trial_unread (a day that may carry "
+    "the trial's step whose chance without it could not be read: no A field is written)",
     "p": "the chance of no school as published (hundredths)",
     "q": "the chance of a delay as published (hundredths)",
     "pr": "the chance of no school before publishing rounds it, where known",
@@ -459,6 +460,10 @@ class PassInputs:
     """The trial's state that pass where the file served C on any district (stage 2: ``C``, or
     ``A`` and why), the header's ``trial``; ``None`` (every pass before a switch) writes none, so
     the record is byte for byte as before."""
+    trial_a: Mapping[tuple[int, date], Forecast] = field(default_factory=dict)
+    """Stage 3: A's own day of each cell of the file that took the trial's step, as the pass made
+    it before the step (empty while switch.json says A): each row's A fields are read from here,
+    never from the day shown."""
 
 
 class EsArms(Protocol):
@@ -694,7 +699,7 @@ def _terms_read(value: object) -> Mapping[str, Any] | None:
     }
 
 
-def _row(  # noqa: PLR0912, PLR0913, PLR0917 - one district's fields, each where it applies
+def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, each where it applies
     inputs: PassInputs,
     i: int,
     d: int,
@@ -708,14 +713,19 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0917 - one district's fields, each where
     model, made = inputs.model, inputs.made
     row: dict[str, object] = {"l": model.directory.district_ids[i]}
     shown = made.districts[i].days[d] if i < len(made.districts) else None
-    # A's chain (P-B3): every field below is A's, read through the trial's step; a day C served
-    # also keeps the chance shown (``pc``) and the step's points (``tr``). Neither read fails
-    # (S3, trial_guard): a fault reads the day as it is, with no step.
+    # A's chain (P-B3): every field below is A's, from the pass's own A day where the day took
+    # the step (stage 3), else read through the step; a day C served also keeps the chance
+    # shown (``pc``) and the step's points (``tr``). No read fails (S3, trial_guard): a fault
+    # reads the day as it is where it has no step, and writes no A field where it may have one.
+    kept = inputs.trial_a.get((i, day)) if isinstance(shown, Forecast) else None
     item = (
-        trial_guard.total("the frozen row", shown, without_trial, shown)
+        trial_guard.a_day("the frozen row", shown, without_trial, kept)
         if isinstance(shown, Forecast)
         else shown
     )
+    if item is None:
+        row.update(s=0, why="trial_unread", v={})
+        return row
     if not isinstance(item, Forecast):
         row.update(s=0, why="no_chance", v={})
         return row
@@ -749,7 +759,10 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0917 - one district's fields, each where
         if isinstance(shown, Forecast)
         else None
     )
-    if step is not None and isinstance(shown, Forecast):
+    if kept is not None and isinstance(shown, Forecast):
+        shown_pc = round(shown.p_no_school * 100)  # the step from memory: C less A as made
+        row.update(pc=shown_pc, tr=shown_pc - round(kept.p_no_school * 100))
+    elif step is not None and isinstance(shown, Forecast):
         row.update(pc=round(shown.p_no_school * 100), tr=step.points)
     if "said_open" in kinds:
         row["sa"] = 1

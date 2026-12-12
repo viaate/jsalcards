@@ -2096,7 +2096,13 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
             shadows=frozen_shadows(run.config, run.switch),
             heads=frozen_heads(run.config, run.switch),
             es=run.es,
-            trial=trial_guard.total("the frozen header's trial", None, _trial_frozen, built),
+            trial=trial_guard.total(
+                "the frozen header's trial",
+                "C unread" if built.trial_a else None,
+                _trial_frozen,
+                built,
+            ),
+            trial_a=built.trial_a,
         )
         started = time.monotonic()
         taken = frozen.record(inputs, run.frozen)
@@ -2572,7 +2578,7 @@ def _outlook_after(  # noqa: PLR0913, PLR0917 - the pass, its models, alerts, da
         else:
 
             def published(d: int) -> npt.NDArray[np.int64]:
-                return published_percent(built.made, count, d)
+                return published_percent(built.made, count, d, built.trial_a)
 
         if run.outlook_forecast is None:
             raise ServeError("no forecast reader for the outlook's samples")
@@ -2836,7 +2842,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         stage = _nights(run, model, days, now, classes)
         started = time.monotonic()
         made, data, packed, more = _ladder(run, current, make, serve, stage.nights, last)
-        _adjust_note(made, adjust and not reasons, model)
+        _adjust_note(made, adjust and not reasons, model, outs.get(id(made), ([], None, {}))[2])
         _follow_note(made, adjust and not reasons, model, forecasts)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
@@ -2847,7 +2853,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             stage.nights,
         )
     made, data, packed, _none = _ladder(run, current, make, serve, NO_NIGHTS, last)
-    _adjust_note(made, adjust and not reasons, model)
+    _adjust_note(made, adjust and not reasons, model, outs.get(id(made), ([], None, {}))[2])
     _follow_note(made, adjust and not reasons, model, forecasts)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
     shadow = None
@@ -3210,12 +3216,17 @@ def _chart_health(
     }
 
 
-def _adjust_note(made: PredictionsFile, adjust: bool, model: ServeModel | None = None) -> None:
+def _adjust_note(
+    made: PredictionsFile,
+    adjust: bool,
+    model: ServeModel | None = None,
+    trial_a: Mapping[tuple[int, date], ServedForecast] | None = None,
+) -> None:
     """The pass's note of the forecast adjustment's shift off the class levels
     (:func:`snowlight.predict.forecast_adjust.shift_note`, with the share at each class's lower
-    bound), where it is on."""
+    bound), where it is on; A's own day from the pass where it has it (``trial_a``)."""
     settings = model.anchor.adjust if model is not None and model.anchor is not None else None
-    note = forecast_adjust.shift_note(made, settings) if adjust else None
+    note = forecast_adjust.shift_note(made, settings, trial_a) if adjust else None
     if note is not None:
         _err(note)
 

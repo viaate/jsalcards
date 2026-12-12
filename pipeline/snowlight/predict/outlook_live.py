@@ -274,15 +274,25 @@ def percent_values(p: npt.NDArray[np.float64]) -> npt.NDArray[np.int64]:
     return found
 
 
-def published_percent(made: PredictionsFile, districts: int, d: int) -> npt.NDArray[np.int64]:
+def published_percent(
+    made: PredictionsFile,
+    districts: int,
+    d: int,
+    trial_a: Mapping[tuple[int, date], Forecast] | None = None,
+) -> npt.NDArray[np.int64]:
     """The published chance of each district on day ``d`` of a file, in whole percent: A's,
-    through the trial's step (T-N7: the outlook record measures A's chain)."""
+    through the trial's step (T-N7: the outlook record measures A's chain), from the pass's own
+    A day where it has it (``trial_a``, stage 3); a day whose A cannot be read records no chance
+    (never C's)."""
     found = np.full(districts, NOT_TAKEN8, dtype=np.int64)
+    day = made.days[d]
     for entry in made.districts:
         item = entry.days[d]
         if isinstance(item, Forecast) and entry.district < districts:
-            a = trial_guard.total("the outlook's published chance", item, without_trial, item)
-            found[entry.district] = round(a.p_no_school * 100)
+            kept = None if trial_a is None else trial_a.get((entry.district, day))
+            a = trial_guard.a_day("the outlook's published chance", item, without_trial, kept)
+            if a is not None:
+                found[entry.district] = round(a.p_no_school * 100)
     return found
 
 

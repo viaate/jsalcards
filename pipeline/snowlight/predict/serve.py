@@ -24,7 +24,7 @@ Nothing here touches the network: the caller hands every input in.
 
 import functools
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from enum import Enum
@@ -1632,7 +1632,16 @@ def _earlier(item: Forecast, at: datetime) -> Earlier:
 
 TRIAL_KIND: Final = "trial"
 
-_NONE: Final[frozenset[tuple[int, date]]] = frozenset()
+
+class _Every:
+    """Every district-day: what counts as stepped where even the last file's days do not read
+    (no previous chance is made from any of them)."""
+
+    def __contains__(self, _item: object) -> bool:
+        return True
+
+
+EVERY: Final[Container[tuple[int, date]]] = _Every()
 
 
 class TrialReadError(Exception):
@@ -1649,6 +1658,20 @@ def _trial_lined(last: PredictionsFile | None) -> frozenset[tuple[int, date]]:
         for entry in last.districts
         for day, item in zip(last.days, entry.days, strict=True)
         if isinstance(item, Forecast) and trial_line(item) is not None
+    )
+
+
+def _stepped_days(last: PredictionsFile | None) -> frozenset[tuple[int, date]]:
+    """The last file's district-days that may carry a trial step (:func:`trial_guard.stepped`:
+    a day that does not read counts): the fallback of :func:`_trial_lined`, so a fault there
+    makes no previous chance from a chance C may have shown (stage 3)."""
+    if last is None:
+        return frozenset()
+    return frozenset(
+        (entry.district, day)
+        for entry in last.districts
+        for day, item in zip(last.days, entry.days, strict=True)
+        if isinstance(item, Forecast) and trial_guard.stepped(item)
     )
 
 
@@ -1819,7 +1842,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         for day in days
     }
     moved = _moved_classes(model, classes, days, after_sets, bases)
-    lined = trial_guard.total("the last file's trial steps", _NONE, _trial_lined, same)
+    lined: Container[tuple[int, date]] = trial_guard.lazily(
+        "the last file's trial steps", lambda: _stepped_days(same), EVERY, _trial_lined, same
+    )
     if trial is not None and trial.served and trial_guard.count() != faults:
         raise TrialReadError("a reader of A failed on the last file's trial steps")
     held_calls: dict[int, Callable[..., Forecast]] = {}
@@ -1996,7 +2021,7 @@ def _with_trial(  # noqa: PLR0913, PLR0917 - the file's days, the plan and what 
     trial: TrialPlan,
     calls: Mapping[int, Callable[..., Forecast]],
     nights: Nights | None,
-    lined: frozenset[tuple[int, date]],
+    lined: Container[tuple[int, date]],
     regime: str | None,
     out: list[tuple[int, int, int]] | None,
     kept: dict[tuple[int, date], Forecast] | None = None,
@@ -2133,12 +2158,15 @@ def _kept(last: PredictionsFile | None, model: ServeModel) -> Kept:
         zone = model.time_zone[entry.district]
         for day, shown in zip(last.days, entry.days, strict=True):
             # A's lines and chance (P-B3): a C pass keeps exactly what an A pass would. The read
-            # never fails (S3): a fault keeps the day as it is.
+            # never fails (S3): a fault keeps the day as it is where it has no step, and keeps
+            # nothing of a day that may carry one (stage 3: never C's lines as A's).
             item = (
-                trial_guard.total("the kept lines", shown, without_trial, shown)
+                trial_guard.a_day("the kept lines", shown, without_trial)
                 if isinstance(shown, Forecast)
                 else shown
             )
+            if item is None:
+                continue
             if (
                 calm
                 and isinstance(item, Forecast)

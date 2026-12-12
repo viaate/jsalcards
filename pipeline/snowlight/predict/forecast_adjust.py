@@ -1631,7 +1631,11 @@ def at_floor(points: int, shown: float, low: float) -> bool:
     return round(shown * _WHOLE) == round(round(floor, 2) * _WHOLE) and shown < points / _WHOLE
 
 
-def shift_note(made: PredictionsFile, settings: AdjustSettings | None = None) -> str | None:
+def shift_note(
+    made: PredictionsFile,
+    settings: AdjustSettings | None = None,
+    trial_a: Mapping[tuple[int, date], Forecast] | None = None,
+) -> str | None:
     """A pass's note of the adjustment (advisory-sane L5's drift check): per class level's
     alert (or weather), how many district-days the file serves at a class level, how many the
     forecast moved, the mean of the published chance less the class level over them all, so a
@@ -1641,11 +1645,16 @@ def shift_note(made: PredictionsFile, settings: AdjustSettings | None = None) ->
     moved: dict[str, int] = {}
     floored: dict[str, int] = {}
     for item in made.districts:
-        for shown in item.days:
+        for day, shown in zip(made.days, item.days, strict=True):
             if not isinstance(shown, Forecast):
                 continue
-            # A's step off its class level, never the trial's (a fault reads the day as it is)
-            forecast = trial_guard.total("the adjustment's note", shown, without_trial, shown)
+            # A's step off its class level, never the trial's: the pass's own A day where it has
+            # it (``trial_a``, stage 3); a fault reads the day as it is where it has no step and
+            # leaves out a day that may carry one.
+            kept = None if trial_a is None else trial_a.get((item.district, day))
+            forecast = trial_guard.a_day("the adjustment's note", shown, without_trial, kept)
+            if forecast is None:
+                continue
             if forecast.why.base.kind != "class":
                 continue
             base = forecast.why.base
