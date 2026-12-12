@@ -450,5 +450,47 @@ def test_the_board_shows_the_rule_s_measures_where_c_would_serve_and_the_revert_
     ids = trial_score.storm_ids(rows)
     window = sorted(set(ids.values()))
     moved = trial_board.moved_last6(rows, window, [])
-    assert moved == {"rows": 4, "moved": 3, "storms_moved": len(window)}
+    assert moved == {
+        "rows": 4,
+        "under_a": {"rows": 4, "differ": 3, "storms": len(window)},
+        "under_c": {"rows": 0, "moved": 0, "storms": 0},
+    }
     assert trial_board.moved_last6(rows, [], [])["rows"] == 0
+
+
+def test_the_revert_window_counts_moved_rows_only_where_a_file_was_made_under_c() -> None:
+    # Words review: before any switch every file scores C the job computes, which no one saw, so
+    # the board says how many of those rows differ from A, never that the trial moved them; a
+    # row moved only where its file was made while the switch said C and showed the step.
+    day, later = DAY, DAY + timedelta(days=7)
+    before = [_row("MO", day, 1, 0.30, 0.42, leaid=f"29{i:05d}") for i in range(3)]
+    before += [_row("KY", later, 1, 0.30, 0.42, leaid=f"21{i:05d}") for i in range(3)]
+    window = sorted(set(trial_score.storm_ids(before).values()))
+    found = trial_board.moved_last6(before, window, [])
+    assert found["under_a"] == {"rows": 6, "differ": 6, "storms": 2}
+    assert found["under_c"] == {"rows": 0, "moved": 0, "storms": 0}
+    # The KY storm's issue made under C: its held rows showed A, one row showed the step.
+    after = [
+        *before[:3],
+        _row("KY", later, 1, 0.30, 0.30, leaid="2100000"),
+        _row("KY", later, 1, 0.30, 0.30, leaid="2100001"),
+        _row("KY", later, 1, 0.30, 0.42, leaid="2100002"),
+    ]
+    found = trial_board.moved_last6(after, window, [], frozenset({(later, "evening")}))
+    assert found["under_a"] == {"rows": 3, "differ": 3, "storms": 1}
+    assert found["under_c"] == {"rows": 3, "moved": 1, "storms": 1}
+
+
+def test_the_board_knows_which_files_were_made_under_c_by_the_switch_history() -> None:
+    world = _world(_predictions())
+    made = _c(world, Issue.MORNING)
+    key = {(made.day, made.issue.value)}
+    assert trial_board.made_under_c([made], ()) == frozenset()
+    switch = {"at": "2026-12-06T13:00:00Z", "through": "2026-12-04", "action": "switch"}
+    assert trial_board.made_under_c([made], (switch,)) == key
+    reverted = (switch, {"at": "2026-12-06T20:00:00Z", "through": "2026-12-05", "action": "revert"})
+    assert trial_board.made_under_c([made], reverted) == frozenset()
+    last_winter = ({**switch, "through": "2026-02-04"},)
+    assert trial_board.made_under_c([made], last_winter) == frozenset()
+    unread = replace(made, predictions_at="soon")
+    assert trial_board.made_under_c([unread], (switch,)) == frozenset()

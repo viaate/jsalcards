@@ -122,105 +122,118 @@
   {#if trial.where !== null}
     {@const where = trial.where}
     {@const serves = where.served === 'C'}
-    <h4 data-testid="competitor-trial-where-title">
-      {serves ? copy.where.titleServes : copy.where.titleWould}
-    </h4>
-    <p class="muted intro">{copy.where.intro}</p>
-    <p class="muted">
-      {accountFormat.scoredDay(where.day)} · {where.issue} · {copy.where.kept}: {accountFormat.number(
-        where.atA,
-      )} / {accountFormat.number(where.rows)}
-    </p>
-    <div class="scroll">
-      <table data-testid="competitor-trial-where">
-        <thead>
-          <tr>
-            <th>{copy.where.state}</th>
-            <th>{copy.where.active}</th>
-            <th>{copy.where.kept}</th>
-            <th>{copy.where.inside}</th>
-            <th>{copy.where.days}</th>
-            <th>{copy.where.neff}</th>
-            <th>{copy.where.key}</th>
-            <th>{copy.where.why}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each where.states as line (line.state)}
-            <tr>
-              <th scope="row">{line.state}</th>
-              <td>{accountFormat.number(line.active)}</td>
-              <td>{accountFormat.number(line.atA)}</td>
-              <td>{line.inside === 0 ? '' : accountFormat.number(line.inside)}</td>
-              <td>{line.days === null ? '' : accountFormat.number(line.days)}</td>
-              <td>{line.neff === null ? '' : accountFormat.tenths(line.neff)}</td>
-              <td>{line.key === null ? '' : accountFormat.signedKey(line.key)}</td>
-              <td class:best={line.why === 'serves'}
-                >{line.why === 'serves'
-                  ? serves
-                    ? copy.where.serves
-                    : copy.where.would
-                  : line.why}</td
-              >
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-    {#if trial.servedShare !== null}
-      {@const share = trial.servedShare}
-      <h4>{serves ? copy.where.shareServes : copy.where.share}</h4>
-      {#if share.a === null || share.c === null}
-        <p class="muted">{copy.where.noShare}</p>
-      {:else}
-        {@const a = share.a}
-        {@const c = share.c}
-        <div class="tiles">
-          <div class="tile">
-            <span class="value">{accountFormat.number(share.rows)}</span><span class="label"
-              >{copy.where.rows}</span
-            >
-          </div>
-          {#if share.rowShare !== null}
-            <div class="tile">
-              <span class="value">{accountFormat.share(share.rowShare)}</span><span class="label"
-                >{copy.where.rowShare}</span
-              >
-            </div>
-          {/if}
-          {#if share.schoolShare !== null}
-            <div class="tile">
-              <span class="value">{accountFormat.share(share.schoolShare)}</span><span class="label"
-                >{copy.where.schoolShare}</span
-              >
-            </div>
-          {/if}
-        </div>
-        <div class="scroll">
-          <table data-testid="competitor-trial-where-measures">
-            <thead>
-              <tr><th>{copy.measure}</th><th>{copy.a}</th><th>{copy.c}</th></tr>
-            </thead>
-            <tbody>
-              {#each TRIAL_MEASURES as name (name)}
-                <tr>
-                  <th scope="row">{copy.measures[name]}</th>
-                  <td class:best={better(name, a[name], c[name])}>{valueOf(name, a[name])}</td>
-                  <td class:best={better(name, c[name], a[name])}>{valueOf(name, c[name])}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-    {/if}
-    {#if trial.movedLast6 !== null}
-      <p class="muted" data-testid="competitor-trial-moved">
-        {copy.where.moved}: {accountFormat.number(trial.movedLast6.moved)} / {accountFormat.number(
-          trial.movedLast6.rows,
-        )} · {copy.where.movedStorms}: {accountFormat.number(trial.movedLast6.stormsMoved)}
+    {@const kept = serves ? copy.where.kept : copy.where.keptWould}
+    <div data-testid="competitor-trial-where-block">
+      <h4 data-testid="competitor-trial-where-title">
+        {serves ? copy.where.titleServes : copy.where.titleWould}
+      </h4>
+      <p class="muted intro">{copy.where.intro}</p>
+      <p class="muted">
+        {accountFormat.scoredDay(where.day)} · {where.issue} · {kept}: {accountFormat.number(
+          where.atA,
+        )} / {accountFormat.number(where.rows)}
       </p>
-    {/if}
+      <div class="scroll">
+        <table data-testid="competitor-trial-where">
+          <thead>
+            <tr>
+              <th>{copy.where.state}</th>
+              <th>{copy.where.active}</th>
+              <th>{kept}</th>
+              <th>{serves ? copy.where.inside : copy.where.insideWould}</th>
+              <th>{copy.where.days}</th>
+              <th>{copy.where.neff}</th>
+              <th>{copy.where.key}</th>
+              <th>{copy.where.why}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each where.states as line (line.state)}
+              <tr>
+                <th scope="row">{line.state}</th>
+                <td>{accountFormat.number(line.active)}</td>
+                <td>{accountFormat.number(line.atA)}</td>
+                <td>{line.inside === 0 ? '' : accountFormat.number(line.inside)}</td>
+                <td>{line.days === null ? '' : accountFormat.number(line.days)}</td>
+                <td>{line.neff === null ? '' : accountFormat.tenths(line.neff)}</td>
+                <td>{line.key === null ? '' : accountFormat.signedKey(line.key)}</td>
+                <td class:best={line.why === 'serves'}
+                  >{line.why === 'serves'
+                    ? serves
+                      ? copy.where.serves
+                      : copy.where.would
+                    : line.why}</td
+                >
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      {#if trial.servedShare !== null}
+        {@const share = trial.servedShare}
+        <h4>{serves ? copy.where.shareServes : copy.where.share}</h4>
+        {#if share.a === null || share.c === null}
+          <p class="muted">{copy.where.noShare}</p>
+        {:else}
+          {@const a = share.a}
+          {@const c = share.c}
+          <div class="tiles">
+            <div class="tile">
+              <span class="value">{accountFormat.number(share.rows)}</span><span class="label"
+                >{copy.where.rows}</span
+              >
+            </div>
+            {#if share.rowShare !== null}
+              <div class="tile">
+                <span class="value">{accountFormat.share(share.rowShare)}</span><span class="label"
+                  >{copy.where.rowShare}</span
+                >
+              </div>
+            {/if}
+            {#if share.schoolShare !== null}
+              <div class="tile">
+                <span class="value">{accountFormat.share(share.schoolShare)}</span><span
+                  class="label">{copy.where.schoolShare}</span
+                >
+              </div>
+            {/if}
+          </div>
+          <div class="scroll">
+            <table data-testid="competitor-trial-where-measures">
+              <thead>
+                <tr><th>{copy.measure}</th><th>{copy.a}</th><th>{copy.c}</th></tr>
+              </thead>
+              <tbody>
+                {#each TRIAL_MEASURES as name (name)}
+                  <tr>
+                    <th scope="row">{copy.measures[name]}</th>
+                    <td class:best={better(name, a[name], c[name])}>{valueOf(name, a[name])}</td>
+                    <td class:best={better(name, c[name], a[name])}>{valueOf(name, c[name])}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      {/if}
+      {#if trial.movedLast6 !== null}
+        {@const last6 = trial.movedLast6}
+        {#if last6.underC.rows > 0}
+          <p class="muted" data-testid="competitor-trial-moved">
+            {copy.where.moved}: {accountFormat.number(last6.underC.moved)} / {accountFormat.number(
+              last6.underC.rows,
+            )} · {copy.where.movedStorms}: {accountFormat.number(last6.underC.storms)}
+          </p>
+        {/if}
+        {#if last6.underA.rows > 0}
+          <p class="muted" data-testid="competitor-trial-differ">
+            {copy.where.differ}: {accountFormat.number(last6.underA.differ)} / {accountFormat.number(
+              last6.underA.rows,
+            )} · {copy.where.differStorms}: {accountFormat.number(last6.underA.storms)}
+          </p>
+        {/if}
+      {/if}
+    </div>
   {/if}
 
   {#if trial.a === null || trial.c === null}

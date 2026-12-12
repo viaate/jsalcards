@@ -605,21 +605,27 @@ the last 10 school days, with no fault (the parity gate). The scoreboard's `serv
 newest issue's file served by its record, with `serving_why`, and its `note` says so when
 `switch.json` says C and that issue served A.
 
-Stage 3 adds to the scoreboard, display only: `held`, where the newest issue's pass would serve C
-(or serves it, once it served C): each state's active rows, rows at A, rows at A inside a serving
-state, the pass's verdict, and the alert days, effective count and key of the file's own fit;
-`served_share`, the rule's 8 measures of A and C on the scored rows of the states that would serve
-with their share of the rows and of the schools; and `moved_last6`, the rows of the newest 6
-closing storms (the revert's window) and how many of them C moved off A. The admin's trial section
-shows them under "Where the trial would serve" ("serves" after a switch). The switch proves C on
-the whole country and serves it on a part: with every state live at one key, the states that
-would serve hold under a fifth of the alert-day rows at key 0 and under half at -0.5 (the truth
-critique's measure, 18.2% and 44.0% on a looser reading that served more states), and Missouri,
-whose two closing storms the rule needs, serves only up to a key of -0.25. The switch proves no
-single state. After a switch the revert scores
-what was published (above): on every held row C equals A, so the revert's margin comes from the
-served states' rows alone, and storms from before the switch in its window still score the whole
-country's `c_job`.
+Stage 3 adds to the scoreboard, display only: `where` (named apart from the evaluation's `hold`),
+where the newest issue's pass would serve C (or serves it, once that issue served C): its rows kept
+at A (`at_a`), and each state's active rows, rows at A, rows at A inside a serving state, the pass's
+verdict, and the alert days, effective count and key of the file's own fit; `served_share`, the
+rule's 8 measures of A and C on the scored rows of the states that would serve with their share of
+the rows and of the schools; and `moved_last6`, the rows of the newest 6 closing storms (the
+revert's window) split by what each file was made under (the switch history at its
+`generated_at`, as scored above): `under_a`, files made with the switch off, scored on `c_job`,
+which no one saw, with the rows where it is not A (`differ`), and `under_c`, files made with it
+on, scored on what each showed, with the rows whose published chance carried the step (`moved`),
+each with its storms. The admin's trial section shows them under "Where the trial would serve"
+("serves" once the newest issue served C; until then every label of the block says "would"), and
+says "moved" only of the `under_c` rows. The switch proves C on the whole country and serves it on
+a part: with every state live at one key, the states that would serve hold 10.8% of the alert days
+of the districts that can take C at key 0 and 36.8% at -0.5 (14.9% and 41.6% of A's expected
+closed days there; the truth critique's looser reading, which served more states, gave 18.2% and
+44.0%), and Missouri, whose two closing storms the rule needs, serves up to a key of -0.15 and is
+held from -0.10 on (its advisory mean 1.02 over 1; scanned in steps of 0.05). The switch proves no
+single state. After a switch the revert scores what was published (above): on every held row C
+equals A, so the revert's margin comes from the served states' rows alone, and storms from before
+the switch in its window still score the whole country's `c_job` (the board's `under_a`).
 
 On every board A stays A's chain: `served.ours_on` takes a trial step off (its points and its
 late start) before scoring "ours", so the pairs' A, the live board, the leaderboard's A and the C

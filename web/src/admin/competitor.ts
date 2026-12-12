@@ -259,6 +259,18 @@ export interface TrialWhere {
   readonly states: readonly TrialState[];
 }
 
+/**
+ * The revert window's rows (the newest 6 closing storms), split by what each file was made under
+ * (stage 3, display only).
+ */
+export interface TrialMoved {
+  readonly rows: number;
+  /** Files made with the switch off: the trial's chance, which no one saw, where it differs. */
+  readonly underA: { readonly rows: number; readonly differ: number; readonly storms: number };
+  /** Files made with the switch on: what each showed, where it carried the test step. */
+  readonly underC: { readonly rows: number; readonly moved: number; readonly storms: number };
+}
+
 /** The rule's 8 measures on the rows of the states that would serve (display only). */
 export interface TrialServedShare {
   readonly states: readonly string[];
@@ -329,12 +341,8 @@ export interface Trial {
   readonly where: TrialWhere | null;
   /** Stage 3: the rule's measures where the trial would serve (null: older). */
   readonly servedShare: TrialServedShare | null;
-  /** Stage 3: the rows of the newest 6 closing storms, and those the trial moved. */
-  readonly movedLast6: {
-    readonly rows: number;
-    readonly moved: number;
-    readonly stormsMoved: number;
-  } | null;
+  /** Stage 3: the rows of the newest 6 closing storms, by what each file was made under. */
+  readonly movedLast6: TrialMoved | null;
 }
 
 type Raw = Record<string, unknown>;
@@ -634,7 +642,7 @@ function valuesOf(raw: unknown): Readonly<Record<TrialMeasure, number | null>> |
   return found;
 }
 
-/** The scoreboard's `held` block (stage 3), or null on an older scoreboard. */
+/** The scoreboard's `where` block (stage 3), or null on an older scoreboard. */
 export function whereOf(raw: unknown): TrialWhere | null {
   if (!isObject(raw)) return null;
   const day = text(raw.day);
@@ -664,7 +672,19 @@ export function whereOf(raw: unknown): TrialWhere | null {
       one.state.localeCompare(other.state),
   );
   const served = raw.served === 'A' || raw.served === 'C' ? raw.served : null;
-  return { day, issue, served, rows: num(raw.rows) ?? 0, atA: num(raw.held) ?? 0, states: found };
+  return { day, issue, served, rows: num(raw.rows) ?? 0, atA: num(raw.at_a) ?? 0, states: found };
+}
+
+/** The scoreboard's `moved_last6` block (stage 3), or null where it is missing or older. */
+export function movedOf(raw: unknown): TrialMoved | null {
+  if (!isObject(raw) || !isObject(raw.under_a) || !isObject(raw.under_c)) return null;
+  const a = raw.under_a;
+  const c = raw.under_c;
+  return {
+    rows: num(raw.rows) ?? 0,
+    underA: { rows: num(a.rows) ?? 0, differ: num(a.differ) ?? 0, storms: num(a.storms) ?? 0 },
+    underC: { rows: num(c.rows) ?? 0, moved: num(c.moved) ?? 0, storms: num(c.storms) ?? 0 },
+  };
 }
 
 /** The scoreboard's `served_share` block (stage 3), or null on an older scoreboard. */
@@ -752,15 +772,9 @@ export function trialOf(raw: unknown): Trial | null {
     }),
     killSwitch,
     failed: typeof raw.error === 'string' || typeof raw.switch_error === 'string',
-    where: whereOf(raw.held),
+    where: whereOf(raw.where),
     servedShare: servedShareOf(raw.served_share),
-    movedLast6: isObject(raw.moved_last6)
-      ? {
-          rows: num(raw.moved_last6.rows) ?? 0,
-          moved: num(raw.moved_last6.moved) ?? 0,
-          stormsMoved: num(raw.moved_last6.storms_moved) ?? 0,
-        }
-      : null,
+    movedLast6: movedOf(raw.moved_last6),
   };
 }
 

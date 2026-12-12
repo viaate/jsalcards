@@ -267,7 +267,7 @@ describe('where the trial serves (stage 3)', () => {
     day: '2027-01-14',
     issue: 'evening',
     served: 'A',
-    held: 160,
+    at_a: 160,
     rows: 260,
     states: {
       KY: {
@@ -308,13 +308,23 @@ describe('where the trial serves (stage 3)', () => {
     return found;
   };
 
+  // The revert window before a switch: every file made with the switch off.
+  const BEFORE = {
+    rows: 300,
+    under_a: { rows: 300, differ: 280, storms: 6 },
+    under_c: { rows: 0, moved: 0, storms: 0 },
+  };
+  // Right after one: the older storms' files made with it off, the newest one's with it on.
+  const AFTER = {
+    rows: 300,
+    under_a: { rows: 250, differ: 240, storms: 5 },
+    under_c: { rows: 50, moved: 12, storms: 1 },
+  };
+
   it('reads the held set, the measures where it would serve and the revert window', () => {
-    const trial = withWhere({
-      held: HELD,
-      served_share: SHARE,
-      moved_last6: { rows: 300, moved: 40, storms_moved: 3 },
-    });
+    const trial = withWhere({ where: HELD, served_share: SHARE, moved_last6: AFTER });
     expect(trial.where?.states.map((s) => s.state)).toEqual(['MO', 'WA', 'KY']);
+    expect(trial.where?.atA).toBe(160);
     expect(trial.where?.states[0]).toEqual({
       state: 'MO',
       active: 100,
@@ -327,13 +337,23 @@ describe('where the trial serves (stage 3)', () => {
     });
     expect(trial.servedShare?.rowShare).toBe(0.22);
     expect(trial.servedShare?.c?.brier).toBe(0.09);
-    expect(trial.movedLast6).toEqual({ rows: 300, moved: 40, stormsMoved: 3 });
+    expect(trial.movedLast6).toEqual({
+      rows: 300,
+      underA: { rows: 250, differ: 240, storms: 5 },
+      underC: { rows: 50, moved: 12, storms: 1 },
+    });
+    // The board's own evaluation hold keeps its name; the trial's kept districts are `where`.
+    expect(withWhere({ held: HELD }).where).toBeNull();
+    // A revert window of no known shape shows nothing rather than a count it cannot word.
+    expect(withWhere({ moved_last6: { rows: 300, moved: 40, storms_moved: 3 } }).movedLast6).toBe(
+      null,
+    );
     expect(trialOfFixture().where).toBeNull();
     expect(trialOfFixture().servedShare).toBeNull();
   });
 
   it('shows where the trial would serve before a switch, and serves after one', () => {
-    const before = show(withWhere({ held: HELD, served_share: SHARE }));
+    const before = show(withWhere({ where: HELD, served_share: SHARE, moved_last6: BEFORE }));
     expect(
       before.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
     ).toBe(copy.where.titleWould);
@@ -349,16 +369,38 @@ describe('where the trial serves (stage 3)', () => {
     );
     expect(measures).toHaveLength(8);
     // "Held" is the board's own word for a run's evaluation hold: the trial keeps districts.
-    expect(before.textContent).toContain(copy.where.kept);
+    // Before a switch nothing serves: every word of the block says would, never that it moved.
+    const block = before.querySelector('[data-testid="competitor-trial-where-block"]');
+    const words = block?.textContent ?? '';
+    expect(words).toContain(copy.where.keptWould);
+    expect(words).toContain(copy.where.insideWould);
+    expect(words).not.toMatch(/\bmoved\b/i);
+    expect(words).not.toContain('serving state');
+    expect(words).not.toContain(copy.where.kept);
+    expect(before.querySelector('[data-testid="competitor-trial-moved"]')).toBeNull();
+    expect(
+      before.querySelector('[data-testid="competitor-trial-differ"]')?.textContent.trim(),
+    ).toBe(`${copy.where.differ}: 280 / 300 · ${copy.where.differStorms}: 6`);
     if (component !== undefined) void unmount(component);
     component = undefined;
-    const after = show(withWhere({ held: { ...HELD, served: 'C' } }));
+    const after = show(withWhere({ where: { ...HELD, served: 'C' }, moved_last6: AFTER }));
     expect(
       after.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
     ).toBe(copy.where.titleServes);
     const first = after.querySelector('[data-testid="competitor-trial-where"] tbody tr');
     expect(first?.textContent).toContain(copy.where.serves);
     expect(first?.textContent).not.toContain(copy.where.would);
+    const head = [...after.querySelectorAll('[data-testid="competitor-trial-where"] thead th')];
+    expect(head.map((th) => th.textContent)).toContain(copy.where.kept);
+    expect(head.map((th) => th.textContent)).toContain(copy.where.inside);
+    expect(after.textContent).not.toContain(copy.where.keptWould);
+    // Moved counts only the rows of files made with the switch on; the older storms differ.
+    expect(after.querySelector('[data-testid="competitor-trial-moved"]')?.textContent.trim()).toBe(
+      `${copy.where.moved}: 12 / 50 · ${copy.where.movedStorms}: 1`,
+    );
+    expect(after.querySelector('[data-testid="competitor-trial-differ"]')?.textContent.trim()).toBe(
+      `${copy.where.differ}: 240 / 250 · ${copy.where.differStorms}: 5`,
+    );
   });
 
   it('shows nothing new on a scoreboard without the held set', () => {

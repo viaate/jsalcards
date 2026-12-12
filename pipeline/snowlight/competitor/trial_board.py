@@ -15,7 +15,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
 
 import numpy as np
@@ -333,10 +333,11 @@ def serving_of(files: Sequence[CFile]) -> tuple[str, str | None]:
     return "A", None
 
 
-def held_of(files: Sequence[CFile], fits: Sequence[trial.Fit] = ()) -> dict[str, Any] | None:
-    """Where the newest issue's pass would serve C, or serves it (stage 3, display only): the
-    newest C file whose pass block carries the held set (schema 2): its day, issue, what was
-    served, the rows held at A, and each state's active rows, rows at A, rows at A inside a
+def where_of(files: Sequence[CFile], fits: Sequence[trial.Fit] = ()) -> dict[str, Any] | None:
+    """Where the newest issue's pass would serve C, or serves it (stage 3, display only; the
+    scoreboard's ``where``, apart from the evaluation's ``hold``): the newest C file whose pass
+    block carries the held set (schema 2): its day, issue, what was served, the rows kept at A
+    (``at_a``), and each state's active rows, rows at A, rows at A inside a
     state that serves, the pass's verdict, and the fit's alert days, effective count and key
     there (the C file's own fit, ``None`` where it is the base or not in ``fits``). ``None``
     before stage 3's first record."""
@@ -364,20 +365,20 @@ def held_of(files: Sequence[CFile], fits: Sequence[trial.Fit] = ()) -> dict[str,
             "day": cf.day.isoformat(),
             "issue": cf.issue.value,
             "served": passed.get("served"),
-            "held": passed.get("held"),
+            "at_a": passed.get("held"),
             "rows": passed.get("rows"),
             "states": states,
         }
     return None
 
 
-def serving_states(held: Mapping[str, Any] | None) -> list[str]:
+def serving_states(where: Mapping[str, Any] | None) -> list[str]:
     """The states the newest held set serves C in (``serves``)."""
-    if held is None:
+    if where is None:
         return []
     return sorted(
         state
-        for state, entry in dict(held.get("states") or {}).items()
+        for state, entry in dict(where.get("states") or {}).items()
         if isinstance(entry, Mapping) and entry.get("why") == "serves"
     )
 
@@ -412,19 +413,51 @@ def served_share(rows: Sequence[Row], states: Sequence[str]) -> dict[str, Any]:
     return found
 
 
+def made_under_c(
+    files: Sequence[CFile], history: Sequence[Mapping[str, Any]]
+) -> frozenset[tuple[date, str]]:
+    """The issues whose paired file was made while the switch state said C (its history at the
+    file's ``generated_at``, :func:`trial_issue.switched_at`): their rows score what the file
+    showed. A file whose time does not read counts as made under A."""
+    found: set[tuple[date, str]] = set()
+    for cf in files:
+        try:
+            made = datetime.fromisoformat(cf.predictions_at).astimezone(UTC)
+        except ValueError:
+            continue
+        if trial_issue.switched_at(history, made, cf.day):
+            found.add((cf.day, cf.issue.value))
+    return frozenset(found)
+
+
 def moved_last6(
-    rows: Sequence[Row], last6: Sequence[str], unknown: Sequence[date]
-) -> dict[str, int]:
-    """The scored rows of the newest 6 closing region storms (the revert's window) and how many
-    of them C moved off A (``c != a``): what the revert can judge (display only)."""
+    rows: Sequence[Row],
+    last6: Sequence[str],
+    unknown: Sequence[date],
+    under_c: frozenset[tuple[date, str]] = frozenset(),
+) -> dict[str, Any]:
+    """The scored rows of the newest 6 closing region storms (the revert's window), split by what
+    their file was made under (display only). ``under_a``: files made while the switch said A,
+    scored on C the job computes, which no one saw; ``differ`` counts the rows where that C is not
+    A (``c != a``). ``under_c``: files made while it said C (``under_c``, :func:`made_under_c`),
+    scored on what each file showed; ``moved`` counts the rows whose published chance carried
+    the step (``c != a``: a held or unstepped row showed A). Each with its storms."""
     ids = trial_score.storm_ids(rows, unknown)
     window = set(last6)
     inside = [r for r in rows if r.y is not None and ids.get((r.region, r.day)) in window]
-    moved = [r for r in inside if r.c != r.a]
+
+    def part(of: Sequence[Row], name: str) -> dict[str, int]:
+        off = [r for r in of if r.c != r.a]
+        return {
+            "rows": len(of),
+            name: len(off),
+            "storms": len({ids[(r.region, r.day)] for r in off}),
+        }
+
     return {
         "rows": len(inside),
-        "moved": len(moved),
-        "storms_moved": len({ids[(r.region, r.day)] for r in moved}),
+        "under_a": part([r for r in inside if (r.day, r.issue) not in under_c], "differ"),
+        "under_c": part([r for r in inside if (r.day, r.issue) in under_c], "moved"),
     }
 
 
@@ -540,14 +573,19 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
     serving, why = serving_of(every)
     key["parity"] = parity_board(every)
     # Stage 3 (display only): where the newest pass would serve C, the rule's measures on those
-    # states' rows, and the revert window's rows C moved.
-    held = held_of(every, [*fits, *added])
-    if held is not None:
-        key["held"] = held
-        key["served_share"] = served_share(found.rows, serving_states(held))
+    # states' rows, and the revert window's rows, split by what each file was made under: C the
+    # job computes before a switch (where it differs from A), what the file showed after one
+    # (where the published chance carried the step).
+    where = where_of(every, [*fits, *added])
+    if where is not None:
+        key["where"] = where
+        key["served_share"] = served_share(found.rows, serving_states(where))
     if evaluation.found is not None and "last6" in evaluation.found:
         key["moved_last6"] = moved_last6(
-            [it.row for it in items], list(evaluation.found["last6"]), unknown
+            [it.row for it in items],
+            list(evaluation.found["last6"]),
+            unknown,
+            made_under_c(files, () if state is None else state.history),
         )
     if state is not None:
         key.update(
