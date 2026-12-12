@@ -219,6 +219,24 @@ def test_a_state_under_the_effective_count_is_held_and_a_fit_without_one_holds_a
     assert none.why == "no state has 3 alert days and an effective count of 20 this winter"
 
 
+def test_a_held_state_s_count_or_key_never_reads_as_passing_by_rounding() -> None:
+    # Words and truth review: an effective count just under 20 never says 20.0 of 20, and a key
+    # just over the bound never says the bound; away from the edge both round as before.
+    world = World([], [], [], [])
+    world.add("MO", 30)
+    world.add("GA", 30)
+    for neff, said in ((19.999, "19.9"), (19.96, "19.9"), (19.94, "19.9"), (3.0, "3.0")):
+        found = world.held({"MO": -0.5, "GA": -0.5}, {"MO": (3, 25.0), "GA": (3, neff)})
+        assert found.states["GA"] == f"an effective count of {said} of 20", neff
+    for key, said in ((1.0001, "+1.01"), (1.004, "+1.01"), (1.2, "+1.20"), (1.256, "+1.26")):
+        found = world.held({"MO": -0.5, "GA": key})
+        assert found.states["GA"] == f"key {said} over +1.0", key
+    # At the bound and at the gate exactly, the state is live (it is not held by either).
+    assert world.held({"MO": -0.5, "GA": 1.0}).states["GA"] != "key +1.00 over +1.0"
+    edge = world.held({"MO": -0.5, "GA": -0.5}, {"MO": (3, 25.0), "GA": (3, 20.0)})
+    assert not edge.states["GA"].startswith("an effective count")
+
+
 def test_a_state_at_the_gate_whose_clauses_pass_serves_c() -> None:
     world = World([], [], [], [])
     mo = world.add("MO", 40)
@@ -567,7 +585,10 @@ def test_the_national_backstop_holds_every_state_when_the_served_mix_fails() -> 
         assert failing(c, check.mean, np.where(only[:, None], check.days, np.nan)) == ()
     found = world.held(keys)
     assert found.backstop == ("advisory_mean",)
-    assert found.why == "C fails plausibility on the served states together (advisory_mean)"
+    # Said on a dry plan too, where nothing was served (words review): would serve, together.
+    assert found.why == (
+        "C fails plausibility on the states that would serve, together (advisory_mean)"
+    )
     assert found.districts == frozenset(range(80))
     assert set(found.states.values()) == {found.why}
 
@@ -583,7 +604,7 @@ def test_no_district_left_serving_makes_the_plan_dry_with_the_first_reason() -> 
     # Every live state held: each named.
     every = world.held({"MO": 1.5, "KY": 0.5})
     assert every.why is not None
-    assert every.why.startswith("every state with the evidence is held (KY: advisory_mean ")
+    assert every.why.startswith("no state with the evidence passes (KY: advisory_mean ")
     assert "MO: key +1.50 over +1.0" in every.why
     # No in-season fit.
     plan = replace(world.plan({"MO": -0.5}), fit=None)

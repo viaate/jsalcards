@@ -35,6 +35,7 @@ and returns the no-trial value, so A is published and frozen as if there were no
 """
 
 import json
+import math
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -75,6 +76,8 @@ OTHER_DIRECTORY: Final = "the serving model is of another directory content"
 OTHER_ARRAYS: Final = "the serving model's arrays are not of this directory"
 NO_FIT: Final = "no in-season fit"
 HELD_FAILED: Final = "the held set failed"
+NOT_JUDGED_HERE: Final = "not judged this pass: every district kept at A"
+"""A record's state verdict where the plan has no held set (it failed, or another directory)."""
 
 
 def _say(text: str) -> None:
@@ -426,8 +429,23 @@ def _evidence(fit: trial.Fit, state: str, serving: trial.ServingSettings) -> str
     if neff is None:
         return "no effective count in the fit"
     if not neff >= serving.min_state_neff:
-        return f"an effective count of {neff:.1f} of {serving.min_state_neff:g}"
+        least = serving.min_state_neff
+        return f"an effective count of {_under(neff, least)} of {least:g}"
     return None
+
+
+def _under(value: float, bar: float) -> str:
+    """A value under its ``bar`` to a tenth, rounded down where rounding would read as the bar
+    (19.97 of 20 says 19.9, never 20.0)."""
+    said = f"{value:.1f}"
+    return f"{math.floor(value * 10) / 10:.1f}" if float(said) >= bar else said
+
+
+def _over(value: float, bound: float) -> str:
+    """A key over its ``bound`` to a hundredth, signed, rounded up where rounding would read as
+    the bound or under it (+1.0001 over +1.0 says +1.01, never +1.00)."""
+    said = f"{value:+.2f}"
+    return f"{math.ceil(value * 100) / 100:+.2f}" if float(said) <= bound else said
 
 
 def _clauses_why(  # noqa: PLR0913, PLR0917 - the clauses, the means, the days and the bars
@@ -505,7 +523,7 @@ def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in ord
             unproven.add(state)
         key = float(plan.keys.get(f"{state}|{plan.winter}", 0.0))
         if why is None and not key <= serving.max_state_key:  # a key that is not a number too
-            why = f"key {key:+.2f} over {serving.max_state_key:+.1f}"
+            why = f"key {_over(key, serving.max_state_key)} over {serving.max_state_key:+.1f}"
         mine = [k for k in ks if known[k]]
         if why is None and not mine:
             why = "no district with known exposure"
@@ -547,7 +565,9 @@ def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in ord
     mix[index] = c_mean[index]
     backstop = tuple(judge.failing(mix, a_mean, days))
     if backstop:
-        why = f"C fails plausibility on the served states together ({', '.join(backstop)})"
+        why = (
+            f"C fails plausibility on the states that would serve, together ({', '.join(backstop)})"
+        )
         states = {s: (why if v == SERVES else v) for s, v in verdicts.items()}
         return Held(frozenset(rows), states, why, backstop)
     return Held(frozenset(rows) - frozenset(served), verdicts, None, (), frozenset(inside))
@@ -566,7 +586,7 @@ def _none_serve(
         )
     named = "; ".join(f"{s}: {v}" for s, v in sorted(live.items())[:6])
     more = f"; and {len(live) - 6} more" if len(live) > 6 else ""  # noqa: PLR2004
-    return f"every state with the evidence is held ({named}{more})"
+    return f"no state with the evidence passes ({named}{more})"
 
 
 # --- the run --------------------------------------------------------------------------------------
@@ -997,6 +1017,10 @@ class TrialRun:
         if least is None:  # no held set (it failed, or another directory): every row is held
             least = (serving.min_state_days, serving.min_state_neff, serving.max_state_key)
         states = sorted({str(plan.states[k]) for k in ks if plan.states[k] is not None})
+        # No held set (it failed, or another directory): no state judged, every row held. Else
+        # a state with no verdict is one none of whose active districts can take C.
+        verdicts = {} if plan.held is None else plan.verdicts
+        unjudged = NOT_JUDGED_HERE if plan.held is None else "no district that can take C"
         body = {
             "schema_version": RECORD_SCHEMA,
             "generated_at": _zulu(made.generated_at),
@@ -1022,7 +1046,7 @@ class TrialRun:
             "least": {"days": least[0], "neff": least[1], "key": least[2]},
             "held": held_rows(plan, ks),
             "inside": sorted(k for k in ks if k in plan.inside),
-            "states": {s: plan.verdicts.get(s, "no held set") for s in states},
+            "states": {s: verdicts.get(s, unjudged) for s in states},
         }
         return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
 
@@ -1077,8 +1101,9 @@ def _states_said(plan: Plan, out: Sequence[tuple[int, int, int]]) -> str:
     )
     if not named:
         return "no state with an active district can take C"
+    serves = "serves" if plan.served else "would serve"
     said = [
-        f"{s} {'serves' if plan.verdicts[s] == SERVES else 'held: ' + plan.verdicts[s]}"
+        f"{s} {serves if plan.verdicts[s] == SERVES else 'held: ' + plan.verdicts[s]}"
         for s in named[:6]
     ]
     more = f", and {len(named) - 6} more" if len(named) > 6 else ""  # noqa: PLR2004

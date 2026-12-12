@@ -6763,7 +6763,11 @@ fit (through, made_at, sha256), the blend cycle and how far it stepped back, and
 district `k`, A, C, snow (hundredths of an inch) and ice (thousandths). Schema 2 (stage 3) adds the
 held set: the gate's settings the pass used (`least`: `days`, `neff`, `key`), the record's rows held
 at A (`held`: every row where the plan has no held set), those held inside a state that serves
-(`inside`) and each of the record's states' verdict (`states`: `serves`, or why it is held). It is
+(`inside`) and each of the record's states' verdict (`states`: `serves`, or why it is held; "not
+judged this pass: every district kept at A" where the plan has no held set, and "no district that
+can take C" for a state none of whose active districts can). A count under the gate is rounded down
+and a key over the bound rounded up, so a held state's verdict never reads as passing (19.97 of 20
+says 19.9, +1.0001 says +1.01). It is
 public, as every file on the live host is. The competitor job reads it at the paired commit and
 recomputes C from the record's own inputs (docs/competitor.md, "Parity").
 
@@ -6862,8 +6866,9 @@ everything:
    elsewhere): a failure holds everything.
 
 No district left serving makes a served plan dry with the first reason: "no in-season fit", "no
-state has 3 alert days and an effective count of 20 this winter", "every state with the evidence
-is held (KY: advisory_mean 1.19 > 1 and > A 0.35; ...)", or the backstop's. The held set is computed
+state has 3 alert days and an effective count of 20 this winter", "no state with the evidence
+passes (KY: advisory_mean 1.19 > 1 and > A 0.35; ...)", or the backstop's ("C fails plausibility on
+the states that would serve, together (...)", the same words on a dry plan). The held set is computed
 once per fit, model, the serving model's directory content, the gate's settings, the bars and
 whether A adjusts, and holds A's check by reference (a hit needs the same object, so a new
 serving model at a reused id is never a hit); the morning phase and the pass's snow values are
@@ -6943,8 +6948,8 @@ health's counts are said about a file already made: one that raises on a served 
 pass's C file (as stage 2's line did) and latches the trial, so later passes serve A. The run's
 `state.json` carries `trial_health` (when, why, the read's readiness). Each pass logs one line:
 `predict: trial (dry|served): <day> <phase>: C on N active districts, M would move, H held at A
-(MO serves; KY held: advisory_mean ...; ...); fit ..., cycle ... (stepped s), read ... s, ready at
-+... s, built at +... s; would serve A (<why>)`.
+(MO serves, or MO would serve on a dry line; KY held: advisory_mean ...; ...); fit ..., cycle ...
+(stepped s), read ... s, ready at +... s, built at +... s; would serve A (<why>)`.
 
 **The storm drill** runs its story with the trial dry (every upload byte-identical to a story with
 no trial) and once more with a synthetic `switch.json` saying C and every check holding (C served,

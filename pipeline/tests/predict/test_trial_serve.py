@@ -695,7 +695,9 @@ def test_a_dry_plan_carries_the_held_set_and_its_line_names_the_states(model: Se
     made(model, trial_plan=found, out=out)
     run.counted(found, out)
     line = run.line(found, out, 0.0)
-    assert "held at A (MO serves; KS held: an effective count of 2.0 of 20" in line
+    # A dry line says where C would serve, never that it serves (words review).
+    assert "held at A (MO would serve; KS held: an effective count of 2.0 of 20" in line
+    assert "MO serves" not in line
     assert line.endswith("would serve A (switch.json says A)")
     assert run.health["states"] == ["MO"]
     assert run.health["held"] == sum(1 for k, _a, _c in out if found.held_at(k))
@@ -766,3 +768,10 @@ def test_the_record_is_schema_2_with_its_held_rows_least_and_state_verdicts(
     whole = json.loads(none)
     assert whole["held"] == ks
     assert whole["least"] == {"days": 3, "neff": 20.0, "key": 1.0}
+    # Words review: the board's Why column says the plan judged no state, not "held".
+    assert set(whole["states"].values()) == {trial_serve.NOT_JUDGED_HERE}
+    assert "held" not in trial_serve.NOT_JUDGED_HERE
+    # A state none of whose active districts can take C has no verdict of its own.
+    other = run.record(file, replace(found, verdicts={}), out, "c")
+    assert other is not None
+    assert set(json.loads(other)["states"].values()) == {"no district that can take C"}
