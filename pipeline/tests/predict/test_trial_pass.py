@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Final
 
 import numpy as np
 import pytest
@@ -220,6 +220,18 @@ def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> No
     assert RECORD in host.files
 
 
+INSIDE: Final = {
+    "judge": "the held set",
+    "c_means": "the held set",
+    "evidence": "the held set",
+    "candidates": "the held set",
+    "step_read": "the C file",
+}
+"""The steps inside a guarded step, by the guard that latches on them (safety review)."""
+SAID: Final = frozenset({"line_served", "counted_served", "states_said"})
+"""A served pass's line and counts (safety review: said once its C file is made)."""
+
+
 @pytest.mark.parametrize(
     "step",
     [
@@ -235,12 +247,20 @@ def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> No
         "held_cell",
         "record_held",
         "counted",
+        "judge",
+        "c_means",
+        "evidence",
+        "candidates",
+        "step_read",
+        "line_served",
+        "counted_served",
+        "states_said",
     ],
 )
 def test_every_trial_step_that_fails_serves_a_and_freezes(
     tmp_path: Path, step: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    served = step in {"projected", "c_file", "regime", "held", "held_cell"}
+    served = step in {"projected", "c_file", "regime", "held", "held_cell", *INSIDE, *SAID}
     plain, _run, _host = passes(tmp_path / "plain", lambda: None, known=served)
 
     def boom(*_args: Any, **_kwargs: Any) -> Any:
@@ -268,13 +288,30 @@ def test_every_trial_step_that_fails_serves_a_and_freezes(
         "held_cell": (trial_serve.Plan, "held_at"),
         "record_held": (trial_serve, "held_rows"),
         "counted": (trial_serve.TrialRun, "counted"),
+        # The parts inside the held set (the serving model's clauses as the judge calls them,
+        # each state's C, its evidence, the districts that can take C) and the step read inside
+        # the served build.
+        "judge": (cli, "_adjust_check"),
+        "c_means": (trial_serve, "_c_means"),
+        "evidence": (trial_serve, "_evidence"),
+        "candidates": (trial_serve, "candidates"),
+        "step_read": (serve, "trial_line"),
+        # The line and the health's counts of a served pass: said after that pass's C file.
+        "line_served": (trial_serve.TrialRun, "line"),
+        "counted_served": (trial_serve.TrialRun, "counted"),
+        "states_said": (trial_serve, "_states_said"),
     }
     target, name = where[step]
     monkeypatch.setattr(target, name, boom)
     broken, run, _host = passes(tmp_path / "broken", made, known=served)
-    if step == "regime":
-        # The regime is kept after an upload of a C file; a failure there latches the trial,
-        # so every later pass serves A, and every freeze is still taken.
+    if step in INSIDE:
+        assert run.trial is not None
+        assert run.trial.latched == f"{INSIDE[step]}: RuntimeError"
+    if step == "regime" or step in SAID:
+        # The regime is kept after an upload of a C file, and a served pass's line and counts
+        # are said about the file it made (as stage 2's line): a failure there leaves that
+        # pass's C file and latches the trial, so every later pass serves A, and every freeze
+        # is still taken.
         assert any(_lined(found) for found in broken[:1])
         assert not any(_lined(found) for found in broken[1:])
         assert frozen.day_path(tmp_path / "broken", fa_test.DAY.isoformat()).is_file()

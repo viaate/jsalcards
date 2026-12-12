@@ -6936,8 +6936,11 @@ district's hold in the build, the projection, the record and its held rows, the 
 regime, the C cells, the line and the health's counts) runs inside a guard: a
 step that raises logs one warning, latches the trial off for the rest of the run, and the pass
 publishes A with its frozen record (S3; one fault-injection test per step, and one per reader
-of A above, each publishing and freezing the stage-1 code's bytes). A dry C that raises
-inside the file's making changes nothing; a served one that raises makes that pass A. The run's
+of A above, each publishing and freezing the stage-1 code's bytes; the table also faults the
+held set's parts and the step read inside the served build). A dry C that raises inside the
+file's making changes nothing; a served one that raises makes that pass A. The line and the
+health's counts are said about a file already made: one that raises on a served pass leaves that
+pass's C file (as stage 2's line did) and latches the trial, so later passes serve A. The run's
 `state.json` carries `trial_health` (when, why, the read's readiness). Each pass logs one line:
 `predict: trial (dry|served): <day> <phase>: C on N active districts, M would move, H held at A
 (MO serves; KY held: advisory_mean ...; ...); fit ..., cycle ... (stepped s), read ... s, ready at
