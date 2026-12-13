@@ -25,7 +25,13 @@ extension MySchoolInput {
     /// The input a fixture holds, or nil where it does not read. `viewerZone`, when given,
     /// is the UTF-8 bytes of a zone name that takes the fixture's `viewer_zone`'s place.
     public static func decode(_ fixture: Data, viewerZone: Data?) -> MySchoolInput? {
-        guard let fields = JSONValue.read(fixture)?.fields,
+        return decode(read: JSONValue.read(fixture), viewerZone: viewerZone)
+    }
+
+    /// The input a fixture's JSON holds, as `decode(_:viewerZone:)` reads it once its bytes are
+    /// read (the tests hand it the value JSONDecoder made of the same bytes too, JSONReadTests).
+    static func decode(read value: JSONValue?, viewerZone: Data?) -> MySchoolInput? {
+        guard let fields = value?.fields,
               let now = parseInstant(fields["now"]),
               let school = indexValue(fields["school"]),
               let record = fields["record"]?.fields,

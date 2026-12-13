@@ -3,11 +3,14 @@ import Foundation
 // A published file as the site's JSON.parse hands it to the site's checks, and the small
 // checks those use (web/src/data/map-day.ts, closings.ts, season.ts).
 //
-// Decoded with JSONDecoder, never JSONSerialization: on Apple platforms the latter blurs
-// `true` and `1`, and the site's checks keep them apart (`typeof value === 'number'`).
+// Read by the app's own reader, in one pass over the bytes (Files/JSONReader.swift), never by
+// JSONSerialization: on Apple platforms that blurs `true` and `1`, and the site's checks keep
+// them apart (`typeof value === 'number'`). Nor by JSONDecoder, whose read of a value, trying
+// each kind in turn, took over a second for a predictions file of today's size (LEAD-RULINGS
+// R30): so a JSONValue is not Decodable, and a test holds that.
 
 /// One JSON value, kept apart by kind: `true` is never a number and a number is never text.
-indirect enum JSONValue: Decodable, Equatable {
+indirect enum JSONValue: Equatable {
     case null
     case bool(Bool)
     case number(Double)
@@ -15,27 +18,10 @@ indirect enum JSONValue: Decodable, Equatable {
     case array([JSONValue])
     case object([String: JSONValue])
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() {
-            self = .null
-        } else if let value = try? container.decode(Bool.self) {
-            self = .bool(value)
-        } else if let value = try? container.decode(Double.self) {
-            self = .number(value)
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
-        } else if let value = try? container.decode([JSONValue].self) {
-            self = .array(value)
-        } else {
-            self = .object(try container.decode([String: JSONValue].self))
-        }
-    }
-
     /// A file's bytes as JSON, or nil where they are not JSON (the site's read of such a
     /// file fails and it uses none).
     static func read(_ data: Data) -> JSONValue? {
-        return try? JSONDecoder().decode(JSONValue.self, from: data)
+        return JSONReader.read(data)
     }
 
     /// The fields of an object; nil for any other kind.
