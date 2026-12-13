@@ -1784,19 +1784,22 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   `web/src/app/tries.ts`), until one answers: the panel says it is reading meanwhile, never that
   there is no such school, area or district. A directory the server answered with none (a 404,
   or files that do not read together) is kept as none, so it is not downloaded again at every
-  ask. Each panel's code, the app's own (`web/src/app/boot.ts`) and the data code the map's glow
-  reads with are fetched before they are imported, each file again after a failed or stalled
-  download or a server's error (a download still coming is waited for, not asked for again),
-  and a style sheet that failed, or that a try's 2 s deadline passed without, is added again
-  under an address of its own (`?retry=1`, and so on) before the import is tried again, the
-  first of its links to load kept (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`):
-  Chromium keeps a module that failed to download failed, with every module that imports it,
-  for as long as the page is open, and Vite's preload helper asks for a file only once, and
-  waits on a style sheet that never answers for good. Lost so all the same: an import whose own
-  request fails after its files have come (a service worker stopped as it answered), a chunk
-  the app's code shares with the map's code or search's whose first request, theirs, failed
-  (those built as `files`, `bounds`, `data-files` and the two `school-names`), and the page's
-  first script failing. The page then loads again at the same address (`snowlightLost` in
+  ask. Each panel's code and the data code the map's glow reads with are fetched before they
+  are imported, each file again after a failed or stalled download or a server's error (a
+  download still coming is waited for, not asked for again), and a style sheet that failed, or
+  that a try's 2 s deadline passed without, is added again under an address of its own
+  (`?retry=1`, and so on) before the import is tried again, the first of its links to load kept
+  (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`). The app's own code
+  (`web/src/app/boot.ts`) is fetched first too, each file again after a failed or stalled
+  download, but for the chunks it shares with the address store and the map's code, which ask
+  for them before it. Chromium keeps a module that failed to download failed, with every module
+  that imports it, for as long as the page is open, and Vite's preload helper asks for a file
+  only once, and waits on a style sheet that never answers for good. Lost so all the same: an
+  import whose own request fails after its files have come (a service worker stopped as it
+  answered), a chunk the app's code shares with code the page asks for first, the address
+  store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
+  (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`),
+  and the page's first script failing. The page then loads again at the same address (`snowlightLost` in
   `web/index.html`), though not twice in a row: lost again within ten minutes of that load, the
   module keeps failing, and the page stays as it is; lost later, in a tab kept open for days,
   it loads again. Ten minutes, because a page loaded again reaches what it lost within its first
