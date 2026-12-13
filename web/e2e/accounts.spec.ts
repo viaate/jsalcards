@@ -1659,12 +1659,18 @@ test.describe('the admin view with a directory', () => {
         rows: 330,
         states: { MO: mo, ...kept },
       },
+      // Missouri alone would serve, and no finished day is past the checked-through day here, so
+      // its rows and Brier scores are the rule's Missouri row's (90 of 980 rows before, 184 of
+      // 1,840 after).
       served_share: {
         states: ['MO'],
-        rows: before ? 212 : 401,
-        row_share: before ? 0.2163 : 0.2179,
-        school_share: before ? 0.241 : 0.2388,
-        measures: { A: sideA(0.2204), C: { ...sideC(0.2012), prec99: 0.97 } },
+        rows: before ? 90 : 184,
+        row_share: before ? 0.0918 : 0.1,
+        school_share: before ? 0.1012 : 0.1036,
+        measures: {
+          A: sideA(0.2204),
+          C: { ...sideC(before ? 0.2012 : 0.1912), prec99: 0.97 },
+        },
       },
       moved_last6: before
         ? {
