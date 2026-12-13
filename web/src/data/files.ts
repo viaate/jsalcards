@@ -202,3 +202,41 @@ export async function fetchBytes(
     return null;
   }
 }
+
+/**
+ * How long one read of a data file may take before it is given up, so a read
+ * that never settles cannot hold every later one: 20 s, well under a poll of
+ * the live files (data/live.ts LIVE_READ_TIMEOUT_MS, the same).
+ */
+export const READ_TIMEOUT_MS = 20_000;
+
+/**
+ * The JSON file at `url`, parsed by `parse`; null for an answer that is not such a file. Rejects
+ * when it gets no answer: a failed request, or none, body and all, within `ms`.
+ */
+export async function readJsonFile<T>(
+  url: string,
+  parse: (value: unknown) => T | null,
+  fetchImpl: Fetch,
+  ms: number,
+): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, ms);
+  try {
+    const response = await fetchImpl(url, { signal: controller.signal });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    try {
+      return parse((await response.json()) as unknown);
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      return null;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}

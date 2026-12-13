@@ -1767,6 +1767,20 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
 - The page reads `predictions/latest.json` through one reader the map and the panels share (a
   panel just opened reads it afresh, for its chance). A closings file that lists no school
   asks for nothing more.
+- One lost request never keeps a panel out until a reload. A school, area or district panel
+  whose first read of a live file got no answer (a failed request, or none within 20 s, 60 s
+  for the predictions file) reads that file again 1 s later, then 2, 4, 8 and 16 s later until
+  one answers; its reads every poll go on beside them as before, and a file that answers, the
+  file or not (a 404 before it is published), waits for the next poll. The school records, the
+  areas around a ZIP code and the directory a district panel reads are read again a while
+  after a read that got no answer (1 s, each wait doubling up to 30 s, `web/src/app/tries.ts`),
+  until one answers: the panel says it is reading meanwhile, never that there is no such
+  school, area or district. Each panel's code, the app's own (`web/src/app/boot.ts`) and the
+  data code the map's glow reads with are fetched before they are imported, each file again
+  after a failed download, and a style sheet that failed is added again before the import is
+  tried again (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`): Chromium keeps a module
+  that failed to download failed, with every module that imports it, for as long as the page
+  is open, and Vite's preload helper asks for a file only once.
 - A replay lights the day it replays, as before. Notifications are unchanged
   ([docs/notify.md](notify.md)).
 

@@ -218,7 +218,8 @@ export interface DirectorySource {
   /**
    * The directory, loaded once. With a stamp, the directory that stamp names:
    * when the loaded one is older (a cached copy from before a deploy), the
-   * cached files are dropped and loaded again, once. Null when there is none.
+   * cached files are dropped and loaded again, once. Null when there is none,
+   * or it could not be read: then it is read again at the next call.
    */
   get(stamp?: DirectoryStamp): Promise<Directory | null>;
 }
@@ -239,8 +240,10 @@ export function directorySource(
     loadDirectory(files, {}, options.fetch).catch(() => null);
   return {
     async get(stamp) {
-      loading ??= load();
-      const directory = await loading;
+      const reading = (loading ??= load());
+      const directory = await reading;
+      // A directory that could not be read is read again next time: the failure can pass.
+      if (directory === null && loading === reading) loading = null;
       if (directory === null || stamp === undefined || sameDirectory(directory, stamp)) {
         return directory;
       }

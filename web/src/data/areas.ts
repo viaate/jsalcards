@@ -1,14 +1,16 @@
 /**
  * Reads the schools around a ZIP code (areas-format.ts): the shard index
  * once, then the one shard the ZIP code is in. Each file is read once per
- * page; a file that cannot be read, or does not match its format, reads as
- * nothing, and is asked for again the next time.
+ * page; a file that answers as no such file (a 404, or one that does not
+ * match its format) reads as nothing, and a read that gets no answer (a failed
+ * request, or none within files.ts READ_TIMEOUT_MS) fails, as for the school
+ * records (details.ts): either is asked for again the next time.
  */
 
 import type { DirectoryStamp } from '../types/generated';
 import { AREAS_INDEX_PATH, AREA_SHARD_FILE, isAreaRow, zipShardOf } from './areas-format';
 import type { AreaEntry, AreaRow } from './areas-format';
-import { fetchFile, fetchJson } from './files';
+import { READ_TIMEOUT_MS, fetchFile, readJsonFile } from './files';
 import type { DataFiles, Fetch } from './files';
 
 /** A school around a ZIP code. */
@@ -135,41 +137,37 @@ export function areaOf(row: AreaRow, directory: DirectoryStamp): AreaRecord {
 export interface AreaSource {
   /** Whether this build ships the area files at all. */
   readonly shipped: boolean;
-  /** The ZIP code's area, or null when this build ships none or the ZIP code is not in it. */
+  /**
+   * The ZIP code's area, or null when this build ships none, the ZIP code is not in it, or a
+   * file answers with nothing it can read. Rejects when a file it needs got no answer.
+   */
   get(zip: string): Promise<AreaRecord | null>;
 }
 
-export function createAreaSource(files: DataFiles, fetchImpl: Fetch = fetchFile): AreaSource {
+export function createAreaSource(
+  files: DataFiles,
+  fetchImpl: Fetch = fetchFile,
+  timeoutMs: number = READ_TIMEOUT_MS,
+): AreaSource {
   let index: Promise<ShardIndex | null> | null = null;
   const shards = new Map<number, Promise<Shard | null>>();
-  const readIndex = async (): Promise<ShardIndex | null> => {
-    try {
-      return parseAreaIndex(await fetchJson(files, AREAS_INDEX_PATH, {}, fetchImpl));
-    } catch {
-      return null;
-    }
-  };
-  /** A shard, by its name in the index's folder. */
-  const readShard = async (name: string): Promise<Shard | null> => {
-    const base = files.url(AREAS_INDEX_PATH);
-    if (base === null) return null;
-    try {
-      const response = await fetchImpl(new URL(name, base).href);
-      return response.ok ? parseAreaShard((await response.json()) as unknown) : null;
-    } catch {
-      return null;
-    }
-  };
-  const shipped = files.has(AREAS_INDEX_PATH);
+  const url = files.url(AREAS_INDEX_PATH);
+  const shipped = url !== null;
   return {
     shipped,
     async get(zip) {
-      if (!shipped || !ZIP.test(zip)) return null;
-      const reading = (index ??= readIndex());
-      const found = await reading;
+      if (url === null || !ZIP.test(zip)) return null;
+      const reading = (index ??= readJsonFile(url, parseAreaIndex, fetchImpl, timeoutMs));
       // A file that cannot be read is asked for again next time: the failure can pass.
-      if (found === null) {
+      const forget = (): void => {
         if (index === reading) index = null;
+      };
+      const found = await reading.catch((error: unknown) => {
+        forget();
+        throw error;
+      });
+      if (found === null) {
+        forget();
         return null;
       }
       const n = zipShardOf(found.firstZips, zip);
@@ -177,11 +175,18 @@ export function createAreaSource(files: DataFiles, fetchImpl: Fetch = fetchFile)
       if (name === undefined) return null;
       let shard = shards.get(n);
       if (shard === undefined) {
-        shard = readShard(name);
+        shard = readJsonFile(new URL(name, url).href, parseAreaShard, fetchImpl, timeoutMs);
         shards.set(n, shard);
       }
-      const loaded = await shard;
-      if (loaded === null && shards.get(n) === shard) shards.delete(n);
+      const asked = shard;
+      const drop = (): void => {
+        if (shards.get(n) === asked) shards.delete(n);
+      };
+      const loaded = await asked.catch((error: unknown) => {
+        drop();
+        throw error;
+      });
+      if (loaded === null) drop();
       if (loaded === null || !sameStamp(loaded.directory, found.directory)) return null;
       const row = loaded.areas.find((area) => area[0] === zip);
       return row === undefined ? null : areaOf(row, loaded.directory);

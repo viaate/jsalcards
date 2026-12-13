@@ -46,10 +46,11 @@ import { createDetailsSource } from '../data/details';
 import { sameDirectory } from '../data/directory';
 import { DETAILS_INDEX_PATH } from '../data/details-format';
 import type { DetailsSource, SchoolRecord } from '../data/details';
-import { fetchJson } from '../data/files';
+import { fetchFile, fetchJson } from '../data/files';
 import type { DataFiles } from '../data/files';
 import {
   LIVE_POLL_MS,
+  LIVE_READ_TIMEOUT_MS,
   LIVE_SIDE_POLL_MS,
   closingsReader,
   dueEvery,
@@ -100,6 +101,8 @@ import {
 } from './chance';
 import type { ChanceView, DistrictNaming, Names } from './chance';
 import type { StepsSource } from './steps';
+import { TRY_TIMES, tries } from './tries';
+import type { TryTimes } from './tries';
 
 /** What a search pick already knows about a school: its shown name and its town. */
 export interface SchoolHint {
@@ -899,43 +902,131 @@ export interface LiveFiles {
   predictions: PredictionsFile | null;
 }
 
+/** Which live files a read asks for: 'fresh' reads one at once, whenever the page last read it. */
+export interface LiveSides {
+  /** True by default. */
+  readonly closings?: boolean | 'fresh';
+  readonly covered: boolean;
+  readonly predictions: boolean | 'fresh';
+}
+
+/** The live files a read brought, and which of those it asked for got no answer. */
+export interface LiveRead extends LiveFiles {
+  /**
+   * Each true where the file's last read got no answer: its request failed, or brought nothing
+   * within its time (data/live.ts ClosingsReader.unanswered). A server's answer of any kind is
+   * one, the file or not.
+   */
+  readonly unanswered: {
+    readonly closings: boolean;
+    readonly covered: boolean;
+    readonly predictions: boolean;
+  };
+}
+
 /**
  * The live files this build ships, read now; each null where it ships none,
- * cannot be read, or is not asked for (`sides`: covered and predictions, both
- * by default). The closings file comes from the page's one reader
- * (data/live.ts closingsReader): the newest the page has taken, the map's
- * reads or a panel's, read again only when the last read began most of a
- * poll (`pollMs`, default LIVE_POLL_MS) ago or more. The predictions file
- * comes from the page's one reader of it too (predictionsReader), which the
- * map reads each school's zone from: read again when its last read began
+ * cannot be read, or is not asked for (`sides`: all three by default). The
+ * closings file comes from the page's one reader (data/live.ts
+ * closingsReader): the newest the page has taken, the map's reads or a
+ * panel's, read again only when the last read began most of a poll (`pollMs`,
+ * default LIVE_POLL_MS) ago or more, or at once for 'fresh'. The predictions
+ * file comes from the page's one reader of it too (predictionsReader), which
+ * the map reads each school's zone from: read again when its last read began
  * most of LIVE_SIDE_POLL_MS ago, or at once for 'fresh' (a panel opening).
+ * The covered file is read here, and given up, as the closings file is, after
+ * LIVE_READ_TIMEOUT_MS without an answer.
  */
 export async function readLiveFiles(
   files: DataFiles,
   pollMs?: number,
-  sides: { readonly covered: boolean; readonly predictions: boolean | 'fresh' } = {
-    covered: true,
-    predictions: true,
-  },
-): Promise<LiveFiles> {
+  sides: LiveSides = { covered: true, predictions: true },
+): Promise<LiveRead> {
+  let coveredAnswered = false;
   const read = async <T>(path: string, parse: (value: unknown) => T | null): Promise<T | null> => {
     if (!files.has(path)) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, LIVE_READ_TIMEOUT_MS);
     try {
       // no-cache: past the HTTP cache to the server (or the worker's revalidation), as live.ts reads.
-      return parse(await fetchJson(files, path, { cache: 'no-cache' }));
+      return parse(
+        await fetchJson(
+          files,
+          path,
+          { cache: 'no-cache', signal: controller.signal },
+          (input, init) =>
+            fetchFile(input, init).then((response) => {
+              coveredAnswered = true;
+              return response;
+            }),
+        ),
+      );
     } catch {
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   };
+  const closingsRead = sides.closings === false ? null : closingsReader(files);
+  // The page's one reader of the predictions file: the map reads it too, for each school's zone.
+  const predictionsRead = sides.predictions === false ? null : predictionsReader(files);
   const [closings, covered, predictions] = await Promise.all([
-    closingsReader(files).read({ pollMs }),
+    closingsRead?.read({ pollMs, force: sides.closings === 'fresh' }) ?? null,
     sides.covered ? read(PUBLISHED_PATHS.covered, parseCovered) : null,
-    // The page's one reader of the predictions file: the map reads it too, for each school's zone.
-    sides.predictions === false
-      ? null
-      : predictionsReader(files).read({ force: sides.predictions === 'fresh' }),
+    predictionsRead?.read({ force: sides.predictions === 'fresh' }) ?? null,
   ]);
-  return { closings, covered, predictions };
+  return {
+    closings,
+    covered,
+    predictions,
+    unanswered: {
+      closings: closingsRead?.unanswered ?? false,
+      covered: sides.covered && files.has(PUBLISHED_PATHS.covered) && !coveredAnswered,
+      predictions: predictionsRead?.unanswered ?? false,
+    },
+  };
+}
+
+/**
+ * The live files a panel holds none of because their last read got no answer (`read`), each to
+ * be read again at once ('fresh'), or null when there is none: a file that answered, the file or
+ * not (one not published yet, a 404), is left to the panel's next poll.
+ */
+export function missingLive(live: LiveFiles, read: LiveRead): LiveSides | null {
+  const closings = live.closings === null && read.unanswered.closings;
+  const covered = live.covered === null && read.unanswered.covered;
+  const predictions = live.predictions === null && read.unanswered.predictions;
+  if (!closings && !covered && !predictions) return null;
+  return { closings: closings && 'fresh', covered, predictions: predictions && 'fresh' };
+}
+
+/**
+ * A panel's reads of the live files its first read could not bring (missingLive): `read` runs
+ * TRY_TIMES.wait later, and again each time the wait has doubled, while it resolves false and the
+ * next wait is no longer than TRY_TIMES.longest: 1, 2, 4, 8 and 16 s, five reads in all, once a
+ * panel opens. The panel's own reads every poll go on beside them as before, so a file that keeps
+ * failing is read no more often than that once these are done. Returns the function that stops it.
+ */
+export function readAgain(read: () => Promise<boolean>, times: TryTimes = TRY_TIMES): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const wait = (ms: number): void => {
+    timer = setTimeout(() => {
+      void read().then(
+        (done) => {
+          if (!done && !stopped && ms * 2 <= times.longest) wait(ms * 2);
+        },
+        () => undefined,
+      );
+    }, ms);
+  };
+  wait(times.wait);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }
 
 export interface WatchOptions {
@@ -1161,18 +1252,41 @@ export function watchSchool(options: WatchOptions): () => void {
   // Covered and predictions, which S8 does not publish live, are read as often as before it.
   const sidesDue = dueEvery(LIVE_SIDE_POLL_MS);
   let readOnce = false;
-  const readLive = async (): Promise<void> => {
+  /** What a read brought: a read that fails keeps what was read before. */
+  const take = (read: LiveFiles): void => {
+    // What was read before is still true as of its own time. The reader takes only a newer
+    // closings file; newerClosings here holds the panel to that too, in depth, so a panel never
+    // steps back whatever the reader hands it.
+    live.closings = newerClosings(live.closings, read.closings);
+    live.covered = read.covered ?? live.covered;
+    live.predictions = newerPredictions(live.predictions, read.predictions);
+  };
+  const readLive = async (): Promise<LiveRead> => {
     const due = sidesDue();
     // The first read of a panel just opened reads its chance afresh; later ones share the page's.
     const predictions = due && !readOnce ? 'fresh' : due;
     readOnce = true;
     const read = await readLiveFiles(files, pollMs, { covered: due, predictions });
-    // A read that fails keeps what was read before: it is still true as of its own time. The
-    // reader takes only a newer closings file; newerClosings here holds the panel to that too,
-    // in depth, so a panel never steps back whatever the reader hands it.
-    live.closings = newerClosings(live.closings, read.closings);
-    live.covered = read.covered ?? live.covered;
-    live.predictions = newerPredictions(live.predictions, read.predictions);
+    take(read);
+    return read;
+  };
+  let stopReadingAgain: () => void = () => undefined;
+  /**
+   * The panel's first read of the live files, and, where a file it asked for got no answer, a
+   * few more soon after (readAgain), so one failed request does not leave the panel without the
+   * school's day until the next poll.
+   */
+  const readFirst = async (): Promise<void> => {
+    let missing = missingLive(live, await readLive());
+    if (stopped || missing === null) return;
+    stopReadingAgain = readAgain(async () => {
+      if (missing === null || stopped) return true;
+      const read = await readLiveFiles(files, pollMs, missing);
+      take(read);
+      missing = missingLive(live, read);
+      show();
+      return missing === null;
+    });
   };
 
   // Nothing to read and nothing known: no such school here, and no panel, not even for a moment.
@@ -1190,14 +1304,15 @@ export function watchSchool(options: WatchOptions): () => void {
       })
       .catch(() => undefined);
   }
-  const loading = details.get(id).then(
-    (found) => {
-      record = found;
-    },
-    () => undefined,
-  );
+  // The school's record, read again after a read that failed (app/tries.ts), until one brings it
+  // or says there is no such school: the panel shows it reading meanwhile, never that there is
+  // no such school.
+  const reading = tries(() => details.get(id));
+  const loading = reading.won.then((found) => {
+    record = found;
+  });
   // A past day reads no live file: the replay holds all the panel says of the day.
-  void Promise.all([loading, replay === null ? readLive() : null]).then(() => {
+  void Promise.all([loading, replay === null ? readFirst() : null]).then(() => {
     settled = true;
     show();
   });
@@ -1228,6 +1343,8 @@ export function watchSchool(options: WatchOptions): () => void {
 
   return () => {
     stopped = true;
+    reading.stop();
+    stopReadingAgain();
     turn.stop();
     stopPolling();
     stopHearing();

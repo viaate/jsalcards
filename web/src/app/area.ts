@@ -76,8 +76,18 @@ import { PUBLISHED_PATHS, Status } from '../types/generated';
 import type { DirectoryStamp, LocalDate, SchoolId } from '../types/generated';
 import { chartView, headlineDay, nextTurn, waitsForNextDay } from './chance';
 import type { ChartView } from './chance';
-import { districtShown, kindOf, readLiveFiles, shownName, townOf, viewerTimeZone } from './school';
-import type { LiveFiles } from './school';
+import {
+  districtShown,
+  kindOf,
+  missingLive,
+  readAgain,
+  readLiveFiles,
+  shownName,
+  townOf,
+  viewerTimeZone,
+} from './school';
+import type { LiveFiles, LiveRead } from './school';
+import { tries } from './tries';
 
 /** What a pick of a ZIP code already knows: the states search names it by. */
 export interface AreaHint {
@@ -762,17 +772,36 @@ export function watchArea(options: WatchAreaOptions): () => void {
   // nothing of covered, so it is never read here.
   const predictionsDue = dueEvery(LIVE_SIDE_POLL_MS);
   let readOnce = false;
-  const readLive = async (): Promise<void> => {
+  /** What a read brought: a read that fails keeps what was read before. */
+  const take = (read: LiveFiles): void => {
+    // What was read before is still true as of its own time. The reader takes only a newer
+    // closings file; newerClosings here holds the panel to that too, in depth, so a panel never
+    // steps back whatever the reader hands it.
+    live.closings = newerClosings(live.closings, read.closings);
+    live.predictions = newerPredictions(live.predictions, read.predictions);
+  };
+  const readLive = async (): Promise<LiveRead> => {
     const due = predictionsDue();
     // The first read of a panel just opened reads its chance afresh; later ones share the page's.
     const predictions = due && !readOnce ? 'fresh' : due;
     readOnce = true;
     const read = await readLiveFiles(files, pollMs, { covered: false, predictions });
-    // A read that fails keeps what was read before: it is still true as of its own time. The
-    // reader takes only a newer closings file; newerClosings here holds the panel to that too,
-    // in depth, so a panel never steps back whatever the reader hands it.
-    live.closings = newerClosings(live.closings, read.closings);
-    live.predictions = newerPredictions(live.predictions, read.predictions);
+    take(read);
+    return read;
+  };
+  let stopReadingAgain: () => void = () => undefined;
+  /** The first read, and a few more soon after of a file it got no answer for, as a school's. */
+  const readFirst = async (): Promise<void> => {
+    let missing = missingLive(live, await readLive());
+    if (stopped || missing === null) return;
+    stopReadingAgain = readAgain(async () => {
+      if (missing === null || stopped) return true;
+      const read = await readLiveFiles(files, pollMs, missing);
+      take(read);
+      missing = missingLive(live, read);
+      if (settled) show();
+      return missing === null;
+    });
   };
 
   // Nothing to read: no area here, and no panel, not even for a moment.
@@ -793,13 +822,21 @@ export function watchArea(options: WatchAreaOptions): () => void {
       ...missing.map(({ id }, i) => [id, read[i] ?? null] as const),
     ]);
   };
-  /** Reads the area while it is not read (a file that failed is asked for again), then its schools. */
+  // The area as the panel opens, read again after a read that got no answer (app/tries.ts) until
+  // one answers: the panel shows it reading meanwhile, never that there is no such area.
+  const reading = tries(() => areas.get(zip));
+  let first: Promise<AreaRecord | null> | null = reading.won;
+  /**
+   * Reads the area while it is not read (one that answered with none is asked for again at each
+   * poll; one that got no answer, at the next), then its schools: those a read missed, again.
+   */
   const readArea = async (): Promise<void> => {
-    area ??= await areas.get(zip).catch(() => null);
+    area ??= await (first ?? areas.get(zip).catch(() => null));
+    first = null;
     await readSchools();
   };
   // A past day reads no live file, and nothing is read again: the replay holds the day.
-  void Promise.all([readArea(), replay === null ? readLive() : null]).then(() => {
+  void Promise.all([readArea(), replay === null ? readFirst() : null]).then(() => {
     settled = true;
     show();
   });
@@ -827,6 +864,8 @@ export function watchArea(options: WatchAreaOptions): () => void {
 
   return () => {
     stopped = true;
+    reading.stop();
+    stopReadingAgain();
     turn.stop();
     stopPolling();
     stopHearing();

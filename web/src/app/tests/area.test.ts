@@ -1063,11 +1063,14 @@ describe('an area with its closings at a live root', () => {
         await vi.advanceTimersByTimeAsync(10);
         stop ??= panel();
         const opened = { ...reads, at: Date.now() };
+        // Its first read got no answer: the panel says it is reading, never that there is no area.
+        expect(views.at(-1)?.view?.loading).toBe(true);
         await vi.advanceTimersByTimeAsync(1000);
-        expect(delta(views.at(-1)?.view)).toBeUndefined();
-        // The area is asked for again within a poll, and its closing shows.
+        // The area is asked for again a while after (app/tries.ts TRY_TIMES), well within a poll,
+        // and its closing shows.
         await vi.advanceTimersByTimeAsync(LIVE_POLL_MS);
         expect(delta(views.at(-1)?.view)).toBe('closed');
+        expect(views.filter(({ view }) => view === null)).toEqual([]);
         // Two hours on, the page seen all the while: at 04:00 UTC Monday is no longer today.
         const hours = 2;
         await vi.advanceTimersByTimeAsync(hours * 60 * LIVE_POLL_MS - LIVE_POLL_MS - 1000);

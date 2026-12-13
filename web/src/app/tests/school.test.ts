@@ -449,6 +449,120 @@ describe('watchSchool', () => {
     fetchImpl.mockRestore();
   });
 
+  it('reads the record again after a read that got no answer, and says it is reading meanwhile', async () => {
+    vi.useFakeTimers();
+    const meta = testMeta([
+      { id: '010000500870', name: 'A', lon: 0, lat: 0, district: 0 },
+      { id: '010000500871', name: 'B', lon: 0, lat: 0, district: 0 },
+      { id: 'ZZ000001', name: 'C', lon: 0, lat: 0, district: -1 },
+    ]);
+    const closings = testClosings('2026-01-12T17:40:00Z', meta, [testDay('2026-01-12', [[2, 0]])]);
+    const fetchImpl = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(closings));
+    // The first read of the record's files gets no answer (a dropped request), the next does.
+    let reads = 0;
+    const get = vi.fn(() =>
+      ++reads === 1
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve({ ...PRIVATE, directory: closings.directory }),
+    );
+    const views: (SchoolView | null)[] = [];
+    const stop = watchSchool({
+      files: createDataFiles(['live/closings.json', 'schools/details/index.0123456789.json'], ROOT),
+      details: { get },
+      id: PRIVATE.id,
+      // A link: nothing known of the school but its id.
+      hint: null,
+      onView: (view) => views.push(view),
+      now: () => NOON,
+      timeZone: () => 'America/Chicago',
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    // Reading, as the panel says: never that there is no such school.
+    expect(views.length).toBeGreaterThan(0);
+    expect(views.every((view) => view?.loading === true)).toBe(true);
+    // A while later (app/tries.ts TRY_TIMES), read again, and the school and its day show.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(views.at(-1)).toMatchObject({
+      loading: false,
+      status: [{ tone: 'closed', headline: copy.statusLine.closed.today }],
+    });
+    expect(views).not.toContain(null);
+    stop();
+    fetchImpl.mockRestore();
+  });
+
+  it('reads a live file again soon when the first read gets no answer, a few times, then at the polls', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOON);
+    const meta = testMeta([
+      { id: '010000500870', name: 'A', lon: 0, lat: 0, district: 0 },
+      { id: '010000500871', name: 'B', lon: 0, lat: 0, district: 0 },
+      { id: 'ZZ000001', name: 'C', lon: 0, lat: 0, district: -1 },
+    ]);
+    const closings = testClosings('2026-01-12T17:40:00Z', meta, [testDay('2026-01-12', [[2, 0]])]);
+    // The closings file's request fails `drops` times, then answers.
+    let drops = 1;
+    const fetchImpl = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        drops-- > 0
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : Promise.resolve(jsonResponse(closings)),
+      );
+    const views: (SchoolView | null)[] = [];
+    const files = createDataFiles(
+      ['live/closings.json', 'schools/details/index.0123456789.json'],
+      ROOT,
+    );
+    const stop = watchSchool({
+      files,
+      details: details({ ...PRIVATE, directory: closings.directory }),
+      id: PRIVATE.id,
+      hint: null,
+      onView: (view) => views.push(view),
+      now: () => NOON,
+      timeZone: () => 'America/Chicago',
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    // The school shows, without its day: nothing is said of a file that did not come.
+    expect(views.at(-1)).toMatchObject({ loading: false, status: [] });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // A second later, well before the next poll, it is read again and the day shows.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(views.at(-1)).toMatchObject({
+      status: [{ tone: 'closed', headline: copy.statusLine.closed.today }],
+    });
+    // Once it has come, no read more till the poll.
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS - 2_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    stop();
+
+    // A file that keeps failing is read again five times, 1, 2, 4, 8 and 16 s on, and then
+    // only at the panel's polls (a poll from the last read: each read through the page's one
+    // reader starts the panel's period again).
+    drops = Infinity;
+    fetchImpl.mockClear();
+    const again = watchSchool({
+      files: createDataFiles(['live/closings.json', 'schools/details/index.0123456789.json'], ROOT),
+      details: details({ ...PRIVATE, directory: closings.directory }),
+      id: PRIVATE.id,
+      hint: null,
+      onView: () => undefined,
+      now: () => NOON,
+      timeZone: () => 'America/Chicago',
+    });
+    await vi.advanceTimersByTimeAsync(31_000 + 10);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS - 1_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(7);
+    again();
+    fetchImpl.mockRestore();
+  });
+
   it('reads the live files again while open, and stops when asked', async () => {
     vi.useFakeTimers();
     const files = createDataFiles(

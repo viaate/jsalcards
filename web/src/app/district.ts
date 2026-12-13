@@ -72,15 +72,19 @@ import {
   districtShown,
   earlier,
   kindOf,
+  missingLive,
   namesOf,
   ownDistrict,
+  readAgain,
   readLiveFiles,
   schoolLines,
   shownName,
   viewerTimeZone,
 } from './school';
-import type { LiveFiles, StatusLineView } from './school';
+import type { LiveFiles, LiveRead, StatusLineView } from './school';
 import type { StepsSource } from './steps';
+import { tries } from './tries';
+import type { Tries } from './tries';
 
 const DOT = ' · ';
 
@@ -559,16 +563,35 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
   // Covered and predictions are read as often as the school panel reads them.
   const sidesDue = dueEvery(LIVE_SIDE_POLL_MS);
   let readOnce = false;
-  const readLive = async (): Promise<void> => {
+  /** What a read brought: a read that fails keeps what was read before. */
+  const take = (read: LiveFiles): void => {
+    // What was read before is still true as of its own time.
+    live.closings = newerClosings(live.closings, read.closings);
+    live.covered = read.covered ?? live.covered;
+    live.predictions = newerPredictions(live.predictions, read.predictions);
+  };
+  const readLive = async (): Promise<LiveRead> => {
     const due = sidesDue();
     // The first read of a panel just opened reads its chance afresh; later ones share the page's.
     const predictions = due && !readOnce ? 'fresh' : due;
     readOnce = true;
     const read = await readLiveFiles(files, pollMs, { covered: due, predictions });
-    // A read that fails keeps what was read before: it is still true as of its own time.
-    live.closings = newerClosings(live.closings, read.closings);
-    live.covered = read.covered ?? live.covered;
-    live.predictions = newerPredictions(live.predictions, read.predictions);
+    take(read);
+    return read;
+  };
+  let stopReadingAgain: () => void = () => undefined;
+  /** The first read, and a few more soon after of a file it got no answer for, as a school's. */
+  const readFirst = async (): Promise<void> => {
+    let missing = missingLive(live, await readLive());
+    if (stopped || missing === null) return;
+    stopReadingAgain = readAgain(async () => {
+      if (missing === null || stopped) return true;
+      const read = await readLiveFiles(files, pollMs, missing);
+      take(read);
+      missing = missingLive(live, read);
+      if (settled) show();
+      return missing === null;
+    });
   };
   /** The directory the live files point into, or the one the page reads where they name none. */
   const readDirectory = async (): Promise<Directory | null> => {
@@ -587,18 +610,30 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
   };
 
   show();
+  // The directory, read again after a read that could not bring it (app/tries.ts), until one
+  // does: the panel shows it reading meanwhile, never that there is no such district.
+  let stopReading: () => void = () => undefined;
+  const directoryRead = (): Promise<Directory> => {
+    // Closed first: nothing more is read.
+    if (stopped) return new Promise<never>(() => undefined);
+    const reading: Tries<Directory> = tries(async () => {
+      const found = await readDirectory();
+      if (found === null) throw new Error('Snowlight: the directory could not be read');
+      return found;
+    });
+    stopReading = reading.stop;
+    return reading.won;
+  };
   // A past day reads no live file: the replay holds all the panel says of the day.
-  void (replay === null ? readLive().catch(() => undefined) : Promise.resolve())
-    .then(readDirectory)
+  void (replay === null ? readFirst().catch(() => undefined) : Promise.resolve())
+    .then(directoryRead)
     .then((found) => {
       directory = found;
       settled = true;
       show();
-      if (found !== null) {
-        void readRecords(found).then(() => {
-          if (!stopped) show();
-        });
-      }
+      void readRecords(found).then(() => {
+        if (!stopped) show();
+      });
     });
   // Live, read again while the page is seen, and as soon as it is seen again.
   const stopPolling =
@@ -624,6 +659,8 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
 
   return () => {
     stopped = true;
+    stopReading();
+    stopReadingAgain();
     turn.stop();
     stopPolling();
     stopHearing();

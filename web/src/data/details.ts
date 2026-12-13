@@ -1,9 +1,13 @@
 /**
  * Reads what the directory says about one school (details-format.ts): the
  * shard index once, then the one shard the school is in. Each file is read
- * once per page; a file that cannot be read, or does not match its format,
- * reads as nothing, and the panel shows what it has without it until it is
- * asked for again.
+ * once per page. A file that answers as no such file (a 404, a body that does
+ * not match its format, or a shard from another directory than the index)
+ * reads as nothing, and the panel shows what it has without it; a read that
+ * gets no answer (a failed request, or none within files.ts READ_TIMEOUT_MS)
+ * fails, so the panel can tell it from a school that is not there and read
+ * again (app/school.ts). Either is asked for again the next time: the failure
+ * can pass.
  */
 
 import type { DirectoryStamp, SchoolId } from '../types/generated';
@@ -16,7 +20,7 @@ import {
   shardOf,
 } from './details-format';
 import type { DetailRow } from './details-format';
-import { fetchFile, fetchJson } from './files';
+import { READ_TIMEOUT_MS, fetchFile, readJsonFile } from './files';
 import type { DataFiles, Fetch } from './files';
 
 /** A school near another, as a row lists it. */
@@ -159,39 +163,36 @@ export function recordOf(row: DetailRow, index: number, directory: DirectoryStam
 }
 
 export interface DetailsSource {
-  /** The school with this id, or null when this build ships no details or has no such school. */
+  /**
+   * The school with this id, or null when this build ships no details, has no such school, or
+   * answers with no file it can read. Rejects when a file it needs got no answer: asked again,
+   * it reads that file again.
+   */
   get(id: SchoolId): Promise<SchoolRecord | null>;
 }
 
-export function createDetailsSource(files: DataFiles, fetchImpl: Fetch = fetchFile): DetailsSource {
+export function createDetailsSource(
+  files: DataFiles,
+  fetchImpl: Fetch = fetchFile,
+  timeoutMs: number = READ_TIMEOUT_MS,
+): DetailsSource {
   let index: Promise<ShardIndex | null> | null = null;
   const shards = new Map<number, Promise<Shard | null>>();
-  const readIndex = async (): Promise<ShardIndex | null> => {
-    try {
-      return parseShardIndex(await fetchJson(files, DETAILS_INDEX_PATH, {}, fetchImpl));
-    } catch {
-      return null;
-    }
-  };
-  /** A shard, by its name in the index's folder. */
-  const readShard = async (name: string): Promise<Shard | null> => {
-    const base = files.url(DETAILS_INDEX_PATH);
-    if (base === null) return null;
-    try {
-      const response = await fetchImpl(new URL(name, base).href);
-      return response.ok ? parseShard((await response.json()) as unknown) : null;
-    } catch {
-      return null;
-    }
-  };
   return {
     async get(id) {
-      if (!files.has(DETAILS_INDEX_PATH)) return null;
-      const reading = (index ??= readIndex());
-      const found = await reading;
+      const url = files.url(DETAILS_INDEX_PATH);
+      if (url === null) return null;
+      const reading = (index ??= readJsonFile(url, parseShardIndex, fetchImpl, timeoutMs));
       // A file that cannot be read is asked for again next time: the failure can pass.
-      if (found === null) {
+      const forget = (): void => {
         if (index === reading) index = null;
+      };
+      const found = await reading.catch((error: unknown) => {
+        forget();
+        throw error;
+      });
+      if (found === null) {
+        forget();
         return null;
       }
       const n = shardOf(found.firstIds, id);
@@ -199,11 +200,18 @@ export function createDetailsSource(files: DataFiles, fetchImpl: Fetch = fetchFi
       if (name === undefined) return null;
       let shard = shards.get(n);
       if (shard === undefined) {
-        shard = readShard(name);
+        shard = readJsonFile(new URL(name, url).href, parseShard, fetchImpl, timeoutMs);
         shards.set(n, shard);
       }
-      const loaded = await shard;
-      if (loaded === null && shards.get(n) === shard) shards.delete(n);
+      const asked = shard;
+      const drop = (): void => {
+        if (shards.get(n) === asked) shards.delete(n);
+      };
+      const loaded = await asked.catch((error: unknown) => {
+        drop();
+        throw error;
+      });
+      if (loaded === null) drop();
       if (loaded === null || !sameStamp(loaded.directory, found.directory)) return null;
       const at = loaded.rows.findIndex((row) => row[0] === id);
       const row = loaded.rows[at];

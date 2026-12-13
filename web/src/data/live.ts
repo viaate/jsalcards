@@ -90,7 +90,7 @@ import {
 import type { MapZones, ShownDay, ToldZones } from './map-day';
 import { wallClock, watchWake } from '../state/wake';
 import type { WakeHost } from '../state/wake';
-import { fetchJson } from './files';
+import { READ_TIMEOUT_MS, fetchJson } from './files';
 import { liveFetch } from './live-roots';
 import { prefetchStanding } from './standing';
 
@@ -207,8 +207,9 @@ export const LIVE_AHEAD_OF_ANSWER_MS = 60 * 60_000;
 /**
  * How long one read of the closings file may take before it is given up, so
  * a read that never settles cannot hold every later one: well under a poll.
+ * The same for every data file a panel reads (data/files.ts READ_TIMEOUT_MS).
  */
-export const LIVE_READ_TIMEOUT_MS = 20_000;
+export const LIVE_READ_TIMEOUT_MS = READ_TIMEOUT_MS;
 
 /**
  * The closings file to show: `next` when it is newer than `prev` (or there
@@ -425,6 +426,11 @@ export interface ClosingsReader extends PollPace {
   /** The newest file taken so far, or null. */
   readonly current: ClosingsFile | null;
   /**
+   * Whether the last read to settle got no answer: its request failed, or brought nothing within
+   * LIVE_READ_TIMEOUT_MS. A server's answer of any kind is one, the file or not.
+   */
+  readonly unanswered: boolean;
+  /**
    * Reads the file, and resolves to the newest file taken so far. A read
    * asked for while another is on its way gets that one's; one asked for
    * within most of a poll (READ_REUSE of `pollMs`) of the last read's start gets what is
@@ -458,6 +464,7 @@ export function closingsReader(files: DataFiles, init: ClosingsReaderInit = {}):
   const clocks = init.clocks ?? PAGE_CLOCKS;
   const timeoutMs = init.timeoutMs ?? LIVE_READ_TIMEOUT_MS;
   let current: ClosingsFile | null = null;
+  let unanswered = false;
   /** The read on its way, when it began by both clocks, and how to give it up; none at rest. */
   let inflight: {
     readonly done: Promise<void>;
@@ -484,8 +491,10 @@ export function closingsReader(files: DataFiles, init: ClosingsReaderInit = {}):
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let giveUp = (): void => undefined;
+    let answered = false;
     const settle = (): void => {
       clearTimeout(timer);
+      unanswered = !answered;
       if (inflight?.done === done) inflight = null;
     };
     const done: Promise<void> = Promise.race([
@@ -495,7 +504,11 @@ export function closingsReader(files: DataFiles, init: ClosingsReaderInit = {}):
         PUBLISHED_PATHS.closings,
         { cache: 'no-cache', signal: controller.signal },
         // From the live host, else the same files on the site's own domain (live-roots.ts).
-        fetch ?? liveFetch,
+        (input, init) =>
+          (fetch ?? liveFetch)(input, init).then((response) => {
+            answered = true;
+            return response;
+          }),
       ).then(parseClosings),
       new Promise<null>((resolve) => {
         giveUp = () => {
@@ -520,6 +533,9 @@ export function closingsReader(files: DataFiles, init: ClosingsReaderInit = {}):
   const reader: ClosingsReader = {
     get current() {
       return current;
+    },
+    get unanswered() {
+      return unanswered;
     },
     read(options = {}) {
       if (!files.has(PUBLISHED_PATHS.closings)) return Promise.resolve(null);
@@ -594,6 +610,11 @@ export interface PredictionsReader {
   /** The file the latest read to bring one brought, or null. */
   readonly current: PredictionsFile | null;
   /**
+   * Whether the last read to settle got no answer: its request failed, or brought nothing within
+   * PREDICTIONS_READ_TIMEOUT_MS (ClosingsReader.unanswered).
+   */
+  readonly unanswered: boolean;
+  /**
    * Reads the file, and resolves to the file the latest read to bring one
    * brought. A read asked for while another is on its way gets that one's;
    * one asked for within most of LIVE_SIDE_POLL_MS (READ_REUSE of it) of the
@@ -629,6 +650,7 @@ export function predictionsReader(
   const clocks = init.clocks ?? PAGE_CLOCKS;
   const timeoutMs = init.timeoutMs ?? PREDICTIONS_READ_TIMEOUT_MS;
   let current: PredictionsFile | null = null;
+  let unanswered = false;
   /** The read on its way that a read asked for joins, and what it brings. */
   let inflight: Promise<PredictionsFile | null> | null = null;
   let began: { wall: number; monotonic: number } | null = null;
@@ -640,13 +662,18 @@ export function predictionsReader(
     const turn = ++turns;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let answered = false;
     const done: Promise<PredictionsFile | null> = Promise.race([
       // no-cache: past the HTTP cache to the server (or the worker's revalidation).
       fetchJson(
         files,
         PUBLISHED_PATHS.predictions,
         { cache: 'no-cache', signal: controller.signal },
-        fetch ?? liveFetch,
+        (input, init) =>
+          (fetch ?? liveFetch)(input, init).then((response) => {
+            answered = true;
+            return response;
+          }),
       ).then(parsePredictions),
       new Promise<null>((resolve) => {
         timer = setTimeout(() => {
@@ -670,6 +697,7 @@ export function predictionsReader(
       )
       .finally(() => {
         clearTimeout(timer);
+        unanswered = !answered;
         if (inflight === done) inflight = null;
       });
     inflight = done;
@@ -678,6 +706,9 @@ export function predictionsReader(
   const reader: PredictionsReader = {
     get current() {
       return current;
+    },
+    get unanswered() {
+      return unanswered;
     },
     read(options = {}) {
       if (!files.has(PUBLISHED_PATHS.predictions)) return Promise.resolve(null);

@@ -282,8 +282,9 @@ describe('reading the detail files', () => {
     expect(await stale.get('010000500870')).toBeNull();
     const broken = createDetailsSource(files, answers({ rows: 'none' }));
     expect(await broken.get('010000500870')).toBeNull();
+    // A read that gets no answer is no school either way: it fails, to be asked again.
     const failing = createDetailsSource(files, () => Promise.reject(new Error('offline')));
-    expect(await failing.get('010000500870')).toBeNull();
+    await expect(failing.get('010000500870')).rejects.toThrow('offline');
   });
 
   it('asks again for a file that could not be read, and keeps what was read', async () => {
@@ -307,8 +308,8 @@ describe('reading the detail files', () => {
     const files = createDataFiles(['schools/details/index.0123456789.json'], ROOT);
     const source = createDetailsSource(files, fetchImpl);
     // The index fails, then the shard, then both are read, and each once more after that.
-    expect(await source.get('A1900000')).toBeNull();
-    expect(await source.get('A1900000')).toBeNull();
+    await expect(source.get('A1900000')).rejects.toThrow('offline');
+    await expect(source.get('A1900000')).rejects.toThrow('offline');
     expect(await source.get('A1900000')).toMatchObject({ index: 2 });
     expect(await source.get('010000500871')).toMatchObject({ index: 1 });
     expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([

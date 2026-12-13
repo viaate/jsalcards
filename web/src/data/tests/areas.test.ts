@@ -206,8 +206,9 @@ describe('reading the area files', () => {
     const other = { ...STAMP, generated_on: '2026-01-06' };
     expect(await createAreaSource(files, answers(shard([FULL], other))).get('64111')).toBeNull();
     expect(await createAreaSource(files, answers({ areas: 'none' })).get('64111')).toBeNull();
+    // A read that gets no answer is no area either way: it fails, to be asked again.
     const failing = createAreaSource(files, () => Promise.reject(new Error('offline')));
-    expect(await failing.get('64111')).toBeNull();
+    await expect(failing.get('64111')).rejects.toThrow('offline');
   });
 
   it('asks again for a file that could not be read, and keeps what was read', async () => {
@@ -222,8 +223,8 @@ describe('reading the area files', () => {
     const files = createDataFiles(['schools/areas/index.0123456789.json'], ROOT);
     const source = createAreaSource(files, fetchImpl);
     // The index fails, then the shard, then both are read, and each once more after that.
-    expect(await source.get('64111')).toBeNull();
-    expect(await source.get('64111')).toBeNull();
+    await expect(source.get('64111')).rejects.toThrow('offline');
+    await expect(source.get('64111')).rejects.toThrow('offline');
     expect(await source.get('64111')).toMatchObject({ zip: '64111' });
     expect(await source.get('64112')).toMatchObject({ zip: '64112' });
     expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
