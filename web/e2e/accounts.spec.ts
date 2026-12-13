@@ -1449,76 +1449,328 @@ test.describe('the admin view with a directory', () => {
     ).toHaveText('507');
   });
 
-  test('the trial section before a row is scored says nothing is counted yet, and A is the default', async ({
-    browser,
-  }) => {
-    // A teammate read the trial's first days as C doing badly and A taking the lead: every rule
-    // line said "Not met" with nothing counted, under a big A. SYNTHETIC: the made-up scoreboard
-    // with a trial key as the score run writes it the day after the trial began, checked through
-    // that day with no row scored. With SNOWLIGHT_TRIAL_SHOTS set, the section as shown.
-    test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin view');
-    const board = JSON.parse(
-      readFileSync(path.join(WEB, 'e2e/fixtures/competitor-scoreboard.json'), 'utf8'),
-    ) as Record<string, unknown>;
-    const count = (name: string, need: number) => ({ met: false, name, need, value: 0 });
-    const none = (name: string, value: unknown) => ({ met: false, name, need: 'x', value });
-    const trial = {
-      start: '2026-12-10T03:00:00Z',
-      since: '2026-12-10T03:00:00Z',
-      checked_through: '2026-12-10',
-      rows: 0,
-      closed_district_days: 0,
-      closing_storms: [],
-      mo_closing_storms: [],
-      board: { rows: 0 },
-      rule: [
-        count('closing_storms', 8),
-        count('closed_district_days', 300),
-        count('mo_closing_storms', 2),
-        none('measures', { beats: 0, blocks: [] }),
-        none('gain_storms', null),
-        none('gain_days', null),
-        none('missouri', [null, null]),
-        none('last6', [null, null]),
-      ],
-      served: 'A',
-      serving: 'A',
-      kill_switch: 'auto',
-      history: [],
-      note: null,
-      hold: null,
-      gave_up: [],
-    };
-    const body = JSON.stringify({ ...board, trial });
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 900 },
-      deviceScaleFactor: 2,
+  /**
+   * The trial key of the admin's scoreboard in three states, as the score run writes them under
+   * stage 3 (SYNTHETIC: made-up states, rows and scores, in the pipeline's shapes): `empty` the
+   * day after the trial began, no row scored; `before` a month on, the rule not met yet, the
+   * trial would serve in Missouri alone; `after` the switch, serving there alone.
+   */
+  function trialKey(when: 'empty' | 'before' | 'after'): Record<string, unknown> {
+    const full = (
+      JSON.parse(
+        readFileSync(path.join(WEB, 'src/admin/tests/fixtures/competitor-trial.json'), 'utf8'),
+      ) as { trial: Record<string, unknown> }
+    ).trial;
+    const line = (name: string, met: boolean, value: unknown, need: unknown = 'x') => ({
+      name,
+      met,
+      value,
+      need,
     });
-    const page = await context.newPage();
-    await openCompetitor(page, new StubApi(), (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body }),
-    );
-    const copy = adminCopy.competitor.trial;
-    const section = page.getByTestId('competitor-trial');
-    await expect(section).toBeVisible({ timeout: 20_000 });
-    // The section's first tile, as it was before it had a test id of its own.
-    const tile = section.locator('.tiles .tile').first();
-    await expect(tile.locator('.value')).toHaveText('A');
-    await expect(tile.locator('.label')).toHaveText(
-      'The switch’s default until the rule below is met',
-    );
-    const states = section.getByTestId('competitor-trial-rule').locator('tbody tr td:last-child');
-    await expect(states).toHaveText(Array<string>(8).fill('Nothing counted yet'));
-    await expect(section).not.toContainText(copy.notMet);
-    await expect(section).toContainText(copy.none);
-    const shots = process.env.SNOWLIGHT_TRIAL_SHOTS ?? '';
-    if (shots !== '') {
-      mkdirSync(shots, { recursive: true });
-      await section.scrollIntoViewIfNeeded();
-      await section.screenshot({ path: path.join(shots, 'admin-trial-no-rows.png') });
+    const kept = {
+      WA: {
+        active: 60,
+        at_a: 60,
+        inside: 0,
+        why: '2 alert days of 3',
+        days: 2,
+        neff: 12,
+        key: -1.8,
+      },
+      KY: {
+        active: 80,
+        at_a: 80,
+        inside: 0,
+        why: 'advisory_mean 1.19 > 1 and > A 0.35',
+        days: 4,
+        neff: 31.5,
+        key: 0.3,
+      },
+      NY: {
+        active: 50,
+        at_a: 50,
+        inside: 0,
+        why: 'key +1.24 over +1.0',
+        days: 6,
+        neff: 52,
+        key: 1.24,
+      },
+    };
+    const mo = { active: 140, at_a: 3, inside: 3, why: 'serves', days: 5, neff: 44.3, key: -0.42 };
+    // A and C on the rule's rows: the trial ahead on 7 measures, not on calls at 99% or more.
+    const sideA = (brier: number) => ({
+      auc: 0.81,
+      brier,
+      ece: 0.11,
+      fa_at_a_recall: 140,
+      log_loss: 0.61,
+      prec50: 0.74,
+      prec90: 0.8,
+      prec99: 0.95,
+    });
+    const sideC = (brier: number) => ({
+      auc: 0.85,
+      brier,
+      ece: 0.07,
+      fa_at_a_recall: 120,
+      log_loss: 0.5,
+      prec50: 0.77,
+      prec90: 0.92,
+      prec99: 0.93,
+    });
+    const compared = (day: string, issue: string) => ({
+      day,
+      issue,
+      verdict: 'compared',
+      faults: 0,
+    });
+    if (when === 'empty') {
+      return {
+        start: '2026-12-10T03:00:00Z',
+        since: '2026-12-10T03:00:00Z',
+        checked_through: '2026-12-10',
+        rows: 0,
+        closed_district_days: 0,
+        closing_storms: [],
+        mo_closing_storms: [],
+        board: { rows: 0 },
+        rule: [
+          line('closing_storms', false, 0, 8),
+          line('closed_district_days', false, 0, 300),
+          line('mo_closing_storms', false, 0, 2),
+          line('measures', false, { beats: 0, blocks: [] }),
+          line('gain_storms', false, null),
+          line('gain_days', false, null),
+          line('missouri', false, [null, null]),
+          line('last6', false, [null, null]),
+        ],
+        served: 'A',
+        serving: 'A',
+        serving_why: 'switch.json says A',
+        kill_switch: 'auto',
+        history: [],
+        note: null,
+        hold: null,
+        gave_up: [],
+        parity: {
+          verdicts: [
+            compared('2026-12-11', 'morning'),
+            compared('2026-12-11', 'evening'),
+            compared('2026-12-10', 'morning'),
+            compared('2026-12-10', 'evening'),
+          ],
+          counts: { compared: 4 },
+          causes: {},
+          faults: [],
+        },
+        // The newest pass's dry plan: no in-season fit yet (no row is labeled), so every state
+        // is kept, with no alert days, effective count or key to show.
+        where: {
+          day: '2026-12-11',
+          issue: 'morning',
+          served: 'A',
+          at_a: 240,
+          rows: 240,
+          states: Object.fromEntries(
+            Object.entries({ MO: 140, KY: 80, WA: 20 }).map(([state, active]) => [
+              state,
+              {
+                active,
+                at_a: active,
+                inside: 0,
+                why: 'no in-season fit',
+                days: null,
+                neff: null,
+                key: null,
+              },
+            ]),
+          ),
+        },
+        served_share: { states: [], rows: 0, row_share: null, school_share: null },
+      };
     }
-    await context.close();
-  });
+    const storms = (full.closing_storms as string[]).slice(0, when === 'before' ? 6 : 16);
+    const before = when === 'before';
+    return {
+      ...full,
+      checked_through: before ? '2027-01-08' : full.checked_through,
+      rows: before ? 980 : full.rows,
+      schools: before ? 2904.5 : full.schools,
+      closed_district_days: before ? 341 : full.closed_district_days,
+      closing_storms: storms,
+      mo_closing_storms: before ? ['ohio_valley:2026-12-23'] : full.mo_closing_storms,
+      measures: before
+        ? {
+            A: { ...sideA(0.191), calls50: 1500, calls90: 800, calls99: 300 },
+            C: { ...sideC(0.172), calls50: 1490, calls90: 640, calls99: 90 },
+          }
+        : full.measures,
+      verdicts: before
+        ? {
+            auc: 'pass',
+            brier: 'pass',
+            ece: 'pass',
+            fa_at_a_recall: 'pass',
+            log_loss: 'pass',
+            prec50: 'pass',
+            prec90: 'pass',
+            prec99: 'block',
+          }
+        : full.verdicts,
+      gain: before
+        ? { value: 0.019, storms90: [0.0121, 0.0291], days90: [-0.0013, 0.0302], reps: 1000 }
+        : full.gain,
+      missouri: before
+        ? { rows: 90, closed_district_days: 28, closing_storms: 1, A: 0.2204, C: 0.2012 }
+        : full.missouri,
+      last6: before ? { storms, A: 0.191, C: 0.172 } : full.last6,
+      board: before ? { rows: 0 } : full.board,
+      rule: before
+        ? [
+            line('closing_storms', false, 6, 8),
+            line('closed_district_days', true, 341, 300),
+            line('mo_closing_storms', false, 1, 2),
+            line('measures', false, { beats: 7, blocks: ['prec99'] }),
+            line('gain_storms', true, 0.0121),
+            line('gain_days', false, -0.0013),
+            line('missouri', true, [0.2204, 0.2012]),
+            line('last6', true, [0.191, 0.172]),
+          ]
+        : full.rule,
+      served: before ? 'A' : 'C',
+      serving: before ? 'A' : 'C',
+      serving_why: before ? 'switch.json says A' : null,
+      since: before ? full.start : full.since,
+      history: before ? [] : full.history,
+      note: null,
+      parity: {
+        verdicts: (before ? ['2027-01-11', '2027-01-08'] : ['2027-03-19', '2027-03-18']).flatMap(
+          (day) => [compared(day, 'morning'), compared(day, 'evening')],
+        ),
+        counts: { compared: 4 },
+        causes: {},
+        faults: [],
+      },
+      where: {
+        day: before ? '2027-01-11' : '2027-03-19',
+        issue: 'morning',
+        served: before ? 'A' : 'C',
+        at_a: 193,
+        rows: 330,
+        states: { MO: mo, ...kept },
+      },
+      served_share: {
+        states: ['MO'],
+        rows: before ? 212 : 401,
+        row_share: before ? 0.2163 : 0.2179,
+        school_share: before ? 0.241 : 0.2388,
+        measures: { A: sideA(0.2204), C: { ...sideC(0.2012), prec99: 0.97 } },
+      },
+      moved_last6: before
+        ? {
+            rows: 410,
+            under_a: { rows: 410, differ: 380, storms: 6 },
+            under_c: { rows: 0, moved: 0, storms: 0 },
+          }
+        : {
+            rows: 420,
+            under_a: { rows: 250, differ: 236, storms: 3 },
+            under_c: { rows: 170, moved: 41, storms: 2 },
+          },
+    };
+  }
+
+  for (const when of ['empty', 'before', 'after'] as const) {
+    const named = {
+      empty: 'before a row is scored',
+      before: 'before a switch, where it would serve in one state',
+      after: 'after a switch, serving in one state',
+    }[when];
+    test(`the trial section ${named} says only what is true there`, async ({ browser }) => {
+      // A teammate read the trial's first days as C doing badly and A taking the lead: every rule
+      // line said "Not met" with nothing counted, under a big A. With stage 3 the section also
+      // says where the trial would serve, or serves, and the rule's measures on those states sit
+      // between the switch and the rule: the switch's A names the rule over the whole country.
+      // With SNOWLIGHT_TRIAL_SHOTS set, the section as shown.
+      test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin view');
+      const board = JSON.parse(
+        readFileSync(path.join(WEB, 'e2e/fixtures/competitor-scoreboard.json'), 'utf8'),
+      ) as Record<string, unknown>;
+      const body = JSON.stringify({ ...board, trial: trialKey(when) });
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        deviceScaleFactor: 2,
+      });
+      const page = await context.newPage();
+      await openCompetitor(page, new StubApi(), (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body }),
+      );
+      const copy = adminCopy.competitor.trial;
+      const section = page.getByTestId('competitor-trial');
+      await expect(section).toBeVisible({ timeout: 20_000 });
+      // The section's first tile, as it was before it had a test id of its own.
+      const tile = section.locator('.tiles .tile').first();
+      await expect(tile.locator('.value')).toHaveText(when === 'after' ? 'C' : 'A');
+      await expect(tile.locator('.label')).toHaveText(
+        when === 'after'
+          ? 'The switch says'
+          : 'The switch’s default until the rule is met over the whole country',
+      );
+      const states = section.getByTestId('competitor-trial-rule').locator('tbody tr td:last-child');
+      const title = section.getByTestId('competitor-trial-where-title');
+      const where = section.getByTestId('competitor-trial-where');
+      if (when === 'empty') {
+        await expect(states).toHaveText(Array<string>(8).fill('Nothing counted yet'));
+        await expect(section).not.toContainText(copy.notMet);
+        await expect(section).toContainText(copy.none);
+        await expect(title).toHaveText(copy.where.titleWould);
+        await expect(section.getByTestId('competitor-trial-no-share')).toHaveText(
+          copy.where.noShareWould,
+        );
+        await expect(where).not.toContainText(copy.where.would);
+      } else if (when === 'before') {
+        await expect(states).toHaveText([
+          copy.notMet,
+          copy.met,
+          copy.notMet,
+          copy.notMet,
+          copy.met,
+          copy.notMet,
+          copy.met,
+          copy.met,
+        ]);
+        await expect(section).not.toContainText(copy.nothingYet);
+        await expect(title).toHaveText(copy.where.titleWould);
+        await expect(where.locator('tbody tr').first()).toContainText(copy.where.would);
+        await expect(section.getByTestId('competitor-trial-moved')).toHaveCount(0);
+        await expect(section.getByTestId('competitor-trial-stage')).toHaveCount(0);
+      } else {
+        await expect(states).toHaveText(Array<string>(8).fill(copy.met));
+        await expect(section.getByTestId('competitor-trial-stage')).toHaveText(copy.ruleMet);
+        await expect(title).toHaveText(copy.where.titleServes);
+        await expect(where.locator('tbody tr').first()).toContainText(copy.where.serves);
+        await expect(section.getByTestId('competitor-trial-where-block')).not.toContainText(
+          /\bwould\b/iu,
+        );
+      }
+      const shots = process.env.SNOWLIGHT_TRIAL_SHOTS ?? '';
+      if (shots !== '') {
+        mkdirSync(shots, { recursive: true });
+        // The admin view scrolls in its own box: let the section draw whole, as the Competitor
+        // tab's own shots do, in a viewport tall enough to hold it.
+        await page.setViewportSize({ width: 1280, height: 6_000 });
+        await page.evaluate(() => {
+          const inner = document.querySelector('.admin .body');
+          if (inner instanceof HTMLElement) inner.style.overflow = 'visible';
+          const admin = document.querySelector('.admin');
+          if (admin instanceof HTMLElement) admin.style.position = 'absolute';
+        });
+        const name = { empty: 'no-rows', before: 'before-switch', after: 'after-switch' }[when];
+        await section.screenshot({ path: path.join(shots, `admin-trial-${name}.png`) });
+      }
+      await context.close();
+    });
+  }
 
   // With SNOWLIGHT_COMPETITOR_BOARD (a scoreboard file) and SNOWLIGHT_COMPETITOR_SHOTS (a folder)
   // set, the tab is drawn with that scoreboard and photographed whole for the lead, at a desktop

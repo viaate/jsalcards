@@ -78,8 +78,9 @@
   }
 
   /**
-   * Under the switch's A, while the rule decides, some line of it is not met and it has not
-   * switched back this winter: A is where the trial starts, the default until the rule is met,
+   * Under the switch's A, while the rule decides, some line of it is not met and its newest entry
+   * is not a switch back to A: A is where the trial starts, the default until the rule is met over
+   * the whole country (stage 3 serves C on a part, and the measures on that part decide nothing),
    * never a side named ahead. A met rule waiting on its second look says only what the switch says.
    */
   const switchLabel = $derived(

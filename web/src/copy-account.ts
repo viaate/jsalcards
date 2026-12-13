@@ -462,10 +462,14 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       noBlock: 'None',
       switchSays: 'The switch says',
       /**
-       * Under the switch's A while the rule decides, is not met and has not switched back this
-       * winter: A is where every trial starts, so it names no side as ahead.
+       * Under the switch's A while the rule decides, is not met and the switch's newest entry is
+       * not a switch back to A: A is where every trial starts, so it names no side as ahead. The
+       * rule is earned over the whole country's rows (stage 3 serves the trial on a part of it):
+       * the where block between this tile and the rule states where it serves state by state and
+       * shows the rule's measures on the states that would serve, and neither decides the switch,
+       * so the label names the rule's whole country, not a place below.
        */
-      switchDefault: 'The switch’s default until the rule below is met',
+      switchDefault: 'The switch’s default until the rule is met over the whole country',
       since: 'Since',
       ruleMet: 'The rule is met. The pass serves the trial only while every check on it holds.',
       serving: 'The newest issue served',

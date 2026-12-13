@@ -308,11 +308,17 @@ over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B an
 own rows, the rule's checklist (each condition met or not, now and what it needs) and the
 switches. A condition with nothing counted yet (a count of 0, or no score, gain or measure compared)
 says "Nothing counted yet", never "Not met". The switch's A says "The switch’s default until the
-rule below is met" while the rule decides, some line of it is not met, and the switch has not gone
-back to A this winter; otherwise it says "The switch says". Before its first scored row, the trial
-once read as losing, with every line "Not met" under a big A (Dec 11). When the switch state says
-C it adds "The rule is met. The pass serves the trial only while every check on it holds." A
-scoreboard from before stage 2 (no `parity`, no `serving`) reads as it did, without those parts.
+rule is met over the whole country" while the kill switch is not off, some line of the rule is not
+met (a rule met at its first look, waiting on its second, says "The switch says"), and the switch's
+newest entry is not a switch back to A (a fresh start for a new rule, model or winter makes A the
+default again); otherwise it says "The switch says". The rule is earned on the whole country's
+rows. Stage 3's "where" block, between that tile and the rule, states where the trial serves state
+by state and shows the rule's measures on the states that would serve, and neither decides the
+switch: so the label names the whole country, not "the rule below". Before its first scored row,
+the trial once read as losing, with every line "Not met" under a big A (Dec 11). When the switch
+state says C it adds "The rule is met. The pass serves the trial only while every check on it
+holds." A scoreboard from before stage 2 (no `parity`, no `serving`) reads as it did, without those
+parts.
 
 ## Who's winning (live)
 

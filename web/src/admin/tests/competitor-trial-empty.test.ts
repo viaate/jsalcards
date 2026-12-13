@@ -2,18 +2,26 @@
 // its first days as "C is doing badly and A is taking the lead": every rule line said "Not met"
 // though nothing was counted (a count of 0, or nothing measured), and a big "A" stood under "The
 // switch says". A line with nothing counted now says so, and the switch's A says it is the default
-// until the rule is met. SYNTHETIC trial keys in the scoreboard's shape: no district, day or outcome.
+// until the rule is met over the whole country (stage 3 serves the trial on a part of it, and shows
+// the rule's measures on that part between the tile and the rule). SYNTHETIC trial keys in the
+// scoreboard's shape: no district, day or outcome.
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { adminCopy } from '../../copy-account';
 import CompetitorTrial from '../CompetitorTrial.svelte';
-import { ruleCounted, trialOf, type Trial, type TrialRuleLine } from '../competitor';
+import {
+  TRIAL_MEASURES,
+  ruleCounted,
+  trialOf,
+  type Trial,
+  type TrialRuleLine,
+} from '../competitor';
 
 const copy = adminCopy.competitor.trial;
 /** The words, as the section shows them. */
 const NOTHING_YET = 'Nothing counted yet';
-const DEFAULT_A = 'The switch’s default until the rule below is met';
+const DEFAULT_A = 'The switch’s default until the rule is met over the whole country';
 
 /** The rule's 8 lines as the score run writes them with no scored row: counts of 0, nothing else. */
 const EMPTY_RULE = [
@@ -180,6 +188,138 @@ describe('the trial section before a row is scored', () => {
       [copy.rules.missouri, `${copy.a}  · ${copy.c}`, '', copy.met],
       [copy.rules.last6, `${copy.a} 0.1856 · ${copy.c}`, '', copy.notMet],
     ]);
+  });
+});
+
+describe('the trial section on stage 3’s scoreboard', () => {
+  // The where block of the newest pass's dry plan the day after the trial began: no row is
+  // labeled yet, so there is no in-season fit, and every state is kept with nothing to show of it.
+  const WHERE_EMPTY = {
+    day: '2026-12-11',
+    issue: 'morning',
+    served: 'A',
+    at_a: 240,
+    rows: 240,
+    states: Object.fromEntries(
+      Object.entries({ MO: 120, KS: 70, WA: 50 }).map(([state, active]) => [
+        state,
+        {
+          active,
+          at_a: active,
+          inside: 0,
+          why: 'no in-season fit',
+          days: null,
+          neff: null,
+          key: null,
+        },
+      ]),
+    ),
+  };
+  // No scored row anywhere: no measures, and no share of rows that are not there.
+  const NO_SHARE = { states: [], rows: 0, row_share: null, school_share: null };
+
+  /** Whether `one` comes before `other` in the section. */
+  function before(one: Element | null | undefined, other: Element | null | undefined): boolean {
+    if (!one || !other) return false;
+    return (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it('names the rule over the whole country, as the measures below the tile are of a part', () => {
+    const target = show(read(emptyKey({ where: WHERE_EMPTY, served_share: NO_SHARE })));
+    expect(switchTile(target)).toEqual(['A', DEFAULT_A]);
+    expect(switchTile(target)[1]).not.toMatch(/\bbelow\b/u);
+    // Between the tile and the rule: the where block, with the rule's measures on the states
+    // that would serve (display only), so "the rule below" could be read as those.
+    const tile = target.querySelector('[data-testid="competitor-trial-switch"]');
+    const where = target.querySelector('[data-testid="competitor-trial-where-block"]');
+    const rule = target.querySelector('[data-testid="competitor-trial-rule"]');
+    expect(before(tile, where)).toBe(true);
+    expect(before(where, rule)).toBe(true);
+    expect(where?.textContent).toContain(copy.where.share);
+    // The rest says what is true the day after the trial began, before a switch.
+    expect(
+      target.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
+    ).toBe(copy.where.titleWould);
+    expect(
+      target.querySelector('[data-testid="competitor-trial-no-share"]')?.textContent.trim(),
+    ).toBe(copy.where.noShareWould);
+    expect(ruleRows(target).map((row) => row[3])).toEqual(Array<string>(8).fill(NOTHING_YET));
+    expect(target.textContent).not.toContain(copy.notMet);
+    expect(target.textContent).not.toContain(copy.where.serves);
+  });
+
+  it('says only what the switch says once it serves the trial in one state', () => {
+    // A week after the switch: the rule met on every line, Missouri serving, two states kept.
+    const one = {
+      day: '2027-02-11',
+      issue: 'morning',
+      served: 'C',
+      at_a: 120,
+      rows: 240,
+      states: {
+        MO: { active: 120, at_a: 0, inside: 0, why: 'serves', days: 9, neff: 61.2, key: -0.4 },
+        KS: {
+          active: 70,
+          at_a: 70,
+          inside: 0,
+          why: '2 alert days of 3',
+          days: 2,
+          neff: 9.5,
+          key: 0.12,
+        },
+        WA: {
+          active: 50,
+          at_a: 50,
+          inside: 0,
+          why: 'an effective count of 14.2 of 20',
+          days: 5,
+          neff: 14.2,
+          key: -1.1,
+        },
+      },
+    };
+    const met = [
+      { met: true, name: 'closing_storms', need: 8, value: 13 },
+      { met: true, name: 'closed_district_days', need: 300, value: 366 },
+      { met: true, name: 'mo_closing_storms', need: 2, value: 2 },
+      { met: true, name: 'measures', need: 'all 8', value: { beats: 8, blocks: [] } },
+      { met: true, name: 'gain_storms', need: 'above 0', value: 0.0245 },
+      { met: true, name: 'gain_days', need: 'above 0', value: 0.024 },
+      { met: true, name: 'missouri', need: 'no worse', value: [0.2204, 0.1912] },
+      { met: true, name: 'last6', need: 'no worse', value: [0.2083, 0.1811] },
+    ];
+    const side = (brier: number) => Object.fromEntries(TRIAL_MEASURES.map((name) => [name, brier]));
+    const target = show(
+      read(
+        emptyKey({
+          served: 'C',
+          serving: 'C',
+          since: '2027-02-04T13:00:00Z',
+          checked_through: '2027-02-10',
+          rows: 1200,
+          rule: met,
+          history: [{ at: '2027-02-04T13:00:00Z', action: 'switch', through: '2027-02-03' }],
+          where: one,
+          served_share: {
+            states: ['MO'],
+            rows: 260,
+            row_share: 0.2167,
+            school_share: 0.24,
+            measures: { A: side(0.2204), C: side(0.1912) },
+          },
+        }),
+      ),
+    );
+    expect(switchTile(target)).toEqual(['C', copy.switchSays]);
+    expect(
+      target.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
+    ).toBe(copy.where.titleServes);
+    const first = target.querySelector('[data-testid="competitor-trial-where"] tbody tr');
+    expect(first?.querySelector('th')?.textContent).toBe('MO');
+    expect(first?.textContent).toContain(copy.where.serves);
+    expect(target.textContent).not.toContain(DEFAULT_A);
+    expect(target.textContent).not.toContain(copy.where.would);
+    expect(ruleRows(target).map((row) => row[3])).toEqual(Array<string>(8).fill(copy.met));
   });
 });
 
