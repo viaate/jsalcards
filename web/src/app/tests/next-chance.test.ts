@@ -609,7 +609,9 @@ describe('the area panel says it the same way, by the same rule', () => {
  * tests/predict/test_trial_serve.py: a served plan's days zip with A's, a cell without the step is
  * A's, and one with it reads back to A's), so the line holds where it holds on A's file. Each
  * school day here is a winter storm warning day (a district's storm-class day, where alone a step
- * is read); with `step` 0 the file is A's, the dry pass's.
+ * is read), with its buses at 7:05 AM: from then the day is under way by its buses (chance.ts
+ * underWay), before 7:30 AM, on the served day as on A's (FRIDAY_715). With `step` 0 the file is
+ * A's, the dry pass's.
  */
 function stormFile(generatedAt: string, days: readonly Day[], step: number): PredictionsFile {
   const parsed = parsePredictions({
@@ -623,7 +625,8 @@ function stormFile(generatedAt: string, days: readonly Day[], step: number): Pre
       days: days.map((day, d) => {
         if (!('chance' in day)) return { state: 'no_threat' };
         const points = Math.round(day.chance * 100);
-        const a = forecast(day.chance) as Record<string, unknown>;
+        // 7:05 AM Eastern (UTC-5 in November and December) on the day itself.
+        const a = { ...(forecast(day.chance) as object), buses_at: `${day.day}T12:05:00Z` };
         const base = { kind: 'class', points, alert: 'winter_storm_warning' };
         // Test Ridge's state serves on the file's first day; Test Valley's is held.
         if (step === 0 || index !== 0 || d !== 0) return { ...a, why: { base, reasons: [] } };
@@ -651,14 +654,16 @@ describe('the line where the trial serves in one state and not another (stage 3)
     [FRIDAY_841, FRIDAY_ALONE],
   ] as const;
 
-  it('reads the served day, step and all, before 7:30 AM', () => {
-    const now = new Date(FRIDAY_715);
+  it('reads the served day, step and all, before its buses run', () => {
+    // Friday 7:00 AM Eastern: before the buses at 7:05 AM.
+    const early = '2026-12-11T12:00:00Z';
+    const now = new Date(early);
     const read = (step: number, district = 0): Outlook =>
       schoolOutlook({
         district,
         directory: STAMP,
         shipped: true,
-        predictions: stormFile(before(FRIDAY_715, 6), FRIDAY, step),
+        predictions: stormFile(before(early, 6), FRIDAY, step),
         now,
       });
     const reasons = (outlook: Outlook): (string | undefined)[] => {
@@ -671,10 +676,17 @@ describe('the line where the trial serves in one state and not another (stage 3)
     expect(reasons(read(5))).toEqual(['trial']);
     expect(reasons(read(5, 1))).toEqual([]);
     expect(reasons(read(0))).toEqual([]);
-    const view = panel(FRIDAY_715, read(5));
+    // The bus time reads on the served day as on A's.
+    const buses = (outlook: Outlook): string | null => {
+      const today = outlook?.today;
+      return today?.state === 'forecast' ? (today.detail?.busesAt?.toISOString() ?? null) : null;
+    };
+    expect(buses(read(5))).toBe('2026-12-11T12:05:00.000Z');
+    expect(buses(read(0))).toBe('2026-12-11T12:05:00.000Z');
+    const view = panel(early, read(5));
     expect(view.chance?.number).toBe('11');
     expect(view.waitLine ?? null).toBeNull();
-    expect(panel(FRIDAY_715, read(0)).chance?.number).toBe('6');
+    expect(panel(early, read(0)).chance?.number).toBe('6');
   });
 
   it('says it exactly where it says it on the chance without the step, in each panel', () => {
@@ -709,5 +721,16 @@ describe('the line where the trial serves in one state and not another (stage 3)
     }
     // The reported moment still says it, on the served file too.
     expect(district(FRIDAY_841, stormFile(before(FRIDAY_841, 6), FRIDAY, 5)).waitLine).toBe(LINE);
+    // So does 7:15 AM, before 7:30 AM: the served day is under way by its buses at 7:05 AM.
+    const buses = stormFile(before(FRIDAY_715, 6), FRIDAY, 5);
+    expect(district(FRIDAY_715, buses).waitLine).toBe(LINE);
+    const ridge = schoolOutlook({
+      district: 0,
+      directory: STAMP,
+      shipped: true,
+      predictions: buses,
+      now: new Date(FRIDAY_715),
+    });
+    expect(panel(FRIDAY_715, ridge).waitLine).toBe(LINE);
   });
 });
