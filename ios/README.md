@@ -13,7 +13,7 @@ below).
 | Folder | What it is |
 |---|---|
 | `SnowlightCore/` | A pure Swift package: the data shapes, the day rules, the words, the screen models. Foundation only, so it builds and tests on Linux too. |
-| `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. |
+| `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. From route step 3 its `Net/` folder holds the one file that reads the phone's clocks and zone and the one that reads the live files (rules 4 and 5). |
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
@@ -56,11 +56,12 @@ Each rule is held by a script, a test or the compiler, named beside it.
    of words only the app has (`tools/app-words.txt`, each marked approved or pending with
    who said so).
 3. **A view draws only what its screen model hands it.** No string literal in a view (but
-   symbol names in `Shell/Names.swift` and the two names of `Shell/ThisPhone.swift`, rule
-   11); `Text(` only in `Shell/Shown.swift`, and there
+   symbol names in `Shell/Names.swift`, the two names of `Shell/ThisPhone.swift`, rule
+   11, and the three addresses and six header words of `Net/LiveFetcher.swift`, rule 5);
+   `Text(` only in `Shell/Shown.swift`, and there
    only as `Text(verbatim:)` from a `ShownText`; no word table named; no system formatter;
    no value turned into words; nothing of the device read (its clock, zone, language,
-   files, settings). SnowlightCore's public surface holds no text at all but two things:
+   files, settings; but the clocks and the zone in `Net/DeviceClock.swift`, rule 4). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
    person typed into search (`SearchQuery.typed`, reachable in a view only as the binding
    `$query.typed`). So SnowlightCore hands a view no other text; what the system itself
@@ -71,14 +72,54 @@ Each rule is held by a script, a test or the compiler, named beside it.
    phone's own settings store, in SnowlightCore or in a test.** The clock, the zones and
    the settings store are always parameters. The one test that may read the clock, the
    zone and the environment is `ThisMachineTests.swift`: it proves the odd test zone took
-   hold. From M5, one allow-listed file (`Net/DeviceClock.swift`) will read the clock and
-   the phone's zone to hand them to the models; none exists yet. SnowlightCore reads
+   hold. One kit file, `Net/DeviceClock.swift` (route step 3), reads the phone's wall clock,
+   a clock that only moves forward and the phone's zone, each in one form only
+   (`Date().timeIntervalSince1970`, `ProcessInfo.processInfo.systemUptime`,
+   `TimeZone.autoupdatingCurrent.identifier.utf8`), and hands them on as numbers and bytes,
+   never as words; no other file of the kit or the app reads them (`device.clock`,
+   `view.device`). SnowlightCore reads
    nothing else of the machine either (its files, the app's bundle, a process, a random
    value, a path such as the zone file), and no test starts a process or names a path of
    the machine: the fixtures come from the tests' own bundle. (`core.device`,
    `tests.device`.)
-5. **No network in a test, in SnowlightCore or in a view.** M0 makes no request at all.
-   (`core.network`, `tests.network`, `view.network`.)
+5. **No network in a test, in SnowlightCore or in a view, and one file that reads the live
+   files.** (`core.network`, `tests.network`, `view.network`.) From route step 3 one kit
+   file reaches the network, `Net/LiveFetcher.swift`, and nothing calls it before step 11.
+   It reads the three live files the site reads, at the live root the site's build names:
+   `https://viaate.github.io/snowlight-live/v1/` and `live/closings.json`,
+   `predictions/latest.json`, `live/season.json` (the default of `VITE_SNOWLIGHT_LIVE_ROOT`
+   in `.github/workflows/preview.yml`, and `LIVE_PATHS` in `web/src/data/files.ts`, which
+   `net.site` reads beside the tree), each by its whole address written there and by no
+   other (`net.address`, `net.literal`). A change to those site files fails the guard at the
+   next push that runs iOS core, which runs only on a change under `ios/`: a change to the
+   site alone fails at the next iOS push. Until S1's `files.json` names the root (plan part
+   3), the guard sees neither the repository variable `SNOWLIGHT_LIVE_ROOT`, which moves the
+   site's root, nor the site's fallback root (`VITE_SNOWLIGHT_LIVE_FALLBACK`,
+   `preview.yml:276`, read when the live host does not answer), which the app does not read
+   (N4). Each read is one GET with no body, from one ephemeral session with no cache, cookie
+   store or credential store, no cookie sent or accepted and every redirect refused; with a
+   User-Agent (`Snowlight`) and an Accept-Language (`en`) of its own in place of the system's,
+   which would name the app's build, the system's version and the phone's languages, and no
+   other header of its own but If-None-Match. `net.fetch` reads all of that in the file's own
+   code: each setting of the session and of the request is named once, in its one form; the
+   one session is made with that configuration and the delegate that refuses every redirect
+   and does nothing else; the one read is that session's `data(for:)` of the request as it was
+   set; and nothing reads past the session (`net.fetch`, `net.literal`). Refusing a redirect
+   is a difference from the site, whose fetch follows one: if the live root ever redirected
+   (say, a custom domain set on the owner's Pages site), every read of the app would fail,
+   shown from step 11 as the can't-reach state, while the site kept reading. **Caching is
+   memory only** (LR-7): the session keeps nothing, on disk or in memory, and every request
+   goes past any local copy to the host, as the site's `cache: 'no-cache'` does. The ETag a
+   host gives a file comes back to the caller with the file; the caller keeps it with the
+   file it took, in memory, and hands it back with its next read of that file, sent as
+   If-None-Match, so an unchanged file costs a 304, and the file held is still the newest (on
+   a 304 the site's browser hands the page the copy it kept; the app holds its own). A file
+   not taken lends no tag, so a caller that holds no file gets the file, and every tag is
+   gone with the app. So no request carries anything of the phone or the school: what goes is
+   the address, the two headers of its own, the tag the host itself gave, and what the system
+   adds to fetch any file (on Linux's Foundation: Host, Accept and Accept-Encoding; on a phone
+   only a real read can show it). Nothing in `Net/` logs anything (`net.log`), and `Net/`
+   imports Foundation alone (`net.import`).
 6. **Every Swift test runs in CI under a zone that is not UTC**, the same tests on every
    machine, none skipped. Both hosted machines' own zone is UTC, where code that leans on
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
@@ -99,7 +140,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    at 3x, NOT measured, since the simulator never showed the app on the inner screen), and a
    fold or an unfold changes the room while it runs (not proven: no simulator here folds). So a view never reads the
    device's screen, idiom or orientation and writes no length of 300 pt or more
-   (`view.layout`); content sits inside the safe area, so it stops where the system's
+   (`view.layout`; its lengths are not read in `Net/`, whose numbers are status codes and
+   milliseconds, and which draws nothing: it imports Foundation alone, `net.import`); content
+   sits inside the safe area, so it stops where the system's
    controls begin; and every screen's content keeps to the readable column
    (`Layout/ReadableColumn.swift`, at most `ContentLayout.readableLimit`, 672 pt, the
    width of the system's readable content guide at the standard text size). The width
@@ -132,7 +175,9 @@ first: a list of samples, at least one for
 every rule and one for every entry of its lists of the clock, the zone, the environment,
 the network, the device, the machine and the ways around the type system (each planted
 wherever its list applies: in SnowlightCore, in a test, in a view), each of which must be
-refused.
+refused; and one change to the clean live fetcher for every entry of `net.fetch`'s forms and
+of the names it refuses, each of which must be refused for that entry's own reason, not by
+another entry by chance.
 Its lists are lists: a spelling a list leaves out passes it. The locks that need no list
 are the compiler's (the word tables, `ShownText`'s initializer and every text form of
 SnowlightCore are not public, and `view.import` keeps the kit from seeing past that) and
@@ -766,6 +811,33 @@ keychain box comes up; the real width; the 7 days. All of it is written from wha
 of them and walked only against stand-ins on Linux (each Mac command stood in for: every
 mode, each stop above, an interrupt mid-build, a failed write of the settings file). If
 command-line signing balks, `open.command` and Run in Xcode do the same with the same files.
+
+## The live files and the phone's clocks (route step 3)
+
+Step 3 of the route to the owner's phone puts in the kit the two files real data will come
+through. Step 11 wires them; until then nothing calls them, and no build reads the network.
+
+| File | What it does | Held by |
+|---|---|---|
+| `Net/DeviceClock.swift` | `wall()`: the phone's clock, whole milliseconds since 1970 (`Date().timeIntervalSince1970`); `forward()`: a clock that only moves forward, the milliseconds the phone has been awake (`ProcessInfo.processInfo.systemUptime`). They are the two clocks of the site's `Clocks` (`data/live.ts:267-276`) that `State/LiveSchedule.swift` counts on. `zone()`: the phone's zone name as UTF-8 bytes, read afresh each time (`TimeZone.autoupdatingCurrent`), for SnowlightCore to check against the app's list: until step 11 through the public `MySchoolInput.decode(_:viewerZone:)` (the check itself, `viewerClock`, is SnowlightCore's own and not public) | rule 4, `device.clock` |
+| `Net/LiveFetcher.swift` | An actor with one ephemeral session. `read(_:within:tag:)` reads one of the three live files once, with the tag of the file the caller holds as If-None-Match (none when it holds none), gives it up after the seconds the caller gives (`LivePace`'s timeouts) or when the caller's task is cancelled, and answers `file(bytes, tag)` (a 200, with the tag the host gave it, a `Tag` only this file makes or reads, which the caller keeps in memory with the file it takes and hands back with its next read of that file), `unchanged` (a 304: the file held is still the newest), `tooMany` (a 429) or `failed` (anything else, a redirect included): the ends `LiveSchedule`'s `ReadEnd` counts. The fetcher itself keeps nothing between reads | rule 5, `net.*` |
+
+What Linux proves, in CI: check-ios's self-test and its rules on the two files, and the
+parse of both. Outside CI, both were also typechecked on Linux's Foundation in the Swift 5
+and Swift 6 language modes, and the fetcher was run there against a local stand-in server:
+a 200 with its tag, a 304 for that tag handed back, a 200 again with no tag handed (a caller
+that gave the file up), a 429, a timeout of 1 s, a redirect not followed, a read given up by
+its caller, a cookie the host set not sent back, and no header sent but Host, Accept,
+Accept-Encoding, its own two and If-None-Match. Linux's Foundation is not Apple's.
+
+What only the Mac proves: that both compile against the iOS SDK (the Debug and Release builds
+for the simulator, and the Release build for a generic iPhone); that `NoRedirect`'s method is
+the delegate's own (a near miss would compile with a warning, and a redirect would be
+followed). Not proven by any job yet: that Apple's session hands a redirect met by an async
+`data(for:)` to the session's delegate, as Linux's Foundation did; only a read of a stand-in
+redirect on the simulator would show it, and none is run. What only a phone proves, from
+step 11: the headers the system adds there, that it keeps the User-Agent and Accept-Language
+the fetcher sets, and everything a real read does.
 
 ## Making the golden files again
 
