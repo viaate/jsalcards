@@ -1881,8 +1881,9 @@ const FAMILIES = [
     // predictions file or none read yet (the unread zone), over a sweep of 16 moments; the
     // closed one with two more records (a private school, and the tour's with two nearby
     // schools); the closed and chance ones by the examples file stamped at 7:00 AM in Chicago
-    // ("late"), across the buses and 7:30 AM; the chance one in two more viewer zones. The
-    // kinds of case:
+    // ("late"), across the buses and 7:30 AM; the chance one in two more viewer zones, and by
+    // the examples file with Tuesday's chance of a late start at 0 ("no-delay", D1's file, which
+    // tour-chance-no-delay holds; route step 6) over the sweep. The kinds of case:
     // ["fixture", key, path]: a tour fixture by its path under Fixtures/;
     // ["predictions", key, path, base, changes]: a predictions file as chance-view names one
     //   (withChanges), or all three null for none read;
@@ -1920,9 +1921,13 @@ const FAMILIES = [
       const fixtures = new Map(FIXTURES.map((key) => [key, tourFixture(key)]));
       const EXAMPLES = 'schemas/examples/synthetic-predictions.json';
       const examples = fixture(EXAMPLES);
+      const NO_DELAY = [[['districts', 0, 'days', 0, 'p_delay'], 0]];
       const predictions = new Map([
         ['examples', { line: [EXAMPLES, null, []], raw: examples }],
         ['late', { line: [null, 'examples', [[['generated_at'], '2027-01-12T13:00:00Z']]], raw: withChanges(examples, [[['generated_at'], '2027-01-12T13:00:00Z']]) }],
+        // D1's file (route step 6): the first district's chance of a late start on Tuesday at
+        // 0, so the site gives no late start; the tour fixture tour-chance-no-delay holds it.
+        ['no-delay', { line: [null, 'examples', NO_DELAY], raw: withChanges(examples, NO_DELAY) }],
         ['none', { line: [null, null, null], raw: null }],
       ]);
       const tourRow = fixtures.get('tour-closed').record.row;
@@ -2036,6 +2041,7 @@ const FAMILIES = [
         for (const file of ['examples', 'none']) for (const now of SWEEP) one('tour-closed', file, record, now, NEW_YORK);
       }
       for (const key of ['tour-closed', 'tour-chance']) for (const now of MORNING) one(key, 'late', 'fixture', now, NEW_YORK);
+      for (const now of SWEEP) one('tour-chance', 'no-delay', 'fixture', now, NEW_YORK);
       for (const viewer of ['America/Los_Angeles', 'Pacific/Honolulu']) {
         for (const now of ['11:55:00', '12:30:00', '21:15:00'].map((time) => at(`2027-01-12T${time}Z`))) one('tour-chance', 'examples', 'fixture', now, viewer);
       }

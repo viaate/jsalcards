@@ -81,4 +81,10 @@ enum AppWords {
     static let delayed = ShownText("delayed")
     /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).
     static let since = ShownText("since")
+    // My School's chance (route step 6, sheet D's D1 and D1b).
+    /// Approved: the route's LR-10 (accepted, LEAD-RULINGS R26), through the drawing: the sign
+    /// after the big number, drawn as markup with no space, as the site draws it
+    /// (myschool-chance-light.html:54 `64<small>%</small>`; ui/ChanceSection.svelte:130); the
+    /// owner approved D1 (R28).
+    static let percent = ShownText("%")
 }

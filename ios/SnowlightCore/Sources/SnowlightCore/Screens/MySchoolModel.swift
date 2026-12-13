@@ -11,9 +11,14 @@
 // headline (Words/ChanceLines.swift) for the first of today and tomorrow that no posted row
 // decides and that is not under way, from the predictions file. What leads the screen, first
 // match wins (PLAN section 4): the big status; else the chance; else the other posted day;
-// else the quiet line; else, with no closings file, loading. The chance leads only as a held
-// lead until its drawing (D1) is built, and its late start's line is held until its place
-// (D1b) is drawn (LR-16).
+// else the quiet line; else, with no closings file, loading. The chance is drawn where it
+// leads (route step 6): its number, its sign, its line and its late start's line, as sheet
+// D's D1 and D1b draw them (the owner approved both, LEAD-RULINGS R28), with the chance's own
+// marker and chip over the map; the model hands no season card under it, as the approved
+// chance page draws none (R27 Q2 (b)), and holds it. A chance that does not lead (another
+// day's, beside a status) is not drawn: it is held, and so is its late start. Sheet D's D1c
+// draws it beside a closed status (R27 Q2 (a), approved in R28); no route step builds that
+// yet.
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes and
 // makes no ShownText: every word comes from Words/ (the site's words and lines, and the app
@@ -38,12 +43,14 @@ public struct MySchoolModel: Equatable, Sendable {
     /// The big status, or why it is not drawn.
     public let lead: Lead
     /// The site's chance of no school, for its day; nil exactly where the site's panel gives
-    /// no chance section. Beside a posted status it is another day's (a chance never stands
-    /// beside a status posted for its own day).
+    /// no chance section. Drawn where it leads (`Lead.chance`); beside a status it is another
+    /// day's (a chance never stands beside a status posted for its own day), not drawn, and
+    /// held (`HeldPart.otherDayChance`).
     public let chance: Chance?
-    /// The season card; nil exactly where the site's panel has no season line.
+    /// The season card; nil where the site's panel has no season line, and where the chance
+    /// leads, since the approved chance page draws none (held: `HeldPart.season`).
     public let season: Season?
-    /// Which of the draft's two rests the panel takes.
+    /// Which of the draft's rests the panel takes.
     public let rest: PanelRest
     /// Every site line, note part or name part the screen does not draw.
     public let held: [HeldPart]
@@ -53,21 +60,45 @@ public struct MySchoolModel: Equatable, Sendable {
     /// can be read. Wired to a clock in M5.
     let nextChange: Int64?
 
-    /// The site's chance of no school (app/chance.ts `chanceView`'s headline).
+    /// The site's chance of no school (app/chance.ts `chanceView`'s headline), in the order
+    /// sheet D's D1 and D1b draw it.
     public struct Chance: Equatable, Sendable {
         /// "62", or "<1" and ">99" at the ends (`chanceFormat.chanceNumber`).
         public let number: ShownText
+        /// "%", after the number (the app's word, LR-10).
+        public let percent: ShownText
         /// "Chance of no school Tuesday" (`chanceFormat.chanceOn`).
         public let meaning: ShownText
+        /// "21% chance of a late start instead" (`chanceFormat.delayInstead`), drawn under the
+        /// meaning (D1b); nil where the site shows none.
+        public let delay: ShownText?
+        /// "62%" (`format.chance`): read by VoiceOver in place of the number and its sign, as
+        /// the site's page reads it (ui/ChanceSection.svelte:129-133).
+        public let spoken: ShownText
+        /// The chance of no school, 0 to 1: drawn as an amount (the marker's ring and the
+        /// chip's pie), never as words.
+        public let fraction: Double
         /// The day it is for, YYYY-MM-DD on the school's clock.
         let day: String
     }
 
-    /// The callout over the marker: the school's name, as the header gives it, and the
-    /// site's word for the status the map lights it with (`copy.status.<key>`).
+    /// The callout over the marker: the school's name, as the header gives it, and its chip:
+    /// the site's word for the status the map lights it with (`copy.status.<key>`), or where
+    /// the chance leads, the chance (`format.chance`).
     public struct Callout: Equatable, Sendable {
         public let name: ShownText
         public let chip: ShownText
+        /// How the chip and the marker under it are drawn.
+        public let form: CalloutForm
+    }
+
+    /// The form of the callout's chip and of the school's marker.
+    public enum CalloutForm: Equatable, Sendable {
+        /// A posted status's: the solid chip and the status's marker.
+        case status
+        /// The chance's (sheet D's D1, from draft 3's `pin({ kind: 'chance', chip: 'chance' })`):
+        /// the tinted chip with its pie and the ring marker, each showing this fraction, 0 to 1.
+        case chance(Double)
     }
 
     /// The panel's header: the line under the school's name, then the name.
@@ -79,9 +110,12 @@ public struct MySchoolModel: Equatable, Sendable {
         public let name: ShownText?
     }
 
-    /// The big status of the panel, or why it is not drawn.
+    /// What leads the panel: the big status, the chance (in `chance`), or why nothing is drawn.
     public enum Lead: Equatable, Sendable {
         case posted(Posted)
+        /// No row is posted for the status day, and the site gives a chance: drawn as sheet D's
+        /// D1 and D1b (route step 6).
+        case chance
         case held(HeldLead)
     }
 
@@ -119,9 +153,6 @@ public struct MySchoolModel: Equatable, Sendable {
         case quiet
         /// No closings file the site accepts is had.
         case loading
-        /// No row is posted for the status day, and the site gives a chance (in `chance`):
-        /// held until the chance's drawing (D1) is built.
-        case chance
     }
 
     /// A part of what the site says that the screen does not draw.
@@ -138,15 +169,25 @@ public struct MySchoolModel: Equatable, Sendable {
         case campus
         /// The school's name: the record has no shown name.
         case name
-        /// The chance of a late start instead (`chanceFormat.delayInstead`), held until its
-        /// place (D1b) is drawn (LR-16).
+        /// The chance of a day other than the status day, beside a status, which is not drawn
+        /// (`chance` holds it). Sheet D's D1c draws it beside a closed status (LEAD-RULINGS
+        /// R27 Q2 (a), approved in R28); no route step builds it yet.
+        case otherDayChance
+        /// The chance of a late start instead (`chanceFormat.delayInstead`) of a chance that
+        /// does not lead, and so is not drawn (LR-16). Where the chance leads it is drawn (D1b).
         case delay
+        /// The season card, where the chance leads: the approved chance page draws none
+        /// (LEAD-RULINGS R27 Q2 (b), R28), so the model hands none. A ruled omission, never
+        /// drawn under the chance.
+        case season
     }
 
-    /// The panel's rest (State/PanelPlace.swift): with the status alone, or with details.
+    /// The panel's rest (State/PanelPlace.swift): with the status alone, with details, or
+    /// under the chance.
     public enum PanelRest: Equatable, Sendable {
         case statusOnly
         case details
+        case chance
     }
 }
 
@@ -201,7 +242,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     var callout: MySchoolModel.Callout?
     let lit = litStatus(input.closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
     if let name = named?.name, let light = lit {
-        callout = MySchoolModel.Callout(name: name, chip: SiteWords.status(light))
+        callout = MySchoolModel.Callout(name: name, chip: SiteWords.status(light), form: MySchoolModel.CalloutForm.status)
     }
 
     // The site's status rows and lines; with no closings file, none.
@@ -220,10 +261,15 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     )
     var chance: MySchoolModel.Chance?
     if let headline = ChanceLines.headline(outlook, decidedToday: decided.today, decidedTomorrow: decided.tomorrow, now: input.now) {
-        chance = MySchoolModel.Chance(number: headline.number, meaning: headline.meaning, day: headline.day)
-        if headline.delay != nil {
-            held.append(MySchoolModel.HeldPart.delay)
-        }
+        chance = MySchoolModel.Chance(
+            number: headline.number,
+            percent: AppWords.percent,
+            meaning: headline.meaning,
+            delay: headline.delay,
+            spoken: headline.spoken,
+            fraction: headline.noSchool,
+            day: headline.day
+        )
     }
 
     var lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.loading)
@@ -262,19 +308,42 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     // The chance leads where no row is posted for the status day (PLAN section 4, second).
     if chance != nil {
         switch lead {
-        case .posted, .held(.status):
+        case .posted, .held(.status), .chance:
             break
-        case .held(.otherDayOnly), .held(.quiet), .held(.loading), .held(.chance):
-            lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.chance)
+        case .held(.otherDayOnly), .held(.quiet), .held(.loading):
+            lead = MySchoolModel.Lead.chance
         }
     }
 
     // A season file the site's reader throws on gives no card, as it gives the site no line.
-    let season = try? SchoolLines.seasonCard(input.season, record: record, now: input.now)
+    var season = try? SchoolLines.seasonCard(input.season, record: record, now: input.now)
 
     var rest = MySchoolModel.PanelRest.statusOnly
     if case .posted(let posted) = lead, posted.details != nil {
         rest = MySchoolModel.PanelRest.details
+    }
+    if let shown = chance {
+        if lead == MySchoolModel.Lead.chance {
+            // Drawn as D1 and D1b: under the chance's own chip and marker over the map, with no
+            // season card under it. A chance leads only where no row is posted for the map's
+            // day, so nothing lights the school; were the map to light it all the same (a row
+            // whose line the site's formatters refuse), no drawing has a status's chip over
+            // the chance, and no callout is drawn.
+            rest = MySchoolModel.PanelRest.chance
+            callout = nil
+            if let name = named?.name, lit == nil {
+                callout = MySchoolModel.Callout(name: name, chip: shown.spoken, form: MySchoolModel.CalloutForm.chance(shown.fraction))
+            }
+            if season != nil {
+                held.append(MySchoolModel.HeldPart.season)
+                season = nil
+            }
+        } else {
+            held.append(MySchoolModel.HeldPart.otherDayChance)
+            if shown.delay != nil {
+                held.append(MySchoolModel.HeldPart.delay)
+            }
+        }
     }
 
     return MySchoolModel(

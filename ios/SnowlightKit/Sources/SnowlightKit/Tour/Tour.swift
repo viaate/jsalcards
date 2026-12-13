@@ -19,9 +19,9 @@
 //     -tour.proof ground          the placeholder tabs' ground in the chance teal instead of
 //                                 the page color, so a picture shows where it stops
 //     -tour.fixture <fixture>     with -tour.screen myschool only: the My School fixture to
-//                                 read (TourFixtures.swift: tour-closed, tour-details or
-//                                 tour-tomorrow), read as the app reads its input
-//                                 (MySchoolInput.decode)
+//                                 read (TourFixtures.swift: tour-closed, tour-details,
+//                                 tour-tomorrow, tour-chance or tour-chance-no-delay),
+//                                 read as the app reads its input (MySchoolInput.decode)
 //     -tour.zone <zone>           with -tour.fixture only: the viewer's time zone for the
 //                                 picture, an IANA name, in place of the fixture's own; its
 //                                 UTF-8 bytes go to the decoder, which refuses a name off the

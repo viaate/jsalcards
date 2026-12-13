@@ -5,24 +5,32 @@ import XCTest
 /// My School with the chances file (route-to-phone step 1b) against the site's own school
 /// panel as watchSchool shows it, for every case of school-chance.json: the four tour fixtures
 /// by the examples predictions file, by none read yet, and by the file stamped at 7:00 AM in
-/// Chicago, over a sweep of moments; a private school; the tour's school with two nearby
-/// schools; three viewer zones. For each case:
+/// Chicago, over a sweep of moments; tour-chance by the examples file with Tuesday's chance of
+/// a late start at 0 (D1's file, tour-chance-no-delay's); a private school; the tour's school
+/// with two nearby schools; three viewer zones. For each case:
 ///   (1) the school's zone the model's input takes (`toldSchoolZone`) is the one the panel
 ///       tells;
-///   (2) the chance is the site's (its day, number and line), and the late start is held
-///       exactly where the site gives one, in the site's words;
+///   (2) the chance is the site's (its day, number and line), with the site's late start, in
+///       the site's words; a chance that does not lead is held, and its late start is held
+///       exactly where the site gives one (route step 6 draws it under a leading chance, D1b);
 ///   (3) which days the posted rows decide (`SchoolLines.decided`), and the school's map day,
 ///       are the site's;
 ///   (4) the drawn status and the held parts are exactly the site's lines, and the lead is
-///       the first of the big status, the chance, the other posted day, the quiet line;
+///       the first of the big status, the chance, the other posted day, the quiet line; where
+///       the chance leads it is drawn (route step 6): the panel's chance rest, the chance's
+///       chip over the map, and the season card held and not handed;
 ///   (5) the model's next change is the panel's next turn;
 ///   (6) the model's words are those of the same input with no predictions file, and the
-///       chance's two.
+///       chance's (its number, sign, line, late start and its reading "62%"; and where it
+///       leads, its chip over the map, named as the header names the school), but for the
+///       season card's where the chance leads.
 final class MySchoolChanceTests: XCTestCase {
     /// The family, read.
     private struct Family {
         var fixtures: [String: JSONValue] = [:]
         var predictions: [String: PredictionsFile?] = [:]
+        /// Each predictions file as read or made, before it is parsed.
+        var rawPredictions: [String: JSONValue] = [:]
         var records: [String: JSONValue?] = [:]
         var latest: [[GoldenValue]] = []
         var answers: [Int: GoldenValue] = [:]
@@ -83,6 +91,7 @@ final class MySchoolChanceTests: XCTestCase {
                 XCTFail("school-chance: a case of a kind this test does not know: \(found.kind)")
             }
         }
+        read.rawPredictions = raw
         return read
     }
 
@@ -138,6 +147,11 @@ final class MySchoolChanceTests: XCTestCase {
         var chances = 0
         var chanceLeads = 0
         var delays = 0
+        // A chance held beside a status (D1c's case), and a leading chance with its late
+        // start (D1b's) and with none (D1's).
+        var besides = 0
+        var drawnDelays = 0
+        var drawnWithout = 0
         for entries in read.cases {
             differences.compared()
             guard let found = made(entries, read), let number = entries[8].numeric, let index = Int(exactly: number),
@@ -173,11 +187,29 @@ final class MySchoolChanceTests: XCTestCase {
             if golden(headline?.delay?.drawnString) != siteDelay {
                 differences.note("\(here): the site's late start \(siteDelay), the app's \(String(describing: headline?.delay?.drawnString))")
             }
-            if model.held.contains(.delay) != (siteDelay != .null) {
-                differences.note("\(here): the late start is held \(model.held.contains(.delay)), the site gives \(siteDelay)")
+            if golden(model.chance?.delay?.drawnString) != siteDelay {
+                differences.note("\(here): the site's late start \(siteDelay), the model's \(String(describing: model.chance?.delay?.drawnString))")
+            }
+            if let chance = model.chance, chance.spoken.drawnString != chance.number.drawnString + chance.percent.drawnString || chance.percent.drawnString != "%" {
+                differences.note("\(here): the chance is read as \(chance.spoken.drawnString), not its number and its sign")
+            }
+            let leads = model.lead == MySchoolModel.Lead.chance
+            if model.held.contains(.delay) != (siteDelay != .null && !leads) {
+                differences.note("\(here): the late start is held \(model.held.contains(.delay)), the site gives \(siteDelay), the chance leads \(leads)")
+            }
+            if model.held.contains(.otherDayChance) != (model.chance != nil && !leads) {
+                differences.note("\(here): the chance is held \(model.held.contains(.otherDayChance)), the model has one \(model.chance != nil), it leads \(leads)")
+            }
+            if model.chance != nil && !leads {
+                besides += 1
             }
             if siteDelay != .null {
                 delays += 1
+                if leads {
+                    drawnDelays += 1
+                }
+            } else if leads {
+                drawnWithout += 1
             }
 
             // (3) The days the posted rows decide, and the map day they are told by.
@@ -206,7 +238,7 @@ final class MySchoolChanceTests: XCTestCase {
             case .held(.status(let status)):
                 drawn.append(toneKey(status) + " today-or-tomorrow")
                 bigStatus = true
-            case .held(.chance):
+            case .chance:
                 chanceLeads += 1
                 if model.chance == nil {
                     differences.note("\(here): the chance leads, and there is none")
@@ -235,7 +267,7 @@ final class MySchoolChanceTests: XCTestCase {
                     drawn.append(toneKey(status) + " today-or-tomorrow")
                 case .laterDay(let status):
                     drawn.append(toneKey(status) + " later")
-                case .reason, .confirmed, .campus, .name, .delay:
+                case .reason, .confirmed, .campus, .name, .otherDayChance, .delay, .season:
                     break
                 }
             }
@@ -250,9 +282,14 @@ final class MySchoolChanceTests: XCTestCase {
 
             // (6) The words: the same as with no predictions file, and the chance's two.
             let without = MySchoolInput(closings: input.closings, predictions: nil, season: input.season, school: input.school, record: input.record, schoolZone: input.schoolZone, viewerZone: input.viewerZone, now: input.now)
+            let withoutModel = mySchoolModel(without)
             var words = shownTexts(in: model).map { $0.drawnString }
             if let chance = model.chance {
-                for word in [chance.number.drawnString, chance.meaning.drawnString] {
+                var theirs = [chance.number, chance.percent, chance.meaning] + (chance.delay.map { [$0] } ?? []) + [chance.spoken]
+                if model.lead == MySchoolModel.Lead.chance, let callout = model.callout {
+                    theirs += [callout.name, callout.chip]
+                }
+                for word in theirs.map({ $0.drawnString }) {
                     if let at = words.firstIndex(of: word) {
                         words.remove(at: at)
                     } else {
@@ -260,14 +297,95 @@ final class MySchoolChanceTests: XCTestCase {
                     }
                 }
             }
-            if words != shownTexts(in: mySchoolModel(without)).map({ $0.drawnString }) {
+            var withoutWords = shownTexts(in: withoutModel).map { $0.drawnString }
+            // Under a leading chance the season card is held, not handed (R27 Q2 (b)).
+            if leads, let card = withoutModel.season {
+                for word in shownTexts(in: card).map({ $0.drawnString }) {
+                    if let at = withoutWords.firstIndex(of: word) {
+                        withoutWords.remove(at: at)
+                    }
+                }
+            }
+            if words != withoutWords {
                 differences.note("\(here): the model's words differ from those with no predictions file but for the chance's")
             }
         }
         differences.report("school-chance, the My School model")
         XCTAssertGreaterThanOrEqual(chances, 40, "the model gives a chance in many cases")
         XCTAssertGreaterThan(chanceLeads, 0, "the chance leads somewhere")
-        XCTAssertGreaterThan(delays, 0, "a late start is held somewhere")
+        XCTAssertGreaterThan(delays, 0, "a late start is given somewhere")
+        XCTAssertGreaterThan(besides, 0, "a chance stands beside a status somewhere, held")
+        XCTAssertGreaterThan(drawnDelays, 0, "a leading chance has a late start somewhere (D1b)")
+        XCTAssertGreaterThan(drawnWithout, 0, "a leading chance has no late start somewhere (D1)")
+    }
+
+    /// Where the chance leads it is drawn (route step 6, sheet D's D1 and D1b), and nowhere
+    /// else: the panel takes the chance's rest; the callout over the map, where the school has
+    /// a shown name, is the chance's, its chip the site's `format.chance` and its fraction the
+    /// file's chance; the season card is held (the approved chance page draws none, R27 Q2
+    /// (b)) and the late start is drawn, not held. Where it does not lead, no chance chip,
+    /// no chance rest and no season card held.
+    func testTheChanceIsDrawnWhereItLeads() throws {
+        let read = try family()
+        let differences = Differences()
+        var leading = 0
+        var chips = 0
+        for entries in read.cases {
+            differences.compared()
+            guard let found = made(entries, read) else {
+                differences.note("a case this test cannot read: \(entries)")
+                continue
+            }
+            let here = "\(entries)"
+            let model = mySchoolModel(found.input)
+            let chanceChip: Bool
+            if case .chance = model.callout?.form {
+                chanceChip = true
+            } else {
+                chanceChip = false
+            }
+            guard model.lead == MySchoolModel.Lead.chance, let chance = model.chance else {
+                if chanceChip || model.rest == MySchoolModel.PanelRest.chance || model.held.contains(.season) {
+                    differences.note("\(here): the chance is drawn where it does not lead")
+                }
+                continue
+            }
+            leading += 1
+            if model.rest != MySchoolModel.PanelRest.chance {
+                differences.note("\(here): the chance leads, and the panel rests at \(model.rest)")
+            }
+            // The season card the site gives beside the chance: the one the same input gives
+            // with no predictions file (MySchoolModelTests holds that to the site's line).
+            let siteCard = mySchoolModel(MySchoolInput(closings: found.input.closings, predictions: nil, season: found.input.season, school: found.input.school, record: found.input.record, schoolZone: found.input.schoolZone, viewerZone: found.input.viewerZone, now: found.input.now)).season
+            if model.season != nil || model.held.contains(.season) != (siteCard != nil) || model.held.contains(.delay) || model.held.contains(.otherDayChance) {
+                differences.note("\(here): the held parts under the chance: \(model.held), the season card handed: \(String(describing: model.season))")
+            }
+            if let name = model.header.name {
+                guard let callout = model.callout else {
+                    differences.note("\(here): the chance leads, the school has a name, and there is no callout")
+                    continue
+                }
+                chips += 1
+                if callout.form != MySchoolModel.CalloutForm.chance(chance.fraction) || callout.chip != chance.spoken || callout.name != name {
+                    differences.note("\(here): the callout under the chance is \(callout)")
+                }
+                guard let outlook = found.outlook else {
+                    differences.note("\(here): a chance with no outlook")
+                    continue
+                }
+                if case .forecast(let day) = outlook.today, day.day == chance.day, day.noSchool != chance.fraction {
+                    differences.note("\(here): the chip's fraction is not the file's chance")
+                }
+                if case .forecast(let day)? = outlook.tomorrow, day.day == chance.day, day.noSchool != chance.fraction {
+                    differences.note("\(here): the chip's fraction is not the file's chance")
+                }
+            } else if model.callout != nil {
+                differences.note("\(here): a callout with no name")
+            }
+        }
+        differences.report("school-chance, the chance drawn where it leads")
+        XCTAssertGreaterThan(leading, 0, "the chance leads somewhere")
+        XCTAssertGreaterThan(chips, 0, "the chance's chip is drawn somewhere")
     }
 
     private func statusKeyOf(_ status: ClosingStatus) -> StatusKey {
@@ -344,8 +462,9 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(mySchoolModel(unread).lead, mySchoolModel(own).lead)
     }
 
-    /// The tour's chance fixture: its zone is the one its predictions file gives, the chance
-    /// leads, held until its drawing, and its late start is held.
+    /// The tour's chance fixture (D1b's pictures): its zone is the one its predictions file
+    /// gives, the chance leads, drawn with its late start, under its own chip, and the season
+    /// card is held.
     func testTourChance() throws {
         let data = try FixtureFile.data("tour/tour-chance.json")
         let input = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), "tour/tour-chance.json does not decode.")
@@ -353,15 +472,44 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(input.schoolZone, toldSchoolZone(input.predictions, record: input.record))
         XCTAssertEqual(input.schoolZone, "America/Chicago")
         let model = mySchoolModel(input)
-        XCTAssertEqual(model.lead, .held(.chance))
-        XCTAssertEqual(model.held, [.delay])
-        XCTAssertNil(model.callout, "nothing lights the school")
+        XCTAssertEqual(model.lead, .chance)
+        XCTAssertEqual(model.held, [.season])
+        XCTAssertNil(model.season, "the season card is held, not handed (R27 Q2 (b))")
+        XCTAssertEqual(model.rest, .chance)
+        XCTAssertEqual(model.callout?.form, .chance(0.62), "nothing lights the school: the chance's chip")
         XCTAssertEqual(model.chance?.day, "2027-01-12")
+        XCTAssertEqual(model.chance?.fraction, 0.62)
         XCTAssertEqual(
             shownTexts(in: model).map { $0.drawnString },
-            ["My School", "Map", "Call it", "Settings", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "62", "Chance of no school Tuesday", "This school year", "2 closed · 1 delayed ", "since Oct 27"]
+            ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "62%", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "62", "%", "Chance of no school Tuesday", "21% chance of a late start instead", "62%"]
         )
         // The buses run at 7:00 AM in Chicago: the panel shows again then.
         XCTAssertEqual(model.nextChange, parseInstant("2027-01-12T13:00:00Z"))
+    }
+
+    /// The tour's chance fixture with no late start (D1's pictures): tour-chance with the
+    /// district's chance of a delay on Tuesday at 0, so the site shows no late start; every
+    /// other word, the zone, the rest and the next change are tour-chance's. Its predictions
+    /// file is school-chance's "no-delay" file, whose cases hold its words to the site's own.
+    func testTourChanceNoDelay() throws {
+        let data = try FixtureFile.data("tour/tour-chance-no-delay.json")
+        let input = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), "tour/tour-chance-no-delay.json does not decode.")
+        let model = mySchoolModel(input)
+        let withDelay = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-chance.json"), viewerZone: nil)))
+        XCTAssertEqual(input.schoolZone, "America/Chicago")
+        XCTAssertEqual(model.lead, .chance)
+        XCTAssertEqual(model.held, [.season])
+        XCTAssertEqual(model.rest, .chance)
+        XCTAssertNil(model.chance?.delay)
+        XCTAssertEqual(model.callout, withDelay.callout)
+        XCTAssertEqual(model.nextChange, withDelay.nextChange)
+        XCTAssertEqual(
+            shownTexts(in: model).map { $0.drawnString },
+            shownTexts(in: withDelay).map { $0.drawnString }.filter { $0 != "21% chance of a late start instead" }
+        )
+        let fixture = try XCTUnwrap(FixtureFile.json("tour/tour-chance-no-delay.json").fields?["predictions"])
+        let read = try family()
+        XCTAssertEqual(read.rawPredictions["no-delay"], fixture, "the fixture's predictions file is school-chance's no-delay file")
+        XCTAssertEqual(read.rawPredictions["examples"], try XCTUnwrap(FixtureFile.json("tour/tour-chance.json").fields?["predictions"]), "tour-chance's is the examples file")
     }
 }

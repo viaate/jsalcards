@@ -44,3 +44,4 @@ approved	lead ruling of Nov 14 on SPEC r3, RD-6 (a): Grades is approved	Grades
 approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	closed
 approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	delayed
 approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	since
+approved	LR-10 (route-to-phone, accepted in R26), through the drawing the owner approved (D1, R28): after the big number, as drawn (myschool-chance-light.html:54)	%

@@ -373,6 +373,17 @@ status_bar_at "4:15"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-tomorrow" myschool diff -tour.fixture tour-tomorrow
 done
+# The chance on My School (route step 6), light and dark, with the status bar at the 8:14 the
+# drafts draw (sheet D's D1 and D1b, from the approved chance page, myschool-chance-light.html):
+# D1, the chance with no late start (tour-chance-no-delay), and D1b, the chance with its late
+# start's line under it (tour-chance); then back at 6:55.
+status_bar_at "8:14"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-chance" myschool diff -tour.fixture tour-chance-no-delay
+done
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-chance-delay" myschool diff -tour.fixture tour-chance
+done
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing

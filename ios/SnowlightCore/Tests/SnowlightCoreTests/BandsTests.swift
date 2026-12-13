@@ -8,7 +8,10 @@ final class BandsTests: XCTestCase {
     /// read from (H: design/app/premium/d3t/myschool-closed-light.html; CSS and JS: d3t/
     /// app.css and app.js; DUO, DUOD, DUOB: design/app/duo/html/closed-myschool-light.html,
     /// closed-details-light.html, closed-myschool-under-light.html; DJS: duo.js; bands.out:
-    /// the build spec's sums of the draft's bands).
+    /// the build spec's sums of the draft's bands; route step 6: HC
+    /// design/app/premium/d3t/myschool-chance-light.html, D1 and D1B sheet D's
+    /// html/d1-chance-light.html and d1b-chance-delay-light.html, DUOC
+    /// duo/html/closed-chance-light.html).
     private let written: [(Band, Double)] = [
         (.topFade, 90), // CSS:219 .mapfade { height: 90px; }
         (.markerCore, 16), // CSS:226 .mk .core { width: 16px; height: 16px; }
@@ -27,6 +30,17 @@ final class BandsTests: XCTestCase {
         (.chipRadius, 13), // CSS:244 border-radius: 13px
         (.chipPadding, 10), // CSS:244 padding: 0 10px
         (.calloutEdge, 16), // JS:183 Math.max(16, Math.min(402 - 16 - w, left)); DJS:155-164
+        (.chanceGauge, 34), // CSS:227 .mk .gauge { width: 34px; height: 34px; }
+        (.chanceGaugeStrokeLight, 4), // JS:163 sw: 4
+        (.chanceGaugeStrokeDark, 3), // JS:163 sw: 3
+        (.chanceGaugeInset, 0.3), // JS:44 R = c - o.sw / 2 - 0.3
+        (.chanceCoreLight, 12), // CSS:236 .mk.chance .core { width: 12px; height: 12px; }
+        (.chanceStemEnd, 17), // JS:165 o.kind === 'chance' ? 17
+        (.chipChanceLeading, 7), // CSS:246 padding: 0 10px 0 7px
+        (.chipPie, 14), // CSS:248 .chip.chance i { width: 14px; height: 14px; }
+        (.chipPieGap, 5), // CSS:244 gap: 5px
+        (.chipPieInset, 0.4), // JS:51 R = c - 0.4
+        (.chipRing, 1.2), // CSS:246 inset 0 0 0 1.2px
         (.panelCorner, 38), // CSS:220 border-radius: 38px 38px 0 0
         (.sheetGradient, 120), // CSS:222 var(--sheet) 120px
         (.grabberWidth, 36), // CSS:221 width: 36px
@@ -60,6 +74,18 @@ final class BandsTests: XCTestCase {
         (.keyLine, 15), // H:39 .mod .k { font: 600 12px/15px ... }
         (.countsGap, 8), // H:58 .yr { margin-top: 8px; }
         (.countsLine, 22), // H:58 font: 600 17px/22px
+        (.chanceHeroGap, 12), // HC:15, D1:18 .hero { margin-top: 12px; }
+        (.chancePillRow, 26), // HC:53, D1:60 the hidden badge's line: .hero at 394, .big at 430 less its 10, measured
+        (.chanceNumberGap, 10), // HC:16, D1:19 .big { margin: 10px 0 0 -3px; }
+        (.chanceNumberLine, 68), // HC:16, D1:19 font: 800 82px/68px
+        (.chanceNumberLeading, -3), // HC:16, D1:19 margin-left: -3px
+        (.percentLine, 36), // HC:17, D1:20 .big small { font: 700 36px/36px; }
+        (.percentTop, 1), // HC:17, D1:20 margin: 1px 0 0 4px
+        (.percentGap, 4), // HC:17, D1:20
+        (.chanceLineGap, 8), // HC:22, D1:25 .lead { margin-top: 8px; }
+        (.chanceLine, 25), // HC:22, D1:25 font: 600 20px/25px
+        (.delayGap, 12), // HC:24, D1B:27 .status { margin-top: 12px; }
+        (.delayLine, 20), // HC:24, D1B:27 font: 400 15px/20px
         (.draftChanceCard, 166), // bands.out chance: 166
         (.draftSeasonCard, 126), // bands.out season: 126
         (.draftCardToCard, 10), // H:37 .mod + .mod { margin-top: 10px; }
@@ -75,11 +101,13 @@ final class BandsTests: XCTestCase {
         (.markerAboveRestBesideStatusOnly, 53), // DUO:68 140; DUO:125 PY = 87
         (.markerAboveRestBesideDetails, 30), // DUOD:77 114; DUOD:131 PY = 84
         (.markerAboveRestUnderStatusOnly, 49), // DUOB:72 134; DUOB:135 PY = 85
+        (.chanceRestAboveBottomBar, 503), // HC:9, D1:12 .sheet { top: 288px; }; 791 - 288
+        (.markerAboveRestBottomBarChance, 141), // HC:83, D1:70 pin({ y: 147 }); 288 - 147
     ]
 
     func testEveryBandIsInTheWrittenTableOnce() {
         XCTAssertEqual(written.map { $0.0 }, Band.allCases)
-        XCTAssertEqual(written.count, 65)
+        XCTAssertEqual(written.count, 90)
     }
 
     func testEveryLengthIsTheDrafts() {
@@ -114,5 +142,30 @@ final class BandsTests: XCTestCase {
         XCTAssertEqual(above + Bands.length(.cardGap) + seasonCard, 287)
         XCTAssertEqual(above + Bands.length(.detailsGap) + Bands.length(.detailsLine)
             + Bands.length(.cardGapAfterDetails) + seasonCard, 310)
+    }
+
+    /// The chance's hero (route step 6) lands where sheet D's D1 and D1b draw it, from the rest
+    /// and the lengths of Bands, against the boxes the draft's renderer gives (Playwright
+    /// 1.63.0's Chromium, the pages with the fixtures' words, the route step 6 notes): the
+    /// school's name ends at 382, the number's line box is 430 to
+    /// 498, its sign's starts at 431, the chance's line is 506 to
+    /// 531 and the late start's 543 to 563, on the iPhone (the
+    /// panel at 288) and 148 higher on the closed Duo (at 140).
+    func testTheChanceLandsWhereTheDraftDrawsIt() {
+        let sum = { (bands: [Band]) -> Double in bands.map { Bands.length($0) }.reduce(0, +) }
+        for (rest, shift) in [(288.0, 0.0), (140.0, 148.0)] {
+            let name = rest + sum([.contentTop, .topRow, .nameGap, .nameLine])
+            let number = name + sum([.chanceHeroGap, .chancePillRow, .chanceNumberGap])
+            let line = number + sum([.chanceNumberLine, .chanceLineGap])
+            let delay = line + sum([.chanceLine, .delayGap])
+            XCTAssertEqual(name, 382 - shift, "the name's bottom, rest \(rest)")
+            XCTAssertEqual(number, 430 - shift, "the number's top, rest \(rest)")
+            XCTAssertEqual(number + Bands.length(.chanceNumberLine), 498 - shift, "the number's bottom, rest \(rest)")
+            XCTAssertEqual(number + Bands.length(.percentTop), 431 - shift, "the sign's top, rest \(rest)")
+            XCTAssertEqual(line, 506 - shift, "the line's top, rest \(rest)")
+            XCTAssertEqual(line + Bands.length(.chanceLine), 531 - shift, "the line's bottom, rest \(rest)")
+            XCTAssertEqual(delay, 543 - shift, "the late start's top, rest \(rest)")
+            XCTAssertEqual(delay + Bands.length(.delayLine), 563 - shift, "the late start's bottom, rest \(rest)")
+        }
     }
 }

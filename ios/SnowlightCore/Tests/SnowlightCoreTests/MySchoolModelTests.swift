@@ -249,6 +249,9 @@ final class MySchoolModelTests: XCTestCase {
                 if light == nil || callout.chip.drawnString != light.map({ SiteWords.status(status(of: $0)).drawnString }) {
                     differences.note("\(here): the callout's chip is not the map's light \(String(describing: light))")
                 }
+                if callout.form != MySchoolModel.CalloutForm.status {
+                    differences.note("\(here): the callout's chip is not a status's, with no predictions file")
+                }
                 if callout.name != model.header.name {
                     differences.note("\(here): the callout's name is not the header's")
                 }
@@ -308,7 +311,7 @@ final class MySchoolModelTests: XCTestCase {
                 }
             case .held(.loading):
                 differences.note("\(here): loading, with a file the site reads")
-            case .held(.chance):
+            case .chance:
                 differences.note("\(here): a chance leads, with no predictions file")
             }
             if model.chance != nil {
@@ -322,8 +325,12 @@ final class MySchoolModelTests: XCTestCase {
                     mine.append("\(status) later")
                 case .reason, .confirmed, .campus, .name:
                     break
+                case .otherDayChance:
+                    differences.note("\(here): a chance held, with no predictions file")
                 case .delay:
                     differences.note("\(here): a late start held, with no predictions file")
+                case .season:
+                    differences.note("\(here): the season card held, with no predictions file")
                 }
             }
             var theirs: [String] = []

@@ -2,7 +2,7 @@
 # The on-screen words, read by UI tests (M1 6.3; M3 6.2): the ui job's two steps
 # (ios-app.yml), one group each, after the job has resolved the packages into
 # $RUNNER_TEMP/spm. ios/UITests/MySchoolTextTests.swift starts the app once for each of My
-# School's six iPhone pictures and reads the label and value of every element on the
+# School's ten iPhone pictures and reads the label and value of every element on the
 # screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab. This
 # script makes a simulator for a group, builds the tests (the first group only), runs the
 # group's tests and checks how many tests ran.

@@ -5,7 +5,11 @@
 // top (:222), the closed school marker's core, ring, halos and glows (:230 dark, :234
 // light), the marker's stem (:232 dark, :238 light) and the crest's tile (:288 light, :290
 // dark); and My School's own page (myschool-closed-dark.html, H) writes the dark card's thin
-// top line (H:12). Each value is written here once, with its line beside it, and nowhere else.
+// top line (H:12). The chance's marker and chip (route step 6, sheet D's D1) are written into
+// the script and the style sheet the same way: the ring's track and arc (app.js:163), the
+// light ring's disc and shadow (CSS:235), the core (CSS:236 light, :231 dark), the chip's
+// ground, ring and dark word (CSS:246-247) and its pie (app.js:174). Each value is written
+// here once, with its line beside it, and nowhere else.
 //
 // A shadow is kept as the CSS writes it, `[inset] x y blur spread color`, in points; the
 // views decide how to draw it (a layer with a spread is drawn as a shape of its own). An
@@ -126,6 +130,81 @@ public enum Shadows {
                 ShadowLayer(x: 0, y: 0, blur: 16, spread: 7, color: TokenColor(0x7FD4FF, alpha: 140)),
                 ShadowLayer(x: 0, y: 0, blur: 44, spread: 16, color: TokenColor(0x7FD4FF, alpha: 56)),
             ]
+        }
+    }
+
+    /// The chance marker's ring (app.js:163, `gauge`): the track, a full circle, and the arc
+    /// over it from 12 o'clock, clockwise, with round ends. Its stroke is a band
+    /// (`chanceGaugeStrokeLight`, `chanceGaugeStrokeDark`).
+    public static func chanceRing(in look: ResolvedAppearance) -> (track: TokenColor, arc: TokenColor) {
+        switch look {
+        case .light:
+            // JS:163: gauge(o.pct, { size: 34, sw: 4, color: '#12a594', track: '#0d0e12', trackOp: 0.10 })
+            return (track: TokenColor(0x0D0E12, alpha: 26), arc: TokenColor(0x12A594))
+        case .dark:
+            // JS:163: gauge(o.pct, { size: 34, sw: 3, color: '#5fe3cc', track: '#fff', trackOp: 0.2 })
+            return (track: TokenColor(0xFFFFFF, alpha: 51), arc: TokenColor(0x5FE3CC))
+        }
+    }
+
+    /// The disc under the chance marker's ring, and its hairline and shadow in the CSS's order,
+    /// the first on top: in the light look only (CSS:235); the dark ring lies on the map.
+    public static func chanceDisc(in look: ResolvedAppearance) -> (fill: TokenColor, layers: [ShadowLayer])? {
+        switch look {
+        case .light:
+            // CSS:235: html[data-theme="light"] .mk.chance .gauge { background: #fff; border-radius: 50%;
+            // box-shadow: 0 0 0 0.5px rgba(38,58,88,0.14), 0 3px 9px rgba(38,58,88,0.28) }
+            return (fill: TokenColor(0xFFFFFF), layers: [
+                ShadowLayer(x: 0, y: 0, blur: 0, spread: 0.5, color: TokenColor(0x263A58, alpha: 36)),
+                ShadowLayer(x: 0, y: 3, blur: 9, spread: 0, color: TokenColor(0x263A58, alpha: 71)),
+            ])
+        case .dark:
+            return nil
+        }
+    }
+
+    /// The chance marker's core: in the light look the token `ink`, 12 round, with no shadow
+    /// (CSS:236); in the dark look white, 16 round, with a dark ring and a soft glow (CSS:231).
+    public static func chanceCore(in look: ResolvedAppearance) -> (fill: TokenColor, layers: [ShadowLayer]) {
+        switch look {
+        case .light:
+            return (fill: Tokens.color(.ink, in: .light), layers: []) // CSS:236 background: var(--ink)
+        case .dark:
+            // CSS:231: html[data-theme="dark"] .mk.chance .core { background: #fff;
+            // box-shadow: 0 0 0 2.5px rgba(0,0,0,0.65), 0 0 14px 5px rgba(255,255,255,0.22) }
+            return (fill: TokenColor(0xFFFFFF), layers: [
+                ShadowLayer(x: 0, y: 0, blur: 0, spread: 2.5, color: TokenColor(0x000000, alpha: 166)),
+                ShadowLayer(x: 0, y: 0, blur: 14, spread: 5, color: TokenColor(0xFFFFFF, alpha: 56)),
+            ])
+        }
+    }
+
+    /// The chance chip (CSS:246-247): its ground, the ring inside its edge (its width a band,
+    /// `chipRing`) and its word's color. The light word is the token `chanceInk`; the dark
+    /// one the CSS writes.
+    public static func chanceChip(in look: ResolvedAppearance) -> (ground: TokenColor, ring: TokenColor, word: TokenColor) {
+        switch look {
+        case .light:
+            // CSS:246: .chip.chance { background: rgba(18,165,148,0.13); color: var(--chance-ink);
+            // box-shadow: inset 0 0 0 1.2px rgba(18,165,148,0.55) }
+            return (ground: TokenColor(0x12A594, alpha: 33), ring: TokenColor(0x12A594, alpha: 140), word: Tokens.color(.chanceInk, in: .light))
+        case .dark:
+            // CSS:247: html[data-theme="dark"] .chip.chance { background: rgba(95,227,204,0.16); color: #8ff0de;
+            // box-shadow: inset 0 0 0 1.2px rgba(95,227,204,0.62) }
+            return (ground: TokenColor(0x5FE3CC, alpha: 41), ring: TokenColor(0x5FE3CC, alpha: 158), word: TokenColor(0x8FF0DE))
+        }
+    }
+
+    /// The chance chip's pie (app.js:174, `pie`): a soft disc of the chance's color and a
+    /// solid sector of it over the disc, from 12 o'clock, clockwise.
+    public static func chancePie(in look: ResolvedAppearance) -> (disc: TokenColor, sector: TokenColor) {
+        switch look {
+        case .light:
+            // JS:174: pie(o.pct, { size: 14, color: '#12a594', disc: 0.3 }); JS:53 fill-opacity disc
+            return (disc: TokenColor(0x12A594, alpha: 77), sector: TokenColor(0x12A594))
+        case .dark:
+            // JS:174: DARK ? '#5fe3cc'
+            return (disc: TokenColor(0x5FE3CC, alpha: 77), sector: TokenColor(0x5FE3CC))
         }
     }
 

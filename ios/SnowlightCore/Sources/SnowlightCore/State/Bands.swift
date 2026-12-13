@@ -8,7 +8,11 @@
 // its style sheet (d3t/app.css, "CSS") and script (d3t/app.js, "JS"), and the iPhone Duo
 // mock-ups drawn from it (design/app/duo/html/closed-myschool-light.html "DUO",
 // closed-details-light.html "DUOD", closed-myschool-under-light.html "DUOB", duo.js "DJS"),
-// each with its line beside it. The draft's full content heights are summed from those
+// each with its line beside it. The chance (route step 6) is approved draft 3's "My School,
+// chance" (design/app/premium/d3t/myschool-chance-light.html, "HC") as sheet D's D1 and D1b
+// draw it (design/app/sheet-d/html/d1-chance-light.html "D1", d1b-chance-delay-light.html
+// "D1B"; the Duo's: duo/html/closed-chance-light.html "DUOC"), with the approved draft's own
+// marker and chip of the chance (CSS and JS). The draft's full content heights are summed from those
 // lines by the build spec's bands.mjs (bands.out). Only what M1 draws is here: the parts
 // the build spec leaves out (the map picture, the snowfall, the weather, the crests, the
 // share button, the chance card, the season strip) bring their lengths when they are
@@ -54,6 +58,29 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
     case chipPadding
     /// How far the callout is kept from the edges of the map's area. JS:183; DJS:155-164.
     case calloutEdge
+    /// The chance's ring under the school's dot: 34 round. CSS:227, JS:163.
+    case chanceGauge
+    /// The ring's stroke in the light look. JS:163.
+    case chanceGaugeStrokeLight
+    /// The ring's stroke in the dark look. JS:163.
+    case chanceGaugeStrokeDark
+    /// How far inside half its stroke the ring's circle runs. JS:44.
+    case chanceGaugeInset
+    /// The chance marker's core in the light look: 12 round (the dark look keeps the 16 of
+    /// `markerCore`). CSS:236.
+    case chanceCoreLight
+    /// Where the stem stops above the dot under the chance, in both looks. JS:165.
+    case chanceStemEnd
+    /// The chance chip's leading padding. CSS:246.
+    case chipChanceLeading
+    /// The chance chip's pie: 14 round. CSS:248, JS:174.
+    case chipPie
+    /// The gap between the pie and the chip's word. CSS:244.
+    case chipPieGap
+    /// How far inside its box the pie's disc runs. JS:51.
+    case chipPieInset
+    /// The chance chip's ring, inside its edge. CSS:246.
+    case chipRing
 
     // The panel.
 
@@ -126,6 +153,34 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
     /// The counts line's line box. H:58.
     case countsLine
 
+    // The chance (route step 6: sheet D's D1 and D1b, the approved chance page's hero).
+
+    /// The gap above the hero row, under the school's name. HC:15, D1:18.
+    case chanceHeroGap
+    /// The row of the "High chance" badge, kept empty (sheet D, route part 2 "Waits"): the
+    /// line its 26 pt box sets, measured in the draft's renderer. HC:53, D1:60, CSS:298.
+    case chancePillRow
+    /// The gap above the big number. HC:16, D1:19.
+    case chanceNumberGap
+    /// The big number's line box. HC:16, D1:19.
+    case chanceNumberLine
+    /// The big number's leading offset from the content's edge. HC:16, D1:19.
+    case chanceNumberLeading
+    /// The sign's line box, its top at the number's. HC:17, D1:20.
+    case percentLine
+    /// The sign's top below the number's line box's top. HC:17, D1:20.
+    case percentTop
+    /// The gap between the number and its sign. HC:17, D1:20.
+    case percentGap
+    /// The gap above the chance's line. HC:22, D1:25.
+    case chanceLineGap
+    /// The chance's line's line box. HC:22, D1:25.
+    case chanceLine
+    /// The gap above the late start's line. HC:24, D1B:27.
+    case delayGap
+    /// The late start's line box. HC:24, D1B:27.
+    case delayLine
+
     // Where the panel rests (build spec 2.0 and 2.7; RD-11 as ruled).
 
     /// The draft's chance card, all of it. bands.out (H:43-55, :88-96).
@@ -158,6 +213,13 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
     case markerAboveRestBesideDetails
     /// The same, Under the controls, status only: 134 - 85. DUOB:72, :135.
     case markerAboveRestUnderStatusOnly
+    /// Under the chance, the panel's rest above the tab bar's top: 791 - 288. HC:9, D1:12
+    /// (the content runs on under the tab bar, so the drawn rest is the band). On the closed
+    /// Duo the chance rests where the status does: DUOC:43 (140), D1 Duo B 134.
+    case chanceRestAboveBottomBar
+    /// The school's dot above the panel's rest under the chance: 288 - 147. HC:83, D1:70
+    /// (DUOC:97 PY = 87, the status-only place on the closed Duo).
+    case markerAboveRestBottomBarChance
 }
 
 /// The table.
@@ -199,6 +261,28 @@ public enum Bands {
             return 10 // CSS:244 padding: 0 10px
         case .calloutEdge:
             return 16 // JS:183 Math.max(16, Math.min(402 - 16 - w, left)); DJS:155-164 pinIn
+        case .chanceGauge:
+            return 34 // CSS:227 .mk .gauge { width: 34px; height: 34px }; JS:163 size: 34
+        case .chanceGaugeStrokeLight:
+            return 4 // JS:163 gauge(o.pct, { size: 34, sw: 4, ... })
+        case .chanceGaugeStrokeDark:
+            return 3 // JS:163 DARK ? gauge(o.pct, { size: 34, sw: 3, ... })
+        case .chanceGaugeInset:
+            return 0.3 // JS:44 R = c - o.sw / 2 - 0.3
+        case .chanceCoreLight:
+            return 12 // CSS:236 html[data-theme="light"] .mk.chance .core { width: 12px; height: 12px }
+        case .chanceStemEnd:
+            return 17 // JS:165 stemFrom = o.kind === 'chance' ? 17 : ...
+        case .chipChanceLeading:
+            return 7 // CSS:246 .chip.chance { padding: 0 10px 0 7px }
+        case .chipPie:
+            return 14 // CSS:248 .chip.chance i { width: 14px; height: 14px }; JS:174 size: 14
+        case .chipPieGap:
+            return 5 // CSS:244 .chip { gap: 5px }
+        case .chipPieInset:
+            return 0.4 // JS:51 R = c - 0.4
+        case .chipRing:
+            return 1.2 // CSS:246 box-shadow: inset 0 0 0 1.2px
         case .panelCorner:
             return 38 // CSS:220 .sheet { border-radius: 38px 38px 0 0 }
         case .sheetGradient:
@@ -265,6 +349,30 @@ public enum Bands {
             return 8 // H:58 .yr { margin-top: 8px }
         case .countsLine:
             return 22 // H:58 font: 600 17px/22px
+        case .chanceHeroGap:
+            return 12 // HC:15, D1:18 .hero { margin-top: 12px }
+        case .chancePillRow:
+            return 26 // HC:53, D1:60 the hidden badge's line, its 26 pt box (CSS:298 .pill { height: 26px }): .hero at 394, .big at 430 less its 10, measured in the draft's renderer
+        case .chanceNumberGap:
+            return 10 // HC:16, D1:19 .big { margin: 10px 0 0 -3px }
+        case .chanceNumberLine:
+            return 68 // HC:16, D1:19 .big { font: 800 82px/68px }
+        case .chanceNumberLeading:
+            return -3 // HC:16, D1:19 margin-left: -3px
+        case .percentLine:
+            return 36 // HC:17, D1:20 .big small { font: 700 36px/36px }
+        case .percentTop:
+            return 1 // HC:17, D1:20 margin: 1px 0 0 4px (.big { align-items: flex-start })
+        case .percentGap:
+            return 4 // HC:17, D1:20 margin-left: 4px
+        case .chanceLineGap:
+            return 8 // HC:22, D1:25 .lead { margin-top: 8px }
+        case .chanceLine:
+            return 25 // HC:22, D1:25 .lead { font: 600 20px/25px }
+        case .delayGap:
+            return 12 // HC:24, D1B:27 .status { margin-top: 12px }
+        case .delayLine:
+            return 20 // HC:24, D1B:27 font: 400 15px/20px
         case .draftChanceCard:
             return 166 // bands.out chance: 166
         case .draftSeasonCard:
@@ -295,6 +403,10 @@ public enum Bands {
             return 30 // DUOD:77 (114), DUOD:131 (PY = 84)
         case .markerAboveRestUnderStatusOnly:
             return 49 // DUOB:72 (134), DUOB:135 (PY = 85)
+        case .chanceRestAboveBottomBar:
+            return 503 // HC:9, D1:12 .sheet { top: 288px }: 791 - 288
+        case .markerAboveRestBottomBarChance:
+            return 141 // HC:9 (288), HC:83 and D1:70 pin({ y: 147 })
         }
     }
 

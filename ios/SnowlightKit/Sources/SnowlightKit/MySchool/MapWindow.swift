@@ -19,10 +19,11 @@ import SwiftUI
 
 struct MapWindow: View {
     let place: PanelPlace
-    /// The callout, drawn only over a closed school (M1 draws no other marker).
+    /// The callout, drawn only over a drawn marker.
     let callout: MySchoolModel.Callout?
-    /// True when the school's marker is drawn: the panel's status is a posted closing.
-    let marked: Bool
+    /// The school's marker: the status's where the panel's status is a posted closing (M1),
+    /// the chance's where the chance leads (route step 6), and none otherwise.
+    let marker: MySchoolModel.CalloutForm?
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -42,11 +43,18 @@ struct MapWindow: View {
             )
             .frame(height: CGFloat(Bands.length(Band.topFade)))
             .accessibilityHidden(true)
-            if marked {
-                SchoolMarker(look: look)
-                    .position(x: x, y: y)
-                SchoolStem(look: look)
-                    .position(x: x, y: y - lift + SchoolStem.height(in: look) / 2)
+            if let form = marker {
+                switch form {
+                case .status:
+                    SchoolMarker(look: look)
+                        .position(x: x, y: y)
+                case .chance(let fraction):
+                    ChanceMarker(look: look, fraction: fraction)
+                        .position(x: x, y: y)
+                }
+                let chance = form != MySchoolModel.CalloutForm.status
+                SchoolStem(look: look, chance: chance)
+                    .position(x: x, y: y - lift + SchoolStem.height(in: look, chance: chance) / 2)
                 if let callout = callout {
                     CalloutPlacement(
                         centreX: x,

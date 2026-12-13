@@ -23,6 +23,15 @@ struct ChanceHeadline: Equatable {
     /// "21% chance of a late start instead" (`chanceFormat.delayInstead`), or nil where the
     /// chance of a delay is under 1% or its formatter refuses it.
     let delay: ShownText?
+    /// "62%" (`format.chance`): what the site reads out in place of the drawn number and its
+    /// sign (ui/ChanceSection.svelte:129-133, `<span class="sr-only">{chance.number}%</span>`,
+    /// which is `format.chance` since `chanceNumber` is `format.chance` with its "%" cut,
+    /// copy-chance.ts:483-486), and the word of the chance's chip over the map (route step 6,
+    /// sheet D's D1: `format.chance`, copy-format.ts:274-283).
+    let spoken: ShownText
+    /// The chance of no school, 0 to 1, as the predictions file gives it: drawn as an amount
+    /// (the marker's ring and the chip's pie), never as words.
+    let noSchool: Double
 }
 
 enum ChanceLines {
@@ -36,7 +45,8 @@ enum ChanceLines {
             return nil
         }
         guard let number = try? SiteFormat.chanceNumber(forecast.noSchool),
-              let meaning = try? SiteFormat.chanceOn(forecast.day) else {
+              let meaning = try? SiteFormat.chanceOn(forecast.day),
+              let spoken = try? SiteFormat.chance(forecast.noSchool) else {
             return nil
         }
         var delay: ShownText?
@@ -46,6 +56,6 @@ enum ChanceLines {
             // A delay its formatter refuses is no line (`catch { delay = null; }`).
             delay = try? SiteFormat.delayInstead(forecast.delay)
         }
-        return ChanceHeadline(day: forecast.day, number: number, meaning: meaning, delay: delay)
+        return ChanceHeadline(day: forecast.day, number: number, meaning: meaning, delay: delay, spoken: spoken, noSchool: forecast.noSchool)
     }
 }

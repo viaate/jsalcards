@@ -30,6 +30,13 @@
 // In M1 the screen is shown only when the debug tour hands it a model (Shell/RootView.swift);
 // where the draft draws no place for the panel (Under the controls with details known,
 // RD-19) the tab is the plain one, as on every other launch.
+//
+// What it draws is what leads (route-to-phone LR-5): a posted closing (M1's drawing), or the
+// chance (route step 6, sheet D's D1 and D1b: ChanceBlock, under the chance's own marker and
+// chip, with no season card, as the approved chance page draws none, R27 Q2 (b): the model
+// hands none there). A chance beside a status is held, not drawn (D1c waits). A lead
+// with no drawing yet (a held lead: a delay, remote learning, an early dismissal, only the
+// other day, quiet, loading) shows the plain tab, never a look nobody approved (LR-5 rule 1).
 
 import SnowlightCore
 import SwiftUI
@@ -59,9 +66,9 @@ struct MySchoolScreen: View {
             GeometryReader { window in
                 let insets = MySchoolScreen.insets(of: safe, in: window.size)
                 let shape = panelShape(outsideScreen: outsideScreen, widthClass: widthClass)
-                if let place = panelPlace(
+                if drawsALead, let place = panelPlace(
                     shape: shape,
-                    details: model.rest == MySchoolModel.PanelRest.details,
+                    rest: model.rest,
                     windowHeight: Double(window.size.height),
                     bottomInset: Double(insets.bottom),
                     safeWidth: Double(window.size.width - insets.leading - insets.trailing)
@@ -108,6 +115,27 @@ struct MySchoolScreen: View {
         return nil
     }
 
+    /// The chance the panel draws where it leads (route step 6), or nil.
+    private var leadingChance: MySchoolModel.Chance? {
+        model.lead == MySchoolModel.Lead.chance ? model.chance : nil
+    }
+
+    /// True when what leads has a drawing: a posted closing, or the chance (LR-5 rule 1).
+    private var drawsALead: Bool {
+        closing != nil || leadingChance != nil
+    }
+
+    /// The school's marker over the map: the closing's, or the chance's.
+    private var marker: MySchoolModel.CalloutForm? {
+        if closing != nil {
+            return MySchoolModel.CalloutForm.status
+        }
+        if let chance = leadingChance {
+            return MySchoolModel.CalloutForm.chance(chance.fraction)
+        }
+        return nil
+    }
+
     private func drawn(place: PanelPlace, shape: PanelShape, size: CGSize, insets: EdgeInsets) -> some View {
         let rest = CGFloat(place.rest)
         // The panel's ground stops at the side column Beside the map, and runs on under it
@@ -115,7 +143,7 @@ struct MySchoolScreen: View {
         let width = shape == PanelShape.outsideBeside ? size.width - insets.trailing : size.width
         let trailing = width - (size.width - insets.trailing) + CGFloat(place.trailing)
         return ZStack(alignment: .topLeading) {
-            MapWindow(place: place, callout: model.callout, marked: closing != nil)
+            MapWindow(place: place, callout: model.callout, marker: marker)
             MySchoolScreen.panelBacking()
                 .frame(width: width, height: max(0, size.height - rest))
                 .padding(.top, rest)
@@ -162,10 +190,12 @@ struct MySchoolScreen: View {
             SchoolHeader(header: model.header)
             if let posted = closing {
                 StatusBlock(posted: posted)
-            }
-            if let season = model.season {
-                SeasonCard(season: season)
-                    .padding(.top, CGFloat(Bands.length(cardGap)))
+                if let season = model.season {
+                    SeasonCard(season: season)
+                        .padding(.top, CGFloat(Bands.length(cardGap)))
+                }
+            } else if let chance = leadingChance {
+                ChanceBlock(chance: chance)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

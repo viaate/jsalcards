@@ -8,6 +8,14 @@
 // in from each side, its word in `closedOn` on `closedChip` (CSS:244-245). Neither word
 // wraps (`white-space: nowrap`). In M1 only the closed chip is drawn.
 //
+// Where the chance leads (route step 6, sheet D's D1: draft 3's `chip: 'chance'`, JS:174),
+// the chip is the chance's: "62%" (the site's `format.chance`) after a 14 point pie of the
+// chance, 5 apart (CSS:244, :248), 7 in on the leading side and 10 on the trailing (CSS:246),
+// on the chance's tint with a 1.2 point ring inside its edge, its word in `chanceInk` by day
+// and the CSS's own lighter teal at night (CSS:246-247). The pie is a soft disc of the
+// chance's color with a solid sector over it from 12 o'clock, clockwise, as far round as the
+// chance (JS:49-55, `pie`).
+//
 // VoiceOver reads it as one element: the name, then the chip's word (M1 6.1). It is not a
 // button in M1.
 //
@@ -43,6 +51,46 @@ struct SchoolCallout: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
+    /// The chip: the status's, or the chance's with its pie.
+    @ViewBuilder private var chip: some View {
+        let radius = CGFloat(Bands.length(Band.chipRadius))
+        switch callout.form {
+        case .status:
+            ShownLabel(callout.chip)
+                .typeStyle(.chip)
+                .foregroundStyle(Color.token(.closedOn))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, CGFloat(Bands.length(Band.chipPadding)))
+                .frame(height: CGFloat(Bands.length(Band.chipHeight)))
+                .background {
+                    RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
+                        .fill(Color.token(.closedChip))
+                }
+        case .chance(let fraction):
+            let light = Shadows.chanceChip(in: ResolvedAppearance.light)
+            let dark = Shadows.chanceChip(in: ResolvedAppearance.dark)
+            HStack(spacing: CGFloat(Bands.length(Band.chipPieGap))) {
+                ChancePie(fraction: fraction)
+                    .frame(width: CGFloat(Bands.length(Band.chipPie)), height: CGFloat(Bands.length(Band.chipPie)))
+                ShownLabel(callout.chip)
+                    .typeStyle(.chip)
+                    .foregroundStyle(Color.following(light: light.word, dark: dark.word))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.leading, CGFloat(Bands.length(Band.chipChanceLeading)))
+            .padding(.trailing, CGFloat(Bands.length(Band.chipPadding)))
+            .frame(height: CGFloat(Bands.length(Band.chipHeight)))
+            .background {
+                RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
+                    .fill(Color.following(light: light.ground, dark: dark.ground))
+                RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
+                    .strokeBorder(Color.following(light: light.ring, dark: dark.ring), lineWidth: CGFloat(Bands.length(Band.chipRing)))
+            }
+        }
+    }
+
     /// The name and the chip in the capsule of glass.
     private func capsule(narrowed: Bool) -> some View {
         HStack(spacing: CGFloat(Bands.length(Band.calloutGap))) {
@@ -62,17 +110,7 @@ struct SchoolCallout: View {
                     .fixedSize()
                     .padding(.trailing, CGFloat(Bands.length(Band.calloutNameTrailing)))
             }
-            ShownLabel(callout.chip)
-                .typeStyle(.chip)
-                .foregroundStyle(Color.token(.closedOn))
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, CGFloat(Bands.length(Band.chipPadding)))
-                .frame(height: CGFloat(Bands.length(Band.chipHeight)))
-                .background {
-                    RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.chipRadius)), style: RoundedCornerStyle.circular)
-                        .fill(Color.token(.closedChip))
-                }
+            chip
         }
         .padding(.leading, CGFloat(Bands.length(Band.calloutLeading)))
         .padding(.trailing, CGFloat(Bands.length(Band.calloutTrailing)))
@@ -81,6 +119,46 @@ struct SchoolCallout: View {
             Glass.regular,
             in: RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.calloutRadius)), style: RoundedCornerStyle.circular)
         )
+    }
+}
+
+/// The chance's pie (JS:49-55): a disc of the chance's color at 0.3, the box less 0.4 all
+/// round, and over it a solid sector of the same color from 12 o'clock, clockwise, as far round
+/// as the chance. A drawing only, hidden from VoiceOver: the chip's word says the chance.
+struct ChancePie: View {
+    let fraction: Double
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
+        let pie = Shadows.chancePie(in: look)
+        let share = min(1, max(0, fraction))
+        GeometryReader { box in
+            let inset = CGFloat(Bands.length(Band.chipPieInset))
+            let radius = min(box.size.width, box.size.height) / 2 - inset
+            let centre = CGPoint(x: box.size.width / 2, y: box.size.height / 2)
+            ZStack {
+                Circle()
+                    .fill(Color.fixed(pie.disc))
+                    .frame(width: 2 * radius, height: 2 * radius)
+                    .position(centre)
+                Path { path in
+                    path.move(to: centre)
+                    path.addArc(
+                        center: centre,
+                        radius: radius,
+                        startAngle: Angle.radians(-Double.pi / 2),
+                        endAngle: Angle.radians(-Double.pi / 2 + 2 * Double.pi * share),
+                        clockwise: false
+                    )
+                    path.closeSubpath()
+                }
+                .fill(Color.fixed(pie.sector))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

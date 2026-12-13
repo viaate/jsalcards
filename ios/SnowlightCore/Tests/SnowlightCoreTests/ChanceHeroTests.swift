@@ -109,6 +109,34 @@ final class ChanceHeroTests: XCTestCase {
         differences.report("chance-view")
     }
 
+    /// Every headline of the family is read as the site's page reads it, its number and its
+    /// sign as one, "62%" (ui/ChanceSection.svelte:133, `{chance.number}%`), which is
+    /// `format.chance` (copy-format.ts:274-283, the chance family's own answers), and carries
+    /// the file's chance for the drawings: the number is that chance, rounded as the site
+    /// rounds it, at both ends included.
+    func testTheSpokenChanceIsTheNumberAndItsSign() throws {
+        let read = try family()
+        let directory = try XCTUnwrap(read.directory, "chance-view names no directory.")
+        var given = 0
+        for entries in read.cases {
+            guard let key = entries[1].text, let file = read.files[key], let now = inputInstant(entries[4]),
+                  let decidedToday = entries[5].flag, let decidedTomorrow = entries[6].flag else {
+                continue
+            }
+            let district = entries[2].numeric.flatMap { Int(exactly: $0) }
+            let school = entries[3].numeric.flatMap { Int(exactly: $0) }
+            let outlook = schoolOutlook(district: district, school: school, directory: directory, shipped: true, predictions: file, now: now)
+            guard let headline = ChanceLines.headline(outlook, decidedToday: decidedToday, decidedTomorrow: decidedTomorrow, now: now) else {
+                continue
+            }
+            given += 1
+            XCTAssertEqual(headline.spoken.drawnString, headline.number.drawnString + "%", "\(entries)")
+            XCTAssertEqual(headline.spoken, try SiteFormat.chance(headline.noSchool), "\(entries)")
+            XCTAssertTrue(headline.noSchool >= 0 && headline.noSchool <= 1, "\(entries)")
+        }
+        XCTAssertGreaterThanOrEqual(given, 300)
+    }
+
     /// The family holds what it is for: at least 300 cases that give a chance, some with the
     /// late start's line and some without, each of the four decided pairs, and both viewer
     /// zones giving the same answer for every input.

@@ -24,13 +24,13 @@ final class PanelPlaceTests: XCTestCase {
     func testTheIPhoneRestsWhereTheDraftDrawsIt() {
         // Status only: H:14 (260), H:156 with DY 4 (151); H:16 (20); CSS:221 (183 + 18); JS:183.
         XCTAssertEqual(
-            panelPlace(shape: .bottomBar, details: false, windowHeight: 874, bottomInset: 83, safeWidth: 402),
+            panelPlace(shape: .bottomBar, rest: .statusOnly, windowHeight: 874, bottomInset: 83, safeWidth: 402),
             PanelPlace(rest: 260, markerX: 175, markerY: 151, margin: 20, trailing: 20, grabberCentre: 201,
                        calloutFrom: 16, calloutTo: 386)
         )
         // Details known: H:15 (240), H:156 with DY -7 (140).
         XCTAssertEqual(
-            panelPlace(shape: .bottomBar, details: true, windowHeight: 874, bottomInset: 83, safeWidth: 402),
+            panelPlace(shape: .bottomBar, rest: .details, windowHeight: 874, bottomInset: 83, safeWidth: 402),
             PanelPlace(rest: 240, markerX: 175, markerY: 140, margin: 20, trailing: 20, grabberCentre: 201,
                        calloutFrom: 16, calloutTo: 386)
         )
@@ -39,52 +39,81 @@ final class PanelPlaceTests: XCTestCase {
     func testTheClosedDuoRestsWhereTheMockUpsDrawIt() {
         // Beside the map, status only: DUO:68 (140), DUO:125 (87); DUO:76 (16); DCSS:18; DJS pinIn.
         XCTAssertEqual(
-            panelPlace(shape: .outsideBeside, details: false, windowHeight: 678, bottomInset: 34, safeWidth: 382),
+            panelPlace(shape: .outsideBeside, rest: .statusOnly, windowHeight: 678, bottomInset: 34, safeWidth: 382),
             PanelPlace(rest: 140, markerX: 175, markerY: 87, margin: 16, trailing: 16, grabberCentre: 191,
                        calloutFrom: 16, calloutTo: 366)
         )
         // Beside the map, details known: DUOD:77 (114), DUOD:131 (84).
         XCTAssertEqual(
-            panelPlace(shape: .outsideBeside, details: true, windowHeight: 678, bottomInset: 34, safeWidth: 382),
+            panelPlace(shape: .outsideBeside, rest: .details, windowHeight: 678, bottomInset: 34, safeWidth: 382),
             PanelPlace(rest: 114, markerX: 175, markerY: 84, margin: 16, trailing: 16, grabberCentre: 191,
                        calloutFrom: 16, calloutTo: 366)
         )
         // Under the controls, status only: DUOB:72 (134), DUOB:135 (85); DUOB:81, :82, :86.
         XCTAssertEqual(
-            panelPlace(shape: .outsideUnder, details: false, windowHeight: 678, bottomInset: 34, safeWidth: 382),
+            panelPlace(shape: .outsideUnder, rest: .statusOnly, windowHeight: 678, bottomInset: 34, safeWidth: 382),
             PanelPlace(rest: 134, markerX: 175, markerY: 85, margin: 16, trailing: 16, grabberCentre: 191,
                        calloutFrom: 16, calloutTo: 366)
         )
         // On the mock-up's 373 pt: the grabber 168.5 to 204.5 (DUOB:81), the callout kept to
         // 16 to 357 (pinIn(..., 0, 373)).
-        let mockUp = panelPlace(shape: .outsideUnder, details: false, windowHeight: 678, bottomInset: 34, safeWidth: 373)
+        let mockUp = panelPlace(shape: .outsideUnder, rest: .statusOnly, windowHeight: 678, bottomInset: 34, safeWidth: 373)
         XCTAssertEqual(mockUp?.grabberCentre, 186.5)
         XCTAssertEqual(mockUp?.calloutTo, 357)
     }
 
+    /// Under the chance (route step 6), the panel rests where sheet D's D1 and D1b draw it, the
+    /// approved chance page's place: on the iPhone at 288 with the dot at 147 (HC:9, :83; D1:12,
+    /// :70), 503 above the tab bar's top, which moves it as it moves the others; on the closed
+    /// Duo where the status-only page rests, Beside the map at 140 with the dot at 87 (DUOC:43,
+    /// :97; sheet D's duo-d1-chance) and Under the controls at 134 with the dot at 85 (sheet D's
+    /// duo-b-d1-chance, the B mock-up's own place, DUOB:72, :135).
+    func testTheChanceRestsWhereSheetDDrawsIt() {
+        XCTAssertEqual(
+            panelPlace(shape: .bottomBar, rest: .chance, windowHeight: 874, bottomInset: 83, safeWidth: 402),
+            PanelPlace(rest: 288, markerX: 175, markerY: 147, margin: 20, trailing: 20, grabberCentre: 201,
+                       calloutFrom: 16, calloutTo: 386)
+        )
+        XCTAssertEqual(panelPlace(shape: .bottomBar, rest: .chance, windowHeight: 874, bottomInset: 93, safeWidth: 402)?.rest, 278)
+        XCTAssertEqual(
+            panelPlace(shape: .outsideBeside, rest: .chance, windowHeight: 678, bottomInset: 34, safeWidth: 382),
+            panelPlace(shape: .outsideBeside, rest: .statusOnly, windowHeight: 678, bottomInset: 34, safeWidth: 382)
+        )
+        XCTAssertEqual(
+            panelPlace(shape: .outsideBeside, rest: .chance, windowHeight: 678, bottomInset: 34, safeWidth: 382),
+            PanelPlace(rest: 140, markerX: 175, markerY: 87, margin: 16, trailing: 16, grabberCentre: 191,
+                       calloutFrom: 16, calloutTo: 366)
+        )
+        XCTAssertEqual(
+            panelPlace(shape: .outsideUnder, rest: .chance, windowHeight: 678, bottomInset: 34, safeWidth: 382),
+            PanelPlace(rest: 134, markerX: 175, markerY: 85, margin: 16, trailing: 16, grabberCentre: 191,
+                       calloutFrom: 16, calloutTo: 366)
+        )
+    }
+
     func testUnderTheControlsWithDetailsHasNoPlace() {
-        XCTAssertNil(panelPlace(shape: .outsideUnder, details: true, windowHeight: 678, bottomInset: 34, safeWidth: 382))
-        XCTAssertNil(panelPlace(shape: .outsideUnder, details: true, windowHeight: 874, bottomInset: 83, safeWidth: 402))
+        XCTAssertNil(panelPlace(shape: .outsideUnder, rest: .details, windowHeight: 678, bottomInset: 34, safeWidth: 382))
+        XCTAssertNil(panelPlace(shape: .outsideUnder, rest: .details, windowHeight: 874, bottomInset: 83, safeWidth: 402))
         for shape in [PanelShape.bottomBar, .outsideBeside] {
             for details in [false, true] {
-                XCTAssertNotNil(panelPlace(shape: shape, details: details, windowHeight: 678, bottomInset: 34, safeWidth: 382))
+                XCTAssertNotNil(panelPlace(shape: shape, rest: details ? .details : .statusOnly, windowHeight: 678, bottomInset: 34, safeWidth: 382))
             }
         }
     }
 
     func testOnlyTheBottomBarsRoomEndsAtTheBottomInset() {
         // The tab bar's top moves the panel with it.
-        let higher = panelPlace(shape: .bottomBar, details: false, windowHeight: 874, bottomInset: 93, safeWidth: 402)
+        let higher = panelPlace(shape: .bottomBar, rest: .statusOnly, windowHeight: 874, bottomInset: 93, safeWidth: 402)
         XCTAssertEqual(higher?.rest, 250)
         XCTAssertEqual(higher?.markerY, 141)
         // On the closed Duo the room ends at the window's bottom, whatever the inset.
         for inset in [0.0, 21, 34] {
             XCTAssertEqual(
-                panelPlace(shape: .outsideBeside, details: false, windowHeight: 678, bottomInset: inset, safeWidth: 382)?.rest,
+                panelPlace(shape: .outsideBeside, rest: .statusOnly, windowHeight: 678, bottomInset: inset, safeWidth: 382)?.rest,
                 140, "inset \(inset)"
             )
             XCTAssertEqual(
-                panelPlace(shape: .outsideUnder, details: false, windowHeight: 678, bottomInset: inset, safeWidth: 382)?.rest,
+                panelPlace(shape: .outsideUnder, rest: .statusOnly, windowHeight: 678, bottomInset: inset, safeWidth: 382)?.rest,
                 134, "inset \(inset)"
             )
         }
@@ -108,7 +137,7 @@ final class PanelPlaceTests: XCTestCase {
             (.outsideUnder, false, 678, 34, 382, 349, 421),
         ]
         for (shape, known, height, inset, width, top, bottom) in rooms {
-            let place = try XCTUnwrap(panelPlace(shape: shape, details: known, windowHeight: height, bottomInset: inset,
+            let place = try XCTUnwrap(panelPlace(shape: shape, rest: known ? .details : .statusOnly, windowHeight: height, bottomInset: inset,
                                                  safeWidth: width))
             let gap = known ? details + Bands.length(.cardGapAfterDetails) : Bands.length(.cardGap)
             XCTAssertEqual(place.rest + above + gap, top, "\(shape), details \(known)")

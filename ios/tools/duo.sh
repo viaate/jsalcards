@@ -35,23 +35,29 @@
 #      the tour fixture tour-closed (M1 5.4: duo-closed-<look>-myschool-closed, S1 in A).
 #      The words of each picture are compared with
 #      tools/tour-words/duo/<look>-<screen>-<variant>.txt where there is one (My School's
-#      three pictures), else tools/tour-words/duo/<look>-<screen>.txt where there is one
+#      pictures: M1's three and the chance's three), else tools/tour-words/duo/<look>-<screen>.txt where there is one
 #      (Settings, which has the Outside screen row only on the Duo), else with the iPhone's
 #      tools/tour-words/<look>-<screen>.txt. The app must say this phone has an outside
 #      screen, and its own last geometry line is read: on the four tab screens the
 #      system's tab bar must stand upright on the right;
-#   4. then the Outside screen setting, light and dark: Settings with Under the controls
+#   4. then the chance on My School (route step 6, sheet D's D1 and D1b), with the status bar
+#      at the drafts' 8:14: D1 (the fixture tour-chance-no-delay) Beside the map
+#      (duo-closed-<look>-myschool-chance) and Under the controls
+#      (duo-closed-<look>-myschool-chance-under), light and dark, and D1b (tour-chance, its late
+#      start's line under the chance) Beside the map, light only
+#      (duo-closed-light-myschool-chance-delay), as the route's LR-11 counts them: 5 pictures;
+#   5. then the Outside screen setting, light and dark: Settings with Under the controls
 #      (B) chosen (duo-closed-<look>-settings-under), My School with details known in A
 #      (duo-closed-<look>-myschool-details, the fixture tour-details: S2 in A) and My
 #      School closed in B (duo-closed-<look>-myschool-closed-under, tour-closed with Under
 #      the controls: S1 in B). The pixel step holds the column's ground in each: the map's
 #      in A, the panel's in B (M1 5.4);
-#   5. that a choice made in Settings is kept across a launch: Under the controls chosen in
+#   6. that a choice made in Settings is kept across a launch: Under the controls chosen in
 #      code through the tiles' own call (duo-closed-light-settings-chose-under), then the
 #      app stopped and started again without the tour touching the kept layout
-#      (duo-closed-light-settings-kept), 18 pictures in all;
-#   6. pictures the inner screen once with the app running, to say what it holds;
-#   7. prints every picture as a grid of colors (tools/grid.swift), because the pictures
+#      (duo-closed-light-settings-kept), 23 pictures in all;
+#   7. pictures the inner screen once with the app running, to say what it holds;
+#   8. prints every picture as a grid of colors (tools/grid.swift), because the pictures
 #      of this leg stay in its own artifact, and the band of the Settings pictures that
 #      holds the Outside screen row (y 200 to 352 pt) at one cell per point.
 # After each picture it counts the black pixels where the Dynamic Island is (x 393 to 443,
@@ -65,14 +71,15 @@
 # could not tell a disc from it (run 43683309760 counted all 25,650 pixels black there).
 # The status bar is set as approved draft 3 and its Duo mock-ups draw it (M1 5.3): 6:55,
 # four signal bars, full Wi-Fi and the battery 85% full, discharging
-# (myschool-closed-light.html:153; app.js:117-121; duo.js:18, :54).
+# (myschool-closed-light.html:153; app.js:117-121; duo.js:18, :54); 8:14 for the chance, as
+# the approved chance mock-up and sheet D's Duo pages draw it (closed-chance-light.html).
 # The pixel step (tools/pixels.swift) reads the closed pictures with the others.
 #
 # It ends with status 1 when a check fails: a screen that never says it is ready or cannot
 # be pictured, a picture's words changed, the app not knowing it is on a Duo, or a tab
 # screen's tab bar not on the right; and, once this image has the Duo's device type and a
 # runtime that makes it, when the Duo does not boot, the app cannot be installed, or fewer
-# than all 18 pictures were taken (out of time included). Only an image with no Duo device
+# than all 23 pictures were taken (out of time included). Only an image with no Duo device
 # type, or no runtime that makes one, is said and ends with 0.
 #
 # Bash 3.2 on macOS: no associative arrays, no mapfile.
@@ -108,7 +115,7 @@ say() { echo "[duo $SECONDS s] $*"; }
 FAILED=0
 fail() { echo "::error::$*"; FAILED=1; }
 # The pictures the tour must take, once the Duo exists.
-TOTAL=18
+TOTAL=23
 # give_up <why>: a failure that ends the Duo's tour here.
 give_up() { fail "$*"; say "the Duo's tour stops: status 1"; exit 1; }
 
@@ -192,8 +199,12 @@ if ! limit 280 xcrun simctl boot "$UDID" || ! limit 280 xcrun simctl bootstatus 
   give_up "The '$DUO' did not boot within 280 s on $RUNTIME."
 fi
 say "the Duo is up"
-xcrun simctl status_bar "$UDID" override --time "6:55" --batteryState discharging --batteryLevel 85 \
-  --wifiBars 3 --cellularBars 4 || echo "::warning::The Duo's status bar override at 6:55 was refused."
+# status_bar_at <time>: the override at that time.
+status_bar_at() {
+  xcrun simctl status_bar "$UDID" override --time "$1" --batteryState discharging --batteryLevel 85 \
+    --wifiBars 3 --cellularBars 4 || echo "::warning::The Duo's status bar override at $1 was refused."
+}
+status_bar_at "6:55"
 room 200 "the install" || give_up "The Duo's tour had no time left to install the app."
 if ! limit 180 xcrun simctl install "$UDID" "$APP"; then
   give_up "The app could not be installed on the '$DUO' within 180 s."
@@ -319,7 +330,9 @@ shot() {
 # tour fixture it is drawn from: none (a fresh install's, Beside the map), under (Under the
 # controls), chose-under and kept (Settings: chosen in code, then kept across a launch);
 # My School's closed (tour-closed, Beside the map), details (tour-details, Beside the
-# map) and closed-under (tour-closed, Under the controls), M1 5.4. 1 when the tour must
+# map) and closed-under (tour-closed, Under the controls), M1 5.4; the chance's chance
+# (tour-chance-no-delay, Beside the map), chance-under (the same, Under the controls) and
+# chance-delay (tour-chance, Beside the map), route step 6. 1 when the tour must
 # stop: no time left (said, not a failure), or two screens in a row that never came up or
 # could not be pictured (a failure, as on the iPhone's tour).
 closed() {
@@ -331,6 +344,9 @@ closed() {
     closed) set -- -tour.outside beside -tour.fixture tour-closed ;;
     details) set -- -tour.outside beside -tour.fixture tour-details ;;
     closed-under) set -- -tour.outside under -tour.fixture tour-closed ;;
+    chance) set -- -tour.outside beside -tour.fixture tour-chance-no-delay ;;
+    chance-under) set -- -tour.outside under -tour.fixture tour-chance-no-delay ;;
+    chance-delay) set -- -tour.outside beside -tour.fixture tour-chance ;;
     chose-under) set -- -tour.outsideThen under ;;
     kept) set -- -tour.outside kept ;;
   esac
@@ -415,6 +431,21 @@ for mode in light dark; do
 done
 say "closed: $TAKEN of 10 pictures"
 
+echo "=== The chance on My School (route step 6): D1 Beside the map and Under the controls, light and dark; D1b Beside the map, light"
+if [ "$STOPPED" = no ]; then
+  status_bar_at "8:14"
+  for mode in light dark; do
+    for pair in "myschool chance" "myschool chance-under"; do
+      # shellcheck disable=SC2086
+      if ! closed "$mode" $pair; then STOPPED=yes; break; fi
+    done
+    [ "$STOPPED" = no ] || break
+  done
+  if [ "$STOPPED" = no ] && ! closed light myschool chance-delay; then STOPPED=yes; fi
+  status_bar_at "6:55"
+fi
+say "the chance: $TAKEN of 15 pictures"
+
 echo "=== The Outside screen setting on the Duo, closed: B chosen, My School with details in A and closed in B"
 if [ "$STOPPED" = no ]; then
   for mode in light dark; do
@@ -425,7 +456,7 @@ if [ "$STOPPED" = no ]; then
     [ "$STOPPED" = no ] || break
   done
 fi
-say "closed with the setting: $TAKEN of 16 pictures"
+say "closed with the setting: $TAKEN of 21 pictures"
 
 echo "=== A choice made in Settings, kept across a launch"
 if [ "$STOPPED" = no ]; then

@@ -15,6 +15,13 @@
 //
 // Both are drawings: hidden from VoiceOver, and they take no touch. In M1 only the closed
 // marker is drawn (M1 2.1 rows 5 and 6); the others come with the screens that show them.
+//
+// The chance's marker (route step 6, sheet D's D1: draft 3's `pin({ kind: 'chance' })`,
+// JS:157-166, CSS:226-236) is a 34 point ring under the dot: a full track and, over it from
+// 12 o'clock and clockwise with round ends, an arc as long as the chance (JS:42-46, `gauge`),
+// on a white disc with a hairline and a soft shadow in the light look (CSS:235); the dot is
+// `ink`, 12 round, by day (CSS:236), and white, 16 round, with a dark ring and a glow at night
+// (CSS:231). Its stem stops 17 above the dot in both looks (JS:165), at the ring's top.
 
 import SnowlightCore
 import SwiftUI
@@ -45,9 +52,69 @@ struct SchoolMarker: View {
     }
 }
 
-/// The marker's stem: from the callout's bottom down to just above the dot.
+/// The chance's marker, centred on the point it is placed at: the ring of the chance, its
+/// disc by day, and the dot.
+struct ChanceMarker: View {
+    let look: ResolvedAppearance
+    /// The chance, 0 to 1: how far round the ring the arc runs.
+    let fraction: Double
+
+    var body: some View {
+        let side = CGFloat(Bands.length(Band.chanceGauge))
+        let stroke = CGFloat(Bands.length(look == ResolvedAppearance.light ? Band.chanceGaugeStrokeLight : Band.chanceGaugeStrokeDark))
+        // JS:44: R = c - sw / 2 - 0.3, the circle the stroke is centred on.
+        let diameter = side - stroke - 2 * CGFloat(Bands.length(Band.chanceGaugeInset))
+        let ring = Shadows.chanceRing(in: look)
+        let core = Shadows.chanceCore(in: look)
+        let coreSide = CGFloat(Bands.length(look == ResolvedAppearance.light ? Band.chanceCoreLight : Band.markerCore))
+        ZStack {
+            if let disc = Shadows.chanceDisc(in: look) {
+                ChanceMarker.layered(DrawnShadow.layers(disc.layers), side: side)
+                Circle()
+                    .fill(Color.fixed(disc.fill))
+                    .frame(width: side, height: side)
+            }
+            Circle()
+                .stroke(Color.fixed(ring.track), lineWidth: stroke)
+                .frame(width: diameter, height: diameter)
+            Circle()
+                .trim(from: 0, to: CGFloat(min(1, max(0, fraction))))
+                .stroke(Color.fixed(ring.arc), style: StrokeStyle(lineWidth: stroke, lineCap: CGLineCap.round))
+                .rotationEffect(Angle.degrees(-90))
+                .frame(width: diameter, height: diameter)
+            ChanceMarker.layered(DrawnShadow.layers(core.layers), side: coreSide)
+            Circle()
+                .fill(Color.fixed(core.fill))
+                .frame(width: coreSide, height: coreSide)
+        }
+        .frame(width: side, height: side)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// A round box's shadow, its layers in the CSS's order (the first on top), each a circle
+    /// grown by its spread, moved and blurred, as SchoolMarker draws the closed one's.
+    private static func layered(_ shadow: [DrawnShadow], side: CGFloat) -> some View {
+        let layers = Array(shadow.reversed())
+        return ZStack {
+            ForEach(layers.indices, id: \.self) { index in
+                let layer = layers[index]
+                Circle()
+                    .fill(layer.color)
+                    .frame(width: side + 2 * layer.spread, height: side + 2 * layer.spread)
+                    .offset(x: layer.x, y: layer.y)
+                    .blur(radius: layer.deviation)
+            }
+        }
+    }
+}
+
+/// The marker's stem: from the callout's bottom down to just above the dot, or under the
+/// chance to the ring's top.
 struct SchoolStem: View {
     let look: ResolvedAppearance
+    /// True under the chance's marker.
+    var chance: Bool = false
 
     var body: some View {
         let ends = Shadows.stem(in: look)
@@ -56,13 +123,15 @@ struct SchoolStem: View {
             startPoint: UnitPoint.top,
             endPoint: UnitPoint.bottom
         )
-        .frame(width: CGFloat(Bands.length(Band.stemWidth)), height: SchoolStem.height(in: look))
+        .frame(width: CGFloat(Bands.length(Band.stemWidth)), height: SchoolStem.height(in: look, chance: chance))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    /// Its length: from 30 above the dot to 11.5 (day) or 11 (night) above it.
-    static func height(in look: ResolvedAppearance) -> CGFloat {
-        CGFloat(Bands.length(Band.calloutLift) - Bands.stemEnd(in: look))
+    /// Its length: from 30 above the dot to 11.5 (day) or 11 (night) above it, or to 17 under
+    /// the chance (JS:165).
+    static func height(in look: ResolvedAppearance, chance: Bool = false) -> CGFloat {
+        let end = chance ? Bands.length(Band.chanceStemEnd) : Bands.stemEnd(in: look)
+        return CGFloat(Bands.length(Band.calloutLift) - end)
     }
 }

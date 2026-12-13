@@ -2,8 +2,9 @@
 //
 // The picture tour (tools/tour.sh) compares the words the screen's MODEL offers with
 // tools/tour-words/<picture>.txt; it never reads the screen. This test reads the screen:
-// for each of the six iPhone pictures of My School (closed, closed with details and
-// closed for tomorrow, light and dark) it starts the app with that picture's launch
+// for each of the ten iPhone pictures of My School (closed, closed with details, closed
+// for tomorrow, and from route step 6 the chance and the chance with its late start, light
+// and dark) it starts the app with that picture's launch
 // arguments, in that picture's look, and reads the label and the value of every element
 // the app shows, as VoiceOver and the system's other readers are given them. Every one it
 // reads is printed, one line each, starting "ui-read".
@@ -73,6 +74,30 @@ final class MySchoolTextTests: XCTestCase {
     @MainActor
     func testDarkMySchoolTomorrow() throws {
         try readScreen(picture: "dark-myschool-tomorrow", fixture: "tour-tomorrow", look: XCUIDevice.Appearance.dark)
+    }
+
+    // The chance (route step 6, sheet D's D1 and D1b): the callout with the chance's chip, the
+    // header, and the chance read as one element, "62%" in place of the number and its sign,
+    // then its line and, under D1b, the late start.
+
+    @MainActor
+    func testLightMySchoolChance() throws {
+        try readScreen(picture: "light-myschool-chance", fixture: "tour-chance-no-delay", look: XCUIDevice.Appearance.light)
+    }
+
+    @MainActor
+    func testDarkMySchoolChance() throws {
+        try readScreen(picture: "dark-myschool-chance", fixture: "tour-chance-no-delay", look: XCUIDevice.Appearance.dark)
+    }
+
+    @MainActor
+    func testLightMySchoolChanceDelay() throws {
+        try readScreen(picture: "light-myschool-chance-delay", fixture: "tour-chance", look: XCUIDevice.Appearance.light)
+    }
+
+    @MainActor
+    func testDarkMySchoolChanceDelay() throws {
+        try readScreen(picture: "dark-myschool-chance-delay", fixture: "tour-chance", look: XCUIDevice.Appearance.dark)
     }
 }
 

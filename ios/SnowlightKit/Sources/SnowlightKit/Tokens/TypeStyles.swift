@@ -34,6 +34,13 @@
 // values. At 20 and 22 points the letters, spaces and figures of the system font still
 // differ one by one from the static Display cut once the whole line matches: the system's
 // font, a ruled difference (R21).
+//
+// The chance's three styles (route step 6, sheet D's D1 and D1b: the approved chance page's
+// hero, myschool-chance-light.html "HC") are not fitted yet: no simulator has drawn them. Each
+// tracking below is the CSS's value moved by what the measured style nearest in size and
+// weight moved (the day, 20 points semibold: CSS -0.25, measured -0.69; the status word, 68
+// points bold: CSS -2.6, measured -2.72), until the first macos-26 run's pictures give the
+// app's own ink to fit by R21 B1's method. The late start's line is `panelLine`, fitted.
 
 import SwiftUI
 import UIKit
@@ -74,6 +81,16 @@ enum TypeStyle {
     /// is the chip's.
     case chip
 
+    // My School's chance (route step 6): the approved chance page's hero, as sheet D draws it.
+
+    /// The big number: 82 points, heavy, CSS tracking -3.2, line box 68 (HC:16).
+    case chanceNumber
+    /// Its sign: 36 points, bold, CSS tracking -0.6, line box 36 (HC:17).
+    case chancePercent
+    /// The chance's line, "Chance of no school Tuesday": 20 points, semibold, CSS tracking
+    /// -0.3, line box 25 (HC:22).
+    case chanceLine
+
     var size: CGFloat {
         switch self {
         case .titlePage:
@@ -100,6 +117,12 @@ enum TypeStyle {
             return 15 // CSS:240 font: 600 15px/1
         case .chip:
             return 13.5 // CSS:244 font: 700 13.5px/1
+        case .chanceNumber:
+            return 82 // HC:16 font: 800 82px/68px
+        case .chancePercent:
+            return 36 // HC:17 font: 700 36px/36px
+        case .chanceLine:
+            return 20 // HC:22 font: 600 20px/25px
         }
     }
 
@@ -111,12 +134,14 @@ enum TypeStyle {
             return .regular
         case .subStrong:
             return .semibold
-        case .statusWord, .schoolName, .chip:
+        case .statusWord, .schoolName, .chip, .chancePercent:
             return .bold
-        case .day, .cardKey, .counts, .calloutName:
+        case .day, .cardKey, .counts, .calloutName, .chanceLine:
             return .semibold
         case .panelLine:
             return .regular
+        case .chanceNumber:
+            return .heavy // HC:16 font-weight 800
         }
     }
 
@@ -148,6 +173,12 @@ enum TypeStyle {
             return 0.00 // R21 measured; CSS -0.24 (CSS:240)
         case .chip:
             return -0.04 // R21 measured; CSS -0.1 (CSS:244)
+        case .chanceNumber:
+            return -3.34 // estimated, not fitted (the status word's move, -0.12 at 68, at 82); CSS -3.2 (HC:16)
+        case .chancePercent:
+            return -0.97 // estimated, not fitted (the system's own +0.37 at 36 taken off); CSS -0.6 (HC:17); one glyph, so no ink of it moves
+        case .chanceLine:
+            return -0.74 // estimated, not fitted (the day's move, -0.44, the same size and weight); CSS -0.3 (HC:22)
         }
     }
 
@@ -162,11 +193,11 @@ enum TypeStyle {
             return .subheadline
         case .sub, .subStrong:
             return .footnote
-        case .statusWord:
+        case .statusWord, .chanceNumber, .chancePercent:
             return .largeTitle
         case .schoolName:
             return .title2
-        case .day:
+        case .day, .chanceLine:
             return .title3
         case .panelLine, .calloutName:
             return .subheadline
@@ -197,12 +228,20 @@ enum TypeStyle {
             return 15 // H:39
         case .counts:
             return 22 // H:58
+        case .chanceNumber:
+            return 68 // HC:16
+        case .chancePercent:
+            return 36 // HC:17
+        case .chanceLine:
+            return 25 // HC:22
         }
     }
 
     /// The same weight, as UIKit names it, to read the font's height.
     var fontWeight: UIFont.Weight {
         switch weight {
+        case .heavy:
+            return UIFont.Weight.heavy
         case .bold:
             return UIFont.Weight.bold
         case .semibold:

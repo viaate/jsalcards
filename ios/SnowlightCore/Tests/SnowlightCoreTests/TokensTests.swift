@@ -202,6 +202,43 @@ final class TokensTests: XCTestCase {
         XCTAssertEqual(Shadows.stem(in: .light).bottom.alpha, 77) // 76.5, a half, so up
     }
 
+    /// The chance's marker and chip (route step 6, sheet D's D1): draft 3's script and style
+    /// sheet, written out a second time as they write them.
+    func testTheChanceMarkerAndChipAreTheDrafts() throws {
+        // JS:163: gauge(o.pct, { size: 34, sw: 4, color: '#12a594', track: '#0d0e12', trackOp: 0.10 }) by day,
+        // gauge(o.pct, { size: 34, sw: 3, color: '#5fe3cc', track: '#fff', trackOp: 0.2 }) at night.
+        XCTAssertEqual(Shadows.chanceRing(in: .light).track, cssColor("rgba(13,14,18,0.10)"))
+        XCTAssertEqual(Shadows.chanceRing(in: .light).track.alpha, 26) // 25.5, a half, so up
+        XCTAssertEqual(Shadows.chanceRing(in: .light).arc, cssColor("#12a594"))
+        XCTAssertEqual(Shadows.chanceRing(in: .light).arc, Tokens.color(.chance, in: .light))
+        XCTAssertEqual(Shadows.chanceRing(in: .dark).track, cssColor("rgba(255,255,255,0.2)"))
+        XCTAssertEqual(Shadows.chanceRing(in: .dark).arc, cssColor("#5fe3cc"))
+        XCTAssertEqual(Shadows.chanceRing(in: .dark).arc, Tokens.color(.chanceInk, in: .dark))
+        // CSS:235: html[data-theme="light"] .mk.chance .gauge; none at night.
+        let disc = try XCTUnwrap(Shadows.chanceDisc(in: .light))
+        XCTAssertEqual(disc.fill, cssColor("#fff"))
+        try assertShadow(disc.layers, "0 0 0 0.5px rgba(38,58,88,0.14), 0 3px 9px rgba(38,58,88,0.28)")
+        XCTAssertNil(Shadows.chanceDisc(in: .dark))
+        // CSS:236 (light: var(--ink), no shadow) and :231 (dark).
+        XCTAssertEqual(Shadows.chanceCore(in: .light).fill, Tokens.color(.ink, in: .light))
+        XCTAssertEqual(Shadows.chanceCore(in: .light).layers, [])
+        XCTAssertEqual(Shadows.chanceCore(in: .dark).fill, cssColor("#fff"))
+        try assertShadow(Shadows.chanceCore(in: .dark).layers, "0 0 0 2.5px rgba(0,0,0,0.65), 0 0 14px 5px rgba(255,255,255,0.22)")
+        // CSS:246-247: .chip.chance, and its dark form.
+        XCTAssertEqual(Shadows.chanceChip(in: .light).ground, cssColor("rgba(18,165,148,0.13)"))
+        XCTAssertEqual(Shadows.chanceChip(in: .light).ring, cssColor("rgba(18,165,148,0.55)"))
+        XCTAssertEqual(Shadows.chanceChip(in: .light).word, Tokens.color(.chanceInk, in: .light))
+        XCTAssertEqual(Shadows.chanceChip(in: .dark).ground, cssColor("rgba(95,227,204,0.16)"))
+        XCTAssertEqual(Shadows.chanceChip(in: .dark).ring, cssColor("rgba(95,227,204,0.62)"))
+        XCTAssertEqual(Shadows.chanceChip(in: .dark).word, cssColor("#8ff0de"))
+        // JS:174: pie(o.pct, { size: 14, color: DARK ? '#5fe3cc' : '#12a594', disc: 0.3 }), JS:53 fill-opacity.
+        XCTAssertEqual(Shadows.chancePie(in: .light).sector, cssColor("#12a594"))
+        XCTAssertEqual(Shadows.chancePie(in: .light).disc, cssColor("rgba(18,165,148,0.3)"))
+        XCTAssertEqual(Shadows.chancePie(in: .dark).sector, cssColor("#5fe3cc"))
+        XCTAssertEqual(Shadows.chancePie(in: .dark).disc, cssColor("rgba(95,227,204,0.3)"))
+        XCTAssertEqual(Shadows.chancePie(in: .dark).disc.alpha, 77) // 76.5, a half, so up
+    }
+
     func testTheCrestIsTheDrafts() throws {
         // CSS:288: .crest
         XCTAssertEqual(Shadows.crestTile(in: .light), cssColor("#fff"))

@@ -12,6 +12,12 @@
 // content a drawn gap above the 678 pt edge. The panel rests the draft's full content and
 // its drawn gap above that bottom, and the school's dot sits the drawn height above the
 // panel's rest. Every number is a length of Bands.swift.
+//
+// Under the chance (route step 6, sheet D's D1 and D1b) the panel rests where the approved
+// chance page draws it: 503 above the tab bar's top on the iPhone (its content runs on under
+// the tab bar, so it is the rest itself that is drawn, not a content and a gap), with the dot
+// 141 above the rest; on the closed Duo, in both layouts, where the status-only page rests,
+// with its dot, as the approved chance mock-up and sheet D's two Duo pages draw it.
 
 /// How the panel meets the system's controls.
 public enum PanelShape: Equatable, Hashable, Sendable, CaseIterable {
@@ -61,12 +67,13 @@ public struct PanelPlace: Equatable, Sendable {
     public let calloutTo: Double
 }
 
-/// The panel's place for a shape, with the details line shown or not, in a window
-/// `windowHeight` high whose content reports `bottomInset` at its bottom and whose safe
-/// area is `safeWidth` wide. Nil where the draft draws no place: Under the controls with
-/// details known (RD-19).
-public func panelPlace(shape: PanelShape, details: Bool, windowHeight: Double, bottomInset: Double,
+/// The panel's place for a shape and a rest (with the status alone, with the details line, or
+/// under the chance), in a window `windowHeight` high whose content reports `bottomInset` at
+/// its bottom and whose safe area is `safeWidth` wide. Nil where the draft draws no place:
+/// Under the controls with details known (RD-19).
+public func panelPlace(shape: PanelShape, rest kind: MySchoolModel.PanelRest, windowHeight: Double, bottomInset: Double,
                        safeWidth: Double) -> PanelPlace? {
+    let details = kind == MySchoolModel.PanelRest.details
     let roomBottom: Double
     let gap: Band
     let markerAboveRest: Band
@@ -77,6 +84,10 @@ public func panelPlace(shape: PanelShape, details: Bool, windowHeight: Double, b
         gap = details ? Band.gapBottomBarDetails : Band.gapBottomBarStatusOnly
         markerAboveRest = details ? Band.markerAboveRestBottomBarDetails : Band.markerAboveRestBottomBarStatusOnly
         margin = Bands.length(Band.marginBottomBar)
+        if kind == MySchoolModel.PanelRest.chance {
+            let rest = roomBottom - Bands.length(Band.chanceRestAboveBottomBar)
+            return place(rest: rest, markerAboveRest: Band.markerAboveRestBottomBarChance, margin: margin, safeWidth: safeWidth)
+        }
     case .outsideBeside:
         roomBottom = windowHeight
         gap = details ? Band.gapBesideDetails : Band.gapBesideStatusOnly
@@ -93,6 +104,12 @@ public func panelPlace(shape: PanelShape, details: Bool, windowHeight: Double, b
     }
     let content = details ? Bands.length(Band.draftContentDetails) : Bands.length(Band.draftContentStatusOnly)
     let rest = roomBottom - (content + Bands.length(gap))
+    return place(rest: rest, markerAboveRest: markerAboveRest, margin: margin, safeWidth: safeWidth)
+}
+
+/// The place for a rest: the dot the drawn height above it, the margins, the grabber centred
+/// on the safe area, and the callout kept inside it.
+private func place(rest: Double, markerAboveRest: Band, margin: Double, safeWidth: Double) -> PanelPlace {
     let edge = Bands.length(Band.calloutEdge)
     return PanelPlace(
         rest: rest,

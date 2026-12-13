@@ -211,6 +211,25 @@ enum Wanted {
     static let grabDark = Shade(red: 0x55, green: 0x57, blue: 0x5f)
     /// `closedChip`, the callout's chip, light: CSS:33 (the -ax5 picture is light only).
     static let chipLight = Shade(red: 0x17, green: 0x91, blue: 0xdc)
+
+    // The chance's marker (route step 6, sheet D's D1: SnowlightCore's Shadows.chanceRing and
+    // chanceCore, from d3t/app.js:163 and app.css:231, :235-236).
+    /// The chance marker's core: `ink` by day (CSS:236), white at night (CSS:231).
+    static let chanceCoreLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
+    static let chanceCoreDark = Shade(red: 0xff, green: 0xff, blue: 0xff)
+    /// The ring's arc: #12a594 by day, #5fe3cc at night (JS:163).
+    static let chanceArcLight = Shade(red: 0x12, green: 0xa5, blue: 0x94)
+    static let chanceArcDark = Shade(red: 0x5f, green: 0xe3, blue: 0xcc)
+    /// The ring's track: #0d0e12 at 0.10 over the white disc by day (#e6e6e7), white at 0.2
+    /// over the dark map's black at night (#333333) (JS:163, CSS:235), with, at night, the
+    /// dot's soft glow over it (CSS:231, 0 0 14px 5px white at 0.22): the draft's own pixel
+    /// at the point is #404040, 13 from the track alone, so the line wants the draft's pixel,
+    /// as lead ruling R23 M2 rules where the draft lays something over the token. Traced to
+    /// sheet D's design/app/sheet-d/png/d1-chance-dark.png and d1b-chance-delay-dark.png (2x)
+    /// at 40%, 17% (160.8, 148.6 pt): #404040, and the same in their 3x re-render with the
+    /// fixtures' words.
+    static let chanceTrackLight = Shade(red: 0xe6, green: 0xe6, blue: 0xe7)
+    static let chanceTrackDark = Shade(red: 0x40, green: 0x40, blue: 0x40)
 }
 
 /// The device the tab and tile places were measured on.
@@ -225,6 +244,9 @@ let tabBarY = 94
 /// The points of a My School picture drawn from a tour fixture, <look>-myschool-<variant>
 /// (M1 5.4), in its look; empty for a variant whose places are not written here.
 func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
+    if variant == "chance" || variant == "chance-delay" {
+        return mySchoolChancePoints(look: dark)
+    }
     guard ["closed", "details", "tomorrow", "closed-ax5"].contains(variant) else {
         return []
     }
@@ -271,6 +293,56 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if !details {
         points.append(NamedPoint(x: 50, y: 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
     }
+    return points
+}
+
+/// The points of the chance's pictures on the iPhone (route step 6, sheet D's D1 and D1b:
+/// <look>-myschool-chance and -chance-delay), in its look. The panel rests at 288 and the dot
+/// sits at 175, 147 (HC:9, :83; SnowlightCore's PanelPlace under the chance), the ring of the
+/// chance round it (34 round; its circle 14.7 from the dot by day with a 4 pt stroke, 15.2 at
+/// night with 3, JS:44, :163) and the dot in it (12 round by day, 16 at night, CSS:231, :236):
+///   - the panel's ground at 50%, 75% and the tab points at 94%, as on the closed screen;
+///   - the map's ground at 5%, 23% (20.1, 201.0 pt): `mapBg` within 8;
+///   - the dot at 43%, 17% (172.9, 148.6 pt, 2.7 from its centre): `ink` by day, white at
+///     night, within 12;
+///   - the ring's arc at 46%, 18% (184.9, 157.3 pt: 14.3 from the dot, 136 degrees round from
+///     12 o'clock, inside the arc of the fixture's 62%, which runs to 223 degrees): #12a594 by
+///     day, #5fe3cc at night, within 16;
+///   - the ring's track at 40%, 17% (160.8, 148.6 pt: 14.3 from the dot, at 264 degrees, past
+///     the arc): #e6e6e7 by day, #404040 at night (the track under the dot's glow), within 12;
+///   - the grabber at 50%, 34% (201.0, 297.2 pt; it is 295 to 300): `grab` within 16.
+/// No season card point: the chance's page draws none (R27 Q2 (b)). Each color was read off
+/// the draft's own render at the same point (the README's "The chance (route step 6)"): the
+/// dot #0d0e12 and #fefefe, the arc #12a594 and #6ae5cf (11 from #5fe3cc, its edge's blend),
+/// the track #e6e6e7 and #404040, the map #e6ebf2 and #000000, the grabber #d4d5da and #55575f.
+/// Judged on the device the places were measured on.
+func mySchoolChancePoints(look dark: Bool) -> [NamedPoint] {
+    let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
+    let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
+    let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
+    let core = pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark)
+    let arc = pick(Wanted.chanceArcLight, Wanted.chanceArcDark)
+    let track = pick(Wanted.chanceTrackLight, Wanted.chanceTrackDark)
+    let grab = pick(Wanted.grabLight, Wanted.grabDark)
+    var points = [
+        NamedPoint(x: 50, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere),
+    ]
+    for tab in tabs {
+        if tab.screen == "myschool" {
+            let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere))
+        } else {
+            let what = "the bar's glass over " + tab.screen + ", within 10 of the panel's sheet"
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere))
+        }
+    }
+    points += [
+        NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 43, y: 17, expect: .near(core, 12), what: "the chance marker's dot " + core.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 46, y: 18, expect: .near(arc, 16), what: "the chance ring's arc " + arc.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 40, y: 17, expect: .near(track, 12), what: "the chance ring's track " + track.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 50, y: 34, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
+    ]
     return points
 }
 
@@ -346,6 +418,30 @@ func mySchoolInkLines(variant: String) -> [InkLine] {
             InkLine(what: "Posted's words", top: 435, bottom: 457, left: 271, right: 392, first: 275.35, firstWithin: 1.05, last: 380.70, lastWithin: 1),
             InkLine(what: "the season card's line", top: 512, bottom: 534, left: 30, right: 345, first: 37.00, firstWithin: 1, last: 290.27, lastWithin: 2.53),
         ]
+    case "chance", "chance-delay":
+        // The chance (route step 6): sheet D's D1 and D1b (d1-chance-light.html,
+        // d1b-chance-delay-light.html) with the fixtures' words, through the same renderer at
+        // 3x, the same in either look to 0.03 pt. The panel rests at 288, so the district line
+        // sits 28 lower than on the closed screen. The district line and the late start's
+        // line are in `panelLine`, fitted (R21 B1, R22 F1): judged. The number, its sign and
+        // the chance's line are in the three new styles, whose tracking is not fitted yet
+        // (TypeStyles.swift): printed only, until the first run's pictures fit them.
+        var lines = [
+            InkLine(what: "the district line", top: 318, bottom: 338, left: 15, right: 330, first: 20.74, firstWithin: 1, last: 263.27, lastWithin: 2.43),
+            // "62", 96.55 wide: left aligned, 3 left of the content's edge; the sign's box
+            // begins at 120.6.
+            InkLine(what: "the chance's number", top: 430, bottom: 498, left: 10, right: 118.6, first: 19.86, firstWithin: 1, last: 116.41, lastWithin: 1, judged: false),
+            // "%", 29.12 wide: 4 right of the number, its top 1 below the number's.
+            InkLine(what: "the chance's sign", top: 431, bottom: 467, left: 118.6, right: 158, first: 121.98, firstWithin: 1, last: 151.10, lastWithin: 1, judged: false),
+            // "Chance of no school Tuesday", 249.56 wide: left aligned.
+            InkLine(what: "the chance's line", top: 506, bottom: 531, left: 15, right: 392, first: 20.58, firstWithin: 1, last: 270.14, lastWithin: 2.50, judged: false),
+        ]
+        if variant == "chance-delay" {
+            // "21% chance of a late start instead", 230.48 wide: left aligned, 12 under the
+            // chance's line (D1B:67).
+            lines.append(InkLine(what: "the late start's line", top: 543, bottom: 563, left: 15, right: 392, first: 20.92, firstWithin: 1, last: 251.40, lastWithin: 2.30))
+        }
+        return lines
     default:
         return []
     }
@@ -457,7 +553,18 @@ let duoClosed = "duo-closed-"
 ///     panel would be (215 to 251): `sheet` within 8 (in dark the panel's top gradient
 ///     there is within 6 of `sheet`).
 /// Every line is judged: the places were measured on the Duo.
+/// The chance's pictures (route step 6, sheet D's D1 and D1b: -myschool-chance and
+/// -chance-delay Beside the map, -chance-under Under the controls) rest where the closed ones
+/// do (140, the dot at 87; 134, the dot at 85), so they take the same points but for the
+/// season card's, which the chance's page does not draw: the dot at 38%, 13% (177.1, 88.1 pt)
+/// is the chance marker's (`ink` by day, white at night, within 12), and the ring's arc is
+/// printed: Beside the map at 39%, 15% (181.7, 101.7 pt: 16.2 from the dot at 175, 87, 155
+/// degrees round), Under the controls at 40%, 14% (186.4, 94.9 pt: 15.1 from the dot at 175,
+/// 85, 131 degrees round), each inside the ring's stroke and the arc of 62% (to 223 degrees).
 func duoMySchoolPoints(look dark: Bool, variant: String, page: Shade) -> [NamedPoint] {
+    if ["chance", "chance-delay", "chance-under"].contains(variant) {
+        return duoChancePoints(look: dark, under: variant == "chance-under", page: page)
+    }
     guard ["closed", "details", "closed-under"].contains(variant) else {
         return []
     }
@@ -481,6 +588,31 @@ func duoMySchoolPoints(look dark: Bool, variant: String, page: Shade) -> [NamedP
         NamedPoint(x: 38, y: details ? 12 : 13, expect: .near(marker, 12), what: "the closed marker's core " + marker.hex, judged: true),
         NamedPoint(x: 6, y: 54, expect: .near(fill, 8), what: "the season card, fill " + fill.hex, judged: true),
         NamedPoint(x: 41, y: details ? 18 : (under ? 21 : 22), expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: true),
+    ]
+    if under {
+        points.append(NamedPoint(x: 50, y: 21, expect: .near(sheet, 8), what: "no grabber centred on the whole panel: the sheet " + sheet.hex, judged: true))
+    }
+    return points
+}
+
+/// The points of the Duo's chance pictures (route step 6): see duoMySchoolPoints.
+func duoChancePoints(look dark: Bool, under: Bool, page: Shade) -> [NamedPoint] {
+    let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
+    let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
+    let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
+    let core = pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark)
+    let arc = pick(Wanted.chanceArcLight, Wanted.chanceArcDark)
+    let grab = pick(Wanted.grabLight, Wanted.grabDark)
+    var points = [
+        NamedPoint(x: 40, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex + ", left of the side controls", judged: true),
+        NamedPoint(x: 25, y: 94, expect: .near(sheet, 8), what: "no tab bar along the bottom: the panel's sheet " + sheet.hex, judged: true),
+        NamedPoint(x: 90, y: 66, expect: .awayFrom(page, 3), what: "the side tab platter's glass, at least 3 from the page", judged: false),
+        under
+            ? NamedPoint(x: 90, y: 40, expect: .near(sheet, 16), what: "Under the controls: the panel's sheet " + sheet.hex + " runs on under the side column", judged: true)
+            : NamedPoint(x: 90, y: 40, expect: .near(mapBg, 16), what: "Beside the map: the map's ground, mapBg " + mapBg.hex + ", runs on under the side column", judged: true),
+        NamedPoint(x: 38, y: 13, expect: .near(core, 12), what: "the chance marker's dot " + core.hex, judged: true),
+        NamedPoint(x: under ? 40 : 39, y: under ? 14 : 15, expect: .near(arc, 16), what: "the chance ring's arc " + arc.hex, judged: false),
+        NamedPoint(x: 41, y: under ? 21 : 22, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: true),
     ]
     if under {
         points.append(NamedPoint(x: 50, y: 21, expect: .near(sheet, 8), what: "no grabber centred on the whole panel: the sheet " + sheet.hex, judged: true))
