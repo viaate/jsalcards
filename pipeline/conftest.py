@@ -1,0 +1,12 @@
+"""Load the system's SQLite before any test module can load eccodes' own copy.
+
+The eccodes wheels bring eckitlib, which bundles SQLite 3.26.0 and is loaded into the process's
+global symbol scope. A process that loads it before Python's ``sqlite3`` binds every later SQLite
+call to 3.26.0, which lacks ``ALTER TABLE ... DROP COLUMN`` (3.35) and the rest that came after.
+Test modules import eccodes before snowlight (third-party imports sort first), so the package's
+own guard in ``snowlight/__init__.py`` cannot help them. This file sits above tests/ so pytest loads
+it before any test module, and outside the folders mypy checks, which would take it for a second
+module named conftest beside tests/places/conftest.py.
+"""
+
+import sqlite3  # noqa: F401 - bind the system's SQLite first
