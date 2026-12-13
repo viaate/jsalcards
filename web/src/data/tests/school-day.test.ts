@@ -388,6 +388,8 @@ describe('a school’s outlook', () => {
       timeZone: ZONE,
       // When the file was made, for the share cards' "As of".
       generatedAt: new Date(GENERATED),
+      // Its today is the file's first day.
+      fileDay: 0,
     });
     // The file's last day is today: tomorrow has none.
     expect(schoolOutlook(madeBefore(new Date('2026-01-13T18:00:00Z')))).toEqual({
@@ -396,6 +398,8 @@ describe('a school’s outlook', () => {
       neighbors: [],
       timeZone: ZONE,
       generatedAt: new Date('2026-01-13T17:40:00Z'),
+      // Its today is the file's second day.
+      fileDay: 1,
     });
   });
 

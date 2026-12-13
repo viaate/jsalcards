@@ -586,9 +586,12 @@ export function headlineDay(
  * next school day: through the weekend or the break, the hours after the school's own midnight
  * before that pass included (about three in the east). Whatever the school's own calendar, the
  * next chance the file gives shows then, on the day before the day it is for, and never sooner.
- * False where a chance is given, where there is no outlook (no file, a stale one, no entry),
- * where a day is decided, and where the school's clock cannot be read: the panels then say
- * nothing in the chance's place.
+ * A tomorrow not in the file counts only where the school's today is past the file's first day
+ * (Outlook.fileDay): after its midnight, before the pass that writes its tomorrow. A file of one
+ * day alone (the schema allows it; the pipeline writes two) never shows a tomorrow's chance, so
+ * nothing is said of one from it. False where a chance is given, where there is no outlook (no
+ * file, a stale one, no entry), where a day is decided, and where the school's clock cannot be
+ * read: the panels then say nothing in the chance's place.
  */
 export function waitsForNextDay(
   outlook: Outlook,
@@ -603,11 +606,14 @@ export function waitsForNextDay(
     // A clock this browser cannot read: no chance shows for any day, so nothing is said of one.
     return false;
   }
-  return [outlook.today, outlook.tomorrow].every(
-    (day) =>
-      day === null ||
-      day.state === 'no_threat' ||
-      (day.day !== undefined && underWay(day.day, now, timeZone, day.detail?.busesAt ?? null)),
+  // Its tomorrow not in the file: written by the next pass only where the file holds more than
+  // the school's today (its yesterday too, after its midnight).
+  const pending = (outlook.fileDay ?? 0) > 0;
+  return [outlook.today, outlook.tomorrow].every((day) =>
+    day === null
+      ? pending
+      : day.state === 'no_threat' ||
+        (day.day !== undefined && underWay(day.day, now, timeZone, day.detail?.busesAt ?? null)),
   );
 }
 

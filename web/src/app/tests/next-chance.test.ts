@@ -42,10 +42,12 @@ import type { SchoolView } from '../school';
 const LINE = 'The next chance of no school shows here the day before the day it is for.';
 
 const EASTERN = 'America/New_York';
-const STAMP: DirectoryStamp = { generated_on: '2026-10-14', schools: 3, districts: 2 };
+const STAMP: DirectoryStamp = { generated_on: '2026-10-14', schools: 3, districts: 3 };
 const DISTRICTS = [
   { index: 0, id: '4799990', name: 'Test Ridge' },
   { index: 1, id: '4799991', name: 'Test Valley' },
+  // A district the directory lists with no school of its own, and the file gives a day for.
+  { index: 2, id: '4799992', name: 'Test Hollow' },
 ] as const;
 
 function record(index: number, id: string, name: string, district: 0 | 1): SchoolRecord {
@@ -191,6 +193,12 @@ const WEEKEND: readonly Day[] = [{ day: '2026-12-12' }, { day: '2026-12-13' }];
 const SUNDAY: readonly Day[] = [{ day: '2026-12-13' }, { day: '2026-12-14', chance: 0.02 }];
 /** The Wednesday before Thanksgiving, then Thanksgiving: the eve of a break. */
 const EVE: readonly Day[] = [{ day: '2026-11-25', chance: 0.03 }, { day: '2026-11-26' }];
+/**
+ * Friday alone: a file of one day, as the schema allows (PredictionsFile.days, min_length=1) and
+ * the pipeline never writes (calendar.py forecast_days writes two). No next day's chance would
+ * ever show from it the day before, so the line is never said from it.
+ */
+const FRIDAY_ALONE: readonly Day[] = [{ day: '2026-12-11', chance: 0.06 }];
 
 /** Friday 7:15 AM Eastern, before the day is under way. */
 const FRIDAY_715 = '2026-12-11T12:15:00Z';
@@ -276,6 +284,8 @@ describe('a school panel with no chance for now says when the next one shows', (
     const overnight = panel(SUNDAY_100, night);
     expect(overnight.chance).toBeNull();
     expect(overnight.waitLine).toBe(LINE);
+    // Its Sunday is the file's second day: Monday is not in the file yet, and the next pass writes it.
+    expect(night?.fileDay).toBe(1);
     // The first pass after midnight Pacific holds Monday: its chance, and no line.
     const sunday = panel('2026-12-13T08:15:00Z', outlookAt('2026-12-13T08:15:00Z', SUNDAY));
     expect(sunday.chance?.meaning).toBe('Chance of no school Monday');
@@ -351,6 +361,18 @@ describe('a school panel with no chance for now says when the next one shows', (
     expect(view.chance).toBeNull();
     expect(view.waitLine ?? null).toBeNull();
   });
+
+  it('never says it from a file of one day, which shows no next day’s chance the day before', () => {
+    const early = panel(FRIDAY_715, outlookAt(FRIDAY_715, FRIDAY_ALONE));
+    expect(early.chance?.number).toBe('6');
+    const late = outlookAt(FRIDAY_841, FRIDAY_ALONE);
+    const view = panel(FRIDAY_841, late);
+    expect(view.chance).toBeNull();
+    expect(view.waitLine ?? null).toBeNull();
+    // Its Friday is the file's first and only day: no tomorrow, and none to come from it.
+    expect(late?.tomorrow).toBeNull();
+    expect(late?.fileDay).toBe(0);
+  });
 });
 
 describe('waitsForNextDay', () => {
@@ -366,9 +388,16 @@ describe('waitsForNextDay', () => {
     expect(waitsForNextDay(outlookAt(FRIDAY_715, FRIDAY), NOTHING, new Date(FRIDAY_715))).toBe(
       false,
     );
-    // A clock ahead of the file (Guam's, after 7:30 AM): today under way, tomorrow not in the
-    // file until the next pass that day. The next chance still shows the day before its day.
-    expect(waitsForNextDay({ ...friday, tomorrow: null }, NOTHING, now)).toBe(true);
+    // A clock ahead of the file (Guam's, after 7:30 AM): today under way and the file's second
+    // day, tomorrow not in the file until the next pass that day. The next chance still shows
+    // the day before its day.
+    expect(waitsForNextDay({ ...friday, tomorrow: null, fileDay: 1 }, NOTHING, now)).toBe(true);
+    // The same today as the file's first day, with no tomorrow: a file of one day, which never
+    // shows a next day's chance the day before it. Read as such where it is not said.
+    expect(waitsForNextDay({ ...friday, tomorrow: null }, NOTHING, now)).toBe(false);
+    const unsaid: Outlook = { today: friday.today, tomorrow: null, timeZone: friday.timeZone };
+    expect(waitsForNextDay(unsaid, NOTHING, now)).toBe(false);
+    expect(friday.fileDay).toBe(0);
     // A day decided by a posted status: never.
     expect(waitsForNextDay(friday, { today: true, tomorrow: false }, now)).toBe(false);
     expect(waitsForNextDay(friday, { today: false, tomorrow: true }, now)).toBe(false);
@@ -455,6 +484,39 @@ describe('the district panel says it the same way, by the same rule', () => {
       replay: { day: '2026-01-16', lookup: () => null },
     });
     expect(past?.waitLine).toBeNull();
+    // A file of one day: no next day's chance would show the day before it.
+    expect(district(FRIDAY_841, fileAt(FRIDAY_841, FRIDAY_ALONE)).waitLine).toBeNull();
+  });
+
+  it('says nothing for a district with no school of its own: it gives no chance on any day', () => {
+    for (const [iso, days] of [
+      [FRIDAY_841, FRIDAY],
+      [SATURDAY_540, WEEKEND],
+    ] as const) {
+      const hollow = districtView({
+        id: DISTRICTS[2].id,
+        directory: DIRECTORY,
+        settled: true,
+        records: RECORDS,
+        live: { closings: null, covered: null, predictions: fileAt(iso, days) },
+        shipped: true,
+        now: new Date(iso),
+        timeZone: 'America/Chicago',
+      });
+      expect(hollow?.count).toBe(0);
+      // Its entry in the file waits for the next school day as the others do: its panel still
+      // says nothing, as no chance ever shows in it.
+      const outlook = schoolOutlook({
+        district: DISTRICTS[2].index,
+        directory: STAMP,
+        shipped: true,
+        predictions: fileAt(iso, days),
+        now: new Date(iso),
+      });
+      expect(waitsForNextDay(outlook, NOTHING, new Date(iso))).toBe(true);
+      expect(hollow?.chance).toBeNull();
+      expect(hollow?.waitLine).toBeNull();
+    }
   });
 });
 
@@ -512,5 +574,30 @@ describe('the area panel says it the same way, by the same rule', () => {
       replay: { day: '2026-01-16', lookup: () => null },
     });
     expect(past?.waitLine).toBeNull();
+    // A file of one day: no next day's chance would show the day before it.
+    expect(area(FRIDAY_841, fileAt(FRIDAY_841, FRIDAY_ALONE)).waitLine).toBeNull();
+  });
+
+  it('says nothing while a school of it could not be read, once reading is done', () => {
+    // TEST VALLEY HIGH's record could not be read: its status is not known, so neither is the
+    // area's, and no chance shows either.
+    const records = new Map(RECORDS);
+    records.set(SCHOOLS[2].id, null);
+    const view = areaView({
+      zip: AREA.zip,
+      hint: null,
+      area: AREA,
+      records,
+      settled: true,
+      live: { closings: null, covered: null, predictions: fileAt(FRIDAY_841, FRIDAY) },
+      shipped: true,
+      now: new Date(FRIDAY_841),
+      timeZone: 'America/Chicago',
+    });
+    expect(view?.unread).not.toBeNull();
+    expect(view?.chance).toBeNull();
+    expect(view?.waitLine).toBeNull();
+    // With every record read, the same area says it.
+    expect(area(FRIDAY_841, fileAt(FRIDAY_841, FRIDAY)).waitLine).toBe(LINE);
   });
 });

@@ -308,6 +308,12 @@ export type Outlook = {
   readonly timeZone: string;
   /** When the predictions file it is read from was made. */
   readonly generatedAt?: Date;
+  /**
+   * Which of the file's days is the school's today: 0 for its first. Past 0 only after the
+   * school's midnight, before the pass that writes its tomorrow (chance.ts waitsForNextDay);
+   * absent, as 0.
+   */
+  readonly fileDay?: number;
 } | null;
 
 export interface OutlookInput {
@@ -415,5 +421,6 @@ export function schoolOutlook(input: OutlookInput): Outlook {
     timeZone,
     // When the file was made: the share cards say the chance as of then (app/share-card.ts).
     ...(generated === null ? {} : { generatedAt: generated }),
+    fileDay: at,
   };
 }
