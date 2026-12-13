@@ -316,6 +316,40 @@ describe('reading the detail files', () => {
     expect(await source.get('A1900000')).toMatchObject({ index: 0 });
   });
 
+  it('fails a read the server answers with an error or a wait it asks for, to be asked again, and takes a 404 as its word', async () => {
+    const index = {
+      schema_version: 1,
+      directory: STAMP,
+      shards: 1,
+      first_ids: ['010000500870'],
+      files: ['0.abcdefabcd.json'],
+    };
+    const answers: (() => Response)[] = [
+      () => jsonResponse({}, 503),
+      () => jsonResponse(index),
+      () => jsonResponse({}, 500),
+      () => jsonResponse({}, 429),
+      () => jsonResponse({}, 408),
+      () => jsonResponse({}, 404),
+    ];
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(answers.shift()?.() ?? jsonResponse(shard([PRIVATE_ROW]))),
+    );
+    const source = createDetailsSource(
+      createDataFiles(['schools/details/index.0123456789.json'], ROOT),
+      fetchImpl,
+    );
+    // The index answered with a server's error, then the shard three times: no answer each time.
+    await expect(source.get('A1900000')).rejects.toThrow('HTTP 503');
+    await expect(source.get('A1900000')).rejects.toThrow('HTTP 500');
+    await expect(source.get('A1900000')).rejects.toThrow('HTTP 429');
+    await expect(source.get('A1900000')).rejects.toThrow('HTTP 408');
+    // A 404 is the server's word: no such school, for now.
+    expect(await source.get('A1900000')).toBeNull();
+    expect(await source.get('A1900000')).toMatchObject({ index: 0 });
+    expect(fetchImpl).toHaveBeenCalledTimes(7);
+  });
+
   it('asks again for a file that could not be read, and keeps what was read', async () => {
     const index = {
       schema_version: 1,

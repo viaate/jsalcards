@@ -426,9 +426,10 @@ export interface ClosingsReader extends PollPace {
   /** The newest file taken so far, or null. */
   readonly current: ClosingsFile | null;
   /**
-   * Whether the last read to settle got no answer: its request failed, its body stopped coming,
-   * or it brought nothing within LIVE_READ_TIMEOUT_MS. A server's answer of any kind, come whole,
-   * is one, the file or not (files.ts hearing).
+   * Whether the last read to settle got no answer: its request failed, the server answered with
+   * an error or asked to be asked later (files.ts noAnswer), its body stopped coming, or it brought
+   * nothing within LIVE_READ_TIMEOUT_MS. Any other answer, come whole, is one, the file or not
+   * (files.ts hearing).
    */
   readonly unanswered: boolean;
   /**

@@ -572,6 +572,28 @@ describe('the page\u2019s one reader of the closings file', () => {
     expect(reader.current?.generated_at).toBe(AT_47.generated_at);
   });
 
+  it('counts a server\u2019s error or a wait it asks for as no answer, and a 404 as one', async () => {
+    const reader = closingsReader(createDataFiles(['live/closings.json'], ROOT));
+    const answers: (() => Promise<Response>)[] = [
+      () => Promise.resolve(jsonResponse({}, 503)),
+      () => Promise.resolve(jsonResponse({}, 404)),
+      () => Promise.resolve(jsonResponse({}, 502)),
+      () => Promise.resolve(jsonResponse({}, 403)),
+      () => Promise.resolve(jsonResponse({}, 429)),
+      () => Promise.resolve(jsonResponse(AT_47)),
+    ];
+    const fetchImpl = vi.fn(
+      () => answers.shift()?.() ?? Promise.reject(new TypeError('Failed to fetch')),
+    );
+    const said: boolean[] = [];
+    for (let i = 0; i < 6; i++) {
+      await reader.read({ fetch: fetchImpl, force: true });
+      said.push(reader.unanswered);
+    }
+    expect(said).toEqual([true, false, true, false, true, false]);
+    expect(reader.current?.generated_at).toBe(AT_47.generated_at);
+  });
+
   it('counts a body that stops coming as no answer, and one that comes whole, JSON or not, as one', async () => {
     const reader = closingsReader(createDataFiles(['live/closings.json'], ROOT));
     const answers: (() => Promise<Response>)[] = [

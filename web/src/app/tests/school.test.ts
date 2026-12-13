@@ -567,6 +567,53 @@ describe('watchSchool', () => {
     fetchImpl.mockRestore();
   });
 
+  it('reads the closings file and the covered file again soon when the server answers them with an error, as with none', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOON);
+    const meta = testMeta([
+      { id: '010000500870', name: 'A', lon: 0, lat: 0, district: 0 },
+      { id: '010000500871', name: 'B', lon: 0, lat: 0, district: 0 },
+      { id: 'ZZ000001', name: 'C', lon: 0, lat: 0, district: -1 },
+    ]);
+    const closings = testClosings('2026-01-12T17:40:00Z', meta, [testDay('2026-01-12', [[2, 0]])]);
+    // Each file answered first with a server's error (a host overloaded, a deploy in flight).
+    const asked = new Map<string, number>();
+    const fetchImpl = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      const count = (asked.get(url) ?? 0) + 1;
+      asked.set(url, count);
+      if (count === 1)
+        return Promise.resolve(jsonResponse({}, url.includes('covered') ? 502 : 503));
+      return Promise.resolve(
+        jsonResponse(url.includes('covered') ? { schema_version: 1 } : closings),
+      );
+    });
+    const views: (SchoolView | null)[] = [];
+    const stop = watchSchool({
+      files: createDataFiles(
+        ['live/closings.json', 'live/covered.json', 'schools/details/index.0123456789.json'],
+        ROOT,
+      ),
+      details: details({ ...PRIVATE, directory: closings.directory }),
+      id: PRIVATE.id,
+      hint: null,
+      onView: (view) => views.push(view),
+      now: () => NOON,
+      timeZone: () => 'America/Chicago',
+    });
+    onTestFinished(stop);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(views.at(-1)).toMatchObject({ loading: false, status: [] });
+    // A second later, well before the next poll, both are read again and the day shows.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect([...asked.values()]).toEqual([2, 2]);
+    expect(views.at(-1)).toMatchObject({
+      status: [{ tone: 'closed', headline: copy.statusLine.closed.today }],
+    });
+    stop();
+    fetchImpl.mockRestore();
+  });
+
   it('reads the live files again while open, and stops when asked', async () => {
     vi.useFakeTimers();
     const files = createDataFiles(

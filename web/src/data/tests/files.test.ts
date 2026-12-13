@@ -9,6 +9,9 @@ import {
   fetchData,
   fetchFile,
   fetchJson,
+  hearing,
+  noAnswer,
+  readJsonFile,
   readsPastWorker,
   withLiveRoot,
 } from '../files';
@@ -197,6 +200,58 @@ describe('reading a file', () => {
       Promise.reject(new DOMException('Aborted', 'AbortError')),
     );
     await expect(aborted).rejects.toThrow('Aborted');
+  });
+});
+
+describe('telling an answer from none', () => {
+  it('takes a server\u2019s error, or a wait it asks for, as no answer, and any other answer as one', () => {
+    expect([500, 502, 503, 504, 408, 429].map(noAnswer)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect([200, 204, 301, 304, 400, 401, 403, 404, 410].map(noAnswer)).toEqual(
+      Array.from({ length: 9 }, () => false),
+    );
+  });
+
+  it('reads a JSON file: null for a 404 or a body that is not JSON, and fails without an answer', async () => {
+    const parse = (value: unknown): unknown => value;
+    const answer =
+      (response: Response): Fetch =>
+      () =>
+        Promise.resolve(response);
+    const url = `${ROOT}schools/details/index.json`;
+    expect(await readJsonFile(url, parse, answer(jsonResponse({ a: 1 })), 1_000)).toEqual({ a: 1 });
+    expect(await readJsonFile(url, parse, answer(jsonResponse({}, 404)), 1_000)).toBeNull();
+    expect(
+      await readJsonFile(url, parse, answer(new Response('<html>', { status: 200 })), 1_000),
+    ).toBeNull();
+    for (const status of [500, 503, 408, 429]) {
+      await expect(
+        readJsonFile(url, parse, answer(jsonResponse({}, status)), 1_000),
+      ).rejects.toThrow(`HTTP ${String(status)}`);
+    }
+    await expect(
+      readJsonFile(url, parse, () => Promise.reject(new TypeError('Failed to fetch')), 1_000),
+    ).rejects.toThrow('Failed to fetch');
+  });
+
+  it('hears an answer once it has come whole, but not a server\u2019s error or a wait it asks for', async () => {
+    const heard: number[] = [];
+    for (const status of [200, 404, 403, 503, 500, 429, 408]) {
+      const fetchImpl = hearing(
+        () => Promise.resolve(jsonResponse({}, status)),
+        () => heard.push(status),
+      );
+      const response = await fetchImpl(`${ROOT}live/closings.json`);
+      // Handed on as it came, heard or not.
+      expect(response.status).toBe(status);
+    }
+    expect(heard).toEqual([200, 404, 403]);
   });
 });
 

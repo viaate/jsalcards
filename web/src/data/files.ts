@@ -211,9 +211,20 @@ export async function fetchBytes(
 export const READ_TIMEOUT_MS = 20_000;
 
 /**
+ * Whether a server's answer is none to go by, as a failed request is none: an error of the
+ * server's own (5xx), or an answer asking to be asked again later (408, 429), as a host does
+ * while it is overloaded or a deploy is in flight. A read that gets one is read again as one
+ * that got no answer; any other answer, a 404 among them, is the server's word on the file.
+ */
+export function noAnswer(status: number): boolean {
+  return status >= 500 || status === 408 || status === 429;
+}
+
+/**
  * The JSON file at `url`, parsed by `parse`; null for an answer that is not such a file (one that
- * is not a success, or not JSON). Rejects when it gets no answer: a failed request, a body that
- * stops coming, or none, body and all, within `ms`.
+ * is not a success, or not JSON). Rejects when it gets no answer: a failed request, a server's
+ * error or a wait it asks for (noAnswer), a body that stops coming, or none, body and all, within
+ * `ms`.
  */
 export async function readJsonFile<T>(
   url: string,
@@ -230,6 +241,7 @@ export async function readJsonFile<T>(
     const response = await fetchImpl(url, { signal: controller.signal });
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
+      if (noAnswer(response.status)) throw new Error(`${url}: HTTP ${String(response.status)}`);
       return null;
     }
     value = await response.json();
@@ -251,13 +263,14 @@ export async function readJsonFile<T>(
  * `fetchImpl`, telling `heard` once the server has answered in full: at once for an answer that
  * is not a success, once its body has come for one that is. A request that fails, or a body that
  * stops coming (a worker stopped as it answered), is no answer: the fetch fails, as it would have
- * when the body was read.
+ * when the body was read. A server's error, or a wait it asks for (noAnswer), is none either: it
+ * is handed on, unheard.
  */
 export function hearing(fetchImpl: Fetch, heard: () => void): Fetch {
   return async (input, init) => {
     const response = await fetchImpl(input, init);
     if (!response.ok) {
-      heard();
+      if (!noAnswer(response.status)) heard();
       return response;
     }
     const body = await response.arrayBuffer();
