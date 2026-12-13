@@ -11,11 +11,15 @@ import Foundation
 //   record         { row: the details row in recordOf's order, shown: S3's shown name,
 //                    district_shown: S3's district name } (either name may be null or left out);
 //   closings       live/closings.json as an object (its directory stamp is the record's);
-//   season         live/season.json as an object, or null for none.
+//   season         live/season.json as an object, or null for none;
+//   predictions    predictions/latest.json as an object, or null or left out for none (from
+//                  route step 1b; a fixture that has one gives as `school_zone` the zone the
+//                  panel tells from it, `toldSchoolZone`, which MySchoolChanceTests holds).
 //
 // Every zone is checked as every zone of the app is (`isTimeZone`): a name off the app's list
 // makes the whole fixture refused, so the tour fails rather than show a guessed clock. A
-// closings or season file the site would refuse is had as none, as the site has it.
+// closings, season or predictions file the site would refuse is had as none, as the site has
+// it.
 
 extension MySchoolInput {
     /// The input a fixture holds, or nil where it does not read. `viewerZone`, when given,
@@ -45,8 +49,13 @@ extension MySchoolInput {
         if season != JSONValue.null {
             seasonFile = parseSeason(season)
         }
+        var predictions: PredictionsFile?
+        if let file = fields["predictions"], file != JSONValue.null {
+            predictions = parsePredictions(file)
+        }
         return MySchoolInput(
             closings: parseClosings(closings),
+            predictions: predictions,
             season: seasonFile,
             school: school,
             record: row,

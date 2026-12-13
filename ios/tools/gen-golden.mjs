@@ -388,6 +388,82 @@ function answerTable() {
   };
 }
 
+/**
+ * A piece of the site restated here: lines the generator runs as the site runs them, because
+ * they sit inside a function that reads the network and the page (school.ts watchSchool) and
+ * cannot be called in plain Node. The lines, as written, must still be in the site's file once,
+ * or the restatement is stale and the family stops (exit 1: restate them again); their place
+ * and sha256 are printed on every run, so a change of them is seen.
+ */
+function restated(file, name, text) {
+  const site = readFileSync(join(REPO, ...file.split('/')), 'utf8');
+  const at = site.indexOf(text);
+  if (at < 0 || site.indexOf(text, at + 1) >= 0) {
+    throw new Stop(EXIT_DIFFERS, `${file}: the lines of ${name} that gen-golden.mjs restates are not there once, as written: restate them again`);
+  }
+  const from = site.slice(0, at).split('\n').length;
+  const to = from + text.split('\n').length - 1;
+  say(`restated: ${name}, ${file}:${from}-${to}, sha256 ${createHash('sha256').update(text).digest('hex')}`);
+}
+
+/**
+ * The lines of school.ts watchSchool's show() that school-chance restates, exactly as the site
+ * writes them: the outlook, the school's zone, its status, its view and the panel's next turn.
+ */
+const WATCH_SCHOOL = 'web/src/app/school.ts';
+const WATCH_OUTLOOK = `    const outlook =
+      record === null
+        ? null
+        : schoolOutlook({
+            district: record.district?.index ?? null,
+            school: record.district === null ? record.index : null,
+            directory: record.directory,
+            shipped: files.has(PUBLISHED_PATHS.predictions),
+            predictions: live.predictions,
+            now: at,
+          });`;
+const WATCH_ZONE = `    const told: ToldZones =
+      record === null ? null : toldZones(files, record.directory, live.predictions);
+    let zone: string | null = null;
+    if (record !== null) {
+      zone =
+        told === undefined
+          ? unreadZoneOf(record.state)
+          : told === null
+            ? null
+            : zoneOf(told, record.index, record.district?.index ?? -1);
+    }`;
+const WATCH_STATUS = `    const status =
+      record === null
+        ? NO_STATUS
+        : schoolStatus({
+            school: record.index,
+            directory: record.directory,
+            closings: live.closings,
+            covered: live.covered,
+            now: at,
+            timeZone: zone,
+          });`;
+const WATCH_VIEW = `    const view = schoolView({
+      id,
+      hint,
+      record,
+      settled,
+      status,
+      outlook,
+      steps,
+      zone,
+      closings: live.closings,
+      nearbyZones: { told, districtOf },
+      names,
+      now: at,
+      timeZone: timeZone(),
+      replay,
+      season,
+    });`;
+const WATCH_TURN = `      const lights = nearbyTurn(record, zone, { told, districtOf }, at);
+      turn.set(earlier(nextTurn(outlook, latestZone(record.state), at), lights), at);`;
+
 /** The map-view family's rounding (see the family): degrees and zooms to 1e-7, world units to 1e-10. */
 const MAP_VIEW_DEGREES = 1e7;
 const MAP_VIEW_WORLD = 1e10;
@@ -1790,6 +1866,201 @@ const FAMILIES = [
       return [
         ['directory', TOUR_DIRECTORY],
         ...[...files].map(([key, { line }]) => ['file', key, ...line]),
+        ...answers.lines(),
+        ...caseLines,
+      ];
+    },
+  },
+  {
+    // My School with the chances file (route-to-phone step 1b): the school panel as
+    // watchSchool shows it, its lines restated (restated(): the outlook, the school's zone, its
+    // status, its view and its next turn, each printed with its sha256), for a build that
+    // ships the predictions file (the app always reads it), with no directory read (no
+    // names: no neighbour's reason, LR-18) and settled. The four tour fixtures (closed,
+    // details, tomorrow, chance: their closings, season and record) by the examples
+    // predictions file or none read yet (the unread zone), over a sweep of 16 moments; the
+    // closed one with two more records (a private school, and the tour's with two nearby
+    // schools); the closed and chance ones by the examples file stamped at 7:00 AM in Chicago
+    // ("late"), across the buses and 7:30 AM; the chance one in two more viewer zones. The
+    // kinds of case:
+    // ["fixture", key, path]: a tour fixture by its path under Fixtures/;
+    // ["predictions", key, path, base, changes]: a predictions file as chance-view names one
+    //   (withChanges), or all three null for none read;
+    // ["record", key, row]: a details row in recordOf's order; null for the fixture's own;
+    // ["latest", state, latestZone(state), nextTurn(null, latestZone(state), at)]: the
+    //   chance's clock with no outlook, for each state (and some traps), at the examples
+    //   file's generated_at; a zone the site hands back that is not text is written null;
+    // ["answer", index, [zone, lines, decided, chance, mapDay, light]]: every distinct answer
+    //   once: the school's zone as the panel tells it; its status lines as [tone, dated];
+    //   schoolLines' decided [today, tomorrow]; the chance section's headline [day, number,
+    //   meaning, delay] or null; the school's map day; its light (litStatus);
+    // ["case", fixture, predictions, record, school, now, viewer, turn, answer]: turn the
+    //   panel's next turn (earlier(nextTurn(...), nearbyTurn(...))), an instant or null.
+    family: 'school-chance',
+    minCases: 200,
+    maxBytes: 40_000,
+    modules: ['app/school.ts', 'app/chance.ts', 'data/live.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/closings.ts', 'data/season.ts', 'data/details.ts'],
+    cases: (site) => {
+      const { schoolView, schoolLines, nearbyTurn, earlier } = site['app/school.ts'];
+      const { nextTurn, latestZone } = site['app/chance.ts'];
+      const { toldZones } = site['data/live.ts'];
+      const { schoolOutlook, schoolStatus } = site['data/school-day.ts'];
+      const { unreadZoneOf, zoneOf, mapDay, parsePredictions } = site['data/map-day.ts'];
+      const { parseClosings, litStatus } = site['data/closings.ts'];
+      const { parseSeason } = site['data/season.ts'];
+      const { recordOf } = site['data/details.ts'];
+      for (const [name, text] of [['the outlook', WATCH_OUTLOOK], ["the school's zone", WATCH_ZONE], ['the status', WATCH_STATUS], ['the view', WATCH_VIEW], ['the next turn', WATCH_TURN]]) {
+        restated(WATCH_SCHOOL, `watchSchool, ${name}`, text);
+      }
+      // A build's files, as watchSchool asks them: this one ships the predictions file. A
+      // fresh object, so no zones are held for it (live.ts zonesHeld) and no reader of its own.
+      const SHIPPED = { has: () => true };
+
+      const FIXTURES = ['tour-closed', 'tour-details', 'tour-tomorrow', 'tour-chance'];
+      const fixtures = new Map(FIXTURES.map((key) => [key, tourFixture(key)]));
+      const EXAMPLES = 'schemas/examples/synthetic-predictions.json';
+      const examples = fixture(EXAMPLES);
+      const predictions = new Map([
+        ['examples', { line: [EXAMPLES, null, []], raw: examples }],
+        ['late', { line: [null, 'examples', [[['generated_at'], '2027-01-12T13:00:00Z']]], raw: withChanges(examples, [[['generated_at'], '2027-01-12T13:00:00Z']]) }],
+        ['none', { line: [null, null, null], raw: null }],
+      ]);
+      const tourRow = fixtures.get('tour-closed').record.row;
+      const privateRow = ['0000000A', 'Synthetic Private School E', 0x01, null, null, null, null, null, 'GA', null, null, 'PK', '12', null, null, []];
+      const nearbyRow = made(tourRow, (row) => {
+        row[15] = [
+          [0, '000000000001', 'Synthetic Elementary School A', 1200, -84.39, 33.75],
+          [4, '0000000A', 'Synthetic Private School E', 5100, -157.86, 21.31],
+        ];
+      });
+      const records = new Map([['fixture', null], ['private', privateRow], ['nearby', nearbyRow]]);
+
+      const answers = answerTable();
+      const caseLines = [];
+      let said = 0;
+      const one = (fixtureKey, predictionsKey, recordKey, now, viewer) => {
+        const tour = fixtures.get(fixtureKey);
+        const row = records.get(recordKey) ?? tour.record.row;
+        const school = recordKey === 'private' ? 4 : tour.school;
+        const closings = parseClosings(copyOf(tour.closings));
+        if (closings === null) throw new Stop(EXIT_CANNOT_LOAD, `school-chance: the site refuses ${fixtureKey}'s closings`);
+        const season = tour.season === null ? null : parseSeason(copyOf(tour.season));
+        const raw = predictions.get(predictionsKey).raw;
+        const file = raw === null ? null : parsePredictions(copyOf(raw));
+        const record = recordOf(row, school, closings.directory);
+        const at = new Date(now);
+        // watchSchool's show(), restated (WATCH_OUTLOOK, WATCH_ZONE, WATCH_STATUS, WATCH_VIEW).
+        const outlook = schoolOutlook({
+          district: record.district?.index ?? null,
+          school: record.district === null ? record.index : null,
+          directory: record.directory,
+          shipped: SHIPPED.has(),
+          predictions: file,
+          now: at,
+        });
+        const told = toldZones(SHIPPED, record.directory, file);
+        const zone =
+          told === undefined ? unreadZoneOf(record.state) : told === null ? null : zoneOf(told, record.index, record.district?.index ?? -1);
+        const status = schoolStatus({ school: record.index, directory: record.directory, closings, covered: null, now: at, timeZone: zone });
+        const view = schoolView({
+          id: record.id,
+          hint: null,
+          record,
+          settled: true,
+          status,
+          outlook,
+          steps: null,
+          zone,
+          closings,
+          nearbyZones: { told, districtOf: null },
+          names: null,
+          now: at,
+          timeZone: viewer,
+          replay: null,
+          season,
+        });
+        // The panel's next turn (WATCH_TURN).
+        const lights = nearbyTurn(record, zone, { told, districtOf: null }, at);
+        const turn = earlier(nextTurn(outlook, latestZone(record.state), at), lights);
+        const { decided } = schoolLines({
+          id: record.id,
+          status,
+          outlook,
+          zone,
+          closings,
+          names: null,
+          now: at,
+          timeZone: viewer,
+          replay: null,
+          district: record.district?.index ?? null,
+          state: record.state,
+        });
+        const chance = view.chance === null ? null : [view.chance.day, view.chance.number, view.chance.meaning, view.chance.delay];
+        if (chance !== null) said += 1;
+        const shown = [
+          zone,
+          view.status.map((line) => [line.tone, line.dated === true]),
+          [decided.today, decided.tomorrow],
+          chance,
+          answer(() => mapDay(at, zone)),
+          litStatus(closings, closings.directory, school, zone, at),
+        ];
+        caseLines.push(['case', fixtureKey, predictionsKey, recordKey, school, now, viewer, ms(turn), answers.index(shown)]);
+      };
+
+      const at = (text) => Date.parse(text);
+      const SWEEP = [
+        '2027-01-12T10:40:00.000Z',
+        '2027-01-12T10:44:59.999Z',
+        '2027-01-12T10:45:00.000Z',
+        '2027-01-12T11:00:00.000Z',
+        '2027-01-12T11:30:00.000Z',
+        '2027-01-12T11:55:00.000Z',
+        '2027-01-12T12:30:00.000Z',
+        '2027-01-12T12:30:00.001Z',
+        '2027-01-12T12:59:59.999Z',
+        '2027-01-12T13:00:00.000Z',
+        '2027-01-12T13:30:00.000Z',
+        '2027-01-12T20:30:00.000Z',
+        '2027-01-12T21:15:00.000Z',
+        '2027-01-12T21:30:00.000Z',
+        '2027-01-13T05:00:00.000Z',
+        '2027-01-13T06:00:00.000Z',
+      ].map(at);
+      const MORNING = ['12:59:59.999', '13:00:00.000', '13:29:59.999', '13:30:00.000', '14:30:00.000', '14:30:00.001'].map((time) => at(`2027-01-12T${time}Z`));
+      const NEW_YORK = 'America/New_York';
+      for (const key of FIXTURES) {
+        for (const file of ['examples', 'none']) for (const now of SWEEP) one(key, file, 'fixture', now, NEW_YORK);
+      }
+      for (const record of ['private', 'nearby']) {
+        for (const file of ['examples', 'none']) for (const now of SWEEP) one('tour-closed', file, record, now, NEW_YORK);
+      }
+      for (const key of ['tour-closed', 'tour-chance']) for (const now of MORNING) one(key, 'late', 'fixture', now, NEW_YORK);
+      for (const viewer of ['America/Los_Angeles', 'Pacific/Honolulu']) {
+        for (const now of ['11:55:00', '12:30:00', '21:15:00'].map((time) => at(`2027-01-12T${time}Z`))) one('tour-chance', 'examples', 'fixture', now, viewer);
+      }
+
+      // The chance's clock with no outlook (chance.ts latestZone), for every state and
+      // territory, a state not known and some traps.
+      const STATES = [
+        'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME',
+        'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI',
+        'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'AS', 'GU', 'MP', 'PR', 'VI',
+        'ZZ', 'ga', ' GA', 'GA ', '', 'toString', 'constructor', '__proto__', 'hasOwnProperty',
+      ];
+      const atExamples = new Date(at(examples.generated_at));
+      const latest = STATES.map((state) => {
+        const zone = latestZone(state);
+        return ['latest', state, typeof zone === 'string' ? zone : null, ms(answer(() => nextTurn(null, zone, atExamples)))];
+      });
+
+      if (said < 40) throw new Stop(EXIT_DIFFERS, `school-chance: ${said} cases give a chance, fewer than 40`);
+      say(`school-chance: ${caseLines.length} cases, ${said} giving a chance, ${answers.size} distinct answers, ${latest.length} states`);
+      return [
+        ...[...fixtures.keys()].map((key) => ['fixture', key, `tour/${key}.json`]),
+        ...[...predictions].map(([key, { line }]) => ['predictions', key, ...line]),
+        ...[...records].map(([key, row]) => ['record', key, row]),
+        ...latest,
         ...answers.lines(),
         ...caseLines,
       ];

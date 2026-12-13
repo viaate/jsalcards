@@ -84,7 +84,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 174 today; the UI tests have a count of their
+   in `tools/test-count.txt` (`tests.count`, 180 today; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 7 today, since they run on the `ui` job only).
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
@@ -463,9 +463,29 @@ lines come from `Words/SchoolLines.swift` (the site's `statusLine`, `statusLines
   piece S3); the app ports only the site's cut of the campus off the name
   (`SchoolNameTests`).
 
-The three tour fixtures (`Fixtures/tour/{tour-closed,tour-details,tour-tomorrow}.json`, made
-once from the pipeline's synthetic files and the source from then on) show "Synthetic Middle
-School B" in "Synthetic District One". `tools/sync-fixtures.mjs` writes them into
+From step 1b of the route to the owner's phone the input also holds the predictions file
+(`MySchoolInput.predictions`), and the model gives the site's chance (`chance`: its number
+and its line, from `Words/ChanceLines.swift`, for the first of today and tomorrow that no
+posted row decides and that is not under way). What leads, first match wins (PLAN section
+4): the big status; else the chance (`HeldLead.chance` until its drawing, D1, is built);
+else the other posted day; else the quiet line; else loading. The chance's late start is
+held (`HeldPart.delay`, LR-16). The model's `nextChange` is the site's panel's next turn
+(`Days/PanelTurns.swift`): the earlier of the chance's (7:30 AM, or the buses) and the
+map's. The school's zone the app will hand the model is the one the panel tells from the
+file (`toldSchoolZone`), the unread mark of its state while none is read. A third family
+holds all of it to the site:
+
+- **`school-chance.json`**: 210 cases, `schoolView` as watchSchool shows it over the four tour
+  fixtures by the examples predictions file and by none (`MySchoolChanceTests`: the zone, the
+  chance and its late start, the decided days, the lines and the lead, the next turn, and the
+  words, which are those of the same input with no file and the chance's two).
+
+The three tour fixtures of M1 (`Fixtures/tour/{tour-closed,tour-details,tour-tomorrow}.json`,
+made once from the pipeline's synthetic files and the source from then on) show "Synthetic
+Middle School B" in "Synthetic District One". A fourth, `tour-chance.json` (route step 1b), is
+`tour-closed` with that school's row taken out of Tuesday's closings, the pipeline's examples
+predictions file under the key `predictions`, and the school zone that file gives (Chicago):
+its chance of 62% for Tuesday leads. No picture is taken of it yet. `tools/sync-fixtures.mjs` writes them into
 `Tour/TourFixtures.swift`, each as one base64 string inside `#if DEBUG`, and `--check` fails
 on any difference; `tools/build.sh` fails when the Release app holds any fixture's whole
 base64 text or its name. `-tour.fixture <name>` (and `-tour.zone <IANA name>`, the viewer's
@@ -480,12 +500,14 @@ on a phone in M1, since no real data reaches the screen.
 - **`MySchoolModel.HeldLead`**, why the big status is not drawn: `status(StatusKey)` (a
   status M1 has no drawing for: delayed, remote, early dismissal), `otherDayOnly` (only the
   other posted day has a line), `quiet` (the site's panel has no line for either day, and the
-  file is accepted) and `loading` (no closings file the site accepts is had).
+  file is accepted), `loading` (no closings file the site accepts is had) and `chance` (no row
+  for the status day, and the site gives a chance; route step 1b, drawn as D1 in step 6).
 - **`MySchoolModel.HeldPart`**, the parts of what the site says that the screen does not
   draw: `otherDay(StatusKey)` (the line of the other posted day), `laterDay(StatusKey)` (a
   day after tomorrow), `reason` (the reason in the status's note), `confirmed` ("Confirmed by
-  our team" in the note), `campus` (the campus cut off the school's name) and `name` (the
-  record has no shown name).
+  our team" in the note), `campus` (the campus cut off the school's name), `name` (the
+  record has no shown name) and `delay` (the chance's "21% chance of a late start instead";
+  route step 1b, its place drawn as D1b, LR-16).
 - **The season card's site form** (`Season.site`, the site's own line under "This school
   year", for counts with remote or early dismissal days or with no start day) is drawn in an
   interim look that no fixture, picture or real data reaches.
@@ -780,6 +802,7 @@ shape.
 | `school-view` (M1) | `schoolStatus`, `schoolView`, `mapDay`, `litStatus`, with the two name tables empty | 4,008 |
 | `school-names` (M1) | `shownName`, `districtShown`, `schoolView`'s `name` and `campus`, with the name tables empty | 56 |
 | `map-view` (M3) | `viewLimits`, `constrainView`, `lngFromMercatorX`, `latFromMercatorY`, for the windows of `tools/map-windows.json` | 336 |
+| `school-chance` (route, 1b) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none | 210 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
@@ -812,20 +835,20 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 3,342,557 bytes in 24 files since step 1a of the route
+both together. The golden folder is 3,371,888 bytes in 25 files since step 1b of the route
 to the owner's phone (at most 3,750,000 bytes, the route's LR-15 as LEAD-RULINGS R26 accepted
 it, which raised R20's 3,600,000; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
-each family it writes: `chance-view` 60,000 today; `school-chance` will have 40,000, `newer`
-15,000 and `details-shards` 25,000 when steps 1b, 1c and 7 add them; and `school-view` stays
+each family it writes: `chance-view` 60,000 and `school-chance` 40,000 today; `newer` will
+have 15,000 and `details-shards` 25,000 when steps 1c and 7 add them; and `school-view` stays
 at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (4 today) and the sha256 over every family's cases. `--check` fails
+the app's rules version (5 today) and the sha256 over every family's cases. `--check` fails
 when the sha256 differs; writing keeps the number while the sha256 holds and raises it by one
 when not, and `State/RulesVersion.swift` must say the same number (`RulesVersionTests`).
-`school-view` reads the three tour fixtures (`Fixtures/tour/`), so a changed fixture changes
-its answers.
+`school-view` reads the three tour fixtures of M1 and `school-chance` all four
+(`Fixtures/tour/`), so a changed fixture changes their answers.
 
 ## The port
 
@@ -864,6 +887,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/SiteFormat.swift` | `format.number`, `clock`, `time`, `day`, `dayWithYear`, `liveAt`, `updatedAt`, `offline`, `posted`, `statusOn`, `delay`, `dismissal`, `chance`, `grades` (`copy-format.ts`); `weekday`, `chanceOn`, `chanceNumber`, `delayInstead` (`copy-chance.ts`); `dotted` | `ClockAndTimeTests`, `DaysTests`, `StampsTests`, `StatusOnTests`, `ShiftTests`, `ChanceWordsTests`, `GradesTests` |
 | `Words/DetailsWords.swift` | `detailsFormat.said` (`copy-details.ts`) | `DetailsWordsTests` |
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
+| `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1005-1015`, with `toldZones`, `data/live.ts:710-725`), `latestZone` and `nextTurn` (`app/chance.ts:420-555`), `nearbyTurn` and `earlier` (`app/school.ts:583-602`), and the panel's next turn (`app/school.ts:1062-1063`) | `MySchoolChanceTests`, `MySchoolClockTests` |
 | `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1447-1576`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:749-752`), which days a posted row decides | `ChanceHeroTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
@@ -877,7 +901,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 174 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 180 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

@@ -1,5 +1,5 @@
-// What the My School screen is made from (M1 4.1): the two live files, the school, its
-// record, the two clocks and the moment. Nothing of it is public: the kit makes one only
+// What the My School screen is made from (M1 4.1): the live files, the school, its record,
+// the two clocks and the moment. Nothing of it is public: the kit makes one only
 // through `MySchoolInput.decode` (Files/MySchoolFixture.swift), bytes in, never text, and
 // hands it to `mySchoolModel` (Screens/MySchoolModel.swift).
 //
@@ -11,6 +11,10 @@
 public struct MySchoolInput {
     /// live/closings.json, checked; nil while no file the site accepts is had.
     let closings: ClosingsFile?
+    /// predictions/latest.json, checked; nil while no file the site accepts is had. The
+    /// chance is read from it (`schoolOutlook`, Words/ChanceLines.swift), and in the app the
+    /// school's clock too (`toldSchoolZone`, Days/PanelTurns.swift).
+    let predictions: PredictionsFile?
     /// live/season.json, checked; nil for none.
     let season: SeasonFile?
     /// The school's position in the directory.
@@ -18,8 +22,8 @@ public struct MySchoolInput {
     /// The school's record and S3's two shown names (Files/SchoolRecord.swift).
     let record: SchoolRecord
     /// The school's clock: a name `isTimeZone` accepts, `unreadZone`, `unknownZone`, or nil
-    /// for none known (Days/MapDay.swift). From M5 the predictions file's; in M1 the
-    /// fixture's.
+    /// for none known (Days/MapDay.swift). From M5 the one the panel tells from the
+    /// predictions file (`toldSchoolZone`); in M1 the fixture's.
     let schoolZone: String?
     /// The phone's zone, a name `isTimeZone` accepts: from M5 the device clock's; in M1 the
     /// fixture's, or the tour's `tour.zone`.

@@ -159,7 +159,7 @@ final class MySchoolModelTests: XCTestCase {
                 differences.note("\(entries): the record's row does not read")
                 continue
             }
-            let input = MySchoolInput(closings: accepted, season: season, school: school, record: made, schoolZone: zone, viewerZone: viewer, now: now)
+            let input = MySchoolInput(closings: accepted, predictions: nil, season: season, school: school, record: made, schoolZone: zone, viewerZone: viewer, now: now)
             let model = mySchoolModel(input)
             let words = shownTexts(in: model).map { $0.drawnString }
             let here = "\(entries)"
@@ -308,6 +308,11 @@ final class MySchoolModelTests: XCTestCase {
                 }
             case .held(.loading):
                 differences.note("\(here): loading, with a file the site reads")
+            case .held(.chance):
+                differences.note("\(here): a chance leads, with no predictions file")
+            }
+            if model.chance != nil {
+                differences.note("\(here): a chance, with no predictions file")
             }
             for part in model.held {
                 switch part {
@@ -317,6 +322,8 @@ final class MySchoolModelTests: XCTestCase {
                     mine.append("\(status) later")
                 case .reason, .confirmed, .campus, .name:
                     break
+                case .delay:
+                    differences.note("\(here): a late start held, with no predictions file")
                 }
             }
             var theirs: [String] = []

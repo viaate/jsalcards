@@ -4,7 +4,9 @@ import XCTest
 
 /// The My School model's two clocks (M1 4.5): the status day turns at 3:30 PM on the school's
 /// clock, and not at midnight or 7:30 AM; Posted is told on the viewer's clock; `nextChange` is
-/// the school's next turn. In five school zones, the viewer in another zone each time, over
+/// the panel's next turn (route step 1b): the earlier of the school's next map turn and the
+/// chance's turn, 7:30 AM on the latest clock of its state (New York's for Georgia) with no
+/// outlook. In five school zones, the viewer in another zone each time, over
 /// tour-tomorrow's file (the school closed on Wednesday, January 13, posted at 21:10 UTC on
 /// the 12th). And a viewer zone handed to `decode` takes the fixture's place, or refuses it.
 final class MySchoolClockTests: XCTestCase {
@@ -31,7 +33,7 @@ final class MySchoolClockTests: XCTestCase {
     }
 
     private func model(_ base: MySchoolInput, school: String, viewer: String, now: Int64) -> MySchoolModel {
-        let input = MySchoolInput(closings: base.closings, season: base.season, school: base.school, record: base.record, schoolZone: school, viewerZone: viewer, now: now)
+        let input = MySchoolInput(closings: base.closings, predictions: base.predictions, season: base.season, school: base.school, record: base.record, schoolZone: school, viewerZone: viewer, now: now)
         return mySchoolModel(input)
     }
 
@@ -69,7 +71,16 @@ final class MySchoolClockTests: XCTestCase {
             for day: Int64 in [12, 13] {
                 let early = model(base, school: pair.school, viewer: pair.viewer, now: try at(day, 7 * 60 + 29, offset: pair.offset))
                 let late = model(base, school: pair.school, viewer: pair.viewer, now: try at(day, 7 * 60 + 31, offset: pair.offset))
-                XCTAssertEqual(early, late, "\(pair.school) Jan \(day): the model changed at 7:30 AM")
+                // Only the panel's next turn may differ: the chance's turn is 7:30 AM.
+                XCTAssertEqual(shownTexts(in: early), shownTexts(in: late), "\(pair.school) Jan \(day): the words changed at 7:30 AM")
+                XCTAssertEqual(early.tabs, late.tabs, "\(pair.school) Jan \(day): the tabs changed at 7:30 AM")
+                XCTAssertEqual(early.callout, late.callout, "\(pair.school) Jan \(day): the callout changed at 7:30 AM")
+                XCTAssertEqual(early.header, late.header, "\(pair.school) Jan \(day): the header changed at 7:30 AM")
+                XCTAssertEqual(early.lead, late.lead, "\(pair.school) Jan \(day): the lead changed at 7:30 AM")
+                XCTAssertEqual(early.chance, late.chance, "\(pair.school) Jan \(day): the chance changed at 7:30 AM")
+                XCTAssertEqual(early.season, late.season, "\(pair.school) Jan \(day): the season card changed at 7:30 AM")
+                XCTAssertEqual(early.rest, late.rest, "\(pair.school) Jan \(day): the panel's rest changed at 7:30 AM")
+                XCTAssertEqual(early.held, late.held, "\(pair.school) Jan \(day): the held parts changed at 7:30 AM")
             }
         }
     }
@@ -96,9 +107,20 @@ final class MySchoolClockTests: XCTestCase {
                 ((13, 7 * 60 + 31), (13, 15 * 60 + 30)),
             ]
             for (now, next) in turns {
-                let shown = model(base, school: pair.school, viewer: pair.viewer, now: try at(now.0, now.1, offset: pair.offset))
-                XCTAssertEqual(shown.nextChange, try at(next.0, next.1, offset: pair.offset), "\(pair.school) Jan \(now.0) minute \(now.1)")
+                let instant = try at(now.0, now.1, offset: pair.offset)
+                let shown = model(base, school: pair.school, viewer: pair.viewer, now: instant)
+                // 7:30 AM in New York (12:30 UTC), the first after now: the chance's turn.
+                let chanceTurn = try [Int64(12), 13, 14].map { try at($0, 7 * 60 + 30, offset: -5) }.first { $0 > instant }
+                let expected = min(try at(next.0, next.1, offset: pair.offset), try XCTUnwrap(chanceTurn))
+                XCTAssertEqual(shown.nextChange, expected, "\(pair.school) Jan \(now.0) minute \(now.1)")
             }
+            // New York at 7:29 AM, and every zone at midnight: 7:30 AM in New York comes first.
+            if pair.school == "America/New_York" {
+                let shown = model(base, school: pair.school, viewer: pair.viewer, now: try at(12, 7 * 60 + 29, offset: pair.offset))
+                XCTAssertEqual(shown.nextChange, try at(12, 7 * 60 + 30, offset: -5))
+            }
+            let midnight = model(base, school: pair.school, viewer: pair.viewer, now: try at(13, 0, offset: pair.offset))
+            XCTAssertEqual(midnight.nextChange, try at(13, 7 * 60 + 30, offset: -5), "\(pair.school): 7:30 AM in New York before 3:30 PM")
         }
     }
 

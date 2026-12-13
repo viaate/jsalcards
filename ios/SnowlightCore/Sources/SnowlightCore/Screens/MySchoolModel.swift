@@ -7,6 +7,14 @@
 // (`mySchoolDays`), so it is always the school's light on the site's map (`litStatus`). In M1
 // only a closed status is drawn; the others, and every day but the status day, are held.
 //
+// The chance (PLAN section 4, rule C; route-to-phone step 1b): the site's chance section's
+// headline (Words/ChanceLines.swift) for the first of today and tomorrow that no posted row
+// decides and that is not under way, from the predictions file. What leads the screen, first
+// match wins (PLAN section 4): the big status; else the chance; else the other posted day;
+// else the quiet line; else, with no closings file, loading. The chance leads only as a held
+// lead until its drawing (D1) is built, and its late start's line is held until its place
+// (D1b) is drawn (LR-16).
+//
 // A screen model arranges words; it cannot type one. This file holds no text in quotes and
 // makes no ShownText: every word comes from Words/ (the site's words and lines, and the app
 // words and formats of the lead's rulings).
@@ -29,15 +37,31 @@ public struct MySchoolModel: Equatable, Sendable {
     public let header: Header
     /// The big status, or why it is not drawn.
     public let lead: Lead
+    /// The site's chance of no school, for its day; nil exactly where the site's panel gives
+    /// no chance section. Beside a posted status it is another day's (a chance never stands
+    /// beside a status posted for its own day).
+    public let chance: Chance?
     /// The season card; nil exactly where the site's panel has no season line.
     public let season: Season?
     /// Which of the draft's two rests the panel takes.
     public let rest: PanelRest
     /// Every site line, note part or name part the screen does not draw.
     public let held: [HeldPart]
-    /// The next instant the model can change on its own: the school's next 3:30 PM or
-    /// midnight (`nextMapTurn`); nil where no clock can be read. Wired to a clock in M5.
+    /// The next instant the model can change on its own, the site's panel's next turn
+    /// (`panelTurn`, school.ts watchSchool's `turn`): the earlier of the chance's turn (7:30 AM
+    /// or the buses) and the map's (the school's next 3:30 PM or midnight); nil where no clock
+    /// can be read. Wired to a clock in M5.
     let nextChange: Int64?
+
+    /// The site's chance of no school (app/chance.ts `chanceView`'s headline).
+    public struct Chance: Equatable, Sendable {
+        /// "62", or "<1" and ">99" at the ends (`chanceFormat.chanceNumber`).
+        public let number: ShownText
+        /// "Chance of no school Tuesday" (`chanceFormat.chanceOn`).
+        public let meaning: ShownText
+        /// The day it is for, YYYY-MM-DD on the school's clock.
+        let day: String
+    }
 
     /// The callout over the marker: the school's name, as the header gives it, and the
     /// site's word for the status the map lights it with (`copy.status.<key>`).
@@ -95,6 +119,9 @@ public struct MySchoolModel: Equatable, Sendable {
         case quiet
         /// No closings file the site accepts is had.
         case loading
+        /// No row is posted for the status day, and the site gives a chance (in `chance`):
+        /// held until the chance's drawing (D1) is built.
+        case chance
     }
 
     /// A part of what the site says that the screen does not draw.
@@ -111,6 +138,9 @@ public struct MySchoolModel: Equatable, Sendable {
         case campus
         /// The school's name: the record has no shown name.
         case name
+        /// The chance of a late start instead (`chanceFormat.delayInstead`), held until its
+        /// place (D1b) is drawn (LR-16).
+        case delay
     }
 
     /// The panel's rest (State/PanelPlace.swift): with the status alone, or with details.
@@ -173,12 +203,31 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         callout = MySchoolModel.Callout(name: name, chip: SiteWords.status(light))
     }
 
+    // The site's status rows and lines; with no closings file, none.
+    let status = schoolStatus(school: input.school, directory: record.directory, closings: input.closings, now: input.now, zone: zone)
+    // Where a formatter of the site's refuses a line, the site shows no status line at all.
+    let lines = (try? SchoolLines.statusLines(status, now: input.now, zone: input.viewerZone, today: schoolToday(input.now, zone), shown: mapDay(input.now, zone))) ?? []
+    let decided = SchoolLines.decided(status, lines: lines)
+    // A private school has no district: its own outlook (school.ts watchSchool).
+    let outlook = schoolOutlook(
+        district: record.district?.index,
+        school: record.district == nil ? record.index : nil,
+        directory: record.directory,
+        shipped: true,
+        predictions: input.predictions,
+        now: input.now
+    )
+    var chance: MySchoolModel.Chance?
+    if let headline = ChanceLines.headline(outlook, decidedToday: decided.today, decidedTomorrow: decided.tomorrow, now: input.now) {
+        chance = MySchoolModel.Chance(number: headline.number, meaning: headline.meaning, day: headline.day)
+        if headline.delay != nil {
+            held.append(MySchoolModel.HeldPart.delay)
+        }
+    }
+
     var lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.loading)
     if let closings = input.closings {
         let days = mySchoolDays(closings: closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
-        let status = schoolStatus(school: input.school, directory: record.directory, closings: closings, now: input.now, zone: zone)
-        // Where a formatter of the site's refuses a line, the site shows no status line at all.
-        let lines = (try? SchoolLines.statusLines(status, now: input.now, zone: input.viewerZone, today: schoolToday(input.now, zone), shown: mapDay(input.now, zone))) ?? []
         var heroAt: Int?
         if let statusDay = days.statusDay, days.hero != nil {
             heroAt = lines.firstIndex(where: { $0.dated == false && $0.day == statusDay })
@@ -209,6 +258,16 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         }
     }
 
+    // The chance leads where no row is posted for the status day (PLAN section 4, second).
+    if chance != nil {
+        switch lead {
+        case .posted, .held(.status):
+            break
+        case .held(.otherDayOnly), .held(.quiet), .held(.loading), .held(.chance):
+            lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.chance)
+        }
+    }
+
     // A season file the site's reader throws on gives no card, as it gives the site no line.
     let season = try? SchoolLines.seasonCard(input.season, record: record, now: input.now)
 
@@ -222,9 +281,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         callout: callout,
         header: header,
         lead: lead,
+        chance: chance,
         season: season,
         rest: rest,
         held: held,
-        nextChange: nextMapTurn(input.now, zone)
+        nextChange: panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now)
     )
 }
