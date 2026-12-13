@@ -42,3 +42,13 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+interface Window {
+  /**
+   * Loads the page again, once in the tab's session, after a module whose files had all come
+   * still could not be imported (index.html sets it before any module runs): the browser keeps a
+   * module whose own request failed failed for as long as the page is open (app/late-code.ts).
+   * Throws `error`, the import's, on.
+   */
+  snowlightLost: (error: unknown) => never;
+}

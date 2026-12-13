@@ -849,12 +849,13 @@
     // The app's code once its files have come, each fetched again after a failed download: a
     // module the browser could not download stays failed for as long as the page is open. A first
     // try that fails is told to the page's head as a failed import was (index.html): another
-    // mode's mark comes off, so Schools shows whole meanwhile.
+    // mode's mark comes off, so Schools shows whole meanwhile. An import that fails once they
+    // have come is the browser's own request failing: the page loads again, once (index.html).
     services = afterFirstPaint()
       .then(() =>
         Promise.all([
-          lateFiles(BOOT_FILES, () => dispatchEvent(new Event('vite:preloadError'))).then(
-            () => import('./app/boot'),
+          lateFiles(BOOT_FILES, () => dispatchEvent(new Event('vite:preloadError'))).then(() =>
+            import('./app/boot').catch(self.snowlightLost),
           ),
           links.tried,
         ]),

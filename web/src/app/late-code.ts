@@ -19,7 +19,11 @@
  * on without it. So the sheets the first import adds are kept, and before a
  * later try imports the module again (app/tries.ts), one that failed is added
  * again and waited for, as is one still loading. A module the browser keeps
- * failed all the same fails each later try at once, asking for nothing.
+ * failed all the same fails each later try at once, asking for nothing: its
+ * own request failed after its files had come (a worker stopped as it
+ * answered, or a server that has the browser ask again for a file it has),
+ * and nothing but a new page has it, so the page loads again, once in the
+ * tab's session (index.html snowlightLost).
  */
 
 import { lateFiles } from './late-formats';
@@ -76,6 +80,12 @@ export interface LateCodeOptions {
   readonly fetchFiles?: (files: readonly string[]) => Promise<unknown>;
   /** Where Vite's helper adds the module's style sheets: the page's head. */
   readonly head?: HTMLElement;
+  /**
+   * Hears that the module is lost to the page: a later try failed with every style sheet in, so
+   * its own request failed after its files had come. By default the page loads again, once in
+   * the tab's session (index.html snowlightLost).
+   */
+  readonly lost?: (error: unknown) => void;
 }
 
 /**
@@ -91,13 +101,25 @@ export function lateCode<T>(
   load: () => Promise<T>,
   options: LateCodeOptions = {},
 ): () => Promise<T> {
-  const { signal, times, fetchFiles = (urls) => lateFiles(urls, undefined, signal) } = options;
+  const {
+    signal,
+    times,
+    fetchFiles = (urls) => lateFiles(urls, undefined, signal),
+    lost = (error) => {
+      self.snowlightLost(error);
+    },
+  } = options;
   let held: Promise<T> | null = null;
   let sheets: Sheet[] = [];
   const attempt = async (count: number): Promise<T> => {
     if (count > 0) {
       await restyle(sheets);
-      return load();
+      // Every sheet is in, and Vite's helper adds none again: a failure now is the module's own
+      // request, which the browser keeps failed.
+      return load().catch((error: unknown) => {
+        lost(error);
+        throw error;
+      });
     }
     // The sheets the build's import adds to the head, as it is called.
     const head = options.head ?? document.head;

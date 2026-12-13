@@ -31,7 +31,7 @@ describe('lateFormats', () => {
       after: new Promise<void>((resolve) => {
         paint = resolve;
       }),
-      download: (attempt) => {
+      download: (_url, attempt) => {
         steps.push(`download ${String(attempt)}`);
         return Promise.resolve();
       },
@@ -50,7 +50,7 @@ describe('lateFormats', () => {
   it('fetches them again after a failed download, and imports them only once one has come', async () => {
     const steps: string[] = [];
     const formats = lateFormats({
-      download: (attempt) => {
+      download: (_url, attempt) => {
         steps.push(`download ${String(attempt)}`);
         return attempt < 2 ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve();
       },

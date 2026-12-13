@@ -16,17 +16,15 @@ export interface LateFormatsOptions {
   /** The first try waits for this: the page's first paint. */
   readonly after?: Promise<unknown>;
   readonly signal?: AbortSignal;
-  /** The file, at a try counted from 0; by default the build's chunk, fetched. */
-  readonly download?: (attempt: number) => Promise<unknown>;
+  /** The file at `url`, at a try counted from 0; by default fetched. */
+  readonly download?: (url: string, attempt: number) => Promise<unknown>;
   /** By default the build's chunk, imported. */
   readonly load?: () => Promise<unknown>;
 }
 
 /** A later try goes past a stalled one: the browser holds a request for the same file behind it. */
 function download(url: string, attempt: number): Promise<ArrayBuffer> {
-  return fetch(url, attempt === 0 ? {} : { cache: 'reload' }).then((response) =>
-    response.arrayBuffer(),
-  );
+  return fetch(url, attempt ? { cache: 'reload' } : {}).then((response) => response.arrayBuffer());
 }
 
 /**
@@ -40,7 +38,7 @@ function download(url: string, attempt: number): Promise<ArrayBuffer> {
  */
 export function lateFiles(
   urls: readonly string[],
-  missed: () => void = () => undefined,
+  missed?: () => void,
   signal?: AbortSignal,
   get: (url: string, attempt: number) => Promise<unknown> = download,
 ): Promise<unknown> {
@@ -51,7 +49,7 @@ export function lateFiles(
         .filter((url) => !come.has(url))
         .map((url) => get(url, attempt).then(() => come.add(url))),
     );
-    if (attempt === 0) all.catch(missed);
+    if (attempt === 0 && missed) all.catch(missed);
     return all;
   });
   signal?.addEventListener('abort', attempts.stop);
@@ -71,14 +69,7 @@ export function lateFormats(options: LateFormatsOptions = {}): Promise<void> {
     load = () => import(/* @vite-ignore */ FORMATS_URL),
   } = options;
   return after
-    .then(() =>
-      lateFiles(
-        [FORMATS_URL],
-        undefined,
-        signal,
-        get && ((_url: string, attempt: number) => get(attempt)),
-      ),
-    )
+    .then(() => lateFiles([FORMATS_URL], undefined, signal, get))
     .then(load)
     .then(
       () => undefined,

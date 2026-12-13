@@ -1780,7 +1780,11 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   are imported, each file again after a failed download, and a style sheet that failed is added
   again before the import is tried again (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`):
   Chromium keeps a module that failed to download failed, with every module that imports it,
-  for as long as the page is open, and Vite's preload helper asks for a file only once.
+  for as long as the page is open, and Vite's preload helper asks for a file only once. An
+  import whose own request fails after its files have come (a service worker stopped as it
+  answered) leaves the module lost to the page, which then loads again at the same address,
+  once in the tab's session (`snowlightLost` in `web/index.html`); lost again, the page stays
+  as it is.
 - A replay lights the day it replays, as before. Notifications are unchanged
   ([docs/notify.md](notify.md)).
 
