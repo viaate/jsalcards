@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   COPY_FORMAT_URL_MODULE,
+  FILES_MODULE_PREFIX,
   MAPLIBRE_URL_MODULE,
   URL_STORE_URL_MODULE,
+  chunkFiles,
   copyFormatUrl,
   maplibreUrl,
+  preloadsFor,
   urlStoreUrl,
 } from '../tools/chunk-url';
 
@@ -119,5 +122,107 @@ describe('the URL of the formatters', () => {
       },
     ) as { code: string };
     expect(rendered.code).toContain('const chunk = "./copy-format-!~{004}~.js";');
+  });
+});
+
+describe('the files of a module the page loads when first needed', () => {
+  const PANEL = path.join('/site', 'src/ui/DetailPanel.svelte');
+  /** chunkFiles' plugin as the bundler drives it, with its generateBundle too. */
+  function files(command: 'build' | 'serve') {
+    const made = chunkFiles('detail-panel', 'src/ui/DetailPanel.svelte');
+    const hook = (name: keyof typeof made): Hook => {
+      const value = made[name] as unknown;
+      if (typeof value !== 'function') throw new Error(`no ${name} hook`);
+      return (...args) => (value as Hook).apply({}, args);
+    };
+    hook('configResolved')({ root: '/site', command });
+    const id = hook('resolveId')(`${FILES_MODULE_PREFIX}detail-panel`) as string;
+    return {
+      id,
+      load: hook('load'),
+      renderChunk: hook('renderChunk'),
+      buildStart: hook('buildStart'),
+      generateBundle: hook('generateBundle'),
+    };
+  }
+  const chunks = {
+    'assets/index-!~{001}~.js': {
+      fileName: 'assets/index-!~{001}~.js',
+      isEntry: true,
+      imports: [],
+    },
+    'assets/boot-!~{002}~.js': {
+      fileName: 'assets/boot-!~{002}~.js',
+      imports: ['assets/index-!~{001}~.js', 'assets/shared-!~{003}~.js'],
+    },
+    'assets/shared-!~{003}~.js': {
+      fileName: 'assets/shared-!~{003}~.js',
+      imports: ['assets/index-!~{001}~.js'],
+    },
+    'assets/DetailPanel-!~{004}~.js': {
+      fileName: 'assets/DetailPanel-!~{004}~.js',
+      facadeModuleId: PANEL,
+      imports: [
+        'assets/index-!~{001}~.js',
+        'assets/shared-!~{003}~.js',
+        'assets/PanelShell-!~{005}~.js',
+      ],
+    },
+    'assets/PanelShell-!~{005}~.js': {
+      fileName: 'assets/PanelShell-!~{005}~.js',
+      imports: ['assets/index-!~{001}~.js', 'assets/themes/sheet-!~{006}~.js'],
+    },
+    'assets/themes/sheet-!~{006}~.js': {
+      fileName: 'assets/themes/sheet-!~{006}~.js',
+      imports: [],
+    },
+  };
+
+  it('are its chunk and the chunks it imports, but for those the chunk asking has, and the entry', () => {
+    const { id, load, renderChunk } = files('build');
+    const rendered = renderChunk(
+      load(id),
+      { fileName: 'assets/boot-!~{002}~.js' },
+      {},
+      { chunks },
+    ) as { code: string };
+    expect(rendered.code).toContain(
+      'const files = "DetailPanel-!~{004}~.js PanelShell-!~{005}~.js themes/sheet-!~{006}~.js";',
+    );
+    expect(rendered.code).toContain('new URL(file, import.meta.url).href');
+    expect(rendered.code).not.toContain('__SNOWLIGHT');
+  });
+
+  it('are none on the dev server, and a build with no chunk of the module fails', () => {
+    expect(files('serve').load(files('serve').id)).toBe('export default [];\n');
+    const { id, load, renderChunk } = files('build');
+    expect(() => renderChunk(load(id), { fileName: 'assets/boot.js' }, {}, { chunks: {} })).toThrow(
+      /no chunk is built from src\/ui\/DetailPanel\.svelte/,
+    );
+  });
+
+  it('need no module preloads once the page has fetched them, and other chunks keep theirs', () => {
+    const { buildStart, generateBundle } = files('build');
+    buildStart();
+    const deps = ['assets/PanelShell-abcdefg.js', 'assets/DetailPanel-abcdefg.css'];
+    generateBundle(
+      {},
+      {
+        'assets/DetailPanel-abcdefg.js': {
+          type: 'chunk',
+          fileName: 'assets/DetailPanel-abcdefg.js',
+          facadeModuleId: PANEL,
+        },
+        'assets/DetailPanel-abcdefg.css': {
+          type: 'asset',
+          fileName: 'assets/DetailPanel-abcdefg.css',
+        },
+      },
+    );
+    expect(preloadsFor('assets/DetailPanel-abcdefg.js', deps)).toEqual([]);
+    expect(preloadsFor('assets/menu-abcdefg.js', deps)).toEqual(deps);
+    // A new build starts from none.
+    buildStart();
+    expect(preloadsFor('assets/DetailPanel-abcdefg.js', deps)).toEqual(deps);
   });
 });

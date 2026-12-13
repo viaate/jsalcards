@@ -20,7 +20,9 @@
   import type { Accounts } from './account/boot';
   import { apiRoot } from './account/config';
   import type { AccountState, AccountStore, SheetView } from './account/session';
-  import { lateFormats } from './app/late-formats';
+  import BOOT_FILES from 'virtual:snowlight/files/boot';
+
+  import { lateFiles, lateFormats } from './app/late-formats';
   import { grantedPlace, opensNearby } from './app/nearby';
   import { STATUS_KEYS, copy, shellFormat } from './copy';
   import type { Basemap, MapView, Place } from './map/basemap';
@@ -444,15 +446,11 @@
         },
         day,
       );
+      // The panel's code, which comes with the first school (app/boot.ts).
+      void app.schoolPanel().then((panel) => {
+        Detail = panel;
+      });
     });
-    if (untrack(() => Detail) === null) {
-      import('./ui/DetailPanel.svelte').then(
-        (module) => {
-          Detail = module.default;
-        },
-        () => undefined,
-      );
-    }
     return () => {
       cancelled = true;
       stop();
@@ -478,15 +476,11 @@
         },
         day,
       );
+      // The panel's code, which comes with the first ZIP code (app/boot.ts).
+      void app.areaPanel().then((panel) => {
+        Area = panel;
+      });
     });
-    if (untrack(() => Area) === null) {
-      import('./ui/AreaPanel.svelte').then(
-        (module) => {
-          Area = module.default;
-        },
-        () => undefined,
-      );
-    }
     return () => {
       cancelled = true;
       stop();
@@ -852,8 +846,19 @@
     const started = startMap(controller.signal, links, created);
     const map = started.then((parts) => parts?.basemap);
     const glow = started.then((parts) => parts?.glow ?? null);
+    // The app's code once its files have come, each fetched again after a failed download: a
+    // module the browser could not download stays failed for as long as the page is open. A first
+    // try that fails is told to the page's head as a failed import was (index.html): another
+    // mode's mark comes off, so Schools shows whole meanwhile.
     services = afterFirstPaint()
-      .then(() => Promise.all([import('./app/boot'), links.tried]))
+      .then(() =>
+        Promise.all([
+          lateFiles(BOOT_FILES, () => dispatchEvent(new Event('vite:preloadError'))).then(
+            () => import('./app/boot'),
+          ),
+          links.tried,
+        ]),
+      )
       .then(([{ boot }]) => {
         if (controller.signal.aborted) return null;
         return boot({

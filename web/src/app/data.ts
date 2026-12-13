@@ -5,9 +5,16 @@
  *
  * The data code loads only when this build ships the files it reads, so a
  * build without data downloads none of it and requests nothing under data/.
+ * Its files are fetched before it is imported, again after a failed download
+ * (late-code.ts), as each panel's are: the school panel's code imports the
+ * same chunks, which one lost request here would otherwise keep out too.
  */
 
 import { DATA_FILES } from 'virtual:snowlight/data-files';
+import CLOSINGS_FILES from 'virtual:snowlight/files/closings';
+import DIRECTORY_FILES from 'virtual:snowlight/files/directory';
+import LIVE_FILES from 'virtual:snowlight/files/live';
+import PWA_DATA_FILES from 'virtual:snowlight/files/pwa-data';
 
 import type { LitSchools, StatusCounts } from '../data/closings';
 import type { LaterRows, MapDays } from '../data/live';
@@ -21,8 +28,15 @@ import type { MapFilter } from '../state/filter';
 import type { Selection } from '../state/url';
 import { PUBLISHED_PATHS } from '../types/generated';
 import type { UtcInstant } from '../types/generated';
+import { lateCode } from './late-code';
 import type { SearchController } from './search';
 import { ZOOM, viewForHit, zipHit } from './startup';
+
+/** The data code the map's glow and the directory read with, each loaded when first needed. */
+const directoryCode = lateCode(DIRECTORY_FILES, () => import('../data/directory'));
+const pwaDataCode = lateCode(PWA_DATA_FILES, () => import('../pwa/data'));
+const liveCode = lateCode(LIVE_FILES, () => import('../data/live'));
+const closingsCode = lateCode(CLOSINGS_FILES, () => import('../data/closings'));
 
 /** Where the map goes for a selection: a view, or a box to fit. */
 export type Target =
@@ -38,7 +52,10 @@ export type Target =
 
 export interface AppData {
   readonly files: DataFiles;
-  /** The school directory's source, or null when this build ships no directory. */
+  /**
+   * The school directory's source, or null when this build ships no directory. Its code is
+   * tried for until it comes; the source reads the files again after a read that failed.
+   */
   directories(): Promise<DirectorySource | null>;
 }
 
@@ -66,10 +83,9 @@ export function createAppData(
     files,
     directories() {
       if (!shipsDirectory) return Promise.resolve(null);
-      source ??= Promise.all([import('../data/directory'), import('../pwa/data')]).then(
+      source ??= Promise.all([directoryCode(), pwaDataCode()]).then(
         ([{ directorySource }, { evictStaticData }]) =>
           directorySource(files, { evict: (urls) => evictStaticData(urls) }),
-        () => null,
       );
       return source;
     },
@@ -201,11 +217,7 @@ export async function startLiveGlow(
     { closingsUrl, startLive },
     { onDataUpdate },
     { NOTHING_LIT, countShown, filterLit, sameCounts },
-  ] = await Promise.all([
-    import('../data/live'),
-    import('../pwa/data'),
-    import('../data/closings'),
-  ]);
+  ] = await Promise.all([liveCode(), pwaDataCode(), closingsCode()]);
   let shown = filter;
   /** The schools lit last, before the filter; null until the first. */
   let lit: LitSchools | null = null;

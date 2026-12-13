@@ -2,10 +2,15 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../src/App.svelte';
+import type * as LateFormats from '../src/app/late-formats';
 import { STATUS_KEYS, copy } from '../src/copy';
 
 // No server here to fetch the formatters' file from: the menu's code imports them as any module.
-vi.mock('../src/app/late-formats', () => ({ lateFormats: () => Promise.resolve() }));
+// The app's own code and each panel's list no files to fetch first off a build (lateFiles).
+vi.mock('../src/app/late-formats', async (importOriginal) => ({
+  ...(await importOriginal<typeof LateFormats>()),
+  lateFormats: () => Promise.resolve(),
+}));
 
 describe('App', () => {
   let app: ReturnType<typeof mount> | undefined;

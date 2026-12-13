@@ -18,6 +18,11 @@
  * chunk's file name as the bundler has it then (a placeholder it fills in
  * with the final name, and counts in the name of the chunk that refers to
  * it). The dev server serves the module under its source path.
+ *
+ * And the files a module's chunk needs, as a module of its own
+ * (`virtual:snowlight/files/<name>`, chunkFiles below): the code a panel
+ * loads when it is first needed (app/late-code.ts), whose files are fetched
+ * before the module is imported, again after a failed download.
  */
 import path from 'node:path';
 
@@ -26,6 +31,30 @@ import type { Plugin } from 'vite';
 export const MAPLIBRE_URL_MODULE = 'virtual:snowlight/maplibre-url';
 export const URL_STORE_URL_MODULE = 'virtual:snowlight/url-store-url';
 export const COPY_FORMAT_URL_MODULE = 'virtual:snowlight/copy-format-url';
+
+/** A chunk as the bundler has rendered it, as far as these plugins read it. */
+interface RenderedChunk {
+  readonly fileName: string;
+  readonly facadeModuleId?: string | null;
+  readonly moduleIds?: readonly string[];
+  /** The chunks it imports statically. */
+  readonly imports?: readonly string[];
+  readonly isEntry?: boolean;
+}
+
+/** The chunk built from `module`, or else the one it is shared in (the formatters'). */
+function chunkOf(chunks: readonly RenderedChunk[], module: string): RenderedChunk | undefined {
+  return (
+    chunks.find((candidate) => candidate.facadeModuleId === module) ??
+    chunks.find((candidate) => candidate.moduleIds?.includes(module) === true)
+  );
+}
+
+/** `target`'s path relative to the chunk `from`, as an import in it would write it. */
+function relativeTo(from: string, target: string): string {
+  const relative = path.posix.relative(path.posix.dirname(from), target);
+  return relative.startsWith('.') ? relative : `./${relative}`;
+}
 
 /** The URL of the chunk built from `source` (from the web root), as the module `id`. */
 export function chunkUrl(id: string, source: string): Plugin {
@@ -54,18 +83,101 @@ export function chunkUrl(id: string, source: string): Plugin {
     },
     renderChunk(code, chunk, _options, meta) {
       if (!code.includes(marker)) return null;
-      const module = path.join(root, source);
-      const chunks = Object.values(meta.chunks);
-      // The chunk built from it, or else the one it is shared in (the formatters').
-      const target =
-        chunks.find((candidate) => candidate.facadeModuleId === module) ??
-        chunks.find((candidate) => candidate.moduleIds.includes(module));
+      const target = chunkOf(Object.values(meta.chunks), path.join(root, source));
       if (target === undefined) {
         throw new Error(`snowlight:${name}-url: no chunk is built from ${source}`);
       }
-      let relative = path.posix.relative(path.posix.dirname(chunk.fileName), target.fileName);
-      if (!relative.startsWith('.')) relative = `./${relative}`;
-      return { code: code.split(marker).join(relative), map: null };
+      return {
+        code: code.split(marker).join(relativeTo(chunk.fileName, target.fileName)),
+        map: null,
+      };
+    },
+  };
+}
+
+/** Where the modules a page loads when first needed are listed by their files (chunkFiles). */
+export const FILES_MODULE_PREFIX = 'virtual:snowlight/files/';
+
+/** The chunks whose files the page fetches before it imports them, by file name, as last built. */
+const fetchedFirst = new Set<string>();
+
+/**
+ * The module preloads Vite's preload helper adds for a dynamic import of `fileName`
+ * (build.modulePreload.resolveDependencies), given `deps`: none for a chunk of a module
+ * chunkFiles lists, whose files the page has fetched already, so the import asks for each from
+ * the browser's cache once and for nothing else that could fail; `deps` for any other.
+ */
+export function preloadsFor(fileName: string, deps: string[]): string[] {
+  return fetchedFirst.has(fileName) ? [] : deps;
+}
+
+/**
+ * The files of the chunk built from `source` (from the web root) that the
+ * chunk asking for them may not have yet, as the module
+ * `virtual:snowlight/files/<name>`: a list of their URLs. They are the chunk
+ * and every chunk it imports, and every chunk those import, but for the chunk
+ * asking, the chunks it imports (in already, as it runs), and the page's
+ * entry: what a browser fetches to run the module once it is imported. Its
+ * style sheets are not among them: the bundler names them only after the
+ * chunks are written (Vite's preload helper adds them as the module is
+ * imported). The dev server, which serves each source file apart, lists none.
+ */
+export function chunkFiles(name: string, source: string): Plugin {
+  const id = `${FILES_MODULE_PREFIX}${name}`;
+  const resolvedId = `\0${id}`;
+  /** Stands for the files, relative to the chunk that asks for them, until the chunks are written. */
+  const marker = `__SNOWLIGHT_${name.toUpperCase().replace(/\W/gu, '_')}_FILES__`;
+  let root = '';
+  let building = false;
+  return {
+    name: `snowlight:${name}-files`,
+    configResolved(config) {
+      root = config.root;
+      building = config.command === 'build';
+    },
+    buildStart() {
+      fetchedFirst.clear();
+    },
+    resolveId(request) {
+      return request === id ? resolvedId : null;
+    },
+    load(request) {
+      if (request !== resolvedId) return null;
+      if (!building) return 'export default [];\n';
+      // Through a name, as chunkUrl's: the list is written in once the chunks are named.
+      return `const files = ${JSON.stringify(marker)};\nexport default files === "" ? [] : files.split(" ").map((file) => new URL(file, import.meta.url).href);\n`;
+    },
+    renderChunk(code, chunk, _options, meta) {
+      if (!code.includes(marker)) return null;
+      const chunks: readonly RenderedChunk[] = Object.values(meta.chunks);
+      const target = chunkOf(chunks, path.join(root, source));
+      if (target === undefined) {
+        throw new Error(`snowlight:${name}-files: no chunk is built from ${source}`);
+      }
+      const named = new Map(chunks.map((each) => [each.fileName, each]));
+      /** `start` and every chunk it imports, nearest first. */
+      const reach = (start: string): string[] => {
+        const found = [start];
+        for (const fileName of found) {
+          for (const next of named.get(fileName)?.imports ?? []) {
+            if (!found.includes(next)) found.push(next);
+          }
+        }
+        return found;
+      };
+      const there = new Set(reach(chunk.fileName));
+      for (const each of chunks) if (each.isEntry === true) there.add(each.fileName);
+      // Relative to the chunk asking, as a URL takes them: no "./" before one beside it.
+      const files = reach(target.fileName)
+        .filter((fileName) => !there.has(fileName))
+        .map((fileName) => path.posix.relative(path.posix.dirname(chunk.fileName), fileName));
+      return { code: code.split(marker).join(files.join(' ')), map: null };
+    },
+    // Before Vite's own plugins write the preloads into the chunks: they ask preloadsFor.
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter((output) => output.type === 'chunk');
+      const target = chunkOf(chunks, path.join(root, source));
+      if (target !== undefined) fetchedFirst.add(target.fileName);
     },
   };
 }
@@ -83,4 +195,31 @@ export function urlStoreUrl(): Plugin {
 /** The formatters, as the site imports them (src/copy-format.ts). */
 export function copyFormatUrl(): Plugin {
   return chunkUrl(COPY_FORMAT_URL_MODULE, 'src/copy-format.ts');
+}
+
+/**
+ * The modules the page loads when they are first needed whose files are
+ * fetched before each is imported (app/late-code.ts), by the name their list
+ * goes under: the app's own (app/boot.ts), each panel's code and view, and the
+ * data code the map's glow reads with, whose chunks the panels' code imports.
+ */
+export const LATE_MODULES: Readonly<Record<string, string>> = {
+  boot: 'src/app/boot.ts',
+  school: 'src/app/school.ts',
+  area: 'src/app/area.ts',
+  district: 'src/app/district.ts',
+  'district-host': 'src/ui/district-host.ts',
+  'detail-panel': 'src/ui/DetailPanel.svelte',
+  'area-panel': 'src/ui/AreaPanel.svelte',
+  // The data code the map's glow and the directory read with (app/data.ts): the school panel's
+  // code imports the same chunks.
+  directory: 'src/data/directory.ts',
+  'pwa-data': 'src/pwa/data.ts',
+  live: 'src/data/live.ts',
+  closings: 'src/data/closings.ts',
+};
+
+/** The files of each of LATE_MODULES, as `virtual:snowlight/files/<name>`. */
+export function lateModuleFiles(): Plugin[] {
+  return Object.entries(LATE_MODULES).map(([name, source]) => chunkFiles(name, source));
 }

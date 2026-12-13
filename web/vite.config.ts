@@ -9,7 +9,13 @@ import { DATA_DIR, pwaHead, pwaOptions } from './src/pwa/config.ts';
 import { compileHints } from './tools/compile-hints.ts';
 import { dataFiles } from './tools/data-files.ts';
 import { htmlCopy, pageCopy } from './tools/html-copy.ts';
-import { copyFormatUrl, maplibreUrl, urlStoreUrl } from './tools/chunk-url.ts';
+import {
+  copyFormatUrl,
+  lateModuleFiles,
+  maplibreUrl,
+  preloadsFor,
+  urlStoreUrl,
+} from './tools/chunk-url.ts';
 import { accounts } from './tools/accounts.ts';
 import { pushWorker } from './tools/push-worker.ts';
 import { usMask } from './tools/us-mask.ts';
@@ -109,6 +115,9 @@ export default defineConfig(({ mode }) => {
       urlStoreUrl(),
       // Where the formatters are built to, for the page to fetch them, again after a failed download.
       copyFormatUrl(),
+      // The files of the app's code and each panel's, fetched before each is imported, again after
+      // a failed download (src/app/late-code.ts).
+      lateModuleFiles(),
       // The US mask under a name that never changes too, for a page from an older build, and the
       // tiles wholly inside the US, which need no mask.
       usMask(),
@@ -126,8 +135,9 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       sourcemap: true,
       // Every browser the app supports preloads modules itself; the polyfill would watch every
-      // change to the page for as long as it is open.
-      modulePreload: { polyfill: false },
+      // change to the page for as long as it is open. A module whose files the page fetches before
+      // it imports it (src/app/late-code.ts) needs none of them preloaded: its style sheets alone.
+      modulePreload: { polyfill: false, resolveDependencies: preloadsFor },
       rollupOptions: {
         output: {
           // The themes' palettes (src/theme/themes.ts) load with the shop alone (src/theme/shop.ts),

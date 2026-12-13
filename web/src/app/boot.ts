@@ -13,11 +13,12 @@
  * - a past storm day in live's place, from the menu or a link with replay=
  *   (app/replay.ts, loaded with the first): live is held meanwhile, and its
  *   counts and time reach the page only while no replay is on;
- * - the school a pick or a link opens: its detail panel's view (app/school.ts,
- *   loaded when a school is first opened), and the pin;
- * - the ZIP code a pick, a typed ZIP code or a link opens: its area panel's
- *   view (app/area.ts, loaded when a ZIP code is first opened), the map
- *   taking in its schools beside the panel;
+ * - the school a pick or a link opens: its detail panel (ui/DetailPanel.svelte)
+ *   and its view (app/school.ts), loaded when a school is first opened, and the
+ *   pin;
+ * - the ZIP code a pick, a typed ZIP code or a link opens: its area panel
+ *   (ui/AreaPanel.svelte) and its view (app/area.ts), loaded when a ZIP code
+ *   is first opened, the map taking in its schools beside the panel;
  * - the district a pick or a link opens: its panel (ui/district-host.ts) and
  *   its view (app/district.ts), both loaded when a district is first opened,
  *   the map taking in its schools beside the panel;
@@ -25,9 +26,20 @@
  *   (map/school-taps.ts), handed to the page to open as a pick of it, and a
  *   tap on several schools, which zooms the map in toward them.
  *
+ * Each panel's code loads through late-code.ts: its files are fetched before
+ * it is imported, again after a failed download, so one lost request never
+ * keeps a panel out for as long as the page is open.
+ *
  * A build that ships no data requests nothing under data/: the glow stays
  * dark, search shows nothing and no selection moves the map.
  */
+
+import AREA_FILES from 'virtual:snowlight/files/area';
+import AREA_PANEL_FILES from 'virtual:snowlight/files/area-panel';
+import DETAIL_PANEL_FILES from 'virtual:snowlight/files/detail-panel';
+import DISTRICT_FILES from 'virtual:snowlight/files/district';
+import DISTRICT_HOST_FILES from 'virtual:snowlight/files/district-host';
+import SCHOOL_FILES from 'virtual:snowlight/files/school';
 
 import type { Basemap, MapView } from '../map/basemap';
 import type { Glow } from '../map/glow-mount';
@@ -45,6 +57,8 @@ import { PUBLISHED_PATHS } from '../types/generated';
 import type { DistrictId, LocalDate, SchoolId, UtcInstant } from '../types/generated';
 import type { StatusCounts } from '../data/closings';
 import type { LaterRows, MapDays } from '../data/live';
+import type AreaPanel from '../ui/AreaPanel.svelte';
+import type DetailPanel from '../ui/DetailPanel.svelte';
 import type { DistrictPanelHost } from '../ui/district-host';
 import type { LaterHost } from '../ui/later-host';
 import type { DayLine } from '../ui/map-day-host';
@@ -53,6 +67,7 @@ import type { AreaSource } from '../data/areas';
 import type { DetailsSource } from '../data/details';
 import { DATA_PATHS } from '../data/files';
 import { createAppData, dustSource, locate, startLiveGlow } from './data';
+import { lateCode } from './late-code';
 import type { AppData, LiveGlow, Target } from './data';
 import { clearOfPanel, fitClearOfPanel, mapInView } from './frame';
 import type { Screen } from './frame';
@@ -199,6 +214,13 @@ export interface Services {
     onView: (view: AreaView | null) => void,
     day?: LocalDate | null,
   ): () => void;
+  /**
+   * The school panel's component (ui/DetailPanel.svelte), loaded with the first school
+   * opened: its files fetched first, again after a failed download (late-code.ts).
+   */
+  schoolPanel(): Promise<typeof DetailPanel>;
+  /** The area panel's component (ui/AreaPanel.svelte), loaded with the first ZIP code, as that is. */
+  areaPanel(): Promise<typeof AreaPanel>;
   /** A typed ZIP code's search result, once the index is in; null where search has no such ZIP code. */
   findZip(zip: string): Promise<SearchOption | null>;
   /** Searches `text` and hands back what it finds (the admin view's search): null without an index. */
@@ -311,20 +333,35 @@ export function boot(options: BootOptions): Services {
   /** Where the last flight a pick or a tap set off was going: for a flight stopped short. */
   let flight: MapView | null = null;
 
-  /** The area panel's code and the areas' reader, loaded when a ZIP code first opens. */
+  // Each panel's code and its view's, loaded when first needed: its files fetched first, each
+  // again after a failed download, so one lost request never keeps it out (late-code.ts).
+  const late = { signal };
+  const schoolModule = lateCode(SCHOOL_FILES, () => import('./school'), late);
+  const schoolPanel = lateCode(DETAIL_PANEL_FILES, () => import('../ui/DetailPanel.svelte'), late);
+  const areaModule = lateCode(AREA_FILES, () => import('./area'), late);
+  const areaPanel = lateCode(AREA_PANEL_FILES, () => import('../ui/AreaPanel.svelte'), late);
+  const districtModule = lateCode(DISTRICT_FILES, () => import('./district'), late);
+  const districtHostModule = lateCode(
+    DISTRICT_HOST_FILES,
+    () => import('../ui/district-host'),
+    late,
+  );
+
+  /**
+   * The area panel's code and the areas' reader, loaded when a ZIP code first opens: kept once
+   * in, and while on its way (its code is tried for until it comes).
+   */
   let areaCode: Promise<{
     areas: AreaSource;
     bounds: (area: AreaRecord) => readonly [number, number, number, number];
     watch: (watchOptions: WatchAreaOptions) => () => void;
   }> | null = null;
   const loadAreaCode = (): NonNullable<typeof areaCode> => {
-    areaCode ??= formats
-      .then(() => import('./area'))
-      .then((module) => ({
-        areas: module.createAreaSource(data.files),
-        bounds: module.areaBounds,
-        watch: module.watchArea,
-      }));
+    areaCode ??= formats.then(areaModule).then((module) => ({
+      areas: module.createAreaSource(data.files),
+      bounds: module.areaBounds,
+      watch: module.watchArea,
+    }));
     return areaCode;
   };
   /** Around a ZIP code's point and every school of its area: [west, south, east, north], or null. */
@@ -601,18 +638,19 @@ export function boot(options: BootOptions): Services {
     });
   });
 
-  /** The panel's code and the school records' reader, loaded when a school first opens. */
+  /**
+   * The panel's code and the school records' reader, loaded when a school first opens: kept once
+   * in, and while on its way (its code is tried for until it comes).
+   */
   let schoolCode: Promise<{
     source: DetailsSource;
     watch: (watchOptions: WatchOptions) => () => void;
   }> | null = null;
   const loadSchoolCode = (): NonNullable<typeof schoolCode> => {
-    schoolCode ??= formats
-      .then(() => import('./school'))
-      .then((module) => ({
-        watch: module.watchSchool,
-        source: module.createDetailsSource(data.files),
-      }));
+    schoolCode ??= formats.then(schoolModule).then((module) => ({
+      watch: module.watchSchool,
+      source: module.createDetailsSource(data.files),
+    }));
     return schoolCode;
   };
 
@@ -668,7 +706,7 @@ export function boot(options: BootOptions): Services {
             const open = links.state.selection;
             map.selectSchool(school?.id ?? (open?.kind === 'school' ? open.id : null));
             if (school === null) return;
-            import('../ui/DetailPanel.svelte').catch(() => undefined);
+            void formats.then(schoolPanel);
             void loadSchoolCode()
               .then(({ source }) => source.get(school.id))
               .catch(() => undefined);
@@ -687,7 +725,7 @@ export function boot(options: BootOptions): Services {
   } | null> | null = null;
   const loadDistrictCode = (): NonNullable<typeof districtCode> => {
     districtCode ??= formats
-      .then(() => Promise.all([import('./district'), import('../ui/district-host')]))
+      .then(() => Promise.all([districtModule(), districtHostModule()]))
       .then(
         ([{ watchDistrict }, { startDistrictPanel }]) => {
           if (aborted()) return null;
@@ -861,6 +899,8 @@ export function boot(options: BootOptions): Services {
       }
       return menuView.catch(() => ({ season: null, record: null, map: null, replays: null }));
     },
+    schoolPanel: () => formats.then(schoolPanel).then((module) => module.default),
+    areaPanel: () => formats.then(areaPanel).then((module) => module.default),
     watchArea(zip, hint, onView) {
       let stop: (() => void) | null = null;
       let stopped = false;
