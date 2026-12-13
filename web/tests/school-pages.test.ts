@@ -12,6 +12,7 @@ import { chanceView } from '../src/app/chance';
 import type { WhyView } from '../src/app/chance';
 import { ownSchool } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
+import { format } from '../src/copy-format';
 import { lookupFormat, pagesFormat } from '../src/copy-pages';
 import { schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
@@ -57,6 +58,7 @@ import {
   STAMP,
   closings,
   detailsIndex,
+  liveFiles,
   meta,
   predictions,
   shard,
@@ -502,6 +504,50 @@ function panelReason(why: unknown, chance: number): string | null {
   });
   return (view?.bare ?? view)?.why?.headline ?? null;
 }
+
+describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spec.ts)', () => {
+  // A build at any time of day gives the page the e2e checks: noon, and the minutes either side
+  // of Kansas City's midnight (6:00Z in winter, 5:00Z in summer), on a winter night, on the CI
+  // run of Dec 13 that read East's chance as the live map's, and on the nights of the clock
+  // changes.
+  for (const now of [
+    '2026-12-15T18:00:00Z',
+    '2026-12-15T05:55:00Z',
+    '2026-12-15T05:59:59Z',
+    '2026-12-15T06:00:00Z',
+    '2026-12-15T06:03:00Z',
+    '2026-12-15T06:05:00Z',
+    '2026-12-15T06:09:59Z',
+    '2026-12-15T06:10:00Z',
+    '2026-12-15T06:15:00Z',
+    '2026-12-13T06:01:00Z',
+    '2026-07-14T05:05:00Z',
+    '2026-03-08T06:05:00Z',
+    '2026-11-01T05:05:00Z',
+  ]) {
+    it(`a build at ${now}: East closed on its day, and the next day's chance with its reason`, () => {
+      const live = liveFiles(Date.parse(now));
+      const [today, next] = live.days;
+      const files = build({
+        closings: live.closings,
+        predictions: live.predictions,
+        builtAt: new Date(now),
+      });
+      const html = schoolOf(files, SHAWNEE_MISSION_EAST);
+      const east = visible(html);
+      expect(east).toContain(`Closed ${format.day(today)} · Winter storm`);
+      expect(east).toContain(
+        `Chance of no school on ${format.day(next)}: 30% · Delayed start: 10%`,
+      );
+      expect(html).toContain(`<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`);
+      expect(east).not.toContain('The chance of a snow day is on the live map.');
+      // A district with no storm in the forecast: the live map for its chance, as the e2e says.
+      expect(visible(schoolOf(files, BORDER_STAR))).toContain(
+        'The chance of a snow day is on the live map.',
+      );
+    });
+  }
+});
 
 describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)', () => {
   it('says what every school’s forecast is for, from the directory facts the page shows', () => {

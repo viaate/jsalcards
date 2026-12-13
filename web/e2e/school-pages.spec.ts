@@ -1,7 +1,7 @@
 /**
  * The school pages (tools/school-pages.ts): a build of the open site of its own, with the small
- * directory of tests/fixtures/school-pages.ts staged and live files made here at the time the
- * test runs (their statuses and chances are made up for it, and live only in its temporary
+ * directory of tests/fixtures/school-pages.ts staged and live files made there (liveFiles) for the
+ * time the test runs (their statuses and chances are made up for it, and live only in its temporary
  * folder), read through SNOWLIGHT_PAGES_LIVE, with a live root of its own (LIVE, answered by
  * page.route) for the pages' live refresh (src/pages/live.ts). And the locked site the suite
  * already serves (the waitlist build): no page at all, and robots.txt as it was.
@@ -32,15 +32,7 @@ import type { Plugin, PreviewServer } from 'vite';
 
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
-import {
-  SHAWNEE_MISSION_EAST,
-  closings,
-  detailsIndex,
-  meta,
-  points,
-  predictions,
-  shard,
-} from '../tests/fixtures/school-pages';
+import { detailsIndex, liveFiles, meta, points, shard } from '../tests/fixtures/school-pages';
 import { WAITLIST_URL } from './waitlist-server';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
@@ -102,13 +94,6 @@ function pagesNotFound(outDir: string): Plugin {
   };
 }
 
-/** The calendar day in Kansas City at `at`, and the one after it. */
-function kansasDays(at: Date): [string, string] {
-  const day = format.localDay(at, 'America/Chicago');
-  const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  return [day, next];
-}
-
 test.describe('the open site', () => {
   test.describe.configure({ mode: 'default' });
   let root = '';
@@ -132,36 +117,15 @@ test.describe('the open site', () => {
     writeFileSync(path.join(data, 'points.bin'), points());
     writeFileSync(path.join(data, 'details', 'index.json'), JSON.stringify(detailsIndex()));
     writeFileSync(path.join(data, 'details', '0.json'), JSON.stringify(shard()));
-    // The live files of this moment: Shawnee Mission East closed on its today.
-    const now = Date.now();
-    const days = kansasDays(new Date(now));
-    today = days[0];
+    // The live files of this moment (liveFiles): Shawnee Mission East closed on its today, and
+    // its chance the next day's, whatever the time of day the build runs.
+    const files = liveFiles(Date.now());
+    today = files.days[0];
     const live = path.join(root, 'live');
     mkdirSync(path.join(live, 'live'), { recursive: true });
     mkdirSync(path.join(live, 'predictions'), { recursive: true });
-    writeFileSync(
-      path.join(live, 'live', 'closings.json'),
-      JSON.stringify(
-        closings(new Date(now - 5 * 60_000).toISOString().replace(/\.\d+Z$/u, 'Z'), {
-          [today]: [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 30 }],
-        }),
-      ),
-    );
-    writeFileSync(
-      path.join(live, 'predictions', 'latest.json'),
-      JSON.stringify(
-        predictions(
-          new Date(now - 10 * 60_000).toISOString().replace(/\.\d+Z$/u, 'Z'),
-          days,
-          [0.62, 0.2, 0.3, 0.1],
-          // Each day's why as the file gives it: a calm day's, counted over the region's days.
-          [
-            { base: { kind: 'pooled', points: 62, scope: 'region' } },
-            { base: { kind: 'pooled', points: 30, scope: 'region' } },
-          ],
-        ),
-      ),
-    );
+    writeFileSync(path.join(live, 'live', 'closings.json'), JSON.stringify(files.closings));
+    writeFileSync(path.join(live, 'predictions', 'latest.json'), JSON.stringify(files.predictions));
     const outDir = path.join(root, 'site');
     process.env.SNOWLIGHT_PAGES_LIVE = live;
     const before = process.env.VITE_SNOWLIGHT_LIVE_ROOT;

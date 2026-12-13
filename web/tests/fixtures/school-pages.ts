@@ -5,6 +5,7 @@
  * and one shard), and live files made for each test at the time it asks for: their statuses and
  * chances are made up for the test, and no real closing list is in them.
  */
+import { format } from '../../src/copy-format.ts';
 import type { NameFixes } from '../../src/text/school-names.ts';
 
 /** The directory's stamp, as live files carry it. */
@@ -281,5 +282,52 @@ export function predictions(
     schools: [],
     zones: [],
     outlooks: [],
+  };
+}
+
+/** The calendar day in Kansas City at `at`, and the one after it. */
+export function kansasDays(at: Date): [string, string] {
+  const day = format.localDay(at, 'America/Chicago');
+  const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return [day, next];
+}
+
+/** The live files a build at `now` reads in e2e/school-pages.spec.ts, and the day they say. */
+export interface LiveFiles {
+  readonly closings: unknown;
+  readonly predictions: unknown;
+  /** Kansas City's day when both files were made, the forecast's first day, and the next. */
+  readonly days: readonly [string, string];
+}
+
+/**
+ * The live files of a moment, for a build at `now` (e2e/school-pages.spec.ts): both stamped at one
+ * instant five minutes before it, Shawnee Mission East closed on its today then, and the
+ * forecast's days named from that instant, as the pipeline names a file's days from the instant
+ * it stamps (pipeline/snowlight/predict/serve.py forecast_file, calendar.py forecast_days): that
+ * day and the next, in Kansas City, the directory's one zone. A page reads each file as of its own
+ * time (src/pages/lines.ts), so East's day is closed in both, and its chance is the next day's,
+ * whatever the time of day. Named from `now` instead, the days of a file stamped before Kansas
+ * City's midnight and built after it began the day after the file's own, and the page gave no
+ * chance (CI, Dec 13).
+ */
+export function liveFiles(now: number): LiveFiles {
+  const made = new Date(now - 5 * 60_000).toISOString().replace(/\.\d+Z$/u, 'Z');
+  const days = kansasDays(new Date(made));
+  return {
+    closings: closings(made, {
+      [days[0]]: [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 30 }],
+    }),
+    predictions: predictions(
+      made,
+      days,
+      [0.62, 0.2, 0.3, 0.1],
+      // Each day's why as the file gives it: a calm day's, counted over the region's days.
+      [
+        { base: { kind: 'pooled', points: 62, scope: 'region' } },
+        { base: { kind: 'pooled', points: 30, scope: 'region' } },
+      ],
+    ),
+    days,
   };
 }
