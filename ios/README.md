@@ -107,8 +107,16 @@ Each rule is held by a script, a test or the compiler, named beside it.
    code: each setting of the session and of the request is named once, in its one form; the
    one session is made with that configuration and the delegate that refuses every redirect
    and does nothing else; the one read is that session's `data(for:)` of the request as it was
-   set; and nothing reads past the session (`net.fetch`, `net.literal`). Refusing a redirect
-   is a difference from the site, whose fetch follows one: if the live root ever redirected
+   set; the tag sent as If-None-Match is the caller's own, named only where the read takes it
+   (`tag held: Tag?`) and in the one `if let` that sends it; the tag is the fetcher's own
+   struct, whole (`struct Tag: Equatable, Sendable { fileprivate let value: String }`): the
+   host's text and nothing else, which only this file can make or read, so no other file can
+   hand in bytes of its own as a tag; it is named only in its five places (that struct, the
+   answer's `file(Data, Tag?)`, what a host sent, the read's signature and the one tag made
+   from the ETag), and nothing extends it or takes its name; the file names none of the
+   phone's clocks or its zone (`DeviceClock`); and nothing reads past the session
+   (`net.fetch`, `net.literal`). Refusing a redirect is a difference from the site, whose
+   fetch follows one: if the live root ever redirected
    (say, a custom domain set on the owner's Pages site), every read of the app would fail,
    shown from step 11 as the can't-reach state, while the site kept reading. **Caching is
    memory only** (LR-7): the session keeps nothing, on disk or in memory, and every request
@@ -122,7 +130,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the address, the two headers of its own, the tag the host itself gave, and what the system
    adds to fetch any file (on Linux's Foundation: Host, Accept and Accept-Encoding; on a phone
    only a real read can show it). Nothing in `Net/` logs anything (`net.log`), and `Net/`
-   imports Foundation alone (`net.import`).
+   imports Foundation alone (`net.import`, an import after a semicolon included).
 6. **Every Swift test runs in CI under a zone that is not UTC**, the same tests on every
    machine, none skipped. Both hosted machines' own zone is UTC, where code that leans on
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
@@ -179,8 +187,10 @@ every rule and one for every entry of its lists of the clock, the zone, the envi
 the network, the device, the machine and the ways around the type system (each planted
 wherever its list applies: in SnowlightCore, in a test, in a view), each of which must be
 refused; and one change to the clean live fetcher for every entry of `net.fetch`'s forms and
-of the names it refuses, each of which must be refused for that entry's own reason, not by
-another entry by chance.
+of the names it refuses (each setting written twice among them, which only the count's upper
+bound refuses, five other tags sent as If-None-Match, and the tag's struct opened, grown,
+extended, named again or taken as a generic's name), each of which must be refused for that
+entry's own reason, not by another entry by chance.
 Its lists are lists: a spelling a list leaves out passes it. The locks that need no list
 are the compiler's (the word tables, `ShownText`'s initializer and every text form of
 SnowlightCore are not public, and `view.import` keeps the kit from seeing past that) and
@@ -825,7 +835,7 @@ through. Step 11 wires them; until then nothing calls them, and no build reads t
 | File | What it does | Held by |
 |---|---|---|
 | `Net/DeviceClock.swift` | `wall()`: the phone's clock, whole milliseconds since 1970 (`Date().timeIntervalSince1970`); `forward()`: a clock that only moves forward, the milliseconds the phone has been awake (`ProcessInfo.processInfo.systemUptime`). They are the two clocks of the site's `Clocks` (`data/live.ts:267-276`) that `State/LiveSchedule.swift` counts on. `zone()`: the phone's zone name as UTF-8 bytes, read afresh each time (`TimeZone.autoupdatingCurrent`), for SnowlightCore to check against the app's list: until step 11 through the public `MySchoolInput.decode(_:viewerZone:)` (the check itself, `viewerClock`, is SnowlightCore's own and not public) | rule 4, `device.clock` |
-| `Net/LiveFetcher.swift` | An actor with one ephemeral session. `read(_:within:tag:)` reads one of the three live files once, with the tag of the file the caller holds as If-None-Match (none when it holds none), gives it up after the seconds the caller gives (`LivePace`'s timeouts) or when the caller's task is cancelled, and answers `file(bytes, tag)` (a 200, with the tag the host gave it, a `Tag` only this file makes or reads, which the caller keeps in memory with the file it takes and hands back with its next read of that file), `unchanged` (a 304: the file held is still the newest), `tooMany` (a 429) or `failed` (anything else, a redirect included): the ends `LiveSchedule`'s `ReadEnd` counts. The fetcher itself keeps nothing between reads | rule 5, `net.*` |
+| `Net/LiveFetcher.swift` | An actor with one ephemeral session. `read(_:within:tag:)` reads one of the three live files once, with the tag of the file the caller holds as If-None-Match (none when it holds none), gives it up after the seconds the caller gives (`LivePace`'s timeouts) or when the caller's task is cancelled, and answers `file(bytes, tag)` (a 200, with the tag the host gave it, a `Tag` only this file makes or reads (`fileprivate`, and `net.fetch` holds the struct whole), which the caller keeps in memory with the file it takes and hands back with its next read of that file), `unchanged` (a 304: the file held is still the newest), `tooMany` (a 429) or `failed` (anything else, a redirect included): the ends `LiveSchedule`'s `ReadEnd` counts. The fetcher itself keeps nothing between reads | rule 5, `net.*` |
 
 **The parse's seconds and size** (LR-3). On the Mac's picture tour, the launch
 `-tour.measure parse` (`Tour/TourMeasure.swift`, debug only) builds in memory a predictions

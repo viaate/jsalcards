@@ -30,7 +30,8 @@
 //       only the three live files the site reads, at the live root the site's build names
 //       (both held to the site's own files), by GET, with no body, cookie, credential, cache
 //       or redirect and only its own headers, each setting written once in its one form and
-//       the request sent as set, and which logs nothing and imports Foundation alone (route
+//       the request sent as set, the only tag sent the caller's own, of a struct whole that
+//       only that file makes or reads, and which logs nothing and imports Foundation alone (route
 //       step 3, rules device.clock and net.*); and in the tests: the clock, the zone, the environment or the network
 //       (but in ThisMachineTests.swift), a skipped test, a test kept from one platform, a
 //       count of tests that is not the committed one, a Swift test run in CI whose zone is
@@ -207,7 +208,26 @@ const FORM_REQUEST = /URLRequest\s*\(\s*url\s*:\s*address\s*,\s*cachePolicy\s*:\
 const FORM_COOKIES = /request\s*\.\s*httpShouldHandleCookies\s*=\s*false(?![A-Za-z0-9_])/;
 const FORM_AGENT = /request\s*\.\s*setValue\s*\(\s*"Snowlight"\s*,\s*forHTTPHeaderField\s*:\s*"User-Agent"\s*\)/;
 const FORM_LANGUAGE = /request\s*\.\s*setValue\s*\(\s*"en"\s*,\s*forHTTPHeaderField\s*:\s*"Accept-Language"\s*\)/;
-const FORM_HELD = /request\s*\.\s*setValue\s*\(\s*tag\s*\.\s*value\s*,\s*forHTTPHeaderField\s*:\s*"If-None-Match"\s*\)/;
+/**
+ * The held tag sent as If-None-Match, whole: the value sent is the `value` of the caller's own
+ * tag (`held`), bound where it is sent, and nothing else is set there. The read's signature is
+ * the one other place `held` is named (FORM_SIGNATURE), so the tag sent is the one the caller
+ * handed in, never another value given that name or bound as the tag sent.
+ */
+const FORM_HELD = /if\s+let\s+tag\s*=\s*held\s*\{\s*request\s*\.\s*setValue\s*\(\s*tag\s*\.\s*value\s*,\s*forHTTPHeaderField\s*:\s*"If-None-Match"\s*\)\s*\}/;
+/** Where the read takes the caller's tag: the parameter `held`, of the fetcher's own `Tag`, and optional. */
+const FORM_SIGNATURE = /(?<![A-Za-z0-9_])tag\s+held\s*:\s*Tag\s*\?(?![A-Za-z0-9_?!])/;
+/**
+ * The fetcher's tag, whole: one field, the host's own text, that only this file may make or
+ * read (`fileprivate`), and nothing else, so no other file can make a tag of its own or read
+ * what one holds. With FORM_ANSWER_FILE, FORM_SENT, FORM_SIGNATURE and FORM_TAG, these are the
+ * five places the file names `Tag` (TAG_WHAT).
+ */
+const FORM_TAG_TYPE = /struct\s+Tag\s*:\s*Equatable\s*,\s*Sendable\s*\{\s*fileprivate\s+let\s+value\s*:\s*String\s*\}/;
+/** The tag handed back with a file the host sent. */
+const FORM_ANSWER_FILE = /case\s+file\s*\(\s*Data\s*,\s*Tag\s*\?\s*\)/;
+/** What a host sent, whole: its status, the body and the tag it gave the file. */
+const FORM_SENT = /private\s+struct\s+Sent\s*:\s*Sendable\s*\{\s*let\s+status\s*:\s*Int\s+let\s+body\s*:\s*Data\s+let\s+tag\s*:\s*Tag\s*\?\s*\}/;
 /** The one tag it makes: from the ETag the host sent. */
 const FORM_TAG = /answer\s*\.\s*value\s*\(\s*forHTTPHeaderField\s*:\s*"ETag"\s*\)\s*\.\s*map\s*\{\s*Tag\s*\(\s*value\s*:\s*\$0\s*\)\s*\}/;
 /** The one read: the request as it was set, through the session. */
@@ -215,6 +235,10 @@ const FORM_ASKED = /let\s+asked\s*=\s*request(?![A-Za-z0-9_])/;
 const FORM_READ = /session\s*\.\s*data\s*\(\s*for\s*:\s*asked\s*\)/;
 /** The session's delegate, whole: it refuses every redirect and does nothing else. */
 const FORM_DELEGATE = /private\s+final\s+class\s+NoRedirect\s*:\s*NSObject\s*,\s*URLSessionTaskDelegate\s*\{\s*func\s+urlSession\s*\(\s*_\s+session\s*:\s*URLSession\s*,\s*task\s*:\s*URLSessionTask\s*,\s*willPerformHTTPRedirection\s+response\s*:\s*HTTPURLResponse\s*,\s*newRequest\s+request\s*:\s*URLRequest\s*,\s*completionHandler\s*:\s*@escaping\s+@Sendable\s*\(\s*URLRequest\s*\?\s*\)\s*->\s*Void\s*\)\s*\{\s*completionHandler\s*\(\s*nil\s*\)\s*\}\s*\}/;
+/** What the entry for `Tag` says (rule net.fetch). */
+const TAG_WHAT = "the fetcher's own tag, whole (struct Tag: Equatable, Sendable { fileprivate let value: String }), named only there, in the answer's file (case file(Data, Tag?)), in what a host sent (private struct Sent: Sendable { let status: Int let body: Data let tag: Tag? }), where the read takes it (tag held: Tag?) and where it is made from the ETag";
+/** What the entry for `held` says (rule net.fetch), which the samples of the tag's binding name. */
+const HELD_WHAT = "the caller's tag named only where the read takes it (tag held: Tag?) and where it is sent, whole (if let tag = held { request.setValue(tag.value, forHTTPHeaderField: \"If-None-Match\") })";
 /**
  * What Net/LiveFetcher.swift writes, and how (rule net.fetch): the request that goes is the
  * one it sets, through the session it sets. Each entry is a name, read in the code (`code`:
@@ -241,7 +265,11 @@ const LIVE_FETCHER_FORMS = [
   ...FORM_SETTINGS.map(([name, value, what, form]) => ({
     name: new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`), read: 'code', forms: [form], count: [1, 1],
     what: `${what}, set once (configuration.${name} = ${value})`,
-    breaks: [[`        configuration.${name} = ${value}\n`, '']],
+    breaks: [
+      [`        configuration.${name} = ${value}\n`, ''],
+      // Named twice in its one form: only the count's upper bound refuses it.
+      [`        configuration.${name} = ${value}\n`, `        configuration.${name} = ${value}\n        configuration.${name} = ${value}\n`, `configuration.${name} = ${value} set twice`],
+    ],
   })),
   {
     name: /(?<![A-Za-z0-9_])URLSession\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_SESSION], count: [1, 1],
@@ -284,8 +312,36 @@ const LIVE_FETCHER_FORMS = [
   },
   {
     name: /"If-None-Match"/, read: 'text', forms: [FORM_HELD], count: [0, 1],
-    what: 'the tag of the file the caller holds as If-None-Match, and nothing else there (request.setValue(tag.value, forHTTPHeaderField: "If-None-Match"))',
+    what: 'the tag of the file the caller holds as If-None-Match, and nothing else there (if let tag = held { request.setValue(tag.value, forHTTPHeaderField: "If-None-Match") })',
     breaks: [['request.setValue(tag.value, forHTTPHeaderField: "If-None-Match")', 'request.setValue(DeviceClock.zone().base64EncodedString(), forHTTPHeaderField: "If-None-Match")']],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])held(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_SIGNATURE, FORM_HELD], count: [2, 2],
+    what: HELD_WHAT,
+    breaks: [
+      ['        if let tag = held {\n', '        if let tag = Optional(held) {\n'],
+      ['        if let tag = held {\n', '        if let tag = held, held != nil {\n'],
+      ['tag held: Tag?)', 'tag held: Tag!)'],
+    ],
+  },
+  {
+    // The tag the caller hands back is a value only this file can make or read: a tag with
+    // its text open to other files, or with anything else in it, would let a caller send its
+    // own bytes as If-None-Match (README rule 5).
+    name: /(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_TAG_TYPE, FORM_ANSWER_FILE, FORM_SENT, FORM_SIGNATURE, FORM_TAG], count: [5, 5],
+    what: TAG_WHAT,
+    breaks: [
+      ['        fileprivate let value: String\n', '        let value: String\n', "the tag's value open to the module (fileprivate dropped)"],
+      ['        fileprivate let value: String\n', '        public let value: String\n', "the tag's value made public"],
+      ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var school = Data()\n        init(school: Data) {\n            value = school.base64EncodedString()\n            self.school = school\n        }\n', 'a second stored member in the tag, with an init of its own'],
+      ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var sent: String { value }\n', "a computed member that hands the tag's text out"],
+      ['        let asked = request\n', '        let make = Tag.init\n        let asked = request\n', "the tag's init named as a function"],
+      ['        let tag: Tag?\n', '        let tag: Tag?\n        let school: Data\n', 'a second thing kept beside the tag a host sent'],
+      // Named once less: only the count's lower bound refuses it.
+      ['        case file(Data, Tag?)\n', '        case file(Data, String?)\n', "the answer's tag handed back as text"],
+      // Named once more, in its own form: only the count's upper bound refuses it.
+      ['actor LiveFetcher {\n', 'enum Other {\n    struct Tag: Equatable, Sendable {\n        fileprivate let value: String\n    }\n}\nactor LiveFetcher {\n', 'a second struct Tag, whole'],
+    ],
   },
   {
     name: /(?<![A-Za-z0-9_])Tag\s*(?:\.\s*init\s*)?\(|"ETag"/, read: 'text', forms: [FORM_TAG], count: [2, 2],
@@ -331,6 +387,9 @@ const LIVE_FETCHER_NEVER = [
   [/(?<![A-Za-z0-9_])(?:HTTPCookie|HTTPCookieStorage|URLCredential|URLCredentialStorage|URLCache)(?![A-Za-z0-9_])/, 'a cookie, a credential or a cache named', ['configuration.httpCookieStorage = nil', 'configuration.httpCookieStorage = HTTPCookieStorage()']],
   [/(?<![A-Za-z0-9_])contentsOf(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:InputStream|OutputStream|Stream)(?![A-Za-z0-9_])/, 'a read past the session (a file or a stream read by its address)', ['try? await session.data(for: asked)', 'try? (Data(contentsOf: asked.url!), HTTPURLResponse())']],
   [/\.\s*init\s*\(/, 'a value made by .init (each is made by its own name, in its one form)', ['        let session = self.session\n', '        let session: URLSession = .init(configuration: .default)\n']],
+  [/(?<![A-Za-z0-9_])DeviceClock(?![A-Za-z0-9_])/, "the phone's clocks or zone (Net/DeviceClock.swift), which no read may carry", ['        let asked = request\n', '        let asked = request\n        _ = DeviceClock.zone()\n']],
+  [/(?<![A-Za-z0-9_])extension\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*Tag(?![A-Za-z0-9_])/, 'an extension of the tag (it holds the host\'s text and nothing else, and only the read makes one)', ['actor LiveFetcher {\n', 'extension LiveFetcher.Tag {\n    init(school: Data) {\n        self.init(value: school.base64EncodedString())\n    }\n}\nactor LiveFetcher {\n', 'extension LiveFetcher.Tag']],
+  [/(?<![A-Za-z0-9_])(?:enum|class|actor|protocol|typealias|associatedtype)\s+Tag(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:func|init|subscript|struct|enum|class|actor|typealias|protocol)(?![A-Za-z0-9_])[^{(=\n]*?<[^<>{}]*(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])[^<>{}]*>/, "another type, alias or generic parameter named Tag (the tag is the fetcher's own struct)", ['    func read(within', '    func read<Tag: Sendable>(within', 'a generic parameter named Tag']],
 ];
 /** What no file of Net/ may do: write anything anywhere (rule net.log). */
 const NET_LOG = [
@@ -339,8 +398,11 @@ const NET_LOG = [
   [/^[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+(?:os|OSLog)(?![A-Za-z0-9_.])/m, 'the system log imported'],
   [/(?<![A-Za-z0-9_])Tour\s*\.\s*note(?![A-Za-z0-9_])/, "the tour's log"],
 ];
-/** An import, with its attributes and its kind, and the module it names (rule net.import: Net/ imports Foundation alone). */
-const NET_IMPORT = /^[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)/m;
+/**
+ * An import, with its attributes and its kind, and the module it names (rule net.import: Net/
+ * imports Foundation alone): at the start of a line, or after a semicolon on a line it shares.
+ */
+const NET_IMPORT = /(?:^|;)[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)/m;
 /** The site's files that say where the site reads the live files (rule net.site), read beside the tree. */
 const SITE_LIVE = {
   preview: '.github/workflows/preview.yml',
@@ -2099,6 +2161,15 @@ const LIVE_FETCHER_CLEAN = [
   '    struct Tag: Equatable, Sendable {',
   '        fileprivate let value: String',
   '    }',
+  '    enum Answer: Equatable, Sendable {',
+  '        case file(Data, Tag?)',
+  '        case failed',
+  '    }',
+  '    private struct Sent: Sendable {',
+  '        let status: Int',
+  '        let body: Data',
+  '        let tag: Tag?',
+  '    }',
   '    private let session: URLSession',
   '    init() {',
   '        let configuration = URLSessionConfiguration.ephemeral',
@@ -2667,6 +2738,11 @@ const fetcher = (old, made) => {
   if (!LIVE_FETCHER_CLEAN.includes(old)) throw new Error(`check-ios: the live fetcher's clean sample has no "${old}"`);
   return LIVE_FETCHER_CLEAN.replace(old, made);
 };
+/** The clean live fetcher with several changes, made in turn, each the same way. */
+const fetcherWith = (...changes) => changes.reduce((text, [old, made]) => {
+  if (!text.includes(old)) throw new Error(`check-ios: the live fetcher's sample has no "${old}"`);
+  return text.replace(old, made);
+}, LIVE_FETCHER_CLEAN);
 /** The clean device clock with one change, the same way. */
 const clock = (old, made) => {
   if (!DEVICE_CLOCK_CLEAN.includes(old)) throw new Error(`check-ios: the device clock's clean sample has no "${old}"`);
@@ -2710,17 +2786,30 @@ SAMPLES.push(
   { name: 'UIKit imported in Net/DeviceClock.swift', rules: ['net.import'], files: [[DEVICE_CLOCK, clock('import Foundation\n', 'import Foundation\nimport UIKit\n')]] },
   { name: 'Network imported with an attribute in Net/LiveFetcher.swift', rules: ['net.import'], files: [[LIVE_FETCHER, fetcher('import Foundation\n', 'import Foundation\n@preconcurrency import Network\n')]] },
   { name: 'one type of SwiftUI imported in Net/', rules: ['net.import'], files: [[NET_OTHER, 'import struct SwiftUI.Color\nenum Other {\n}\n']] },
+  { name: 'SwiftUI imported on the line that imports Foundation, in Net/DeviceClock.swift', rules: ['net.import'], files: [[DEVICE_CLOCK, clock('import Foundation\n', 'import Foundation; import SwiftUI\n')]] },
+);
+// (c) The tag sent as If-None-Match is the caller's own (rule net.fetch, the entry for `held`):
+// each of these sends something else through the same setValue, and each is refused for the
+// binding's own reason.
+const PROBE_STRUCT = ['actor LiveFetcher {\n', 'struct Probe {\n    let value: String\n}\nactor LiveFetcher {\n'];
+const CALLER_DATA = ['tag held: Tag?) async -> Int {', 'tag held: Tag?, school: Data) async -> Int {'];
+SAMPLES.push(
+  { name: "a tuple's value sent as If-None-Match", rules: ['net.fetch'], says: HELD_WHAT, files: [[LIVE_FETCHER, fetcherWith(['        if let tag = held {\n', '        if let tag = Optional((value: DeviceClock.zone().base64EncodedString(), at: 0)) {\n'])]] },
+  { name: "a local struct's value field sent as If-None-Match", rules: ['net.fetch'], says: HELD_WHAT, files: [[LIVE_FETCHER, fetcherWith(PROBE_STRUCT, ['        if let tag = held {\n', '        if let tag = Optional(Probe(value: "en")) {\n'])]] },
+  { name: "a caller's Data sent as base64 as If-None-Match", rules: ['net.fetch'], says: HELD_WHAT, files: [[LIVE_FETCHER, fetcherWith(PROBE_STRUCT, CALLER_DATA, ['        if let tag = held {\n', '        if let tag = Optional(Probe(value: school.base64EncodedString())) {\n'])]] },
+  { name: 'held declared again before it is sent', rules: ['net.fetch'], says: HELD_WHAT, files: [[LIVE_FETCHER, fetcherWith(PROBE_STRUCT, CALLER_DATA, ['        if let tag = held {\n', '        let held = Optional(Probe(value: school.base64EncodedString()))\n        if let tag = held {\n'])]] },
+  { name: "a caller's Data sent in place of a missing tag", rules: ['net.fetch'], says: HELD_WHAT, files: [[LIVE_FETCHER, fetcherWith(PROBE_STRUCT, CALLER_DATA, ['        if let tag = held {\n', '        if let tag = held ?? Optional(Probe(value: school.base64EncodedString())) {\n'])]] },
 );
 // (c) Each of net.fetch's names and forms, and each name it refuses, planted by itself in the
 // clean live fetcher: each change must be refused by net.fetch for that entry's own reason.
 for (const entry of LIVE_FETCHER_FORMS) {
-  for (const [old, made] of entry.breaks) {
-    const change = made.trim() === '' ? `no ${old.trim()}` : made.trim().split('\n').pop().trim();
+  for (const [old, made, said] of entry.breaks) {
+    const change = said ?? (made.trim() === '' ? `no ${old.trim()}` : made.trim().split('\n').pop().trim());
     SAMPLES.push({ name: `in Net/LiveFetcher.swift, ${change}`, rules: ['net.fetch'], says: entry.what, files: [[LIVE_FETCHER, fetcher(old, made)]] });
   }
 }
-for (const [, what, [old, made]] of LIVE_FETCHER_NEVER) {
-  SAMPLES.push({ name: `in Net/LiveFetcher.swift, ${made.trim().split('\n').pop().trim()}`, rules: ['net.fetch'], says: what, files: [[LIVE_FETCHER, fetcher(old, made)]] });
+for (const [, what, [old, made, said]] of LIVE_FETCHER_NEVER) {
+  SAMPLES.push({ name: `in Net/LiveFetcher.swift, ${said ?? made.trim().split('\n').pop().trim()}`, rules: ['net.fetch'], says: what, files: [[LIVE_FETCHER, fetcher(old, made)]] });
 }
 
 /** The rules, each of which at least one sample must hold. */
