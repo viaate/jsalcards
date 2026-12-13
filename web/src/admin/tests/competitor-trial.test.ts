@@ -369,7 +369,8 @@ describe('where the trial serves (stage 3)', () => {
     );
     expect(measures).toHaveLength(8);
     // "Held" is the board's own word for a run's evaluation hold: the trial keeps districts.
-    // Before a switch nothing serves: every word of the block says would, never that it moved.
+    // Before a switch nothing serves: the block's words that change with it say would, and none
+    // says it moved.
     const block = before.querySelector('[data-testid="competitor-trial-where-block"]');
     const words = block?.textContent ?? '';
     expect(words).toContain(copy.where.keptWould);
