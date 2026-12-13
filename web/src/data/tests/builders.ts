@@ -110,6 +110,20 @@ export function jsonResponse(value: unknown, status = 200): Response {
 }
 
 /**
+ * A success whose body stops coming after its first bytes, as when the network drops or the
+ * page's worker is stopped as it answers: reading it fails as a failed request does.
+ */
+export function brokenResponse(): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"schema_version":'));
+      controller.error(new TypeError('network error'));
+    },
+  });
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+/**
  * A replay day as the pipeline publishes it (snowlight replays publish), from
  * rows of [school position, status, reason]: made up for these tests.
  */

@@ -18,7 +18,14 @@ import type { LiveHost } from '../live';
 import type { ClosingsFile } from '../../types/generated';
 import { WAKE_CHECK_MS } from '../../state/wake';
 import { updateState } from '../../state/freshness';
-import { jsonResponse, testClosings, testDay, testMeta, testPoints } from './builders';
+import {
+  brokenResponse,
+  jsonResponse,
+  testClosings,
+  testDay,
+  testMeta,
+  testPoints,
+} from './builders';
 import type { TestSchool } from './builders';
 
 const ROOT = 'https://snow.test/data/';
@@ -559,6 +566,29 @@ describe('the page\u2019s one reader of the closings file', () => {
     const stalled = reader.read({ fetch: fetchImpl, force: true });
     await vi.advanceTimersByTimeAsync(LIVE_READ_TIMEOUT_MS);
     await stalled;
+    expect(reader.unanswered).toBe(true);
+    await reader.read({ fetch: fetchImpl, force: true });
+    expect(reader.unanswered).toBe(false);
+    expect(reader.current?.generated_at).toBe(AT_47.generated_at);
+  });
+
+  it('counts a body that stops coming as no answer, and one that comes whole, JSON or not, as one', async () => {
+    const reader = closingsReader(createDataFiles(['live/closings.json'], ROOT));
+    const answers: (() => Promise<Response>)[] = [
+      () => Promise.resolve(brokenResponse()),
+      () => Promise.resolve(new Response('not JSON', { status: 200 })),
+      () => Promise.resolve(brokenResponse()),
+      () => Promise.resolve(jsonResponse(AT_47)),
+    ];
+    const fetchImpl = vi.fn(
+      () => answers.shift()?.() ?? Promise.reject(new TypeError('Failed to fetch')),
+    );
+    await reader.read({ fetch: fetchImpl });
+    expect(reader.unanswered).toBe(true);
+    await reader.read({ fetch: fetchImpl, force: true });
+    expect(reader.unanswered).toBe(false);
+    expect(reader.current).toBeNull();
+    await reader.read({ fetch: fetchImpl, force: true });
     expect(reader.unanswered).toBe(true);
     await reader.read({ fetch: fetchImpl, force: true });
     expect(reader.unanswered).toBe(false);

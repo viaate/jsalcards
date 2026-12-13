@@ -46,7 +46,7 @@ import { createDetailsSource } from '../data/details';
 import { sameDirectory } from '../data/directory';
 import { DETAILS_INDEX_PATH } from '../data/details-format';
 import type { DetailsSource, SchoolRecord } from '../data/details';
-import { fetchFile, fetchJson } from '../data/files';
+import { fetchFile, fetchJson, hearing } from '../data/files';
 import type { DataFiles } from '../data/files';
 import {
   LIVE_POLL_MS,
@@ -913,9 +913,9 @@ export interface LiveSides {
 /** The live files a read brought, and which of those it asked for got no answer. */
 export interface LiveRead extends LiveFiles {
   /**
-   * Each true where the file's last read got no answer: its request failed, or brought nothing
-   * within its time (data/live.ts ClosingsReader.unanswered). A server's answer of any kind is
-   * one, the file or not.
+   * Each true where the file's last read got no answer: its request failed, its body stopped
+   * coming, or it brought nothing within its time (data/live.ts ClosingsReader.unanswered). A
+   * server's answer of any kind, come whole, is one, the file or not.
    */
   readonly unanswered: {
     readonly closings: boolean;
@@ -956,11 +956,9 @@ export async function readLiveFiles(
           files,
           path,
           { cache: 'no-cache', signal: controller.signal },
-          (input, init) =>
-            fetchFile(input, init).then((response) => {
-              coveredAnswered = true;
-              return response;
-            }),
+          hearing(fetchFile, () => {
+            coveredAnswered = true;
+          }),
         ),
       );
     } catch {

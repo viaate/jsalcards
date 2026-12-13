@@ -211,8 +211,9 @@ export async function fetchBytes(
 export const READ_TIMEOUT_MS = 20_000;
 
 /**
- * The JSON file at `url`, parsed by `parse`; null for an answer that is not such a file. Rejects
- * when it gets no answer: a failed request, or none, body and all, within `ms`.
+ * The JSON file at `url`, parsed by `parse`; null for an answer that is not such a file (one that
+ * is not a success, or not JSON). Rejects when it gets no answer: a failed request, a body that
+ * stops coming, or none, body and all, within `ms`.
  */
 export async function readJsonFile<T>(
   url: string,
@@ -224,19 +225,47 @@ export async function readJsonFile<T>(
   const timer = setTimeout(() => {
     controller.abort();
   }, ms);
+  let value: unknown;
   try {
     const response = await fetchImpl(url, { signal: controller.signal });
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       return null;
     }
-    try {
-      return parse((await response.json()) as unknown);
-    } catch (error) {
-      if (controller.signal.aborted) throw error;
-      return null;
-    }
+    value = await response.json();
+  } catch (error) {
+    // A body that came whole but is not JSON is an answer; one that stopped coming is none.
+    if (error instanceof SyntaxError) return null;
+    throw error;
   } finally {
     clearTimeout(timer);
   }
+  try {
+    return parse(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `fetchImpl`, telling `heard` once the server has answered in full: at once for an answer that
+ * is not a success, once its body has come for one that is. A request that fails, or a body that
+ * stops coming (a worker stopped as it answered), is no answer: the fetch fails, as it would have
+ * when the body was read.
+ */
+export function hearing(fetchImpl: Fetch, heard: () => void): Fetch {
+  return async (input, init) => {
+    const response = await fetchImpl(input, init);
+    if (!response.ok) {
+      heard();
+      return response;
+    }
+    const body = await response.arrayBuffer();
+    heard();
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  };
 }

@@ -90,7 +90,7 @@ import {
 import type { MapZones, ShownDay, ToldZones } from './map-day';
 import { wallClock, watchWake } from '../state/wake';
 import type { WakeHost } from '../state/wake';
-import { READ_TIMEOUT_MS, fetchJson } from './files';
+import { READ_TIMEOUT_MS, fetchJson, hearing } from './files';
 import { liveFetch } from './live-roots';
 import { prefetchStanding } from './standing';
 
@@ -426,8 +426,9 @@ export interface ClosingsReader extends PollPace {
   /** The newest file taken so far, or null. */
   readonly current: ClosingsFile | null;
   /**
-   * Whether the last read to settle got no answer: its request failed, or brought nothing within
-   * LIVE_READ_TIMEOUT_MS. A server's answer of any kind is one, the file or not.
+   * Whether the last read to settle got no answer: its request failed, its body stopped coming,
+   * or it brought nothing within LIVE_READ_TIMEOUT_MS. A server's answer of any kind, come whole,
+   * is one, the file or not (files.ts hearing).
    */
   readonly unanswered: boolean;
   /**
@@ -504,11 +505,9 @@ export function closingsReader(files: DataFiles, init: ClosingsReaderInit = {}):
         PUBLISHED_PATHS.closings,
         { cache: 'no-cache', signal: controller.signal },
         // From the live host, else the same files on the site's own domain (live-roots.ts).
-        (input, init) =>
-          (fetch ?? liveFetch)(input, init).then((response) => {
-            answered = true;
-            return response;
-          }),
+        hearing(fetch ?? liveFetch, () => {
+          answered = true;
+        }),
       ).then(parseClosings),
       new Promise<null>((resolve) => {
         giveUp = () => {
@@ -610,8 +609,8 @@ export interface PredictionsReader {
   /** The file the latest read to bring one brought, or null. */
   readonly current: PredictionsFile | null;
   /**
-   * Whether the last read to settle got no answer: its request failed, or brought nothing within
-   * PREDICTIONS_READ_TIMEOUT_MS (ClosingsReader.unanswered).
+   * Whether the last read to settle got no answer: its request failed, its body stopped coming,
+   * or it brought nothing within PREDICTIONS_READ_TIMEOUT_MS (ClosingsReader.unanswered).
    */
   readonly unanswered: boolean;
   /**
@@ -669,11 +668,9 @@ export function predictionsReader(
         files,
         PUBLISHED_PATHS.predictions,
         { cache: 'no-cache', signal: controller.signal },
-        (input, init) =>
-          (fetch ?? liveFetch)(input, init).then((response) => {
-            answered = true;
-            return response;
-          }),
+        hearing(fetch ?? liveFetch, () => {
+          answered = true;
+        }),
       ).then(parsePredictions),
       new Promise<null>((resolve) => {
         timer = setTimeout(() => {

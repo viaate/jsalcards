@@ -15,7 +15,7 @@ import {
 import type { DetailRow } from '../details-format';
 import { createDetailsSource, parseShard, parseShardIndex, recordOf } from '../details';
 import { createDataFiles } from '../files';
-import { jsonResponse } from './builders';
+import { brokenResponse, jsonResponse } from './builders';
 
 const ROOT = 'https://snow.test/data/';
 const STAMP = { generated_on: '2026-01-05', schools: 3, districts: 1 };
@@ -285,6 +285,35 @@ describe('reading the detail files', () => {
     // A read that gets no answer is no school either way: it fails, to be asked again.
     const failing = createDetailsSource(files, () => Promise.reject(new Error('offline')));
     await expect(failing.get('010000500870')).rejects.toThrow('offline');
+  });
+
+  it('fails a read whose body stops coming, to be asked again, and reads a body that is not JSON as nothing', async () => {
+    const index = {
+      schema_version: 1,
+      directory: STAMP,
+      shards: 1,
+      first_ids: ['010000500870'],
+      files: ['0.abcdefabcd.json'],
+    };
+    const answers: (() => Response)[] = [
+      brokenResponse,
+      () => jsonResponse(index),
+      brokenResponse,
+      () => new Response('not JSON', { status: 200 }),
+    ];
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(answers.shift()?.() ?? jsonResponse(shard([PRIVATE_ROW]))),
+    );
+    const source = createDetailsSource(
+      createDataFiles(['schools/details/index.0123456789.json'], ROOT),
+      fetchImpl,
+    );
+    // The index's body stops coming, then the shard's: no answer either time.
+    await expect(source.get('A1900000')).rejects.toThrow('network error');
+    await expect(source.get('A1900000')).rejects.toThrow('network error');
+    // A shard that came whole but is not JSON is an answer: no such school, for now.
+    expect(await source.get('A1900000')).toBeNull();
+    expect(await source.get('A1900000')).toMatchObject({ index: 0 });
   });
 
   it('asks again for a file that could not be read, and keeps what was read', async () => {
