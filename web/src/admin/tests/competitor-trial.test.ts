@@ -258,6 +258,37 @@ describe('the trial section', () => {
     expect(again.textContent).toContain(copy.held);
     expect(again.textContent).toContain(copy.gaveUp);
   });
+
+  it('says only that a run held, never that no storm day is finished, once it has checked one', () => {
+    // A C file that did not read on a weekday after final ones: the job writes the day it is
+    // checked through and no numbers (trial_switch.evaluate holds), whatever days came before.
+    const key = {
+      checked_through: '2027-01-20',
+      hold: 'a C file did not read this run',
+      served: 'A',
+      serving: 'A',
+      kill_switch: 'auto',
+      history: [],
+      gave_up: [],
+    };
+    /** The section drawn alone on `raw`. */
+    const alone = (raw: Record<string, unknown>): HTMLElement => {
+      if (component !== undefined) void unmount(component);
+      component = undefined;
+      document.body.innerHTML = '';
+      const found = trialOf(raw);
+      if (found === null) throw new Error('unread');
+      return show(found);
+    };
+    const target = alone(key);
+    expect(target.textContent).toContain('Held this run: a file of the trial did not read.');
+    expect(target.textContent).not.toContain('No finished storm day yet.');
+    expect(target.textContent).not.toContain(copy.notChecked);
+    // Held before any day is checked: not checked yet, as it is.
+    expect(alone({ ...key, checked_through: null }).textContent).toContain(copy.notChecked);
+    // Not held, checked, no row scored: no finished storm day yet, as it is.
+    expect(alone({ ...key, hold: null }).textContent).toContain('No finished storm day yet.');
+  });
 });
 
 describe('the trial section after a switch', () => {

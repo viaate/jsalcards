@@ -313,20 +313,22 @@ rows scored in one storm alone it says "One storm counted: a range needs two" (o
 switch’s default until the rule is met over the whole country" while the kill switch is not off,
 some line of the rule is not met (a rule met at its first look, waiting on its second, says "The
 switch says"), and the switch's newest entry is not a switch back to A (a fresh start for a new
-rule, model or winter makes A the default again); otherwise it says "The switch says". The rule is
-earned on the whole country's rows. Stage 3's "where" block, between that tile and the rule, states
-where the trial serves state by state and shows the rule's measures on the states that would serve,
-and neither decides the switch: so the label names the whole country, not "the rule below". Before
-its first scored row, the trial once read as losing, with every line "Not met" under a big A (Dec
-11). When the switch state says C it adds "The rule was met at the switch. The switch goes back to
-the chance without the test step on a new checked-through day where the trial’s score over the
-newest 6 closing storms is worse than the score without the test step. It also goes back when the
-rule, the trial or the winter changes." That is the revert and
-the fresh starts of "The rule" below, and nothing else moves the switch back. It says "was met":
-after a switch the rule's lines are worked out again on every run, each row on what its file showed,
-so a line can read "Not met" while the switch says C (the job's own scoring over the rule's
-reference season, seed 1, served in one state: 15 of its 65 runs serving C after the switch). A
-scoreboard from before stage 2 (no `parity`, no `serving`) reads as it did, without those parts.
+rule, model or winter makes A the default again); otherwise it says "The switch says". A run that
+held (a C file did not read) writes the checked-through day and no numbers: the section then says it
+held, and not "No finished storm day yet.", which it says only of a run that checked a day and
+scored no row. The rule is earned on the whole country's rows. Stage 3's "where" block, between that
+tile and the rule, states where the trial serves state by state and shows the rule's measures on the
+states that would serve, and neither decides the switch: so the label names the whole country, not
+"the rule below". Before its first scored row, the trial once read as losing, with every line "Not
+met" under a big A (Dec 11). When the switch state says C it adds "The rule was met at the switch.
+The switch goes back to the chance without the test step on a new checked-through day where the
+trial’s score over the newest 6 closing storms is worse than the score without the test step. It
+also goes back when the rule, the trial or the winter changes." That is the revert and the fresh
+starts of "The rule" below, and nothing else moves the switch back. It says "was met": after a
+switch the rule's lines are worked out again on every run, each row on what its file showed, so a
+line can read "Not met" while the switch says C (the job's own scoring over the rule's reference
+season, seed 1, served in one state: 15 of its 65 runs serving C after the switch). A scoreboard
+from before stage 2 (no `parity`, no `serving`) reads as it did, without those parts.
 
 ## Who's winning (live)
 

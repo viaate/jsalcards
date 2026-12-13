@@ -282,7 +282,11 @@
   {/if}
 
   {#if trial.a === null || trial.c === null}
-    <p class="muted">{trial.checkedThrough === null ? copy.notChecked : copy.none}</p>
+    <!-- A run that held writes its checked-through day and no numbers: the held line says why,
+    and "No finished storm day yet" would not be true of the days before it. -->
+    {#if !trial.held || trial.checkedThrough === null}
+      <p class="muted">{trial.checkedThrough === null ? copy.notChecked : copy.none}</p>
+    {/if}
   {:else}
     {@const a = trial.a}
     {@const c = trial.c}
