@@ -233,6 +233,37 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
   head -20 "$LOGS/$name.err" 2>/dev/null || true
 }
 
+# measure <name>: the read of a predictions file of today's size (route step 3, LR-3). The app
+# (-tour.measure parse) builds one in memory, reads it as it will read the live file, off the
+# main thread, three times, and writes the seconds and the memory each read took to
+# Documents/tour/<name>.txt in place of words; it is printed here and kept with the words
+# (ios/out/words/, uploaded with the small pictures). No picture is taken, and it is never
+# judged: a launch that writes nothing is a warning, never a failure. LR-3 moves server
+# piece S2 up when the simulator's read takes over 0.5 s or 100 MB.
+measure() {
+  local name=$1 i=0 ready=""
+  if [ -n "$DEADLINE" ] && [ $((DEADLINE - SECONDS)) -lt 150 ]; then
+    echo "::warning::No time left on this leg for the measure '$name' ($SECONDS s of $DEADLINE): skipped."
+    return 0
+  fi
+  app_data
+  if [ -n "$DATA" ]; then rm -f "$DATA/Documents/tour/$name.txt"; fi
+  if ! start_app "$name" myschool -tour.measure parse; then
+    echo "::warning::The measure '$name' could not be started."
+    return 0
+  fi
+  app_data
+  if [ -n "$DATA" ]; then ready="$DATA/Documents/tour/$name.txt"; fi
+  while [ -n "$ready" ] && [ ! -f "$ready" ] && [ $i -lt 240 ]; do sleep 0.5; i=$((i + 1)); done
+  if [ -z "$ready" ] || [ ! -f "$ready" ]; then
+    echo "::warning::The measure '$name' wrote nothing within 120 s (printed, never judged)."
+    tail -20 "$LOGS/$name.err" 2>/dev/null || true
+    return 0
+  fi
+  cp "$ready" "$OUT/words/$name.txt"
+  echo "[$SECONDS s] --- $name (printed, never judged)"; cat "$OUT/words/$name.txt"
+}
+
 # check_facts <picture>: a map picture's facts file (M3 2.4 item 1), printed and checked.
 # It fails the tour when it is missing, or when:
 #   - the number of map views made is not 1;
@@ -365,6 +396,9 @@ shoot light light-settings-forced-row settings diff -tour.row shown
 # The simulator's language set to Spanish and a 24-hour region: do the words iOS itself
 # draws change when the app ships English only? Judged by eye.
 shoot light light-search-es search diff -AppleLanguages "(es)" -AppleLocale es_ES
+# The read of a predictions file of today's size, its seconds and memory printed (route step
+# 3, LR-3; measure above).
+measure measure-parse
 # The machine probe: the top half of the screen is a Metal view cleared to one teal and
 # presented once, with two glass controls over it. Its file holds facts about this machine
 # (the Metal device's name, whether a drawable was presented), not words: it is printed

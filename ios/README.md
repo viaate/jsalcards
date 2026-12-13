@@ -50,8 +50,11 @@ Each rule is held by a script, a test or the compiler, named beside it.
    (the compiler holds that for the kit), and `check-ios` refuses every other way to make
    one in the rest of SnowlightCore. The kit and the app may not import SnowlightCore with
    `@testable` or an underscored attribute, which would see past what it makes public
-   (`view.import`), and neither they nor SnowlightCore may use an unchecked cast, raw
-   memory or a symbol looked up by name (`code.unsafe`). `Words/` is the site's words,
+   (`view.import`), and neither they (the tour included) nor SnowlightCore may use an
+   unchecked cast, raw memory or a symbol looked up by name (`code.unsafe`), but for one
+   read: the tour's measure (`Tour/TourMeasure.swift`, route step 3, debug only) reads the
+   app's footprint with `task_info`, which hands its answer back only through a pointer, so
+   that file alone may use raw memory, in that one read, written once. `Words/` is the site's words,
    ported and proven against the site's own code (the golden files), plus the short list
    of words only the app has (`tools/app-words.txt`, each marked approved or pending with
    who said so).
@@ -208,7 +211,8 @@ change rarely.
   an iOS 27 simulator, allowed to fail while that image is marked a preview. Each runs the
   core tests on Apple's Foundation, fetches XcodeGen (pinned by version and checksum),
   generates the project, builds Debug and Release unsigned for the simulator, takes the
-  picture tour, prints the colors at named points, and uploads the small pictures:
+  picture tour (and, in it, prints the seconds and memory of a read of a predictions file of
+  today's size, route step 3), prints the colors at named points, and uploads the small pictures:
   `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 app job also runs the phone
   script's dry run and proves the path of its settings file, unsigned (M6). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
@@ -286,7 +290,8 @@ the phone script's dry run under the Mac's own `/bin/bash` and the proof of the 
 file's path (M6); every tour screen says
 it is ready; the words of 22 iPhone pictures equal
 `tools/tour-words/` (23 pictures with the probe, whose file is printed only); the pixel
-lines; and, on the `ui` job, the UI tests. The words file of a picture is **the words its
+lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
+measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
 screen. `tools/tour-words/system/` lists by hand the words iOS itself draws on each screen.
 Only `myschool.txt` lists any yet: the joiner iOS puts between the words of one element
@@ -822,6 +827,31 @@ through. Step 11 wires them; until then nothing calls them, and no build reads t
 | `Net/DeviceClock.swift` | `wall()`: the phone's clock, whole milliseconds since 1970 (`Date().timeIntervalSince1970`); `forward()`: a clock that only moves forward, the milliseconds the phone has been awake (`ProcessInfo.processInfo.systemUptime`). They are the two clocks of the site's `Clocks` (`data/live.ts:267-276`) that `State/LiveSchedule.swift` counts on. `zone()`: the phone's zone name as UTF-8 bytes, read afresh each time (`TimeZone.autoupdatingCurrent`), for SnowlightCore to check against the app's list: until step 11 through the public `MySchoolInput.decode(_:viewerZone:)` (the check itself, `viewerClock`, is SnowlightCore's own and not public) | rule 4, `device.clock` |
 | `Net/LiveFetcher.swift` | An actor with one ephemeral session. `read(_:within:tag:)` reads one of the three live files once, with the tag of the file the caller holds as If-None-Match (none when it holds none), gives it up after the seconds the caller gives (`LivePace`'s timeouts) or when the caller's task is cancelled, and answers `file(bytes, tag)` (a 200, with the tag the host gave it, a `Tag` only this file makes or reads, which the caller keeps in memory with the file it takes and hands back with its next read of that file), `unchanged` (a 304: the file held is still the newest), `tooMany` (a 429) or `failed` (anything else, a redirect included): the ends `LiveSchedule`'s `ReadEnd` counts. The fetcher itself keeps nothing between reads | rule 5, `net.*` |
 
+**The parse's seconds and size** (LR-3). On the Mac's picture tour, the launch
+`-tour.measure parse` (`Tour/TourMeasure.swift`, debug only) builds in memory a predictions
+file of today's size: 4,379,213 bytes and 18,227 districts, as the file was on Dec 12, 2026,
+made of the examples file's two districts, copies of its first (a chance on both days, with
+its hours, its why and its record) and districts with nothing to forecast in seven US zones.
+It reads it inside the tour fixture `tour-chance`, through `MySchoolInput.decode`, off the
+main thread, three times, and writes for each read its seconds (on `DeviceClock`'s forward
+clock), whether the file was taken (the fixture's school keeps its chance) and the app's
+memory as the system counts it (`task_info`'s `phys_footprint`, and its peak), with
+whether `DeviceClock`'s zone is on the app's list. `tools/tour.sh` prints it as
+`measure-parse` and keeps it with the words in `ios-shots`; it never fails. LR-3 moves server
+piece S2 up when that read takes over 0.5 s or 100 MB. The memory judged is how far the reads
+took the footprint above where it stood before them. The peak `task_info` gives is the
+highest since the app started, so the reads' own rise shows only where they set a new one;
+where they did not, the launch's peak hides theirs, and the line says so and gives the least
+(the most a read left held) and the most (the peak before them) it can be, and says "not
+known" unless both fall on one side of 100 MB. On Linux the same build of the file
+(4,377,654 bytes, 1,424 copies of the first district) was read in 1.22 to 1.30 s, in a debug
+and in a release build alike, with the whole process at most 78 MB resident: the tour's
+number is a Debug build's, and on Linux that was no slower. That is about 2.5 times LR-3's
+0.5 s, and `JSONValue`'s read of the bytes took most of it; if the simulator's read is over
+too, LR-3 moves S2 up, which reorders the route, and that is the lead's to rule on from the
+first macos-26 run's `measure-parse`. A measure of a Release build would need a ruling of its
+own, since the tour is debug only (rule 8).
+
 What Linux proves, in CI: check-ios's self-test and its rules on the two files, and the
 parse of both. Outside CI, both were also typechecked on Linux's Foundation in the Swift 5
 and Swift 6 language modes, and the fetcher was run there against a local stand-in server:
@@ -833,11 +863,13 @@ Accept-Encoding, its own two and If-None-Match. Linux's Foundation is not Apple'
 What only the Mac proves: that both compile against the iOS SDK (the Debug and Release builds
 for the simulator, and the Release build for a generic iPhone); that `NoRedirect`'s method is
 the delegate's own (a near miss would compile with a warning, and a redirect would be
-followed). Not proven by any job yet: that Apple's session hands a redirect met by an async
-`data(for:)` to the session's delegate, as Linux's Foundation did; only a read of a stand-in
-redirect on the simulator would show it, and none is run. What only a phone proves, from
-step 11: the headers the system adds there, that it keeps the User-Agent and Accept-Language
-the fetcher sets, and everything a real read does.
+followed); that the measure compiles (`task_info` and `task_vm_info`'s fields are Darwin's)
+and runs, and its seconds and memory on the simulator; and the Release check, which looks for
+the new launch key `tour.measure` in the Release app. Not proven by any job yet: that Apple's
+session hands a redirect met by an async `data(for:)` to the session's delegate, as Linux's
+Foundation did; only a read of a stand-in redirect on the simulator would show it, and none
+is run. What only a phone proves, from step 11: the headers the system adds there, that it
+keeps the User-Agent and Accept-Language the fetcher sets, and everything a real read does.
 
 ## Making the golden files again
 

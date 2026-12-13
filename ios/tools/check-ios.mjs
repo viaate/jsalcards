@@ -127,6 +127,14 @@ const LOCAL_PACKAGE_LINE = /^\.package\(path: "[^"\\]*"\),?$/;
 const MAP_VIEW_FILE = `${MAP_DIR}SnowlightMapView.swift`;
 /** The two tour files that may name the network (rule tour.network): the guard, and part 2's live tour. */
 const TOUR_NETWORK_FILES = new Set([`${TOUR_DIR}TourNetwork.swift`, `${TOUR_DIR}LiveTour.swift`]);
+/**
+ * (b) The one place the kit and the app may use raw memory (rule code.unsafe): the tour's
+ * measure (route step 3) reads the app's footprint with task_info, which hands its answer back
+ * only through a pointer, once, in this form, in Tour/TourMeasure.swift. Every other line of
+ * the tour, and of that file, is held to code.unsafe as the rest of the kit is.
+ */
+const TOUR_MEASURE = `${TOUR_DIR}TourMeasure.swift`;
+const TOUR_MEASURE_READ = /withUnsafeMutablePointer\s*\(\s*to\s*:\s*&\s*info\s*\)\s*\{\s*pointer\s+in\s*pointer\s*\.\s*withMemoryRebound\s*\(\s*to\s*:\s*integer_t\s*\.\s*self\s*,\s*capacity\s*:\s*Int\s*\(\s*count\s*\)\s*\)\s*\{\s*words\s+in\s*task_info\s*\(\s*mach_task_self_\s*,\s*task_flavor_t\s*\(\s*TASK_VM_INFO\s*\)\s*,\s*words\s*,\s*&\s*count\s*\)\s*\}\s*\}/;
 /** (g) The one kit file that may hold the map's names as string literals (rule map.names, M3 2.4). */
 const MAP_NAMES = `${MAP_DIR}MapNames.swift`;
 /** (g) The committed styles whose source, layer and image names map.names allows. */
@@ -777,6 +785,7 @@ const UNSAFE = [
   [/(?<![A-Za-z0-9_])(?:Unsafe[A-Za-z0-9_]*|withUnsafe[A-Za-z0-9_]*|Unmanaged|withMemoryRebound|assumingMemoryBound|bindMemory)(?![A-Za-z0-9_])/, 'raw memory', 'let bytes = withUnsafeBytes(of: value) { Array($0) }'],
   [/(?<![A-Za-z0-9_])(?:dlsym|dlopen|NSClassFromString|NSSelectorFromString|NSProtocolFromString)(?![A-Za-z0-9_])|@_silgen_name|@_cdecl/, 'a symbol looked up by its name', 'let call = dlsym(nil, name)'],
 ];
+const RAW_MEMORY = 'raw memory';
 
 /**
  * Imports that see past what SnowlightCore makes public: a testable import hands the kit
@@ -1118,6 +1127,8 @@ function checkTree(files, banned) {
       // (e) The tour is outside the words rules, so none of it may reach a release build.
       const outside = outsideDebug(swift.code);
       if (outside !== null) hit('tour.debug', path, outside.line, `the debug tour must be wholly inside #if DEBUG: ${outside.what}`);
+      // (b) The tour is held to code.unsafe too, but for the measure's one read of the footprint.
+      checkUnsafe(path, swift, hit);
     }
 
     if (path.startsWith(CORE)) {
@@ -1212,10 +1223,19 @@ function checkTree(files, banned) {
 /** The modules a test may import. */
 const TEST_IMPORTS = ['XCTest', 'Foundation', 'SnowlightCore'];
 
-/** (b) A way around the type system, in a view or in SnowlightCore. */
+/**
+ * (b) A way around the type system, in the kit, the app (the tour included) or SnowlightCore;
+ * in Tour/TourMeasure.swift, raw memory only inside its one read of the footprint, written once.
+ */
 function checkUnsafe(path, swift, hit) {
+  const reads = path === TOUR_MEASURE ? formSpans(swift.code, [TOUR_MEASURE_READ]) : [];
   for (const [pattern, what] of UNSAFE) {
-    for (const found of matches(swift.code, pattern)) hit('code.unsafe', path, found.line, `a way around the type system: ${what}`);
+    for (const found of matches(swift.code, pattern)) {
+      const at = found.match.index;
+      if (what === RAW_MEMORY && reads.length === 1 && at >= reads[0][0] && at < reads[0][1]) continue;
+      const where = path === TOUR_MEASURE && what === RAW_MEMORY ? ' (Tour/TourMeasure.swift may use it only in its one task_info read, written once)' : '';
+      hit('code.unsafe', path, found.line, `a way around the type system: ${what}${where}`);
+    }
   }
 }
 
@@ -1977,6 +1997,9 @@ function checkFamilies(files, hit) {
 
 const VIEW = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/Sample.swift';
 const TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/Sample.swift';
+/** (b) The tour's measure as it may read the footprint: its one task_info read, through raw memory. */
+const TOUR_MEASURE_CALL = 'withUnsafeMutablePointer(to: &info) { pointer in\n            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { words in\n                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), words, &count)\n            }\n        }';
+const TOUR_MEASURE_CLEAN = `#if DEBUG\nimport Darwin\nenum TourMeasure {\n    static func footprint() -> Int64? {\n        var info = task_vm_info_data_t()\n        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)\n        let result: kern_return_t = ${TOUR_MEASURE_CALL}\n        return result == KERN_SUCCESS ? Int64(info.phys_footprint) : nil\n    }\n}\n#endif\n`;
 /** (g) A tour file and a kit Map/ file of the self-test, and the kit's manifest. */
 const MAP_TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/SampleMap.swift';
 const MAP_FILE = 'ios/SnowlightKit/Sources/SnowlightKit/Map/Sample.swift';
@@ -2196,6 +2219,7 @@ const CLEAN = new Map([
   // must hold, its status codes (numbers are no lengths in Net/); and the site's own files
   // that name the live root and the three files.
   [DEVICE_CLOCK, DEVICE_CLOCK_CLEAN],
+  [TOUR_MEASURE, TOUR_MEASURE_CLEAN],
   [LIVE_FETCHER, LIVE_FETCHER_CLEAN],
   [SITE_LIVE.preview, PREVIEW_CLEAN],
   [SITE_LIVE.files, FILES_TS_CLEAN],
@@ -2558,7 +2582,13 @@ SAMPLES.push(
 for (const [, what, example] of UNSAFE) {
   SAMPLES.push({ name: `in SnowlightCore: ${what}`, rules: ['code.unsafe'], files: [[CORE_FILE, core(example)]] });
   SAMPLES.push({ name: `in a view: ${what}`, rules: ['code.unsafe'], files: [[VIEW, view(example)]] });
+  SAMPLES.push({ name: `in the tour: ${what}`, rules: ['code.unsafe'], files: [[TOUR, `#if DEBUG\nfunc sample() {\n    ${example}\n}\n#endif\n`]] });
+  SAMPLES.push({ name: `in Tour/TourMeasure.swift, beside its one read: ${what}`, rules: ['code.unsafe'], files: [[TOUR_MEASURE, TOUR_MEASURE_CLEAN.replace('    static func footprint()', `    static func sample() {\n        ${example}\n    }\n    static func footprint()`)]] });
 }
+SAMPLES.push(
+  { name: "the footprint's read written twice in Tour/TourMeasure.swift", rules: ['code.unsafe'], says: 'Tour/TourMeasure.swift may use it only', files: [[TOUR_MEASURE, TOUR_MEASURE_CLEAN.replace('        return result == KERN_SUCCESS', `        let again: kern_return_t = ${TOUR_MEASURE_CALL}\n        return again == KERN_SUCCESS && result == KERN_SUCCESS`)]] },
+  { name: "the footprint's read in another tour file", rules: ['code.unsafe'], files: [[`${TOUR_DIR}Tour.swift`, TOUR_MEASURE_CLEAN]] },
+);
 for (const [, what, example] of CORE_HOST) {
   SAMPLES.push({ name: `in SnowlightCore: ${what}`, rules: ['core.device'], files: [[CORE_FILE, core(example)]] });
 }

@@ -37,6 +37,11 @@
 //                                 Map tab in code after the first frame, through the tab
 //                                 bar's own selection: the one view the host makes is shown
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
+//     -tour.measure parse         with -tour.screen myschool only, and no fixture, camera,
+//                                 tab or switch: build a predictions file of today's size in
+//                                 memory, read it as the app will, off the main thread, and
+//                                 write the seconds and the memory it took in place of the
+//                                 words (route step 3, LR-3; TourMeasure.swift)
 //
 // Only a launch with -tour.camera or -tour.thenTab map makes the map view (M3 MC-B15): every
 // other launch shows the Map tab as M0a's plain tab, with no map in it.
@@ -151,6 +156,9 @@ struct TourPlan: Sendable {
     let camera: TourCamera?
     /// The tab to select in code after the first frame, or nil (-tour.thenTab).
     let thenTab: ScreenID?
+    /// True when the launch measures the read of a predictions file of today's size in
+    /// place of writing the screen's words (-tour.measure parse).
+    let measures: Bool
 
     /// True when the launch makes the map view (M3 MC-B15): it names a camera, or asks to
     /// switch to the Map tab.
@@ -258,6 +266,19 @@ struct TourPlan: Sendable {
                 return nil
             }
         }
+        var measures = false
+        if let measureName = defaults.string(forKey: "tour.measure") {
+            guard measureName == "parse" else {
+                Tour.note("there is no tour measure named " + measureName)
+                return nil
+            }
+            let switches = defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil
+            guard screenName == "myschool", fixture == nil, camera == nil, thenTab == nil, !switches else {
+                Tour.note("tour.measure is read only with the screen myschool, and no fixture, camera, tab or switch")
+                return nil
+            }
+            measures = true
+        }
         let keepsOutside = defaults.string(forKey: "tour.outside") == "kept"
         return TourPlan(
             name: name,
@@ -272,7 +293,8 @@ struct TourPlan: Sendable {
             proofGround: TourPlan.proofGround(in: defaults),
             fixture: fixture,
             camera: camera,
-            thenTab: thenTab
+            thenTab: thenTab,
+            measures: measures
         )
     }
 
@@ -424,6 +446,10 @@ struct TourStage: ViewModifier {
                 let layout = outside
                 if plan.makesMap {
                     Tour.beginMap(for: plan, shownWith: store, layout: layout, selection: selection)
+                    return
+                }
+                if plan.measures {
+                    TourMeasure.run(for: plan)
                     return
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
