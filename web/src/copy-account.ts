@@ -407,8 +407,10 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       a: 'A',
       b: 'B',
       c: 'C',
+      // The rule and the board's rows stop at the checked-through day; the where block's measures
+      // say they count every finished day, past it too (where.share).
       intro:
-        'Scored on every finished school day with a winter alert since the trial began, each chance on the same rows. This section moves no chance. The trial is served only when switch.json says so and every check on the pass holds.',
+        'Scored on every finished school day with a winter alert since the trial began, up to the checked-through day, each chance on the same rows. This section moves no chance. The trial is served only when switch.json says so and every check on the pass holds.',
       ruleRows: 'Every active district with an outcome',
       boardRows: 'The board’s own rows',
       measure: 'Measure',
@@ -456,6 +458,10 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       notMet: 'Not met',
       /** A rule line with nothing counted yet (a count of 0, or none measured): no verdict. */
       nothingYet: 'Nothing counted yet',
+      /** A gain's range over storms with scored rows in one storm alone: a range needs two. */
+      oneStorm: 'One storm counted: a range needs two',
+      /** A gain's range over days with scored rows on one day alone. */
+      oneDay: 'One day counted: a range needs two',
       need: 'Needs',
       now: 'Now',
       blocks: 'Not ahead on',
@@ -471,7 +477,14 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
        */
       switchDefault: 'The switch’s default until the rule is met over the whole country',
       since: 'Since',
-      ruleMet: 'The rule is met. The pass serves the trial only while every check on it holds.',
+      /**
+       * Under the switch's C. The rule was met at the switch, and its lines are worked out again
+       * on every run (each row on what its file showed), so a line can read "Not met" while C
+       * stands. The switch goes back to A only by the job's revert, on a new checked-through day,
+       * or by a fresh start (trial_switch.advance).
+       */
+      ruleMet:
+        'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step. It also goes back when the rule, the trial or the winter changes.',
       serving: 'The newest issue served',
       servingWhy: 'Why not the trial',
       noRecord: 'No record',
@@ -527,8 +540,9 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         why: 'Why',
         would: 'Would serve',
         serves: 'Serves',
-        share: 'The rule’s measures on the states that would serve',
-        shareServes: 'The rule’s measures on the states that serve',
+        // Every finished day, past the checked-through day where the intro's rule stops too.
+        share: 'The rule’s measures on the states that would serve, on every finished day',
+        shareServes: 'The rule’s measures on the states that serve, on every finished day',
         rows: 'Their rows',
         rowShare: 'Their share of the rows',
         schoolShare: 'Their share of the schools',

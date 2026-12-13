@@ -21,6 +21,9 @@ import {
 const copy = adminCopy.competitor.trial;
 /** The words, as the section shows them. */
 const NOTHING_YET = 'Nothing counted yet';
+/** A gain's range over storms or days, with the scored rows all of one: a range needs two. */
+const ONE_STORM = 'One storm counted: a range needs two';
+const ONE_DAY = 'One day counted: a range needs two';
 const DEFAULT_A = 'The switch’s default until the rule is met over the whole country';
 
 /** The rule's 8 lines as the score run writes them with no scored row: counts of 0, nothing else. */
@@ -184,10 +187,51 @@ describe('the trial section before a row is scored', () => {
       [copy.rules.mo_closing_storms, '0', '2', NOTHING_YET],
       [copy.rules.measures, copy.measures.ece, '', copy.notMet],
       [copy.rules.gain_storms, '−0.0091', '', copy.notMet],
-      [copy.rules.gain_days, '', '', NOTHING_YET],
+      // 12 rows scored, a range over storms (two regions' storms on one day), none over days.
+      [copy.rules.gain_days, '', '', ONE_DAY],
       [copy.rules.missouri, `${copy.a}  · ${copy.c}`, '', copy.met],
       [copy.rules.last6, `${copy.a} 0.1856 · ${copy.c}`, '', copy.notMet],
     ]);
+  });
+});
+
+describe('a gain’s range with the scored rows all of one storm or one day', () => {
+  // The job's own score_trial over the rule's reference season (seed 1), checked through its
+  // first storm: 184 rows of one Northeast storm, over more than one day. A range over storms needs two
+  // storms, so there is none: one storm is counted, not nothing.
+  const oneStorm = [
+    { met: false, name: 'closing_storms', need: 8, value: 1 },
+    { met: false, name: 'closed_district_days', need: 300, value: 50 },
+    { met: false, name: 'mo_closing_storms', need: 2, value: 0 },
+    { met: false, name: 'measures', need: 'all 8', value: { beats: 7, blocks: ['ece'] } },
+    { met: false, name: 'gain_storms', need: 'above 0', value: null },
+    { met: true, name: 'gain_days', need: 'above 0', value: 0.015544 },
+    { met: false, name: 'missouri', need: 'no worse', value: [null, null] },
+    { met: true, name: 'last6', need: 'no worse', value: [0.135719, 0.114853] },
+  ];
+
+  it('says one storm is counted and a range needs two, not that nothing is', () => {
+    const target = show(read(emptyKey({ rows: 184, closed_district_days: 50, rule: oneStorm })));
+    const rows = ruleRows(target);
+    expect(rows[4]).toEqual([copy.rules.gain_storms, '', '', ONE_STORM]);
+    expect(rows[5]).toEqual([copy.rules.gain_days, '+0.0155', '', copy.met]);
+    // Nothing is counted on Missouri yet: no Missouri row.
+    expect(rows[2]?.[3]).toBe(NOTHING_YET);
+    expect(rows[6]?.[3]).toBe(NOTHING_YET);
+    expect(rows[4]?.[3]).not.toBe(NOTHING_YET);
+  });
+
+  it('says one day is counted on a first day, and nothing counted before a row', () => {
+    const first = oneStorm.map((line) =>
+      line.name === 'gain_days' ? { ...line, met: false, value: null } : line,
+    );
+    const rows = ruleRows(show(read(emptyKey({ rows: 40, rule: first }))));
+    expect(rows[4]?.[3]).toBe(ONE_STORM);
+    expect(rows[5]).toEqual([copy.rules.gain_days, '', '', ONE_DAY]);
+    // No row scored: no storm and no day counted.
+    const none = ruleRows(show(read(emptyKey())));
+    expect(none[4]?.[3]).toBe(NOTHING_YET);
+    expect(none[5]?.[3]).toBe(NOTHING_YET);
   });
 });
 

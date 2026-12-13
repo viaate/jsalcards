@@ -307,18 +307,26 @@ rows, closing storms and closed district-days, the Brier gain with its 90% range
 over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B and C on the board's
 own rows, the rule's checklist (each condition met or not, now and what it needs) and the
 switches. A condition with nothing counted yet (a count of 0, or no score, gain or measure compared)
-says "Nothing counted yet", never "Not met". The switch's A says "The switch’s default until the
-rule is met over the whole country" while the kill switch is not off, some line of the rule is not
-met (a rule met at its first look, waiting on its second, says "The switch says"), and the switch's
-newest entry is not a switch back to A (a fresh start for a new rule, model or winter makes A the
-default again); otherwise it says "The switch says". The rule is earned on the whole country's
-rows. Stage 3's "where" block, between that tile and the rule, states where the trial serves state
-by state and shows the rule's measures on the states that would serve, and neither decides the
-switch: so the label names the whole country, not "the rule below". Before its first scored row,
-the trial once read as losing, with every line "Not met" under a big A (Dec 11). When the switch
-state says C it adds "The rule is met. The pass serves the trial only while every check on it
-holds." A scoreboard from before stage 2 (no `parity`, no `serving`) reads as it did, without those
-parts.
+says "Nothing counted yet", never "Not met". A gain's 90% range needs two storms (or two days): with
+rows scored in one storm alone it says "One storm counted: a range needs two" (on one day alone,
+"One day counted: a range needs two"), as one is counted, not none. The switch's A says "The
+switch’s default until the rule is met over the whole country" while the kill switch is not off,
+some line of the rule is not met (a rule met at its first look, waiting on its second, says "The
+switch says"), and the switch's newest entry is not a switch back to A (a fresh start for a new
+rule, model or winter makes A the default again); otherwise it says "The switch says". The rule is
+earned on the whole country's rows. Stage 3's "where" block, between that tile and the rule, states
+where the trial serves state by state and shows the rule's measures on the states that would serve,
+and neither decides the switch: so the label names the whole country, not "the rule below". Before
+its first scored row, the trial once read as losing, with every line "Not met" under a big A (Dec
+11). When the switch state says C it adds "The rule was met at the switch. The switch goes back to
+the chance without the test step on a new checked-through day where the trial’s score over the
+newest 6 closing storms is worse than the score without the test step. It also goes back when the
+rule, the trial or the winter changes." That is the revert and
+the fresh starts of "The rule" below, and nothing else moves the switch back. It says "was met":
+after a switch the rule's lines are worked out again on every run, each row on what its file showed,
+so a line can read "Not met" while the switch says C (the job's own scoring over the rule's
+reference season, seed 1, served in one state: 15 of its 65 runs serving C after the switch). A
+scoreboard from before stage 2 (no `parity`, no `serving`) reads as it did, without those parts.
 
 ## Who's winning (live)
 
@@ -623,27 +631,31 @@ where the newest issue's pass would serve C (or serves it, once that issue serve
 at A (`at_a`), and each state's active rows, rows at A, rows at A inside a serving state, the pass's
 verdict, and the alert days, effective count and key of the file's own fit; `served_share`, the
 rule's 8 measures of A and C on the scored rows of the states that would serve with their share of
-the rows and of the schools; and `moved_last6`, the rows of the newest 6 closing storms (the
-revert's window) split by what each file was made under (the switch history at its
-`generated_at`, as scored above): `under_a`, files made with the switch off, scored on `c_job`,
-which no one saw, with the rows where it is not A (`differ`), and `under_c`, files made with it
-on, scored on what each showed, with the rows whose published chance carried the step (`moved`),
-each with its storms. The admin's trial section shows them under "Where the trial would serve",
-which says "serves" once the newest issue served C. Until then the words that change at that point
-say "would": the title, the count kept on the chance without the test step and its column, the
-column kept inside a state that would serve, a serving state's verdict, the measures' heading and
-the line saying no such state has a scored row yet. The intro states the rule itself ("serves only
-in a state with ..."), a held state's verdict is the pass's own reason either way, and the other
-headings, the share tiles and the revert window's lines say neither. It says "moved" only of the
-`under_c` rows. The switch proves C on the whole country and serves it on a part: with every state
-live at one key, the states that would serve hold 10.8% of the alert days of the districts that can
-take C at key 0 and 36.8% at -0.5 (14.9% and 41.6% of A's expected closed days there; the truth
-critique's looser reading, which served more states, gave 18.2% and 44.0%), and Missouri, whose two
-closing storms the rule needs, serves up to a key of -0.15 and is held from -0.10 on (its advisory
-mean 1.02 over 1; scanned in steps of 0.05). The switch proves no single state. After a switch the
-revert scores what was published (above): on every held row C equals A, so the revert's margin
-comes from the served states' rows alone, and storms from before the switch in its window still
-score the whole country's `c_job` (the board's `under_a`).
+the rows and of the schools, on every finished day (final for the rule; the rule itself counts
+only through its checked-through day, so a final day past an open one is in the share first); and
+`moved_last6`, the rows of the newest 6 closing storms (the revert's window) split by what each file
+was made under (the switch history at its `generated_at`, as scored above): `under_a`, files made
+with the switch off, scored on `c_job`, which no one saw, with the rows where it is not A
+(`differ`), and `under_c`, files made with it on, scored on what each showed, with the rows whose
+published chance carried the step (`moved`), each with its storms. The admin's trial section shows
+them under "Where the trial would serve", which says "serves" once the newest issue served C. Until
+then the words that change at that point say "would": the title, the count kept on the chance
+without the test step and its column, the column kept inside a state that would serve, a serving
+state's verdict, the measures' heading and the line saying no such state has a scored row yet. The
+measures' heading ends "on every finished day", so its rows and shares are not read as the rule's,
+which stop at the checked-through day (the section's intro says it is scored "up to the
+checked-through day"). The where block's intro states the rule itself ("serves only in a state
+with ..."), a held state's verdict is the pass's own reason either way, and the other headings, the
+share tiles and the revert window's lines say neither. It says "moved" only of the `under_c` rows.
+The switch proves C on the whole country and serves it on a part: with every state live at one key,
+the states that would serve hold 10.8% of the alert days of the districts that can take C at key 0
+and 36.8% at -0.5 (14.9% and 41.6% of A's expected closed days there; the truth critique's looser
+reading, which served more states, gave 18.2% and 44.0%), and Missouri, whose two closing storms the
+rule needs, serves up to a key of -0.15 and is held from -0.10 on (its advisory mean 1.02 over 1;
+scanned in steps of 0.05). The switch proves no single state. After a switch the revert scores what
+was published (above): on every held row C equals A, so the revert's margin comes from the served
+states' rows alone, and storms from before the switch in its window still score the whole country's
+`c_job` (the board's `under_a`).
 
 On every board A stays A's chain: `served.ours_on` takes a trial step off (its points and its
 late start) before scoring "ours", so the pairs' A, the live board, the leaderboard's A and the C

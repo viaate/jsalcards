@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { adminCopy } from '../../copy-account';
+import { accountFormat, adminCopy } from '../../copy-account';
 import CompetitorTrial from '../CompetitorTrial.svelte';
 import {
   TRIAL_MEASURES,
@@ -260,6 +260,84 @@ describe('the trial section', () => {
   });
 });
 
+describe('the trial section after a switch', () => {
+  /**
+   * The words under the switch's C. The job's own score_trial, run once a day over the rule's
+   * reference season (tests/competitor/trial_scenarios.py, seed 1, q 0.8, served in one state),
+   * switched checked through Feb 3, 2027, then had a line at "Not met" on 15 of its 65 runs
+   * serving C, the first checked through Feb 22 (the trial not ahead on calls at 50% that closed):
+   * the lines are worked out again on every run, each row on what its file showed, and only the
+   * revert, on a new checked-through day, or a fresh start puts the switch back to A.
+   */
+  const RULE_MET =
+    'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step. It also goes back when the rule, the trial or the winter changes.';
+  const base = (TRIAL as { trial: Record<string, unknown> }).trial;
+  const read = (more: Record<string, unknown>): Trial => {
+    const found = trialOf({ ...base, ...more });
+    if (found === null) throw new Error('unread');
+    return found;
+  };
+
+  it('says the rule was met at the switch, while a line of it is not met now', () => {
+    const lines = (base.rule as Record<string, unknown>[]).map((line) =>
+      line.name === 'measures'
+        ? { ...line, met: false, value: { beats: 7, blocks: ['prec50'] } }
+        : line,
+    );
+    const target = show(read({ rule: lines, checked_through: '2027-02-22' }));
+    expect(target.querySelector('[data-testid="competitor-trial-switch"]')?.textContent).toBe(
+      `C${copy.switchSays}`,
+    );
+    const states = [
+      ...target.querySelectorAll('[data-testid="competitor-trial-rule"] tbody tr td:last-child'),
+    ].map((cell) => cell.textContent.trim());
+    expect(states).toEqual(['Met', 'Met', 'Met', 'Not met', 'Met', 'Met', 'Met', 'Met']);
+    const stage = target.querySelector('[data-testid="competitor-trial-stage"]');
+    expect(stage?.textContent).toBe(RULE_MET);
+    // Never that the rule is met now, under a line that is not.
+    expect(target.textContent).not.toMatch(/The rule is met/u);
+  });
+
+  it('says the same with every line met, and nothing of it under A', () => {
+    expect(
+      show(read({})).querySelector('[data-testid="competitor-trial-stage"]')?.textContent,
+    ).toBe(RULE_MET);
+    if (component !== undefined) void unmount(component);
+    component = undefined;
+    const reverted = show(
+      read({
+        served: 'A',
+        reverted: true,
+        history: [
+          ...(base.history as unknown[]),
+          { at: '2027-03-03T13:00:00Z', action: 'revert', through: '2027-03-02' },
+        ],
+      }),
+    );
+    expect(reverted.querySelector('[data-testid="competitor-trial-stage"]')).toBeNull();
+  });
+
+  it('writes each switch with a space either side of each dot', () => {
+    const target = show(
+      read({
+        served: 'A',
+        history: [
+          ...(base.history as unknown[]),
+          { at: '2027-03-03T13:00:00Z', action: 'revert', through: '2027-03-02' },
+          { at: '2027-07-06T13:00:00Z', action: 'new winter: served A' },
+        ],
+      }),
+    );
+    const items = [...target.querySelectorAll('.history li')].map((li) => li.textContent);
+    expect(items).toEqual([
+      `${accountFormat.when('2027-07-06T13:00:00Z')} · Started fresh: back to the chance without the test step`,
+      `${accountFormat.when('2027-03-03T13:00:00Z')} · Back to the chance without the test step · Checked through Tue, Mar 2, 2027`,
+      `${accountFormat.when('2027-02-04T13:00:00Z')} · Switched to the trial · Checked through Wed, Feb 3, 2027`,
+    ]);
+    for (const item of items) expect(item).not.toMatch(/\S·|·\S/u);
+  });
+});
+
 describe('where the trial serves (stage 3)', () => {
   // SYNTHETIC: the scoreboard's stage-3 keys as the pipeline's board writes them, on made-up
   // states and numbers.
@@ -364,6 +442,18 @@ describe('where the trial serves (stage 3)', () => {
     expect(rows[0]?.textContent).toContain('44.3');
     expect(rows[1]?.textContent).toContain('2 alert days of 3');
     expect(before.textContent).toContain(copy.where.share);
+    // The share counts every finished day, past the rule's checked-through day too: it says so,
+    // and the section's intro says the rule's rows stop there, so its rows are not read as the
+    // rule's.
+    expect(before.textContent).toContain(
+      'The rule’s measures on the states that would serve, on every finished day',
+    );
+    expect(before.textContent).toContain(
+      'Scored on every finished school day with a winter alert since the trial began, up to the checked-through day, each chance on the same rows.',
+    );
+    expect(copy.where.shareServes).toBe(
+      'The rule’s measures on the states that serve, on every finished day',
+    );
     const measures = before.querySelectorAll(
       '[data-testid="competitor-trial-where-measures"] tbody tr',
     );

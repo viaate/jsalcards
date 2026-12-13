@@ -6,6 +6,7 @@
     better,
     ruleCounted,
     type Trial,
+    type TrialHistory,
     type TrialMeasure,
     type TrialRuleLine,
     type TrialSide,
@@ -49,6 +50,15 @@
     return name.endsWith('served A') ? copy.fresh : name;
   }
 
+  /** A switch's line: when, what, and the day it was checked through, a dot between each. */
+  function entryLine(entry: TrialHistory): string {
+    const parts = [accountFormat.when(entry.at), action(entry.action)];
+    if (entry.through !== null) {
+      parts.push(`${copy.checked} ${accountFormat.scoredDay(entry.through)}`);
+    }
+    return parts.join(' · ');
+  }
+
   function brier(found: number | null): string {
     return found === null ? '' : accountFormat.score(found);
   }
@@ -71,10 +81,19 @@
     return `${copy.a} ${brier(found[0])} · ${copy.c} ${brier(found[1])}`;
   }
 
-  /** The rule line's state: met, not met, or nothing counted yet (never "Not met" for none). */
+  /**
+   * The rule line's state: met, not met, or nothing counted yet (never "Not met" for none). A
+   * gain's range is over storms or days, and needs two: with rows scored and no range, they are
+   * all of one storm (or one day), so that is what it says, not "nothing counted".
+   */
   function state(line: TrialRuleLine): string {
     if (line.met) return copy.met;
-    return ruleCounted(line) ? copy.notMet : copy.nothingYet;
+    if (ruleCounted(line)) return copy.notMet;
+    if (trial.rows > 0 && line.value === null) {
+      if (line.name === 'gain_storms') return copy.oneStorm;
+      if (line.name === 'gain_days') return copy.oneDay;
+    }
+    return copy.nothingYet;
   }
 
   /**
@@ -465,10 +484,7 @@
   {:else}
     <ul class="history">
       {#each [...trial.history].reverse() as entry (`${entry.at}|${entry.action}`)}
-        <li>
-          {accountFormat.when(entry.at)} · {action(entry.action)}{#if entry.through !== null}
-            · {copy.checked} {accountFormat.scoredDay(entry.through)}{/if}
-        </li>
+        <li>{entryLine(entry)}</li>
       {/each}
     </ul>
   {/if}
