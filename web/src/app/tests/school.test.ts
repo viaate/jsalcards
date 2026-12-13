@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { copy } from '../../copy';
 import { format } from '../../copy-format';
@@ -476,6 +476,8 @@ describe('watchSchool', () => {
       now: () => NOON,
       timeZone: () => 'America/Chicago',
     });
+    // Stopped however the test ends: a panel left open would read on into the next test.
+    onTestFinished(stop);
     await vi.advanceTimersByTimeAsync(500);
     // Reading, as the panel says: never that there is no such school.
     expect(views.length).toBeGreaterThan(0);
@@ -524,6 +526,7 @@ describe('watchSchool', () => {
       now: () => NOON,
       timeZone: () => 'America/Chicago',
     });
+    onTestFinished(stop);
     await vi.advanceTimersByTimeAsync(10);
     // The school shows, without its day: nothing is said of a file that did not come.
     expect(views.at(-1)).toMatchObject({ loading: false, status: [] });
@@ -553,6 +556,7 @@ describe('watchSchool', () => {
       now: () => NOON,
       timeZone: () => 'America/Chicago',
     });
+    onTestFinished(again);
     await vi.advanceTimersByTimeAsync(31_000 + 10);
     expect(fetchImpl).toHaveBeenCalledTimes(6);
     await vi.advanceTimersByTimeAsync(LIVE_POLL_MS - 1_000);

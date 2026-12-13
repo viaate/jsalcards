@@ -161,4 +161,25 @@ describe('loading', () => {
     expect(await source.get({ ...stamp, generated_on: '2026-03-01' })).toBeNull();
     expect(evict).toHaveBeenCalledTimes(1);
   });
+
+  it('reads the directory again at the next call after a read that failed, and keeps it then', async () => {
+    const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
+    const meta = testMeta(SCHOOLS, DISTRICTS);
+    let drops = 1;
+    const fetchImpl = vi.fn((input: string) =>
+      input.endsWith('meta.json') && drops-- > 0
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(
+            input.endsWith('meta.json')
+              ? jsonResponse(meta)
+              : new Response(new Uint8Array(testPoints(SCHOOLS, 2))),
+          ),
+    );
+    const source = directorySource(files, { fetch: fetchImpl });
+    // A district panel, or the dust, asking for it after one lost request: it comes then.
+    expect(await source.get()).toBeNull();
+    expect((await source.get())?.count).toBe(4);
+    expect((await source.get())?.count).toBe(4);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
 });

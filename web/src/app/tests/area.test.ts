@@ -7,7 +7,7 @@
  * 64%, Center 31%, Shawnee Mission no weather threat. One Kansas City school and a
  * private school canceled Tuesday; another private school says nothing.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { copy } from '../../copy';
 import { format } from '../../copy-format';
@@ -1062,7 +1062,14 @@ describe('an area with its closings at a live root', () => {
         });
         await vi.advanceTimersByTimeAsync(10);
         stop ??= panel();
-        const opened = { ...reads, at: Date.now() };
+        // Stopped however the test ends: a panel left open would read on into the next test.
+        const opened = stop;
+        onTestFinished(() => {
+          opened();
+          map.stop();
+          visibility.mockRestore();
+        });
+        const openedAt = { ...reads, at: Date.now() };
         // Its first read got no answer: the panel says it is reading, never that there is no area.
         expect(views.at(-1)?.view?.loading).toBe(true);
         await vi.advanceTimersByTimeAsync(1000);
@@ -1082,14 +1089,11 @@ describe('an area with its closings at a live root', () => {
           views.filter(({ at }) => at >= turn).every(({ view }) => delta(view) !== 'closed'),
         ).toBe(true);
         // One closings read a poll for the map and the panel; predictions every five minutes.
-        expect(Date.now() - opened.at).toBe(hours * 60 * LIVE_POLL_MS);
-        expect(reads.closings - opened.closings).toBe(hours * 60);
-        expect(reads.predictions - opened.predictions).toBe(
+        expect(Date.now() - openedAt.at).toBe(hours * 60 * LIVE_POLL_MS);
+        expect(reads.closings - openedAt.closings).toBe(hours * 60);
+        expect(reads.predictions - openedAt.predictions).toBe(
           (hours * 60 * LIVE_POLL_MS) / LIVE_SIDE_POLL_MS,
         );
-        stop();
-        map.stop();
-        visibility.mockRestore();
       });
     }
 

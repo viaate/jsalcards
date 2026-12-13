@@ -540,6 +540,31 @@ describe('the page\u2019s one reader of the closings file', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
+  it('says whether its last read got no answer: a failed request or one past its time, not a 404', async () => {
+    const reader = closingsReader(createDataFiles(['live/closings.json'], ROOT));
+    const answers: (() => Promise<Response>)[] = [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => Promise.resolve(jsonResponse({}, 404)),
+      () => new Promise<Response>(() => undefined),
+      () => Promise.resolve(jsonResponse(AT_47)),
+    ];
+    const fetchImpl = vi.fn(
+      () => answers.shift()?.() ?? Promise.reject(new TypeError('Failed to fetch')),
+    );
+    expect(reader.unanswered).toBe(false);
+    await reader.read({ fetch: fetchImpl });
+    expect(reader.unanswered).toBe(true);
+    await reader.read({ fetch: fetchImpl, force: true });
+    expect(reader.unanswered).toBe(false);
+    const stalled = reader.read({ fetch: fetchImpl, force: true });
+    await vi.advanceTimersByTimeAsync(LIVE_READ_TIMEOUT_MS);
+    await stalled;
+    expect(reader.unanswered).toBe(true);
+    await reader.read({ fetch: fetchImpl, force: true });
+    expect(reader.unanswered).toBe(false);
+    expect(reader.current?.generated_at).toBe(AT_47.generated_at);
+  });
+
   it('never rejects, and keeps what it holds when a read fails', async () => {
     const reader = closingsReader(createDataFiles(['live/closings.json'], ROOT));
     const answers: (() => Promise<Response>)[] = [
