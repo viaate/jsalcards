@@ -521,7 +521,8 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         rows: 'Their rows',
         rowShare: 'Their share of the rows',
         schoolShare: 'Their share of the schools',
-        noShare: 'No state would serve yet.',
+        noShareWould: 'No scored row yet in a state that would serve.',
+        noShareServes: 'No scored row yet in a state that serves.',
         moved: 'Rows of the newest 6 closing storms made with the switch on that the trial moved',
         movedStorms: 'Storms with a moved row',
         differ:

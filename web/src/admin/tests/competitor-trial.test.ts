@@ -403,6 +403,33 @@ describe('where the trial serves (stage 3)', () => {
     );
   });
 
+  // No measures yet: the states the held set picked have no scored row, or there are none.
+  const NO_ROWS = { states: ['MO'], rows: 0, row_share: 0, school_share: 0 };
+  const NO_STATE = { states: [], rows: 0, row_share: 0, school_share: 0 };
+  const noShare = (trial: Trial): string | undefined => {
+    if (component !== undefined) void unmount(component);
+    component = undefined;
+    const target = show(trial);
+    expect(target.querySelector('[data-testid="competitor-trial-where-measures"]')).toBeNull();
+    return target.querySelector('[data-testid="competitor-trial-no-share"]')?.textContent.trim();
+  };
+
+  it('says no state that would serve has a scored row yet, before a switch', () => {
+    for (const share of [NO_ROWS, NO_STATE]) {
+      const line = noShare(withWhere({ where: HELD, served_share: share }));
+      expect(line).toBe(copy.where.noShareWould);
+      expect(line).not.toMatch(/\bserves\b/);
+    }
+  });
+
+  it('says no state that serves has a scored row yet, after one', () => {
+    for (const share of [NO_ROWS, NO_STATE]) {
+      const line = noShare(withWhere({ where: { ...HELD, served: 'C' }, served_share: share }));
+      expect(line).toBe(copy.where.noShareServes);
+      expect(line).not.toMatch(/\bwould\b/);
+    }
+  });
+
   it('shows nothing new on a scoreboard without the held set', () => {
     const target = show(trialOfFixture());
     expect(target.querySelector('[data-testid="competitor-trial-where"]')).toBeNull();

@@ -173,7 +173,9 @@
         {@const share = trial.servedShare}
         <h4>{serves ? copy.where.shareServes : copy.where.share}</h4>
         {#if share.a === null || share.c === null}
-          <p class="muted">{copy.where.noShare}</p>
+          <p class="muted" data-testid="competitor-trial-no-share">
+            {serves ? copy.where.noShareServes : copy.where.noShareWould}
+          </p>
         {:else}
           {@const a = share.a}
           {@const c = share.c}
