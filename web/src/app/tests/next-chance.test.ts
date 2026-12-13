@@ -601,3 +601,113 @@ describe('the area panel says it the same way, by the same rule', () => {
     expect(area(FRIDAY_841, fileAt(FRIDAY_841, FRIDAY)).waitLine).toBe(LINE);
   });
 });
+
+/**
+ * Stage 3 serves the trial's step on the open day in some states only: a served district's day
+ * carries one last trial line over A's chance, and a held district's day is A's to the byte. The
+ * pass makes the file on A's days, with A's no-school days and A's bus times (pipeline
+ * tests/predict/test_trial_serve.py: a served plan's days zip with A's, a cell without the step is
+ * A's, and one with it reads back to A's), so the line holds where it holds on A's file. Each
+ * school day here is a winter storm warning day (a district's storm-class day, where alone a step
+ * is read); with `step` 0 the file is A's, the dry pass's.
+ */
+function stormFile(generatedAt: string, days: readonly Day[], step: number): PredictionsFile {
+  const parsed = parsePredictions({
+    schema_version: 1,
+    generated_at: generatedAt,
+    directory: STAMP,
+    days: days.map(({ day }) => day),
+    districts: DISTRICTS.map(({ index }) => ({
+      district: index,
+      time_zone: EASTERN,
+      days: days.map((day, d) => {
+        if (!('chance' in day)) return { state: 'no_threat' };
+        const points = Math.round(day.chance * 100);
+        const a = forecast(day.chance) as Record<string, unknown>;
+        const base = { kind: 'class', points, alert: 'winter_storm_warning' };
+        // Test Ridge's state serves on the file's first day; Test Valley's is held.
+        if (step === 0 || index !== 0 || d !== 0) return { ...a, why: { base, reasons: [] } };
+        return {
+          ...a,
+          p_no_school: (points + step) / 100,
+          why: { base, reasons: [{ kind: 'trial', points: step, state: 'TN', days: 4 }] },
+        };
+      }),
+    })),
+  });
+  if (parsed === null) throw new Error('the storm test file does not parse');
+  return parsed;
+}
+
+describe('the line where the trial serves in one state and not another (stage 3)', () => {
+  const MOMENTS = [
+    [FRIDAY_715, FRIDAY],
+    [FRIDAY_841, FRIDAY],
+    [THURSDAY_841, THURSDAY],
+    [SATURDAY_540, WEEKEND],
+    [SUNDAY_100, WEEKEND],
+    ['2026-12-13T08:15:00Z', SUNDAY],
+    ['2026-11-25T14:00:00Z', EVE],
+    [FRIDAY_841, FRIDAY_ALONE],
+  ] as const;
+
+  it('reads the served day, step and all, before 7:30 AM', () => {
+    const now = new Date(FRIDAY_715);
+    const read = (step: number, district = 0): Outlook =>
+      schoolOutlook({
+        district,
+        directory: STAMP,
+        shipped: true,
+        predictions: stormFile(before(FRIDAY_715, 6), FRIDAY, step),
+        now,
+      });
+    const reasons = (outlook: Outlook): (string | undefined)[] => {
+      const today = outlook?.today;
+      return today?.state === 'forecast'
+        ? (today.detail?.why?.reasons.map((reason) => reason.kind) ?? [])
+        : [];
+    };
+    // Test Ridge's day carries the step, read as the why's last line; Test Valley's is A's.
+    expect(reasons(read(5))).toEqual(['trial']);
+    expect(reasons(read(5, 1))).toEqual([]);
+    expect(reasons(read(0))).toEqual([]);
+    const view = panel(FRIDAY_715, read(5));
+    expect(view.chance?.number).toBe('11');
+    expect(view.waitLine ?? null).toBeNull();
+    expect(panel(FRIDAY_715, read(0)).chance?.number).toBe('6');
+  });
+
+  it('says it exactly where it says it on the chance without the step, in each panel', () => {
+    for (const [iso, days] of MOMENTS) {
+      const now = new Date(iso);
+      const c = stormFile(before(iso, 6), days, 5);
+      const a = stormFile(before(iso, 6), days, 0);
+      for (const index of [0, 1, 2]) {
+        const read = (file: PredictionsFile): Outlook =>
+          schoolOutlook({
+            district: index,
+            directory: STAMP,
+            shipped: true,
+            predictions: file,
+            now,
+          });
+        expect([iso, index, waitsForNextDay(read(c), NOTHING, now)]).toEqual([
+          iso,
+          index,
+          waitsForNextDay(read(a), NOTHING, now),
+        ]);
+      }
+      const school = (file: PredictionsFile): SchoolView =>
+        panel(
+          iso,
+          schoolOutlook({ district: 0, directory: STAMP, shipped: true, predictions: file, now }),
+        );
+      expect([iso, school(c).waitLine ?? null]).toEqual([iso, school(a).waitLine ?? null]);
+      expect([iso, school(c).chance === null]).toEqual([iso, school(a).chance === null]);
+      expect([iso, district(iso, c).waitLine]).toEqual([iso, district(iso, a).waitLine]);
+      expect([iso, area(iso, c).waitLine]).toEqual([iso, area(iso, a).waitLine]);
+    }
+    // The reported moment still says it, on the served file too.
+    expect(district(FRIDAY_841, stormFile(before(FRIDAY_841, 6), FRIDAY, 5)).waitLine).toBe(LINE);
+  });
+});
