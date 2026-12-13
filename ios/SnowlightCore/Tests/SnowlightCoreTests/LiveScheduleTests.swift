@@ -7,7 +7,8 @@ import XCTest
 /// wait, for every case of newer.json; and the schedule driven by fake clocks: what is read
 /// next and how long until the screen shows again, from the reads so far and the model's next
 /// change; a 429 backs off; a 304 counts as unchanged; a wall clock set back holds no read off,
-/// and one that jumped ahead (a sleep) makes the reads due; back online, every file is read.
+/// and one that jumped ahead (a sleep) makes the reads due; back online, the closings file is
+/// read at once and the other two keep their own pace.
 final class LiveScheduleTests: XCTestCase {
     /// `ms` after `start` on both clocks, the forward one started at 0.
     private func moment(_ start: Int64, _ ms: Int64) -> LiveMoment {
@@ -241,9 +242,13 @@ final class LiveScheduleTests: XCTestCase {
         XCTAssertEqual(schedule.untilDue(.season, at: slept), 240_000)
     }
 
-    /// Back online (data/live.ts `pollWhileVisible`'s `online`): every file is read at once,
-    /// whatever is left of its period; a run of 429s is kept, so a 429 again stretches further.
-    func testBackOnlineReadsEveryFile() throws {
+    /// Back online (data/live.ts `pollWhileVisible`'s `online`, :385-391, which renews the page's
+    /// one closings reader, `renew`, :558-565): the closings file is read at once, whatever is
+    /// left of its period. The predictions file waits for its own five minutes from its last
+    /// read (app/school.ts:1137-1144, data/live.ts:686-690), and the season file for its own
+    /// ten: the site never reads it again for coming back. A run of 429s is kept, so a 429
+    /// again stretches further.
+    func testBackOnlineReadsOnlyTheClosingsFileAtOnce() throws {
         let start = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z"))
         var schedule = LiveSchedule()
         for file in LiveFile.allCases {
@@ -252,14 +257,24 @@ final class LiveScheduleTests: XCTestCase {
         }
         XCTAssertEqual(schedule.reads(at: moment(start, 10_000)), [])
         schedule.online()
-        XCTAssertEqual(schedule.reads(at: moment(start, 10_000)), [.closings, .predictions, .season])
+        XCTAssertEqual(schedule.reads(at: moment(start, 10_000)), [.closings], "only the closings file is read at once")
+        XCTAssertEqual(schedule.untilDue(.predictions, at: moment(start, 10_000)), LivePace.chancesEvery - 10_000, "the predictions file keeps its own pace")
+        XCTAssertEqual(schedule.untilDue(.season, at: moment(start, 10_000)), LivePace.seasonEvery - 10_000, "the season file keeps its own pace")
         XCTAssertEqual(schedule.nextWake(nextChange: start + 60_000, now: moment(start, 10_000)), 0)
         for file in schedule.reads(at: moment(start, 10_000)) {
             schedule.begin(file, at: moment(start, 10_000))
-            schedule.end(file, file == .closings ? .tooMany : .unchanged)
+            schedule.end(file, .tooMany)
         }
         XCTAssertEqual(schedule.period(.closings), 4 * LivePace.closingsEvery, "the second 429 in a row")
-        XCTAssertEqual(schedule.untilDue(.predictions, at: moment(start, 10_000)), LivePace.chancesEvery)
         XCTAssertEqual(schedule.nextWake(nextChange: nil, now: moment(start, 10_000)), 4 * LivePace.closingsEvery)
+        // Coming back again before its five minutes reads the closings file again, and still
+        // not the other two.
+        schedule.online()
+        XCTAssertEqual(schedule.reads(at: moment(start, 20_000)), [.closings])
+        // Each of the other two is read at its own pace from its last read, not from coming back.
+        XCTAssertEqual(schedule.reads(at: moment(start, LivePace.chancesEvery - 1)), [.closings])
+        XCTAssertEqual(schedule.reads(at: moment(start, LivePace.chancesEvery)), [.closings, .predictions])
+        XCTAssertEqual(schedule.reads(at: moment(start, LivePace.seasonEvery - 1)), [.closings, .predictions])
+        XCTAssertEqual(schedule.reads(at: moment(start, LivePace.seasonEvery)), [.closings, .predictions, .season])
     }
 }

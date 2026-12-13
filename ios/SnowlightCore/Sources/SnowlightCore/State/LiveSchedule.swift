@@ -119,8 +119,8 @@ enum ReadEnd: Equatable {
 /// The model's next change is an instant on the wall clock, and the turn timer waits for it on
 /// that clock, as the site's does (`turnWait`).
 struct LiveSchedule: Equatable {
-    /// When each file's last read began; none for a file never read, or owed a read since the
-    /// phone came back online.
+    /// When each file's last read began; none for a file never read, or (the closings file)
+    /// owed a read since the phone came back online.
     private(set) var began: [LiveFile: LiveMoment] = [:]
     /// How many reads of each file in a row the host answered "too many".
     private(set) var refused: [LiveFile: Int] = [:]
@@ -191,12 +191,17 @@ struct LiveSchedule: Equatable {
     }
 
     /// The phone came back online while the screen is in front (data/live.ts
-    /// `pollWhileVisible`'s `online`, which reads only while the page is seen): what is held
-    /// may be older than a read could now get, so every file is read at once, whatever is left
-    /// of its period. A run of "too many" is kept: a 429 again stretches that file's period
-    /// further.
+    /// `pollWhileVisible`'s `online`, :385-391, which reads only while the page is seen): the
+    /// closings file held may be older than a read could now get, so it is read at once,
+    /// whatever is left of its period, as the site renews its one reader of that file and reads
+    /// through it (`closingsReader`'s `renew`, :558-565, which also gives up a read of it on its
+    /// way: that is the caller's to do). The predictions file keeps its own pace: the site's
+    /// read on coming back passes the panel's five-minute gate and the reader's own
+    /// (app/school.ts:1137-1144, data/live.ts:686-690), which coming back opens neither of. The
+    /// season file keeps its own too: the site reads it only as a panel opens. A run of "too
+    /// many" is kept: a 429 again stretches the closings file's period further.
     mutating func online() {
-        began = [:]
+        began[.closings] = nil
     }
 
     /// How long from `now` until the screen is next woken: for the next read due, or to show
