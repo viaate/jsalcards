@@ -6072,6 +6072,9 @@ test.describe('with data staged', () => {
     await drag(width / 2, opensAt + 12, height - 200, 400);
     await expect(sheet).toHaveAttribute('data-detent', 'peek');
     await expect.poll(sheetTop).toBeGreaterThan(height - 260);
+    // Its top once it has glided to rest: read on the way down, the drag up by the name below
+    // starts above the sheet when the glide ends first, and the sheet stays at the peek.
+    await arrived(sheet);
     const peekTop = await sheetTop();
     const name = await sheet.locator('h2').boundingBox();
     expect((name?.y ?? height) + (name?.height ?? 0)).toBeLessThan(height);
