@@ -128,8 +128,8 @@ describe('the URL of the formatters', () => {
 describe('the files of a module the page loads when first needed', () => {
   const PANEL = path.join('/site', 'src/ui/DetailPanel.svelte');
   /** chunkFiles' plugin as the bundler drives it, with its generateBundle too. */
-  function files(command: 'build' | 'serve') {
-    const made = chunkFiles('detail-panel', 'src/ui/DetailPanel.svelte');
+  function files(command: 'build' | 'serve', after: readonly string[] = []) {
+    const made = chunkFiles('detail-panel', 'src/ui/DetailPanel.svelte', after);
     const hook = (name: keyof typeof made): Hook => {
       const value = made[name] as unknown;
       if (typeof value !== 'function') throw new Error(`no ${name} hook`);
@@ -191,6 +191,35 @@ describe('the files of a module the page loads when first needed', () => {
     );
     expect(rendered.code).toContain('new URL(file, import.meta.url).href');
     expect(rendered.code).not.toContain('__SNOWLIGHT');
+  });
+
+  it('leave out the chunks of the modules the page imports first, and what they import', () => {
+    const shell = path.join('/site', 'src/ui/PanelShell.svelte');
+    const withShell = {
+      ...chunks,
+      'assets/PanelShell-!~{005}~.js': {
+        ...chunks['assets/PanelShell-!~{005}~.js'],
+        facadeModuleId: shell,
+      },
+    };
+    const { id, load, renderChunk } = files('build', ['src/ui/PanelShell.svelte']);
+    const rendered = renderChunk(
+      load(id),
+      { fileName: 'assets/boot-!~{002}~.js' },
+      {},
+      { chunks: withShell },
+    ) as { code: string };
+    expect(rendered.code).toContain('const files = "DetailPanel-!~{004}~.js";');
+    // A module named first that no chunk is built from is a mistake in the list.
+    const named = files('build', ['src/ui/Nowhere.svelte']);
+    expect(() =>
+      named.renderChunk(
+        named.load(named.id),
+        { fileName: 'assets/boot-!~{002}~.js' },
+        {},
+        { chunks },
+      ),
+    ).toThrow(/no chunk is built from src\/ui\/Nowhere\.svelte/);
   });
 
   it('are none on the dev server, and a build with no chunk of the module fails', () => {

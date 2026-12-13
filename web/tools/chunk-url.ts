@@ -117,12 +117,16 @@ export function preloadsFor(fileName: string, deps: string[]): string[] {
  * `virtual:snowlight/files/<name>`: a list of their URLs. They are the chunk
  * and every chunk it imports, and every chunk those import, but for the chunk
  * asking, the chunks it imports (in already, as it runs), and the page's
- * entry: what a browser fetches to run the module once it is imported. Its
- * style sheets are not among them: the bundler names them only after the
- * chunks are written (Vite's preload helper adds them as the module is
- * imported). The dev server, which serves each source file apart, lists none.
+ * entry: what a browser fetches to run the module once it is imported. Nor
+ * are the chunks of the modules `after` (from the web root), which the page
+ * imports first, and every chunk those import: the browser has asked for
+ * each as a module by then, which decides whether the page has it, so a
+ * fetch of it would come too late to help. Its style sheets are not among
+ * them: the bundler names them only after the chunks are written (Vite's
+ * preload helper adds them as the module is imported). The dev server, which
+ * serves each source file apart, lists none.
  */
-export function chunkFiles(name: string, source: string): Plugin {
+export function chunkFiles(name: string, source: string, after: readonly string[] = []): Plugin {
   const id = `${FILES_MODULE_PREFIX}${name}`;
   const resolvedId = `\0${id}`;
   /** Stands for the files, relative to the chunk that asks for them, until the chunks are written. */
@@ -167,6 +171,13 @@ export function chunkFiles(name: string, source: string): Plugin {
       };
       const there = new Set(reach(chunk.fileName));
       for (const each of chunks) if (each.isEntry === true) there.add(each.fileName);
+      for (const first of after) {
+        const asked = chunkOf(chunks, path.join(root, first));
+        if (asked === undefined) {
+          throw new Error(`snowlight:${name}-files: no chunk is built from ${first}`);
+        }
+        for (const fileName of reach(asked.fileName)) there.add(fileName);
+      }
       // Relative to the chunk asking, as a URL takes them: no "./" before one beside it.
       const files = reach(target.fileName)
         .filter((fileName) => !there.has(fileName))
@@ -202,9 +213,24 @@ export function copyFormatUrl(): Plugin {
  * fetched before each is imported (app/late-code.ts), by the name their list
  * goes under: the app's own (app/boot.ts), each panel's code and view, and the
  * data code the map's glow reads with, whose chunks the panels' code imports.
+ * Each is its source, or its source and the modules the page imports before it
+ * (chunkFiles' `after`).
  */
-export const LATE_MODULES: Readonly<Record<string, string>> = {
-  boot: 'src/app/boot.ts',
+export const LATE_MODULES: Readonly<
+  Record<string, string | { readonly source: string; readonly after: readonly string[] }>
+> = {
+  // The address store, imported as the page starts, and the map's code, imported as it first
+  // paints (src/map/basemap/load.ts), ask for the chunks they share with the app's code before
+  // it is asked for: a chunk one of them failed is lost to the page however it is fetched after
+  // (index.html snowlightLost loads the page again for it).
+  boot: {
+    source: 'src/app/boot.ts',
+    after: [
+      'src/state/url-store.ts',
+      'src/map/basemap/index.ts',
+      'src/map/basemap/school-tiles.ts',
+    ],
+  },
   school: 'src/app/school.ts',
   area: 'src/app/area.ts',
   district: 'src/app/district.ts',
@@ -221,5 +247,9 @@ export const LATE_MODULES: Readonly<Record<string, string>> = {
 
 /** The files of each of LATE_MODULES, as `virtual:snowlight/files/<name>`. */
 export function lateModuleFiles(): Plugin[] {
-  return Object.entries(LATE_MODULES).map(([name, source]) => chunkFiles(name, source));
+  return Object.entries(LATE_MODULES).map(([name, module]) =>
+    typeof module === 'string'
+      ? chunkFiles(name, module)
+      : chunkFiles(name, module.source, module.after),
+  );
 }

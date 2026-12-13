@@ -2306,19 +2306,33 @@
           } catch (e) {}
         };
         // A module whose files had all come that the page still could not import: the app's code
-        // (src/App.svelte) or a panel's (src/app/late-code.ts). Its own request failed, and the
-        // browser keeps it failed for as long as the page is open, so the page loads again to
-        // have it, as it opened. Once in the tab's session: a module lost again is not one lost
-        // request, and the page stays as it is. The import's error goes on, as it would.
+        // (src/App.svelte) or a panel's (src/app/late-code.ts), or a chunk of theirs the map's
+        // code asked for first, whose request failed. The browser keeps a module that failed
+        // failed for as long as the page is open, so the page loads again to have it, as it
+        // opened; as it does when the page's first script fails, which leaves no app at all. Not
+        // twice in a row: a module lost within ten minutes of such a load keeps failing, and the
+        // page stays as it is; one lost later (a tab kept open for days) loads it again. The
+        // import's error goes on, as it would.
         window.snowlightLost = function (error) {
           try {
-            if (sessionStorage.getItem('snowlight:lost') === null) {
-              sessionStorage.setItem('snowlight:lost', '1');
+            if (!(Date.now() - sessionStorage.getItem('snowlight:lost') < 6e5)) {
+              sessionStorage.setItem('snowlight:lost', Date.now());
               location.reload();
             }
           } catch (e) {}
           throw error;
         };
+        addEventListener(
+          'error',
+          function (event) {
+            if (event.target.type === 'module') {
+              try {
+                snowlightLost();
+              } catch (e) {}
+            }
+          },
+          true,
+        );
         // A page of an older build that a newer one's worker has taken over (src/pwa/config.ts,
         // FRESH_FILE): its own files are gone, so a script it has yet to load fails. It reloads
         // into the newer build, whose worker it then started under: once. Its own worker is the

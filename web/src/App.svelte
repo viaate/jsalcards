@@ -850,7 +850,8 @@
     // module the browser could not download stays failed for as long as the page is open. A first
     // try that fails is told to the page's head as a failed import was (index.html): another
     // mode's mark comes off, so Schools shows whole meanwhile. An import that fails once they
-    // have come is the browser's own request failing: the page loads again, once (index.html).
+    // have come is the browser's own request failing: the page loads again, though not twice in
+    // a row (index.html).
     services = afterFirstPaint()
       .then(() =>
         Promise.all([
