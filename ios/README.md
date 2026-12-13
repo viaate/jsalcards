@@ -136,7 +136,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 204 today; the UI tests have a count of their
+   in `tools/test-count.txt` (`tests.count`, 206 today; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 11 today, since they run on the `ui` job only).
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
@@ -973,12 +973,15 @@ footprint 43.0 MB above the start and its peak 72.1 MB: over LR-3's 0.5 s, and n
 JSONDecoder's read of the bytes into a `JSONValue`. So the lead ruled (R30) that the read be
 replaced first, S2 to move up only if the next measure is still over 0.5 s: `JSONReader.swift`
 reads the same bytes into the same value in one pass ("The port", "How a file's bytes are
-read"). On Linux, the same file through `MySchoolInput.decode`, three processes of three reads
-each, the old read against the new: in a Debug build 1.23 to 1.31 s against 0.16 to 0.23 s; in
-a Release build 1.20 to 1.29 s against 0.07 to 0.11 s; the whole process at most 76 to 90 MB
-resident against 66 to 67 MB. Step 3's simulator read was about 1.35 times Linux's, which puts
-the new one near 0.3 s at most; only the next macos-26 run's `measure-parse` says. A measure of
-a Release build would need a ruling of its own, since the tour is debug only (rule 8).
+read"). On Linux, the same file (4,378,805 bytes with the fixture around it) through
+`MySchoolInput.decode`, on one machine shared with other work, three rounds of three processes
+of three reads each, the old read against the new: in a Debug build 1.23 to 1.76 s against 0.16
+to 0.29 s (median 0.19 s; one read in 27 over 0.25 s, the second of a process started while the
+machine was busy); in a Release build 1.18 to 2.03 s against 0.06 to 0.14 s (median 0.09 s);
+the whole process at most 74 to 76 MB resident against 66 to 67 MB. Step 3's simulator read was
+about 1.35 times Linux's, which puts the new one near 0.25 s and at most about 0.4 s; only the
+next macos-26 run's `measure-parse` says. A measure of a Release build would need a ruling of
+its own, since the tour is debug only (rule 8).
 
 What Linux proves, in CI: check-ios's self-test and its rules on the two files, and the
 parse of both. Outside CI, both were also typechecked on Linux's Foundation in the Swift 5
@@ -990,19 +993,23 @@ Accept-Encoding, its own two and If-None-Match. Linux's Foundation is not Apple'
 
 What only the Mac proves: that both compile against the iOS SDK (the Debug and Release builds
 for the simulator, and the Release build for a generic iPhone); that `NoRedirect`'s method is
-the delegate's own (a near miss would compile with a warning, and a redirect would be
-followed); that the measure compiles (`task_info` and `task_vm_info`'s fields are Darwin's)
-and runs, and its seconds and memory on the simulator; and the Release check, which looks for
-the new launch key `tour.measure` in the Release app. From R30, also: that `JSONReader` reads
-every file as Apple's JSONDecoder, the one the phone used, read it (`JSONReadTests` in the Mac
-jobs' core tests, its table of edge cases and its made and changed files judged by Apple's
-Foundation: its encodings from String(bytes:encoding:), its rounding of numbers, its check of a
-zero and its passing over of a same key's value), and the new read's seconds and memory on the
-simulator (`measure-parse`). Not proven by any job yet: that Apple's
-session hands a redirect met by an async `data(for:)` to the session's delegate, as Linux's
-Foundation did; only a read of a stand-in redirect on the simulator would show it, and none
-is run. What only a phone proves, from step 11: the headers the system adds there, that it
-keeps the User-Agent and Accept-Language the fetcher sets, and everything a real read does.
+the delegate's own (a near miss would compile with a warning, and a redirect would be followed);
+that the measure compiles (`task_info` and `task_vm_info`'s fields are Darwin's) and runs, and
+its seconds and memory on the simulator; and the Release check, which looks for the new launch
+key `tour.measure` in the Release app. From R30, also: that `JSONReader` reads every file as
+Apple's JSONDecoder read it with the judge's key strategy (`JSONReadTests` in the Mac jobs' core
+tests, its made and changed files judged by Apple's Foundation: its encodings from
+String(bytes:encoding:), its rounding of numbers, its check of a zero and its read of a repeated
+key's later value); that the Mac's Swift runtime reads the numbers `shortened` writes as Apple's
+strtod reads the whole (the table's numbers, of up to a million bytes, and the 600 made ones;
+Swift's own parser on a 6.4 runtime, the C library's strtod before it); and the new read's
+seconds and memory on the simulator (`measure-parse`). Not proven by any job: which iOS 26
+releases' JSONDecoder passes a repeated key's later value over (the Mac's is not the phone's).
+Not proven by any job yet: that Apple's session hands a redirect met by an async `data(for:)` to
+the session's delegate, as Linux's Foundation did; only a read of a stand-in redirect on the
+simulator would show it, and none is run. What only a phone proves, from step 11: the headers
+the system adds there, that it keeps the User-Agent and Accept-Language the fetcher sets, and
+everything a real read does.
 
 ## Making the golden files again
 
@@ -1101,7 +1108,7 @@ golden families. Slice A, the files, is in `SnowlightCore/Sources/SnowlightCore/
 | Swift file | Site code it ports | Read by |
 |---|---|---|
 | `JSONValue.swift` | JSON as the site's checks see it; `isWhole`, `isIndex`, `isTimeZone` (narrower: the list, then this machine) | `JSONValueTests`, `ZoneNamesTests` |
-| `JSONReader.swift` (route, R30) | a file's bytes read into a `JSONValue` in one pass (the site's `response.json()`, `data/files.ts:182`), exactly as the JSONDecoder read it replaced read them (below) | `JSONReadTests` |
+| `JSONReader.swift` (route, R30) | a file's bytes read into a `JSONValue` in one pass (the site's `response.json()`, `data/files.ts:182`), exactly as the JSONDecoder read it replaced read them to swift-foundation 6.2 (below) | `JSONReadTests` |
 | `Instant.swift` | `parseInstant` (`state/instant.ts`), `nextDay`, and the calendar sums by hand | `InstantTests` |
 | `Stamp.swift` | `parseStamp` (`data/map-day.ts`), `sameStamp` (`data/school-day.ts`) | every file's tests |
 | `ClosingsFile.swift` | `parseClosings`, `decodeDay` (`data/closings.ts`), `rowOn` and the details column (`data/school-day.ts`) | `ClosingsFileTests` |
@@ -1120,35 +1127,68 @@ them.
 file's bytes into a `JSONValue` in one pass. Until R30 that was JSONDecoder's work, which made
 each value by trying a Bool, a Double, a String, a list and an object in turn; on a predictions
 file of today's size it took over a second (LR-3, "The live files and the phone's clocks"
-above). The reader takes and refuses exactly what JSONDecoder took and refused, and gives the
-same value, every number to the bit and every text to the byte. `JSONReadTests` holds the two
-equal, with JSONDecoder's read kept there alone as the judge: every golden family; every fixture,
-with the checked files and, from a tour fixture, the input and the model made from it; a
-predictions file of today's size, built as the tour's measure builds it; 20,000 files made from a
-seed (numbers at a Double's edges, every escape, surrogates, UTF-8 and bytes that are not, keys
-that repeat or that Unicode deems equal, a byte order mark, UTF-16 and UTF-32); over 20,000 more,
-the fixtures and those files cut short at each place or changed by one byte; and a table of the
-edge cases, each with what JSONDecoder read. The Mac's core tests hold the same against Apple's
-JSONDecoder. So the reader keeps JSONDecoder's ways, odd ones too: one comma after a last item, at
-most 512 lists and objects one inside another, the first of two same keys, the value of the
-later one passed over as Foundation's scanner passed it (unread: a number too large or a text
-that is not UTF-8 there does not refuse the file), and a zero written with an exponent refused
-where JSONDecoder's check of it misread its last bytes (`isTrueZero`: `0e1` and `-0.0e5` are
-refused, `0e0` and `-0e1` are zero). It keeps what is open in an array of its own, never in a
-call inside a call, so no depth of nesting can use up a thread's stack, and it checks every byte
-it reads against the file's end: a file cut short, or not JSON, is nil, never a crash. It uses
-no raw memory (rule 2). JSONSerialization was measured and not used: on Linux it read the same
+above). The reader takes and refuses what that JSONDecoder took and refused, and gives the same
+value, every number to the bit and every text to the byte, as swift-foundation's JSONDecoder read
+a `JSONValue` in its 6.2 releases (Swift 6.2 came with iOS 26.0, the app's oldest system).
+
+JSONDecoder did not read one thing the same way on every system: the value of a repeated key. To
+6.2 it read every value, a repeated key's later one too, and kept the first. From 6.3
+(swift-foundation's commit 97b4581, in Swift 6.3 and in the 6.4.3 of Linux CI), its read with
+the default keys passes that later value over unread, so it takes a file whose repeated key's
+later value it would refuse anywhere else: `{"a":1,"a":01}`, a number too large, a lone
+surrogate, bytes that are not UTF-8, an escape JSON has not, a raw control character. Which iOS
+26 releases have which, no job here can tell; very likely 26.0 has 6.2's. The reader reads every
+value, as 6.2 did (chosen at the review of R30's reader, for the lead to confirm): a phone whose
+Foundation has the later read took those files and now refuses them. The pipeline writes none of
+them, and the site refuses each of them too but the number too large, the lone surrogate and the
+bytes that are not UTF-8 (the table below).
+
+`JSONReadTests` holds the two equal, with JSONDecoder's read kept there alone as the judge, its
+key strategy one of its own (it turns no key; any strategy but the default sends every object
+through the read that decodes each value) so that it reads as 6.2 did on every Foundation:
+every golden family; every fixture, with the checked files and, from a tour fixture, the input
+and the model made from it; a predictions file of today's size, built as the tour's measure
+builds it; 20,000 files made from a seed (numbers at a Double's edges and past 1,024 bytes,
+every escape, surrogates, UTF-8 and bytes that are not, keys that repeat or that Unicode deems
+equal, a byte order mark, UTF-16 and UTF-32); over 20,000 more, the fixtures and those files cut
+short at each place or changed by one byte; 600 numbers of up to 40,807 bytes; and a table of
+the edge cases, each with what the app reads. The Mac's core tests hold the same against
+Apple's JSONDecoder. So the reader keeps JSONDecoder's ways, odd ones too: one comma after a
+last item, at most 512 lists and objects one inside another, the first of two same keys, and a
+zero written with an exponent refused where JSONDecoder's check of it misread its last bytes
+(`isTrueZero`: `0e1` and `-0.0e5` are refused, `0e0` and `-0e1` are zero). It reads a number
+of any length, as the strtod JSONDecoder called did: from its 6.4 runtime, Swift's own
+`Double(String)` reads at most 16,384 bytes and is nil past that (strtod, which it called
+before, has no such bound), so a number of more than 1,024 bytes is first written again with
+the same value in at most 801 significant digits (`shortened`; no point where rounding to a
+Double turns has more than 768). It keeps what is open in an array of its own, never in a call
+inside a call, so no depth of nesting can use up a thread's stack, and it checks every byte it
+reads against the file's end: a file cut short, or not JSON, is nil, never a crash. It uses no
+raw memory (rule 2). JSONSerialization was measured and not used: on Linux it read the same
 file in 2.2 s with 355 MB at its peak, and Apple's hands back `true` and `1` as one kind of
 number, which the site's checks keep apart. `JSONValue` is no longer `Decodable` (a test holds
 that), so the old read cannot come back by mistake.
 
-Where the app's read differs from the site's (`response.json()`), it did before R30 too, and
-stays so:
+The judge is the JSONDecoder of the machine the tests run on, and that changes with the
+runner's Swift, not with the repo (Linux CI's went from 6.4.2, P9, to 6.4.3). Should a later
+Foundation read a file otherwise (by mending `isTrueZero`, say, since `0e1` is JSON), the
+comparisons in `JSONReadTests` fail on Linux or the Mac with no change to the app. The reader
+is the spec now, and its table of edge cases is held apart from the judge: if
+`testTheEdgeCasesReadAsTheTableSays` passes and the judge's tests fail
+(`testJSONDecoderStillReadsTheEdgeCasesAsTheTableSays`, the golden, fixture, made, mutated and
+number comparisons), the runner's Foundation changed. Then the reader and its table stay as
+they are; the case goes into the table if it is not there; the judge (`JSONDecoderRead.read`)
+is given the old answer for it, with a line here naming the Foundation that reads it otherwise;
+and whether the app should follow is the lead's to rule. If the table's own test fails, the
+app's read changed.
+
+Where the app's read differs from the site's (`response.json()`), it did before R30 too, on
+iOS 26.0's Foundation, and stays so:
 
 | The file holds | The site | The app |
 |---|---|---|
 | a comma after the last item (`[1,]`) | refuses the file | takes it |
-| a key twice | the last | the first |
+| a key twice | the last | the first (the later one's value read all the same: where it is one of those below, the app refuses the file) |
 | two keys Unicode deems equal (`é` and `e` with an accent mark; `K` and the Kelvin sign) | both | the first |
 | more than 512 lists and objects one inside another | takes it | refuses the file |
 | a number too large for a Double (`1e400`) | Infinity | refuses the file |
@@ -1159,7 +1199,10 @@ stays so:
 | UTF-16 or UTF-32 | refuses the file | takes it |
 
 Both drop a UTF-8 byte order mark, keep a null apart from a missing key, keep a minus zero's
-sign, read only JSON's four spaces as space, and refuse a file cut short.
+sign, read a number of any length, read only JSON's four spaces as space, and refuse a file cut
+short; and both refuse a repeated key's later value that is not JSON (`{"a":1,"a":01}`, `-`,
+`"\x"`, a raw control character), which the default read of a JSONDecoder from swift-foundation
+6.3 on took.
 
 Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 
@@ -1191,7 +1234,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 204 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 206 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

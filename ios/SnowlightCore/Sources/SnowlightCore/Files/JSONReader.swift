@@ -5,12 +5,13 @@ import Foundation
 // kinds in turn on every value (`try?` on a Bool, a Double, a String, a list), and took 1.3 to
 // 2.0 s on Linux for a predictions file of today's size (4.4 MB, 18,227 districts).
 //
-// It takes and refuses exactly what that JSONDecoder took and refused, and gives the same value
-// (Foundation's own JSON reader, the swift-foundation one that Linux's Swift 6.4.3 and Apple's
-// systems since 2023 both have), so every model made from it is the same; the tests hold the two
-// readers equal on every golden family, every fixture, a file of today's size and a seeded set of
-// made and mutated files (JSONReadTests, with the old reader kept there alone). What it takes, as
-// that reader took it:
+// It takes and refuses what that JSONDecoder took and refused, and gives the same value, as
+// swift-foundation's JSONDecoder read a JSONValue in its 6.2 releases (Swift 6.2 came with
+// iOS 26.0), and has in every release since with any key strategy but the default; so every
+// model made from it is the same. The tests hold the two readers equal on every golden family,
+// every fixture, a file of today's size, a seeded set of made and mutated files and numbers of
+// every length (JSONReadTests, with the old reader kept there alone, its key strategy set so
+// that it reads as 6.2 did on every Foundation). What it takes, as that reader took it:
 //
 //   - The file's encoding by its first four bytes, as RFC 4627 says: a UTF-8 byte order mark is
 //     dropped; UTF-16 and UTF-32, with or without their mark, are turned into UTF-8 first by
@@ -18,16 +19,19 @@ import Foundation
 //   - The JSON grammar of RFC 8259, with one comma allowed after the last item of a list or an
 //     object (`[1,]`, which that reader took and JSON.parse refuses), at most 512 lists and
 //     objects one inside another, and any value at the top.
-//   - A number as the C library's strtod reads its digits, correctly rounded; refused where it
-//     is too large for a Double, and where it reads as zero but that reader's check of its bytes
-//     (`isTrueZero`, below) did not call it zero.
+//   - A number of any length, correctly rounded to the nearest Double, as the C library's strtod
+//     that JSONDecoder called rounds it; refused where it is too large for a Double, and where it
+//     reads as zero but that reader's check of its bytes (`isTrueZero`, below) did not call it
+//     zero.
 //   - Text that is UTF-8 (a lone surrogate escaped, `\ud800`, is refused), with no control
 //     character (below 0x20) unescaped.
-//   - The first of two keys that Swift calls the same (the same text, or text Unicode deems
-//     equal), with its value. The value of a later one was never decoded, only passed over by
-//     Foundation's scanner, so it is passed over here as that scanner passed it: its lists,
-//     objects and words whole, its text only to its closing quote and its numbers only as a run
-//     of the bytes a number may hold, whatever they say.
+//   - Every value read, the value of a repeated key too: of two keys that Swift calls the same
+//     (the same text, or text Unicode deems equal), the first is kept, with its value, and the
+//     later one's value is read as any other and dropped, so one the reader refuses refuses
+//     the file. From swift-foundation 6.3 (its commit 97b4581), JSONDecoder with its default
+//     keys passed that later value over unread instead, so a phone whose Foundation has that
+//     change took a file whose repeated key's later value it would refuse anywhere else
+//     (`{"a":1,"a":01}`, `{"a":1,"a":1e400}`); the app refuses it, as JSONDecoder did before.
 //
 // Where this differs from the site's read (`response.json()`), the app keeps the reading it
 // had; see ios/README.md, "The port".
@@ -59,29 +63,11 @@ enum JSONReader {
     private static let tens: [Double] = [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15]
 
     /// A file's bytes as JSON, or nil where they are not JSON as JSONDecoder read it.
-    ///
-    /// The quick reading takes the value of a key an object has already as it takes any other,
-    /// and keeps the first; where that reading refuses the file, it is read again the careful
-    /// way, which passes such a value over as JSONDecoder did (`passValue`). The two agree on
-    /// every file the quick one takes: a value either takes is one the scanner passed, to the
-    /// same byte. So a file is read twice only where it is refused, or has a key twice and a
-    /// value of it that JSONDecoder never read.
     static func read(_ data: Data) -> JSONValue? {
         guard let utf8 = utf8Bytes(data) else {
             return nil
         }
-        if let value = document(utf8, careful: false) {
-            return value
-        }
-        return document(utf8, careful: true)
-    }
-
-    /// The careful reading alone, for the tests.
-    static func readCarefully(_ data: Data) -> JSONValue? {
-        guard let utf8 = utf8Bytes(data) else {
-            return nil
-        }
-        return document(utf8, careful: true)
+        return document(utf8)
     }
 
     /// The file's bytes as UTF-8, its encoding told from its first four bytes as JSONDecoder
@@ -142,9 +128,8 @@ enum JSONReader {
         }
     }
 
-    /// The whole file: one value, with nothing after it but space. Careful, the value of a key
-    /// the object has already is passed over unread; quick, it is read and dropped.
-    private static func document(_ bytes: [UInt8], careful: Bool) -> JSONValue? {
+    /// The whole file: one value, with nothing after it but space.
+    private static func document(_ bytes: [UInt8]) -> JSONValue? {
         let end = bytes.count
         var at = 0
         // The lists and objects open, and the innermost: its kind, its items or fields so far,
@@ -226,53 +211,42 @@ enum JSONReader {
                     return at == end ? value : nil
                 }
                 if isObject {
-                    if careful {
-                        // A key the object does not have yet (each is looked up as it is read).
-                        fields[key] = value
-                    } else if let earlier = fields.updateValue(value, forKey: key) {
-                        // The first of two same keys keeps its value (and its spelling).
+                    if let earlier = fields.updateValue(value, forKey: key) {
+                        // The first of two same keys keeps its value (and its spelling); the
+                        // later one's value was read all the same.
                         fields[key] = earlier
                     }
-                    // Then a comma and the next field, or the closing }.
-                    fields: while true {
+                    // Then a comma and the next field, or the closing } (after a comma too).
+                    guard at < end else {
+                        return nil
+                    }
+                    var next = bytes[at]
+                    if next <= 0x20 {
+                        space(bytes, &at)
                         guard at < end else {
                             return nil
                         }
-                        var next = bytes[at]
-                        if next <= 0x20 {
-                            space(bytes, &at)
-                            guard at < end else {
-                                return nil
-                            }
-                            next = bytes[at]
-                        }
-                        at += 1
-                        if next == 0x7D {
-                            break fields
-                        }
-                        guard next == 0x2C else {
-                            return nil
-                        }
+                        next = bytes[at]
+                    }
+                    at += 1
+                    if next == 0x2C {
                         if at < end, bytes[at] <= 0x20 {
                             space(bytes, &at)
                         }
                         if at < end, bytes[at] == 0x7D {
                             // A comma after the last field.
                             at += 1
-                            break fields
-                        }
-                        guard let following = keyAndColon(bytes, &at) else {
-                            return nil
-                        }
-                        if careful, fields[following] != nil {
-                            // A key the object has already: JSONDecoder never decoded its value.
-                            guard passValue(bytes, &at, depth) else {
+                        } else {
+                            guard let following = keyAndColon(bytes, &at) else {
                                 return nil
                             }
-                            continue fields
+                            key = following
+                            continue values
                         }
-                        key = following
-                        continue values
+                    } else {
+                        guard next == 0x7D else {
+                            return nil
+                        }
                     }
                     value = .object(fields)
                 } else {
@@ -346,6 +320,16 @@ enum JSONReader {
         return true
     }
 
+    /// The longest number handed to Swift's `Double(_:)` as it is written; a longer one is
+    /// written again first (`shortened`). From its 6.4 runtime, Swift's own parser reads at most
+    /// 16,384 bytes and is nil past that, where the strtod JSONDecoder called reads any length.
+    static let longestNumber = 1_024
+
+    /// The significant digits a shortened number keeps before its one sticky digit. Rounding a
+    /// decimal to the nearest Double needs at most 768 of them: no point where two Doubles are
+    /// equally near, nor the point past which one rounds to infinity, has more.
+    static let keptDigits = 800
+
     /// A number: `-`, then 0 or a digit 1 to 9 and digits, then `.` and digits, then `e` or `E`,
     /// a sign and digits, each part but the whole one only where it is there; read as strtod
     /// reads it, and refused where it is no finite Double or reads as zero where `isTrueZero`
@@ -356,7 +340,9 @@ enum JSONReader {
     /// so does 10 to the power of its places, so the one division rounds the true quotient once,
     /// to the nearest Double, as strtod rounds the decimal. Such a number, when zero, is always
     /// a zero to `isTrueZero` (it has no digit 1 to 9 and no exponent). Any other number is
-    /// read by Swift's own `Double(_:)`, which rounds as strtod does.
+    /// read by Swift's own `Double(_:)`, which rounds to the nearest Double as strtod does (on
+    /// a Swift runtime before 6.4 it calls strtod; from 6.4 it is Swift's own parser), a number
+    /// of more than `longestNumber` bytes once it is `shortened`.
     private static func number(_ bytes: [UInt8], _ at: inout Int) -> Double? {
         let start = at
         let end = bytes.count
@@ -369,6 +355,7 @@ enum JSONReader {
             return nil
         }
         // The digits as a whole number, while there are at most 16 of them, and how many.
+        let wholeStart = place
         var whole = 0
         var digits = 0
         let lead = bytes[place]
@@ -391,9 +378,12 @@ enum JSONReader {
                 place += 1
             }
         }
+        let wholeEnd = place
         var places = 0
+        var fractionStart = place
         if place < end, bytes[place] == 0x2E {
             place += 1
+            fractionStart = place
             while place < end {
                 let byte = bytes[place]
                 guard byte >= 0x30, byte <= 0x39 else {
@@ -410,19 +400,30 @@ enum JSONReader {
                 return nil
             }
         }
+        // The exponent's value, held once it passes a billion (any number past that is far
+        // beyond a Double's reach, and so is the same number past it).
         var exponent = false
+        var power = 0
         if place < end, bytes[place] == 0x65 || bytes[place] == 0x45 {
             exponent = true
             place += 1
+            var below = false
             if place < end, bytes[place] == 0x2B || bytes[place] == 0x2D {
+                below = bytes[place] == 0x2D
                 place += 1
             }
             let first = place
             while place < end, bytes[place] >= 0x30, bytes[place] <= 0x39 {
+                if power < 1_000_000_000 {
+                    power = power * 10 + Int(bytes[place] - 0x30)
+                }
                 place += 1
             }
             guard place > first else {
                 return nil
+            }
+            if below {
+                power = -power
             }
         }
         at = place
@@ -431,13 +432,49 @@ enum JSONReader {
             return negative ? -value : value
         }
         let digitBytes = bytes[start..<place]
-        guard let value = Double(String(decoding: digitBytes, as: UTF8.self)), value.isFinite else {
+        let written: String
+        if place - start <= longestNumber {
+            written = String(decoding: digitBytes, as: UTF8.self)
+        } else {
+            written = shortened(bytes, negative, wholeStart..<wholeEnd, fractionStart..<(fractionStart + places), power)
+        }
+        guard let value = Double(written), value.isFinite else {
             return nil
         }
         guard value != 0 || isTrueZero(digitBytes) else {
             return nil
         }
         return value
+    }
+
+    /// A number written again with the same value, short enough for any Double parser: its
+    /// significant digits, as a whole number, and an exponent. The number is its digits, whole
+    /// and fraction (`whole`, `fraction`, places in `bytes`), times 10 to the power of `power`
+    /// less the fraction's length; its leading and trailing zeros are dropped (each trailing one
+    /// adds 1 to the exponent). Past `keptDigits` digits it keeps that many and then a 1, as the
+    /// last digit dropped is not a zero: the number and the one written lie strictly between the
+    /// same two numbers of `keptDigits` digits, and no point where rounding to a Double turns
+    /// lies there (such a point has at most 768 significant digits), so both round to the same
+    /// Double. An exponent past 100,000 either way is written as 100,000, since 801 digits
+    /// times 10 to that are past a Double's largest and below half its smallest alike. A number
+    /// of no digit but 0 is written as a zero with its sign.
+    private static func shortened(_ bytes: [UInt8], _ negative: Bool, _ whole: Range<Int>, _ fraction: Range<Int>, _ power: Int) -> String {
+        var all: [UInt8] = []
+        all.reserveCapacity(whole.count + fraction.count)
+        all.append(contentsOf: bytes[whole])
+        all.append(contentsOf: bytes[fraction])
+        guard let first = all.firstIndex(where: { $0 != 0x30 }), let last = all.lastIndex(where: { $0 != 0x30 }) else {
+            return negative ? "-0" : "0"
+        }
+        var kept = Array(all[first...last])
+        var scale = power - fraction.count + (all.count - 1 - last)
+        if kept.count > keptDigits {
+            scale += kept.count - keptDigits - 1
+            kept.removeSubrange(keptDigits...)
+            kept.append(0x31)
+        }
+        scale = min(max(scale, -100_000), 100_000)
+        return (negative ? "-" : "") + String(decoding: kept, as: UTF8.self) + "e" + String(scale)
     }
 
     /// Whether a number that reads as zero is one, as JSONDecoder judged it (swift-foundation's
@@ -628,157 +665,5 @@ enum JSONReader {
             at += 1
         }
         return unit
-    }
-
-    // MARK: - A value passed over
-
-    /// Past one value as Foundation's scanner passed it, reading nothing of it: the value of a
-    /// key its object has already, which JSONDecoder held to that scanner's checks alone.
-    /// `depth` is how many lists and objects are open around it. Its lists and objects must
-    /// close, no more than 512 one inside another counting those around it, with their commas
-    /// and colons where JSON has them; its keys and texts must close (`passText`); its words
-    /// must be true, false or null; and a number is any run of digits, points, signs and
-    /// exponent marks from a minus or a digit. False where those fail.
-    private static func passValue(_ bytes: [UInt8], _ at: inout Int, _ depth: Int) -> Bool {
-        let end = bytes.count
-        // The lists (false) and objects (true) open inside the value, innermost last.
-        var inside: [Bool] = []
-        while true {
-            // A value starts here.
-            space(bytes, &at)
-            guard at < end else {
-                return false
-            }
-            let byte = bytes[at]
-            if byte == 0x5B || byte == 0x7B {
-                guard depth + inside.count < deepest else {
-                    return false
-                }
-                at += 1
-                space(bytes, &at)
-                if at < end, bytes[at] == byte + 2 {
-                    at += 1
-                } else if byte == 0x7B {
-                    guard passKeyAndColon(bytes, &at) else {
-                        return false
-                    }
-                    inside.append(true)
-                    continue
-                } else {
-                    inside.append(false)
-                    continue
-                }
-            } else {
-                guard passPlain(bytes, &at, byte) else {
-                    return false
-                }
-            }
-            // A value is passed: each list or object that closes after it is one too.
-            closing: while true {
-                guard let inObject = inside.last else {
-                    return true
-                }
-                space(bytes, &at)
-                guard at < end else {
-                    return false
-                }
-                let next = bytes[at]
-                at += 1
-                let closer: UInt8 = inObject ? 0x7D : 0x5D
-                if next == 0x2C {
-                    space(bytes, &at)
-                    if at < end, bytes[at] == closer {
-                        at += 1
-                        inside.removeLast()
-                        continue closing
-                    }
-                    if inObject {
-                        guard passKeyAndColon(bytes, &at) else {
-                            return false
-                        }
-                    }
-                    break closing
-                }
-                guard next == closer else {
-                    return false
-                }
-                inside.removeLast()
-            }
-        }
-    }
-
-    /// Past a key and the colon after it, as the scanner passed them.
-    private static func passKeyAndColon(_ bytes: [UInt8], _ at: inout Int) -> Bool {
-        guard at < bytes.count, bytes[at] == 0x22, passText(bytes, &at) else {
-            return false
-        }
-        space(bytes, &at)
-        guard at < bytes.count, bytes[at] == 0x3A else {
-            return false
-        }
-        at += 1
-        return true
-    }
-
-    /// Past a value with no inside, starting with `byte`, as the scanner passed it.
-    private static func passPlain(_ bytes: [UInt8], _ at: inout Int, _ byte: UInt8) -> Bool {
-        switch byte {
-        case 0x22:
-            return passText(bytes, &at)
-        case 0x74:
-            return word(bytes, &at, [0x74, 0x72, 0x75, 0x65])
-        case 0x66:
-            return word(bytes, &at, [0x66, 0x61, 0x6C, 0x73, 0x65])
-        case 0x6E:
-            return word(bytes, &at, [0x6E, 0x75, 0x6C, 0x6C])
-        case 0x2D, 0x30...0x39:
-            // The first byte, then any run of 0-9 . + - e E.
-            at += 1
-            while at < bytes.count {
-                let next = bytes[at]
-                guard (next >= 0x30 && next <= 0x39) || next == 0x2E || next == 0x2B || next == 0x2D
-                    || next == 0x65 || next == 0x45 else {
-                    break
-                }
-                at += 1
-            }
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// Past a text, its opening quote here, as the scanner passed it: to the first quote not
-    /// escaped, a backslash taking the byte after it, and `\u` the four after that, none of them
-    /// a quote. Any other byte is passed, a control character or one that is not UTF-8 too.
-    private static func passText(_ bytes: [UInt8], _ at: inout Int) -> Bool {
-        at += 1
-        let end = bytes.count
-        while at < end {
-            let byte = bytes[at]
-            at += 1
-            if byte == 0x22 {
-                return true
-            }
-            guard byte == 0x5C else {
-                continue
-            }
-            guard at < end else {
-                return false
-            }
-            let escape = bytes[at]
-            at += 1
-            guard escape == 0x75 else {
-                continue
-            }
-            guard end - at >= 4 else {
-                return false
-            }
-            for offset in 0..<4 where bytes[at + offset] == 0x22 {
-                return false
-            }
-            at += 4
-        }
-        return false
     }
 }
