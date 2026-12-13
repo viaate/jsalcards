@@ -294,7 +294,10 @@ describe('openReplay', () => {
   const AFTER = new Date('2026-01-07T15:00:00Z');
 
   function withReplay(): AppData {
-    const source: DirectorySource = { get: () => Promise.resolve(DIRECTORY) };
+    const source: DirectorySource = {
+      get: () => Promise.resolve(DIRECTORY),
+      read: () => Promise.resolve(DIRECTORY),
+    };
     return {
       files: createDataFiles(
         ['replays/2026-01-05.0123456789.json', 'schools/meta.json', 'schools/points.bin'],

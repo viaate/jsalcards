@@ -469,7 +469,10 @@ export function districtTurn(input: DistrictInput): Date | null {
 
 export interface WatchDistrictOptions {
   readonly files: DataFiles;
-  /** The directory a stamp names (the one the page reads, for none), or null. */
+  /**
+   * The directory a stamp names (the one the page reads, for none), or null when the server
+   * answers with none. Fails when a file it needs got no answer: the panel asks again then.
+   */
   readonly directory: (stamp?: DirectoryStamp) => Promise<Directory | null>;
   /** The school records' reader, for what each school of the list is; none leaves it out. */
   readonly details?: DetailsSource | null;
@@ -593,47 +596,64 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       return missing === null;
     });
   };
-  /** The directory the live files point into, or the one the page reads where they name none. */
+  /**
+   * The directory the live files point into, or the one the page reads where they name none.
+   * Fails when a read got no answer; null when the server answered with no directory.
+   */
   const readDirectory = async (): Promise<Directory | null> => {
     const stamp = live.closings?.directory ?? live.predictions?.directory ?? null;
-    const named = stamp === null ? null : await options.directory(stamp).catch(() => null);
-    return named ?? (await options.directory().catch(() => null));
+    const named = stamp === null ? null : await options.directory(stamp);
+    return named ?? (await options.directory());
   };
-  /** Each school's record, for what it is: in the background, the list shown meanwhile. */
-  const readRecords = async (found: Directory): Promise<void> => {
+  /** The panel's reads, stopped as it closes. */
+  const reads = new Set<Tries<unknown>>();
+  /** `read`, tried until a try answers (app/tries.ts); never, once the panel has closed. */
+  const tried = <T>(read: () => Promise<T>): Promise<T> => {
+    if (stopped) return new Promise<never>(() => undefined);
+    const reading = tries(read);
+    reads.add(reading);
+    return reading.won;
+  };
+  /**
+   * Each school's record, for what it is: in the background, the list shown meanwhile. Those a
+   * read got no answer for are read again a while later (details.ts fails such a read), so no
+   * school's lines stay out for as long as the panel is open.
+   */
+  const readRecords = (found: Directory): Promise<void> => {
     const details = options.details ?? null;
     const district = found.districtIndex(id);
-    if (details === null || district < 0) return;
+    if (details === null || district < 0) return Promise.resolve();
     const ids = membersOf(found, district).map((index) => found.meta.ids[index] ?? '');
-    const read = await Promise.all(ids.map((school) => details.get(school).catch(() => null)));
-    ids.forEach((school, i) => records.set(school, read[i] ?? null));
+    return tried(async () => {
+      const missing = ids.filter((school) => !records.has(school));
+      const read = await Promise.allSettled(missing.map((school) => details.get(school)));
+      missing.forEach((school, i) => {
+        const each = read[i];
+        if (each?.status === 'fulfilled') records.set(school, each.value);
+      });
+      if (read.some((each) => each.status === 'rejected')) {
+        // What came shows now; the rest at a later try.
+        if (settled) show();
+        throw new Error('Snowlight: a school record got no answer');
+      }
+    });
   };
 
   show();
-  // The directory, read again after a read that could not bring it (app/tries.ts), until one
-  // does: the panel shows it reading meanwhile, never that there is no such district.
-  let stopReading: () => void = () => undefined;
-  const directoryRead = (): Promise<Directory> => {
-    // Closed first: nothing more is read.
-    if (stopped) return new Promise<never>(() => undefined);
-    const reading: Tries<Directory> = tries(async () => {
-      const found = await readDirectory();
-      if (found === null) throw new Error('Snowlight: the directory could not be read');
-      return found;
-    });
-    stopReading = reading.stop;
-    return reading.won;
-  };
-  // A past day reads no live file: the replay holds all the panel says of the day.
+  // A past day reads no live file: the replay holds all the panel says of the day. The
+  // directory is read again after a read that got no answer, until one answers: the panel shows
+  // it reading meanwhile, never that there is no such district.
   void (replay === null ? readFirst().catch(() => undefined) : Promise.resolve())
-    .then(directoryRead)
+    .then(() => tried(readDirectory))
     .then((found) => {
       directory = found;
       settled = true;
       show();
-      void readRecords(found).then(() => {
-        if (!stopped) show();
-      });
+      if (found !== null) {
+        void readRecords(found).then(() => {
+          if (!stopped) show();
+        });
+      }
     });
   // Live, read again while the page is seen, and as soon as it is seen again.
   const stopPolling =
@@ -659,7 +679,7 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
 
   return () => {
     stopped = true;
-    stopReading();
+    for (const reading of reads) reading.stop();
     stopReadingAgain();
     turn.stop();
     stopPolling();

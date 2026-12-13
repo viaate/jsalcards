@@ -6,7 +6,7 @@
  * light shows, whether its own read of the predictions file comes or not.
  * Every file here is SYNTHETIC, made up for these tests.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { STATUS_KEYS, copy } from '../../copy';
 import type { StatusKey } from '../../copy';
@@ -432,6 +432,45 @@ describe('an open panel turns with the map’s lights at 3:30 PM, with no read',
     expect(lights(new Date(), ZONES).get(SCHOOLS[0]?.id ?? '')).toBe('remote');
     expect(east()).toBe('remote');
     expect(reads()).toBe(before);
+    stop();
+  });
+
+  it('the school panel’s nearby glyph comes after a read of the directory that got no answer', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+    vi.setSystemTime(new Date('2026-11-09T20:00:00Z'));
+    const { files } = serve();
+    // The first read gets no answer (the glow's read of it failed, and this ask with it).
+    let asks = 0;
+    const directory = vi.fn(() =>
+      ++asks === 1 ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(DIRECTORY),
+    );
+    const views: (SchoolView | null)[] = [];
+    const stop = watchSchool({
+      files,
+      details: { get: () => Promise.resolve(record(1)) },
+      id: SCHOOLS[1]?.id ?? '',
+      hint: null,
+      onView: (view) => views.push(view),
+      timeZone: () => 'America/New_York',
+      directory,
+      pollMs: 3_600_000,
+    });
+    onTestFinished(stop);
+    const east = (): StatusKey | null | undefined =>
+      views.at(-1)?.nearby.find((near) => near.id === SCHOOLS[0]?.id)?.tone;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(views.at(-1)?.loading).toBe(false);
+    expect(directory).toHaveBeenCalledTimes(1);
+    expect(east()).toBeNull();
+    // A while later (app/tries.ts TRY_TIMES), asked again, well before any read of the panel's.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(directory).toHaveBeenCalledTimes(2);
+    expect(east()).toBe('closed');
+    // Once it has come, not asked for again.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(directory).toHaveBeenCalledTimes(2);
     stop();
   });
 

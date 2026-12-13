@@ -11,7 +11,7 @@ import {
   schoolLocation,
 } from '../directory';
 import { createDataFiles } from '../files';
-import { GENERATED_ON, jsonResponse, testMeta, testPoints } from './builders';
+import { GENERATED_ON, brokenResponse, jsonResponse, testMeta, testPoints } from './builders';
 import type { TestSchool } from './builders';
 
 const ROOT = 'https://snow.test/data/';
@@ -132,6 +132,91 @@ describe('loading', () => {
     const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
     const loaded = await loadDirectory(files, {}, serve(meta, testPoints(SCHOOLS, 2)));
     expect(loaded?.count).toBe(4);
+  });
+
+  it('fails when a file gets no answer, and is null when the server answers with no directory', async () => {
+    const meta = testMeta(SCHOOLS, DISTRICTS);
+    const points = testPoints(SCHOOLS, 2);
+    const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
+    const answering = (metaAnswer: () => Response, pointsAnswer: () => Response) =>
+      vi.fn((input: string) =>
+        Promise.resolve(input.endsWith('meta.json') ? metaAnswer() : pointsAnswer()),
+      );
+    const pointsOk = () => new Response(new Uint8Array(points));
+    // No answer: a failed request, a server's error or a wait it asks for, a body that stops.
+    await expect(
+      loadDirectory(files, {}, (input: string) =>
+        input.endsWith('meta.json')
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : Promise.resolve(pointsOk()),
+      ),
+    ).rejects.toThrow('Failed to fetch');
+    await expect(
+      loadDirectory(
+        files,
+        {},
+        answering(
+          () => jsonResponse(meta),
+          () => new Response('', { status: 503 }),
+        ),
+      ),
+    ).rejects.toThrow('HTTP 503');
+    await expect(
+      loadDirectory(
+        files,
+        {},
+        answering(() => jsonResponse({}, 429), pointsOk),
+      ),
+    ).rejects.toThrow('HTTP 429');
+    await expect(loadDirectory(files, {}, answering(brokenResponse, pointsOk))).rejects.toThrow(
+      'network error',
+    );
+    // An answer with no directory: a file the server does not have, or one that is not JSON.
+    expect(
+      await loadDirectory(
+        files,
+        {},
+        answering(() => jsonResponse({}, 404), pointsOk),
+      ),
+    ).toBeNull();
+    expect(
+      await loadDirectory(
+        files,
+        {},
+        answering(() => new Response('<html>', { status: 200 }), pointsOk),
+      ),
+    ).toBeNull();
+    expect(
+      await loadDirectory(
+        files,
+        {},
+        answering(
+          () => jsonResponse(meta),
+          () => new Response('', { status: 404 }),
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it('reads it again after a read that got no answer, and keeps one the server answered with no directory', async () => {
+    const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
+    const meta = testMeta(SCHOOLS, DISTRICTS);
+    const answers: (() => Response)[] = [() => jsonResponse({}, 503), () => jsonResponse({}, 404)];
+    const fetchImpl = vi.fn((input: string) =>
+      Promise.resolve(
+        input.endsWith('meta.json')
+          ? (answers.shift()?.() ?? jsonResponse(meta))
+          : new Response(new Uint8Array(testPoints(SCHOOLS, 2))),
+      ),
+    );
+    const source = directorySource(files, { fetch: fetchImpl });
+    // A server's error: no answer, so read fails where get gives null, and the next call reads.
+    await expect(source.read()).rejects.toThrow('HTTP 503');
+    // A 404: the server's word, kept, and nothing downloaded again however often it is asked.
+    expect(await source.read()).toBeNull();
+    expect(await source.get()).toBeNull();
+    expect(await source.read()).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 
   it('drops a cached directory older than a file names, once, and loads it again', async () => {

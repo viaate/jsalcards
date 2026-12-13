@@ -17,7 +17,7 @@
 
 import { PUBLISHED_PATHS } from '../types/generated';
 import type { DirectoryStamp, DistrictId, SchoolDirectoryMeta, SchoolId } from '../types/generated';
-import { DATA_PATHS, fetchBytes, fetchJson } from './files';
+import { DATA_PATHS, fetchFile, noAnswer } from './files';
 import type { DataFiles, Fetch } from './files';
 
 const MAGIC = 'SLPT';
@@ -151,19 +151,46 @@ export function createDirectory(meta: SchoolDirectoryMeta, points: Points): Dire
 }
 
 /**
- * Loads the directory this build ships. Null, quietly, when it does not ship
- * one or the two files cannot be read together.
+ * Loads the directory this build ships. Null when it does not ship one, or
+ * the server answers with no directory: a file it does not have (a 404), or
+ * two files that do not read together as one. Fails when either file gets no
+ * answer: a failed request, a server's error or a wait it asks for (files.ts
+ * noAnswer), or a body that stops coming; once both reads are over, so no
+ * download is left going.
  */
 export async function loadDirectory(
   files: DataFiles,
   init: RequestInit = {},
-  fetchImpl?: Fetch,
+  fetchImpl: Fetch = fetchFile,
 ): Promise<Directory | null> {
+  /** A success's body, taken by `take`; null for any other answer but none (noAnswer). */
+  const read = async <T>(
+    path: string,
+    take: (response: Response) => Promise<T>,
+  ): Promise<T | null> => {
+    const url = files.url(path) ?? '';
+    const response = await fetchImpl(url, init);
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      if (noAnswer(response.status)) throw new Error(`${url}: HTTP ${String(response.status)}`);
+      return null;
+    }
+    return take(response);
+  };
   if (!files.has(PUBLISHED_PATHS.schoolDirectory) || !files.has(DATA_PATHS.points)) return null;
-  const [rawMeta, bytes] = await Promise.all([
-    fetchJson(files, PUBLISHED_PATHS.schoolDirectory, init, fetchImpl),
-    fetchBytes(files, DATA_PATHS.points, init, fetchImpl),
-  ]);
+  const reads = [
+    read(PUBLISHED_PATHS.schoolDirectory, (response) =>
+      // A body that came whole but is not JSON is an answer; one that stopped coming is none.
+      (response.json() as Promise<unknown>).catch((error: unknown) => {
+        if (error instanceof SyntaxError) return null;
+        throw error;
+      }),
+    ),
+    read(DATA_PATHS.points, (response) => response.arrayBuffer()),
+  ] as const;
+  // Both over before either is judged: a read that failed leaves no download going.
+  await Promise.allSettled(reads);
+  const [rawMeta, bytes] = await Promise.all(reads);
   const meta = parseMeta(rawMeta);
   if (meta === null || bytes === null) return null;
   const points = parsePoints(bytes, meta);
@@ -219,9 +246,18 @@ export interface DirectorySource {
    * The directory, loaded once. With a stamp, the directory that stamp names:
    * when the loaded one is older (a cached copy from before a deploy), the
    * cached files are dropped and loaded again, once. Null when there is none,
-   * or it could not be read: then it is read again at the next call.
+   * or it could not be read.
    */
   get(stamp?: DirectoryStamp): Promise<Directory | null>;
+  /**
+   * The directory, as get gives it, but failing where a file it needs got no
+   * answer (loadDirectory), for a panel that reads it again then: null only
+   * when this build ships none or the server answered with none. A read that
+   * got no answer is made again at the next call, whichever asks; one the
+   * server answered is kept, so a directory that cannot be read is not
+   * downloaded again at every call.
+   */
+  read(stamp?: DirectoryStamp): Promise<Directory | null>;
 }
 
 export interface DirectorySourceOptions {
@@ -236,28 +272,35 @@ export function directorySource(
 ): DirectorySource {
   let loading: Promise<Directory | null> | null = null;
   let reloaded = false;
-  const load = (): Promise<Directory | null> =>
-    loadDirectory(files, {}, options.fetch).catch(() => null);
-  return {
-    async get(stamp) {
-      const reading = (loading ??= load());
-      const directory = await reading;
-      // A directory that could not be read is read again next time: the failure can pass.
-      if (directory === null && loading === reading) loading = null;
-      if (directory === null || stamp === undefined || sameDirectory(directory, stamp)) {
-        return directory;
-      }
-      if (reloaded || options.evict === undefined) return null;
-      reloaded = true;
-      const urls = [PUBLISHED_PATHS.schoolDirectory, DATA_PATHS.points]
-        .map((path) => files.url(path))
-        .filter((url): url is string => url !== null);
-      loading = options
+  /** Reads it as `reading` does, kept unless it gets no answer: the failure can pass. */
+  const hold = (reading: Promise<Directory | null>): Promise<Directory | null> => {
+    loading = reading;
+    reading.catch(() => {
+      if (loading === reading) loading = null;
+    });
+    return reading;
+  };
+  const load = (): Promise<Directory | null> => loadDirectory(files, {}, options.fetch);
+  const read = async (stamp?: DirectoryStamp): Promise<Directory | null> => {
+    const directory = await (loading ?? hold(load()));
+    if (directory === null || stamp === undefined || sameDirectory(directory, stamp)) {
+      return directory;
+    }
+    if (reloaded || options.evict === undefined) return null;
+    reloaded = true;
+    const urls = [PUBLISHED_PATHS.schoolDirectory, DATA_PATHS.points]
+      .map((path) => files.url(path))
+      .filter((url): url is string => url !== null);
+    const fresh = await hold(
+      options
         .evict(urls)
         .catch(() => undefined)
-        .then(load);
-      const fresh = await loading;
-      return fresh !== null && sameDirectory(fresh, stamp) ? fresh : null;
-    },
+        .then(load),
+    );
+    return fresh !== null && sameDirectory(fresh, stamp) ? fresh : null;
+  };
+  return {
+    read,
+    get: (stamp) => read(stamp).catch(() => null),
   };
 }

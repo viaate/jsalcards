@@ -97,7 +97,10 @@ function withDirectory(): AppData {
   const points = parsePoints(testPoints(schools, 1), meta);
   if (points === null) throw new Error('points did not parse');
   const directory = createDirectory(meta, points);
-  const source: DirectorySource = { get: () => Promise.resolve(directory) };
+  const source: DirectorySource = {
+    get: () => Promise.resolve(directory),
+    read: () => Promise.resolve(directory),
+  };
   return {
     files: createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT),
     directories: () => Promise.resolve(source),

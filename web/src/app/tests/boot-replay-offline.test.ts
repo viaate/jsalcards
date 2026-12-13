@@ -75,7 +75,11 @@ describe('a link to a past day whose code cannot load', () => {
           ['live/closings.json', 'schools/meta.json', 'schools/points.bin'],
           'https://snow.test/data/',
         ),
-        directories: () => Promise.resolve({ get: () => Promise.resolve(DIRECTORY) }),
+        directories: () =>
+          Promise.resolve({
+            get: () => Promise.resolve(DIRECTORY),
+            read: () => Promise.resolve(DIRECTORY),
+          }),
       },
     });
     await vi.waitFor(

@@ -35,7 +35,10 @@ const DIRECTORY = createDirectory(META, POINTS);
 const FIRST = testClosings('2026-01-12T12:42:00Z', META, [testDay('2026-01-12', [[0, 0]])]);
 
 function withLive(): AppData {
-  const source: DirectorySource = { get: () => Promise.resolve(DIRECTORY) };
+  const source: DirectorySource = {
+    get: () => Promise.resolve(DIRECTORY),
+    read: () => Promise.resolve(DIRECTORY),
+  };
   return {
     files: createDataFiles(['live/closings.json', 'schools/meta.json', 'schools/points.bin'], ROOT),
     directories: () => Promise.resolve(source),

@@ -49,7 +49,10 @@ const FILES = [
 ];
 
 function appData(): AppData {
-  const source: DirectorySource = { get: () => Promise.resolve(DIRECTORY) };
+  const source: DirectorySource = {
+    get: () => Promise.resolve(DIRECTORY),
+    read: () => Promise.resolve(DIRECTORY),
+  };
   return { files: createDataFiles(FILES, ROOT), directories: () => Promise.resolve(source) };
 }
 

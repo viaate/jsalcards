@@ -102,7 +102,7 @@ import {
 import type { ChanceView, DistrictNaming, Names } from './chance';
 import type { StepsSource } from './steps';
 import { TRY_TIMES, tries } from './tries';
-import type { TryTimes } from './tries';
+import type { Tries, TryTimes } from './tries';
 
 /** What a search pick already knows about a school: its shown name and its town. */
 export interface SchoolHint {
@@ -913,9 +913,10 @@ export interface LiveSides {
 /** The live files a read brought, and which of those it asked for got no answer. */
 export interface LiveRead extends LiveFiles {
   /**
-   * Each true where the file's last read got no answer: its request failed, its body stopped
-   * coming, or it brought nothing within its time (data/live.ts ClosingsReader.unanswered). A
-   * server's answer of any kind, come whole, is one, the file or not.
+   * Each true where the file's last read got no answer: its request failed, the server answered
+   * with an error or asked to be asked later, its body stopped coming, or it brought nothing
+   * within its time (data/live.ts ClosingsReader.unanswered). Any other answer, come whole, is
+   * one, the file or not.
    */
   readonly unanswered: {
     readonly closings: boolean;
@@ -1041,7 +1042,10 @@ export interface WatchOptions {
   /**
    * The directory a stamp names, or null, for the names of the districts next
    * door; asked only for a district that has neighbors, when a chance is shown
-   * or a status line names no reason of its own (what they said may fill it).
+   * or a status line names no reason of its own (what they said may fill it),
+   * and for each nearby school's district, for its light. One that fails (a
+   * file it needs got no answer) is asked for again a while later
+   * (app/tries.ts), while the panel is open; null is the server's answer.
    */
   readonly directory?: (stamp: DirectoryStamp) => Promise<Directory | null>;
   /**
@@ -1081,7 +1085,8 @@ export function watchSchool(options: WatchOptions): () => void {
   const live: LiveFiles = { closings: null, covered: null, predictions: null };
   /** The directory, once asked for and read: the districts' names, and each school's district. */
   let directory: Directory | null = null;
-  let askedDirectory = false;
+  /** The panel's asks for it, once it has asked: again after one that got no answer. */
+  let directoryRead: Tries<Directory | null> | null = null;
   /** The directory's names, once asked for and read. */
   let names: Names | null = null;
   let wantNames = false;
@@ -1202,21 +1207,21 @@ export function watchSchool(options: WatchOptions): () => void {
       }
     }
     const stamp = live.closings?.directory ?? live.predictions?.directory ?? null;
-    if (!askedDirectory && (nearbyNeed || namesNeed) && stamp !== null) {
-      askedDirectory = true;
-      void options
-        .directory?.(stamp)
-        .then((found) => {
-          if (found === null || stopped) return;
-          directory = found;
-          if (wantNames) names = namesOf(found);
-          // Its districts, only for the directory the record points into.
-          if (record !== null && sameDirectory(found, record.directory)) {
-            districtOf = (school) => found.district[school] ?? -1;
-          }
-          show();
-        })
-        .catch(() => undefined);
+    const ask = options.directory;
+    if (directoryRead === null && (nearbyNeed || namesNeed) && stamp !== null && ask) {
+      // Asked again a while later after an ask that got no answer (the glow's read may have
+      // been the one to fail), until one answers: a nearby school's light never stays out.
+      directoryRead = tries(() => ask(stamp));
+      void directoryRead.won.then((found) => {
+        if (found === null || stopped) return;
+        directory = found;
+        if (wantNames) names = namesOf(found);
+        // Its districts, only for the directory the record points into.
+        if (record !== null && sameDirectory(found, record.directory)) {
+          districtOf = (school) => found.district[school] ?? -1;
+        }
+        show();
+      });
     }
   };
 
@@ -1342,6 +1347,7 @@ export function watchSchool(options: WatchOptions): () => void {
   return () => {
     stopped = true;
     reading.stop();
+    directoryRead?.stop();
     stopReadingAgain();
     turn.stop();
     stopPolling();

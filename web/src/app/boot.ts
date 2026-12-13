@@ -800,7 +800,8 @@ export function boot(options: BootOptions): Services {
         if (code === null || stopped || aborted()) return;
         stop = code.watch({
           files: data.files,
-          directory: async (stamp) => (await (await data.directories())?.get(stamp)) ?? null,
+          // Failing where it got no answer: the panel reads it again then.
+          directory: async (stamp) => (await (await data.directories())?.read(stamp)) ?? null,
           details: school?.source ?? null,
           id,
           onView: (view) => {
@@ -970,8 +971,9 @@ export function boot(options: BootOptions): Services {
             onView,
             // The day shown as it opens, if any: the page opens it again as that changes.
             replay: replayOn,
-            // The districts next door, for the chance section: the directory the glow reads.
-            directory: async (stamp) => (await (await data.directories())?.get(stamp)) ?? null,
+            // The districts next door, for the chance section: the directory the glow reads,
+            // failing where it got no answer, so the panel reads it again then.
+            directory: async (stamp) => (await (await data.directories())?.read(stamp)) ?? null,
             // The school's days this school year, from the season file.
             seasons: true,
           });

@@ -5,7 +5,7 @@
  * Monday Jan 12, 2026, 9:05 PM in Kansas City. Tuesday: Kansas City 33 gives 64%, Center 58
  * 31%. Kansas City 33's Zeta and the private Delta canceled Tuesday.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { copy } from '../../copy';
 import { format } from '../../copy-format';
@@ -223,6 +223,7 @@ function view(overrides: Partial<DistrictInput> = {}): DistrictView {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('the district panel’s view', () => {
@@ -469,6 +470,108 @@ describe('watching a district', () => {
     ]);
     // The directory the live files point into.
     expect(directoryOf).toHaveBeenCalledWith(STAMP);
+  });
+
+  it('reads the directory again after a read that got no answer, saying it is reading meanwhile, never that there is no such district', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            (url instanceof Request ? url.url : url.toString()).includes('predictions')
+              ? PREDICTIONS
+              : CLOSINGS,
+          ),
+        ),
+      ),
+    );
+    // The first read gets no answer (the glow's read of it failed, and this one with it).
+    let reads = 0;
+    const directoryOf = vi.fn(() =>
+      ++reads === 1 ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(DIRECTORY),
+    );
+    const views: (DistrictView | null)[] = [];
+    const stop = watchDistrict({
+      files: FILES,
+      directory: directoryOf,
+      details: { get: (id) => Promise.resolve(RECORDS.get(id) ?? null) },
+      id: KC33,
+      onView: (next) => views.push(next),
+      now: () => NOW,
+      timeZone: () => ZONE,
+    });
+    onTestFinished(stop);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(directoryOf).toHaveBeenCalledTimes(1);
+    expect(views.every((view) => view?.loading === true)).toBe(true);
+    // A while later (app/tries.ts TRY_TIMES) it is read again, and the district shows.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(directoryOf).toHaveBeenCalledTimes(2);
+    expect(views.at(-1)?.name).toBe('Kansas City 33');
+    expect(views).not.toContain(null);
+    stop();
+  });
+
+  it('shows nothing, and asks no more, where the server answers with no directory', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify(CLOSINGS))),
+    );
+    const directoryOf = vi.fn(() => Promise.resolve(null));
+    const views: (DistrictView | null)[] = [];
+    const stop = watchDistrict({
+      files: FILES,
+      directory: directoryOf,
+      id: KC33,
+      onView: (next) => views.push(next),
+      now: () => NOW,
+      timeZone: () => ZONE,
+    });
+    onTestFinished(stop);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(views.at(-1)).toBeNull();
+    // The one the live files name, then the one the page reads: once each.
+    expect(directoryOf).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('reads a school\u2019s record again after a read that got no answer, so its lines come', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify(CLOSINGS))),
+    );
+    // The records' first reads get no answer (the shard's request was dropped), the next do.
+    let failing = true;
+    const get = vi.fn((id: string) =>
+      failing
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(RECORDS.get(id) ?? null),
+    );
+    const views: (DistrictView | null)[] = [];
+    const stop = watchDistrict({
+      files: FILES,
+      directory: () => Promise.resolve(DIRECTORY),
+      details: { get },
+      id: KC33,
+      onView: (next) => views.push(next),
+      now: () => NOW,
+      timeZone: () => ZONE,
+    });
+    onTestFinished(stop);
+    await vi.advanceTimersByTimeAsync(500);
+    // The list is there, each school without what it is.
+    expect(views.at(-1)?.schools.map((row) => row.kind)).toEqual([null, null, null]);
+    expect(get).toHaveBeenCalledTimes(3);
+    failing = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(get).toHaveBeenCalledTimes(6);
+    expect(views.at(-1)?.schools[0]?.kind).toBe(
+      `${copy.detail.publicSchool} · ${format.grades('KG', '05')}`,
+    );
+    // Once each has come, none is read again.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(get).toHaveBeenCalledTimes(6);
+    stop();
   });
 
   it('shows nothing for a district the directory does not hold', async () => {
