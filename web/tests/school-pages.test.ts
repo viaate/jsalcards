@@ -58,6 +58,7 @@ import {
   STAMP,
   closings,
   detailsIndex,
+  kansasMoment,
   liveFiles,
   meta,
   predictions,
@@ -121,6 +122,16 @@ function visible(html: string): string {
     .replace(/&amp;/gu, '&')
     .replace(/\s+/gu, ' ')
     .trim();
+}
+
+/** A page's Updated lines as a person reads them, each block's in order: "Updated Tue, Dec 1, …". */
+function updatedLines(html: string): string[] {
+  return [...html.matchAll(/<p class="at">(.*?)<\/p>/gu)].map((match) =>
+    (match[1] ?? '')
+      .replace(/<[^>]+>/gu, '')
+      .replace(/\s+/gu, ' ')
+      .trim(),
+  );
 }
 
 function jsonLd(html: string): Record<string, unknown> {
@@ -540,6 +551,10 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
         `Chance of no school on ${format.day(next)}: 30% · Delayed start: 10%`,
       );
       expect(html).toContain(`<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`);
+      // The status's and the chance's Updated time, the files' own, on Kansas City's clock: CST
+      // or CDT as that instant has it, as the e2e reads them.
+      const updated = `Updated ${kansasMoment(live.at)}`;
+      expect(updatedLines(html)).toEqual([updated, updated]);
       expect(east).not.toContain('The chance of a snow day is on the live map.');
       // A district with no storm in the forecast: the live map for its chance, as the e2e says.
       expect(visible(schoolOf(files, BORDER_STAR))).toContain(
@@ -1218,8 +1233,17 @@ describe('what no page says, and what llms.txt asks (the owner’s ruling of Nov
 
   it('states every school page’s Updated time in the static HTML', () => {
     const files = build();
-    for (const row of [BELINDER, NORTH, SHAWNEE_MISSION_EAST, BORDER_STAR]) {
-      expect(visible(schoolOf(files, row))).toMatch(/Updated \w{3}, \w{3} \d+, \d+:\d\d AM CST/u);
+    // The closings file's time under the status, and the predictions file's under a chance, on
+    // Kansas City's clock: Tue, Dec 1, in CST.
+    const status = 'Updated Tue, Dec 1, 5:50 AM CST';
+    const chance = 'Updated Tue, Dec 1, 5:30 AM CST';
+    for (const [row, lines] of [
+      [BELINDER, [status, chance]],
+      [NORTH, [status, chance]],
+      [SHAWNEE_MISSION_EAST, [status, chance]],
+      [BORDER_STAR, [status]],
+    ] as const) {
+      expect(updatedLines(schoolOf(files, row)), ROWS[row]?.[0]).toEqual(lines);
     }
   });
 });

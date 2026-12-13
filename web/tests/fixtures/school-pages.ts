@@ -296,6 +296,8 @@ export function kansasDays(at: Date): [string, string] {
 export interface LiveFiles {
   readonly closings: unknown;
   readonly predictions: unknown;
+  /** The instant both files were made (their generated_at), to the second. */
+  readonly at: string;
   /** Kansas City's day when both files were made, the forecast's first day, and the next. */
   readonly days: readonly [string, string];
 }
@@ -328,6 +330,34 @@ export function liveFiles(now: number): LiveFiles {
         { base: { kind: 'pooled', points: 30, scope: 'region' } },
       ],
     ),
+    at: made,
     days,
   };
+}
+
+/**
+ * The time a page states for `at` on Kansas City's clock, as "Mon, Jul 13, 11:59 PM CDT": its
+ * weekday, date and time, and the zone's short name for that instant, CST in winter and CDT from
+ * March to November, whatever zone the test runs in. Worked out with Intl alone, not with the
+ * pages' own wording (src/copy-pages.ts moment), so a test that compares a page with it checks
+ * that wording. A plain space before AM or PM, where the page has a no-break space: the tests
+ * read any run of white space as one space, as Playwright's text matchers do.
+ */
+export function kansasMoment(at: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZoneName: 'short',
+  }).formatToParts(new Date(at));
+  const part = (type: Intl.DateTimeFormatPartTypes): string => {
+    const found = parts.find((entry) => entry.type === type);
+    if (found === undefined) throw new Error(`no ${type} in ${at} on Kansas City's clock`);
+    return found.value;
+  };
+  return `${part('weekday')}, ${part('month')} ${part('day')}, ${part('hour')}:${part('minute')} ${part('dayPeriod')} ${part('timeZoneName')}`;
 }

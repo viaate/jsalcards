@@ -32,7 +32,14 @@ import type { Plugin, PreviewServer } from 'vite';
 
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
-import { detailsIndex, liveFiles, meta, points, shard } from '../tests/fixtures/school-pages';
+import {
+  detailsIndex,
+  kansasMoment,
+  liveFiles,
+  meta,
+  points,
+  shard,
+} from '../tests/fixtures/school-pages';
 import { WAITLIST_URL } from './waitlist-server';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
@@ -100,6 +107,8 @@ test.describe('the open site', () => {
   let server: PreviewServer | undefined;
   let site = '';
   let today = '';
+  /** When the live files were made: each block's Updated time. */
+  let made = '';
 
   test.beforeAll(async () => {
     test.setTimeout(240_000);
@@ -121,6 +130,7 @@ test.describe('the open site', () => {
     // its chance the next day's, whatever the time of day the build runs.
     const files = liveFiles(Date.now());
     today = files.days[0];
+    made = files.at;
     const live = path.join(root, 'live');
     mkdirSync(path.join(live, 'live'), { recursive: true });
     mkdirSync(path.join(live, 'predictions'), { recursive: true });
@@ -167,11 +177,14 @@ test.describe('the open site', () => {
     expect(served.status()).toBe(200);
     const html = await served.text();
     const closed = `Closed ${format.day(today)} · Winter storm`;
+    // The status's and the chance's Updated time, both the files' own: on Kansas City's clock,
+    // CST or CDT as that instant has it, whatever zone and season the test runs in.
+    const updated = `Updated ${kansasMoment(made)}`;
     for (const text of [
       '<h1>Shawnee Mission East High</h1>',
       'Public school in Prairie Village, KS · <a href="/districts/ks/',
       closed,
-      'Updated <time datetime="',
+      `Updated <time datetime="${made}">`,
       'Chance of no school on ',
       // The one plain reason the panel shows under the chance (its Wednesday's: Tuesday is closed).
       `<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`,
@@ -186,9 +199,7 @@ test.describe('the open site', () => {
     await page.goto(`${site}${EAST}`);
     await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
     await expect(page.locator('main')).toContainText(closed);
-    await expect(page.locator('main')).toContainText(
-      /Updated \w{3}, \w{3} \d+, \d+:\d\d\s[AP]M CS?T/u,
-    );
+    await expect(page.locator('main p.at')).toHaveText([updated, updated]);
     await expect(page.locator('main')).toContainText(
       /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,
     );
