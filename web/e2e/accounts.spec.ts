@@ -1501,7 +1501,8 @@ test.describe('the admin view with a directory', () => {
     const copy = adminCopy.competitor.trial;
     const section = page.getByTestId('competitor-trial');
     await expect(section).toBeVisible({ timeout: 20_000 });
-    const tile = section.getByTestId('competitor-trial-switch');
+    // The section's first tile, as it was before it had a test id of its own.
+    const tile = section.locator('.tiles .tile').first();
     await expect(tile.locator('.value')).toHaveText('A');
     await expect(tile.locator('.label')).toHaveText(
       'The switch’s default until the rule below is met',
