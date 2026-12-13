@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from competitor import test_places_truth as fixtures
+from competitor.fakes import FakeReader
 from competitor.test_pass import DAY, _index, _world, _zips
 from competitor.test_trial_pass import START, _c, _maker, _predictions, _settings, _setup
 from snowlight.competitor import cli, score, trial_board, trial_issue, trial_score, trial_switch
@@ -494,3 +495,86 @@ def test_the_board_knows_which_files_were_made_under_c_by_the_switch_history() -
     assert trial_board.made_under_c([made], last_winter) == frozenset()
     unread = replace(made, predictions_at="soon")
     assert trial_board.made_under_c([unread], (switch,)) == frozenset()
+
+
+def _host_made_under(
+    path: Path, world: cli.World, history: tuple[dict[str, Any], ...]
+) -> DirPublisher:
+    """A host whose C files were made with ``history`` as switch.json held it then."""
+    store = DirPublisher(path)
+    maker = trial_issue.Maker(
+        replace(_setup(), history=history),
+        trial_issue.Index(),
+        START,
+        read=trial_issue.blend_read(FakeReader(3)),  # type: ignore[arg-type]
+    )
+    for issue in Issue:
+        pair, found, inputs = cli.issue_parts(world, _zips(world), DAY, issue)
+        maker.add(pair, found, world.directory, _zips(world), inputs)
+    store.write(maker.files(START))
+    return store
+
+
+@pytest.mark.parametrize(
+    ("at", "through", "winter", "made_with", "under_c"),
+    [
+        # made_with: the maker read that history when it made the files (it was there then).
+        # The switch before the files (made at 10:37 on the day): both issues, each scoring what
+        # its file showed (A's 62%, nothing stepped), so neither moved.
+        ("2026-12-06T13:00:00Z", "2026-12-04", "2026-27", True, 2),
+        # The switch after the files: none (C the job computes, which differs from A).
+        ("2026-12-07T12:00:00Z", "2026-12-06", "2026-27", False, 0),
+        # A switch of last winter: none.
+        ("2026-02-05T13:00:00Z", "2026-02-04", "2025-26", True, 0),
+        # No history (no switch.json): none.
+        (None, None, None, False, 0),
+    ],
+)
+def test_the_board_splits_the_revert_window_by_switch_json_s_history(  # noqa: PLR0913, PLR0917
+    tmp_path: Path,
+    at: str | None,
+    through: str | None,
+    winter: str | None,
+    made_with: bool,
+    under_c: int,
+) -> None:
+    # Verify nit: score_trial hands made_under_c, read from the switch history it keeps, to the
+    # revert window's split; one closed district makes the day a closing storm in the window.
+    world = _world(_predictions())
+    switch = None if at is None else {"at": at, "through": through, "action": "switch"}
+    history = () if switch is None else (switch,)
+    store = _host_made_under(tmp_path, world, history if made_with else ())
+    settings = _settings()
+    settings = settings.model_copy(
+        update={"rule": settings.rule.model_copy(update={"closing_storm_min": 1})}
+    )
+    if switch is not None:
+        state = trial.SwitchState(
+            rule=trial.rule_sha256(settings),
+            model=trial.model_sha256(settings),
+            winter=winter,
+            served="C",
+            history=history,
+        )
+        store.write({trial_issue.SWITCH_KEY: state.to_bytes()})
+    days = _days(world)
+    found = trial_board.score_trial(
+        store,
+        world.directory,
+        days.final | days.other_final,
+        cli.trial_outcomes(days, world.directory, {}),
+        [],
+        datetime(2026, 12, 8, 13, tzinfo=UTC),
+        settings,
+    )
+    assert len(found.key["last6"]["storms"]) == 1
+    moved = found.key["moved_last6"]
+    assert moved["rows"] == 2  # one district at both issues
+    if under_c:
+        # Made under C: each row scores what its file showed, A's 62% here, so none moved.
+        assert moved["under_c"] == {"rows": 2, "moved": 0, "storms": 0}
+        assert moved["under_a"] == {"rows": 0, "differ": 0, "storms": 0}
+    else:
+        # Made under A: each row scores C the job computes (88%), which differs from A's 62%.
+        assert moved["under_c"] == {"rows": 0, "moved": 0, "storms": 0}
+        assert moved["under_a"] == {"rows": 2, "differ": 2, "storms": 1}
