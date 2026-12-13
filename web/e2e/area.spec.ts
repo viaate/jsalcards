@@ -734,12 +734,16 @@ test.afterAll(async () => {
   }
 });
 
-/** A page on `site`, its calendar at the fixture's morning, its problems watched. */
+/**
+ * A page on `site`, its calendar at the fixture's morning, its problems watched; `setup` runs
+ * before it loads.
+ */
 async function visit(
   browser: Browser,
   site: Site | undefined,
   options: BrowserContextOptions,
   query = '',
+  setup?: (page: Page) => Promise<void>,
 ) {
   if (site === undefined) throw new Error('no site');
   const context = await browser.newContext({
@@ -750,6 +754,7 @@ async function visit(
   const page = await context.newPage();
   const problems = watch(page);
   await fixDate(page, NOW);
+  await setup?.(page);
   await page.goto(`${site.url}${query}`);
   await page.waitForFunction(() => document.querySelector('svg.still') === null, null, {
     timeout: 60_000,
@@ -764,6 +769,85 @@ async function pickZip(page: Page, zip: string): Promise<void> {
   await input.pressSequentially(zip, { delay: 20 });
   const option = page.getByRole('option', { name: new RegExp(zip, 'u') });
   await option.click();
+}
+
+/** The search worker's answers, held back on the page's side while `on` (holdableSearch). */
+interface SearchHold {
+  on: boolean;
+  /** How many answers were held back. */
+  held: number;
+  release: () => void;
+}
+
+/**
+ * Lets the test hold back the search worker's answers (window.searchHold), as a slow phone
+ * keeps them a while: until they come, the list still shows the results of the text before.
+ * Set up before the page loads; each answer held is handed over, in order, on release.
+ */
+async function holdableSearch(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const waiting: (() => void)[] = [];
+    const hold: SearchHold = {
+      on: false,
+      held: 0,
+      release() {
+        hold.on = false;
+        for (const deliver of waiting.splice(0)) deliver();
+      },
+    };
+    (window as unknown as { searchHold: SearchHold }).searchHold = hold;
+    window.Worker = new Proxy(window.Worker, {
+      construct(Target, args: ConstructorParameters<typeof Worker>) {
+        const worker = new Target(...args);
+        if (args[1]?.name !== 'snowlight-search') return worker;
+        const listen = worker.addEventListener.bind(worker);
+        worker.addEventListener = ((
+          type: string,
+          listener: (event: Event) => void,
+          options?: boolean | AddEventListenerOptions,
+        ) => {
+          listen(
+            type,
+            type === 'message'
+              ? (event: Event) => {
+                  if (!hold.on) {
+                    listener(event);
+                    return;
+                  }
+                  hold.held += 1;
+                  waiting.push(() => {
+                    listener(event);
+                  });
+                }
+              : listener,
+            options,
+          );
+        }) as typeof worker.addEventListener;
+        return worker;
+      },
+    });
+  });
+}
+
+/** Holds back the search worker's answers from now on (holdableSearch). */
+async function holdSearch(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const hold = (window as unknown as { searchHold: SearchHold }).searchHold;
+    hold.on = true;
+    hold.held = 0;
+  });
+}
+
+/** How many of the search worker's answers are held back (holdableSearch). */
+async function searchHeld(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { searchHold: SearchHold }).searchHold.held);
+}
+
+/** Hands over the search worker's answers held back, and holds no more (holdableSearch). */
+async function releaseSearch(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as { searchHold: SearchHold }).searchHold.release();
+  });
 }
 
 const panelOf = (page: Page) => page.locator('aside.detail');
@@ -938,6 +1022,63 @@ test('a ZIP code typed whole opens with Enter, before its result shows or after'
   await input.press('Enter');
   await page.waitForTimeout(1000);
   expect(new URL(page.url()).searchParams.get('zip')).toBe('64130');
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test('Enter goes by the text typed, never by a list still showing the text before', async ({
+  browser,
+}) => {
+  const { context, page, problems } = await visit(
+    browser,
+    calm,
+    DESKTOP,
+    '?zip=64112',
+    holdableSearch,
+  );
+  const panel = panelOf(page);
+  await expect(panel.locator('h2')).toHaveText('64112', { timeout: 30_000 });
+  const input = page.locator('input.search-input');
+  const options = page.getByRole('option');
+  const zip = (): string | null => new URL(page.url()).searchParams.get('zip');
+  await input.click();
+  await input.pressSequentially('641', { delay: 20 });
+  // Both ZIP codes begin so, the open one first: the best match, which Enter picks.
+  await expect(options).toHaveText([/64112/u, /64130/u]);
+  await expect(options.first()).toHaveClass(/is-target/u);
+  // The next keys' results are slow to come: the list still shows 641's.
+  await holdSearch(page);
+  await input.pressSequentially('30', { delay: 20 });
+  await expect.poll(() => searchHeld(page)).toBeGreaterThan(0);
+  await expect(options).toHaveText([/64112/u, /64130/u]);
+  // A ZIP code typed whole opens once search finds it: the one typed, never 641's first.
+  await input.press('Enter');
+  await expect(input).toHaveValue('64130');
+  await expect(input).toBeFocused();
+  expect(zip()).toBe('64112');
+  // Meanwhile the list marks no option as the one Enter picks, and highlights none.
+  await expect(page.locator('[role="option"].is-target')).toHaveCount(0);
+  await expect(input).not.toHaveAttribute('aria-activedescendant');
+  await releaseSearch(page);
+  await expect.poll(zip).toBe('64130');
+  await expect(panel.locator('h2')).toHaveText('64130');
+  await expect(panel).toBeFocused();
+  await expect(input).toHaveValue('64130');
+  // Text that is no ZIP code opens nothing from such a list: 6413, while it shows 641's.
+  await input.click();
+  await input.fill('');
+  await input.pressSequentially('641', { delay: 20 });
+  await expect(options).toHaveCount(2);
+  await holdSearch(page);
+  await input.press('3');
+  await expect.poll(() => searchHeld(page)).toBeGreaterThan(0);
+  await input.press('Enter');
+  await expect(input).toHaveValue('6413');
+  await expect(input).toBeFocused();
+  await releaseSearch(page);
+  await expect(options).toHaveText([/64130/u]);
+  expect(zip()).toBe('64130');
+  await expect(input).toHaveValue('6413');
   expect(problems).toEqual([]);
   await context.close();
 });

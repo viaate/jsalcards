@@ -103,16 +103,21 @@ describe('SearchResults', () => {
     expect(target.querySelector('#list-0 .sub')?.textContent).toBe('Missouri');
   });
 
-  it('marks the option Enter picks: the first, then the highlighted one', () => {
-    let target = show(OPTIONS);
+  it('marks the option Enter picks, the highlighted one, and none while none is', () => {
+    let target = show(OPTIONS, 0);
     const marked = (): string[] =>
       [...target.querySelectorAll('.is-target')].map((option) => option.id);
     expect(marked()).toEqual(['list-0']);
-    expect(target.querySelector('#list-0')?.getAttribute('aria-selected')).toBe('false');
+    expect(target.querySelector('#list-0')?.getAttribute('aria-selected')).toBe('true');
     clear();
     target = show(OPTIONS, 2);
     expect(marked()).toEqual(['list-2']);
     expect(target.querySelector('#list-2')?.getAttribute('aria-selected')).toBe('true');
+    // As while the list still shows the text before's results: Enter picks none of them.
+    clear();
+    target = show(OPTIONS);
+    expect(marked()).toEqual([]);
+    expect(target.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
   });
 
   it('picks on a click and highlights under the pointer, keeping focus where it is', () => {

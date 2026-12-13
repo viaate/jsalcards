@@ -119,7 +119,9 @@
   /**
    * The highlighted option, which Enter picks, or -1. New results highlight
    * their first option, the best match, so Enter alone goes there and the
-   * first Down moves on to the next.
+   * first Down moves on to the next. New text highlights none until its own
+   * results come (runSearch): the list meanwhile still shows the text
+   * before's, and Enter picks none of them.
    */
   let active = $state(-1);
   let focused = $state(false);
@@ -606,7 +608,9 @@
         return;
       }
       case 'Enter': {
-        const option = list[Math.max(active, 0)];
+        // The highlighted option, never the first of a list still showing the text before's
+        // results: those are not for what the field holds (a ZIP code then opens below).
+        const option = active < 0 ? undefined : list[active];
         if (listed && option !== undefined) {
           event.preventDefault();
           pick(option);

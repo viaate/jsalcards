@@ -7,7 +7,10 @@
     /** The list's element id, which the search field names in aria-controls. */
     id: string;
     options: readonly SearchOption[];
-    /** The highlighted option's index, or -1. */
+    /**
+     * The highlighted option's index, which Enter picks, or -1: none, as while the list still
+     * shows the results of the text before (App.svelte).
+     */
     active: number;
     onpick: (option: SearchOption) => void;
     onactive: (index: number) => void;
@@ -16,8 +19,6 @@
   let { id, options, active, onpick, onactive }: Props = $props();
 
   const sections = $derived(searchSections(options));
-  /** The option Enter picks: the highlighted one, else the first. */
-  const target = $derived(active >= 0 ? active : 0);
 </script>
 
 <!--
@@ -40,7 +41,7 @@
             <div
               id={option.id}
               class="option"
-              class:is-target={index === target}
+              class:is-target={index === active}
               role="option"
               tabindex="-1"
               aria-selected={index === active}
@@ -162,7 +163,7 @@
     scroll-margin-top: 32px;
   }
 
-  /* The option Enter picks: the highlighted one, else the first. */
+  /* The option Enter picks: the highlighted one, and none while none is. */
   .option.is-target {
     background: var(--border-1);
   }
