@@ -336,6 +336,40 @@ function chunkHolding(site: string, source: string): RegExp {
   return new RegExp(`/assets/${file}(?:\\?|$)`, 'u');
 }
 
+/**
+ * How a test fails a request once: refused (no answer at all, as a dropped connection), answered
+ * with a server's error (a 503, as a host overloaded or a deploy in flight answers), or never
+ * answered (as a request that stalls).
+ */
+type Failing = 'refused' | 'server error' | 'stalled';
+
+/** "<what> is refused once", and so on, for a test's name. */
+function failing(what: string, how: Failing): string {
+  if (how === 'refused') return `${what} is refused once`;
+  if (how === 'server error') return `the server answers ${what} with an error once`;
+  return `${what} never answers the first time`;
+}
+
+/**
+ * Fails, as `how` says, the first request of `page` that `matching` matches, and lets every later
+ * one through. Resolves to the list of the URLs failed, filled in as they are.
+ */
+async function failOnce(page: Page, matching: RegExp, how: Failing): Promise<string[]> {
+  const failures: string[] = [];
+  await page.route(matching, async (route) => {
+    if (failures.length > 0) {
+      await route.fallback();
+      return;
+    }
+    failures.push(route.request().url());
+    if (how === 'refused') await route.abort('failed');
+    else if (how === 'server error') await route.fulfill({ status: 503, body: '' });
+    // Never answered: held for as long as the page is open.
+    else await new Promise<never>(() => undefined);
+  });
+  return failures;
+}
+
 // The default build: no data. -----------------------------------------------------------
 
 test.describe('with no data shipped', () => {
@@ -6356,34 +6390,48 @@ test.describe('with data staged', () => {
     await context.close();
   });
 
-  // Each request a school's panel needs, refused once, as a phone on a poor connection drops one:
-  // the panel and its status come all the same, a while later (each part is asked for again,
-  // src/app/late-code.ts, src/app/school.ts), the request is made again, and every style sheet
-  // the page holds is in. The page's worker is blocked, so its routes see every request.
-  for (const [what, refusedAs] of [
-    ['the app’s code (app/boot.ts)', 'src/app/boot.ts'],
-    ['the panel’s view code (app/school.ts)', /\/assets\/school-[\w-]{7}\.js(?:\?|$)/u],
-    ['the panel’s code (ui/DetailPanel.svelte)', /\/assets\/DetailPanel-[\w-]{7}\.js(?:\?|$)/u],
-    ['the panel’s style sheet', /\/assets\/DetailPanel-[\w-]{7}\.css(?:\?|$)/u],
-    ['the panel frame’s code', /\/assets\/PanelShell-[\w-]{7}\.js(?:\?|$)/u],
-    ['the panel frame’s style sheet', /\/assets\/PanelShell-[\w-]{7}\.css(?:\?|$)/u],
-    ['the legal links’ code', /\/assets\/LegalLinks-[\w-]{7}\.js(?:\?|$)/u],
-    ['the legal links’ style sheet', /\/assets\/LegalLinks-[\w-]{7}\.css(?:\?|$)/u],
-    ['the chance words’ code', /\/assets\/copy-chance-[\w-]{7}\.js(?:\?|$)/u],
-    ['the live files’ code (data/live.ts)', /\/assets\/live-[\w-]{7}\.js(?:\?|$)/u],
-    ['the school records’ index', /\/data\/schools\/details\/index\.json(?:\?|$)/u],
-    ['the school records’ shard', /\/data\/schools\/details\/0\.json(?:\?|$)/u],
-    ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u],
-    ['the covered file', /\/data\/live\/covered\.json(?:\?|$)/u],
-    ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u],
+  // Each request a school's panel needs, failed once, as a phone on a poor connection or a host
+  // having a bad moment fails one: refused (no answer at all), answered with a server's error
+  // (a 503), or for a style sheet never answered. The panel and its status come all the same, a
+  // while later (each part is asked for again, src/app/late-code.ts, src/app/school.ts), with
+  // the nearby school's light, the request is made again, and every style sheet the page holds
+  // is in. The page's worker is blocked, so its routes see every request.
+  for (const [what, failedAs, how] of [
+    ['the app’s code (app/boot.ts)', 'src/app/boot.ts', 'refused'],
+    ['the panel’s view code (app/school.ts)', /\/assets\/school-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
+    [
+      'the panel’s code (ui/DetailPanel.svelte)',
+      /\/assets\/DetailPanel-[\w-]{7}\.js(?:\?|$)/u,
+      'refused',
+    ],
+    ['the panel’s style sheet', /\/assets\/DetailPanel-[\w-]{7}\.css(?:\?|$)/u, 'refused'],
+    ['the panel frame’s code', /\/assets\/PanelShell-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
+    ['the panel frame’s style sheet', /\/assets\/PanelShell-[\w-]{7}\.css(?:\?|$)/u, 'refused'],
+    ['the legal links’ code', /\/assets\/LegalLinks-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
+    ['the legal links’ style sheet', /\/assets\/LegalLinks-[\w-]{7}\.css(?:\?|$)/u, 'refused'],
+    ['the chance words’ code', /\/assets\/copy-chance-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
+    ['the live files’ code (data/live.ts)', /\/assets\/live-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
+    ['the school records’ index', /\/data\/schools\/details\/index\.json(?:\?|$)/u, 'refused'],
+    ['the school records’ shard', /\/data\/schools\/details\/0\.json(?:\?|$)/u, 'refused'],
+    ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u, 'refused'],
+    ['the covered file', /\/data\/live\/covered\.json(?:\?|$)/u, 'refused'],
+    ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u, 'refused'],
+    ['the directory', /\/data\/schools\/meta\.json(?:\?|$)/u, 'refused'],
+    ['the directory’s points', /\/data\/schools\/points\.bin(?:\?|$)/u, 'refused'],
+    ['the school records’ index', /\/data\/schools\/details\/index\.json(?:\?|$)/u, 'server error'],
+    ['the school records’ shard', /\/data\/schools\/details\/0\.json(?:\?|$)/u, 'server error'],
+    ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u, 'server error'],
+    ['the covered file', /\/data\/live\/covered\.json(?:\?|$)/u, 'server error'],
+    ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u, 'server error'],
+    ['the directory', /\/data\/schools\/meta\.json(?:\?|$)/u, 'server error'],
+    ['the panel’s style sheet', /\/assets\/DetailPanel-[\w-]{7}\.css(?:\?|$)/u, 'stalled'],
+    ['the panel frame’s style sheet', /\/assets\/PanelShell-[\w-]{7}\.css(?:\?|$)/u, 'stalled'],
   ] as const) {
-    test(`a school's link opens its panel and its status when ${what} is refused once`, async ({
+    test(`a school's link opens its panel and its status when ${failing(what, how)}`, async ({
       browser,
     }) => {
-      const refused =
-        typeof refusedAs === 'string'
-          ? chunkHolding(path.join(root, 'site'), refusedAs)
-          : refusedAs;
+      const matching =
+        typeof failedAs === 'string' ? chunkHolding(path.join(root, 'site'), failedAs) : failedAs;
       const context = await browser.newContext({
         timezoneId: 'America/Chicago',
         serviceWorkers: 'block',
@@ -6391,31 +6439,28 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
-      const refusals: string[] = [];
-      await page.route(refused, async (route) => {
-        if (refusals.length > 0) {
-          await route.fallback();
-          return;
-        }
-        refusals.push(route.request().url());
-        await route.abort('failed');
-      });
+      const failures = await failOnce(page, matching, how);
       await page.clock.setFixedTime(SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
       const panel = page.locator('aside.detail');
-      // A part asked for again comes a second later (app/tries.ts TRY_TIMES.wait) and the page
-      // loads its code anew then, under software WebGL: some seconds in all.
+      // A part asked for again comes a second later (app/tries.ts TRY_TIMES.wait), or a sheet
+      // that never answered three (past a try's deadline), and the page loads its code anew
+      // then, under software WebGL: some seconds in all.
       await expect(panel.locator('.status .headline'))
         .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
       await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-      // It was refused, and asked for again: a retry that fetches anew, not a kept failure (a file
-      // the status needs nothing of, as the covered file, a second later: app/school.ts readAgain).
-      expect(refusals).toHaveLength(1);
+      // The school nearest it, keyed with its status today (SYNTHETIC: closed), by the zones and
+      // the directory the panel reads.
+      await expect(panel.locator('.near .glyph.is-closed')).toHaveCount(1, { timeout: 20_000 });
+      // It failed, and was asked for again: a retry that fetches anew, not a kept failure (a file
+      // the status needs nothing of, as the covered file, a second later: app/school.ts
+      // readAgain).
+      expect(failures).toHaveLength(1);
       await expect
-        .poll(() => requests.filter((url) => refused.test(url)).length)
+        .poll(() => requests.filter((url) => matching.test(url)).length)
         .toBeGreaterThanOrEqual(2);
       // Every style sheet the page holds has loaded: the panel is drawn as it should be.
       await expect
@@ -6430,32 +6475,50 @@ test.describe('with data staged', () => {
       expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
         'static',
       );
-      // Nothing failed but the request refused, and no promise was left failing unheard.
-      // (The map cancels tiles it no longer needs: those are the map's own.)
+      // Nothing failed but the request refused, and no promise was left failing unheard. (The
+      // map cancels tiles it no longer needs, and the page a sheet it no longer waits for: those
+      // the page called off itself.)
       expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
-        refusals.map((url) => `net::ERR_FAILED ${url}`),
+        how === 'refused' ? failures.map((url) => `net::ERR_FAILED ${url}`) : [],
       );
       expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
       await context.close();
     });
   }
 
-  // The same for a district's panel, whose code, style sheet and directory the school panel's
-  // share the ways of: each refused once, the panel and its name come all the same.
-  for (const [what, refused] of [
+  // The same for a district's panel, whose code, style sheet, directory and school records the
+  // school panel's share the ways of: each failed once, the panel, its name and what each of its
+  // schools is come all the same.
+  for (const [what, matching, how] of [
     [
       'the district panel’s view code (app/district.ts)',
       /\/assets\/district-[\w-]{7}\.js(?:\?|$)/u,
+      'refused',
     ],
     [
       'the district panel’s code (ui/district-host.ts)',
       /\/assets\/district-host-[\w-]{7}\.js(?:\?|$)/u,
+      'refused',
     ],
-    ['the district panel’s style sheet', /\/assets\/district-host-[\w-]{7}\.css(?:\?|$)/u],
-    ['the directory', /\/data\/schools\/meta\.json(?:\?|$)/u],
-    ['the directory’s points', /\/data\/schools\/points\.bin(?:\?|$)/u],
+    [
+      'the district panel’s style sheet',
+      /\/assets\/district-host-[\w-]{7}\.css(?:\?|$)/u,
+      'refused',
+    ],
+    ['the directory', /\/data\/schools\/meta\.json(?:\?|$)/u, 'refused'],
+    ['the directory’s points', /\/data\/schools\/points\.bin(?:\?|$)/u, 'refused'],
+    ['the school records’ index', /\/data\/schools\/details\/index\.json(?:\?|$)/u, 'refused'],
+    ['the school records’ shard', /\/data\/schools\/details\/0\.json(?:\?|$)/u, 'refused'],
+    ['the directory', /\/data\/schools\/meta\.json(?:\?|$)/u, 'server error'],
+    ['the school records’ index', /\/data\/schools\/details\/index\.json(?:\?|$)/u, 'server error'],
+    ['the school records’ shard', /\/data\/schools\/details\/0\.json(?:\?|$)/u, 'server error'],
+    [
+      'the district panel’s style sheet',
+      /\/assets\/district-host-[\w-]{7}\.css(?:\?|$)/u,
+      'stalled',
+    ],
   ] as const) {
-    test(`a district's link opens its panel when ${what} is refused once`, async ({ browser }) => {
+    test(`a district's link opens its panel when ${failing(what, how)}`, async ({ browser }) => {
       const context = await browser.newContext({
         timezoneId: 'America/Chicago',
         serviceWorkers: 'block',
@@ -6463,15 +6526,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
-      const refusals: string[] = [];
-      await page.route(refused, async (route) => {
-        if (refusals.length > 0) {
-          await route.fallback();
-          return;
-        }
-        refusals.push(route.request().url());
-        await route.abort('failed');
-      });
+      const failures = await failOnce(page, matching, how);
       await page.clock.setFixedTime(SYNTHETIC_NOW);
       await page.goto(`${site}?district=2011640`);
       const panel = page.locator('aside.detail');
@@ -6480,9 +6535,14 @@ test.describe('with data staged', () => {
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
-      expect(refusals).toHaveLength(1);
+      // What its school is, from the school records, read again after a read that got no answer.
+      await expect(panel.locator('button.school .kind')).toHaveText(
+        [`${copy.detail.publicSchool} · ${format.grades('09', '12')}`],
+        { timeout: 20_000 },
+      );
+      expect(failures).toHaveLength(1);
       await expect
-        .poll(() => requests.filter((url) => refused.test(url)).length)
+        .poll(() => requests.filter((url) => matching.test(url)).length)
         .toBeGreaterThanOrEqual(2);
       await expect
         .poll(() =>
@@ -6498,7 +6558,7 @@ test.describe('with data staged', () => {
       );
       // (The map cancels tiles it no longer needs: those are the map's own.)
       expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
-        refusals.map((url) => `net::ERR_FAILED ${url}`),
+        how === 'refused' ? failures.map((url) => `net::ERR_FAILED ${url}`) : [],
       );
       expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
       await context.close();
@@ -6507,14 +6567,14 @@ test.describe('with data staged', () => {
 
   // A module whose own request fails after its files have come: the import's request, a
   // script, not the fetch before it, as when a worker stops as it answers. The browser keeps the
-  // module failed for as long as the page is open, so the page loads again, once, as it opened,
-  // and the panel and its status come then (index.html snowlightLost).
+  // module failed for as long as the page is open, so the page loads again, as it opened, and
+  // the panel and its status come then (index.html snowlightLost).
   for (const [what, source] of [
     ['the app’s code (app/boot.ts)', 'src/app/boot.ts'],
     ['the panel’s view code (app/school.ts)', 'src/app/school.ts'],
     ['the panel’s code (ui/DetailPanel.svelte)', 'src/ui/DetailPanel.svelte'],
   ] as const) {
-    test(`a school's link opens its panel and its status when the import of ${what} fails once its file has come: the page loads again, once`, async ({
+    test(`a school's link opens its panel and its status when the import of ${what} fails once its file has come: the page loads again`, async ({
       browser,
     }) => {
       const refused = chunkHolding(path.join(root, 'site'), source);
@@ -6552,10 +6612,90 @@ test.describe('with data staged', () => {
         WRENWOOD_HILL,
         WRENWOOD_HILL,
       ]);
-      expect(await page.evaluate(() => sessionStorage.getItem('snowlight:lost'))).toBe('1');
+      // When it loaded again, by the page's clock: not again within ten minutes of that.
+      expect(await page.evaluate(() => sessionStorage.getItem('snowlight:lost'))).toBe(
+        String(SYNTHETIC_NOW.getTime()),
+      );
       // (The map cancels tiles it no longer needs, and the first page's requests as it goes.)
       expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
         refusals.map((url) => `net::ERR_FAILED ${url}`),
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // A module lost to the page all the same: a chunk the app's code shares with the map's code
+  // or search's, whose first request, theirs, failed (the browser keeps it failed for every
+  // module that imports it, the app's own among them), and the page's first script, without
+  // which there is no app at all. Each refused once: the page loads again, as it opened, and the
+  // panel and its status come then. In a tab that loaded again for a lost module eleven minutes
+  // before (an installed app's tab stays open for days), as in a new one: not twice in a row is
+  // not once in a tab.
+  for (const [what, source, before] of [
+    [
+      'the chunk holding data/files.ts, which the map’s code asks for first',
+      'src/data/files.ts',
+      11,
+    ],
+    [
+      'the chunk holding map/basemap/bounds.ts, which the address store and the map’s code ask for first',
+      'src/map/basemap/bounds.ts',
+      11,
+    ],
+    ['the page’s first script', 'src/app/late-formats.ts', null],
+  ] as const) {
+    test(`a school's link opens its panel and its status when ${what} is refused once: the page loads again${before === null ? '' : `, ${String(before)} minutes after it last did`}`, async ({
+      browser,
+    }) => {
+      const refused = chunkHolding(path.join(root, 'site'), source);
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      if (before !== null) {
+        // As the page left it when it last loaded again, by the page's clock.
+        await context.addInitScript(
+          (at: number) => {
+            if (sessionStorage.getItem('snowlight:lost') === null) {
+              sessionStorage.setItem('snowlight:lost', String(at));
+            }
+          },
+          SYNTHETIC_NOW.getTime() - before * 60_000,
+        );
+      }
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const failed = failedRequests(page);
+      // Each document the page asks for: a page whose first script failed loads again before
+      // its own load event.
+      const loads: string[] = [];
+      page.on('request', (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+          loads.push(request.url());
+        }
+      });
+      const failures = await failOnce(page, refused, 'refused');
+      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+      const panel = page.locator('aside.detail');
+      await expect(panel.locator('.status .headline'))
+        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
+        .catch(async (error: unknown) => {
+          throw await withPageState(error, page, failed, problems);
+        });
+      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      expect(failures).toHaveLength(1);
+      expect(loads.map((url) => new URL(url).searchParams.get('school'))).toEqual([
+        WRENWOOD_HILL,
+        WRENWOOD_HILL,
+      ]);
+      expect(await page.evaluate(() => sessionStorage.getItem('snowlight:lost'))).toBe(
+        String(SYNTHETIC_NOW.getTime()),
+      );
+      // (The map cancels tiles it no longer needs, and the first page's requests as it goes.)
+      expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
+        failures.map((url) => `net::ERR_FAILED ${url}`),
       );
       expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
       await context.close();
@@ -6586,7 +6726,7 @@ test.describe('with data staged', () => {
     await page.clock.setFixedTime(SYNTHETIC_NOW);
     await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
     await expect.poll(() => refusals.length, { timeout: 20_000 }).toBe(2);
-    // Once in the tab's session: the page that loaded again stays, with no panel.
+    // Not twice in a row: the page that loaded again stays, with no panel it cannot show.
     await page.waitForTimeout(3_000);
     expect(loads).toHaveLength(2);
     expect(refusals).toHaveLength(2);

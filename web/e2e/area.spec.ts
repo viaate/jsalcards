@@ -1095,24 +1095,40 @@ test('a link to a ZIP code opens its area and takes in its schools', async ({ br
   await context.close();
 });
 
-// Each request a ZIP code's area needs, refused once, as a phone on a poor connection drops one
-// (app.spec.ts does the same for a school's panel and a district's): the area comes all the
-// same, a while later, as each part is asked for again (src/app/late-code.ts, src/app/area.ts),
-// and every style sheet the page holds is in. The page's worker is blocked, so its routes see
-// every request.
-for (const [what, refused] of [
-  ['the area panel’s code (ui/AreaPanel.svelte)', /\/assets\/AreaPanel-[\w-]{7}\.js(?:\?|$)/u],
-  ['the area panel’s style sheet', /\/assets\/AreaPanel-[\w-]{7}\.css(?:\?|$)/u],
-  ['the area’s view code (app/area.ts)', /\/assets\/area-[\w-]{7}\.js(?:\?|$)/u],
-  ['the areas’ index', /\/data\/schools\/areas\/index\.json(?:\?|$)/u],
-  ['the areas’ shard', /\/data\/schools\/areas\/0\.json(?:\?|$)/u],
-  ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u],
-  ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u],
+// Each request a ZIP code's area needs, failed once, as a phone on a poor connection or a host
+// having a bad moment fails one: refused (no answer at all), answered with a server's error (a
+// 503), or for a style sheet never answered (app.spec.ts does the same for a school's panel and a
+// district's). The area comes all the same, a while later, as each part is asked for again
+// (src/app/late-code.ts, src/app/area.ts), and every style sheet the page holds is in. The
+// page's worker is blocked, so its routes see every request.
+for (const [what, failedAs, how] of [
+  [
+    'the area panel’s code (ui/AreaPanel.svelte)',
+    /\/assets\/AreaPanel-[\w-]{7}\.js(?:\?|$)/u,
+    'refused',
+  ],
+  ['the area panel’s style sheet', /\/assets\/AreaPanel-[\w-]{7}\.css(?:\?|$)/u, 'refused'],
+  ['the area’s view code (app/area.ts)', /\/assets\/area-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
+  ['the areas’ index', /\/data\/schools\/areas\/index\.json(?:\?|$)/u, 'refused'],
+  ['the areas’ shard', /\/data\/schools\/areas\/0\.json(?:\?|$)/u, 'refused'],
+  ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u, 'refused'],
+  ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u, 'refused'],
+  ['the areas’ index', /\/data\/schools\/areas\/index\.json(?:\?|$)/u, 'server error'],
+  ['the areas’ shard', /\/data\/schools\/areas\/0\.json(?:\?|$)/u, 'server error'],
+  ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u, 'server error'],
+  ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u, 'server error'],
+  ['the area panel’s style sheet', /\/assets\/AreaPanel-[\w-]{7}\.css(?:\?|$)/u, 'stalled'],
 ] as const) {
-  test(`a link to a ZIP code opens its area, its statuses and its chance when ${what} is refused once`, async ({
+  const failing =
+    how === 'refused'
+      ? `${what} is refused once`
+      : how === 'server error'
+        ? `the server answers ${what} with an error once`
+        : `${what} never answers the first time`;
+  test(`a link to a ZIP code opens its area, its statuses and its chance when ${failing}`, async ({
     browser,
   }) => {
-    const refusals: string[] = [];
+    const failures: string[] = [];
     const requests: string[] = [];
     const { context, page, problems } = await visit(
       browser,
@@ -1121,27 +1137,31 @@ for (const [what, refused] of [
       '?zip=64130',
       async (setup) => {
         setup.on('request', (request) => requests.push(request.url()));
-        await setup.route(refused, async (route) => {
-          if (refusals.length > 0) {
+        await setup.route(failedAs, async (route) => {
+          if (failures.length > 0) {
             await route.fallback();
             return;
           }
-          refusals.push(route.request().url());
-          await route.abort('failed');
+          failures.push(route.request().url());
+          if (how === 'refused') await route.abort('failed');
+          else if (how === 'server error') await route.fulfill({ status: 503, body: '' });
+          // Never answered: held for as long as the page is open.
+          else await new Promise<never>(() => undefined);
         });
       },
     );
     const panel = panelOf(page);
-    // A part asked for again comes a second later (app/tries.ts TRY_TIMES.wait), and the page
-    // loads its code anew then, under software WebGL: some seconds in all.
+    // A part asked for again comes a second later (app/tries.ts TRY_TIMES.wait), or a sheet that
+    // never answered three (past a try's deadline), and the page loads its code anew then, under
+    // software WebGL: some seconds in all.
     await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
     await expect(panel.locator('h3.heading')).toHaveText('6 schools');
     await expect(panel.locator('.counts')).toHaveText('2 closed');
     await expect(panel.locator('.number')).toHaveText(`${String(expectedChance('64130'))}%`);
-    // It was refused, and asked for again: a retry that fetches anew, not a kept failure.
-    expect(refusals).toHaveLength(1);
+    // It failed, and was asked for again: a retry that fetches anew, not a kept failure.
+    expect(failures).toHaveLength(1);
     await expect
-      .poll(() => requests.filter((url) => refused.test(url)).length)
+      .poll(() => requests.filter((url) => failedAs.test(url)).length)
       .toBeGreaterThanOrEqual(2);
     // Every style sheet the page holds has loaded: the panel is drawn as it should be.
     await expect
@@ -1156,13 +1176,25 @@ for (const [what, refused] of [
     expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
       'static',
     );
-    // Nothing failed but the request refused (and the browser's line for it), and no promise
-    // was left failing unheard.
+    // Nothing failed but the request failed here (and the browser's line for it), and no
+    // promise was left failing unheard. (A sheet the page no longer waits for it calls off
+    // itself.)
     expect(
       problems.filter(
-        (problem) => problem !== 'console.error: Failed to load resource: net::ERR_FAILED',
+        (problem) =>
+          problem !== 'console.error: Failed to load resource: net::ERR_FAILED' &&
+          problem !==
+            'console.error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
       ),
-    ).toEqual(refusals.map((url) => `requestfailed: ${url}`));
+    ).toEqual(
+      failures.flatMap((url) =>
+        how === 'refused'
+          ? [`requestfailed: ${url}`]
+          : how === 'server error'
+            ? [`HTTP 503: ${url}`]
+            : [],
+      ),
+    );
     await context.close();
   });
 }
