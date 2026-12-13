@@ -4,6 +4,7 @@ import {
   devices,
   expect,
   type Page,
+  type Route,
   test,
 } from '@playwright/test';
 
@@ -20,9 +21,49 @@ const LANDING = 'https://www.getsnowlight.com/';
 const MAP_LINK = 'https://snowlightmap.com/?map=1';
 const IPHONE = devices['iPhone 15'];
 
+/**
+ * The answers each context's routes below have started and not yet given. Playwright's
+ * BrowserContext.close() throws away every body route.fetch() has fetched in the context before it
+ * closes it (it disposes context.request first), then cuts off every fetch still on its way. So an
+ * answer still going as a test closes its context, the landing still asking for its pictures after
+ * the test has seen what it came for, fails: between its fetch and its fulfill with "Fetch
+ * response has been disposed", during its fetch with "Target page, context or browser has been
+ * closed". end() waits for them.
+ */
+const answering = new WeakMap<BrowserContext, Set<Promise<void>>>();
+
+/** Routes the requests `url` matches in `context` to `answer`, where end() can wait for it. */
+async function serve(
+  context: BrowserContext,
+  url: Parameters<BrowserContext['route']>[0],
+  answer: (route: Route) => Promise<void>,
+): Promise<void> {
+  const inFlight = answering.get(context) ?? new Set<Promise<void>>();
+  answering.set(context, inFlight);
+  await context.route(url, async (route) => {
+    const answered = answer(route);
+    inFlight.add(answered);
+    try {
+      await answered;
+    } finally {
+      inFlight.delete(answered);
+    }
+  });
+}
+
+/**
+ * Closes a test's context once every answer its routes have started is given. A request the page
+ * makes after this is never answered (Playwright hands a closing context's routes to no one).
+ */
+async function end(context: BrowserContext): Promise<void> {
+  const inFlight = answering.get(context);
+  while (inFlight !== undefined && inFlight.size > 0) await Promise.allSettled(inFlight);
+  await context.close();
+}
+
 /** Every request to the landing's address, answered from its local server. */
 async function serveLanding(context: BrowserContext): Promise<void> {
-  await context.route('https://www.getsnowlight.com/**', async (route) => {
+  await serve(context, 'https://www.getsnowlight.com/**', async (route) => {
     const url = new URL(route.request().url());
     const response = await route.fetch({ url: `${GET_URL}${url.pathname}${url.search}` });
     await route.fulfill({ response });
@@ -41,7 +82,8 @@ const FRONT = (url: URL) => url.pathname === '/' || url.pathname === '/index.htm
 /** The map's own server, with its front page switched on. */
 async function switchOn(context: BrowserContext, baseURL: string): Promise<void> {
   const origin = new URL(baseURL).origin;
-  await context.route(
+  await serve(
+    context,
     (url) => url.origin === origin && FRONT(url),
     async (route) => {
       if (route.request().resourceType() !== 'document') {
@@ -55,29 +97,17 @@ async function switchOn(context: BrowserContext, baseURL: string): Promise<void>
 }
 
 /**
- * A route still waiting after its test closed the page (the map was still asking for files as the
- * test ended), or whose fetched answer went with it: nothing is left to answer, so it is dropped. Any other error still fails the test.
- */
-function closed(error: unknown): null {
-  if (error instanceof Error && /has been (?:closed|disposed)/u.test(error.message)) return null;
-  throw error;
-}
-
-/**
  * Every request to the map's own address, https://snowlightmap.com, answered from the map's
  * local server, its front page switched on (an address the redirect sends from, as the real site).
  */
 async function serveMap(context: BrowserContext, baseURL: string): Promise<void> {
-  await context.route('https://snowlightmap.com/**', async (route) => {
+  await serve(context, 'https://snowlightmap.com/**', async (route) => {
     const url = new URL(route.request().url());
-    const response = await route
-      .fetch({ url: `${baseURL}${url.pathname}${url.search}` })
-      .catch(closed);
-    if (response === null) return;
+    const response = await route.fetch({ url: `${baseURL}${url.pathname}${url.search}` });
     if (route.request().resourceType() === 'document' && FRONT(url)) {
-      await route.fulfill({ response, body: switchedOn(await response.text()) }).catch(closed);
+      await route.fulfill({ response, body: switchedOn(await response.text()) });
     } else {
-      await route.fulfill({ response }).catch(closed);
+      await route.fulfill({ response });
     }
   });
 }
@@ -162,7 +192,7 @@ test.describe('the landing', () => {
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.locator('#lock')).toHaveCount(0);
     await expect(page.locator('form')).toHaveCount(0);
-    await context.close();
+    await end(context);
   });
 });
 
@@ -172,7 +202,7 @@ test.describe('the phone redirect', () => {
     await page.goto('/');
     await expect(page.locator('main')).toBeAttached();
     expect(new URL(page.url()).host).toBe(new URL(baseURL ?? '').host);
-    await context.close();
+    await end(context);
   });
 
   test('switched on, sends an iPhone to the landing on every visit until it picks the map', async ({
@@ -195,7 +225,7 @@ test.describe('the phone redirect', () => {
     await page.goto(`${baseURL ?? ''}/`);
     await expect(page.locator('main')).toBeAttached();
     expect(page.url()).toBe(`${baseURL ?? ''}/`);
-    await context.close();
+    await end(context);
   });
 
   test('switched on, stops the map before it sends: none of the app loads or runs', async ({
@@ -218,7 +248,7 @@ test.describe('the phone redirect', () => {
     // ahead of the page was dropped with it.
     expect(asked.filter((p) => p.startsWith('/data/') || p.includes('maplibre'))).toEqual([]);
     expect(ran).toEqual([]);
-    await context.close();
+    await end(context);
   });
 
   test('switched on, the Add to Home Screen steps take an iPhone to the map, which keeps it', async ({
@@ -242,7 +272,7 @@ test.describe('the phone redirect', () => {
     await page.goto('https://snowlightmap.com/');
     await expect(page.locator('main')).toBeAttached();
     expect(page.url()).toBe('https://snowlightmap.com/');
-    await context.close();
+    await end(context);
   });
 
   test('switched on, never sends a deep link or the home screen', async ({ browser, baseURL }) => {
@@ -252,7 +282,7 @@ test.describe('the phone redirect', () => {
       await expect(page.locator('main')).toBeAttached();
       expect(new URL(page.url()).host, path).toBe(new URL(baseURL ?? '').host);
     }
-    await context.close();
+    await end(context);
 
     const home = await iPhone(browser, baseURL ?? '');
     await home.context.addInitScript(() => {
@@ -261,7 +291,7 @@ test.describe('the phone redirect', () => {
     await home.page.goto('/');
     await expect(home.page.locator('main')).toBeAttached();
     expect(new URL(home.page.url()).host).toBe(new URL(baseURL ?? '').host);
-    await home.context.close();
+    await end(home.context);
   });
 
   test("switched on, never sends this project's own device", async ({ page, baseURL }) => {
