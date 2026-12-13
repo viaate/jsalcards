@@ -54,6 +54,14 @@ export const chanceCopy = /* @__PURE__ */ deepFreeze({
   heaviest: 'Heaviest snow',
   /** The why's one fold (WHY-PLAIN): the parts of a row that joins more than one. */
   fold: 'See each part',
+  /**
+   * In the chance's place in the school, district and area panels, where the file holds no
+   * school day ahead yet (app/chance.ts waitsForNextDay): from 7:30 AM on a Friday until early
+   * on Sunday, through a break, and after midnight until the next day's chances come. It names
+   * no day off and no next school day: the file's calendar is not the school's own. Here, not in
+   * copy.ts, so the page's first script stays under its budget (e2e/shell.spec.ts).
+   */
+  waitLine: 'The next chance of no school shows here the day before the day it is for.',
 });
 
 const NBSP = ' ';

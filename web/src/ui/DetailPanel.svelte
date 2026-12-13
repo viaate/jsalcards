@@ -386,6 +386,14 @@
     </section>
   {/if}
 
+  {#if view.chance === null && view.waitLine !== undefined && view.waitLine !== null}
+    <!--
+      No chance for now only because the file holds no school day ahead yet (app/chance.ts
+      waitsForNextDay): when the next one shows, where it goes, never a blank.
+    -->
+    <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
+  {/if}
+
   {#if view.season !== undefined && view.season !== null}
     <!-- The school's days this school year, as the season file counts them (data/season.ts). -->
     <p class="block season">{view.season}</p>
@@ -454,6 +462,13 @@
     margin: var(--section) 0 0;
     padding-top: var(--section);
     border-top: 1px solid var(--border-1);
+  }
+
+  /* In the chance's place, when the next one shows: a plain sentence in the secondary gray. */
+  .next-chance {
+    font: var(--type-body);
+    color: var(--text-2);
+    text-wrap: pretty;
   }
 
   /* The season line: one plain sentence in the panel's secondary gray. */

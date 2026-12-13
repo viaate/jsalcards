@@ -17,6 +17,7 @@ const VIEW: DistrictView = {
   status: [],
   updated: 'Updated 9:00 PM',
   chance: null,
+  waitLine: null,
   tallyLabel: 'Tue',
   counts: [{ status: 'closed', text: '1 closed' }],
   heading: '3 schools',

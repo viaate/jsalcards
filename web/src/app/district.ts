@@ -19,8 +19,11 @@
  *   from the standing file (its past winters among them). A day counts as
  *   decided, and gives no chance, only where every school of the district has
  *   decided it; with no predictions file, a past day on the map or no forecast
- *   for a day not yet decided or under way, there is no chance, and nothing is
- *   said of one;
+ *   for a day not yet decided or under way, there is no chance. Where the file
+ *   is fresh but holds no school day ahead yet (chance.ts waitsForNextDay) and
+ *   no school of it has a status posted, one line in its place says when the
+ *   next chance shows, in the school panel's words; otherwise nothing is said
+ *   of one;
  * - each school's glyph is its light, as the map lights it (closings.ts
  *   litStatus), on its own map day.
  *
@@ -32,6 +35,7 @@
 import { STATUS_KEYS, copy } from '../copy';
 import type { StatusKey } from '../copy';
 import { areaFormat } from '../copy-area';
+import { chanceCopy } from '../copy-chance';
 import { format } from '../copy-format';
 import { litStatus } from '../data/closings';
 import type { DetailsSource, SchoolRecord } from '../data/details';
@@ -51,7 +55,7 @@ import {
 import { nextTurnOf, schoolZone, unreadZoneOf, zoneOf } from '../data/map-day';
 import type { ToldZones } from '../data/map-day';
 import type { ReplayOn } from '../data/replay';
-import { NO_STATUS, sameStamp, schoolOutlook, schoolStatus } from '../data/school-day';
+import { NO_STATUS, postedAny, sameStamp, schoolOutlook, schoolStatus } from '../data/school-day';
 import type { Outlook } from '../data/school-day';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { STATES } from '../search/states';
@@ -61,7 +65,7 @@ import { PUBLISHED_PATHS } from '../types/generated';
 import type { DirectoryStamp, DistrictId, SchoolId, Status } from '../types/generated';
 import { tallyDay } from './area';
 import type { AreaCountView } from './area';
-import { chanceView, latestZone, nextTurn } from './chance';
+import { chanceView, latestZone, nextTurn, waitsForNextDay } from './chance';
 import type { ChanceView } from './chance';
 import {
   classDay,
@@ -118,6 +122,12 @@ export interface DistrictView {
   readonly updated: string | null;
   /** The chance section, as a school of the district shows it; null where it shows none. */
   readonly chance: ChanceView | null;
+  /**
+   * In the chance's place, as the school panel says it (school.ts SchoolView.waitLine): when
+   * the next chance shows, where the file holds no school day ahead yet and no school of the
+   * district has a status posted; null otherwise.
+   */
+  readonly waitLine: string | null;
   /** The day the counts are for: "Today", or a past day on the map. */
   readonly tallyLabel: string;
   /** How many of its schools hold each status, as the map lights them. */
@@ -289,6 +299,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
     status: [],
     updated: null,
     chance: null,
+    waitLine: null,
     tallyLabel: replay === null ? copy.days.today : format.replayDay(replay.day),
     counts: [],
     heading: '',
@@ -345,7 +356,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
       record !== null && record.index === member.index && sameStamp(record.directory, stamp)
         ? kindOf(record)
         : null;
-    return { member, lines, tone, kind };
+    return { member, lines, tone, kind, posted: postedAny(status) };
   });
 
   // The same lines at every school: said once, with each school's posted time in its row where
@@ -384,6 +395,13 @@ export function districtView(input: DistrictInput): DistrictView | null {
           timeZone,
           steps: input.steps ?? null,
         });
+  // No chance only because the file holds no school day ahead yet, and no school of it posted.
+  const waits =
+    replay === null &&
+    rows.length > 0 &&
+    chance === null &&
+    !rows.some((row) => row.posted) &&
+    waitsForNextDay(outlook, decided, now);
 
   const schools: DistrictSchoolView[] = rows
     .map(({ member, lines, tone, kind }, n) => ({
@@ -412,6 +430,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
     status: shared,
     updated,
     chance,
+    waitLine: waits ? chanceCopy.waitLine : null,
     tallyLabel:
       replay === null
         ? tallyDay(

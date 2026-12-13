@@ -1473,6 +1473,80 @@ function morningPredictions(generatedAt: string): string {
 }
 
 /**
+ * SYNTHETIC: the chances made at `generatedAt` for `days`, in every district alike: a school day's
+ * chance where one is given, else a day that is no school day in the file (no_threat), as the
+ * pipeline writes a weekend.
+ */
+function weekPredictions(
+  generatedAt: string,
+  days: readonly (readonly [day: string, chance: number | null])[],
+): string {
+  const day = (chance: number | null) =>
+    chance === null
+      ? { state: 'no_threat' }
+      : {
+          state: 'forecast',
+          p_no_school: chance,
+          p_delay: 0.04,
+          reasons: [],
+          why: {
+            base: {
+              kind: 'similar_days',
+              points: Math.round(chance * 100),
+              borrowed: false,
+              live: false,
+            },
+          },
+        };
+  return JSON.stringify({
+    schema_version: 1,
+    generated_at: generatedAt,
+    directory: STAMP,
+    days: days.map(([on]) => on),
+    districts: DISTRICTS.map((_, district) => ({
+      district,
+      time_zone: ZONE,
+      days: days.map(([, chance]) => day(chance)),
+    })),
+  });
+}
+
+/**
+ * SYNTHETIC: a Friday after 7:30 AM in Kansas City (Jan 16, 2026, 8:05 AM), when the file holds
+ * Friday, under way, and Saturday, no school day; that Saturday at 10 AM; and the Thursday before
+ * at 8:05 AM, when Friday's chance takes over. Each with the chances made five minutes before.
+ */
+const NEXT_CHANCE_MOMENTS = [
+  {
+    name: 'friday-0805',
+    now: new Date('2026-01-16T14:05:00Z'),
+    days: [
+      ['2026-01-16', 0.06],
+      ['2026-01-17', null],
+    ],
+    line: true,
+  },
+  {
+    name: 'saturday-1000',
+    now: new Date('2026-01-17T16:00:00Z'),
+    days: [
+      ['2026-01-17', null],
+      ['2026-01-18', null],
+    ],
+    line: true,
+  },
+  {
+    name: 'thursday-0805',
+    now: new Date('2026-01-15T14:05:00Z'),
+    days: [
+      ['2026-01-15', 0.02],
+      ['2026-01-16', 0.06],
+    ],
+    line: false,
+  },
+] as const;
+
+/**
  * SYNTHETIC: the chances made that morning at `generatedAt` on a winter advisory, served from
  * the storm class's level (a class base): Shawnee Mission's Tuesday at 7%, under the usual 10%
  * because it gets more advisories than most; Olathe's Wednesday at the usual 10%; Wrenwood
@@ -4843,6 +4917,89 @@ test.describe('with data staged', () => {
       }
     });
   }
+
+  test('a Friday after 7:30 AM and a Saturday say when the next chance shows, in its place, in the school and district panels; a weekday gives the chance alone, at 1440 and 390 px', async ({
+    browser,
+  }) => {
+    // The report of Dec 11: a fresh file, Friday under way and Saturday no school day in it, and a
+    // panel with no chance and no word of why. With SNOWLIGHT_NEXT_CHANCE_SHOTS set, each panel
+    // as shown, for the owner to see.
+    test.setTimeout(600_000);
+    const shots = process.env.SNOWLIGHT_NEXT_CHANCE_SHOTS ?? '';
+    for (const moment of NEXT_CHANCE_MOMENTS) {
+      for (const phone of moment.name === 'friday-0805' ? [false, true] : [false]) {
+        const context = await browser.newContext({
+          viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+          deviceScaleFactor: 2,
+          ...(phone ? { isMobile: true, hasTouch: true } : {}),
+          timezoneId: MORNING_VIEWER,
+          serviceWorkers: 'block',
+        });
+        const page = await context.newPage();
+        await fixDate(page, moment.now);
+        const { problems } = watch(page);
+        const made = new Date(moment.now.getTime() - 5 * 60_000).toISOString();
+        await page.route('**/data/predictions/latest.json*', (route) =>
+          route.fulfill({
+            contentType: 'application/json',
+            body: weekPredictions(made.replace('.000Z', 'Z'), moment.days),
+          }),
+        );
+        await page.route('**/data/live/closings.json*', (route) =>
+          route.fulfill({ contentType: 'application/json', body: quietClosings(moment.now) }),
+        );
+        const panel = page.locator('aside.detail');
+        const line = panel.getByTestId('next-chance');
+        const width = phone ? 'phone' : 'desktop';
+        await page.goto(`${site}?school=${SHAWNEE_MISSION_EAST}`);
+        await expect(panel.locator('h2')).toHaveText('Shawnee Mission East High', {
+          timeout: 60_000,
+        });
+        if (moment.line) {
+          // No chance to give, and the line in its place, above the school's facts.
+          await expect(line).toHaveText(chanceCopy.waitLine, { timeout: 60_000 });
+          await expect(panel.locator('.chance')).toHaveCount(0);
+          await expect(panel).not.toContainText('6%');
+          const said = await line.boundingBox();
+          const facts = await panel.locator('.facts').boundingBox();
+          expect(said).not.toBeNull();
+          expect(facts).not.toBeNull();
+          expect((said?.y ?? 0) + (said?.height ?? 0)).toBeLessThanOrEqual(facts?.y ?? 0);
+          if (phone) {
+            // Inside the sheet's gutters.
+            expect(said?.x ?? 0).toBeGreaterThanOrEqual(16);
+            expect((said?.x ?? 0) + (said?.width ?? 0)).toBeLessThanOrEqual(390 - 16 + 0.5);
+          }
+        } else {
+          // Thursday under way: Friday's chance, and no line.
+          await expect(panel.locator('.chance .number')).toHaveText('6%', { timeout: 60_000 });
+          await expect(panel.locator('.chance .meaning')).toContainText(
+            chanceFormat.chanceOn('2026-01-16'),
+          );
+          await expect(line).toHaveCount(0);
+        }
+        if (shots !== '') {
+          mkdirSync(shots, { recursive: true });
+          const file = path.join(shots, `school-${moment.name}-${width}.png`);
+          if (phone) await page.screenshot({ path: file });
+          else await panel.screenshot({ path: file });
+        }
+        if (moment.name === 'friday-0805' && !phone) {
+          // The district's panel: the same line, by the same rule.
+          await page.goto(`${site}?district=2011640`);
+          await expect(line).toHaveText(chanceCopy.waitLine, { timeout: 60_000 });
+          await expect(panel.locator('.chance')).toHaveCount(0);
+          if (shots !== '') {
+            await panel.screenshot({
+              path: path.join(shots, `district-${moment.name}-${width}.png`),
+            });
+          }
+        }
+        expect(problems).toEqual([]);
+        await context.close();
+      }
+    }
+  });
 
   test('a storm-class chance says how it is got: a standing district’s, a usual one’s and a private school’s, at 1440 and 390 px', async ({
     browser,

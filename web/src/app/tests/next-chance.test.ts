@@ -1,0 +1,516 @@
+/**
+ * A report (Friday Dec 11, 2026, about 8:40 AM Eastern): a school's panel showed its district,
+ * students, address, phone and nearby schools, and no chance at all, as if broken. The file was
+ * fresh. Friday was under way on the school's clock (from 7:30 AM, chance.ts underWay), and the
+ * file's only other day, Saturday, is no school day in the file's one calendar (no_threat): the
+ * file holds today and the next calendar day alone, so no chance shows until it holds Monday,
+ * early on Sunday. The school, district and area panels now say when the next chance shows, in
+ * the chance's place, where that is the reason and only then. Made-up schools, districts and
+ * chances, in the files' shapes.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { chanceCopy } from '../../copy-chance';
+import type { AreaRecord } from '../../data/areas';
+import type { SchoolRecord } from '../../data/details';
+import { createDirectory, parsePoints } from '../../data/directory';
+import type { Directory } from '../../data/directory';
+import { NO_STATUS, parsePredictions, postedAny, schoolOutlook } from '../../data/school-day';
+import type { Outlook, SchoolStatus, StatusRow } from '../../data/school-day';
+import { testPoints } from '../../data/tests/builders';
+import { Status } from '../../types/generated';
+import type {
+  ClosingsFile,
+  DirectoryStamp,
+  LocalDate,
+  PredictionsFile,
+} from '../../types/generated';
+import { areaView } from '../area';
+import type { AreaView } from '../area';
+import { waitsForNextDay } from '../chance';
+import { districtView } from '../district';
+import type { DistrictView } from '../district';
+import { schoolView } from '../school';
+import type { SchoolView } from '../school';
+
+/**
+ * The line, word for word: it names no day off and no next school day, as the file's one
+ * calendar is not the school's own, and it holds on every calendar (the next chance the file
+ * gives shows the day before the day it is for, never sooner).
+ */
+const LINE = 'The next chance of no school shows here the day before the day it is for.';
+
+const EASTERN = 'America/New_York';
+const STAMP: DirectoryStamp = { generated_on: '2026-10-14', schools: 3, districts: 2 };
+const DISTRICTS = [
+  { index: 0, id: '4799990', name: 'Test Ridge' },
+  { index: 1, id: '4799991', name: 'Test Valley' },
+] as const;
+
+function record(index: number, id: string, name: string, district: 0 | 1): SchoolRecord {
+  return {
+    id,
+    index,
+    name,
+    private: false,
+    charter: false,
+    virtual: false,
+    district: DISTRICTS[district],
+    street: null,
+    city: 'TEST RIDGE',
+    state: 'TN',
+    zip: '37999',
+    county: null,
+    grades: { low: 'PK', high: '05' },
+    enrollment: 400,
+    phone: null,
+    nearby: [],
+    directory: STAMP,
+  };
+}
+
+const SCHOOLS = [
+  record(0, '479999000001', 'TEST RIDGE ELEMENTARY', 0),
+  record(1, '479999000002', 'TEST RIDGE MIDDLE', 0),
+  record(2, '479999100003', 'TEST VALLEY HIGH', 1),
+] as const;
+const RIDGE = SCHOOLS[0];
+const RECORDS = new Map<string, SchoolRecord | null>(SCHOOLS.map((one) => [one.id, one]));
+
+function directory(): Directory {
+  const meta = {
+    schema_version: 1 as const,
+    generated_on: STAMP.generated_on,
+    count: SCHOOLS.length,
+    ids: SCHOOLS.map((one) => one.id),
+    names: SCHOOLS.map((one) => one.name),
+    districts: { ids: DISTRICTS.map((d) => d.id), names: DISTRICTS.map((d) => d.name) },
+    school_years: { public: '2024-2025', private: '2023-2024' },
+  };
+  const points = parsePoints(
+    testPoints(
+      SCHOOLS.map((one, i) => ({
+        id: one.id,
+        name: one.name,
+        lon: -82.2 - i * 0.01,
+        lat: 36.35 + i * 0.01,
+        district: one.district?.index ?? -1,
+        kind: 0,
+      })),
+      DISTRICTS.length,
+    ),
+    meta,
+  );
+  if (points === null) throw new Error('points did not parse');
+  return createDirectory(meta, points);
+}
+const DIRECTORY = directory();
+
+/** The ZIP code's own schools: every one of them. */
+const AREA: AreaRecord = {
+  zip: '37999',
+  lon: -82.21,
+  lat: 36.36,
+  states: ['TN'],
+  own: SCHOOLS.map((one, i) => ({
+    index: one.index,
+    id: one.id,
+    metres: 200 + i * 100,
+    lon: -82.2 - i * 0.01,
+    lat: 36.35 + i * 0.01,
+  })),
+  near: [],
+  directory: STAMP,
+};
+
+/** A day of the file: a school day's chance, or a day that is no school day in the file. */
+type Day = { readonly day: LocalDate; readonly chance: number } | { readonly day: LocalDate };
+
+function forecast(chance: number): unknown {
+  return {
+    state: 'forecast',
+    p_no_school: chance,
+    p_delay: 0.1,
+    reasons: [],
+    previous: null,
+    announces_at: null,
+    buses_at: null,
+    hours: null,
+    why: {
+      base: {
+        kind: 'similar_days',
+        points: Math.round(chance * 100),
+        borrowed: false,
+        live: false,
+      },
+      reasons: [],
+    },
+    record: null,
+    events: [],
+  };
+}
+
+/** The predictions file made at `generatedAt`, both districts on Eastern time. */
+function predictions(generatedAt: string, days: readonly Day[]): PredictionsFile {
+  const parsed = parsePredictions({
+    schema_version: 1,
+    generated_at: generatedAt,
+    directory: STAMP,
+    days: days.map(({ day }) => day),
+    districts: DISTRICTS.map(({ index }) => ({
+      district: index,
+      time_zone: EASTERN,
+      days: days.map((day) => ('chance' in day ? forecast(day.chance) : { state: 'no_threat' })),
+    })),
+  });
+  if (parsed === null) throw new Error('the test file does not parse');
+  return parsed;
+}
+
+/** `minutes` before `iso`, as the files write their times. */
+function before(iso: string, minutes: number): string {
+  return new Date(Date.parse(iso) - minutes * 60_000).toISOString().replace('.000', '');
+}
+
+/** The file the pass made six minutes before `iso`. */
+function fileAt(iso: string, days: readonly Day[]): PredictionsFile {
+  return predictions(before(iso, 6), days);
+}
+
+/** Thursday, then Friday with a chance. */
+const THURSDAY: readonly Day[] = [
+  { day: '2026-12-10', chance: 0.01 },
+  { day: '2026-12-11', chance: 0.06 },
+];
+/** Friday with a chance, then Saturday: no school day in the file. */
+const FRIDAY: readonly Day[] = [{ day: '2026-12-11', chance: 0.06 }, { day: '2026-12-12' }];
+/** Saturday and Sunday. */
+const WEEKEND: readonly Day[] = [{ day: '2026-12-12' }, { day: '2026-12-13' }];
+/** Sunday, then Monday with a chance: the file from the first pass after midnight Pacific. */
+const SUNDAY: readonly Day[] = [{ day: '2026-12-13' }, { day: '2026-12-14', chance: 0.02 }];
+/** The Wednesday before Thanksgiving, then Thanksgiving: the eve of a break. */
+const EVE: readonly Day[] = [{ day: '2026-11-25', chance: 0.03 }, { day: '2026-11-26' }];
+
+/** Friday 7:15 AM Eastern, before the day is under way. */
+const FRIDAY_715 = '2026-12-11T12:15:00Z';
+/** Friday 8:41 AM Eastern, as reported. */
+const FRIDAY_841 = '2026-12-11T13:41:00Z';
+/** Thursday 8:41 AM Eastern. */
+const THURSDAY_841 = '2026-12-10T13:41:00Z';
+/** Saturday 5:40 PM Eastern. */
+const SATURDAY_540 = '2026-12-12T22:40:00Z';
+/** Sunday 1:00 AM Eastern: Saturday 10 PM Pacific, so the file still holds Saturday and Sunday. */
+const SUNDAY_100 = '2026-12-13T06:00:00Z';
+
+function outlookAt(iso: string, days: readonly Day[]): Outlook {
+  return schoolOutlook({
+    district: 0,
+    directory: STAMP,
+    shipped: true,
+    predictions: fileAt(iso, days),
+    now: new Date(iso),
+  });
+}
+
+function panel(
+  iso: string,
+  outlook: Outlook,
+  status: SchoolStatus = NO_STATUS,
+  extra: Partial<Parameters<typeof schoolView>[0]> = {},
+): SchoolView {
+  const view = schoolView({
+    id: RIDGE.id,
+    hint: null,
+    record: RIDGE,
+    settled: true,
+    status,
+    outlook,
+    now: new Date(iso),
+    timeZone: 'America/Chicago',
+    ...extra,
+  });
+  if (view === null) throw new Error('no view');
+  return view;
+}
+
+/** A closing posted for a day. */
+function closed(at: string): StatusRow {
+  return {
+    status: Status.closed,
+    reason: null,
+    announcedAt: new Date(at),
+    shiftMinutes: null,
+    clockMinute: null,
+    manual: false,
+    details: [],
+  };
+}
+
+const NOTHING = { today: false, tomorrow: false };
+
+describe('a school panel with no chance for now says when the next one shows', () => {
+  it('takes its words from the copy', () => {
+    expect(chanceCopy.waitLine).toBe(LINE);
+    expect(LINE).not.toMatch(/\bno school (?:today|tomorrow|monday)\b|saturday|sunday|weekend/iu);
+  });
+
+  it('gives Friday’s chance until 7:30 AM, then says when the next chance shows', () => {
+    const early = panel(FRIDAY_715, outlookAt(FRIDAY_715, FRIDAY));
+    expect(early.chance?.number).toBe('6');
+    expect(early.waitLine ?? null).toBeNull();
+    // 8:41 AM Eastern, as reported: no chance, and the line in its place.
+    const late = panel(FRIDAY_841, outlookAt(FRIDAY_841, FRIDAY));
+    expect(late.chance).toBeNull();
+    expect(late.waitLine).toBe(LINE);
+  });
+
+  it('says it on a Saturday, through the night until the file holds Monday, and stops then', () => {
+    const saturday = panel(SATURDAY_540, outlookAt(SATURDAY_540, WEEKEND));
+    expect(saturday.chance).toBeNull();
+    expect(saturday.waitLine).toBe(LINE);
+    // After the school's midnight the file does not hold its Monday yet: still true, still said.
+    const night = outlookAt(SUNDAY_100, WEEKEND);
+    expect(night?.today.state).toBe('no_threat');
+    expect(night?.tomorrow).toBeNull();
+    const overnight = panel(SUNDAY_100, night);
+    expect(overnight.chance).toBeNull();
+    expect(overnight.waitLine).toBe(LINE);
+    // The first pass after midnight Pacific holds Monday: its chance, and no line.
+    const sunday = panel('2026-12-13T08:15:00Z', outlookAt('2026-12-13T08:15:00Z', SUNDAY));
+    expect(sunday.chance?.meaning).toBe('Chance of no school Monday');
+    expect(sunday.waitLine ?? null).toBeNull();
+  });
+
+  it('says it on the eve of a break once the day is under way', () => {
+    const view = panel('2026-11-25T14:00:00Z', outlookAt('2026-11-25T14:00:00Z', EVE));
+    expect(view.chance).toBeNull();
+    expect(view.waitLine).toBe(LINE);
+  });
+
+  it('says nothing new on a weekday, when the next day’s chance takes over at 7:30 AM', () => {
+    const view = panel(THURSDAY_841, outlookAt(THURSDAY_841, THURSDAY));
+    expect(view.chance?.meaning).toBe('Chance of no school Friday');
+    expect(view.waitLine ?? null).toBeNull();
+  });
+
+  it('says nothing where the file is missing, stale, ahead or for another directory', () => {
+    const now = new Date(FRIDAY_841);
+    const read = (file: PredictionsFile | null, directory = STAMP): Outlook =>
+      schoolOutlook({ district: 0, directory, shipped: true, predictions: file, now });
+    // No file read, and a build that ships none.
+    expect(panel(FRIDAY_841, read(null)).waitLine ?? null).toBeNull();
+    const shipped = schoolOutlook({
+      district: 0,
+      directory: STAMP,
+      shipped: false,
+      predictions: fileAt(FRIDAY_841, FRIDAY),
+      now,
+    });
+    expect(panel(FRIDAY_841, shipped).waitLine ?? null).toBeNull();
+    // Two hours old: past the 90 minutes a file is read for.
+    const stale = read(predictions(before(FRIDAY_841, 120), FRIDAY));
+    expect(stale).toBeNull();
+    expect(panel(FRIDAY_841, stale).waitLine ?? null).toBeNull();
+    // Made an hour from now.
+    const ahead = read(predictions(before(FRIDAY_841, -60), FRIDAY));
+    expect(panel(FRIDAY_841, ahead).waitLine ?? null).toBeNull();
+    // A file for another directory.
+    const other = read(fileAt(FRIDAY_841, FRIDAY), { ...STAMP, generated_on: '2026-10-15' });
+    expect(panel(FRIDAY_841, other).waitLine ?? null).toBeNull();
+  });
+
+  it('says nothing where a status is posted for any day: the status says the day', () => {
+    const outlook = outlookAt(FRIDAY_841, FRIDAY);
+    // Closed Friday, posted at 5 AM.
+    const today: SchoolStatus = { today: closed('2026-12-11T10:00:00Z'), tomorrow: null };
+    const view = panel(FRIDAY_841, outlook, today);
+    expect(view.status.length).toBeGreaterThan(0);
+    expect(view.waitLine ?? null).toBeNull();
+    // Closed Monday, posted on Friday: a later day's ring, and no line either.
+    const later: SchoolStatus = {
+      today: null,
+      tomorrow: null,
+      later: [{ day: '2026-12-14', row: closed('2026-12-11T13:00:00Z') }],
+    };
+    expect(postedAny(later)).toBe(true);
+    expect(panel(FRIDAY_841, outlook, later).waitLine ?? null).toBeNull();
+    // Saturday's row, however a list came to post one.
+    const saturday: SchoolStatus = { today: null, tomorrow: closed('2026-12-11T13:00:00Z') };
+    expect(panel(FRIDAY_841, outlook, saturday).waitLine ?? null).toBeNull();
+    // "Open today" is no post: no closing is posted yet, so the line still says its part.
+    const open: SchoolStatus = { today: 'open', tomorrow: null };
+    expect(postedAny(open)).toBe(false);
+    expect(panel(FRIDAY_841, outlook, open).waitLine).toBe(LINE);
+  });
+
+  it('never says it for a past day on the map', () => {
+    const view = panel(FRIDAY_841, outlookAt(FRIDAY_841, FRIDAY), NO_STATUS, {
+      replay: { day: '2026-01-16', lookup: () => null },
+    });
+    expect(view.chance).toBeNull();
+    expect(view.waitLine ?? null).toBeNull();
+  });
+});
+
+describe('waitsForNextDay', () => {
+  it('holds only where each day of the file is no school day, under way or not in it yet', () => {
+    const now = new Date(FRIDAY_841);
+    const friday = outlookAt(FRIDAY_841, FRIDAY);
+    if (friday === null) throw new Error('no outlook');
+    expect(waitsForNextDay(friday, NOTHING, now)).toBe(true);
+    // A school day ahead of the clock (a weekday's tomorrow): a chance to give, so no.
+    const thursday = outlookAt(THURSDAY_841, THURSDAY);
+    expect(waitsForNextDay(thursday, NOTHING, new Date(THURSDAY_841))).toBe(false);
+    // Before 7:30 AM, Friday's own chance shows.
+    expect(waitsForNextDay(outlookAt(FRIDAY_715, FRIDAY), NOTHING, new Date(FRIDAY_715))).toBe(
+      false,
+    );
+    // A clock ahead of the file (Guam's, after 7:30 AM): today under way, tomorrow not in the
+    // file until the next pass that day. The next chance still shows the day before its day.
+    expect(waitsForNextDay({ ...friday, tomorrow: null }, NOTHING, now)).toBe(true);
+    // A day decided by a posted status: never.
+    expect(waitsForNextDay(friday, { today: true, tomorrow: false }, now)).toBe(false);
+    expect(waitsForNextDay(friday, { today: false, tomorrow: true }, now)).toBe(false);
+    // No outlook: no file, a stale one, no entry.
+    expect(waitsForNextDay(null, NOTHING, now)).toBe(false);
+    // A clock this browser cannot read: no chance shows for any day, so nothing is said of one.
+    expect(waitsForNextDay({ ...friday, timeZone: 'Not/A_Zone' }, NOTHING, now)).toBe(false);
+  });
+});
+
+/** A closings file made five minutes before `iso`, with one closed school on `day`. */
+function closingsAt(iso: string, day: LocalDate, school: number): ClosingsFile {
+  return {
+    schema_version: 1,
+    generated_at: before(iso, 5),
+    directory: STAMP,
+    days: [
+      {
+        day,
+        gaps: [school],
+        statuses: [0],
+        announced: [30],
+        reasons: [0],
+        shifts: [],
+        clocks: [],
+        manual: [],
+        details: [],
+      },
+    ],
+  } as unknown as ClosingsFile;
+}
+
+function district(iso: string, file: PredictionsFile | null, closings: ClosingsFile | null = null) {
+  const found: DistrictView | null = districtView({
+    id: DISTRICTS[0].id,
+    directory: DIRECTORY,
+    settled: true,
+    records: RECORDS,
+    live: { closings, covered: null, predictions: file },
+    shipped: true,
+    now: new Date(iso),
+    timeZone: 'America/Chicago',
+  });
+  if (found === null) throw new Error('no district view');
+  return found;
+}
+
+describe('the district panel says it the same way, by the same rule', () => {
+  it('says it on Friday after 7:30 AM and on Saturday, and gives the chance before', () => {
+    // 8:41 AM Eastern, as reported: no chance, and the line in its place.
+    const late = district(FRIDAY_841, fileAt(FRIDAY_841, FRIDAY));
+    expect(late.chance).toBeNull();
+    expect(late.waitLine).toBe(LINE);
+    // 7:15 AM: Friday's chance, and no line.
+    const early = district(FRIDAY_715, fileAt(FRIDAY_715, FRIDAY));
+    expect(early.chance?.number).toBe('6');
+    expect(early.waitLine).toBeNull();
+    expect(district(SATURDAY_540, fileAt(SATURDAY_540, WEEKEND)).waitLine).toBe(LINE);
+    expect(district(SUNDAY_100, fileAt(SUNDAY_100, WEEKEND)).waitLine).toBe(LINE);
+  });
+
+  it('says nothing on a weekday, with a stale or missing file, a posted status or a past day', () => {
+    const thursday = district(THURSDAY_841, fileAt(THURSDAY_841, THURSDAY));
+    expect(thursday.chance?.meaning).toBe('Chance of no school Friday');
+    expect(thursday.waitLine).toBeNull();
+    expect(district(FRIDAY_841, null).waitLine).toBeNull();
+    expect(district(FRIDAY_841, predictions(before(FRIDAY_841, 120), FRIDAY)).waitLine).toBe(null);
+    // One school of the district closed Friday: its status says the day.
+    const posted = district(
+      FRIDAY_841,
+      fileAt(FRIDAY_841, FRIDAY),
+      closingsAt(FRIDAY_841, '2026-12-11', 1),
+    );
+    expect(posted.waitLine).toBeNull();
+    const past = districtView({
+      id: DISTRICTS[0].id,
+      directory: DIRECTORY,
+      settled: true,
+      records: RECORDS,
+      live: { closings: null, covered: null, predictions: fileAt(FRIDAY_841, FRIDAY) },
+      shipped: true,
+      now: new Date(FRIDAY_841),
+      timeZone: 'America/Chicago',
+      replay: { day: '2026-01-16', lookup: () => null },
+    });
+    expect(past?.waitLine).toBeNull();
+  });
+});
+
+function area(iso: string, file: PredictionsFile | null, closings: ClosingsFile | null = null) {
+  const found: AreaView | null = areaView({
+    zip: AREA.zip,
+    hint: null,
+    area: AREA,
+    records: RECORDS,
+    settled: true,
+    live: { closings, covered: null, predictions: file },
+    shipped: true,
+    now: new Date(iso),
+    timeZone: 'America/Chicago',
+  });
+  if (found === null) throw new Error('no area view');
+  return found;
+}
+
+describe('the area panel says it the same way, by the same rule', () => {
+  it('says it on Friday after 7:30 AM and on Saturday, and gives the chance before', () => {
+    // 8:41 AM Eastern, as reported: no chance, and the line in its place.
+    const late = area(FRIDAY_841, fileAt(FRIDAY_841, FRIDAY));
+    expect(late.chance).toBeNull();
+    expect(late.waitLine).toBe(LINE);
+    // 7:15 AM: Friday's chance, and no line.
+    const early = area(FRIDAY_715, fileAt(FRIDAY_715, FRIDAY));
+    expect(early.chance?.number).toBe('6');
+    expect(early.waitLine).toBeNull();
+    expect(area(SATURDAY_540, fileAt(SATURDAY_540, WEEKEND)).waitLine).toBe(LINE);
+  });
+
+  it('says nothing on a weekday, with a stale or missing file, a posted status or a past day', () => {
+    const thursday = area(THURSDAY_841, fileAt(THURSDAY_841, THURSDAY));
+    expect(thursday.chance?.meaning).toBe('Chance of no school Friday');
+    expect(thursday.waitLine).toBeNull();
+    expect(area(FRIDAY_841, null).waitLine).toBeNull();
+    expect(area(FRIDAY_841, predictions(before(FRIDAY_841, 120), FRIDAY)).waitLine).toBeNull();
+    const posted = area(
+      FRIDAY_841,
+      fileAt(FRIDAY_841, FRIDAY),
+      closingsAt(FRIDAY_841, '2026-12-11', 2),
+    );
+    expect(posted.waitLine).toBeNull();
+    const past = areaView({
+      zip: AREA.zip,
+      hint: null,
+      area: AREA,
+      records: RECORDS,
+      settled: true,
+      live: { closings: null, covered: null, predictions: fileAt(FRIDAY_841, FRIDAY) },
+      shipped: true,
+      now: new Date(FRIDAY_841),
+      timeZone: 'America/Chicago',
+      replay: { day: '2026-01-16', lookup: () => null },
+    });
+    expect(past?.waitLine).toBeNull();
+  });
+});

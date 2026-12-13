@@ -14,8 +14,10 @@
  * live files state one (or confirm the school open today), on the school's
  * own today (its district's time zone, or a private school's own, from the
  * predictions file); a chance only where the district (or the private school
- * itself) has a forecast for a day not yet under way, and
- * nothing where the files cannot say for now. A day's chance never shows
+ * itself) has a forecast for a day not yet under way. Where the file is fresh but holds no school
+ * day ahead yet (from 7:30 AM on a Friday until early on Sunday, through a break: chance.ts
+ * waitsForNextDay) and no status is posted, one line in the chance's place says when the next
+ * chance shows; nothing where the files cannot say for now. A day's chance never shows
  * beside a status the school decided for that day (closed, delayed, remote,
  * early dismissal): the fact beats the forecast. "Open today" is no decision,
  * only that no closing is posted yet: before today is under way on the school's
@@ -33,6 +35,7 @@ import { ALIKE_DISTRICTS } from 'virtual:snowlight/district-names';
 import { DISTRICT_NAME_FIXES, SCHOOL_NAME_FIXES } from 'virtual:snowlight/school-names';
 
 import { REASON_KEYS, STATUS_KEYS, copy } from '../copy';
+import { chanceCopy } from '../copy-chance';
 import { detailsFormat } from '../copy-details';
 import { format } from '../copy-format';
 import { seasonFormat } from '../copy-season';
@@ -63,6 +66,7 @@ import {
   NO_STATUS,
   nextDay,
   parseCovered,
+  postedAny,
   schoolOutlook,
   schoolStatus,
   schoolToday,
@@ -86,7 +90,14 @@ import type {
   SchoolId,
   SeasonFile,
 } from '../types/generated';
-import { chanceView, latestZone, nextTurn, shortDistrictName, todayUnderWay } from './chance';
+import {
+  chanceView,
+  latestZone,
+  nextTurn,
+  shortDistrictName,
+  todayUnderWay,
+  waitsForNextDay,
+} from './chance';
 import type { ChanceView, DistrictNaming, Names } from './chance';
 import type { StepsSource } from './steps';
 
@@ -168,6 +179,12 @@ export interface SchoolView {
    * there is no chance to give, and the panel shows the status lines alone.
    */
   readonly chance: ChanceView | null;
+  /**
+   * In the chance's place where the file is fresh but holds no school day ahead yet and no status
+   * is posted for any day (chance.ts waitsForNextDay): when the next chance shows. Null or absent
+   * otherwise: a chance given, no file or a stale one, a posted status, a past day on the map.
+   */
+  readonly waitLine?: string | null;
   readonly facts: readonly FactView[];
   /** The schools nearest it, nearest first; empty until its record is read, or where none is near. */
   readonly nearby: readonly NearbyView[];
@@ -811,6 +828,13 @@ export function schoolView(input: ViewInput): SchoolView | null {
           timeZone,
           steps: input.steps ?? null,
         });
+  // No chance for now only because the file holds no school day ahead yet, nothing posted: the
+  // panel says when the next one shows, never a blank where it goes.
+  const waits =
+    replay === null &&
+    chance === null &&
+    !postedAny(input.status) &&
+    waitsForNextDay(input.outlook, decided, now);
   return {
     id,
     name,
@@ -819,6 +843,7 @@ export function schoolView(input: ViewInput): SchoolView | null {
     place: place.length > 0 ? place.join(DOT) : null,
     status,
     chance,
+    waitLine: waits ? chanceCopy.waitLine : null,
     facts: factsOf(record),
     nearby: nearbyOf(record, input.closings ?? null, now, replay, input.nearbyZones ?? NO_ZONES),
     loading: false,

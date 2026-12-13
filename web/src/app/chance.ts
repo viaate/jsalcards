@@ -56,8 +56,12 @@ const MINUTE_MS = 60_000;
 export const MAX_NEIGHBOR_MOMENTS = 4;
 /**
  * A school day is under way from 7:30 AM on the school's own clock, or from its buses where
- * they run before that: its chance is spent, and the next school day's shows
- * (pipeline/snowlight/social/picture.py SCHOOL_STARTS, the same rule for the X cards).
+ * they run before that: its chance is spent (pipeline/snowlight/social/picture.py SCHOOL_STARTS,
+ * the same rule for the X cards). The file's next day's chance shows then only where the file
+ * holds that day as a school day: it holds today and the next calendar day alone
+ * (pipeline/snowlight/predict/calendar.py forecast_days), so from 7:30 AM on a Friday, or on the
+ * eve of a break, no chance shows until a pass early the day before the next school day writes
+ * it (waitsForNextDay says so in its place).
  */
 export const UNDER_WAY_AT = { hour: 7, minute: 30 } as const;
 /** The usual announcement stays on the timeline this long after its time. */
@@ -570,6 +574,41 @@ export function headlineDay(
     return dated;
   }
   return null;
+}
+
+/**
+ * Whether a school (or a district) gives no chance for now only because the file holds no school
+ * day ahead for it yet: the file is read and fresh (an outlook), no day is decided by a posted
+ * status, and each of its days is not a school day in the file (no_threat), or under way, or (its
+ * tomorrow) not in the file yet. The file holds today and the next calendar day by the Pacific
+ * clock (calendar.py forecast_days, predict.yaml forecast_zone), so this holds from 7:30 AM on a
+ * Friday or the eve of a break until the first pass after midnight Pacific on the day before the
+ * next school day: through the weekend or the break, the hours after the school's own midnight
+ * before that pass included (about three in the east). Whatever the school's own calendar, the
+ * next chance the file gives shows then, on the day before the day it is for, and never sooner.
+ * False where a chance is given, where there is no outlook (no file, a stale one, no entry),
+ * where a day is decided, and where the school's clock cannot be read: the panels then say
+ * nothing in the chance's place.
+ */
+export function waitsForNextDay(
+  outlook: Outlook,
+  decided: ChanceInput['decided'],
+  now: Date,
+): boolean {
+  if (outlook === null || decided.today || decided.tomorrow) return false;
+  const { timeZone } = outlook;
+  try {
+    format.localDay(now, timeZone);
+  } catch {
+    // A clock this browser cannot read: no chance shows for any day, so nothing is said of one.
+    return false;
+  }
+  return [outlook.today, outlook.tomorrow].every(
+    (day) =>
+      day === null ||
+      day.state === 'no_threat' ||
+      (day.day !== undefined && underWay(day.day, now, timeZone, day.detail?.busesAt ?? null)),
+  );
 }
 
 /** Which way the chance moved since the run before, in whole percent, and in words. */

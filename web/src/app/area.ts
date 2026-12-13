@@ -24,7 +24,10 @@
  * chances, each weighed by its students: the chance for a student picked at
  * random from them. It shows only where a chance is given for at least one school, so
  * the posted statuses alone never make a number, and with no predictions
- * file nothing of it shows. Under it, who decides: each district (or school
+ * file nothing of it shows. Where the file is fresh but holds no school day
+ * ahead yet for any of its schools (chance.ts waitsForNextDay) and none of
+ * them has a status posted, one line in its place says when the next chance
+ * shows, in the school panel's words. Under it, who decides: each district (or school
  * deciding for itself) with its number and how many of the area's schools it
  * decides for, so the rows' numbers, weighed by the students under each, make
  * the headline to its rounding; then the night ahead, as the chance section draws it,
@@ -43,7 +46,7 @@
 import { STATUS_KEYS, copy } from '../copy';
 import type { StatusKey } from '../copy';
 import { areaFormat } from '../copy-area';
-import { chanceFormat } from '../copy-chance';
+import { chanceCopy, chanceFormat } from '../copy-chance';
 import type { Zones } from '../copy-chance';
 import { format } from '../copy-format';
 import { AREA_MIN_SCHOOLS, AREA_NEAR_MILES } from '../data/areas-format';
@@ -66,12 +69,12 @@ import {
 import { litStatus } from '../data/closings';
 import { clockToday, localDay, mapDay, nextTurnOf, schoolZone } from '../data/map-day';
 import type { ToldZones } from '../data/map-day';
-import { nextDay, schoolOutlook, schoolStatus, schoolToday } from '../data/school-day';
+import { nextDay, postedAny, schoolOutlook, schoolStatus, schoolToday } from '../data/school-day';
 import type { Outlook, StatusRow } from '../data/school-day';
 import type { ReplayOn } from '../data/replay';
 import { PUBLISHED_PATHS, Status } from '../types/generated';
 import type { DirectoryStamp, LocalDate, SchoolId } from '../types/generated';
-import { chartView, headlineDay, nextTurn } from './chance';
+import { chartView, headlineDay, nextTurn, waitsForNextDay } from './chance';
 import type { ChartView } from './chance';
 import { districtShown, kindOf, readLiveFiles, shownName, townOf, viewerTimeZone } from './school';
 import type { LiveFiles } from './school';
@@ -141,6 +144,11 @@ export interface AreaView {
   /** "Back to 64112", for a school its list opens. */
   readonly back: string;
   readonly chance: AreaChanceView | null;
+  /**
+   * In the chance's place, as the school panel says it (school.ts SchoolView.waitLine): when
+   * the next chance shows (areaWaits); null otherwise.
+   */
+  readonly waitLine: string | null;
   /** The day the counts are for: "Today", or a past day on the map, "Tue, Jan 16, 2024". */
   readonly tallyLabel: string;
   readonly counts: readonly AreaCountView[];
@@ -299,6 +307,45 @@ export function lightTurn(
   if (clocks.size === 0) return null;
   // The visitor's clock's turns with them (its midnight among them), as the map's day line's.
   return nextTurnOf(now, [...clocks, timeZone]);
+}
+
+/**
+ * Whether the area gives no chance only because the file holds no school day ahead yet: the file
+ * is read and fresh for at least one of its schools, each school with an outlook waits for its
+ * next school day (chance.ts waitsForNextDay), and none of them has a status posted for any day.
+ */
+export function areaWaits(
+  members: readonly Member[],
+  input: Pick<AreaInput, 'live' | 'shipped' | 'now'>,
+): boolean {
+  const { live, shipped, now } = input;
+  if (!shipped || live.predictions === null || members.length === 0) return false;
+  const outlooks: Outlook[] = members.map(({ record }) =>
+    schoolOutlook({
+      district: record.district?.index ?? null,
+      school: record.district === null ? record.index : null,
+      directory: record.directory,
+      shipped,
+      predictions: live.predictions,
+      now,
+    }),
+  );
+  // A school with no outlook of its own: its status by the area's zone, as areaChance reads it.
+  const areaZone = outlooks.find((outlook) => outlook !== null)?.timeZone ?? null;
+  if (areaZone === null) return false;
+  const nothing = { today: false, tomorrow: false };
+  return members.every(({ record }, i) => {
+    const outlook = outlooks[i] ?? null;
+    const status = schoolStatus({
+      school: record.index,
+      directory: record.directory,
+      closings: live.closings,
+      covered: null,
+      now,
+      timeZone: outlook?.timeZone ?? areaZone,
+    });
+    return !postedAny(status) && (outlook === null || waitsForNextDay(outlook, nothing, now));
+  });
 }
 
 /** The area's chance, and who decides, or null where no chance is given for its day. */
@@ -552,6 +599,7 @@ export function areaView(input: AreaInput): AreaView | null {
     label,
     back,
     chance: null,
+    waitLine: null,
     tallyLabel: replay === null ? copy.days.today : format.replayDay(replay.day),
     counts: [],
     heading: '',
@@ -594,6 +642,8 @@ export function areaView(input: AreaInput): AreaView | null {
     if (n > 0) counts.push({ status, text: areaFormat.statusCount(status, n) });
   }
   const chance = unread === 0 && replay === null ? areaChance(members, input) : null;
+  // No chance only because the file holds no school day ahead yet, and nothing posted.
+  const waits = unread === 0 && replay === null && chance === null && areaWaits(members, input);
   const few = area.own.length < AREA_MIN_SCHOOLS;
   return {
     zip,
@@ -601,6 +651,7 @@ export function areaView(input: AreaInput): AreaView | null {
     label,
     back,
     chance,
+    waitLine: waits ? chanceCopy.waitLine : null,
     tallyLabel:
       replay === null
         ? tallyDay(

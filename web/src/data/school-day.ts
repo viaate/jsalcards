@@ -144,6 +144,15 @@ export interface LaterRow {
 
 export const NO_STATUS: SchoolStatus = Object.freeze({ today: null, tomorrow: null });
 
+/** Whether a status is posted for any of a school's days: "open" is no post, only none yet. */
+export function postedAny(status: SchoolStatus): boolean {
+  return (
+    (status.today !== null && status.today !== 'open') ||
+    status.tomorrow !== null ||
+    (status.later ?? []).length > 0
+  );
+}
+
 /** The start of the UTC minute a MinutesAgo value names. */
 function minuteBefore(generatedAt: string, ago: number): Date | null {
   const generated = parseInstant(generatedAt);
