@@ -1095,6 +1095,78 @@ test('a link to a ZIP code opens its area and takes in its schools', async ({ br
   await context.close();
 });
 
+// Each request a ZIP code's area needs, refused once, as a phone on a poor connection drops one
+// (app.spec.ts does the same for a school's panel and a district's): the area comes all the
+// same, a while later, as each part is asked for again (src/app/late-code.ts, src/app/area.ts),
+// and every style sheet the page holds is in. The page's worker is blocked, so its routes see
+// every request.
+for (const [what, refused] of [
+  ['the area panel’s code (ui/AreaPanel.svelte)', /\/assets\/AreaPanel-[\w-]{7}\.js(?:\?|$)/u],
+  ['the area panel’s style sheet', /\/assets\/AreaPanel-[\w-]{7}\.css(?:\?|$)/u],
+  ['the area’s view code (app/area.ts)', /\/assets\/area-[\w-]{7}\.js(?:\?|$)/u],
+  ['the areas’ index', /\/data\/schools\/areas\/index\.json(?:\?|$)/u],
+  ['the areas’ shard', /\/data\/schools\/areas\/0\.json(?:\?|$)/u],
+  ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u],
+  ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u],
+] as const) {
+  test(`a link to a ZIP code opens its area, its statuses and its chance when ${what} is refused once`, async ({
+    browser,
+  }) => {
+    const refusals: string[] = [];
+    const requests: string[] = [];
+    const { context, page, problems } = await visit(
+      browser,
+      forecast,
+      DESKTOP,
+      '?zip=64130',
+      async (setup) => {
+        setup.on('request', (request) => requests.push(request.url()));
+        await setup.route(refused, async (route) => {
+          if (refusals.length > 0) {
+            await route.fallback();
+            return;
+          }
+          refusals.push(route.request().url());
+          await route.abort('failed');
+        });
+      },
+    );
+    const panel = panelOf(page);
+    // A part asked for again comes a second later (app/tries.ts TRY_TIMES.wait), and the page
+    // loads its code anew then, under software WebGL: some seconds in all.
+    await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+    await expect(panel.locator('h3.heading')).toHaveText('6 schools');
+    await expect(panel.locator('.counts')).toHaveText('2 closed');
+    await expect(panel.locator('.number')).toHaveText(`${String(expectedChance('64130'))}%`);
+    // It was refused, and asked for again: a retry that fetches anew, not a kept failure.
+    expect(refusals).toHaveLength(1);
+    await expect
+      .poll(() => requests.filter((url) => refused.test(url)).length)
+      .toBeGreaterThanOrEqual(2);
+    // Every style sheet the page holds has loaded: the panel is drawn as it should be.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+            .filter((link) => link.sheet === null)
+            .map((link) => link.href),
+        ),
+      )
+      .toEqual([]);
+    expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
+      'static',
+    );
+    // Nothing failed but the request refused (and the browser's line for it), and no promise
+    // was left failing unheard.
+    expect(
+      problems.filter(
+        (problem) => problem !== 'console.error: Failed to load resource: net::ERR_FAILED',
+      ),
+    ).toEqual(refusals.map((url) => `requestfailed: ${url}`));
+    await context.close();
+  });
+}
+
 /** A school of the fixture in 64130, for a link to its panel. */
 const HOGAN = '290001403222';
 

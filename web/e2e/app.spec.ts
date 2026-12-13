@@ -319,6 +319,23 @@ function filesIn(folder: string, prefix = ''): string[] {
   );
 }
 
+/**
+ * The address of the chunk of the build in `site` that holds the module `source` (as
+ * "src/app/boot.ts"), found by the chunks' source maps: two chunks may share a name (app/boot.ts
+ * and account/boot.ts are both boot-*.js).
+ */
+function chunkHolding(site: string, source: string): RegExp {
+  const assets = path.join(site, 'assets');
+  const chunks = readdirSync(assets).filter((file) => {
+    if (!file.endsWith('.js.map')) return false;
+    const map = JSON.parse(readFileSync(path.join(assets, file), 'utf8')) as { sources: string[] };
+    return map.sources.some((from) => from.endsWith(`/web/${source}`));
+  });
+  if (chunks.length !== 1) throw new Error(`${source} is in ${String(chunks.length)} chunks`);
+  const file = (chunks[0] ?? '').replace(/\.map$/u, '').replace(/[.]/gu, '\\.');
+  return new RegExp(`/assets/${file}(?:\\?|$)`, 'u');
+}
+
 // The default build: no data. -----------------------------------------------------------
 
 test.describe('with no data shipped', () => {
@@ -6336,6 +6353,244 @@ test.describe('with data staged', () => {
     expect(new URL(stormy.url()).searchParams.get('school')).toBeNull();
     expect(problems).toEqual([]);
     expect(stormProblems).toEqual([]);
+    await context.close();
+  });
+
+  // Each request a school's panel needs, refused once, as a phone on a poor connection drops one:
+  // the panel and its status come all the same, a while later (each part is asked for again,
+  // src/app/late-code.ts, src/app/school.ts), the request is made again, and every style sheet
+  // the page holds is in. The page's worker is blocked, so its routes see every request.
+  for (const [what, refusedAs] of [
+    ['the app’s code (app/boot.ts)', 'src/app/boot.ts'],
+    ['the panel’s view code (app/school.ts)', /\/assets\/school-[\w-]{7}\.js(?:\?|$)/u],
+    ['the panel’s code (ui/DetailPanel.svelte)', /\/assets\/DetailPanel-[\w-]{7}\.js(?:\?|$)/u],
+    ['the panel’s style sheet', /\/assets\/DetailPanel-[\w-]{7}\.css(?:\?|$)/u],
+    ['the panel frame’s code', /\/assets\/PanelShell-[\w-]{7}\.js(?:\?|$)/u],
+    ['the panel frame’s style sheet', /\/assets\/PanelShell-[\w-]{7}\.css(?:\?|$)/u],
+    ['the legal links’ code', /\/assets\/LegalLinks-[\w-]{7}\.js(?:\?|$)/u],
+    ['the legal links’ style sheet', /\/assets\/LegalLinks-[\w-]{7}\.css(?:\?|$)/u],
+    ['the chance words’ code', /\/assets\/copy-chance-[\w-]{7}\.js(?:\?|$)/u],
+    ['the live files’ code (data/live.ts)', /\/assets\/live-[\w-]{7}\.js(?:\?|$)/u],
+    ['the school records’ index', /\/data\/schools\/details\/index\.json(?:\?|$)/u],
+    ['the school records’ shard', /\/data\/schools\/details\/0\.json(?:\?|$)/u],
+    ['the closings file', /\/data\/live\/closings\.json(?:\?|$)/u],
+    ['the covered file', /\/data\/live\/covered\.json(?:\?|$)/u],
+    ['the predictions file', /\/data\/predictions\/latest\.json(?:\?|$)/u],
+  ] as const) {
+    test(`a school's link opens its panel and its status when ${what} is refused once`, async ({
+      browser,
+    }) => {
+      const refused =
+        typeof refusedAs === 'string'
+          ? chunkHolding(path.join(root, 'site'), refusedAs)
+          : refusedAs;
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const { problems, requests } = watch(page);
+      const failed = failedRequests(page);
+      const refusals: string[] = [];
+      await page.route(refused, async (route) => {
+        if (refusals.length > 0) {
+          await route.fallback();
+          return;
+        }
+        refusals.push(route.request().url());
+        await route.abort('failed');
+      });
+      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+      const panel = page.locator('aside.detail');
+      // A part asked for again comes a second later (app/tries.ts TRY_TIMES.wait) and the page
+      // loads its code anew then, under software WebGL: some seconds in all.
+      await expect(panel.locator('.status .headline'))
+        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
+        .catch(async (error: unknown) => {
+          throw await withPageState(error, page, failed, problems);
+        });
+      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      // It was refused, and asked for again: a retry that fetches anew, not a kept failure (a file
+      // the status needs nothing of, as the covered file, a second later: app/school.ts readAgain).
+      expect(refusals).toHaveLength(1);
+      await expect
+        .poll(() => requests.filter((url) => refused.test(url)).length)
+        .toBeGreaterThanOrEqual(2);
+      // Every style sheet the page holds has loaded: the panel is drawn as it should be.
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+              .filter((link) => link.sheet === null)
+              .map((link) => link.href),
+          ),
+        )
+        .toEqual([]);
+      expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
+        'static',
+      );
+      // Nothing failed but the request refused, and no promise was left failing unheard.
+      // (The map cancels tiles it no longer needs: those are the map's own.)
+      expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
+        refusals.map((url) => `net::ERR_FAILED ${url}`),
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // The same for a district's panel, whose code, style sheet and directory the school panel's
+  // share the ways of: each refused once, the panel and its name come all the same.
+  for (const [what, refused] of [
+    [
+      'the district panel’s view code (app/district.ts)',
+      /\/assets\/district-[\w-]{7}\.js(?:\?|$)/u,
+    ],
+    [
+      'the district panel’s code (ui/district-host.ts)',
+      /\/assets\/district-host-[\w-]{7}\.js(?:\?|$)/u,
+    ],
+    ['the district panel’s style sheet', /\/assets\/district-host-[\w-]{7}\.css(?:\?|$)/u],
+    ['the directory', /\/data\/schools\/meta\.json(?:\?|$)/u],
+    ['the directory’s points', /\/data\/schools\/points\.bin(?:\?|$)/u],
+  ] as const) {
+    test(`a district's link opens its panel when ${what} is refused once`, async ({ browser }) => {
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const { problems, requests } = watch(page);
+      const failed = failedRequests(page);
+      const refusals: string[] = [];
+      await page.route(refused, async (route) => {
+        if (refusals.length > 0) {
+          await route.fallback();
+          return;
+        }
+        refusals.push(route.request().url());
+        await route.abort('failed');
+      });
+      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await page.goto(`${site}?district=2011640`);
+      const panel = page.locator('aside.detail');
+      await expect(panel.locator('h2.name'))
+        .toHaveText('Shawnee Mission Public Schools', { timeout: 20_000 })
+        .catch(async (error: unknown) => {
+          throw await withPageState(error, page, failed, problems);
+        });
+      expect(refusals).toHaveLength(1);
+      await expect
+        .poll(() => requests.filter((url) => refused.test(url)).length)
+        .toBeGreaterThanOrEqual(2);
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+              .filter((link) => link.sheet === null)
+              .map((link) => link.href),
+          ),
+        )
+        .toEqual([]);
+      expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
+        'static',
+      );
+      // (The map cancels tiles it no longer needs: those are the map's own.)
+      expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
+        refusals.map((url) => `net::ERR_FAILED ${url}`),
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // A module whose own request fails after its files have come: the import's request, a
+  // script, not the fetch before it, as when a worker stops as it answers. The browser keeps the
+  // module failed for as long as the page is open, so the page loads again, once, as it opened,
+  // and the panel and its status come then (index.html snowlightLost).
+  for (const [what, source] of [
+    ['the app’s code (app/boot.ts)', 'src/app/boot.ts'],
+    ['the panel’s view code (app/school.ts)', 'src/app/school.ts'],
+    ['the panel’s code (ui/DetailPanel.svelte)', 'src/ui/DetailPanel.svelte'],
+  ] as const) {
+    test(`a school's link opens its panel and its status when the import of ${what} fails once its file has come: the page loads again, once`, async ({
+      browser,
+    }) => {
+      const refused = chunkHolding(path.join(root, 'site'), source);
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const failed = failedRequests(page);
+      const loads: string[] = [];
+      page.on('load', () => loads.push(page.url()));
+      const refusals: string[] = [];
+      await page.route(refused, async (route) => {
+        if (route.request().resourceType() !== 'script' || refusals.length > 0) {
+          await route.fallback();
+          return;
+        }
+        refusals.push(route.request().url());
+        await route.abort('failed');
+      });
+      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+      const panel = page.locator('aside.detail');
+      await expect(panel.locator('.status .headline'))
+        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
+        .catch(async (error: unknown) => {
+          throw await withPageState(error, page, failed, problems);
+        });
+      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      // Its file came before the import; the import's own request was refused, once, and the
+      // page loaded again, once, at the school's address.
+      expect(refusals).toHaveLength(1);
+      expect(loads.map((url) => new URL(url).searchParams.get('school'))).toEqual([
+        WRENWOOD_HILL,
+        WRENWOOD_HILL,
+      ]);
+      expect(await page.evaluate(() => sessionStorage.getItem('snowlight:lost'))).toBe('1');
+      // (The map cancels tiles it no longer needs, and the first page's requests as it goes.)
+      expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
+        refusals.map((url) => `net::ERR_FAILED ${url}`),
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  test('a module lost again once the page has loaded again: it loads no more, and opens no panel it cannot show', async ({
+    browser,
+  }) => {
+    const refused = chunkHolding(path.join(root, 'site'), 'src/app/boot.ts');
+    const context = await browser.newContext({
+      timezoneId: 'America/Chicago',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const loads: string[] = [];
+    page.on('load', () => loads.push(page.url()));
+    const refusals: string[] = [];
+    // Every import of the app's code fails; the fetches before them come.
+    await page.route(refused, async (route) => {
+      if (route.request().resourceType() !== 'script') {
+        await route.fallback();
+        return;
+      }
+      refusals.push(route.request().url());
+      await route.abort('failed');
+    });
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+    await expect.poll(() => refusals.length, { timeout: 20_000 }).toBe(2);
+    // Once in the tab's session: the page that loaded again stays, with no panel.
+    await page.waitForTimeout(3_000);
+    expect(loads).toHaveLength(2);
+    expect(refusals).toHaveLength(2);
+    await expect(page.locator('aside.detail')).toHaveCount(0);
     await context.close();
   });
 
