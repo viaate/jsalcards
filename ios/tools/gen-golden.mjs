@@ -352,6 +352,42 @@ const SYNTHETIC_DIRECTORY = Object.freeze({
   districts: { ids: ['0000001', '0000002'], names: ['Synthetic District One', 'Synthetic District Two'] },
 });
 
+/**
+ * A predictions file the chance families read, as the golden file names it: a copy by its path
+ * under Fixtures/site/, or another file of the family (`base`) with each change, [keys and
+ * positions, value], made to a copy of it. Changes, not whole files: the examples file is
+ * 6,650 bytes, and a family holds several of it.
+ */
+function withChanges(base, changes) {
+  let file = base;
+  for (const [path, value] of changes) file = changed(file, path, value);
+  return file;
+}
+
+/** The directory of the tour fixtures, and of the pipeline's examples predictions file. */
+const TOUR_DIRECTORY = Object.freeze({ generated_on: '2026-09-24', schools: 6, districts: 2 });
+
+/**
+ * Every distinct answer of a family once, by its index: a case names its answer by that
+ * index, so a family of many cases and few answers stays small.
+ */
+function answerTable() {
+  const answers = new Map();
+  return {
+    index(shown) {
+      const text = JSON.stringify(shown);
+      if (!answers.has(text)) answers.set(text, { index: answers.size, shown });
+      return answers.get(text).index;
+    },
+    lines() {
+      return [...answers.values()].map(({ index, shown }) => ['answer', index, shown]);
+    },
+    get size() {
+      return answers.size;
+    },
+  };
+}
+
 /** The map-view family's rounding (see the family): degrees and zooms to 1e-7, world units to 1e-10. */
 const MAP_VIEW_DEGREES = 1e7;
 const MAP_VIEW_WORLD = 1e10;
@@ -1629,6 +1665,134 @@ const FAMILIES = [
         }
       });
       return cases;
+    },
+  },
+  {
+    // The chance section's headline (web/src/app/chance.ts chanceView), for the app's My
+    // School (route-to-phone step 1a): of all the section says, the four answers the app
+    // reads, over the pipeline's examples predictions file around its generated_at; the same
+    // file stamped two hours later ("late"), whose 90 minutes hold the buses (7:00 AM in
+    // Chicago) and 7:30 AM; the golden file, of another directory (no section); and one-change
+    // mutations at the bounds of the number and of the late start's line. The school is
+    // always of the tour fixtures' directory, the examples file's own. The kinds of case:
+    // ["directory", stamp]: the directory every case's school is of;
+    // ["file", key, path, base, changes]: a predictions file (withChanges): a copy by its path
+    //   under Fixtures/site/ (base null, changes empty), or the file `base` names with each
+    //   change [keys and positions, value] made to a copy of it (path null);
+    // ["answer", index, answer]: every distinct answer once: null where the site gives no
+    //   chance section, else [day, number, meaning, delay];
+    // ["case", file, district, school, now, decidedToday, decidedTomorrow, viewer, answer]:
+    //   chanceView({outlook, decided, status: [], the district's or the private school's own
+    //   name (ownDistrict, ownSchool) and state, closings: null, names: null, now, timeZone:
+    //   viewer}) with outlook = schoolOutlook({district, school, directory, shipped: true,
+    //   predictions: the file, now}). The viewer's zone never reaches the four answers; two
+    //   are given to show it.
+    family: 'chance-view',
+    minCases: 600,
+    maxBytes: 60_000,
+    modules: ['app/chance.ts', 'app/school.ts', 'data/school-day.ts', 'data/map-day.ts'],
+    cases: (site) => {
+      const { chanceView } = site['app/chance.ts'];
+      const { ownDistrict, ownSchool } = site['app/school.ts'];
+      const { schoolOutlook } = site['data/school-day.ts'];
+      const { parsePredictions } = site['data/map-day.ts'];
+
+      const EXAMPLES = 'schemas/examples/synthetic-predictions.json';
+      const GOLDEN_FILE = 'predict/golden/synthetic_predictions.json';
+      const examples = fixture(EXAMPLES);
+      const today = (key) => ['districts', 0, 'days', 0, key];
+      /** Every file by key: [path, base, changes], and its JSON. */
+      const files = new Map([
+        ['examples', { line: [EXAMPLES, null, []], raw: examples }],
+        ['golden', { line: [GOLDEN_FILE, null, []], raw: fixture(GOLDEN_FILE) }],
+      ]);
+      const add = (key, changes) => files.set(key, { line: [null, 'examples', changes], raw: withChanges(examples, changes) });
+      add('late', [[['generated_at'], '2027-01-12T13:00:00Z']]);
+      for (const p of [0.01, 0.99]) add(`chance ${p}`, [[today('p_no_school'), p]]);
+      for (const p of [0, 0.004, 0.0049999999, 0.005, 1]) add(`delay ${p}`, [[today('p_delay'), p]]);
+      const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
+      for (const key of ['examples', 'late']) {
+        if (parsed.get(key) === null) throw new Stop(EXIT_CANNOT_LOAD, `chance-view: the site refuses the ${key} file`);
+      }
+
+      // The ways today and tomorrow can be decided. Both decided gives no chance on any file,
+      // so that pair is asked at each unit's two generated_at times only.
+      const DECIDED = [[false, false], [true, false], [false, true]];
+      const BOTH = [[true, true]];
+      const VIEWERS = ['America/New_York', 'Pacific/Honolulu'];
+      // The units with an outlook: the two districts and the two private schools; and three
+      // with none: a district past the list, a public school's position, a position past it.
+      const UNITS = [[0, null], [1, null], [null, 4], [null, 5]];
+      const NONE = [[2, null], [null, 0], [null, 6]];
+      const naming = ([district, school]) => {
+        if (district === 1) return ownDistrict('0000002', 'Synthetic District Two');
+        if (district !== null) return ownDistrict('0000001', 'Synthetic District One');
+        return { district: ownSchool(school === 5 ? 'Synthetic Private School F' : 'Synthetic Private School E'), state: 'GA' };
+      };
+      const answers = answerTable();
+      const caseLines = [];
+      let said = 0;
+      const one = (key, unit, now, pairs = DECIDED) => {
+        const file = parsed.get(key);
+        const [district, school] = unit;
+        for (const [decidedToday, decidedTomorrow] of pairs) {
+          for (const viewer of VIEWERS) {
+            const at = new Date(now);
+            const outlook = schoolOutlook({ district, school, directory: TOUR_DIRECTORY, shipped: true, predictions: file, now: at });
+            const view = chanceView({
+              outlook,
+              decided: { today: decidedToday, tomorrow: decidedTomorrow },
+              status: [],
+              ...naming(unit),
+              closings: null,
+              names: null,
+              now: at,
+              timeZone: viewer,
+              steps: null,
+            });
+            const shown = view === null ? null : [view.day, view.number, view.meaning, view.delay];
+            if (shown !== null) said += 1;
+            caseLines.push(['case', key, district, school, now, decidedToday, decidedTomorrow, viewer, answers.index(shown)]);
+          }
+        }
+      };
+      const at = (text) => Date.parse(text);
+      const EX = at(examples.generated_at);
+      const LATE = at('2027-01-12T13:00:00Z');
+      // Around the examples file's generated_at, and each of its two gates (15 minutes ahead,
+      // 90 minutes old) and 1 ms past each.
+      const aroundExamples = [-20, -15, -10, -5, 0, 15, 30, 45, 55, 75, 85, 90].map((minutes) => EX + minutes * MINUTE_MS);
+      aroundExamples.push(EX - 15 * MINUTE_MS - 1, EX + 90 * MINUTE_MS + 1);
+      // The late file: across the buses of district 0's today (13:00Z, 7:00 AM in Chicago) and
+      // 7:30 AM in Chicago (13:30Z), and its 90 minutes' end.
+      const acrossTheMorning = ['12:59:59.999', '13:00:00.000', '13:00:00.001', '13:29:59.999', '13:30:00.000', '13:30:00.001', '14:30:00.000', '14:30:00.001'].map(
+        (time) => at(`2027-01-12T${time}Z`),
+      );
+      for (const unit of UNITS) {
+        for (const now of aroundExamples) one('examples', unit, now);
+        for (const now of acrossTheMorning) one('late', unit, now);
+        one('examples', unit, EX, BOTH);
+        one('late', unit, LATE, BOTH);
+      }
+      for (const unit of NONE) {
+        one('examples', unit, EX);
+        one('late', unit, LATE);
+      }
+      // Another directory: the golden file's stamp is not the school's.
+      one('golden', [0, null], at(parsed.get('golden')?.generated_at ?? '2026-01-07T02:15:00Z'));
+      one('golden', [0, null], EX);
+      // The bounds of the number and of the late start's line, for district 0's today.
+      for (const key of files.keys()) {
+        if (key.startsWith('chance ') || key.startsWith('delay ')) one(key, [0, null], EX + 55 * MINUTE_MS, [[false, false], [true, false]]);
+      }
+      if (said < 300) throw new Stop(EXIT_DIFFERS, `chance-view: ${said} cases give a chance, fewer than 300`);
+      say(`chance-view: ${caseLines.length} cases, ${said} giving a chance, ${answers.size} distinct answers, ${files.size} files`);
+      return [
+        ['directory', TOUR_DIRECTORY],
+        ...[...files].map(([key, { line }]) => ['file', key, ...line]),
+        ...answers.lines(),
+        ...caseLines,
+      ];
     },
   },
 ];

@@ -101,6 +101,52 @@ enum SiteFixture {
     }
 }
 
+/// A copy of `value` with each change, [keys and positions, value] as the generator writes it
+/// (gen-golden.mjs `withChanges`), made in turn; nil where a change's path leaves the value.
+func withChanges(_ value: JSONValue, _ changes: GoldenValue) -> JSONValue? {
+    guard let list = changes.entries else {
+        return nil
+    }
+    var file = value
+    for change in list {
+        guard let pair = change.entries, pair.count == 2, let path = pair[0].entries,
+              let next = setting(file, at: path[...], to: pair[1].json) else {
+            return nil
+        }
+        file = next
+    }
+    return file
+}
+
+/// `value` with the value at `path` (keys and positions) set to `new`.
+private func setting(_ value: JSONValue, at path: ArraySlice<GoldenValue>, to new: JSONValue) -> JSONValue? {
+    guard let first = path.first else {
+        return new
+    }
+    let rest = path.dropFirst()
+    switch (value, first) {
+    case (.object(var fields), .string(let key)):
+        if rest.isEmpty {
+            fields[key] = new
+        } else {
+            guard let inner = fields[key], let changed = setting(inner, at: rest, to: new) else {
+                return nil
+            }
+            fields[key] = changed
+        }
+        return .object(fields)
+    case (.array(var items), .number(let position)):
+        guard let index = Int(exactly: position), index >= 0, index < items.count,
+              let changed = setting(items[index], at: rest, to: new) else {
+            return nil
+        }
+        items[index] = changed
+        return .array(items)
+    default:
+        return nil
+    }
+}
+
 /// The input of a golden "file" case: the copy at `path`, or the file the case carries.
 func caseFile(path: GoldenValue, inline: GoldenValue) throws -> JSONValue {
     if let named = path.text {

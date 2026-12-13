@@ -84,8 +84,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 163 today; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 6 today, since they run on the macos-26 job only).
+   in `tools/test-count.txt` (`tests.count`, 174 today; the UI tests have a count of their
+   own, `tools/ui-test-count.txt`, 7 today, since they run on the `ui` job only).
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
 8. **The picture tour is debug code.** Everything under `Tour/` is inside one `#if DEBUG`
@@ -165,10 +165,10 @@ change rarely.
   generates the project, builds Debug and Release unsigned for the simulator, takes the
   picture tour, prints the colors at named points, and uploads the small pictures:
   `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 app job also runs the phone
-  script's dry run and proves the path of its settings file, unsigned (M6). The macos-26
-  job then runs the UI test
-  (`tools/ui-test.sh`, on a simulator of its own, at most 15 minutes): the only step the two
-  jobs do not share.
+  script's dry run and proves the path of its settings file, unsigned (M6). The UI tests
+  run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
+  086baf3 (`tools/ui-test.sh`, two groups, My School's and the map's, each on a simulator of
+  its own, at most 15 minutes each).
 - **`ios-words-watch.yml`, iOS words watch** (Linux, under a minute). On a push that
   changes the site's code (`web/src/**`, `web/scripts/check-copy.mjs`), the pipeline's
   shared fixtures or the file itself: `sync-fixtures.mjs --check` and `gen-golden.mjs
@@ -241,7 +241,7 @@ the phone script's dry run under the Mac's own `/bin/bash` and the proof of the 
 file's path (M6); every tour screen says
 it is ready; the words of 22 iPhone pictures equal
 `tools/tour-words/` (23 pictures with the probe, whose file is printed only); the pixel
-lines; and, on the macos-26 job, the UI test. The words file of a picture is **the words its
+lines; and, on the `ui` job, the UI tests. The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
 screen. `tools/tour-words/system/` lists by hand the words iOS itself draws on each screen.
 Only `myschool.txt` lists any yet: the joiner iOS puts between the words of one element
@@ -578,7 +578,7 @@ may end in a space the draft draws, which `tools/.editorconfig` keeps editors fr
 The pixel lines are in the table under "The workflows".
 
 The UI test (`UITests/MySchoolTextTests.swift`, target `SnowlightUITests`; run by
-`tools/ui-test.sh` on the macos-26 job only, unsigned, on a simulator of its own) launches
+`tools/ui-test.sh` on the `ui` job only, unsigned, on a simulator of its own) launches
 the six pictures of S1 to S3 with the tour's arguments and reads every element's label and
 value, as VoiceOver groups them. Every grouping line of `tools/tour-words/ui/<picture>.txt`
 (one element per line, its model words separated by a tab, joined by the system's joiner)
@@ -588,7 +588,7 @@ one element (the name, then the chip), the district line, the school's name as a
 the status block as one element (the site's "Closed today" in place of the word, then the
 day, Posted and the details) and the season card as one; the map's ground, the marker, the
 stem, the grabber and the clock are decoration. The number of UI tests run must equal
-`tools/ui-test-count.txt` (6).
+`tools/ui-test-count.txt` (7, with the map's UI test of M3).
 
 ## On your iPhone (M6)
 
@@ -779,6 +779,8 @@ shape.
 | `ids` | `isSchoolId`, `parseSchoolId` | 60 |
 | `school-view` (M1) | `schoolStatus`, `schoolView`, `mapDay`, `litStatus`, with the two name tables empty | 4,008 |
 | `school-names` (M1) | `shownName`, `districtShown`, `schoolView`'s `name` and `campus`, with the name tables empty | 56 |
+| `map-view` (M3) | `viewLimits`, `constrainView`, `lngFromMercatorX`, `latFromMercatorY`, for the windows of `tools/map-windows.json` | 336 |
+| `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
 app's list of time zone names (421 today): Node's own names, `UTC` and the long US
@@ -810,12 +812,16 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 3,274,460 bytes in 22 files since M1 (at most 3,600,000
-bytes for the whole of M1, LEAD-RULINGS R20; no file over 700 KB), and making it takes about
-4 seconds.
+both together. The golden folder is 3,342,557 bytes in 24 files since step 1a of the route
+to the owner's phone (at most 3,750,000 bytes, the route's LR-15 as LEAD-RULINGS R26 accepted
+it, which raised R20's 3,600,000; no file over 700 KB), and making it takes about 4 seconds.
+The route's new families each have a cap of their own (LR-15), which the generator holds for
+each family it writes: `chance-view` 60,000 today; `school-chance` will have 40,000, `newer`
+15,000 and `details-shards` 25,000 when steps 1b, 1c and 7 add them; and `school-view` stays
+at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (1 today) and the sha256 over every family's cases. `--check` fails
+the app's rules version (4 today) and the sha256 over every family's cases. `--check` fails
 when the sha256 differs; writing keeps the number while the sha256 holds and raises it by one
 when not, and `State/RulesVersion.swift` must say the same number (`RulesVersionTests`).
 `school-view` reads the three tour fixtures (`Fixtures/tour/`), so a changed fixture changes
@@ -858,6 +864,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/SiteFormat.swift` | `format.number`, `clock`, `time`, `day`, `dayWithYear`, `liveAt`, `updatedAt`, `offline`, `posted`, `statusOn`, `delay`, `dismissal`, `chance`, `grades` (`copy-format.ts`); `weekday`, `chanceOn`, `chanceNumber`, `delayInstead` (`copy-chance.ts`); `dotted` | `ClockAndTimeTests`, `DaysTests`, `StampsTests`, `StatusOnTests`, `ShiftTests`, `ChanceWordsTests`, `GradesTests` |
 | `Words/DetailsWords.swift` | `detailsFormat.said` (`copy-details.ts`) | `DetailsWordsTests` |
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
+| `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1447-1576`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:749-752`), which days a posted row decides | `ChanceHeroTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
 | `State/SavedSchools.swift` | the app's own: ids only, at most five, each once, the first home | `SavedSchoolsTests` |
@@ -870,7 +877,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 131 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 174 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

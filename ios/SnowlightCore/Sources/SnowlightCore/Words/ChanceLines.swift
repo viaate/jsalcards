@@ -1,0 +1,51 @@
+// The chance section's headline (web/src/app/chance.ts `chanceView`, :1447-1576), ported for
+// the app's My School: of everything the site's chance section says, the four answers the app
+// reads (route-to-phone section 2, step 1a): the day the chance is for, the number, its line
+// ("Chance of no school Tuesday") and the chance of a late start instead. Held to the site,
+// string for string, by the golden family chance-view.json (ChanceHeroTests).
+//
+// The rest of the section (what moved it, the timeline, the night chart, the why, the
+// countdown) waits for the rest of M2: none of it reaches these four answers. Where the site
+// gives no section at all (no outlook, no day that is not decided or under way, a number or
+// a day its formatters refuse), there is no headline.
+//
+// Not public: no code outside SnowlightCore can name this table.
+
+/// The chance section's headline (chance.ts `ChanceView`'s `day`, `number`, `meaning` and
+/// `delay`).
+struct ChanceHeadline: Equatable {
+    /// The day the chance is for, YYYY-MM-DD, on the school's clock (`headlineDay`).
+    let day: String
+    /// "62", or "<1" and ">99" at the ends (`chanceFormat.chanceNumber`).
+    let number: ShownText
+    /// "Chance of no school Tuesday" (`chanceFormat.chanceOn`).
+    let meaning: ShownText
+    /// "21% chance of a late start instead" (`chanceFormat.delayInstead`), or nil where the
+    /// chance of a delay is under 1% or its formatter refuses it.
+    let delay: ShownText?
+}
+
+enum ChanceLines {
+    /// The headline of the site's chance section (chance.ts `chanceView`, :1447-1468 and
+    /// :1542-1555): nil where it gives no section (no outlook, no day that is not decided or
+    /// under way, or a number or a day its formatters refuse, `catch { return null; }`).
+    /// `decidedToday` and `decidedTomorrow` are the school panel's `decided`
+    /// (SchoolLines.decided).
+    static func headline(_ outlook: Outlook?, decidedToday: Bool, decidedTomorrow: Bool, now: Int64) -> ChanceHeadline? {
+        guard let forecast = headlineDay(outlook, decidedToday: decidedToday, decidedTomorrow: decidedTomorrow, now: now) else {
+            return nil
+        }
+        guard let number = try? SiteFormat.chanceNumber(forecast.noSchool),
+              let meaning = try? SiteFormat.chanceOn(forecast.day) else {
+            return nil
+        }
+        var delay: ShownText?
+        // `Math.round(forecast.delay * 100) >= 1`: for a number of 0 or more, Math.round's tie
+        // goes up, as here; a chance below 0 is never 1 or more either way.
+        if (forecast.delay * 100).rounded(.toNearestOrAwayFromZero) >= 1 {
+            // A delay its formatter refuses is no line (`catch { delay = null; }`).
+            delay = try? SiteFormat.delayInstead(forecast.delay)
+        }
+        return ChanceHeadline(day: forecast.day, number: number, meaning: meaning, delay: delay)
+    }
+}

@@ -1,18 +1,18 @@
 {"family": "map-day", "min_cases": 5000, "made_from": [
-{"path": "web/src/copy-format.ts", "sha256": "a19c5266de685ad8600f53e3b5166d52f290f9a190fc9fa8872c4712dd84fcf5"},
+{"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy.ts", "sha256": "6c6d5d00c61740f01f91a52008a3e5da8fe62568717da3b15abb7ae02bcc564b"},
-{"path": "web/src/data/closings.ts", "sha256": "150ec12054329619abec07769ad679439072640daf660320f9509fa8cf69fda8"},
+{"path": "web/src/data/closings.ts", "sha256": "a716a86823af6a035413282e86bdda27dd0d409908fe2b6c827c8a5a45d0f66a"},
 {"path": "web/src/data/directory.ts", "sha256": "424ee48b2d79d582a0e8fb5f9eb1d53c28a5824cdaeccee6a51f7f6223fe6072"},
 {"path": "web/src/data/files.ts", "sha256": "1f785b11bab70f12b76bfa683903db1201f291cb24b59550cf0134b0ecd8551b"},
-{"path": "web/src/data/forecast-detail.ts", "sha256": "bb6161145981e0867405d3a9fca1b2f92d74e81bb185b6e6c024e211ec84bf64"},
+{"path": "web/src/data/forecast-detail.ts", "sha256": "17626f95cb7a02121a919fb17091fd4ecf0d040e08db973c5ffebeffd95baa93"},
 {"path": "web/src/data/map-day.ts", "sha256": "c295f369bf6c1fe0a4e68f26dfb20721915223599871e423c87dfc4c65314c4e"},
 {"path": "web/src/data/night.ts", "sha256": "f0862bb40fe1bcce12ac7caa8584e951c3bb9f3ce7637bfcf5e57556161ea9a8"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
-{"path": "web/src/data/school-day.ts", "sha256": "d015420807c82be1503eeb83572789e6f9ddceccb3ec25a00a75a9389bd0effc"},
-{"path": "web/src/pwa/config.ts", "sha256": "32a0edbfe741d07be698698b26b3b2144e0e94105a9558d8653ae22487a753a1"},
+{"path": "web/src/data/school-day.ts", "sha256": "383a6df95d81e7e12cf77376616250524aad28564c8e38b660780770915d7d67"},
+{"path": "web/src/pwa/config.ts", "sha256": "30819e490a2364271e505a3392603c2d6f29659bc02098c162f63838ea41bcc5"},
 {"path": "web/src/state/filter.ts", "sha256": "6e6a2561a8f3b94464996b1f712c9bfe2fd9e98e2cb2b379da3de52af94a5ef6"},
 {"path": "web/src/state/instant.ts", "sha256": "844a49ecd1c2319c7b23907762646580a6605033fb67af098d477293b6745503"},
-{"path": "web/src/types/generated/index.ts", "sha256": "2752c5b36bf97a2ea6e9b31e66afe29a1727f49e25856fe421ddf817e4746d8c"}
+{"path": "web/src/types/generated/index.ts", "sha256": "62745f7dded17a06d2bde33809664a2b86414100a3b866148a2c6c9d88eb4903"}
 ], "cases": [
 [1793404800000,"America/New_York","2026-10-31",1793419200000,"2026-10-30","2026-10-30","2026-10-30","2026-10-30",false],
 [1793406600000,"America/New_York","2026-10-31",1793419200000,"2026-10-30","2026-10-30","2026-10-30","2026-10-30",false],

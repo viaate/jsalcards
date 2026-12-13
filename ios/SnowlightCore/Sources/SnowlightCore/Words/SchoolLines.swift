@@ -195,6 +195,16 @@ enum SchoolLines {
         return lines
     }
 
+    /// Which of a school's two days its status decides, so no chance is given for it
+    /// (school.ts `schoolLines`, :749-752): a day with a posted row, where the panel shows any
+    /// status line at all (none does where a formatter refuses them, `lines` empty: the days
+    /// are then not decided, which frees the chance). The site's "open" decides nothing; the
+    /// app has none (Days/SchoolDay.swift).
+    static func decided(_ status: SchoolStatus, lines: [SchoolStatusLine]) -> (today: Bool, tomorrow: Bool) {
+        let shown = lines.isEmpty == false
+        return (today: status.today != nil && shown, tomorrow: status.tomorrow != nil && shown)
+    }
+
     // What the school is -----------------------------------------------------------------
 
     /// What the school is, and its grades: "Private school · PK–12" (school.ts `kindOf`).

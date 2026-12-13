@@ -1,6 +1,6 @@
 {"family": "map-view", "min_cases": 320, "made_from": [
-{"path": "web/src/map/basemap/bounds.ts", "sha256": "8685783f2619ae216d04738de53e2fa26a8937e7c9883edf0aac3e9e92162f83"},
-{"path": "web/src/map/basemap/limits.ts", "sha256": "bfc6ae2f75033e1be77606c799043ca26061386b4a58f4eb556a440c24a41fb2"},
+{"path": "web/src/map/basemap/bounds.ts", "sha256": "98368121241ed871664a411c2947e9754a012dad963da2088b6c85039f6419de"},
+{"path": "web/src/map/basemap/limits.ts", "sha256": "5ad0cb3b7f7f3b646c82ed1d9469f0c68010582b45fa3ba13b1a27fa668b4c77"},
 {"path": "web/src/map/basemap/us-geo.ts", "sha256": "92b353a14fd2c21181edb432fd9c6149bb50dcce38eacaa6e1dfa4e0e01f63d1"},
 {"path": "web/src/map/basemap/us-reach.ts", "sha256": "dfaa4b75560b95c4b098349265e18ba169187c23e56aac92bfd74d6961efff49"},
 {"path": "web/src/map/glow/mercator.ts", "sha256": "77542c5e0139ad0237c0b1a697e27660c58e130b484d30fe00c40f8baa35682b"}
