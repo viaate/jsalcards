@@ -183,7 +183,10 @@ export interface TrialSide {
 export interface TrialRuleLine {
   readonly name: TrialRuleName;
   readonly met: boolean;
-  /** A count, a score, or [A, C] Brier scores; null where nothing is measured yet. */
+  /**
+   * A count, a score, or [A, C] Brier scores; on the measures line, how many measures the trial
+   * is ahead on; null where nothing is measured yet.
+   */
   readonly value: number | readonly [number | null, number | null] | null;
   /** The count it needs, where the condition is a count. */
   readonly need: number | null;
@@ -590,6 +593,8 @@ function ruleLine(raw: unknown): TrialRuleLine | null {
   const items = list(raw.value);
   let value: TrialRuleLine['value'] = num(raw.value);
   if (Array.isArray(raw.value)) value = [num(items[0]), num(items[1])];
+  // The measures line: how many the trial is ahead on, and those it is not.
+  if (isObject(raw.value)) value = num(raw.value.beats);
   const blocks = isObject(raw.value)
     ? kept(list(raw.value.blocks), (item) => text(item))
     : ([] as string[]);
@@ -776,6 +781,24 @@ export function trialOf(raw: unknown): Trial | null {
     servedShare: servedShareOf(raw.served_share),
     movedLast6: movedOf(raw.moved_last6),
   };
+}
+
+/**
+ * Whether a rule line has counted anything yet: a count above 0, a measured score, gain or range,
+ * or a measure the trial is or is not ahead on. One that has not is not yet met or not met:
+ * nothing is counted (CompetitorTrial.svelte says so), so a trial with no scored rows never reads
+ * as losing. A met line has counted, whatever it holds.
+ */
+export function ruleCounted(line: TrialRuleLine): boolean {
+  if (line.met) return true;
+  const { value } = line;
+  if (line.name === 'measures') {
+    return (typeof value === 'number' && value > 0) || line.blocks.length > 0;
+  }
+  if (value === null) return false;
+  // A count (a line with a need) counts from 1; a score or a gain counts as measured, 0 too.
+  if (typeof value === 'number') return line.need === null || value > 0;
+  return value[0] !== null || value[1] !== null;
 }
 
 /** Which of two values is better on a measure, or null where either is missing or they tie. */

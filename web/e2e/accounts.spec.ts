@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Browser, type Page, type Route } from '@playwright/test';
 import { build, preview, type PreviewServer } from 'vite';
 
+import { adminCopy } from '../src/copy-account';
 import { format } from '../src/copy-format';
 import { legalCopy } from '../src/copy-legal';
 
@@ -1446,6 +1447,76 @@ test.describe('the admin view with a directory', () => {
         .getByRole('cell')
         .first(),
     ).toHaveText('507');
+  });
+
+  test('the trial section before a row is scored says nothing is counted yet, and A is the default', async ({
+    browser,
+  }) => {
+    // A teammate read the trial's first days as C doing badly and A taking the lead: every rule
+    // line said "Not met" with nothing counted, under a big A. SYNTHETIC: the made-up scoreboard
+    // with a trial key as the score run writes it the day after the trial began, checked through
+    // that day with no row scored. With SNOWLIGHT_TRIAL_SHOTS set, the section as shown.
+    test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin view');
+    const board = JSON.parse(
+      readFileSync(path.join(WEB, 'e2e/fixtures/competitor-scoreboard.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    const count = (name: string, need: number) => ({ met: false, name, need, value: 0 });
+    const none = (name: string, value: unknown) => ({ met: false, name, need: 'x', value });
+    const trial = {
+      start: '2026-12-10T03:00:00Z',
+      since: '2026-12-10T03:00:00Z',
+      checked_through: '2026-12-10',
+      rows: 0,
+      closed_district_days: 0,
+      closing_storms: [],
+      mo_closing_storms: [],
+      board: { rows: 0 },
+      rule: [
+        count('closing_storms', 8),
+        count('closed_district_days', 300),
+        count('mo_closing_storms', 2),
+        none('measures', { beats: 0, blocks: [] }),
+        none('gain_storms', null),
+        none('gain_days', null),
+        none('missouri', [null, null]),
+        none('last6', [null, null]),
+      ],
+      served: 'A',
+      serving: 'A',
+      kill_switch: 'auto',
+      history: [],
+      note: null,
+      hold: null,
+      gave_up: [],
+    };
+    const body = JSON.stringify({ ...board, trial });
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    await openCompetitor(page, new StubApi(), (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body }),
+    );
+    const copy = adminCopy.competitor.trial;
+    const section = page.getByTestId('competitor-trial');
+    await expect(section).toBeVisible({ timeout: 20_000 });
+    const tile = section.getByTestId('competitor-trial-switch');
+    await expect(tile.locator('.value')).toHaveText('A');
+    await expect(tile.locator('.label')).toHaveText(
+      'The switch’s default until the rule below is met',
+    );
+    const states = section.getByTestId('competitor-trial-rule').locator('tbody tr td:last-child');
+    await expect(states).toHaveText(Array<string>(8).fill('Nothing counted yet'));
+    await expect(section).not.toContainText(copy.notMet);
+    await expect(section).toContainText(copy.none);
+    const shots = process.env.SNOWLIGHT_TRIAL_SHOTS ?? '';
+    if (shots !== '') {
+      mkdirSync(shots, { recursive: true });
+      await section.scrollIntoViewIfNeeded();
+      await section.screenshot({ path: path.join(shots, 'admin-trial-no-rows.png') });
+    }
+    await context.close();
   });
 
   // With SNOWLIGHT_COMPETITOR_BOARD (a scoreboard file) and SNOWLIGHT_COMPETITOR_SHOTS (a folder)

@@ -454,11 +454,18 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       },
       met: 'Met',
       notMet: 'Not met',
+      /** A rule line with nothing counted yet (a count of 0, or none measured): no verdict. */
+      nothingYet: 'Nothing counted yet',
       need: 'Needs',
       now: 'Now',
       blocks: 'Not ahead on',
       noBlock: 'None',
       switchSays: 'The switch says',
+      /**
+       * Under the switch's A while the rule decides, is not met and has not switched back this
+       * winter: A is where every trial starts, so it names no side as ahead.
+       */
+      switchDefault: 'The switch’s default until the rule below is met',
       since: 'Since',
       ruleMet: 'The rule is met. The pass serves the trial only while every check on it holds.',
       serving: 'The newest issue served',

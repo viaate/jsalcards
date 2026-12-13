@@ -306,7 +306,11 @@ for A and C on the rule's rows with the calls at 50%, 90% and 99% and each measu
 rows, closing storms and closed district-days, the Brier gain with its 90% ranges over storms and
 over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B and C on the board's
 own rows, the rule's checklist (each condition met or not, now and what it needs) and the
-switches. When the switch state says C it adds "The rule is met. The pass serves the trial only
+switches. A condition with nothing counted yet (a count of 0, or no score, gain or measure compared)
+says "Nothing counted yet", never "Not met", and the switch's A, while the rule decides, is not met
+and has not switched back this winter, says "The switch’s default until the rule below is met":
+before its first scored row the trial once read as losing, with every line "Not met" under a big A
+(Dec 11). When the switch state says C it adds "The rule is met. The pass serves the trial only
 while every check on it holds." A scoreboard from before stage 2 (no `parity`, no `serving`) reads
 as it did, without those parts.
 

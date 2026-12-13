@@ -4,6 +4,7 @@
     PARITY_VERDICTS,
     TRIAL_MEASURES,
     better,
+    ruleCounted,
     type Trial,
     type TrialMeasure,
     type TrialRuleLine,
@@ -54,6 +55,8 @@
 
   function now(line: TrialRuleLine): string {
     const found = line.value;
+    // Nothing counted on the line yet: no "None" ahead or behind, no empty scores, only its count.
+    if (!ruleCounted(line)) return found === 0 && line.need !== null ? accountFormat.number(0) : '';
     if (line.name === 'measures') {
       return line.blocks.length === 0
         ? copy.noBlock
@@ -67,6 +70,26 @@
     }
     return `${copy.a} ${brier(found[0])} · ${copy.c} ${brier(found[1])}`;
   }
+
+  /** The rule line's state: met, not met, or nothing counted yet (never "Not met" for none). */
+  function state(line: TrialRuleLine): string {
+    if (line.met) return copy.met;
+    return ruleCounted(line) ? copy.notMet : copy.nothingYet;
+  }
+
+  /**
+   * Under the switch's A, while the rule decides, some line of it is not met and it has not
+   * switched back this winter: A is where the trial starts, the default until the rule is met,
+   * never a side named ahead. A met rule waiting on its second look says only what the switch says.
+   */
+  const switchLabel = $derived(
+    trial.served === 'A' &&
+      trial.killSwitch !== 'off' &&
+      trial.history.at(-1)?.action !== 'revert' &&
+      trial.rule.some((line) => !line.met)
+      ? copy.switchDefault
+      : copy.switchSays,
+  );
 </script>
 
 <section class="trial" data-testid="competitor-trial">
@@ -77,8 +100,8 @@
     <p class="muted">{copy.failed}</p>
   {/if}
   <div class="tiles">
-    <div class="tile">
-      <span class="value">{trial.served ?? ''}</span><span class="label">{copy.switchSays}</span>
+    <div class="tile" data-testid="competitor-trial-switch">
+      <span class="value">{trial.served ?? ''}</span><span class="label">{switchLabel}</span>
     </div>
     {#if trial.since !== null}
       <div class="tile">
@@ -384,7 +407,7 @@
             <th scope="row">{copy.rules[line.name]}</th>
             <td>{now(line)}</td>
             <td>{line.need === null ? '' : accountFormat.number(line.need)}</td>
-            <td class:best={line.met}>{line.met ? copy.met : copy.notMet}</td>
+            <td class:best={line.met} class:muted={!ruleCounted(line)}>{state(line)}</td>
           </tr>
         {/each}
       </tbody>
