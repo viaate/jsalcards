@@ -123,6 +123,48 @@ function watch(page: Page): Watch {
   return { problems, requests };
 }
 
+/** Every request of `page` that failed, as "<error> <url>", in order: what a failed wait says. */
+function failedRequests(page: Page): string[] {
+  const failed: string[] = [];
+  page.on('requestfailed', (request) => {
+    failed.push(`${request.failure()?.errorText ?? ''} ${request.url()}`);
+  });
+  return failed;
+}
+
+/**
+ * `error`, a wait on `page` that failed, with what the page itself shows of why: whether it has
+ * a panel at all, its worker, the style sheets that have not loaded, its failed requests and its
+ * problems (test-only: the page is read as the test fails).
+ */
+async function withPageState(
+  error: unknown,
+  page: Page,
+  failed: readonly string[],
+  problems: readonly string[],
+): Promise<unknown> {
+  const state = await page
+    .evaluate(() => ({
+      url: location.href,
+      ready: document.readyState,
+      panels: document.querySelectorAll('aside.detail').length,
+      headlines: [...document.querySelectorAll('aside.detail .status .headline')].map(
+        (line) => line.textContent,
+      ),
+      controlled: navigator.serviceWorker.controller !== null,
+      unstyled: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+        .filter((link) => link.sheet === null)
+        .map((link) => link.href),
+    }))
+    .catch((reason: unknown) => String(reason));
+  const said = `\nThe page as the wait failed: ${JSON.stringify(state)}\nIts failed requests: ${JSON.stringify(failed)}\nIts problems: ${JSON.stringify(problems)}`;
+  if (error instanceof Error) {
+    error.message += said;
+    return error;
+  }
+  return new Error(`${String(error)}${said}`);
+}
+
 /**
  * Stops the page's calendar at `now`, and nothing else: `new Date()` and `Date.now()` give `now`,
  * while timers, animation frames and performance.now run as they do. page.clock fakes those too,
@@ -6266,10 +6308,15 @@ test.describe('with data staged', () => {
     // the fold as the sheet opens, and the buttons come after it.
     const stormy = await context.newPage();
     const stormProblems = watch(stormy).problems;
+    const stormFailed = failedRequests(stormy);
     await stormy.clock.setFixedTime(SYNTHETIC_NOW);
     await stormy.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
     const panel = stormy.locator('aside.detail');
-    await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
+    await expect(panel.locator('.status .headline'))
+      .toHaveText([copy.statusLine.delayed.today])
+      .catch(async (error: unknown) => {
+        throw await withPageState(error, stormy, stormFailed, stormProblems);
+      });
     await expect(panel).toHaveAttribute('data-detent', 'open');
     await expect.poll(async () => (await panel.boundingBox())?.y).toBeCloseTo(opensAt, 0);
     const bottomOf = async (selector: string): Promise<number> => {
