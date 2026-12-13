@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { lateCode } from '../late-code';
+import { downloads, lateCode } from '../late-code';
 import { lateFiles } from '../late-formats';
 
 beforeEach(() => {
@@ -68,6 +68,63 @@ describe('lateFiles', () => {
   });
 });
 
+describe('downloads', () => {
+  /** A response whose body comes a piece at a time, as `push` hands them, until `end`. */
+  function coming(): { response: Response; push: () => void; end: () => void } {
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start(each) {
+        controller = each;
+      },
+    });
+    return {
+      response: new Response(body),
+      push: () => controller?.enqueue(new Uint8Array([1])),
+      end: () => controller?.close(),
+    };
+  }
+
+  it('joins a download still coming rather than ask again, and asks again, past the cache, for one that has stalled', async () => {
+    let now = 0;
+    const answers = [coming(), coming()];
+    const fetches: [string, RequestInit][] = [];
+    const fetchImpl = vi.fn((url: string, init: RequestInit) => {
+      fetches.push([url, init]);
+      return Promise.resolve(answers[fetches.length - 1]?.response ?? new Response('x'));
+    });
+    const get = downloads(fetchImpl, () => now, 2_000);
+    const first = get(A, 0);
+    await vi.advanceTimersByTimeAsync(0);
+    // Still coming, a piece a second: a later try joins it.
+    now = 1_500;
+    answers[0]?.push();
+    await vi.advanceTimersByTimeAsync(0);
+    now = 3_000;
+    expect(get(A, 1)).toBe(first);
+    expect(fetches).toHaveLength(1);
+    // Nothing more of it for two seconds: stalled, so the next try asks again, past the cache.
+    now = 3_600;
+    const second = get(A, 2);
+    expect(second).not.toBe(first);
+    expect(fetches).toEqual([
+      [A, {}],
+      [A, { cache: 'reload' }],
+    ]);
+    answers[1]?.end();
+    await expect(second).resolves.toBeUndefined();
+  });
+
+  it('fails a try the server answers with an error or a wait it asks for, and takes a 404 as come', async () => {
+    const statuses = [503, 429, 404];
+    const get = downloads(() =>
+      Promise.resolve(new Response('', { status: statuses.shift() ?? 200 })),
+    );
+    await expect(get(A, 0)).rejects.toThrow('HTTP 503');
+    await expect(get(A, 1)).rejects.toThrow('HTTP 429');
+    await expect(get(A, 2)).resolves.toBeUndefined();
+  });
+});
+
 describe('lateCode', () => {
   it('imports the module only once its files have come, and once for every call', async () => {
     const steps: string[] = [];
@@ -132,10 +189,11 @@ describe('lateCode', () => {
     expect(imports).toBe(1);
     links[0]?.dispatchEvent(new Event('error'));
     await vi.advanceTimersByTimeAsync(1_000);
-    // A new element in the failed one's place, fetched afresh; the import waits for it.
+    // A new element in the failed one's place, under an address of its own, so it is fetched
+    // afresh; the import waits for it.
     const again = document.head.querySelector('link');
     expect(again).not.toBe(links[0]);
-    expect(again?.href).toBe('https://snow.test/assets/panel-1234567.css');
+    expect(again?.href).toBe('https://snow.test/assets/panel-1234567.css?retry=1');
     expect(links[0]?.isConnected).toBe(false);
     expect(imports).toBe(1);
     expect(await settled(loading)).toBe(false);
@@ -145,6 +203,74 @@ describe('lateCode', () => {
     expect(document.head.querySelectorAll('link')).toHaveLength(1);
     // A sheet that failed loses nothing: the page is not loaded again.
     expect(lost).not.toHaveBeenCalled();
+  });
+
+  /** A module whose import adds a style sheet first, as Vite's helper does, and waits for it. */
+  function styled(): {
+    load: () => Promise<string>;
+    links: HTMLLinkElement[];
+    imports: () => number;
+  } {
+    const links: HTMLLinkElement[] = [];
+    let imports = 0;
+    const load = lateCode(
+      [],
+      () => {
+        imports += 1;
+        if (imports > 1) return Promise.resolve('panel');
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://snow.test/assets/panel-1234567.css';
+        document.head.append(link);
+        links.push(link);
+        return new Promise<string>((resolve, reject) => {
+          link.addEventListener('load', () => {
+            resolve('panel');
+          });
+          link.addEventListener('error', () => {
+            reject(new Error('Unable to preload CSS'));
+          });
+        });
+      },
+      { fetchFiles: () => Promise.resolve(), lost: vi.fn() },
+    );
+    return { load, links, imports: () => imports };
+  }
+
+  it('adds a style sheet that never answers again, under an address of its own, once a try has gone past its deadline', async () => {
+    const { load, links, imports } = styled();
+    const loading = load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(imports()).toBe(1);
+    // The sheet's request has stalled: nothing for two seconds (TRY_TIMES.deadline), and the
+    // next try a second after that.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(document.head.querySelectorAll('link')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const sheets = [...document.head.querySelectorAll('link')];
+    expect(sheets.map((link) => link.href)).toEqual([
+      'https://snow.test/assets/panel-1234567.css',
+      'https://snow.test/assets/panel-1234567.css?retry=1',
+    ]);
+    expect(await settled(loading)).toBe(false);
+    sheets[1]?.dispatchEvent(new Event('load'));
+    expect(await loading).toBe('panel');
+    // The stalled one goes once the other is in: every sheet the page holds has loaded.
+    expect(links[0]?.isConnected).toBe(false);
+    expect([...document.head.querySelectorAll('link')]).toEqual([sheets[1]]);
+    expect(imports()).toBe(2);
+  });
+
+  it('keeps a slow sheet that loads first, and drops the one added beside it', async () => {
+    const { load, links } = styled();
+    const loading = load();
+    await vi.advanceTimersByTimeAsync(3_000);
+    const added = document.head.querySelectorAll('link')[1];
+    expect(added?.href).toBe('https://snow.test/assets/panel-1234567.css?retry=1');
+    links[0]?.dispatchEvent(new Event('load'));
+    expect(await loading).toBe('panel');
+    expect(added?.isConnected).toBe(false);
+    expect([...document.head.querySelectorAll('link')]).toEqual([links[0]]);
   });
 
   it('keeps no failure: a call after one that could not bring the module starts again', async () => {

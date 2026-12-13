@@ -8,82 +8,168 @@
  * for a module preload that failed, which Vite's preload helper adds for each
  * file of a module's chunks as it imports it. So the files of the module's
  * chunks that the page may not have yet (tools/chunk-url.ts chunkFiles) are
- * fetched first, each again after a failed or stalled download (lateFiles in
- * late-formats.ts, as the formatters are), and the module is imported,
- * through the build's own import, only once each has come into the browser's
- * cache.
+ * fetched first, each again after a failed or stalled download, or a
+ * server's error (lateFiles in late-formats.ts, as the formatters are; a
+ * download still coming is waited for, not asked for again: downloads), and
+ * the module is imported, through the build's own import, only once each has
+ * come into the browser's cache.
  *
  * Its style sheets are named only once the chunks are written, so Vite's
  * helper adds them as the module is imported, and asks for none of them again:
- * one that fails fails the import, and a later import of the module would go
- * on without it. So the sheets the first import adds are kept, and before a
- * later try imports the module again (app/tries.ts), one that failed is added
- * again and waited for, as is one still loading. A module the browser keeps
- * failed all the same fails each later try at once, asking for nothing: its
- * own request failed after its files had come (a worker stopped as it
+ * one that fails fails the import, one that never answers holds it, and a
+ * later import of the module would go on without it. So the sheets the first
+ * import adds are kept, and before a later try imports the module again
+ * (app/tries.ts, a try's deadline past or a try failed), each one not loaded
+ * yet is added again under an address of its own, beside one still loading,
+ * and the first of its links to load is waited for. A module the browser
+ * keeps failed all the same fails each later try at once, asking for nothing:
+ * its own request failed after its files had come (a worker stopped as it
  * answered, or a server that has the browser ask again for a file it has),
- * and nothing but a new page has it, so the page loads again, once in the
- * tab's session (index.html snowlightLost).
+ * and nothing but a new page has it, so the page loads again, though not
+ * twice in a row (index.html snowlightLost).
  */
 
+import { noAnswer } from '../data/files';
 import { lateFiles } from './late-formats';
-import { tries } from './tries';
+import { TRY_TIMES, tries } from './tries';
 import type { TryTimes } from './tries';
 
-/** A style sheet the module's import added, and whether it has loaded (false: it failed). */
+/**
+ * A style sheet the module's import added: its link, and those added again for it after one
+ * failed or went past a try's deadline (app/tries.ts) without loading.
+ */
 interface Sheet {
-  readonly link: HTMLLinkElement;
-  readonly loaded: Promise<boolean>;
+  /** Settles once one of its links has loaded; rejects once every one added so far has failed. */
+  ready(): Promise<void>;
+  /**
+   * Adds it again after its last link, under an address of its own (`?retry=<attempt>`), so the
+   * browser fetches it afresh rather than join a request that has stalled; unless one of its
+   * links has loaded. The links that failed go then; one still loading stays, and may yet win.
+   */
+  again(attempt: number): void;
 }
 
-function watchSheet(link: HTMLLinkElement): Sheet {
+function watchSheet(first: HTMLLinkElement): Sheet {
+  /** Its links in the page, in their order; the one that loaded alone, once one has. */
+  let links = [first];
+  const failed = new Set<HTMLLinkElement>();
+  let loaded = false;
+  const waiting = new Set<() => void>();
+  const watch = (link: HTMLLinkElement): void => {
+    link.addEventListener('load', () => {
+      if (loaded) {
+        link.remove();
+        return;
+      }
+      loaded = true;
+      // In: the others for it, failed or still loading, go.
+      for (const other of links) if (other !== link) other.remove();
+      links = [link];
+      for (const hear of [...waiting]) hear();
+    });
+    link.addEventListener('error', () => {
+      failed.add(link);
+      for (const hear of [...waiting]) hear();
+    });
+  };
+  watch(first);
   return {
-    link,
-    loaded: new Promise((resolve) => {
-      link.addEventListener('load', () => {
-        resolve(true);
-      });
-      link.addEventListener('error', () => {
-        resolve(false);
-      });
-    }),
+    ready: () =>
+      new Promise((resolve, reject) => {
+        const hear = (): void => {
+          if (loaded) resolve();
+          else if (links.every((link) => failed.has(link))) {
+            reject(new Error(`Snowlight: the style sheet ${first.href} did not load`));
+          } else return;
+          waiting.delete(hear);
+        };
+        waiting.add(hear);
+        hear();
+      }),
+    again(attempt) {
+      if (loaded) return;
+      const link = first.cloneNode() as HTMLLinkElement;
+      const address = new URL(first.href);
+      address.searchParams.set('retry', String(attempt));
+      link.href = address.href;
+      watch(link);
+      // Where its rules would have come: after its last link, the cascade as it was (or last in
+      // the head, should that link have been taken out of the page).
+      const last = links.at(-1);
+      if (last?.isConnected === true) last.after(link);
+      else first.ownerDocument.head.append(link);
+      for (const gone of failed) gone.remove();
+      links = [...links.filter((each) => !failed.has(each)), link];
+      failed.clear();
+    },
   };
 }
 
+/** A download a try started, and when the last of its answer came, by `clock`. */
+interface Download {
+  readonly done: Promise<unknown>;
+  heard: number;
+}
+
 /**
- * Settles once every sheet has loaded: one that failed is added again in its
- * place (a new element, which the browser fetches afresh), once, whichever
- * try gets to it first. Rejects when a sheet fails again.
+ * The way lateCode fetches a module's files (lateFiles' get): the file at `url`, at a try counted
+ * from 0, into the browser's cache. A later try joins a download of the file an earlier one
+ * started that is still coming: one that has had some of its answer within the last `quiet` ms
+ * (TRY_TIMES.deadline, the time a try has before the next is set going beside it), so a slow link
+ * downloads each file once. One that has had none for that long (a request that has stalled) is
+ * asked for again, past the browser's cache, as lateFiles' own get asks. A server's error, or a
+ * wait it asks for, is no answer (data/files.ts noAnswer): the try fails, and the next asks again.
  */
-async function restyle(sheets: Sheet[]): Promise<void> {
-  await Promise.all(
-    sheets.map(async (sheet, i) => {
-      if (await sheet.loaded) return;
-      if (sheets[i] === sheet) {
-        const again = watchSheet(sheet.link.cloneNode() as HTMLLinkElement);
-        sheets[i] = again;
-        sheet.link.replaceWith(again.link);
-      }
-      const current = sheets[i];
-      if (current !== undefined && !(await current.loaded)) {
-        throw new Error(`Snowlight: the style sheet ${current.link.href} did not load`);
-      }
-    }),
-  );
+export function downloads(
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
+    fetch(url, init),
+  clock: () => number = () => performance.now(),
+  quiet: number = TRY_TIMES.deadline,
+): (url: string, attempt: number) => Promise<unknown> {
+  const going = new Map<string, Download>();
+  return (url, attempt) => {
+    const earlier = going.get(url);
+    if (earlier !== undefined && clock() - earlier.heard < quiet) return earlier.done;
+    const download: Download = {
+      heard: clock(),
+      done: fetchImpl(url, attempt > 0 ? { cache: 'reload' } : {})
+        .then(async (response) => {
+          download.heard = clock();
+          if (noAnswer(response.status)) {
+            await response.body?.cancel();
+            throw new Error(`${url}: HTTP ${String(response.status)}`);
+          }
+          const reader = response.body?.getReader();
+          for (;;) {
+            const piece = await reader?.read();
+            if (piece === undefined || piece.done) return;
+            download.heard = clock();
+          }
+        })
+        .finally(() => {
+          if (going.get(url) === download) going.delete(url);
+        }),
+    };
+    going.set(url, download);
+    return download.done;
+  };
 }
 
 export interface LateCodeOptions {
   /** Stops the tries: the page has gone. */
   readonly signal?: AbortSignal;
   readonly times?: TryTimes;
-  /** Settles once each file has come; by default fetched until it has (lateFiles). */
+  /**
+   * Settles once each file has come; by default fetched until it has (lateFiles), a download
+   * still coming joined rather than asked for again (downloads).
+   */
   readonly fetchFiles?: (files: readonly string[]) => Promise<unknown>;
   /** Where Vite's helper adds the module's style sheets: the page's head. */
   readonly head?: HTMLElement;
   /**
    * Hears that the module is lost to the page: a later try failed with every style sheet in, so
-   * its own request failed after its files had come. By default the page loads again, once in
-   * the tab's session (index.html snowlightLost).
+   * its own request failed after its files had come. By default the page loads again, though
+   * not twice in a row (index.html snowlightLost).
    */
   readonly lost?: (error: unknown) => void;
 }
@@ -104,7 +190,7 @@ export function lateCode<T>(
   const {
     signal,
     times,
-    fetchFiles = (urls) => lateFiles(urls, undefined, signal),
+    fetchFiles = (urls) => lateFiles(urls, undefined, signal, downloads()),
     lost = (error) => {
       self.snowlightLost(error);
     },
@@ -113,7 +199,9 @@ export function lateCode<T>(
   let sheets: Sheet[] = [];
   const attempt = async (count: number): Promise<T> => {
     if (count > 0) {
-      await restyle(sheets);
+      // Each sheet not in yet is added again, beside any still loading, and waited for.
+      for (const sheet of sheets) sheet.again(count);
+      await Promise.all(sheets.map((sheet) => sheet.ready()));
       // Every sheet is in, and Vite's helper adds none again: a failure now is the module's own
       // request, which the browser keeps failed.
       return load().catch((error: unknown) => {
