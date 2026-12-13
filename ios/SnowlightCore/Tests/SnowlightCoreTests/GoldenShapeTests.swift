@@ -88,6 +88,10 @@ final class GoldenShapeTests: XCTestCase {
         try checkShape(GoldenFile.family("chance-view"), ["directory": 2, "file": 5, "answer": 3, "case": 9])
     }
 
+    func testNewer() throws {
+        try checkShape(GoldenFile.family("newer"), ["closings": 4, "predictions": 4, "pace": 2, "turn": 4])
+    }
+
     func testSchoolChance() throws {
         try checkShape(GoldenFile.family("school-chance"), ["fixture": 3, "predictions": 5, "record": 3, "latest": 4, "answer": 3, "case": 9])
     }

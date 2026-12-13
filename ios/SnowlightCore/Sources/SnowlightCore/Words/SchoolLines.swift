@@ -97,8 +97,10 @@ enum SchoolLines {
     /// A school's line for one of its days (school.ts `statusLine`, with no nearby reason):
     /// the status's line for today or tomorrow, the delay or dismissal, and the note of
     /// "Confirmed by our team", the reason and "Posted ..." on the viewer's clock (`zone`).
-    /// It throws where a formatter of the site's throws.
-    static func statusLine(_ row: StatusRow, on which: PostedDay, now: Int64, zone: String, date: String?) throws -> SchoolStatusLine {
+    /// With no viewer's clock (nil: the phone's zone is not on the app's list, route step
+    /// 1c), the note says no time at all, where the site would tell it in UTC. It throws
+    /// where a formatter of the site's throws.
+    static func statusLine(_ row: StatusRow, on which: PostedDay, now: Int64, zone: String?, date: String?) throws -> SchoolStatusLine {
         let words = SiteWords.statusLine(row.status)
         let shift = row.shiftMinutes.map { Double($0) }
         let clock = row.clockMinute.map { Double($0) }
@@ -122,8 +124,8 @@ enum SchoolLines {
         if let named = reason {
             notes.append(named)
         }
-        if let posted = row.announcedAt {
-            notes.append(try SiteFormat.posted(posted, zone: zone, now: now))
+        if let posted = row.announcedAt, let viewer = zone {
+            notes.append(try SiteFormat.posted(posted, zone: viewer, now: now))
         }
         return SchoolStatusLine(
             tone: row.status,
@@ -158,7 +160,7 @@ enum SchoolLines {
     /// day after tomorrow, dated in the site's words ("Closed Fri, Nov 13"). `today` is the
     /// school's today on its own clock, `zone` the viewer's clock. It throws where a
     /// formatter of the site's throws; the site then shows no status line at all.
-    static func statusLines(_ status: SchoolStatus, now: Int64, zone: String, today: String?, shown: String?) throws -> [SchoolStatusLine] {
+    static func statusLines(_ status: SchoolStatus, now: Int64, zone: String?, today: String?, shown: String?) throws -> [SchoolStatusLine] {
         var lines: [SchoolStatusLine] = []
         if let row = status.today {
             lines.append(try statusLine(row, on: PostedDay.today, now: now, zone: zone, date: today))

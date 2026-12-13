@@ -124,6 +124,28 @@ final class MySchoolClockTests: XCTestCase {
         }
     }
 
+    /// With the phone's zone off the app's list there is no viewer's clock (route step 1c):
+    /// no Posted time, where the site would tell it in UTC, and every other word the same.
+    func testNoViewersClock() throws {
+        XCTAssertEqual(MySchoolInput.viewerClock(phone: "America/Chicago"), "America/Chicago")
+        XCTAssertNil(MySchoolInput.viewerClock(phone: "Mars/Olympus"))
+        XCTAssertNil(MySchoolInput.viewerClock(phone: "america/chicago"), "a name off the list, letter for letter")
+        XCTAssertNil(MySchoolInput.viewerClock(phone: "*"))
+        let base = try fixture("tour-closed")
+        let none = MySchoolInput(closings: base.closings, predictions: base.predictions, season: base.season, school: base.school, record: base.record, schoolZone: base.schoolZone, viewerZone: nil, now: base.now)
+        let shown = mySchoolModel(base)
+        let blind = mySchoolModel(none)
+        XCTAssertNotNil(shown.posted?.posted)
+        XCTAssertNil(blind.posted?.posted, "no time without the viewer's clock")
+        XCTAssertNotEqual(blind.lead, shown.lead, "the posted time is part of the lead")
+        XCTAssertEqual(blind.posted?.day, shown.posted?.day)
+        XCTAssertEqual(blind.posted?.spoken, shown.posted?.spoken)
+        let words = shownTexts(in: shown).map { $0.drawnString }.filter { $0 != shown.posted?.posted?.drawnString }
+        XCTAssertEqual(shownTexts(in: blind).map { $0.drawnString }, words)
+        XCTAssertEqual(blind.held, shown.held)
+        XCTAssertEqual(blind.nextChange, shown.nextChange, "the clocks of the school are not the viewer's")
+    }
+
     func testAViewerZoneGivenToDecode() throws {
         let data = try FixtureFile.data("tour/tour-closed.json")
         let own = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil))

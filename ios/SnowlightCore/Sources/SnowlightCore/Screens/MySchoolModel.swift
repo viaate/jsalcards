@@ -168,8 +168,9 @@ private func statusKey(_ status: ClosingStatus) -> StatusKey {
 /// It throws where a formatter of the site's throws.
 private func postedOf(_ line: SchoolStatusLine, row: StatusRow, day: String, input: MySchoolInput) throws -> MySchoolModel.Posted {
     var posted: ShownText?
-    if let at = row.announcedAt {
-        posted = try SiteFormat.posted(at, zone: input.viewerZone, now: input.now)
+    // With no viewer's clock, no time is told (route step 1c).
+    if let at = row.announcedAt, let viewer = input.viewerZone {
+        posted = try SiteFormat.posted(at, zone: viewer, now: input.now)
     }
     let dayLine = try AppFormat.dayLine(day)
     return MySchoolModel.Posted(

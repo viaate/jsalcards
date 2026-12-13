@@ -26,8 +26,19 @@ public struct MySchoolInput {
     /// predictions file (`toldSchoolZone`); in M1 the fixture's.
     let schoolZone: String?
     /// The phone's zone, a name `isTimeZone` accepts: from M5 the device clock's; in M1 the
-    /// fixture's, or the tour's `tour.zone`.
-    let viewerZone: String
+    /// fixture's, or the tour's `tour.zone`. Nil where the phone's zone is not on the app's
+    /// list (`viewerClock(phone:)`): then no time is told on the viewer's clock, no Posted
+    /// time, rather than the site's fallback to UTC (route step 1c).
+    let viewerZone: String?
+
     /// The moment, as whole milliseconds since 1970 UTC.
     let now: Int64
+
+    /// The viewer's zone for the phone's own zone name (route step 1c): the name where the
+    /// app's zone check accepts it (`isTimeZone`, on the app's list and known to this
+    /// machine), else none. The site falls back to "UTC" (school.ts `viewerTimeZone`); the app
+    /// tells no viewer time instead.
+    static func viewerClock(phone name: String) -> String? {
+        return isTimeZone(name) ? name : nil
+    }
 }

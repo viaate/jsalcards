@@ -2066,6 +2066,91 @@ const FAMILIES = [
       ];
     },
   },
+  {
+    // Which live file the screen keeps, how often it reads each and when it shows again by
+    // the clock (route-to-phone step 1c): the site's own rules and numbers, for the app's
+    // LiveSchedule. The kinds of case:
+    // ["closings", prev, next, answer]: newerClosings(prev, next) for two closings files,
+    //   each the pipeline's file (prev: the examples file, next: the live golden file, so the
+    //   two are told apart) with its generated_at set to the stamp given, or null for none;
+    //   the answer "prev", "next" or null, as the file handed back;
+    // ["predictions", prev, next, answer]: newerPredictions the same way (prev: the examples
+    //   predictions file, next: the golden one);
+    // ["pace", {closingsEvery, closingsTimeout, chancesEvery, chancesTimeout, seasonEvery}]:
+    //   the site's LIVE_POLL_MS, LIVE_READ_TIMEOUT_MS, LIVE_SIDE_POLL_MS,
+    //   PREDICTIONS_READ_TIMEOUT_MS and SEASON_READ_MS, in milliseconds;
+    // ["turn", now, at, wait]: the site's turnTimer set to `at` (an instant, "NaN", or null for
+    //   none) at `now`: the wait it asks setTimeout for, in milliseconds, or null for no timer.
+    //   The timer is the site's own; setTimeout is a stand-in that only notes the wait.
+    family: 'newer',
+    minCases: 80,
+    maxBytes: 15_000,
+    modules: ['data/live.ts', 'data/season.ts', 'data/closings.ts', 'data/map-day.ts'],
+    cases: (site) => {
+      const live = site['data/live.ts'];
+      const { newerClosings, newerPredictions, turnTimer } = live;
+      const { SEASON_READ_MS } = site['data/season.ts'];
+      const { parseClosings } = site['data/closings.ts'];
+      const { parsePredictions } = site['data/map-day.ts'];
+      const STAMPS = [null, '2027-01-12T11:50:00Z', '2027-01-12T11:50:01Z', '2027-01-12T11:49:59Z', '2027-01-13T00:00:00Z', '2026-12-31T23:59:59Z'];
+      const PAIRS = [
+        ['closings', newerClosings, parseClosings, 'schemas/examples/synthetic-closings.json', 'live/golden/synthetic_closings.json'],
+        ['predictions', newerPredictions, parsePredictions, 'schemas/examples/synthetic-predictions.json', 'predict/golden/synthetic_predictions.json'],
+      ];
+      const cases = [];
+      for (const [kind, newer, parse, prevPath, nextPath] of PAIRS) {
+        const fileOf = (path, stamp) => {
+          if (stamp === null) return null;
+          const file = parse(changed(fixture(path), ['generated_at'], stamp));
+          if (file === null) throw new Stop(EXIT_CANNOT_LOAD, `newer: the site refuses ${path} stamped ${stamp}`);
+          return file;
+        };
+        for (const prevStamp of STAMPS) {
+          for (const nextStamp of STAMPS) {
+            const prev = fileOf(prevPath, prevStamp);
+            const next = fileOf(nextPath, nextStamp);
+            const kept = newer(prev, next);
+            cases.push([kind, prevStamp, nextStamp, kept === null ? null : kept === prev ? 'prev' : kept === next ? 'next' : 'neither']);
+          }
+        }
+      }
+      cases.push([
+        'pace',
+        {
+          closingsEvery: live.LIVE_POLL_MS,
+          closingsTimeout: live.LIVE_READ_TIMEOUT_MS,
+          chancesEvery: live.LIVE_SIDE_POLL_MS,
+          chancesTimeout: live.PREDICTIONS_READ_TIMEOUT_MS,
+          seasonEvery: SEASON_READ_MS,
+        },
+      ]);
+      // The turn timer's wait: the site's own timer, its setTimeout a stand-in that notes the
+      // wait it is asked for (and never runs anything).
+      const NOW = Date.parse('2027-01-12T11:55:00Z');
+      const MINUTE = MINUTE_MS;
+      const offsets = [null, NaN, -MINUTE, -1, 0, 1, MINUTE, HOUR_MS, 6 * HOUR_MS - 1, 6 * HOUR_MS, 6 * HOUR_MS + 1, 2 * DAY_MS];
+      const realSet = globalThis.setTimeout;
+      const realClear = globalThis.clearTimeout;
+      try {
+        for (const offset of offsets) {
+          let asked = null;
+          globalThis.setTimeout = (run, wait) => {
+            asked = wait;
+            return 0;
+          };
+          globalThis.clearTimeout = () => undefined;
+          const timer = turnTimer(() => undefined, () => NOW);
+          const at = offset === null ? null : NOW + offset;
+          timer.set(at === null ? null : new Date(at), new Date(NOW));
+          cases.push(['turn', NOW, at === null ? null : num(at), asked]);
+        }
+      } finally {
+        globalThis.setTimeout = realSet;
+        globalThis.clearTimeout = realClear;
+      }
+      return cases;
+    },
+  },
 ];
 
 class Stop extends Error {
