@@ -3020,61 +3020,93 @@ def pass_days(now: datetime, config: PredictConfig) -> tuple[date, date]:
     return forecast_days(now, config.serve.forecast_zone)
 
 
-def closed_districts(timeline: DayTimeline, model: ServeModel, share: float) -> frozenset[int]:
+def _alerted(weather: WeatherClass | None) -> bool:
+    """Whether a unit's class for a day is an alert class (``None``: not known, so it is not)."""
+    return weather is not None and weather is not WeatherClass.NONE
+
+
+def _no_school_schools(
+    timeline: DayTimeline, served: Container[int] | None = None
+) -> tuple[set[int], set[int]]:
+    """The schools (of ``served`` where given) whose last status on the timeline's day is closed
+    or remote: those for a weather reason, and those with no reason named."""
+    reasoned: set[int] = set()
+    unreasoned: set[int] = set()
+    start = 0
+    for school, count in zip(timeline.schools(), timeline.counts, strict=True):
+        last = start + count - 1
+        status, reason = timeline.statuses[last], timeline.reasons[last]
+        if (served is None or school in served) and status in NO_SCHOOL:
+            if reason in WEATHER_REASONS:
+                reasoned.add(school)
+            elif reason is None:
+                unreasoned.add(school)
+        start += count
+    return reasoned, unreasoned
+
+
+def _other_directory(timeline: DayTimeline, model: ServeModel) -> bool:
+    own = model.directory.content_sha256
+    return timeline.directory != model.directory.stamp or (
+        own is not None and timeline.content_sha256 is not None and timeline.content_sha256 != own
+    )
+
+
+def closed_districts(
+    timeline: DayTimeline,
+    model: ServeModel,
+    share: float,
+    classes: Sequence[WeatherClass | None] | None = None,
+) -> frozenset[int]:
     """The deployed districts that had no school for weather on the timeline's day: at least
-    ``share`` of their eligible schools ended the day closed or remote, for a weather reason
-    (a closing with no reason named is not counted).
+    ``share`` of their eligible schools ended the day closed or remote, for a weather reason,
+    or with no reason named on a day the district's weather class was an alert class (the
+    label rule, :func:`snowlight.predict.labels.weather_positive`). ``classes``: each deployed
+    district's class that day, in index order; a district whose class is not known (``None``,
+    or no ``classes``) counts only closings that name a weather reason.
 
     The timeline's school indexes must be the deployed directory's: the same stamp and, when
     both name one, the same content digest. An emptied timeline (no digest) holds no school.
 
     Raises:
-        ServeError: the timeline is for another directory and shows a weather closing (its
-            indexes cannot be read against this one: the pass goes dark rather than drop the
-            day after).
+        ServeError: the timeline is for another directory and shows a closing for a weather
+            reason (its indexes cannot be read against this one: the pass goes dark rather
+            than drop the day after). Closings with no reason named on such a timeline are
+            left out, as before.
+        ValueError: ``classes`` does not hold one class for each deployed district.
     """
-    closed: set[int] = set()
-    start = 0
-    for school, count in zip(timeline.schools(), timeline.counts, strict=True):
-        last = start + count - 1
-        status, reason = timeline.statuses[last], timeline.reasons[last]
-        if status in NO_SCHOOL and reason in WEATHER_REASONS:
-            closed.add(school)
-        start += count
-    own = model.directory.content_sha256
-    other = timeline.directory != model.directory.stamp or (
-        own is not None and timeline.content_sha256 is not None and timeline.content_sha256 != own
-    )
-    if other:
+    closed, unreasoned = _no_school_schools(timeline)
+    if _other_directory(timeline, model):
         if closed:
             raise ServeError(f"the day timeline of {timeline.day} indexes another directory")
         return frozenset()
+    if classes is not None and len(classes) != len(model.eligible):
+        raise ValueError("a class is needed for each deployed district")
+    alerted = closed | unreasoned
     found: set[int] = set()
     for index, schools in enumerate(model.eligible):
-        if schools.size and sum(1 for s in schools.tolist() if s in closed) >= share * schools.size:
+        if not schools.size:
+            continue
+        counted = alerted if classes is not None and _alerted(classes[index]) else closed
+        if sum(1 for s in schools.tolist() if s in counted) >= share * schools.size:
             found.add(index)
     return frozenset(found)
 
 
-def closed_private(timeline: DayTimeline, model: ServeModel) -> frozenset[int]:
+def closed_private(
+    timeline: DayTimeline,
+    model: ServeModel,
+    classes: Mapping[int, WeatherClass | None] | None = None,
+) -> frozenset[int]:
     """The served private schools (directory positions) that ended the timeline's day closed or
-    remote for a weather reason (a closing with no reason named is not counted). A timeline for
-    another directory gives none (:func:`closed_districts` darkens the pass for it when it shows
-    a closing)."""
+    remote for a weather reason, or with no reason named on a day the school's weather class
+    was an alert class (``classes``, by directory position; a school whose class is not known
+    counts only a weather reason). A timeline for another directory gives none
+    (:func:`closed_districts` darkens the pass for it when it shows a closing)."""
     private = model.private
-    own = model.directory.content_sha256
-    other = timeline.directory != model.directory.stamp or (
-        own is not None and timeline.content_sha256 is not None and timeline.content_sha256 != own
-    )
-    if private is None or other:
+    if private is None or _other_directory(timeline, model):
         return frozenset()
     served = frozenset(private.positions.tolist())
-    closed: set[int] = set()
-    start = 0
-    for school, count in zip(timeline.schools(), timeline.counts, strict=True):
-        last = start + count - 1
-        status, reason = timeline.statuses[last], timeline.reasons[last]
-        if school in served and status in NO_SCHOOL and reason in WEATHER_REASONS:
-            closed.add(school)
-        start += count
-    return frozenset(closed)
+    closed, unreasoned = _no_school_schools(timeline, served)
+    known = classes if classes is not None else {}
+    return frozenset(closed | {s for s in unreasoned if _alerted(known.get(s))})

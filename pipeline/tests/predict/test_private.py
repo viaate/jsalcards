@@ -23,7 +23,7 @@ from snowlight.predict.serve import (
     unit_classes,
 )
 from snowlight.predict.share import points_of, says_true
-from snowlight.predict.situations import SITUATIONS, Window
+from snowlight.predict.situations import SITUATIONS, WeatherClass, Window
 from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.predictions import MAX_OUTLOOKS, Forecast, PooledBase, PredictionsFile
 from snowlight.schemas.vocab import Reason, Status
@@ -234,6 +234,10 @@ def test_the_day_after_a_private_school_closed() -> None:
     )
     # SYNTHETIC: school 7 closed for snow; school 8 closed with no reason named (not counted).
     assert closed_private(timeline, model) == frozenset({7})
+    # With no reason named, school 8 counts on a day its class is an alert class only.
+    assert closed_private(timeline, model, {8: WeatherClass.ADVISORY}) == frozenset({7, 8})
+    assert closed_private(timeline, model, {8: WeatherClass.NONE}) == frozenset({7})
+    assert closed_private(timeline, model, {7: WeatherClass.ADVISORY}) == frozenset({7})
     lon, lat = world.lon_lat()
     index = UgcIndex.build(lon, lat, world.ugc_areas())
     days = pass_days(NOW, world.CONFIG)

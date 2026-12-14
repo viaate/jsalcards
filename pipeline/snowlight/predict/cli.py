@@ -134,7 +134,7 @@ from snowlight.predict.heights import (
     school_heights,
 )
 from snowlight.predict.labels import Outcome
-from snowlight.predict.live_labels import pending_tables, record_snapshots
+from snowlight.predict.live_labels import pending_tables, record_snapshots, snapshot_classes
 from snowlight.predict.live_reads import LiveReads
 from snowlight.predict.named_private import NAMED_PRIVATE_ENV, named_private
 from snowlight.predict.night_serve import (
@@ -218,10 +218,11 @@ from snowlight.predict.serve import (
     forecast_file,
     pass_days,
     reached_by,
+    school_classes,
     unit_classes,
     with_terms,
 )
-from snowlight.predict.situations import CLASS_BY_CODE, Window
+from snowlight.predict.situations import CLASS_BY_CODE, WeatherClass, Window
 from snowlight.predict.standing import full_records_read as standing_full_records
 from snowlight.predict.standing import guard as standing_guard
 from snowlight.predict.standing import path_of as standing_path
@@ -1944,7 +1945,7 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
             log = remember_products(run, feed, now, reach)
             built = _outlook_file(run, directory, counted, days, now, window, log)
         else:
-            built = _pass_file(run, model, days, now, classes, private_classes)
+            built = _pass_file(run, model, days, now, classes, private_classes, events=counted)
         checked(built.data)
     except DarkError as error:
         run._newer_code = isinstance(error, host_files.Refused) or error.reason is Dark.INVALID
@@ -2530,7 +2531,9 @@ def _outlook_file(  # noqa: PLR0913, PLR0917 - the pass, the directory, the aler
             _out(f"predict: {line}")
         return chances, at
 
-    built = _pass_file(run, model, days, now, classes, private_classes, outlook=outlook)
+    built = _pass_file(
+        run, model, days, now, classes, private_classes, outlook=outlook, events=counted
+    )
     built.log = log
     built.chances = holder.get("chances")
     return built
@@ -2711,16 +2714,18 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     private_classes: npt.NDArray[np.int64] | None,
     *,
     outlook: Callable[[dict[date, frozenset[int]]], tuple[Chances, datetime | None]] | None = None,
+    events: Sequence[LiveEvent] = (),
 ) -> _Made:
     """The pass's file within the size budget (:func:`fitted`), its bytes and gzip size, and
     the day-after sets it was made with; the host's files it reads (the last file, the day
     timelines, the opens) are read once. ``outlook``: the outlook's chances and its forecast's
     time from the day-after sets (the outlook on: the file carries its lines, and the reasons'
-    terms are not used)."""
+    terms are not used). ``events``: the alerts the pass remembers (a private school's class
+    the day before, :func:`_closed_on`)."""
     last = _last_file(run)
     timelines: dict[date, DayTimeline | None] = {}
     closed_on = _closed_on(run, model, timelines)
-    closed_schools = _closed_on(run, model, timelines, private=True)
+    closed_schools = _closed_on(run, model, timelines, private=True, events=events, now=now)
     said = _said_open(run, model, now)
     serve = run.config.serve
     forecasts: Forecasts = NO_FORECASTS
@@ -3416,20 +3421,60 @@ def _say_left_out(model: ServeModel) -> None:
         )
 
 
-def _closed_on(
+def _closed_on(  # noqa: PLR0913 - the pass, its model, the days read and the alerts
     run: Pass,
     model: ServeModel,
     timelines: dict[date, DayTimeline | None] | None = None,
     *,
     private: bool = False,
+    events: Sequence[LiveEvent] = (),
+    now: datetime | None = None,
 ) -> Callable[[date], frozenset[int] | None]:
     """The districts (or, ``private``, the private schools by directory position) closed for
     weather on a day, from the live ingest's day timeline on the host
     (``live/days/<day>.json``, S8-D). ``None`` only when the host holds no timeline for the
     day (none was published: no unit had the day off). A timeline that cannot be read or does
     not validate darkens the pass: a chance is never published from fewer inputs.
-    ``timelines`` keeps the days read, so the districts and the schools read each day once."""
+    ``timelines`` keeps the days read, so the districts and the schools read each day once.
+
+    A closing with no reason named counts on a day the unit's weather class was an alert class
+    (the label rule). A district's class is the one the passes took at its snapshot, 9 PM the
+    evening before (the state's snapshot record, as the labels read it); a private school's is
+    its class from the alerts the pass still remembers (``events``, as known at ``now``), since
+    no snapshot holds private schools. A class not known counts only a weather reason."""
     read = timelines if timelines is not None else {}
+    config = run.config
+    window = Window(
+        config.weather.window_from, config.weather.window_until, config.weather.snapshot_hour
+    )
+
+    def district_classes_on(day: date) -> list[WeatherClass | None]:
+        return snapshot_classes(
+            run.state.snapshots,
+            day,
+            content=learn.content_key(model.directory),
+            zones=model.time_zone,
+            window=window,
+            slack=timedelta(minutes=config.learn.snapshot_slack_minutes),
+        )
+
+    def private_classes_on(day: date) -> dict[int, WeatherClass | None]:
+        if model.private is None or now is None or not events:
+            return {}
+        found = school_classes(
+            model,
+            events,
+            run.ugc_index(model.directory),
+            [day],
+            now,
+            window,
+            run.school_heights(model.directory),
+            config.serve.elevation_margin_feet,
+        )
+        return {
+            position: WeatherClass(int(found[position, 0]))
+            for position in model.private.positions.tolist()
+        }
 
     def timeline_of(day: date) -> DayTimeline | None:
         if day in read:
@@ -3456,10 +3501,10 @@ def _closed_on(
         timeline = timeline_of(day)
         if timeline is None:
             return None
-        share = run.config.weather.covered_share
+        share = config.weather.covered_share
         if private:
-            return closed_private(timeline, model)
-        return closed_districts(timeline, model, share)
+            return closed_private(timeline, model, private_classes_on(day))
+        return closed_districts(timeline, model, share, district_classes_on(day))
 
     return closed
 

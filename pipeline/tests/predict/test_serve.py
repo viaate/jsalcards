@@ -292,6 +292,25 @@ def test_a_model_whose_served_sentence_would_be_false_is_refused(
     assert calls == [cells]
 
 
+def test_a_closing_with_no_reason_counts_on_an_alert_class_day() -> None:
+    """SYNTHETIC: school 4 (district 3's only school) closed with no reason named counts as a
+    weather closing on a day the district's class is an alert class, as the label rule does,
+    and never on a day with no alert or a class not known."""
+    built = model()
+    timeline = world.timeline()
+    calm: list[WeatherClass | None] = [WeatherClass.NONE] * 5
+    assert closed_districts(timeline, built, 0.5, calm) == frozenset({1})
+    advisory = [*calm[:3], WeatherClass.ADVISORY, calm[4]]
+    assert closed_districts(timeline, built, 0.5, advisory) == frozenset({1, 3})
+    unknown: list[WeatherClass | None] = [None] * 5
+    assert closed_districts(timeline, built, 0.5, unknown) == frozenset({1})
+    assert closed_districts(timeline, built, 0.5) == frozenset({1})
+    # A reasoned closing counts on any day, as before.
+    assert closed_districts(timeline, built, 0.5, [WeatherClass.NONE] * 5) >= frozenset({1})
+    with pytest.raises(ValueError, match="each deployed district"):
+        closed_districts(timeline, built, 0.5, [WeatherClass.ADVISORY])
+
+
 def test_the_day_after_comes_from_the_live_day_timeline() -> None:
     built = model()
     assert closed_districts(world.timeline(), built, 0.5) == frozenset({1})

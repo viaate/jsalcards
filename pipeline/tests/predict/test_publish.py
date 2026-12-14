@@ -12,7 +12,7 @@ import pytest
 
 from predict import world
 from snowlight.live.publishers import PublishError, blob_etag
-from snowlight.predict import cli
+from snowlight.predict import cli, learn
 from snowlight.predict.alerts_live import UgcIndex
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.inputs import directory_from_files, read_local
@@ -394,6 +394,32 @@ def test_a_pass_reads_the_day_after_from_the_hosts_day_timeline() -> None:
     assert closed(date(2026, 1, 2)) is None  # none published
     assert cli._closed_on(make_pass(None, mode=Mode.OFF), built)(date(2026, 1, 6)) is None
     assert cli.one_pass(run) == 0
+
+
+def test_the_day_after_counts_a_closing_with_no_reason_under_the_snapshot_s_alert_class() -> None:
+    """SYNTHETIC: school 4 (district 3) closed with no reason named on Jan 6. It counts once the
+    snapshot record the passes keep (the labels' own class) holds an alert class for district 3
+    that day, taken at its snapshot; a class taken too early, or none, leaves it out."""
+    host = MemoryHost()
+    host.files["v1/live/days/2026-01-06.json"] = world.timeline().to_json_bytes()
+    run = make_pass(host, directory=world.directory())
+    built = run.serve_model(world.directory())
+    assert cli._closed_on(run, built)(date(2026, 1, 6)) == frozenset({1})
+    content = learn.content_key(built.directory)
+    taken = dict.fromkeys(set(built.time_zone), "2026-01-06T02:30:00+00:00")
+    run.state.snapshots = {
+        "2026-01-06": {"content": content, "classes": "00010", "taken": taken},
+    }
+    assert cli._closed_on(run, built)(date(2026, 1, 6)) == frozenset({1, 3})
+    early = dict.fromkeys(set(built.time_zone), "2026-01-05T20:00:00+00:00")
+    run.state.snapshots = {
+        "2026-01-06": {"content": content, "classes": "00010", "taken": early},
+    }
+    assert cli._closed_on(run, built)(date(2026, 1, 6)) == frozenset({1})
+    run.state.snapshots = {
+        "2026-01-06": {"content": content, "classes": "00000", "taken": taken},
+    }
+    assert cli._closed_on(run, built)(date(2026, 1, 6)) == frozenset({1})
 
 
 def test_the_stamp_is_made_from_the_file_s_own_bytes() -> None:
