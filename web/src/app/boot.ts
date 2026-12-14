@@ -51,7 +51,7 @@ import type { MapFilter } from '../state/filter';
 import { createPinStore } from '../state/pin-store';
 import type { PinStore } from '../state/pin-store';
 import { EMPTY_STATE, sameState } from '../state/url';
-import type { Selection } from '../state/url';
+import type { Selection, SelectionKind } from '../state/url';
 import type { UrlStore } from '../state/url-store';
 import { PUBLISHED_PATHS } from '../types/generated';
 import type { DistrictId, LocalDate, SchoolId, UtcInstant } from '../types/generated';
@@ -334,22 +334,36 @@ export function boot(options: BootOptions): Services {
   let flight: MapView | null = null;
 
   // Each panel's code and its view's, loaded when first needed: its files fetched first, each
-  // again after a failed download, so one lost request never keeps it out (late-code.ts).
-  const late = { signal };
-  const schoolModule = lateCode(SCHOOL_FILES, () => import('./school'), late);
-  const schoolPanel = lateCode(DETAIL_PANEL_FILES, () => import('../ui/DetailPanel.svelte'), late);
-  const areaModule = lateCode(AREA_FILES, () => import('./area'), late);
-  const areaPanel = lateCode(AREA_PANEL_FILES, () => import('../ui/AreaPanel.svelte'), late);
-  const districtModule = lateCode(DISTRICT_FILES, () => import('./district'), late);
+  // again after a failed download, so one lost request never keeps it out (late-code.ts). The
+  // tries go on only while a panel that needs the code is open, and start again as the next
+  // asks: the page never loads again for a panel no longer open.
+  const late = (...kinds: SelectionKind[]) => ({
+    signal,
+    wanted: () => kinds.some((kind) => links.state.selection?.kind === kind),
+  });
+  const schoolModule = lateCode(
+    SCHOOL_FILES,
+    () => import('./school'),
+    late('school', 'zip', 'district'),
+  );
+  const schoolPanel = lateCode(
+    DETAIL_PANEL_FILES,
+    () => import('../ui/DetailPanel.svelte'),
+    late('school'),
+  );
+  const areaModule = lateCode(AREA_FILES, () => import('./area'), late('zip'));
+  const areaPanel = lateCode(AREA_PANEL_FILES, () => import('../ui/AreaPanel.svelte'), late('zip'));
+  const districtModule = lateCode(DISTRICT_FILES, () => import('./district'), late('district'));
   const districtHostModule = lateCode(
     DISTRICT_HOST_FILES,
     () => import('../ui/district-host'),
-    late,
+    late('district'),
   );
 
   /**
    * The area panel's code and the areas' reader, loaded when a ZIP code first opens: kept once
-   * in, and while on its way (its code is tried for until it comes).
+   * in, and while on its way (its code is tried for until it comes). Each ask is a call of its
+   * code's, which starts its tries again if they stopped with no panel open (late-code.ts).
    */
   let areaCode: Promise<{
     areas: AreaSource;
@@ -357,7 +371,8 @@ export function boot(options: BootOptions): Services {
     watch: (watchOptions: WatchAreaOptions) => () => void;
   }> | null = null;
   const loadAreaCode = (): NonNullable<typeof areaCode> => {
-    areaCode ??= formats.then(areaModule).then((module) => ({
+    const code = formats.then(areaModule);
+    areaCode ??= code.then((module) => ({
       areas: module.createAreaSource(data.files),
       bounds: module.areaBounds,
       watch: module.watchArea,
@@ -640,14 +655,16 @@ export function boot(options: BootOptions): Services {
 
   /**
    * The panel's code and the school records' reader, loaded when a school first opens: kept once
-   * in, and while on its way (its code is tried for until it comes).
+   * in, and while on its way (its code is tried for until it comes). Each ask is a call of its
+   * code's, which starts its tries again if they stopped with no panel open (late-code.ts).
    */
   let schoolCode: Promise<{
     source: DetailsSource;
     watch: (watchOptions: WatchOptions) => () => void;
   }> | null = null;
   const loadSchoolCode = (): NonNullable<typeof schoolCode> => {
-    schoolCode ??= formats.then(schoolModule).then((module) => ({
+    const code = formats.then(schoolModule);
+    schoolCode ??= code.then((module) => ({
       watch: module.watchSchool,
       source: module.createDetailsSource(data.files),
     }));
@@ -718,45 +735,47 @@ export function boot(options: BootOptions): Services {
       .catch(() => undefined);
   }
 
-  /** The district panel's code and its view's reader, loaded when a district first opens. */
+  /**
+   * The district panel's code and its view's reader, loaded when a district first opens. Each ask
+   * is a call of its code's, which starts its tries again if they stopped with no panel open.
+   */
   let districtCode: Promise<{
     host: DistrictPanelHost;
     watch: (watchOptions: WatchDistrictOptions) => () => void;
   } | null> | null = null;
   const loadDistrictCode = (): NonNullable<typeof districtCode> => {
-    districtCode ??= formats
-      .then(() => Promise.all([districtModule(), districtHostModule()]))
-      .then(
-        ([{ watchDistrict }, { startDistrictPanel }]) => {
-          if (aborted()) return null;
-          const host = startDistrictPanel(
-            document.querySelector<HTMLElement>('.stage') ?? document.body,
-            {
-              onclose: () => {
-                links.select(null);
-              },
-              // A school of its list opens as a pick of it on the map would.
-              onschool: ({ id, name, lon, lat }) => {
-                if (options.onSchool !== undefined) options.onSchool({ id, name, lon, lat });
-                else services.pick({ kind: 'school', id, lon, lat });
-              },
-              onchange: () => {
-                basemap?.controlsChanged();
-              },
+    const code = formats.then(() => Promise.all([districtModule(), districtHostModule()]));
+    districtCode ??= code.then(
+      ([{ watchDistrict }, { startDistrictPanel }]) => {
+        if (aborted()) return null;
+        const host = startDistrictPanel(
+          document.querySelector<HTMLElement>('.stage') ?? document.body,
+          {
+            onclose: () => {
+              links.select(null);
             },
-          );
-          signal.addEventListener('abort', () => {
-            host.destroy();
-          });
-          districtHost = host;
-          return { host, watch: watchDistrict };
-        },
-        () => {
-          // Its code could not load (offline, a deploy in flight): the next district asks again.
-          districtCode = null;
-          return null;
-        },
-      );
+            // A school of its list opens as a pick of it on the map would.
+            onschool: ({ id, name, lon, lat }) => {
+              if (options.onSchool !== undefined) options.onSchool({ id, name, lon, lat });
+              else services.pick({ kind: 'school', id, lon, lat });
+            },
+            onchange: () => {
+              basemap?.controlsChanged();
+            },
+          },
+        );
+        signal.addEventListener('abort', () => {
+          host.destroy();
+        });
+        districtHost = host;
+        return { host, watch: watchDistrict };
+      },
+      () => {
+        // Its code could not load (offline, a deploy in flight): the next district asks again.
+        districtCode = null;
+        return null;
+      },
+    );
     return districtCode;
   };
   /** The district the panel shows, for the day shown, and the function that stops reading it. */

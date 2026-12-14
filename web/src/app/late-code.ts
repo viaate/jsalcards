@@ -161,17 +161,27 @@ export interface LateCodeOptions {
   readonly times?: TryTimes;
   /**
    * Settles once each file has come; by default fetched until it has (lateFiles), a download
-   * still coming joined rather than asked for again (downloads).
+   * still coming joined rather than asked for again (downloads). `stop` ends its tries, as
+   * `waited` does when a later one finds no open panel waiting on the module.
    */
-  readonly fetchFiles?: (files: readonly string[]) => Promise<unknown>;
+  readonly fetchFiles?: (
+    files: readonly string[],
+    stop: AbortSignal,
+    waited: () => boolean,
+  ) => Promise<unknown>;
   /** Where Vite's helper adds the module's style sheets: the page's head. */
   readonly head?: HTMLElement;
   /**
    * Hears that the module is lost to the page: a later try failed with every style sheet in, so
-   * its own request failed after its files had come. By default the page loads again, though
-   * not twice in a row (index.html snowlightLost).
+   * its own request failed after its files had come, while an open panel waits on it. By default
+   * the page loads again, though not twice in a row (index.html snowlightLost).
    */
   readonly lost?: (error: unknown) => void;
+  /**
+   * Whether an open panel waits on the module: the tries go on only while one does, and the
+   * next call starts them again. By default, always.
+   */
+  readonly wanted?: () => boolean;
 }
 
 /**
@@ -180,32 +190,46 @@ export interface LateCodeOptions {
  * has. While the module cannot be had, the tries go on, each wait doubling up
  * to a while (app/tries.ts TRY_TIMES), until it is in or `signal` stops them;
  * none is kept failed (a `fetchFiles` that rejects is asked again at the next
- * call).
+ * call). A later try that finds no open panel waiting on it (`wanted`) stops
+ * them, so the page loads again for it only for a panel open now, never by
+ * itself; the next call starts them again where they stopped.
  */
 export function lateCode<T>(
   files: readonly string[],
   load: () => Promise<T>,
   options: LateCodeOptions = {},
 ): () => Promise<T> {
+  const get = downloads();
   const {
     signal,
     times,
-    fetchFiles = (urls) => lateFiles(urls, undefined, signal, downloads()),
+    fetchFiles = (urls, stop, waited) =>
+      lateFiles(urls, undefined, stop, (url, attempt) =>
+        attempt > 0 && !waited() ? new Promise<never>(() => undefined) : get(url, attempt),
+      ),
     lost = (error) => {
       self.snowlightLost(error);
     },
+    wanted = () => true,
   } = options;
   let held: Promise<T> | null = null;
   let sheets: Sheet[] = [];
+  /** The tries of the import made so far, in every run. */
+  let tried = 0;
+  /** Whether every file has come. */
+  let come = false;
+  /** Starts the tries again where they stopped, with no open panel waiting; null while they go. */
+  let idle: (() => void) | null = null;
   const attempt = async (count: number): Promise<T> => {
     if (count > 0) {
       // Each sheet not in yet is added again, beside any still loading, and waited for.
       for (const sheet of sheets) sheet.again(count);
       await Promise.all(sheets.map((sheet) => sheet.ready()));
       // Every sheet is in, and Vite's helper adds none again: a failure now is the module's own
-      // request, which the browser keeps failed.
+      // request, which the browser keeps failed. The page loads again for it, only while a
+      // panel waits on it.
       return load().catch((error: unknown) => {
-        lost(error);
+        if (wanted()) lost(error);
         throw error;
       });
     }
@@ -223,12 +247,43 @@ export function lateCode<T>(
       .map(watchSheet);
     return loading;
   };
+  /**
+   * Fetches the files, then imports the module, each tried until it comes (`win`); `lose` hears
+   * fetchFiles fail. Stops once a later try finds no open panel waiting on it, or `signal` goes.
+   */
+  const run = (win: (module: T) => void, lose: (error: unknown) => void): void => {
+    const stop = new AbortController();
+    const end = (): void => {
+      stop.abort();
+    };
+    signal?.addEventListener('abort', end);
+    /** Whether the tries go on: an open panel waits on the module; if none does, they stop. */
+    const waited = (): boolean => {
+      if (stop.signal.aborted) return false;
+      if (wanted()) return true;
+      end();
+      signal?.removeEventListener('abort', end);
+      idle = () => {
+        idle = null;
+        run(win, lose);
+      };
+      return false;
+    };
+    (come ? Promise.resolve() : fetchFiles(files, stop.signal, waited)).then(() => {
+      if (stop.signal.aborted) return;
+      come = true;
+      const attempts = tries(() => {
+        const count = tried++;
+        return count > 0 && !waited() ? new Promise<never>(() => undefined) : attempt(count);
+      }, times);
+      stop.signal.addEventListener('abort', attempts.stop);
+      void attempts.won.then(win);
+    }, lose);
+  };
   return () => {
     if (held === null) {
-      const made = fetchFiles(files).then(() => {
-        const attempts = tries(attempt, times);
-        signal?.addEventListener('abort', attempts.stop);
-        return attempts.won;
+      const made = new Promise<T>((resolve, reject) => {
+        run(resolve, reject);
       });
       held = made;
       // Kept only while it can still bring the module: a next call starts again.
@@ -236,6 +291,7 @@ export function lateCode<T>(
         if (held === made) held = null;
       });
     }
+    idle?.();
     return held;
   };
 }

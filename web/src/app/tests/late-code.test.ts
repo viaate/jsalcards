@@ -313,6 +313,88 @@ describe('lateCode', () => {
     expect(await settled(loading)).toBe(false);
   });
 
+  it('stops trying once no open panel waits on the module, never then telling the page it is lost, and tries again at the next call', async () => {
+    let open = true;
+    let imports = 0;
+    const lost = vi.fn();
+    const load = lateCode(
+      [],
+      () => {
+        imports += 1;
+        return Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+      },
+      { fetchFiles: () => Promise.resolve(), lost, wanted: () => open },
+    );
+    const loading = load();
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Lost while its panel is open: the page is told.
+    expect(imports).toBe(2);
+    expect(lost).toHaveBeenCalledTimes(1);
+    // The panel closes before the next try: no more tries, however long the page stays open.
+    open = false;
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(imports).toBe(2);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(await settled(loading)).toBe(false);
+    // A panel opens again and asks: the tries start again at once, the same promise.
+    open = true;
+    expect(load()).toBe(loading);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(imports).toBe(3);
+    expect(lost).toHaveBeenCalledTimes(2);
+    // And go on while it stays open.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(imports).toBe(4);
+  });
+
+  it('tells the page nothing of a try that fails once its panel has closed', async () => {
+    let open = true;
+    const imports: ((error: Error) => void)[] = [];
+    const lost = vi.fn();
+    const load = lateCode(
+      [],
+      () =>
+        new Promise<never>((_, reject) => {
+          imports.push(reject);
+        }),
+      { fetchFiles: () => Promise.resolve(), lost, wanted: () => open },
+    );
+    void load();
+    await vi.advanceTimersByTimeAsync(0);
+    imports[0]?.(new TypeError('Failed to fetch dynamically imported module'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(imports).toHaveLength(2);
+    // It fails only after the panel has closed: no panel waits on it now.
+    open = false;
+    imports[1]?.(new TypeError('Failed to fetch dynamically imported module'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('stops fetching its files once no open panel waits on the module, and fetches them again at the next call', async () => {
+    let open = true;
+    const fetches = vi.fn((): Promise<Response> =>
+      Promise.reject(new TypeError('Failed to fetch')),
+    );
+    vi.stubGlobal('fetch', fetches);
+    const imports = vi.fn(() => Promise.resolve('code'));
+    const load = lateCode([A], imports, { wanted: () => open });
+    const loading = load();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetches).toHaveBeenCalledTimes(2);
+    open = false;
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(fetches).toHaveBeenCalledTimes(2);
+    // Asked for again with a panel open: fetched again, and imported once it has come.
+    open = true;
+    fetches.mockImplementation(() => Promise.resolve(new Response('x')));
+    expect(load()).toBe(loading);
+    expect(await loading).toBe('code');
+    expect(fetches).toHaveBeenCalledTimes(3);
+    expect(imports).toHaveBeenCalledTimes(1);
+  });
+
   it('tells the page, by default, through the function its head sets (index.html)', async () => {
     const snowlightLost = vi.fn();
     vi.stubGlobal('snowlightLost', snowlightLost);

@@ -6812,6 +6812,66 @@ test.describe('with data staged', () => {
     await context.close();
   });
 
+  // A panel's code lost to the page for good (its import's own request fails every time), the
+  // page having loaded again for it once: the panel is closed, and eleven minutes pass. The page
+  // loads again for no panel the person no longer has open, however long it stays (late-code.ts
+  // wanted): its tries stopped as the panel closed. Opened again from search, the panel asks
+  // again, and the page loads again for it then, once.
+  test('a panel’s code lost to the page for good: closed, it loads the page again no more, and picked again eleven minutes later, it does, once', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const refused = chunkHolding(path.join(root, 'site'), 'src/ui/DetailPanel.svelte');
+    const context = await browser.newContext({
+      timezoneId: 'America/Chicago',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const { problems } = watch(page);
+    const loads: string[] = [];
+    page.on('load', () => loads.push(page.url()));
+    const refusals: string[] = [];
+    // Every import of the panel's code fails; the fetches before them come.
+    await page.route(refused, async (route) => {
+      if (route.request().resourceType() !== 'script') {
+        await route.fallback();
+        return;
+      }
+      refusals.push(route.request().url());
+      await route.abort('failed');
+    });
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+    // Lost, the page loaded again; lost again there, it stays.
+    await expect.poll(() => refusals.length, { timeout: 30_000 }).toBe(2);
+    await page.waitForTimeout(3_000);
+    expect(loads).toHaveLength(2);
+    // Closed, as Escape closes a school whose panel has yet to show.
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: 10_000 })
+      .toBeNull();
+    // Eleven minutes on, past the ten that keep the page from loading again, and more than the
+    // longest wait between two tries (app/tries.ts TRY_TIMES.longest) with no panel open.
+    await page.clock.setFixedTime(new Date(SYNTHETIC_NOW.getTime() + 11 * 60_000));
+    await page.waitForTimeout(40_000);
+    expect(loads).toHaveLength(2);
+    expect(refusals).toHaveLength(2);
+    // Opened again, picked from search: a panel waits on the code, so the page loads again for
+    // it, at the school's address, and once only.
+    const input = page.locator('input.search-input');
+    await input.click();
+    await input.pressSequentially('wrenwood', { delay: 20 });
+    await page.locator('[role="option"]').first().click();
+    await expect.poll(() => loads.length, { timeout: 30_000 }).toBe(3);
+    expect(new URL(loads[2] ?? '').searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expect.poll(() => refusals.length, { timeout: 30_000 }).toBe(3);
+    await page.waitForTimeout(3_000);
+    expect(loads).toHaveLength(3);
+    expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+    await context.close();
+  });
+
   test('on a phone a control focused below the sheet’s fold takes the sheet up, and nothing scrolls the page out from under the search field', async ({
     browser,
   }) => {
