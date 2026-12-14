@@ -79,6 +79,25 @@ describe('workboxOptions', () => {
     expect(options.sourcemap).toBe(false);
   });
 
+  it('answers a precached style sheet added again under a retry of its own from the precache, and keeps Workbox’s own ignored queries', () => {
+    const ignored = options.ignoreURLParametersMatching ?? [];
+    // As Workbox's precache matches a request: each query whose name one of these matches goes.
+    const precached = (url: string): string => {
+      const parsed = new URL(url);
+      for (const name of [...parsed.searchParams.keys()]) {
+        if (ignored.some((pattern) => pattern.test(name))) parsed.searchParams.delete(name);
+      }
+      return parsed.href;
+    };
+    const sheet = `${SITE}/assets/DetailPanel-1234567.css`;
+    expect(precached(`${sheet}?retry=2`)).toBe(sheet);
+    expect(precached(`${sheet}?utm_source=mail&fbclid=x`)).toBe(sheet);
+    // Any other query is a file of its own, as before.
+    expect(precached(`${sheet}?v=2`)).toBe(`${sheet}?v=2`);
+    expect(precached(`${sheet}?retries=2`)).toBe(`${sheet}?retries=2`);
+    expect(ignored.map(String)).toEqual(['/^utm_/', '/^fbclid$/', '/^retry$/']);
+  });
+
   it('answers share links with the precached shell', () => {
     expect(options.navigateFallback).toBe('index.html');
     expect(options.navigateFallbackAllowlist).toEqual([routePatterns('/').navigation]);

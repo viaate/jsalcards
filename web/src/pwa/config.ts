@@ -709,6 +709,11 @@ export function workboxOptions(
         ];
   return {
     globPatterns: [...PRECACHE_GLOBS],
+    // A precached file asked for under these queries is the precached one: Workbox's own two,
+    // and the retry a panel's style sheet is added again under after one did not load
+    // (app/late-code.ts), which the precache then answers, offline too. Setting the list
+    // replaces Workbox's default, so it names those two again.
+    ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^retry$/],
     // No sw.js.map: vite-plugin-pwa would otherwise follow build.sourcemap and ship one.
     sourcemap: false,
     inlineWorkboxRuntime: true,
