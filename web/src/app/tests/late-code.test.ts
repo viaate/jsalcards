@@ -424,6 +424,34 @@ describe('lateCode', () => {
     expect(imports).toBe(4);
   });
 
+  it('asked for with no panel open, once its tries have stopped, tries once at most and leaves nothing going', async () => {
+    let open = true;
+    let imports = 0;
+    const lost = vi.fn();
+    const load = lateCode(
+      [],
+      () => {
+        imports += 1;
+        return Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+      },
+      { fetchFiles: () => Promise.resolve(), lost, wanted: () => open },
+    );
+    void load();
+    await vi.advanceTimersByTimeAsync(1_000);
+    open = false;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(imports).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+    // A call with no panel open, as a press on a school before it opens makes: the run that
+    // starts finds none waiting at its first try, and stops, with no timer left behind.
+    void load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(imports).toBe(2);
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
   it('tells the page nothing of a try that fails once its panel has closed', async () => {
     let open = true;
     const imports: ((error: Error) => void)[] = [];

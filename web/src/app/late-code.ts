@@ -281,6 +281,8 @@ export function lateCode<T>(
     (come ? Promise.resolve() : fetchFiles(files, stop.signal, waited)).then(() => {
       if (stop.signal.aborted) return;
       come = true;
+      // Started again with no panel waiting by now: no try (the first could not stop the tries).
+      if (tried > 0 && !waited()) return;
       const attempts = tries(() => {
         const count = tried++;
         return count > 0 && !waited() ? new Promise<never>(() => undefined) : attempt(count);
