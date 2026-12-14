@@ -768,3 +768,56 @@ describe('the test step (stage 2)', () => {
     }
   });
 });
+
+describe('the day after a winter closing, from a state’s own school records', () => {
+  const record = (base: Json, why: Json = {}): Json => ({
+    state: 'forecast',
+    p_no_school: 0.32,
+    p_delay: 0,
+    reasons: [],
+    why: { base: { kind: 'state_record', points: 32, state: 'MO', ...base }, ...why },
+  });
+
+  it('reads the state a base counts the day after over', () => {
+    expect(read(record({})).why?.base).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      borrowed: false,
+      live: false,
+    });
+  });
+
+  it('reads no base where the record is said of anything but a state’s districts like this', () => {
+    for (const base of [
+      { state: 'KS' },
+      { state: undefined },
+      { alert: 'winter_storm_warning' },
+      { weather: 'advisory' },
+      { borrowed: true },
+      { live: true },
+    ]) {
+      expect(read(record(base)).why).toBeNull();
+    }
+  });
+
+  it('reads no words from a pooled base that names a state’s record (a file it never got)', () => {
+    // The record is a kind of its own, so an older app shows no words for it: a pooled base
+    // with such a field is read as any pooled base, the field ignored.
+    const pooled = record({ kind: 'pooled', scope: 'state', after: 'MO' });
+    expect(read(pooled).why?.base).not.toHaveProperty('state');
+  });
+
+  it('reads an alert out now only on a day with no alert class', () => {
+    const calm = { kind: 'similar_days', points: 1 };
+    const day = (why: Json): Json => ({ ...night(), p_no_school: 0.01, reasons: [], why });
+    expect(read(day({ base: calm, alert_out: true })).why?.alertOut).toBe(true);
+    expect(read(day({ base: calm })).why).not.toHaveProperty('alertOut');
+    expect(read(day({ base: calm, alert_out: 'yes' })).why).toBeNull();
+    // A private school's day reads it too.
+    const school = { kind: 'pooled', points: 1, scope: 'state', of: 'private_schools' };
+    expect(read(day({ base: school, alert_out: true })).why?.alertOut).toBe(true);
+    const classed = { kind: 'class', points: 1, alert: 'winter_storm_warning' };
+    expect(read(day({ base: classed, alert_out: true })).why).toBeNull();
+  });
+});

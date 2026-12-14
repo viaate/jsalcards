@@ -1069,6 +1069,9 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   if (named !== null && CLASS_OF[named] === undefined) return null;
   // The 9 PM forecast's snow or ice raised a no-alert day (the snow-follow switch).
   const snowy = why.reasons.some((line) => line.kind === 'snow_total' || line.kind === 'ice');
+  // A winter alert is out now, though none counts for this day: never "none is out".
+  const out = why.alertOut === true;
+  const calm = (): string | null => (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
   const ending: 'storm' | 'ordinary' | 'alert' =
     named === null ? 'ordinary' : base.kind === 'pooled' ? 'storm' : 'alert';
   // The start's title names the alert or the calm day, so its line does not say it again.
@@ -1080,33 +1083,32 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       break;
     case 'day_after':
       text = `${row.ordOwn(d)} ${row.ordAfter} ${row.ordShare(p, true)}`;
-      reason = headline.after(p, snowy);
+      reason = out ? headline.afterOut(snowy) : headline.after(p, snowy);
       break;
     case 'similar_days': {
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;
-      reason = base.borrowed
-        ? null
-        : weather === null
-          ? headline.calm(p, snowy)
-          : headline.alertDays(weather, p);
+      reason = base.borrowed ? null : weather === null ? calm() : headline.alertDays(weather, p);
       break;
     }
     case 'pooled': {
       text = `${row.ordFrom(plain.ordinaryWhoOf(base.scope, d, school))} ${row.ordShare(p, false)}`;
-      reason = base.borrowed
-        ? null
-        : named === null
-          ? headline.calm(p, snowy)
-          : headline.alertDays(named, p);
+      reason = base.borrowed ? null : named === null ? calm() : headline.alertDays(named, p);
       break;
     }
+    case 'state_record':
+      // The day after a winter closing, from the state's own school records.
+      text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)}`;
+      reason = headline.afterRecord(base.state, p);
+      break;
   }
   const title =
     named !== null
       ? build.startTitle(named)
-      : base.kind === 'day_after'
+      : base.kind === 'day_after' || base.kind === 'state_record'
         ? build.startAfter
-        : build.startCalm;
+        : out
+          ? build.startCalmOut
+          : build.startCalm;
   const rows: WhyRowView[] = [
     { key: 'start', number: plain.startLabel(p), points: p, title, text, parts: null },
     ...why.reasons.map((line, k) => lineRow(input, line, k, d)),

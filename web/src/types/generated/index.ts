@@ -2189,6 +2189,13 @@ export type WeatherEvent = SnowStarted | SnowStopped;
  */
 export interface Why {
   readonly base: Base;
+  /**
+   * A district's or private school's day with no alert class while a winter alert is out for it now
+   * (sent and not over, covering half a district's schools as a class does, or the school itself):
+   * the alert ends before the day's hours or starts after them, so it does not count, but the day
+   * is never said to have no winter alert out. Only with a base that names no alert or weather.
+   */
+  readonly alert_out?: boolean;
   readonly fc?: ForecastLeftOut | null;
   /**
    * Read, where the cold counts: how cold half the deciding schools feel at 7 AM, raised to whole

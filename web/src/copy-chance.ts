@@ -202,6 +202,12 @@ const POOLS = {
   nation: () => 'Districts across the country',
 } as const;
 
+/** The states whose own school records count the day after a winter closing, by code. */
+const RECORD_STATE_NAMES = { MO: 'Missouri' } as const;
+
+/** A state whose own school records count the day after a winter closing. */
+export type RecordState = keyof typeof RECORD_STATE_NAMES;
+
 /** The private schools a private school's pooled base counts (contract C3), around its name. */
 const PRIVATE_POOLS = {
   nearby: (school: string) => `Private schools near ${school}`,
@@ -260,6 +266,14 @@ export type BaseInput =
       readonly live: boolean;
       /** Whose recorded days: districts' (the default), or private schools' only. */
       readonly of?: 'districts' | 'private_schools';
+    }
+  | {
+      /** The day after a winter closing, counted over this state's own school records. */
+      readonly kind: 'state_record';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly borrowed: false;
+      readonly live: false;
     }
   | {
       /**
@@ -886,6 +900,8 @@ function baseReason(input: BaseInput, district: string): string {
         : `After ${snowDay}, ${district} ${extreme} stayed closed or went remote the next day.`;
     case 'similar_days':
       return input.borrowed ? lent(district, null) : closed(district, null, false);
+    case 'state_record':
+      return afterRecord(input.state, percent);
     case 'pooled': {
       const pools = input.of === 'private_schools' ? PRIVATE_POOLS : POOLS;
       const who = pools[checkKey(pools, input.scope, 'pool')](district);
@@ -894,6 +910,16 @@ function baseReason(input: BaseInput, district: string): string {
     case 'class':
       return classReason(input, district, extreme);
   }
+}
+
+/**
+ * The day after a winter closing, from a state's own school records: "In Missouri, more than 3
+ * in 10 districts had no school the next day." True to the whole percent (:func:`levelShare`);
+ * the records count the next school day with no new alert.
+ */
+function afterRecord(state: RecordState, percent: number): string {
+  const name = RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
+  return `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
 }
 
 /**
@@ -1620,6 +1646,21 @@ const headline = {
         : 'School was off the day before. No winter warning or advisory is out now.',
   alertDays: (alert: string, p: number) =>
     `${anAlert(alertOf(alert))} is out. Schools here ${oftenWords(p)[0]} on days like this.`,
+  /** A day with no alert of its own while a winter alert is out now (it ends before the day or
+   * starts too late to count): never "No winter warning or advisory is out". Only the forecast's
+   * raise is said; with none, no headline. */
+  calmOut: (snowy = false) =>
+    snowy ? 'The forecast has snow or ice, so the chance goes up.' : null,
+  /** The day after a day off (``day_after``) while a winter alert is out now. */
+  afterOut: (snowy = false) =>
+    snowy
+      ? 'School was off the day before. The forecast has snow or ice, so the chance goes up.'
+      : 'School was off the day before.',
+  /** The day after a winter closing, from a state's own school records (a ``state_record``
+   * base): what happened the day before, and how often that state's districts stay closed
+   * the next day ("more than 3 in 10" at 32%, true to the whole percent). */
+  afterRecord: (state: RecordState, p: number) =>
+    `School was closed or remote for winter weather the day before. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school the next day too.`,
 };
 
 /** The rows' sentences (WHY-PLAIN 3d), `{end}` filled by the caller's clock. */
@@ -1722,6 +1763,9 @@ const row = {
   ordOwn: (d: string) => `This chance comes from ${d}’s own past days like this.`,
   ordCalm: 'Those are days with no winter warning or advisory.',
   ordAfter: 'Those are days right after a day with no school for snow.',
+  /** The day after a winter closing, from a state's own school records. */
+  ordRecord: (state: RecordState) =>
+    `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school.`,
   ordAlert: (alert: string) => `Those are days with ${withArticle(alertOf(alert))}.`,
   ordShare: (points: number, own: boolean) =>
     own
@@ -2218,6 +2262,8 @@ const build = {
   /** The start row: the day's alert, or what kind of day it is. */
   startTitle: (alert: string) => capital(alertOf(alert)),
   startCalm: 'No winter alert',
+  /** A day with no alert of its own while a winter alert is out now. */
+  startCalmOut: 'No winter alert for this day',
   startAfter: 'Right after a day with no school',
   /** The rule's "Every {one} day starts here." where it reads at grade 6 or under; "Every winter
    * advisory day starts here." reads 10.4, so the advisory's says "Each day with a". */

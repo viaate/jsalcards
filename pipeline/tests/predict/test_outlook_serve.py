@@ -25,12 +25,23 @@ from snowlight.schemas.predictions import Forecast, OutlookReason, PredictionsFi
 from snowlight.sources.nws.alerts import parse_active
 
 GOLDEN = json.loads(night.GOLDEN.read_text(encoding="utf-8"))["digests"]
+
+
+def before_alert_out(files: list[bytes | None]) -> list[str | None]:
+    """The night's digests with ``why.alert_out`` cleared (:func:`world.before_alert_out`: the
+    only thing the files may differ in from the code before S7-F F3's). From the 15th file on,
+    a warning is still out for a day it does not count for, and the files say so."""
+    said = [data is not None and world.says_alert_out(data) for data in files]
+    assert said == [False] * 14 + [True] * (len(files) - 14)
+    return night.digests([None if data is None else world.before_alert_out(data) for data in files])
+
+
 KS = outlook_module.STATES.index("KS")
 
 
 def test_off_publishes_the_pass_before_s7f_byte_for_byte() -> None:
     files, run, _host = night.run_night()
-    assert night.digests(files) == GOLDEN
+    assert before_alert_out(files) == GOLDEN
     assert run.state.products == []
     assert run.state.outlook == {}
     assert "products" not in run.state.as_json()
@@ -39,7 +50,7 @@ def test_off_publishes_the_pass_before_s7f_byte_for_byte() -> None:
 
 def test_shadow_publishes_as_off_and_keeps_a_private_record(capsys: Any) -> None:
     files, run, host = night.run_night(prepare=night.with_outlook(OutlookMode.SHADOW))
-    assert night.digests(files) == GOLDEN
+    assert before_alert_out(files) == GOLDEN
     # Nothing new is published: the file and the stamp every upload puts beside it.
     assert sorted(host.files) == [night.KEY, "v1/predictions/stamp.json"]
     out = capsys.readouterr().out

@@ -95,8 +95,9 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'From 9 PM the evening before, the National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, it never goes above a winter advisory day’s chance with the same forecast.',
+      'From 9 PM the evening before, the National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
+      'Missouri is different the next day after school was off for a storm. The state sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. We use it when school was off under a winter alert and the next day has none. This chance can be higher than a winter advisory day’s.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [

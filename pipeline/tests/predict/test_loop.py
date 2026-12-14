@@ -504,7 +504,7 @@ def _every_day(at: datetime) -> list[Forecast]:
         for situation in SITUATIONS:
             if not sayable(situation, counted):
                 continue
-            for own, scope, live, of, said, last, records, thin in product(
+            for own, scope, live, of, said, last, records, thin, out in product(
                 (False, True),
                 SCOPES,
                 (False, True),
@@ -512,6 +512,7 @@ def _every_day(at: datetime) -> list[Forecast]:
                 (False, True),
                 (None, earlier),
                 ({}, {counted.key: full}),
+                (False, True),
                 (False, True),
             ):
                 if own and scope != SCOPES[0]:
@@ -522,7 +523,10 @@ def _every_day(at: datetime) -> list[Forecast]:
                     p=0.57, q=0.13, own=own, scope=scope, counted=counted, live=live,
                     records=records, of=of, thin=thin,
                 )  # fmt: skip
-                found.append(serve._forecast(cell, situation, day, last, at, said_open=said))
+                # A winter alert out now on a day with no class: its why says so.
+                found.append(
+                    serve._forecast(cell, situation, day, last, at, said_open=said, alert_out=out)
+                )
             if serve.SITUATION_POSITION[counted.key] != serve.SITUATION_POSITION[situation.key]:
                 continue
             # A storm-class day's base (advisory-sane L3), with its standing and usual level.
@@ -546,6 +550,7 @@ def _every_day(at: datetime) -> list[Forecast]:
                 except ValueError:
                     break  # a situation with no storm class has no class base
     assert any(d.why.base.kind == "class" and d.why.reasons and d.why.snow for d in found)
+    assert any(d.why.alert_out for d in found)
     return found
 
 

@@ -1,5 +1,6 @@
 """One serving pass over the synthetic world."""
 
+from dataclasses import replace
 from datetime import date, time
 
 import numpy as np
@@ -16,6 +17,7 @@ from snowlight.predict.serve import (
     DeployedDirectory,
     ServeError,
     ServeModel,
+    alerts_out,
     build_model,
     closed_districts,
     district_classes,
@@ -28,6 +30,7 @@ from snowlight.predict.why import base_for, record_for, why_for
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.predictions import (
     AlertBase,
+    ClassBase,
     DayAfterBase,
     Forecast,
     NoThreat,
@@ -35,6 +38,7 @@ from snowlight.schemas.predictions import (
     PredictionsFile,
     SimilarDaysBase,
     StateRecordBase,
+    Why,
 )
 from snowlight.sources.nws.alerts import parse_active
 
@@ -346,6 +350,51 @@ def test_an_after_base_counts_a_state_s_record_only() -> None:
     assert serve_module.record_state("MO") == "MO"
     with pytest.raises(ServeError, match="no day-after record"):
         serve_module.record_state("KS")
+
+
+def test_a_winter_alert_out_now_is_said_on_a_day_it_does_not_count_for() -> None:
+    """SYNTHETIC: the warning (sent 8 PM Jan 6 UTC, midnight to 6 PM Jan 7 Chicago) reaches
+    districts 1 to 3. It is out from when it was sent until it ends, its onset still to come
+    included; a district it is out for says so on its days with no alert class, never on a day
+    it counts for, and a district it is not out for never says so."""
+    built = model()
+    events = storm()
+
+    def out_at(when: str) -> frozenset[int]:
+        return alerts_out(built, events, index(), world.utc(when), SHARE).districts
+
+    assert out_at("2026-01-06T19:00:00") == set()
+    assert out_at("2026-01-07T02:00:00") == {1, 2, 3}
+    assert out_at("2026-01-07T23:59:00") == {1, 2, 3}
+    assert out_at("2026-01-08T00:00:00") == set()
+    now = world.utc("2026-01-07T20:00:00")  # 2 PM Jan 7 in Chicago: the warning is out
+    days = (date(2026, 1, 7), date(2026, 1, 8))
+    classes = district_classes(built, events, index(), days, now, WINDOW, SHARE)
+    out = alerts_out(built, events, index(), now, SHARE)
+    made = forecast_file(built, classes, days, now, closed_on=lambda _d: None, last=None,
+                         alert_out=out)  # fmt: skip
+    for entry in made.districts:
+        today, tomorrow = entry.days
+        assert isinstance(today, Forecast)
+        assert isinstance(tomorrow, Forecast)
+        # Jan 7 counts the warning where it reaches: a class day, never "out".
+        assert not today.why.alert_out
+        # Jan 8 has no class: the warning ends 6 PM Jan 7, out now for districts 1 to 3.
+        assert tomorrow.why.alert_out == (entry.district in {1, 2, 3})
+    plain = forecast_file(built, classes, days, now, closed_on=lambda _d: None, last=None)
+    for mine, theirs in zip(made.districts, plain.districts, strict=True):
+        for day, before in zip(mine.days, theirs.days, strict=True):
+            assert isinstance(day, Forecast)
+            assert isinstance(before, Forecast)
+            assert day.model_copy(update={"why": before.why}) == before
+            assert day.why.base == before.why.base
+            assert day.why.reasons == before.why.reasons
+    with pytest.raises(ValueError, match="alert out"):
+        Why(base=ClassBase(kind="class", points=45, alert="winter_storm_warning"), alert_out=True)
+    # A hurricane or tropical storm warning is not a winter alert: never said to be one out.
+    tropical = [replace(item, event=replace(item.event, code="HU.W")) for item in events]
+    assert all(item.event.weather is WeatherClass.TROPICAL for item in tropical)
+    assert alerts_out(built, tropical, index(), now, SHARE) == serve_module.NO_ALERTS_OUT
 
 
 def test_why_bases_and_records() -> None:

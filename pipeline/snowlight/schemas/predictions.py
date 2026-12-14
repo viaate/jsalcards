@@ -1040,6 +1040,16 @@ class Why(CompactModel):
         description="Read, where ice counts: the ice at half the deciding schools, floored.",
     )
     held: HeldBy | None = None
+    alert_out: bool = Field(
+        default=False,
+        description=(
+            "A district's or private school's day with no alert class while a winter alert is "
+            "out for it now (sent and not over, covering half a district's schools as a class "
+            "does, or the school itself): the alert ends before the day's hours or starts after "
+            "them, so it does not count, but the day is never said to have no winter alert out. "
+            "Only with a base that names no alert or weather."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -1055,6 +1065,12 @@ class Why(CompactModel):
             raise ValueError("why: only a district's storm-class day says what its forecast read")
         if self.fc is not None and any(v is not None for v in read):
             raise ValueError("why: a forecast left out reads nothing")
+        if self.alert_out and (
+            isinstance(self.base, ClassBase)
+            or getattr(self.base, "alert", None) is not None
+            or getattr(self.base, "weather", None) is not None
+        ):
+            raise ValueError("why: only a day with no alert class has an alert out")
         if self.snow is None and any(v is not None for v in read):
             raise ValueError("why: a forecast read says its snow")
         lines = [reason for reason in self.reasons if reason.kind != TRIAL_KIND]

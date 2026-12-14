@@ -203,6 +203,7 @@ from snowlight.predict.publish import (
     upload,
 )
 from snowlight.predict.serve import (
+    NO_ALERTS_OUT,
     DeployedDirectory,
     Fit,
     Noted,
@@ -211,6 +212,7 @@ from snowlight.predict.serve import (
     TableError,
     TrialLast,
     _adjust_check,
+    alerts_out,
     build_model,
     closed_districts,
     closed_private,
@@ -2723,12 +2725,26 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     timelines, the opens) are read once. ``outlook``: the outlook's chances and its forecast's
     time from the day-after sets (the outlook on: the file carries its lines, and the reasons'
     terms are not used). ``events``: the alerts the pass remembers (a private school's class
-    the day before, :func:`_closed_on`)."""
+    the day before, :func:`_closed_on`, and the districts and private schools a winter alert
+    is out for now, :func:`snowlight.predict.serve.alerts_out`)."""
     last = _last_file(run)
     timelines: dict[date, DayTimeline | None] = {}
     closed_on = _closed_on(run, model, timelines)
     closed_schools = _closed_on(run, model, timelines, private=True, events=events, now=now)
     closed_alerted = _closed_on(run, model, timelines, alerted=True)
+    alert_now = (
+        alerts_out(
+            model,
+            events,
+            run.ugc_index(model.directory),
+            now,
+            run.config.weather.covered_share,
+            run.school_heights(model.directory),
+            run.config.serve.elevation_margin_feet,
+        )
+        if events
+        else NO_ALERTS_OUT
+    )
     said = _said_open(run, model, now)
     serve = run.config.serve
     forecasts: Forecasts = NO_FORECASTS
@@ -2799,6 +2815,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             trial_out=out if used is not None else None,
             trial_a=kept,
             closed_alerted=closed_alerted,
+            alert_out=alert_now,
         )
 
     def make(fit: Fit, nights: Nights) -> PredictionsFile:

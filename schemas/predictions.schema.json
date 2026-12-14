@@ -1528,6 +1528,10 @@
       "additionalProperties": false,
       "description": "How the chance adds up: the base, then each reason's points, biggest first.\n\nOn an advisory or warning class day of a district (WHY-TRANSPARENT), what the forecast\nstep read: ``fc`` where the forecast is not in the chance, else (read) ``snow``, with\n``feels``, ``ice`` and ``held`` where they apply.",
       "properties": {
+        "alert_out": {
+          "description": "A district's or private school's day with no alert class while a winter alert is out for it now (sent and not over, covering half a district's schools as a class does, or the school itself): the alert ends before the day's hours or starts after them, so it does not count, but the day is never said to have no winter alert out. Only with a base that names no alert or weather.",
+          "type": "boolean"
+        },
         "base": {
           "$ref": "#/$defs/Base"
         },

@@ -760,8 +760,8 @@ CALM_FOLLOW = (
     " takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an"
     " inch, 2, 4, 6 and 9"
     " inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the"
-    " ice in place of the snow. More ice raises it more. Before the test step, it never goes above"
-    " a winter advisory day\u2019s chance with the same forecast."
+    " ice in place of the snow. More ice raises it more. Before the test step, a forecast raise"
+    " never goes above a winter advisory day\u2019s chance with the same forecast."
 )
 """The How page's words on a no-alert day with the snow-follow switch on."""
 FOLLOW_AMOUNTS = (
@@ -807,8 +807,10 @@ def test_the_how_page_says_what_a_no_alert_day_counts() -> None:
     follow = CONFIG.live_score["forecast_adjustment"].get("snow_follow") is True
     assert (CALM_NO_FORECAST in words) is (chain and not CONFIG.serve.reasons and not follow)
     # The snow-follow switch (docs/predict.md, "Snow follow"): the page says the forecast's snow
-    # or ice raises the chance, and, before the test step, never past an advisory day's (the cap
-    # is A's advisory chance; a switched advisory day can show C below it), exactly while it is on.
+    # or ice raises the chance, and, before the test step, that a raise never goes past an
+    # advisory day's (the cap is A's advisory chance; a switched advisory day can show C below it;
+    # a Missouri day after a winter closing starts from its record, which can be above it),
+    # exactly while it is on.
     assert (CALM_FOLLOW in words) is follow
     assert (FOLLOW_AMOUNTS in words) is follow
     # The steps it names are the codes the ramp reads: the snow buckets from half an inch and

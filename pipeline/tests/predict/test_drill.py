@@ -32,6 +32,7 @@ import httpx
 import pytest
 import shapely
 
+from predict.world import before_alert_out, says_alert_out
 from snowlight.cli import main
 from snowlight.live import evidence
 from snowlight.predict import (
@@ -1656,7 +1657,13 @@ def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(record_off: Up
     golden = json.loads(
         (Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text(encoding="utf-8")
     )
-    found = [[when.isoformat(), hashlib.sha256(data).hexdigest()] for when, data in record_off]
+    # A's files have since said where a winter alert is out now on a day it does not count for
+    # (why.alert_out, Dec 14, 2026): that flag is cleared, the only thing they may differ in.
+    assert any(says_alert_out(data) for _when, data in record_off)
+    found = [
+        [when.isoformat(), hashlib.sha256(before_alert_out(data)).hexdigest()]
+        for when, data in record_off
+    ]
     assert found == golden["story_uploads"]
 
 

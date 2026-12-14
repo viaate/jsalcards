@@ -194,7 +194,17 @@ def test_a_dry_run_publishes_and_freezes_the_bytes_of_a_pass_with_no_trial(
 
 STAGE_ONE = json.loads((Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text())
 """What the stage-1 code (before the trial on the passes) published on these passes and on the
-storm drill's story (golden/stage1_trial_off.json, written once with that code)."""
+storm drill's story (golden/stage1_trial_off.json, written once with that code). A's files have
+since said where a winter alert is out now on a day it does not count for (``why.alert_out``,
+Dec 14, 2026): the passes are read with that flag cleared (:func:`stage_one`)."""
+
+
+def stage_one(published: list[bytes]) -> list[str]:
+    """The passes' digests with ``why.alert_out`` cleared (:func:`world.before_alert_out`: the
+    only thing they may differ in from the stage-1 bytes). The three morning passes say it: the
+    advisory is still out, and their second day (Jan 15) has no class."""
+    assert [world.says_alert_out(data) for data in published] == [False] * 3 + [True] * 3
+    return [_digest(world.before_alert_out(data)) for data in published]
 
 
 @pytest.fixture(autouse=True)
@@ -214,7 +224,7 @@ def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> No
     # dry run computes C on every one of them in its phases.
     made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
     dry, _run, host = passes(tmp_path, lambda: made)
-    assert [_digest(data) for data in dry] == STAGE_ONE["adjusting_passes"]
+    assert stage_one(dry) == STAGE_ONE["adjusting_passes"]
     assert {k: _digest(v) for k, v in _frozen(tmp_path).items()} == STAGE_ONE["adjusting_frozen"]
     assert made.health["served"] == "A"
     assert RECORD in host.files
@@ -346,7 +356,7 @@ def test_every_reader_of_a_that_fails_on_the_trial_step_publishes_and_freezes_st
     monkeypatch.setattr(module, name, boom)
     made = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
     published, _run, _host = passes(tmp_path, lambda: made)
-    assert [_digest(data) for data in published] == STAGE_ONE["adjusting_passes"]
+    assert stage_one(published) == STAGE_ONE["adjusting_passes"]
     assert {k: _digest(v) for k, v in _frozen(tmp_path).items()} == STAGE_ONE["adjusting_frozen"]
     assert frozen.day_path(tmp_path, fa_test.DAY.isoformat()).is_file()
     assert made.latched == f"{where}: RuntimeError"
@@ -949,7 +959,7 @@ def test_a_switch_saying_c_with_no_live_state_publishes_and_freezes_the_stage_1_
     quiet = replace(FIT, state_days={"MO": 2}).sealed()
     made = trial_run(lambda: trial_serve.files_of(switch("C"), (quiet,)))
     published, _run, host = passes(tmp_path, lambda: made)
-    assert [_digest(data) for data in published] == STAGE_ONE["adjusting_passes"]
+    assert stage_one(published) == STAGE_ONE["adjusting_passes"]
     assert {k: _digest(v) for k, v in _frozen(tmp_path).items()} == STAGE_ONE["adjusting_frozen"]
     record = json.loads(host.files[RECORD])
     assert record["served"] == "A"

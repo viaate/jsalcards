@@ -66,6 +66,17 @@ function forms(): string[] {
   for (const p of [1, 12, 30, 50, 75, 99]) {
     out.push(headline.calm(p), headline.calm(p, true), headline.after(p));
   }
+  out.push(headline.calmOut(true) ?? '', headline.afterOut(), headline.afterOut(true));
+  for (const p of [12, 32, 33, 50, 75]) {
+    out.push(headline.afterRecord('MO', p), `${row.ordRecord('MO')} ${row.ordShare(p, false)}`);
+    out.push(
+      chanceFormat.baseReason(
+        { kind: 'state_record', points: p, state: 'MO', borrowed: false, live: false },
+        'Riverside',
+      ),
+    );
+  }
+  out.push(build.startCalmOut);
   for (const text of [row.offAll, row.unread, row.limit, row.noPast, row.coldDay, row.blizzard]) {
     out.push(text);
   }
@@ -899,7 +910,9 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
       unscopedOrders(block).map((sentence) => `${sentence} | ${block}`),
     );
     expect(failing).toEqual([]);
-    expect(sections.join(' ')).toContain('Before the test step, it never goes above');
+    // A raise from the forecast, not the chance: a Missouri day after a winter closing starts
+    // from the state's record, which can be higher than an advisory day's chance.
+    expect(sections.join(' ')).toContain('Before the test step, a forecast raise never goes above');
   });
 
   it('says where the test step works, true before and after a switch (stage 3)', () => {

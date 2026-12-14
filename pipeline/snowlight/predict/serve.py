@@ -1667,6 +1667,57 @@ def district_classes(  # noqa: PLR0913, PLR0917 - the model, the alerts and the 
     return unit_classes(model, events, ugcs, days, now, window, share)[0]
 
 
+@dataclass(frozen=True, slots=True)
+class AlertsOut:
+    """The units a winter alert is out for now (:func:`alerts_out`)."""
+
+    districts: frozenset[int] = frozenset()
+    """Deployed districts, by index."""
+    schools: frozenset[int] = frozenset()
+    """Served private schools, by directory position."""
+
+
+NO_ALERTS_OUT: Final = AlertsOut()
+
+
+def alerts_out(  # noqa: PLR0913, PLR0917 - the model, the alerts and the class rule
+    model: ServeModel,
+    events: Sequence[LiveEvent],
+    ugcs: UgcIndex,
+    now: datetime,
+    share: float,
+    heights: npt.NDArray[np.float64] | None = None,
+    margin: float = 0.0,
+) -> AlertsOut:
+    """The deployed districts and served private schools a winter alert is out for at ``now``:
+    sent by then and not over (no end: not over), reaching at least ``share`` of a district's
+    eligible schools, as a class does, or the private school itself (an alert that names
+    heights reaching only the schools within them). Watches, the codes that make no class and
+    hurricane and tropical storm warnings are not winter alerts here."""
+    out = np.zeros(len(model.directory.points), dtype=np.bool_)
+    for item in events:
+        event = item.event
+        if event.weather is None or event.weather is WeatherClass.TROPICAL or event.issued > now:
+            continue
+        if event.end is not None and event.end <= now:
+            continue
+        reached, _unknown = reached_by(item, ugcs, heights, margin)
+        out[reached] = True
+    private = model.private
+    return AlertsOut(
+        districts=frozenset(
+            index
+            for index, schools in enumerate(model.eligible)
+            if schools.size and int(out[schools].sum()) >= share * schools.size
+        ),
+        schools=frozenset(
+            position
+            for position in (private.positions.tolist() if private else ())
+            if out[position]
+        ),
+    )
+
+
 type ClosedOn = Callable[[date], frozenset[int] | None]
 """The deployed districts (or private schools, by directory position) that had no school for
 weather on a day, or ``None`` when not published (then none counts as the day after)."""
@@ -1865,6 +1916,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     trial_out: list[tuple[int, int, int]] | None = None,
     trial_a: dict[tuple[int, date], Forecast] | None = None,
     closed_alerted: ClosedOn | None = None,
+    alert_out: AlertsOut = NO_ALERTS_OUT,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
     ``private_classes`` (from :func:`unit_classes`) every served private school; ``fit``: what
@@ -1929,8 +1981,13 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     (:func:`snowlight.predict.day_after.closed_day`: never on a day the record counts as most
     districts' day off, and over a weekend and one day off at most), with a base of its own
     kind (``state_record``), the forecast's snow still able to raise it as on any no-alert day.
-    A day that moves onto or off the record since ``last`` makes no new previous chance (the
-    level-moved rule's way).
+    A no-alert day that moves onto or off the record since ``last``, with no alert then either,
+    makes no new previous chance (the level-moved rule's way): the record coming or going is
+    not a change in the weather.
+
+    ``alert_out``: the districts and private schools a winter alert is out for now
+    (:func:`alerts_out`): each of their days with no alert class says so (``why.alert_out``),
+    so its words never say none is.
 
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
@@ -2074,6 +2131,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
                 record_moved=weather is WeatherClass.NONE
                 and (index, day) not in bases
                 and (record is not None) != ((index, day) in recorded_last),
+                alert_out=weather is WeatherClass.NONE and index in alert_out.districts,
             )
             # A on every day first; a day the last file served C on is another regime now.
             outlooks.append(call(trial_moved=(index, day) in lined))
@@ -2140,6 +2198,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             records=fit.records,
             bases=school_bases,
             moved=moved,
+            alert_out=alert_out.schools,
         )
     return PredictionsFile(
         schema_version=SCHEMA_VERSION,
@@ -2836,12 +2895,14 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     records: bool = True,
     bases: LastBases | None = None,
     moved: frozenset[str] = frozenset(),
+    alert_out: frozenset[int] = frozenset(),
 ) -> tuple[tuple[SchoolForecast, ...], tuple[Forecast | NoThreat, ...], tuple[str, ...]]:
     """Every served private school's days, and the distinct outlooks and time zones they name,
     each in the order first named; ``records``: with the record days under own bases;
     ``bases``: the class bases the last file served the schools from (with ``earlier``,
     :func:`_previous_schools`); ``moved``: the storm classes whose level moved since the last
-    file (the districts', :func:`_moved_classes`).
+    file (the districts', :func:`_moved_classes`); ``alert_out``: the schools (by directory
+    position) a winter alert is out for now, whose days with no alert class say so.
 
     Raises:
         TableError: more outlooks or time zones than the file may hold, found before any
@@ -2890,6 +2951,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                     generated,
                     said_open=said.school(day, position),
                     level_moved=_level_moved(moved, last_bases.get((position, day)), weather),
+                    alert_out=weather is WeatherClass.NONE and position in alert_out,
                 )
             named.append(table.setdefault(outlook, len(table)))
         if len(table) > MAX_OUTLOOKS:
@@ -2911,8 +2973,9 @@ def possible_outlooks(
     """Every outlook a pass with no previous chance for private schools
     (:attr:`Fit.NO_PRIVATE_PREVIOUS`) can give them on ``days``: each school in every
     situation (each weather, the day after or not), with the scope and own record its rates
-    name there, said open or not, and the no-threat day. Such a pass's shared table is a
-    subset, so while there are no more than :data:`MAX_OUTLOOKS` that step never overflows."""
+    name there, said open or not, a winter alert out now or not on a day with no alert class,
+    and the no-threat day. Such a pass's shared table is a subset, so while there are no more
+    than :data:`MAX_OUTLOOKS` that step never overflows."""
     generated = datetime(2000, 1, 1, tzinfo=UTC)
     found: set[Forecast | NoThreat] = {NoThreat(state="no_threat")}
     for k, situation in enumerate(SITUATIONS):
@@ -2950,9 +3013,17 @@ def possible_outlooks(
                 classed=classed,
                 tropical=tropical,
             )
+            # A day with no alert class may say a winter alert is out now.
+            outs = (False, True) if situation.weather is WeatherClass.NONE else (False,)
             for day in days:
                 for said_open in (False, True):
-                    found.add(_forecast(cell, situation, day, None, generated, said_open=said_open))
+                    for out in outs:
+                        found.add(
+                            _forecast(
+                                cell, situation, day, None, generated, said_open=said_open,
+                                alert_out=out,
+                            )
+                        )  # fmt: skip
     return frozenset(found)
 
 
@@ -3020,6 +3091,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     trial: tuple[int, int, Callable[[int, int, float | None], TrialReason]] | None = None,
     trial_moved: bool = False,
     record_moved: bool = False,
+    alert_out: bool = False,
 ) -> Forecast:
     """One unit's forecast for one school day. ``said_open``: the unit said school is on that
     day, so its chance of no school is the floor and of a delay 0 (:mod:`snowlight.predict.
@@ -3039,7 +3111,8 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     the day, or served it under another fit or phase (a regime change, never a change in the
     weather: no new previous chance, the level-moved rule's way); ``record_moved``: one of the
     last file and this one serves the day from its state's record of the day after and the other
-    does not (the same: not a change in the weather)."""
+    does not (the same: not a change in the weather). ``alert_out``: a winter alert is out for
+    the unit now though none counts for the day (``why.alert_out``)."""
     p, q = cell.p, cell.q
     floor = FLOOR if said_open else None
     lines = None
@@ -3151,6 +3224,14 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     ):
         # What the forecast step read (WHY-TRANSPARENT): a forecast left out, or what it read.
         why = Why(base=why.base, reasons=why.reasons, **read.fields())  # type: ignore[arg-type]
+    if (
+        alert_out
+        and situation.weather is WeatherClass.NONE
+        and getattr(why.base, "alert", None) is None
+        and getattr(why.base, "weather", None) is None
+    ):
+        # Only a base that names no alert's days can be read as "none is out" (a calm day).
+        why = Why(base=why.base, reasons=why.reasons, alert_out=True)
     weather = reasons_for(situation.weather)
     if outlook is not None and floor is None and outlook[2].f is not None:
         # The outlook's forecast is weather forecast (spec-f s. 8): snow, ice or cold.

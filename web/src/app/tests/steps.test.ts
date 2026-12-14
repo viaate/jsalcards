@@ -367,6 +367,104 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
+  it('never says no winter alert is out while one is out now, though none counts for the day', () => {
+    const calm = {
+      base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
+      reasons: [],
+      alertOut: true,
+    } as unknown as WhyDetail;
+    const view = stepsView(input(calm, 0.01));
+    expect(view?.headline).toBeNull();
+    expect(view?.rows[0]?.title).toBe('No winter alert for this day');
+    const pooled = {
+      base: {
+        kind: 'pooled',
+        points: 1,
+        scope: 'region',
+        alert: null,
+        borrowed: false,
+        live: false,
+        of: 'districts',
+      },
+      reasons: [],
+      alertOut: true,
+    } as unknown as WhyDetail;
+    expect(stepsView(input(pooled, 0.01))?.headline).toBeNull();
+    const snowy = {
+      base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
+      reasons: [
+        {
+          kind: 'snow_total',
+          points: 6,
+          low: 2,
+          high: 3,
+          overnight: false,
+          against: 'none',
+          at: null,
+        },
+      ],
+      alertOut: true,
+    } as unknown as WhyDetail;
+    const raised = stepsView({
+      ...input(snowy, 0.07),
+      lines: ['The forecast has 2 to 3 inches of snow.'],
+    });
+    expect(raised?.headline).toBe('The forecast has snow or ice, so the chance goes up.');
+    const after = {
+      base: { kind: 'day_after', points: 1, live: false },
+      reasons: [],
+      alertOut: true,
+    } as unknown as WhyDetail;
+    expect(stepsView(input(after, 0.01))?.headline).toBe('School was off the day before.');
+    // A private school's calm day says it the same way.
+    const schoolBase = {
+      kind: 'pooled',
+      points: 1,
+      scope: 'state',
+      alert: null,
+      borrowed: false,
+      live: false,
+      of: 'private_schools',
+    };
+    const school = (why: WhyDetail): PlainWhyView | null =>
+      stepsView({
+        ...input(why, 0.01, { unit: { kind: 'school', index: 0 } }),
+        district: 'Lake Tahoe School',
+      });
+    const schoolCalm = { base: schoolBase, reasons: [] } as unknown as WhyDetail;
+    expect(school(schoolCalm)?.headline).toContain('No winter warning or advisory is out');
+    const schoolOut = school({ ...schoolCalm, alertOut: true });
+    expect(schoolOut?.headline).toBeNull();
+    expect(schoolOut?.rows[0]?.title).toBe('No winter alert for this day');
+    for (const view of [stepsView(input(calm, 0.01)), raised, schoolOut]) {
+      expect(JSON.stringify(view)).not.toContain('No winter warning or advisory is out');
+      if (view !== null) readsPlain(view);
+    }
+  });
+
+  it('says a Missouri day after a winter closing comes from the state’s school records', () => {
+    const record = {
+      base: { kind: 'state_record', points: 32, state: 'MO', borrowed: false, live: false },
+      reasons: [],
+    } as unknown as WhyDetail;
+    const view = stepsView(input(record, 0.32));
+    expect(view?.headline).toBe(
+      'School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too.',
+    );
+    expect(view?.rows).toEqual([
+      {
+        key: 'start',
+        number: '32%',
+        points: 32,
+        title: 'Right after a day with no school',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school.',
+        parts: null,
+      },
+    ]);
+    expect(view?.total).toEqual({ label: 'All together', number: '32%' });
+    if (view !== null) readsPlain(view);
+  });
+
   it('shows no why where the published parts do not add to the chance', () => {
     expect(stepsView(input(classDay(30, [], WAIT), 0.31))).toBeNull();
     // A line it cannot say and no fallback.

@@ -259,6 +259,34 @@ def test_the_day_after_a_private_school_closed() -> None:
     assert getattr(after.why.base, "borrowed", True)
 
 
+def test_a_private_school_s_day_with_no_class_says_a_winter_alert_is_out() -> None:
+    """SYNTHETIC: the warning is out at the pass (sent 7:10 PM Jan 6 in Chicago) but starts at
+    midnight, so it counts for Jan 7 only. Schools 7 and 8 sit in its zone: their Jan 6 says a
+    winter alert is out, as a district's does, never their Jan 7; school 9 is outside it. No
+    chance moves."""
+    model = build_model(world.directory(), world.model(), world.CONFIG, chicago)
+    events = storm()
+    lon, lat = world.lon_lat()
+    index = UgcIndex.build(lon, lat, world.ugc_areas())
+    out = serve.alerts_out(model, events, index, NOW, 0.5)
+    assert out.schools == frozenset({7, 8})
+    found = made(model, events, alert_out=out)
+    plain = made(model, events)
+    for school, before in zip(found.schools, plain.schools, strict=True):
+        today, tomorrow = found.outlook_of(school)
+        assert isinstance(today, Forecast)
+        assert isinstance(tomorrow, Forecast)
+        assert today.why.alert_out == (school.school in {7, 8})
+        assert not tomorrow.why.alert_out
+        for mine, theirs in zip(found.outlook_of(school), plain.outlook_of(before), strict=True):
+            assert isinstance(mine, Forecast)
+            assert isinstance(theirs, Forecast)
+            assert mine.model_copy(update={"why": theirs.why}) == theirs
+            assert (mine.why.base, mine.why.reasons) == (theirs.why.base, theirs.why.reasons)
+    data = found.to_json_bytes()
+    assert PredictionsFile.from_json_bytes(data) == found
+
+
 def test_more_outlooks_than_the_table_holds_stop_before_any_school_entry() -> None:
     # B1 (S7-2 round 4): more distinct outlooks than the shared table may hold raise the typed
     # error the Fit ladder steps down on, never the schema's index check (a ValidationError a

@@ -37,6 +37,9 @@ const SCOPES = ['nearby', 'county', 'state', 'region', 'nation'] as const;
 const POOLED_OF = ['districts', 'private_schools'] as const;
 /** How often a district gets a storm class's alerts against most districts (a class base). */
 const STANDINGS = ['usual', 'more', 'fewer'] as const;
+/** The states whose own school records count the day after a winter closing (a
+ * `state_record` base's `state`). */
+const RECORD_STATES = ['MO'] as const;
 const ALERTS: readonly AlertKind[] = [
   'winter_storm_warning',
   'winter_weather_advisory',
@@ -80,6 +83,9 @@ export type PoolScope = (typeof SCOPES)[number];
 /** Whose recorded days a pooled base counts. */
 export type PoolOf = (typeof POOLED_OF)[number];
 
+/** A state whose own school records count the day after a winter closing. */
+export type RecordState = (typeof RECORD_STATES)[number];
+
 /** A district's standing in a storm class: it gets more of its alerts than most, fewer, or not. */
 export type ClassStanding = (typeof STANDINGS)[number];
 
@@ -117,6 +123,18 @@ export type BaseDetail =
       readonly live: boolean;
       /** Whose days: districts', or private schools' only (a private school's chance). */
       readonly of: PoolOf;
+    }
+  | {
+      /**
+       * The day comes right after a day the district had no school under a winter alert, with
+       * no alert class of its own: the days counted are such days in this state's own school
+       * records.
+       */
+      readonly kind: 'state_record';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly borrowed: false;
+      readonly live: false;
     }
   | {
       /**
@@ -315,6 +333,11 @@ function outlookOf(
 export interface WhyDetail {
   readonly base: BaseDetail;
   readonly reasons: readonly ReasonDetail[];
+  /**
+   * A winter alert is out for the district now (issued and not over), though none counts for
+   * this day: the day is not said to have no alert. Absent: none is out.
+   */
+  readonly alertOut?: true;
   /**
    * What a district's storm-class day's forecast step read (WHY-TRANSPARENT): `fc` where the
    * forecast is not in the chance, else the snow it read with the ice, the feel and what held
@@ -543,6 +566,13 @@ function baseOf(value: unknown): BaseDetail | null {
         of,
       };
     }
+    case 'state_record': {
+      // A state's record of the day after names that state's days like this, nothing else.
+      const state = RECORD_STATES.find((item) => item === base.state);
+      if (state === undefined || lent || live || named !== null) return null;
+      if ((base.alert ?? null) !== null) return null;
+      return { kind: 'state_record', points, state, borrowed: false, live: false };
+    }
     case 'class': {
       // One name for the day, its alert or its weather, and a standing only a district has.
       const alert = base.alert ?? null;
@@ -758,8 +788,16 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
     return null;
   }
   if (!reasons.every((item) => agrees(item, context))) return null;
+  // An alert out now is said only of a day with no alert class of its own.
+  const out = why?.alert_out ?? false;
+  if (typeof out !== 'boolean' || (out && base.kind === 'class')) return null;
   const read = readOf(why);
-  return read === null ? { base, reasons } : { base, reasons, read };
+  return {
+    base,
+    reasons,
+    ...(read === null ? {} : { read }),
+    ...(out ? { alertOut: true as const } : {}),
+  };
 }
 
 /**

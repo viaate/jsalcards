@@ -701,10 +701,21 @@ def test_a_pass_over_the_size_budget_steps_down_the_fit_ladder(capsys: Any) -> N
     assert all(d.record is None and d.previous is None for d in districts + schools)
     assert "published it with no record days or previous chances\n" in capsys.readouterr().err
 
-    # The districts alone, with their previous chances and no record days, are shorter than
-    # the least file with private schools here: the pass publishes them rather than go dark.
+    # The districts alone, with their previous chances, are shorter than the least file with
+    # private schools here: the pass publishes them rather than go dark, first with their
+    # record days (the private schools' outlooks say where a winter alert is out now, which
+    # makes them longer than the districts' record days here), then without.
     alone = PredictionsFile.from_json_bytes(whole)
     found, host = storm_pass(len(least) - 1)
+    assert found == 0
+    with_records = PredictionsFile.from_json_bytes(host.files[LATEST])
+    assert not with_records.schools
+    assert not with_records.outlooks
+    assert not with_records.zones
+    assert [e.days for e in with_records.districts] == [e.days for e in alone.districts]
+    assert "published it with no private schools\n" in capsys.readouterr().err
+
+    found, host = storm_pass(len(host.files[LATEST]) - 1)
     assert found == 0
     districts_only = PredictionsFile.from_json_bytes(host.files[LATEST])
     assert not districts_only.schools
