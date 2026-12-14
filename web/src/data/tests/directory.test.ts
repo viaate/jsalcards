@@ -375,6 +375,52 @@ describe('loading', () => {
     }
   });
 
+  it("counts the server's answer as something heard, as it counts each piece of the body", async () => {
+    vi.useFakeTimers();
+    try {
+      const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
+      const meta = testMeta(SCHOOLS, DISTRICTS);
+      const points = new Uint8Array(testPoints(SCHOOLS, 2));
+      const signals: AbortSignal[] = [];
+      // meta.json at once. points.bin's answer comes at 19 s, the first half of its body 2 s
+      // later, at 21 s, and then nothing more.
+      const fetchImpl = vi.fn((input: string, init?: RequestInit) => {
+        if (input.endsWith('meta.json')) return Promise.resolve(jsonResponse(meta));
+        const signal = init?.signal ?? new AbortController().signal;
+        signals.push(signal);
+        return new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            resolve(trickle(points, 2, 2_000, signal, 1));
+          }, 19_000);
+          signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(signal.reason as Error);
+          });
+        });
+      });
+      const read = loadDirectory(files, {}, fetchImpl);
+      let state: unknown = 'pending';
+      read.then(
+        () => (state = 'read'),
+        (error: unknown) => (state = String(error)),
+      );
+      // The answer at 19 s and the piece at 21 s each came within 20 s of the last thing heard:
+      // the read is not cut.
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(state).toBe('pending');
+      expect(signals[0]?.aborted).toBe(false);
+      // Then nothing: it is cut 20 s after the piece, at 41 s.
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(state).toBe('pending');
+      expect(signals[0]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(state).toContain('schools/points.bin: nothing for 20000 ms');
+      expect(signals[0]?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reads the directory again at the next call after a read that failed, and keeps it then', async () => {
     const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
     const meta = testMeta(SCHOOLS, DISTRICTS);

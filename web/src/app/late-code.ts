@@ -45,8 +45,8 @@ interface Sheet {
    * Adds it again after its last link, under an address of its own (`?retry=<attempt>`), so the
    * browser fetches it afresh rather than join a request that has stalled; unless one of its
    * links has loaded. The links that failed go then; of those still loading, the last stays, and
-   * may yet win, and any before it go, their requests with them, so a stall that goes on never
-   * holds more than two.
+   * may yet win, and any before it go, so the page never holds more than two of its links. Taking
+   * a link out does not call its request off: the browser may keep that going for a while.
    */
   again(attempt: number): void;
 }

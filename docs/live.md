@@ -1767,50 +1767,55 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
 - The page reads `predictions/latest.json` through one reader the map and the panels share (a
   panel just opened reads it afresh, for its chance). A closings file that lists no school
   asks for nothing more.
-- One lost request never keeps a panel out until a reload. A read gets no answer when its
-  request fails, the server answers with an error of its own or asks to be asked again later
-  (a 5xx, a 408 or a 429, as a host does while it is overloaded or a deploy is in flight), its
-  body stops coming, or nothing comes within 20 s (60 s for the predictions file); any other
-  answer, a 404 among them, is the server's word on the file (`noAnswer` in
-  `web/src/data/files.ts`). The directory (`schools/meta.json` and `schools/points.bin`, some
-  megabytes) has no such limit on the whole of it: both its requests are given up once either
-  has had nothing, from the server or of its body, for 20 s, and a slow download that keeps
-  coming is never cut (`loadDirectory` in `web/src/data/directory.ts`). A school, area or
-  district panel whose first read of a live file got no answer reads that file again 1 s later,
-  then 2, 4, 8 and 16 s later until one answers; its reads every poll go on beside them as
-  before, and a file that answers, the file or not (a 404 before it is published), waits for the
-  next poll. The school records, the areas around a ZIP code, the directory a district panel
-  reads and the records of its schools, and the directory a school panel reads for its nearby
-  schools' lights and the districts next door, are read again a while after a read that got no
-  answer (1 s, each wait doubling up to 30 s; when the first read stalled and was given up, the
-  waits start again from 1 s, once, `web/src/app/tries.ts`), until one answers: the panel says
-  it is reading meanwhile, never that there is no such school, area or district. A directory the
-  server answered with none (a 404, or files that do not read together) is kept as none, so it
-  is not downloaded again at every ask. Each panel's code and the data code the map's glow reads
-  with are fetched before they are imported, each file again after a failed or stalled download
-  or a server's error (a download still coming is waited for, not asked for again; one that has
-  stalled is called off first), and a style sheet that failed, or that a try's 2 s deadline
-  passed without, is added again under an address of its own (`?retry=1`, and so on, which the
-  worker's precache answers as the sheet itself) before the import is tried again, the first of
-  its links to load kept, and no more than two loading at once (`web/src/app/late-code.ts`,
-  `web/tools/chunk-url.ts`, `web/src/pwa/config.ts`). A panel's code is tried for only while a
-  panel that needs it is open; the next to open starts the tries again. The app's own code
-  (`web/src/app/boot.ts`) is fetched first too, each file again after a failed or stalled
-  download, but for the chunks it shares with the address store and the map's code, which ask
-  for them before it. Chromium keeps a module that failed to download failed, with every module
-  that imports it, for as long as the page is open, and Vite's preload helper asks for a file
-  only once, and waits on a style sheet that never answers for good. Lost so all the same: an
-  import whose own request fails after its files have come (a service worker stopped as it
-  answered), a chunk the app's code shares with code the page asks for first, the address
+- One lost request keeps a panel out until the person loads the page again only when it stalls
+  rather than fails, and is for the page's first script or for a chunk the app's code shares with
+  the address store or the map's code, which ask for it first (those built as `bounds`,
+  `data-files`, `files`, `url` and the two `school-names`): nothing loads the page again for
+  those. A stalled first read of `predictions/latest.json` holds a panel back for about a minute,
+  until that read is given up at 60 s: a district panel shows nothing until then, a school panel
+  no chance. A read gets no answer when its request fails, the server answers with an error of
+  its own or asks to be asked again later (a 5xx, a 408 or a 429, as a host does while it is
+  overloaded or a deploy is in flight), its body stops coming, or it has not all come within 20 s
+  (60 s for the predictions file); any other answer, a 404 among them, is the server's word on
+  the file (`noAnswer` in `web/src/data/files.ts`). The directory (`schools/meta.json` and
+  `schools/points.bin`, some megabytes) has no such limit on the whole of it: both its requests
+  are given up once either has had nothing, from the server or of its body, for 20 s, and a slow
+  download that keeps coming is never cut (`loadDirectory` in `web/src/data/directory.ts`). A
+  school, area or district panel whose first read of a live file got no answer reads that file
+  again 1 s later, then 2, 4, 8 and 16 s later until one answers; its reads every poll go on
+  beside them as before, and a file that answers, the file or not (a 404 before it is published),
+  waits for the next poll. The school records, the areas around a ZIP code, the directory a
+  district panel reads and the records of its schools, and the directory a school panel reads for
+  its nearby schools' lights and the districts next door, are read again a while after a read
+  that got no answer (1 s, each wait doubling up to 30 s; when the first read stalled and was
+  given up, the waits start again from 1 s, once, `web/src/app/tries.ts`), until one answers: the
+  panel says it is reading meanwhile, never that there is no such school, area or district. A
+  directory the server answered with none (a 404, or files that do not read together) is kept as
+  none, so it is not downloaded again at every ask. Each panel's code and the data code the map's
+  glow reads with are fetched before they are imported, each file again after a failed or stalled
+  download or a server's error (a download still coming is waited for, not asked for again; one
+  that has stalled is called off first), and a style sheet that failed, or that a try's 2 s
+  deadline passed without, is added again under an address of its own (`?retry=1`, and so on,
+  which the worker's precache answers as the sheet itself) before the import is tried again, the
+  first of its links to load kept; the page holds no more than two of a sheet's links at once,
+  though the browser may keep a link's request going for a while after the link is taken out
+  (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`, `web/src/pwa/config.ts`). A panel's code
+  is tried for only while a panel that needs it is open; the next to open starts the tries again.
+  The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
+  or stalled download, but for the chunks it shares with the address store and the map's code,
+  which ask for them before it. Chromium keeps a module that failed to download failed, with
+  every module that imports it, for as long as the page is open, and Vite's preload helper asks
+  for a file only once, and waits on a style sheet that never answers for good. Lost so all the
+  same: an import whose own request fails after its files have come (a service worker stopped as
+  it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
-  (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`),
-  and the page's first script failing. The page then loads again at the same address
-  (`snowlightLost` in `web/index.html`), for a panel's code only while a panel that needs it is
-  open, never by itself for one the person has closed, and not twice in a row: lost again within
-  ten minutes of that load, the module keeps failing, and the page stays as it is; lost later, in
-  a tab kept open for days, it loads again. Ten minutes, because a page loaded again reaches what
-  it lost within its first tries, which begin a second apart and are 30 s apart after about a
-  minute.
+  (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`), and
+  the page's first script failing. The page then loads again at the same address (`snowlightLost`
+  in `web/index.html`), for a panel's code only while a panel that needs it is open, never by
+  itself for one the person has closed, and not twice in a row: lost again within ten minutes of
+  that load, the module keeps failing, and the page stays as it is; lost later, in a tab kept
+  open for days, it loads again. Ten minutes, because a page loaded again reaches what it lost
+  within its first tries, which begin a second apart and are 30 s apart after about a minute.
 - A replay lights the day it replays, as before. Notifications are unchanged
   ([docs/notify.md](notify.md)).
 
