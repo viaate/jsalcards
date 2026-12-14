@@ -350,6 +350,72 @@ describe('reading the detail files', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(7);
   });
 
+  it('gives up a read that has no answer within its time, calling its request off, and reads the file again at the next get', async () => {
+    vi.useFakeTimers();
+    try {
+      const index = {
+        schema_version: 1,
+        directory: STAMP,
+        shards: 1,
+        first_ids: ['010000500870'],
+        files: ['0.abcdefabcd.json'],
+      };
+      const signals: AbortSignal[] = [];
+      let stalls = 2;
+      // The index's first request and the shard's never answer, as stalled ones; each goes when
+      // it is called off, as the browser's does. Every other request answers at once.
+      const fetchImpl = vi.fn((url: string, init?: RequestInit) => {
+        const signal = init?.signal ?? new AbortController().signal;
+        signals.push(signal);
+        const stalled = url.includes('index') ? stalls === 2 : stalls === 1;
+        if (stalled) {
+          stalls -= 1;
+          return new Promise<Response>((_, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'));
+            });
+          });
+        }
+        return Promise.resolve(
+          jsonResponse(
+            url.includes('index') ? index : shard([PUBLIC_ROW, CHARTER_ROW, PRIVATE_ROW]),
+          ),
+        );
+      });
+      const files = createDataFiles(['schools/details/index.0123456789.json'], ROOT);
+      const source = createDetailsSource(files, fetchImpl, 20_000);
+      const states: string[] = [];
+      const track = (promise: Promise<unknown>) =>
+        promise.then(
+          () => states.push('read'),
+          (error: unknown) => states.push(`failed: ${String(error)}`),
+        );
+      // The index: nothing for just under its time, then given up, its request called off.
+      void track(source.get('A1900000'));
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(states).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(states).toEqual(['failed: AbortError: The operation was aborted.']);
+      expect(signals[0]?.aborted).toBe(true);
+      // The next get reads the index again, then the shard, which stalls the same way.
+      void track(source.get('A1900000'));
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(states).toHaveLength(2);
+      expect(states[1]).toContain('failed');
+      expect(signals[2]?.aborted).toBe(true);
+      // And the next reads the shard again, and has the school.
+      expect(await source.get('A1900000')).toMatchObject({ index: 2 });
+      expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+        `${ROOT}schools/details/index.0123456789.json`,
+        `${ROOT}schools/details/index.0123456789.json`,
+        `${ROOT}schools/details/0.abcdefabcd.json`,
+        `${ROOT}schools/details/0.abcdefabcd.json`,
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks again for a file that could not be read, and keeps what was read', async () => {
     const index = {
       schema_version: 1,
