@@ -1916,7 +1916,11 @@ anyone can still send it requests from a script; each counts against the same li
 
 The chance job reads `closings.json`, `opens.json`, the day timelines and their index, and the
 deployed site's `edition.json`, `meta.json` and `points.bin`. Before changing the shape of any
-of them, read docs/predict.md, "Staying on air".
+of them, read docs/predict.md, "Staying on air". From the day timeline of the school day before,
+it takes the day after a closing: a district at least half of whose schools ended that day
+closed or remote for a weather reason, or with no reason named on a day the district had an
+alert class (docs/predict.md, "The model as fit"). A status with no reason is left as the
+map showed it: this reading is the chance job's alone.
 
 Private state (`out/internal/live/state/`, kept by the state store, [The state](#the-state)):
 
