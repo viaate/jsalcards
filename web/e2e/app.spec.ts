@@ -6565,6 +6565,84 @@ test.describe('with data staged', () => {
     });
   }
 
+  // The directory, or its points, never answered the first time: the read is given up once it
+  // has had nothing for twenty seconds (data/files.ts READ_TIMEOUT_MS), both its requests with
+  // it, and the panel that waits on it reads it again then (data/directory.ts loadDirectory),
+  // rather than wait on the stalled one for as long as the page is open.
+  for (const [what, matching] of [
+    ['the directory', /\/data\/schools\/meta\.json(?:\?|$)/u],
+    ['the directory’s points', /\/data\/schools\/points\.bin(?:\?|$)/u],
+  ] as const) {
+    test(`a school's panel keys the school nearest it with its status when ${failing(what, 'stalled')}: the directory is read again`, async ({
+      browser,
+    }) => {
+      // Twenty seconds with nothing, then a try of the panel's (app/tries.ts), under software
+      // WebGL.
+      test.setTimeout(120_000);
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const { problems, requests } = watch(page);
+      const failed = failedRequests(page);
+      const failures = await failOnce(page, matching, 'stalled');
+      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+      const panel = page.locator('aside.detail');
+      await expect(panel.locator('.status .headline'))
+        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
+        .catch(async (error: unknown) => {
+          throw await withPageState(error, page, failed, problems);
+        });
+      // The school nearest it, keyed with its status today (SYNTHETIC: closed), once the
+      // directory is read again.
+      await expect(panel.locator('.near .glyph.is-closed'))
+        .toHaveCount(1, { timeout: 60_000 })
+        .catch(async (error: unknown) => {
+          throw await withPageState(error, page, failed, problems);
+        });
+      expect(failures).toHaveLength(1);
+      expect(requests.filter((url) => matching.test(url)).length).toBeGreaterThanOrEqual(2);
+      // The stalled request was called off by the page itself; nothing else failed.
+      expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual([]);
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+
+    test(`a district's link opens its panel when ${failing(what, 'stalled')}: the directory is read again`, async ({
+      browser,
+    }) => {
+      test.setTimeout(120_000);
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const { problems, requests } = watch(page);
+      const failed = failedRequests(page);
+      const failures = await failOnce(page, matching, 'stalled');
+      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await page.goto(`${site}?district=2011640`);
+      const panel = page.locator('aside.detail');
+      await expect(panel.locator('h2.name'))
+        .toHaveText('Shawnee Mission Public Schools', { timeout: 60_000 })
+        .catch(async (error: unknown) => {
+          throw await withPageState(error, page, failed, problems);
+        });
+      await expect(panel.locator('button.school .kind')).toHaveText(
+        [`${copy.detail.publicSchool} · ${format.grades('09', '12')}`],
+        { timeout: 20_000 },
+      );
+      await expect(panel).not.toHaveAttribute('aria-busy', 'true');
+      expect(failures).toHaveLength(1);
+      expect(requests.filter((url) => matching.test(url)).length).toBeGreaterThanOrEqual(2);
+      expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual([]);
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
   // A module whose own request fails after its files have come: the import's request, a
   // script, not the fetch before it, as when a worker stops as it answers. The browser keeps the
   // module failed for as long as the page is open, so the page loads again, as it opened, and

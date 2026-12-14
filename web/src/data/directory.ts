@@ -17,7 +17,7 @@
 
 import { PUBLISHED_PATHS } from '../types/generated';
 import type { DirectoryStamp, DistrictId, SchoolDirectoryMeta, SchoolId } from '../types/generated';
-import { DATA_PATHS, fetchFile, noAnswer } from './files';
+import { DATA_PATHS, READ_TIMEOUT_MS, fetchFile, noAnswer } from './files';
 import type { DataFiles, Fetch } from './files';
 
 const MAGIC = 'SLPT';
@@ -150,43 +150,90 @@ export function createDirectory(meta: SchoolDirectoryMeta, points: Points): Dire
   };
 }
 
+/** A response's body, whole, telling `heard` as each piece of it comes. */
+async function bodyOf(response: Response, heard: () => void): Promise<Uint8Array<ArrayBuffer>> {
+  const pieces: Uint8Array[] = [];
+  let length = 0;
+  const reader = response.body?.getReader();
+  for (;;) {
+    const piece = await reader?.read();
+    if (piece === undefined || piece.done) break;
+    heard();
+    pieces.push(piece.value);
+    length += piece.value.length;
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const piece of pieces) {
+    bytes.set(piece, at);
+    at += piece.length;
+  }
+  return bytes;
+}
+
 /**
  * Loads the directory this build ships. Null when it does not ship one, or
  * the server answers with no directory: a file it does not have (a 404), or
  * two files that do not read together as one. Fails when either file gets no
  * answer: a failed request, a server's error or a wait it asks for (files.ts
- * noAnswer), or a body that stops coming; once both reads are over, so no
+ * noAnswer), a body that stops coming, or nothing of it for `quiet` ms (files.ts
+ * READ_TIMEOUT_MS), from the server or of its body: both requests are given up
+ * then. A slow download that keeps coming is never cut, however long it takes
+ * (the directory is some megabytes). Fails once both reads are over, so no
  * download is left going.
  */
 export async function loadDirectory(
   files: DataFiles,
   init: RequestInit = {},
   fetchImpl: Fetch = fetchFile,
+  quiet: number = READ_TIMEOUT_MS,
 ): Promise<Directory | null> {
+  if (!files.has(PUBLISHED_PATHS.schoolDirectory) || !files.has(DATA_PATHS.points)) return null;
+  // Gives up both requests, for a read that has had nothing for `quiet` ms, or as `init` does.
+  const controller = new AbortController();
+  const { signal } = init;
+  if (signal?.aborted === true) controller.abort(signal.reason);
+  signal?.addEventListener('abort', () => {
+    controller.abort(signal.reason);
+  });
   /** A success's body, taken by `take`; null for any other answer but none (noAnswer). */
   const read = async <T>(
     path: string,
-    take: (response: Response) => Promise<T>,
+    take: (bytes: Uint8Array<ArrayBuffer>) => T,
   ): Promise<T | null> => {
     const url = files.url(path) ?? '';
-    const response = await fetchImpl(url, init);
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      if (noAnswer(response.status)) throw new Error(`${url}: HTTP ${String(response.status)}`);
-      return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const heard = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        controller.abort(new Error(`${url}: nothing for ${String(quiet)} ms`));
+      }, quiet);
+    };
+    heard();
+    try {
+      const response = await fetchImpl(url, { ...init, signal: controller.signal });
+      heard();
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        if (noAnswer(response.status)) throw new Error(`${url}: HTTP ${String(response.status)}`);
+        return null;
+      }
+      return take(await bodyOf(response, heard));
+    } finally {
+      clearTimeout(timer);
     }
-    return take(response);
   };
-  if (!files.has(PUBLISHED_PATHS.schoolDirectory) || !files.has(DATA_PATHS.points)) return null;
   const reads = [
-    read(PUBLISHED_PATHS.schoolDirectory, (response) =>
+    read(PUBLISHED_PATHS.schoolDirectory, (bytes) => {
       // A body that came whole but is not JSON is an answer; one that stopped coming is none.
-      (response.json() as Promise<unknown>).catch((error: unknown) => {
+      try {
+        return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+      } catch (error) {
         if (error instanceof SyntaxError) return null;
         throw error;
-      }),
-    ),
-    read(DATA_PATHS.points, (response) => response.arrayBuffer()),
+      }
+    }),
+    read(DATA_PATHS.points, (bytes) => bytes.buffer),
   ] as const;
   // Both over before either is judged: a read that failed leaves no download going.
   await Promise.allSettled(reads);

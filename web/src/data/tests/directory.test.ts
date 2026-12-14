@@ -119,6 +119,42 @@ function serve(meta: unknown, points: ArrayBuffer) {
   );
 }
 
+/**
+ * A response whose body is `bytes` in `pieces`, each `gap` ms after the one before, of which
+ * only the first `upTo` ever come: one that stops. It errors once its request is called off, as
+ * the browser's does.
+ */
+function trickle(
+  bytes: Uint8Array,
+  pieces: number,
+  gap: number,
+  signal: AbortSignal,
+  upTo = pieces,
+): Response {
+  const size = Math.ceil(bytes.length / pieces);
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < upTo; i++) {
+        timers.push(
+          setTimeout(
+            () => {
+              controller.enqueue(bytes.slice(i * size, (i + 1) * size));
+              if (i === pieces - 1) controller.close();
+            },
+            gap * (i + 1),
+          ),
+        );
+      }
+      signal.addEventListener('abort', () => {
+        for (const timer of timers) clearTimeout(timer);
+        controller.error(signal.reason);
+      });
+    },
+  });
+  return new Response(body);
+}
+
 describe('loading', () => {
   it('asks for nothing when the build ships no directory', async () => {
     const fetchImpl = vi.fn<(input: string) => Promise<Response>>();
@@ -245,6 +281,98 @@ describe('loading', () => {
     // A stamp naming a directory that never arrives: no second eviction, nothing read with it.
     expect(await source.get({ ...stamp, generated_on: '2026-03-01' })).toBeNull();
     expect(evict).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up both requests once one has had no answer for a while, and reads the directory again at the next call', async () => {
+    vi.useFakeTimers();
+    try {
+      const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
+      const meta = testMeta(SCHOOLS, DISTRICTS);
+      const signals: AbortSignal[] = [];
+      let stalls = 1;
+      // The first request for meta.json never answers, as a stalled one, but goes when it is
+      // called off, as the browser's does; every other one answers at once.
+      const fetchImpl = vi.fn((input: string, init?: RequestInit) => {
+        const signal = init?.signal ?? new AbortController().signal;
+        signals.push(signal);
+        if (input.endsWith('meta.json') && stalls-- > 0) {
+          return new Promise<Response>((_, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(signal.reason as Error);
+            });
+          });
+        }
+        return Promise.resolve(
+          input.endsWith('meta.json')
+            ? jsonResponse(meta)
+            : new Response(new Uint8Array(testPoints(SCHOOLS, 2))),
+        );
+      });
+      const source = directorySource(files, { fetch: fetchImpl });
+      const first = source.read();
+      let failed: unknown = null;
+      first.catch((error: unknown) => (failed = error));
+      // Nothing for just under the time a read has: it waits on.
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(failed).toBeNull();
+      // Nothing for the whole of it: both requests are called off, and the read fails.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(String(failed)).toContain('schools/meta.json: nothing for 20000 ms');
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+      // A school panel's next ask, or the dust's, reads it again, and has it.
+      expect((await source.read())?.count).toBe(4);
+      expect((await source.get())?.count).toBe(4);
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never cuts a slow download that keeps coming, and gives up one whose body stops for a while', async () => {
+    vi.useFakeTimers();
+    try {
+      const files = createDataFiles(['schools/meta.json', 'schools/points.bin'], ROOT);
+      const meta = testMeta(SCHOOLS, DISTRICTS);
+      const points = new Uint8Array(testPoints(SCHOOLS, 2));
+      const signals: AbortSignal[] = [];
+      /** meta.json at once, and points.bin in four pieces 15 s apart, the first `upTo` of them. */
+      const trickling = (upTo: number) =>
+        vi.fn((input: string, init?: RequestInit) => {
+          if (input.endsWith('meta.json')) return Promise.resolve(jsonResponse(meta));
+          const signal = init?.signal ?? new AbortController().signal;
+          signals.push(signal);
+          return Promise.resolve(trickle(points, 4, 15_000, signal, upTo));
+        });
+      const settledBy = (promise: Promise<unknown>) => {
+        let done: unknown = 'pending';
+        promise.then(
+          () => (done = 'read'),
+          (error: unknown) => (done = String(error)),
+        );
+        return () => done;
+      };
+
+      // A minute in all, well over the twenty seconds a read may go with nothing: it keeps
+      // coming, so it is read whole.
+      const slow = loadDirectory(files, {}, trickling(4));
+      const slowState = settledBy(slow);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(slowState()).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await slow)?.count).toBe(4);
+      expect(signals[0]?.aborted).toBe(false);
+
+      // The first piece, then nothing: given up twenty seconds after that piece came.
+      const stopped = loadDirectory(files, {}, trickling(1));
+      const stoppedState = settledBy(stopped);
+      await vi.advanceTimersByTimeAsync(15_000 + 19_999);
+      expect(stoppedState()).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(stoppedState()).toContain('schools/points.bin: nothing for 20000 ms');
+      expect(signals[1]?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reads the directory again at the next call after a read that failed, and keeps it then', async () => {
