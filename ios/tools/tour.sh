@@ -385,6 +385,20 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-chance-delay" myschool diff -tour.fixture tour-chance
 done
 status_bar_at "6:55"
+# The first read and the update line (route step 8, sheet D's D5 and D6), light and dark, at
+# the drafts' 6:55, each tour-closed at a point of its reads (-tour.read): the first reads on
+# their way (D5 loading: the bones, no words); ended with no file (D5 can't reach: the
+# owner's line alone); and the files just read (D6: the closed page and the update line of
+# its closings file at the panel's foot).
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-loading" myschool diff -tour.fixture tour-closed -tour.read loading
+done
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-cant-reach" myschool diff -tour.fixture tour-closed -tour.read unreached
+done
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-live" myschool diff -tour.fixture tour-closed -tour.read live
+done
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
 # overlapping, the panel scrolls; its words are the closed screen's. The launch argument is

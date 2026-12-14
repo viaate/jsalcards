@@ -87,7 +87,13 @@ Each rule is held by a script, a test or the compiler, named beside it.
    `tests.device`.)
 5. **No network in a test, in SnowlightCore or in a view, and one file that reads the live
    files.** (`core.network`, `tests.network`, `view.network`.) From route step 3 one kit
-   file reaches the network, `Net/LiveFetcher.swift`, and nothing calls it before step 11.
+   file reaches the network, `Net/LiveFetcher.swift`, and nothing calls it before step 11:
+   no file of the kit or the app but that one names it, not even another file of `Net/` or a
+   file of the debug tour (`net.caller`, route step 8, LR-17, LEAD-RULINGS R35; route step 4's
+   debug feed will carve out exactly its own file), and that one makes none of its own
+   (`net.fetch`), so no build, Debug or Release, makes a request, and with no school the app
+   is built with it never will (`HomeSchool`, "The first read, can't reach and the update
+   line (route step 8)" below).
    It reads the three live files the site reads, at the live root the site's build names:
    `https://viaate.github.io/snowlight-live/v1/` and `live/closings.json`,
    `predictions/latest.json`, `live/season.json` (the default of `VITE_SNOWLIGHT_LIVE_ROOT`
@@ -116,7 +122,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    from the ETag), and nothing in the file extends it or takes its name; no other file can make
    one or read its `value` (both are `fileprivate`: the compiler holds that), nor turn one into
    text another way (check-ios: `Mirror` by `words.value`, `String(describing:)` by
-   `words.system`, a string with it put in by `words.literal`); the file names none of the
+   `words.system`, a string with it put in by `words.literal`); the debug tour, which the words
+   rules do not read (rule 8), cannot even name one, since the tag is the fetcher's own
+   (`LiveFetcher.Tag`) and the tour may not name the fetcher (`net.caller`); the file names none of the
    phone's clocks or its zone (`DeviceClock`); and nothing reads past the session
    (`net.fetch`, `net.literal`). Refusing a redirect is a difference from the site, whose
    fetch follows one: if the live root ever redirected
@@ -139,13 +147,21 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 212 today; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 11 today, since they run on the `ui` job only).
+   in `tools/test-count.txt` (`tests.count`, 229 today; the UI tests have a count of their
+   own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only).
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
 8. **The picture tour is debug code.** Everything under `Tour/` is inside one `#if DEBUG`
    (`tour.debug`), and the Mac job builds Release too and looks for the tour's launch keys
-   in the release app (`tools/build.sh`).
+   in the release app (`tools/build.sh`). The words rules (`words.*`: a literal, `Text(`, a
+   word table, the system's formatters and `String(describing:)`, a value turned into words)
+   and the rules of a view's reads and layout (`view.device`, `view.layout`) do not read the
+   tour, by design: it names its launch keys, writes its own log lines, measures and words
+   files, and reads the window's geometry, none of which a release build holds. It is held to
+   `tour.debug`, `tour.network` (the network only in its guard, in place of `view.network`),
+   `code.unsafe` (raw memory only in its measure's one read), `view.import`, the map's
+   `map.host`, `map.view` and `map.location`, `net.caller` (it names no live fetcher,
+   LEAD-RULINGS R35) and, as every file is, rule 1's.
 9. **English only.** No `.lproj` folder and no strings file (`language.file`).
 10. **Laid out from the room the window gives, never for one phone.** The same app runs on
    an iPhone 17 Pro (402 x 874 pt), on the iPhone Duo closed (466 x 678 pt, of which the
@@ -273,14 +289,30 @@ closed Under the controls (`duo-closed-<look>-myschool-closed-under`); then Unde
 controls chosen in code through the tiles' own call
 (`duo-closed-light-settings-chose-under`) and, after the app is stopped and started again
 without the tour touching the kept layout, Settings once more (`duo-closed-light-settings-kept`,
-which must show Under the controls chosen): 23 pictures. Their words are compared with `tools/tour-words/duo/` where
+which must show Under the controls chosen): 23 pictures; and from route step 8, right after
+the chance's block, the first read on My School Beside the map, light only, from `tour-closed`
+at a point of its reads (`-tour.read`), as the route's LR-11 counts them: D5's loading and
+can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`): 25 pictures. **Four step 8
+pictures wait for route step 2** (LEAD-RULINGS R35): D5 in dark
+(`duo-closed-dark-myschool-loading`, `-cant-reach`) and D6 in light and dark
+(`duo-closed-<look>-myschool-live`), because this job's 1000 s cannot hold them: a picture
+starts only with 40 s left besides the grids' 60, so the last must start by 900 s, and at the
+slowest pace seen (run 49236784546: its 23 in 833 s, 14.4 s a picture in the chance's block
+and 12.8 s in the setting's, after one picture that took two to three minutes) the six would
+have put the last one's start past it (about 900 to 909 s), so it would not have been taken and
+the job, which may fail, would have ended red. The two add 26 to 29 s at that pace, so the last picture starts about 850 s; at the
+faster run's pace (8.5 s a picture) all 25 end about 775 s. Their launches (`closed()`'s
+`loading`, `cant-reach` and `live`), their pixel lines and their words files
+(`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
+`light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
+picture reads those four files. Their words are compared with `tools/tour-words/duo/` where
 there is a file (Settings, with the Outside screen row), else with the iPhone's
 `tools/tour-words/` files; the app must say it is on a phone with an outside screen; and
 the app's own geometry line must show the system's tab bar standing upright on the right on
 the four tab screens. A screen that never comes up or cannot be pictured, a changed word,
 the app not knowing it is on a Duo or a tab bar elsewhere fails the job; so do, once the
 image has the Duo's device type and a runtime that makes it, a Duo that does not boot, an
-app that cannot be installed, and fewer than 23 pictures (out of time included). After each
+app that cannot be installed, and fewer than 25 pictures (out of time included). After each
 picture the tour counts the black pixels where the Dynamic Island is (above the time): run
 43204344211 caught a black disc there, drawn by the system in three light pictures in a
 row and gone 4 s later; such a picture is kept aside (`ios/out/duo/<name>-island.png`) and
@@ -305,8 +337,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 26 iPhone pictures equal
-`tools/tour-words/` (27 pictures with the probe, whose file is printed only); the pixel
+it is ready; the words of 32 iPhone pictures equal
+`tools/tour-words/` (33 pictures with the probe, whose file is printed only); the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -339,6 +371,12 @@ left and the top:
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
 | the same | the district line; on `-delay` the late start's line; the number, its sign and the chance's line printed only | each line's ink against the draft's own, as M1's ink lines; the three new styles' lines printed until fitted |
 | `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
+| `<look>-myschool-{loading,cant-reach}` (route step 8, D5) | 50%, 75%; the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 11%; 50%, 31% | `sheet`, the tab points held to `sheet`, `mapBg` within 8, and `mapBg` within 8 where the marker and the callout would be (none is drawn), the grabber `grab` within 16 (the panel at 260) |
+| `<look>-myschool-loading` | 15%, 34% and 37%, 39%; 40%, 34% and 85%, 39% | the bones' `fill` within 8; right of each, `sheet` within 8: the bones are 30% and 80% of the column |
+| `<look>-myschool-cant-reach` | the line's two lines | each line's ink against the draft's own, printed until the new style is fitted |
+| `<look>-myschool-live` (route step 8, D6) | `-closed`'s points and four ink lines; across y 65%, x 38% to 62% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn; its ink against the draft's own, printed until the new style is fitted |
+| `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
+| `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
 | every `duo-closed-*` but search and My School | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
@@ -501,7 +539,7 @@ Where the panel rests and where the dot sits come from the room alone, through
   controls on the closed Duo, with the dot at 151, 140, 87, 84 and 85. Under the controls
   with details has no drawn place (nil: the plain tab). It reads no text size: at the
   largest text the panel rests where it does at the standard size and its content scrolls.
-- Every length is a band of `State/Bands.swift` (90, 25 of them the chance's from route step 6), every colour a token of
+- Every length is a band of `State/Bands.swift` (96, 25 of them the chance's from route step 6 and 6 the first read's and the update line's from step 8, with the bones' two widths as shares of the column, `BandShare`), every colour a token of
   `State/Tokens.swift` (56, light and dark) or a line of `State/Shadows.swift`, each with
   its line in the draft beside it (`BandsTests`, `PanelPlaceTests`, `TokensTests` hold the
   written tables). The type styles (`SnowlightKit/Tokens/TypeStyles.swift`) are the draft's
@@ -539,8 +577,10 @@ From step 1b of the route to the owner's phone the input also holds the predicti
 and its line, from `Words/ChanceLines.swift`, for the first of today and tomorrow that no
 posted row decides and that is not under way). What leads, first match wins (PLAN section
 4): the big status; else the chance (`Lead.chance`, drawn from route step 6 as D1 and D1b:
-"The chance (route step 6)" below); else the other posted day; else the quiet line; else
-loading. The chance's late start is drawn under a leading chance (D1b) and held
+"The chance (route step 6)" below); else the other posted day; else the quiet line; else,
+with no closings file had, the line that says the data cannot be reached; and before the
+first reads end, nothing of the school but loading (route step 8, "The first read, can't
+reach and the update line" below). The chance's late start is drawn under a leading chance (D1b) and held
 (`HeldPart.delay`, LR-16) only under a chance that does not lead. The model's `nextChange` is the site's panel's next turn
 (`Days/PanelTurns.swift`): the earlier of the chance's (7:30 AM, or the buses) and the
 map's. The school's zone the app will hand the model is the one the panel tells from the
@@ -573,7 +613,9 @@ reads in no golden family (its answers are `tour-chance`'s but the late start,
 `Tour/TourFixtures.swift`, each as one base64 string inside `#if DEBUG`, and `--check` fails
 on any difference; `tools/build.sh` fails when the Release app holds any fixture's whole
 base64 text or its name. `-tour.fixture <name>` (and `-tour.zone <IANA name>`, the viewer's
-zone) read one through `MySchoolInput.decode(_:viewerZone:)`, as the app will read its input.
+zone) read one through `MySchoolInput.decode(_:viewerZone:)`, as the app will read its input;
+from route step 8, `-tour.read loading|unreached|live` hands it at a point of its reads
+(`MySchoolInput.reading`, `withNoLiveFile`; "The first read, can't reach and the update line").
 
 ### What is held, and what M5 may not do
 
@@ -583,11 +625,13 @@ on a phone in M1, since no real data reaches the screen.
 
 - **`MySchoolModel.HeldLead`**, why the big status is not drawn: `status(StatusKey)` (a
   status M1 has no drawing for: delayed, remote, early dismissal), `otherDayOnly` (only the
-  other posted day has a line), `quiet` (the site's panel has no line for either day, and the
-  file is accepted) and `loading` (no closings file the site accepts is had). The chance (no
-  row for the status day, and the site gives a chance) was held from route step 1b and is
-  drawn from step 6 (`Lead.chance`, D1 and D1b); on the screen a held lead shows the plain
-  tab (LR-5 rule 1), never a look nobody approved.
+  other posted day has a line) and `quiet` (the site's panel has no line for either day, and
+  the file is accepted). The chance (no row for the status day, and the site gives a chance)
+  was held from route step 1b and is drawn from step 6 (`Lead.chance`, D1 and D1b); what was
+  `loading` until step 8 (no closings file the site accepts is had) is drawn from step 8 as
+  two leads of their own, `Lead.loading` (the first reads on their way, D5) and
+  `Lead.cantReach` (the first reads ended with no closings file and no chance to lead, D5);
+  on the screen a held lead shows the plain tab (LR-5 rule 1), never a look nobody approved.
 - **`MySchoolModel.HeldPart`**, the parts of what the site says that the screen does not
   draw: `otherDay(StatusKey)` (the line of the other posted day), `laterDay(StatusKey)` (a
   day after tomorrow), `reason` (the reason in the status's note), `confirmed` ("Confirmed by
@@ -597,8 +641,12 @@ on a phone in M1, since no real data reaches the screen.
   D1c draws it beside a closed status, approved in LEAD-RULINGS R27 Q2 (a) and R28, and no
   route step builds it yet), `delay` (the chance's "21% chance of a late start instead" under a
   chance that does not lead, and so is not drawn; under a leading chance it is drawn, D1b,
-  LR-16) and `season` (the season card under a leading chance: the approved chance page draws
-  none, LEAD-RULINGS R27 Q2 (b), so the model hands none there; route step 6).
+  LR-16), `season` (the season card under a leading chance: the approved chance page draws
+  none, LEAD-RULINGS R27 Q2 (b), so the model hands none there; route step 6) and `update`
+  (the update line on every page but the one D6 draws, today's posted status with no details:
+  under a leading chance, which D1 and D1b draw without it; on the details form; on the
+  tomorrow forms, M1's S3 and sheet D's D4, route step 12; and under a held lead. It is told
+  and held until a drawing carries it, LEAD-RULINGS R35 (b) and R17.1; route step 8).
 - **The season card's site form** (`Season.site`, the site's own line under "This school
   year", for counts with remote or early dismissal days or with no start day) is drawn in an
   interim look that no fixture, picture or real data reaches.
@@ -690,8 +738,10 @@ On the iPhone 17 Pro the capped callout fits its room whole, and Posted's line l
 the tab bar's glass, where the panel scrolls. The xcode-27
 job's Duo tour takes 6 (`duo-closed-<look>-myschool-closed`, `-details` and
 `-closed-under`). From route step 6 the iPhone's tour takes 4 more and the Duo's 5 more, of
-the chance ("The chance (route step 6)" below): 11 of My School on the iPhone and 23 Duo
-pictures in all. Each picture's words file
+the chance ("The chance (route step 6)" below), and from step 8 6 more on the iPhone, of the
+first read and the update line, and 2 more on the Duo, of the first read in light, the other
+four waiting for route step 2 ("The first read, can't reach and the update line (route step
+8)" below): 17 of My School on the iPhone and 25 Duo pictures in all. Each picture's words file
 (`tools/tour-words/<picture>.txt`, `tools/tour-words/duo/`) holds the model's words; a line
 may end in a space the draft draws, which `tools/.editorconfig` keeps editors from trimming.
 Under the chance the model hands no season card (it is held), so no view can draw one there
@@ -700,7 +750,8 @@ and the chance's words files hold none of its words. The pixel lines are in the 
 
 The UI test (`UITests/MySchoolTextTests.swift`, target `SnowlightUITests`; run by
 `tools/ui-test.sh` on the `ui` job only, unsigned, on a simulator of its own) launches
-the six pictures of S1 to S3, and from route step 6 the four of the chance, with the tour's
+the six pictures of S1 to S3, from route step 6 the four of the chance, and from step 8 the six
+of the first read, the line that says the data cannot be reached and the update line, with the tour's
 arguments and reads every element's label and
 value, as VoiceOver groups them. Every grouping line of `tools/tour-words/ui/<picture>.txt`
 (one element per line, its model words separated by a tab, joined by the system's joiner)
@@ -714,7 +765,10 @@ callout (the name, then the chance's chip, "62%"; the pie is decoration), the di
 the name, and the chance as one element: "62%" (the site's own reading of the number and its
 sign, `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and,
 under D1b, the late start. The number of UI tests run must equal
-`tools/ui-test-count.txt` (11, with the map's UI test of M3 and the chance's four).
+`tools/ui-test-count.txt` (17, with the map's UI test of M3, the chance's four and step 8's
+six). Under step 8's loading only the tab bar's names are read (the bones are a drawing, as the
+site's skeleton is `aria-hidden`); under can't reach, the owner's line alone; under the update
+line, the closed screen's elements and the line as one more.
 
 ### The chance (route step 6)
 
@@ -788,6 +842,135 @@ simulator's own ink): each is the CSS value moved as the measured style nearest 
 weight moved. Their ink lines (the number, the sign, the line) are printed against the
 draft's own ink and not judged until the first macos-26 run's pictures fit them; the
 district line and the late start's line, in styles already fitted, are judged.
+
+### The first read, can't reach and the update line (route step 8)
+
+Step 8 of the route to the owner's phone draws what My School shows while its first reads are
+on their way, when they bring nothing, and how current what it shows is, as sheet D draws them:
+**D5** loading and can't reach, and **D6**, the update line (`design/app/sheet-d/html/`
+`d5-loading-*`, `d5-cant-reach-*`, `d6-live-*`, `duo-d5-*`, `duo-d6-*`), which copy approved
+draft 3's "My School, closed" (`premium/d3t/myschool-closed-light.html`) and its Duo mock-up.
+The owner approved them with owner questions 14 and 15 (LEAD-RULINGS R28): "Snowlight can’t
+reach its data right now." when the app cannot reach its data and has nothing yet; no pull to
+refresh, the screen shows itself again every minute and a small "Live · 6:55 AM" line at the
+bottom shows it is current. Real data reaches them only from step 11: until then the debug
+tour hands the screen a fixture at a point of its reads (`-tour.read`).
+
+**The rules, in SnowlightCore** (`State/LiveHold.swift`, `Screens/MySchoolModel.swift`):
+
+- **The first read** is the site's `settled` (`app/school.ts` `watchSchool`, :1318-1321):
+  nothing of the school is drawn until the first read of both the closings and the
+  predictions file has ended, with an answer, a failure or its timeout (20 s and 60 s, the
+  pace of step 1c), on either of the phone's two clocks. Until then the model leads with
+  `Lead.loading` and hands the tabs alone (`header` is nil): the shape of what is coming,
+  without words, as the site's skeleton is (`ui/DetailPanel.svelte:259-264`, `aria-hidden`).
+  `LiveHold` keeps the files the reads brought (only a newer closings or predictions file,
+  `newerClosings`, `newerPredictions`), when the closings file shown was first taken on both
+  clocks (the site's `heldSince`, `heldFor`, `state/freshness.ts:102-128`), and which first
+  reads have ended; `nextWake` wakes the screen for the next read, the model's next change or
+  the first reads' timeouts, whichever comes first.
+- **Can't reach**: once the first reads have ended with no closings file had and no chance to
+  lead, the model leads with `Lead.cantReach` (the owner's line, `AppWords.cantReach`, R28) and
+  hands nothing else: no name, no marker, no callout, no card, as D5 draws it. A predictions
+  file with a chance leads with the chance (D1), as the site's panel shows the chance with no
+  closings file. A closings file the site refuses is had as none.
+- **A read that fails after a file came** keeps it, as the site's panel does (`school.ts:1258-1260`):
+  the status stays, and only its update line changes. The site also reads again, soon, a file
+  its first read did not bring (`readAgain`: 1, 2, 4, 8 and 16 s, `app/school.ts:1004-1011`,
+  `readFirst`, `:1282-1293`); that is not in step 1c's pace yet, so until step 11's wiring
+  ports it (LEAD-RULINGS R35 gives it to step 11), a first read that failed is tried again at
+  the next read, up to a minute on, and the can't-reach line can stay that long where the
+  site's panel would show the file within seconds.
+- **The update line** is the site's `updateState` (`state/freshness.ts:70-86`, ported in
+  `State/Freshness.swift` and held by the `freshness` family) over the closings file shown, on
+  the viewer's clock: "Live · 6:50 AM" while the phone is online and the file is at most twenty
+  minutes old by its own stamp and by how long the app has held it, "Updated 6:50 AM" after
+  that, "Offline · Updated 6:50 AM" offline: the site's `UpdateTime` draws all three in one
+  element (`copy-format.ts:208-220`), so the two later forms are D6's own line in its other
+  two states, in its place and type (LEAD-RULINGS R35 (a), accepted; shown to the owner beside
+  D6 in the side by side). It is drawn only on the page D6 draws, today's posted status with
+  no details; on every other page it is told and held (`HeldPart.update`, R35 (b)): under the
+  chance (D1 draws none), on the details form, on the tomorrow forms (M1's S3 after 3:30 PM,
+  and sheet D's D4, route step 12) and under a held lead, until a drawing carries it (R17.1:
+  nothing added to an approved page). With no reads (a fixture as it is), no closings file or
+  no viewer's clock it is not told. Where it is drawn, the model's next change takes in the
+  moment it stops saying "Live", one millisecond on, as the site's `UpdateTime` does
+  (`ui/UpdateTime.svelte:62-77`).
+- **No school, no read** (LR-17): `HomeSchool.from` takes the value the app is built with
+  (from step 10, the owner's own `School.xcconfig` through the app's Info) and the site's own
+  check of an id (`parseSchoolId`); with none, or one the check refuses, My School is M0a's
+  plain tab and nothing is read. Every CI build has none. No file of the kit or the app but
+  `Net/LiveFetcher.swift` names the live fetcher, the debug tour's files included
+  (`net.caller`), and that file makes none (`net.fetch`), so no build, Debug or Release, makes
+  a request before step 11 wires the one read. LR-17's other two parts land where their steps
+  land (LEAD-RULINGS R35), both after the first install (R29): the plain tab for an id not in
+  its shard with step 7 (the details shards), and the debug feed's request count of 0 with step
+  4 (the `-tour.feed` feed). Step 11's end-to-end check proves, with the fixtures, that no
+  school means no read.
+
+| Part | As drawn | The app |
+|---|---|---|
+| The panel's rest | 260 on the iPhone (D5:14, the status page's), 140 Beside the map on the closed Duo | `PanelRest.statusOnly`, M1's `PanelPlace` |
+| Loading (D5) | the district line's bone, 30% of the column and 18 high, centred in the 36 pt top row; 9 below the row the name's, 80% and 26 high; rounded 6, `fill`; no words (D5:71-73, :85-86) | `LoadingBones` (`MySchool/FirstRead.swift`), `boneRadius`, `boneShortHeight`, `boneNameHeight`, `BandShare` |
+| Can't reach (D5) | the owner's line, the panel's first, in draft 3's page title type, 700 34/40, `ink` (CSS:272, D5R:80) | `CantReachLine`, type style `cantReach`, `cantReachLine` |
+| The map | its ground and fade alone: no marker, no callout (nothing is known) | `MapWindow` with no marker |
+| The update line (D6) | centred at the foot of the panel's content, 17 under the season card, draft 3's tick type, 500 12/15, `ink3` (D6:74, :96) | `UpdateLine`, type style `updateLine`, `updateGap`, `updateLine` |
+
+Its words: "Snowlight can’t reach its data right now." (the owner's, R28, owner question 14,
+with the site's apostrophe as `web/src/copy-account.ts:114` types "can’t"; `tools/app-words.txt`);
+"Live · 6:50 AM" (`format.liveAt`, `web/src/copy-format.ts:208-210`: `copy.nav.live`,
+`copy.ts:248`, the site's dot and `time`; through `updateState`, `state/freshness.ts:84`), and
+its other forms "Updated 6:50 AM" (`format.updatedAt`, `copy-format.ts:213-215`,
+`copy.live.updated`, `copy.ts:231`) and "Offline · Updated 6:50 AM" (`format.offline`,
+`copy-format.ts:218-220`, `copy.live.offline`, `copy.ts:232`). Loading has no words. The rest
+are M1's.
+
+The pictures: `<look>-myschool-loading`, `-cant-reach` and `-live` on the iPhone 17 Pro, light
+and dark (`tour-closed` with `-tour.read loading`, `unreached`, `live`), and
+`duo-closed-light-myschool-loading` and `-cant-reach` on the closed Duo Beside the map, light
+only, as LR-11 counts them (R35), all at 6:55. The Duo's other four, D5 in dark and D6
+(`-live`) in light and dark, wait for route step 2's split of the Duo's pictures, since the
+Duo job's 1000 s cannot hold them ("The workflows"); their launches, pixel lines and words
+files are kept for it. Their words files hold the model's words (the tabs alone under
+loading); their pixel and ink lines are in the table under "The workflows". The side by side
+(R17.2) puts each full-size picture beside its sheet page at 3x, `d5-loading-<look>`,
+`d5-cant-reach-<look>`, `d6-live-<look>`, `duo-d5-loading-light` and `duo-d5-cant-reach-light`,
+rendered with `tour-closed`'s words; a Duo picture the simulator loses waits for the next push
+(R30), and the Duo's `duo-d5-*-dark` and `duo-d6-live-*` pages wait for their pictures (step 2).
+
+**The differences from the drafts**, besides M1's ruled ones: the fixture's words ("Live ·
+6:50 AM": `tour-closed`'s closings file was made at 11:50Z, read at 6:55; "Synthetic Middle
+School B", "Synthetic District One") in place of the sheet's ("Live · 6:55 AM", "Wrenwood Hill
+School", "Tamsen Ridge Schools"); on the closed Duo the simulator's 466 pt in place of the
+mock-up's 457 (M1's), so the bones there are 105 and 280 wide where the mock-up's are 102.3
+and 272.8. The three things sheet D has no page of their own for (SHEET.md Q12, R17.3), as the
+lead ruled them (LEAD-RULINGS R35): (a) "Updated 6:50 AM" and "Offline · Updated 6:50 AM" are
+D6's own line in its other two states, the site's words in D6's place and type: accepted, and
+shown to the owner beside D6 in the side by side; (b) the update line is drawn on D6's page
+alone and held on the details form and the tomorrow forms (above); (c) D5 and D6 on the closed
+Duo Under the controls are placed by the same under-the-controls rule every other My School
+form uses (`PanelShape.outsideUnder`: the panel's ground under the column, its content in the
+safe area), with no picture of them until route step 2.
+
+**Measured in the drafts' renderer** (Playwright 1.63.0's Chromium, 3x, the sheet's pages with
+`tour-closed`'s words, every box read with `getBoundingClientRect` and every ink line off the
+3x picture as `tools/pixels.swift` reads the app's), against what the bands give the app, in
+points from the window's top leading corner:
+
+| Part | iPhone (402 x 874) | Duo A (457 x 678) | The app |
+|---|---|---|---|
+| The panel | top 260; grabber 183 to 219, 267 to 272 | top 140; grabber 168.5 | rest 260 / 140 (`panelPlace`), M1's grabber |
+| The district line's bone | 20 to 128.6, 291 to 309 (108.594 wide: 30% of 362); `#f2f3f5` / `#2a2b31` | 16 to 118.3, 171 to 189 | `contentTop` 22, centred in `topRow` 36, `boneShortHeight` 18, share 0.3 |
+| The name's bone | 20 to 309.6, 327 to 353 (289.594: 80%) | 16 to 288.8, 207 to 233 | `nameGap` 9, `boneNameHeight` 26, share 0.8, `boneRadius` 6 |
+| The can't-reach line | box 20, 282, 362 wide, 80 high: two lines of 40, "Snowlight can’t reach" (rect 324.11 wide; ink 20.91 to 342.84) and "its data right now." (263.42; ink 21.37 to 282.25); 700 34/40, letter-spacing -0.45 | 16, 162; the same two lines (ink 16.91 to 338.84, 17.37 to 278.25) | `cantReachLine` 40, type style `cantReach` |
+| The update line | box 20 to 382, 564 to 579, centred; ink 163.20 to 238.83 (75.63, its middle 201.0); 500 12/15, letter-spacing -0.41 (the page's, inherited), `#6f727b` / `#8b8e99` | 444 to 459; ink 148.75 to 224.32 | season card 475 to 547 + `updateGap` 17, `updateLine` 15; `ink3` |
+| Colors at the pixel lines' points | the bones `#f2f3f5` / `#2a2b31`; right of them `#ffffff` / `#1f2025` and `#1d1e23` (the dark panel's top gradient); the map `#e6ebf2` / `#000000` where the marker and the callout would be; the grabber `#d4d5da` / `#55575f`; the panel `#ffffff` / `#1b1c21` | the same; the column the map's | the tokens |
+
+**Not fitted yet:** the two new type styles' tracking (R21 B1's method needs the simulator's
+own ink): `cantReach` is the CSS's -0.45 moved as the school's name moved (-0.26), `updateLine`
+the CSS's -0.41 moved as the card's key moved (+0.01). Their ink lines are printed against the
+draft's own ink and not judged until the first macos-26 run's pictures fit them; the four ink
+lines of the closed screen under D6 are judged as on `-closed`.
 
 ## On your iPhone (M6)
 
@@ -1282,6 +1465,8 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1124-1134`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyTurn` and `earlier` (`app/school.ts:603-622`), and the panel's next turn (`app/school.ts:1181-1182`) | `MySchoolChanceTests`, `MySchoolClockTests` |
 | `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings | `ChanceHeroTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
+| `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1318-1321`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`:1258-1260`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
+| `State/HomeSchool.swift` (route, 8) | the app's own: the school the app is built with, through the site's `parseSchoolId`, or none, and with none no read (LR-17) | `MySchoolReadsTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
 | `State/SavedSchools.swift` | the app's own: ids only, at most five, each once, the first home | `SavedSchoolsTests` |
 
@@ -1293,7 +1478,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 212 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 229 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

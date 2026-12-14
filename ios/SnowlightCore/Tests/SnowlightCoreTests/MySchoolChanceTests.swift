@@ -251,8 +251,8 @@ final class MySchoolChanceTests: XCTestCase {
                 if model.chance != nil || theirs.contains(where: { $0.hasSuffix("today-or-tomorrow") }) {
                     differences.note("\(here): quiet, where the site has a line or a chance")
                 }
-            case .held(.loading):
-                differences.note("\(here): loading, with a closings file the site reads")
+            case .loading, .cantReach:
+                differences.note("\(here): \(model.lead), with a closings file the site reads and every first read ended")
             }
             if bigStatus, let light = answer[5].numeric, let lit = ClosingStatus(rawValue: Int(light)) {
                 if drawn.first != toneKey(statusKeyOf(lit)) + " today-or-tomorrow" {
@@ -267,7 +267,7 @@ final class MySchoolChanceTests: XCTestCase {
                     drawn.append(toneKey(status) + " today-or-tomorrow")
                 case .laterDay(let status):
                     drawn.append(toneKey(status) + " later")
-                case .reason, .confirmed, .campus, .name, .otherDayChance, .delay, .season:
+                case .reason, .confirmed, .campus, .name, .otherDayChance, .delay, .season, .update:
                     break
                 }
             }
@@ -360,7 +360,7 @@ final class MySchoolChanceTests: XCTestCase {
             if model.season != nil || model.held.contains(.season) != (siteCard != nil) || model.held.contains(.delay) || model.held.contains(.otherDayChance) {
                 differences.note("\(here): the held parts under the chance: \(model.held), the season card handed: \(String(describing: model.season))")
             }
-            if let name = model.header.name {
+            if let name = model.header?.name {
                 guard let callout = model.callout else {
                     differences.note("\(here): the chance leads, the school has a name, and there is no callout")
                     continue

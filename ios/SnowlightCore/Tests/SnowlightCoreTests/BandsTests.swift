@@ -11,7 +11,8 @@ final class BandsTests: XCTestCase {
     /// the build spec's sums of the draft's bands; route step 6: HC
     /// design/app/premium/d3t/myschool-chance-light.html, D1 and D1B sheet D's
     /// html/d1-chance-light.html and d1b-chance-delay-light.html, DUOC
-    /// duo/html/closed-chance-light.html).
+    /// duo/html/closed-chance-light.html; route step 8: D5, D5R and D6 sheet D's
+    /// html/d5-loading-light.html, d5-cant-reach-light.html and d6-live-light.html).
     private let written: [(Band, Double)] = [
         (.topFade, 90), // CSS:219 .mapfade { height: 90px; }
         (.markerCore, 16), // CSS:226 .mk .core { width: 16px; height: 16px; }
@@ -86,6 +87,12 @@ final class BandsTests: XCTestCase {
         (.chanceLine, 25), // HC:22, D1:25 font: 600 20px/25px
         (.delayGap, 12), // HC:24, D1B:27 .status { margin-top: 12px; }
         (.delayLine, 20), // HC:24, D1B:27 font: 400 15px/20px
+        (.boneRadius, 6), // D5:71 .bone { border-radius: 6px; }
+        (.boneShortHeight, 18), // D5:72 .bone.short { height: 18px; }
+        (.boneNameHeight, 26), // D5:73 .bone.name { height: 26px; }
+        (.cantReachLine, 40), // CSS:272 .title { font: 700 34px/40px; }, D5R:80
+        (.updateGap, 17), // D6:74 .live { margin-top: 17px; }
+        (.updateLine, 15), // D6:74 font: 500 12px/15px
         (.draftChanceCard, 166), // bands.out chance: 166
         (.draftSeasonCard, 126), // bands.out season: 126
         (.draftCardToCard, 10), // H:37 .mod + .mod { margin-top: 10px; }
@@ -107,7 +114,7 @@ final class BandsTests: XCTestCase {
 
     func testEveryBandIsInTheWrittenTableOnce() {
         XCTAssertEqual(written.map { $0.0 }, Band.allCases)
-        XCTAssertEqual(written.count, 90)
+        XCTAssertEqual(written.count, 96)
     }
 
     func testEveryLengthIsTheDrafts() {
@@ -166,6 +173,37 @@ final class BandsTests: XCTestCase {
             XCTAssertEqual(line + Bands.length(.chanceLine), 531 - shift, "the line's bottom, rest \(rest)")
             XCTAssertEqual(delay, 543 - shift, "the late start's top, rest \(rest)")
             XCTAssertEqual(delay + Bands.length(.delayLine), 563 - shift, "the late start's bottom, rest \(rest)")
+        }
+    }
+
+    /// The first read and the update line (route step 8) land where sheet D's D5 and D6 draw
+    /// them, from the rest and the lengths of Bands, against the boxes the draft's renderer
+    /// gives (Playwright 1.63.0's Chromium, the pages with tour-closed's words): on the iPhone
+    /// (the panel at 260) the district line's bone 291 to 309, centred in its row, and the
+    /// name's 327 to 353, 30% and 80% of the column; the line that says the data cannot be
+    /// reached, two lines of 40 from 282 to 362; the update line 564 to 579, 17 under the
+    /// season card; and 120 higher on the closed Duo (the panel at 140).
+    func testTheFirstReadAndTheUpdateLineLandWhereTheDraftDrawsThem() {
+        let sum = { (bands: [Band]) -> Double in bands.map { Bands.length($0) }.reduce(0, +) }
+        XCTAssertEqual(Bands.share(.boneShort), 0.3)
+        XCTAssertEqual(Bands.share(.boneName), 0.8)
+        XCTAssertEqual(BandShare.allCases, [.boneShort, .boneName])
+        XCTAssertEqual(Bands.share(.boneShort) * 362, 108.6, accuracy: 0.01, "D5's 108.594 on the iPhone's 362 column")
+        XCTAssertEqual(Bands.share(.boneName) * 341, 272.8, accuracy: 0.01, "D5's 272.797 on the Duo mock-up's 341 column")
+        for (rest, shift) in [(260.0, 0.0), (140.0, 120.0)] {
+            let row = rest + Bands.length(.contentTop)
+            let short = row + (Bands.length(.topRow) - Bands.length(.boneShortHeight)) / 2
+            let name = row + sum([.topRow, .nameGap])
+            XCTAssertEqual(short, 291 - shift, "the short bone's top, rest \(rest)")
+            XCTAssertEqual(short + Bands.length(.boneShortHeight), 309 - shift, "rest \(rest)")
+            XCTAssertEqual(name, 327 - shift, "the name's bone's top, rest \(rest)")
+            XCTAssertEqual(name + Bands.length(.boneNameHeight), 353 - shift, "rest \(rest)")
+            XCTAssertEqual(row + 2 * Bands.length(.cantReachLine), 362 - shift, "the line's two lines, rest \(rest)")
+            let card = row + sum([.topRow, .nameGap, .nameLine, .heroGap, .statusLine, .dayGap, .dayLine, .cardGap])
+            let cardBottom = card + sum([.cardTop, .keyLine, .countsGap, .countsLine, .cardBottom])
+            XCTAssertEqual(card, 475 - shift, "the season card's top, rest \(rest)")
+            XCTAssertEqual(cardBottom + Bands.length(.updateGap), 564 - shift, "the update line's top, rest \(rest)")
+            XCTAssertEqual(cardBottom + sum([.updateGap, .updateLine]), 579 - shift, "the update line's bottom, rest \(rest)")
         }
     }
 }

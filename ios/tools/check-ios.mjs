@@ -390,9 +390,19 @@ const LIVE_FETCHER_NEVER = [
   [/(?<![A-Za-z0-9_])contentsOf(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:InputStream|OutputStream|Stream)(?![A-Za-z0-9_])/, 'a read past the session (a file or a stream read by its address)', ['try? await session.data(for: asked)', 'try? (Data(contentsOf: asked.url!), HTTPURLResponse())']],
   [/\.\s*init\s*\(/, 'a value made by .init (each is made by its own name, in its one form)', ['        let session = self.session\n', '        let session: URLSession = .init(configuration: .default)\n']],
   [/(?<![A-Za-z0-9_])DeviceClock(?![A-Za-z0-9_])/, "the phone's clocks or zone (Net/DeviceClock.swift), which no read may carry", ['        let asked = request\n', '        let asked = request\n        _ = DeviceClock.zone()\n']],
+  [/(?<![A-Za-z0-9_])(?:LiveFetcher|Self)\s*\(/, 'the fetcher made in its own file (none is made before route step 11, and then only by its caller, outside this file: net.caller)', ['    }\n}\nprivate final class NoRedirect', '    }\n}\nlet reader = LiveFetcher()\nprivate final class NoRedirect', 'let reader = LiveFetcher()']],
   [/(?<![A-Za-z0-9_])extension\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*Tag(?![A-Za-z0-9_])/, 'an extension of the tag (it holds the host\'s text and nothing else, and only the read makes one)', ['actor LiveFetcher {\n', 'extension LiveFetcher.Tag {\n    init(school: Data) {\n        self.init(value: school.base64EncodedString())\n    }\n}\nactor LiveFetcher {\n', 'extension LiveFetcher.Tag']],
   [/(?<![A-Za-z0-9_])(?:enum|class|actor|protocol|typealias|associatedtype)\s+Tag(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:func|init|subscript|struct|enum|class|actor|typealias|protocol)(?![A-Za-z0-9_])[^{(=\n]*?<[^<>{}]*(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])[^<>{}]*>/, "another type, alias or generic parameter named Tag (the tag is the fetcher's own struct)", ['    func read(within', '    func read<Tag: Sendable>(within', 'a generic parameter named Tag']],
 ];
+/**
+ * (c) Route step 8, LR-17: no request leaves the phone until route step 11 wires the one read,
+ * and then only for a school the app is built with. Until then no file of the kit or the app
+ * but Net/LiveFetcher.swift names the live fetcher, not even another file of Net/ or a file of
+ * the debug tour (Tour/, which the words rules leave alone: LEAD-RULINGS R35), so nothing can
+ * make a read in any build (rule net.caller). Route step 4's debug feed will carve out exactly
+ * its own file.
+ */
+const LIVE_FETCHER_NAME = /(?<![A-Za-z0-9_])LiveFetcher(?![A-Za-z0-9_])/;
 /** What no file of Net/ may do: write anything anywhere (rule net.log). */
 const NET_LOG = [
   [/(?<![A-Za-z0-9_.])(?:print|debugPrint|dump|NSLog|os_log|fputs|fprintf|puts|syslog)\s*\(/, 'a print or a log'],
@@ -1059,6 +1069,14 @@ function checkTree(files, banned) {
     if (isTourCode(path) && !TOUR_NETWORK_FILES.has(path)) {
       for (const [pattern, what] of NETWORK) {
         for (const found of matches(swift.code, pattern)) hit('tour.network', path, found.line, `the network in tour code outside Tour/TourNetwork.swift: ${what}`);
+      }
+    }
+
+    // (c) No file of the kit or the app but Net/LiveFetcher.swift names the live fetcher, the
+    // debug tour's included: nothing reads the live files before route step 11 (rule net.caller).
+    if ((isViewCode(path) || isTourCode(path)) && path !== LIVE_FETCHER) {
+      for (const found of matches(swift.code, LIVE_FETCHER_NAME)) {
+        hit('net.caller', path, found.line, 'the live fetcher named outside Net/LiveFetcher.swift: nothing reads the live files before route step 11 wires the one read (LR-17)');
       }
     }
 
@@ -2790,6 +2808,16 @@ SAMPLES.push(
   { name: 'one type of SwiftUI imported in Net/', rules: ['net.import'], files: [[NET_OTHER, 'import struct SwiftUI.Color\nenum Other {\n}\n']] },
   { name: 'SwiftUI imported on the line that imports Foundation, in Net/DeviceClock.swift', rules: ['net.import'], files: [[DEVICE_CLOCK, clock('import Foundation\n', 'import Foundation; import SwiftUI\n')]] },
 );
+// (c) No file but Net/LiveFetcher.swift names the live fetcher before route step 11, not even
+// another file of Net/ or a debug tour file (rule net.caller).
+SAMPLES.push(
+  { name: 'the live fetcher made in a view', rules: ['net.caller'], files: [[VIEW, view('let fetcher = LiveFetcher()')]] },
+  { name: 'the live fetcher named in the app', rules: ['net.caller'], files: [['ios/App/Sample.swift', 'import SnowlightKit\nlet reader: LiveFetcher? = nil\n']] },
+  { name: 'the live fetcher given another name in another file of Net/', rules: ['net.caller'], files: [[NET_OTHER, 'enum Other {\n    typealias Reader = LiveFetcher\n}\n']] },
+  { name: 'the live fetcher made in Net/DeviceClock.swift', rules: ['net.caller'], files: [[DEVICE_CLOCK, clock('enum DeviceClock {\n', 'enum DeviceClock {\n    static let reader = LiveFetcher()\n')]] },
+  { name: 'the live fetcher made and read in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nimport Foundation\nlet reader = LiveFetcher()\nfunc probe() async {\n    _ = await reader.read(.closings, within: 20, tag: nil)\n}\n#endif\n']] },
+  { name: 'the live fetcher given another name in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\ntypealias TourReader = LiveFetcher\n#endif\n']] },
+);
 // (c) The tag sent as If-None-Match is the caller's own (rule net.fetch, the entry for `held`):
 // each of these sends something else through the same setValue, and each is refused for the
 // binding's own reason.
@@ -2830,7 +2858,7 @@ const RULES = [
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
   'map.names', 'map.resources', 'map.host', 'map.location',
-  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site',
+  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller',
 ];
 
 /**

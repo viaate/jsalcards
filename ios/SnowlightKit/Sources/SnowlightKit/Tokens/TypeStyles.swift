@@ -41,6 +41,14 @@
 // weight moved (the day, 20 points semibold: CSS -0.25, measured -0.69; the status word, 68
 // points bold: CSS -2.6, measured -2.72), until the first macos-26 run's pictures give the
 // app's own ink to fit by R21 B1's method. The late start's line is `panelLine`, fitted.
+//
+// The two styles of route step 8 (sheet D's D5 and D6) are not fitted either, the same way:
+// the line that says the data cannot be reached is draft 3's page title (CSS:272, 34 points
+// bold, CSS -0.45), moved as the school's name moved (22 points bold: CSS -0.3, measured
+// -0.56), the measured bold style nearest in size; the update line is draft 3's tick type
+// (500 12/15, whose letter-spacing the draft's renderer computes as the page's -0.41, which
+// the `font` shorthand does not reset), moved as the card's key moved (12 points: CSS 0.6,
+// measured 0.61), the measured style of its size. Both wait for the first macos-26 pictures.
 
 import SwiftUI
 import UIKit
@@ -91,6 +99,15 @@ enum TypeStyle {
     /// -0.3, line box 25 (HC:22).
     case chanceLine
 
+    // My School's first read and update line (route step 8): sheet D's D5 and D6.
+
+    /// The line that says the data cannot be reached: draft 3's page title, 34 points, bold,
+    /// CSS tracking -0.45, line box 40 (CSS:272, D5R:80).
+    case cantReach
+    /// The update line: draft 3's tick type, 12 points, medium, CSS tracking -0.41 (the
+    /// page's, inherited), line box 15 (D6:74).
+    case updateLine
+
     var size: CGFloat {
         switch self {
         case .titlePage:
@@ -123,6 +140,10 @@ enum TypeStyle {
             return 36 // HC:17 font: 700 36px/36px
         case .chanceLine:
             return 20 // HC:22 font: 600 20px/25px
+        case .cantReach:
+            return 34 // CSS:272 font: 700 34px/40px
+        case .updateLine:
+            return 12 // D6:74 font: 500 12px/15px
         }
     }
 
@@ -134,7 +155,7 @@ enum TypeStyle {
             return .regular
         case .subStrong:
             return .semibold
-        case .statusWord, .schoolName, .chip, .chancePercent:
+        case .statusWord, .schoolName, .chip, .chancePercent, .cantReach:
             return .bold
         case .day, .cardKey, .counts, .calloutName, .chanceLine:
             return .semibold
@@ -142,6 +163,8 @@ enum TypeStyle {
             return .regular
         case .chanceNumber:
             return .heavy // HC:16 font-weight 800
+        case .updateLine:
+            return .medium // D6:74 font-weight 500
         }
     }
 
@@ -179,6 +202,10 @@ enum TypeStyle {
             return -0.97 // estimated, not fitted (the system's own +0.37 at 36 taken off); CSS -0.6 (HC:17); one glyph, so no ink of it moves
         case .chanceLine:
             return -0.74 // estimated, not fitted (the day's move, -0.44, the same size and weight); CSS -0.3 (HC:22)
+        case .cantReach:
+            return -0.71 // estimated, not fitted (the school's name's move, -0.26, the nearest measured bold style); CSS -0.45 (CSS:272)
+        case .updateLine:
+            return -0.40 // estimated, not fitted (the card key's move, +0.01, the measured style of its size); CSS -0.41 (D6:74, the page's, inherited)
         }
     }
 
@@ -193,7 +220,7 @@ enum TypeStyle {
             return .subheadline
         case .sub, .subStrong:
             return .footnote
-        case .statusWord, .chanceNumber, .chancePercent:
+        case .statusWord, .chanceNumber, .chancePercent, .cantReach:
             return .largeTitle
         case .schoolName:
             return .title2
@@ -201,7 +228,7 @@ enum TypeStyle {
             return .title3
         case .panelLine, .calloutName:
             return .subheadline
-        case .cardKey:
+        case .cardKey, .updateLine:
             return .caption
         case .counts:
             return .headline
@@ -234,6 +261,10 @@ enum TypeStyle {
             return 36 // HC:17
         case .chanceLine:
             return 25 // HC:22
+        case .cantReach:
+            return 40 // CSS:272
+        case .updateLine:
+            return 15 // D6:74
         }
     }
 
@@ -246,6 +277,8 @@ enum TypeStyle {
             return UIFont.Weight.bold
         case .semibold:
             return UIFont.Weight.semibold
+        case .medium:
+            return UIFont.Weight.medium
         default:
             return UIFont.Weight.regular
         }

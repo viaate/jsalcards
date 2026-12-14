@@ -169,8 +169,8 @@ final class MySchoolModelTests: XCTestCase {
                 if want != GoldenValue.string("refused") {
                     differences.note("\(here): the app refuses the closings file, the site reads it")
                 }
-                if model.lead != MySchoolModel.Lead.held(.loading) || model.callout != nil {
-                    differences.note("\(here): a refused file must give the loading lead and no callout")
+                if model.lead != MySchoolModel.Lead.cantReach(AppWords.cantReach) || model.callout != nil || model.header != nil {
+                    differences.note("\(here): a refused file must give the line that the data cannot be reached, and no callout or header")
                 }
                 continue
             }
@@ -252,7 +252,7 @@ final class MySchoolModelTests: XCTestCase {
                 if callout.form != MySchoolModel.CalloutForm.status {
                     differences.note("\(here): the callout's chip is not a status's, with no predictions file")
                 }
-                if callout.name != model.header.name {
+                if callout.name != model.header?.name {
                     differences.note("\(here): the callout's name is not the header's")
                 }
             } else if light != nil {
@@ -309,8 +309,8 @@ final class MySchoolModelTests: XCTestCase {
                 if siteLines.contains(where: { element($0.entries ?? [], 6) == .bool(false) }) {
                     differences.note("\(here): quiet, where the site has a line for today or tomorrow")
                 }
-            case .held(.loading):
-                differences.note("\(here): loading, with a file the site reads")
+            case .loading, .cantReach:
+                differences.note("\(here): \(model.lead), with a file the site reads")
             case .chance:
                 differences.note("\(here): a chance leads, with no predictions file")
             }
@@ -331,6 +331,8 @@ final class MySchoolModelTests: XCTestCase {
                     differences.note("\(here): a late start held, with no predictions file")
                 case .season:
                     differences.note("\(here): the season card held, with no predictions file")
+                case .update:
+                    differences.note("\(here): the update line held, with no predictions file and no reads")
                 }
             }
             var theirs: [String] = []
@@ -381,8 +383,8 @@ final class MySchoolModelTests: XCTestCase {
                     district = name + " · Grades " + grades[1]
                 }
             }
-            if model.header.districtLine.drawnString != district {
-                differences.note("\(here): the district line '\(model.header.districtLine.drawnString)', the ruled '\(district)'")
+            if model.header?.districtLine.drawnString != district {
+                differences.note("\(here): the district line '\(String(describing: model.header?.districtLine.drawnString))', the ruled '\(district)'")
             }
         }
         differences.report("school-view, the My School model")
@@ -450,7 +452,7 @@ final class MySchoolModelTests: XCTestCase {
                 fields["record"] = .object(record)
             }
         }
-        XCTAssertEqual(noDistrict.header.districtLine.drawnString, "Public school · 6–8")
+        XCTAssertEqual(noDistrict.header?.districtLine.drawnString, "Public school · 6–8")
         XCTAssertNotNil(noDistrict.callout)
         let noName = try tour("tour-closed") { fields in
             if var record = fields["record"]?.fields {
@@ -458,22 +460,24 @@ final class MySchoolModelTests: XCTestCase {
                 fields["record"] = .object(record)
             }
         }
-        XCTAssertNil(noName.header.name)
+        XCTAssertNotNil(noName.header)
+        XCTAssertNil(noName.header?.name)
         XCTAssertNil(noName.callout)
         XCTAssertEqual(noName.held, [.name])
-        XCTAssertEqual(noName.header.districtLine.drawnString, "Synthetic District One · Grades 6–8")
+        XCTAssertEqual(noName.header?.districtLine.drawnString, "Synthetic District One · Grades 6–8")
     }
 
-    /// A campus is cut off the name and held; with no closings file the site reads, the lead
-    /// is loading and nothing lights.
-    func testCampusAndLoading() throws {
+    /// A campus is cut off the name and held; with no closings file the site reads and no
+    /// chance, the screen says it cannot reach its data (route step 8, D5) and hands nothing
+    /// else: no header, no callout, no card.
+    func testCampusAndNoClosingsFile() throws {
         let campus = try tour("tour-closed") { fields in
             if var record = fields["record"]?.fields {
                 record["shown"] = .string("Synthetic Middle School B - North Campus")
                 fields["record"] = .object(record)
             }
         }
-        XCTAssertEqual(campus.header.name?.drawnString, "Synthetic Middle School B")
+        XCTAssertEqual(campus.header?.name?.drawnString, "Synthetic Middle School B")
         XCTAssertEqual(campus.callout?.name.drawnString, "Synthetic Middle School B")
         XCTAssertEqual(campus.held, [.campus])
         let refused = try tour("tour-closed") { fields in
@@ -482,13 +486,14 @@ final class MySchoolModelTests: XCTestCase {
                 fields["closings"] = .object(closings)
             }
         }
-        XCTAssertEqual(refused.lead, .held(.loading))
+        XCTAssertEqual(refused.lead, .cantReach(AppWords.cantReach))
         XCTAssertNil(refused.callout)
+        XCTAssertNil(refused.header)
+        XCTAssertNil(refused.season, "D5 draws the line alone")
+        XCTAssertNil(refused.update)
+        XCTAssertEqual(refused.held, [])
         XCTAssertEqual(refused.rest, .statusOnly)
-        guard case .drawn = refused.season else {
-            XCTFail("the season file stands on its own")
-            return
-        }
+        XCTAssertEqual(shownTexts(in: refused).map { $0.drawnString }, ["My School", "Map", "Call it", "Settings", "Snowlight can’t reach its data right now."])
     }
 }
 

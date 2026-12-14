@@ -12,7 +12,9 @@
 // chance" (design/app/premium/d3t/myschool-chance-light.html, "HC") as sheet D's D1 and D1b
 // draw it (design/app/sheet-d/html/d1-chance-light.html "D1", d1b-chance-delay-light.html
 // "D1B"; the Duo's: duo/html/closed-chance-light.html "DUOC"), with the approved draft's own
-// marker and chip of the chance (CSS and JS). The draft's full content heights are summed from those
+// marker and chip of the chance (CSS and JS). The first read and the update line (route step
+// 8) are sheet D's D5 and D6 (d5-loading-light.html "D5", d5-cant-reach-light.html "D5R",
+// d6-live-light.html "D6"), which copy the approved closed page. The draft's full content heights are summed from those
 // lines by the build spec's bands.mjs (bands.out). Only what M1 draws is here: the parts
 // the build spec leaves out (the map picture, the snowfall, the weather, the crests, the
 // share button, the chance card, the season strip) bring their lengths when they are
@@ -180,6 +182,21 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
     case delayGap
     /// The late start's line box. HC:24, D1B:27.
     case delayLine
+
+    // The first read and the update line (route step 8, sheet D's D5 and D6).
+
+    /// The loading bones' corner radius. D5:71 .bone { border-radius: 6px }.
+    case boneRadius
+    /// The district line's bone, centred in the top row. D5:72 .bone.short { height: 18px }.
+    case boneShortHeight
+    /// The name's bone, in the name's place. D5:73 .bone.name { height: 26px }.
+    case boneNameHeight
+    /// The line that says the data cannot be reached: its line box. CSS:272 .title { font: 700 34px/40px }, D5R:80.
+    case cantReachLine
+    /// The gap above the update line. D6:74 .live { margin-top: 17px }.
+    case updateGap
+    /// The update line's line box. D6:74 font: 500 12px/15px.
+    case updateLine
 
     // Where the panel rests (build spec 2.0 and 2.7; RD-11 as ruled).
 
@@ -373,6 +390,18 @@ public enum Bands {
             return 12 // HC:24, D1B:27 .status { margin-top: 12px }
         case .delayLine:
             return 20 // HC:24, D1B:27 font: 400 15px/20px
+        case .boneRadius:
+            return 6 // D5:71 .bone { border-radius: 6px }
+        case .boneShortHeight:
+            return 18 // D5:72 .bone.short { height: 18px }
+        case .boneNameHeight:
+            return 26 // D5:73 .bone.name { height: 26px }
+        case .cantReachLine:
+            return 40 // CSS:272 .title { font: 700 34px/40px }; D5R:80 <div class="title">
+        case .updateGap:
+            return 17 // D6:74 .live { margin-top: 17px }
+        case .updateLine:
+            return 15 // D6:74 font: 500 12px/15px
         case .draftChanceCard:
             return 166 // bands.out chance: 166
         case .draftSeasonCard:
@@ -410,6 +439,17 @@ public enum Bands {
         }
     }
 
+    /// A share of the content's width, 0 to 1: the loading bones' widths, which the draft
+    /// gives as shares of the column, not as lengths.
+    public static func share(_ share: BandShare) -> Double {
+        switch share {
+        case .boneShort:
+            return 0.3 // D5:72 .bone.short { width: 30% }
+        case .boneName:
+            return 0.8 // D5:73 .bone.name { width: 80% }
+        }
+    }
+
     /// Where the stem stops above the dot in a look. JS:165.
     public static func stemEnd(in look: ResolvedAppearance) -> Double {
         switch look {
@@ -419,4 +459,12 @@ public enum Bands {
             return Bands.length(Band.stemEndDark)
         }
     }
+}
+
+/// The widths My School's drawing gives as shares of the content's width (route step 8).
+public enum BandShare: Equatable, Hashable, Sendable, CaseIterable {
+    /// The district line's bone. D5:72.
+    case boneShort
+    /// The name's bone. D5:73.
+    case boneName
 }

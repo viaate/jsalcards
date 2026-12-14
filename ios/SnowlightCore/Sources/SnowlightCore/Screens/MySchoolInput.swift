@@ -33,6 +33,12 @@ public struct MySchoolInput {
 
     /// The moment, as whole milliseconds since 1970 UTC.
     let now: Int64
+    /// Where the screen's reads of the live files stand (route step 8, State/LiveHold.swift):
+    /// whether its first reads have ended, whether the phone is online and how long it has
+    /// held the closings file. Nil for an input that is not the screen's own reads (a tour
+    /// fixture as it is): its files are all it has, as if every first read had ended, and no
+    /// update line is told, since nothing was read.
+    var reads: LiveReads? = nil
 
     /// The viewer's zone for the phone's own zone name (route step 1c): the name where the
     /// app's zone check accepts it (`isTimeZone`, on the app's list and known to this
@@ -40,5 +46,36 @@ public struct MySchoolInput {
     /// tells no viewer time instead.
     static func viewerClock(phone name: String) -> String? {
         return isTimeZone(name) ? name : nil
+    }
+}
+
+extension MySchoolInput {
+    /// The same input as the screen has it at a point of its reads (route step 8): `reads`
+    /// says whether the first reads have ended, whether the phone is online and how long the
+    /// closings file has been held.
+    public func reading(_ reads: LiveReads) -> MySchoolInput {
+        var read = self
+        read.reads = reads
+        return read
+    }
+
+    /// The same input with no live file: what the screen has when no read of the closings,
+    /// predictions or season file brought one, each failed or ran past its timeout (and,
+    /// memory only, LR-7, nothing is kept from an earlier launch). Its record, zones and
+    /// moment are kept; the school's zone is the one the panel tells with no predictions file
+    /// read (`toldSchoolZone`).
+    public func withNoLiveFile() -> MySchoolInput {
+        var none = MySchoolInput(
+            closings: nil,
+            predictions: nil,
+            season: nil,
+            school: school,
+            record: record,
+            schoolZone: toldSchoolZone(nil, record: record),
+            viewerZone: viewerZone,
+            now: now
+        )
+        none.reads = reads
+        return none
     }
 }

@@ -20,6 +20,19 @@
 // draws it beside a closed status (R27 Q2 (a), approved in R28); no route step builds that
 // yet.
 //
+// The first read and the update line (route step 8, sheet D's D5 and D6, approved in R28):
+// until the first read of both the closings and the predictions file has ended (the site's
+// `settled`, State/LiveHold.swift), the screen leads with `loading` and hands nothing of the
+// school, as the site's skeleton shows "the shape of what is coming, without words"; once it
+// has, with no closings file had and no chance to lead, it leads with the owner's line
+// "Snowlight can’t reach its data right now." (R28, owner question 14) and hands nothing
+// else. The site's update line of the closings file (`updateState`: "Live · 6:55 AM",
+// "Updated 6:42 AM", "Offline · Updated 6:42 AM") stands at the foot of the panel on the one
+// page D6 draws, today's posted status with no details; on every other page (the chance's,
+// the details form, the tomorrow forms, a held lead) no drawing carries it, so it is held
+// (LEAD-RULINGS R35 (b)). A fixture handed as it is (no reads) is had whole, settled, and
+// tells no update line.
+//
 // A screen model arranges words; it cannot type one. This file holds no text in quotes and
 // makes no ShownText: every word comes from Words/ (the site's words and lines, and the app
 // words and formats of the lead's rulings).
@@ -39,7 +52,10 @@ public struct MySchoolModel: Equatable, Sendable {
     /// The name over the school's marker on the map, and its status chip; nil where the
     /// record has no shown name or the map lights the school with nothing.
     public let callout: Callout?
-    public let header: Header
+    /// The panel's header; nil where the lead draws none: while the first reads are on their
+    /// way (`loading`) and where the app cannot reach its data (`cantReach`), as sheet D's D5
+    /// draws them.
+    public let header: Header?
     /// The big status, or why it is not drawn.
     public let lead: Lead
     /// The site's chance of no school, for its day; nil exactly where the site's panel gives
@@ -50,6 +66,13 @@ public struct MySchoolModel: Equatable, Sendable {
     /// The season card; nil where the site's panel has no season line, and where the chance
     /// leads, since the approved chance page draws none (held: `HeldPart.season`).
     public let season: Season?
+    /// The update line of the closings file shown (the site's `updateState`, state/
+    /// freshness.ts:70-86: "Live · 6:55 AM", "Updated 6:42 AM", "Offline · Updated 6:42 AM"),
+    /// drawn at the foot of the panel on the page sheet D's D6 draws: today's posted status
+    /// with no details. Nil with no reads (a fixture as it is), no closings file, no viewer's
+    /// clock or a stamp the site's line refuses; and on every other page, where it is held
+    /// (`HeldPart.update`).
+    public let update: ShownText?
     /// Which of the draft's rests the panel takes.
     public let rest: PanelRest
     /// Every site line, note part or name part the screen does not draw.
@@ -57,7 +80,9 @@ public struct MySchoolModel: Equatable, Sendable {
     /// The next instant the model can change on its own, the site's panel's next turn
     /// (`panelTurn`, school.ts watchSchool's `turn`): the earlier of the chance's turn (7:30 AM
     /// or the buses) and the map's (the school's next 3:30 PM or midnight); nil where no clock
-    /// can be read. Wired to a clock in M5.
+    /// can be read; and, while the update line calls the file live, the moment it stops (the
+    /// site's UpdateTime: twenty minutes after the file was made, or after the app took it,
+    /// whichever is first, and one millisecond on). Wired to a clock in M5.
     let nextChange: Int64?
 
     /// The site's chance of no school (app/chance.ts `chanceView`'s headline), in the order
@@ -110,12 +135,21 @@ public struct MySchoolModel: Equatable, Sendable {
         public let name: ShownText?
     }
 
-    /// What leads the panel: the big status, the chance (in `chance`), or why nothing is drawn.
+    /// What leads the panel: the big status, the chance (in `chance`), the first reads on
+    /// their way, the line that says the data cannot be reached, or why nothing is drawn.
     public enum Lead: Equatable, Sendable {
         case posted(Posted)
         /// No row is posted for the status day, and the site gives a chance: drawn as sheet D's
         /// D1 and D1b (route step 6).
         case chance
+        /// The first read of the closings and the predictions file has not ended yet (the
+        /// site's `settled`): drawn as sheet D's D5 loading, the shape of what is coming
+        /// without words (route step 8).
+        case loading
+        /// The first reads have ended, no closings file is had and no chance leads: the owner's
+        /// line, "Snowlight can’t reach its data right now." (R28, owner question 14), drawn as
+        /// sheet D's D5 can't reach (route step 8).
+        case cantReach(ShownText)
         case held(HeldLead)
     }
 
@@ -151,8 +185,6 @@ public struct MySchoolModel: Equatable, Sendable {
         case otherDayOnly
         /// The site's panel has no line for either day, and the file is accepted.
         case quiet
-        /// No closings file the site accepts is had.
-        case loading
     }
 
     /// A part of what the site says that the screen does not draw.
@@ -180,6 +212,11 @@ public struct MySchoolModel: Equatable, Sendable {
         /// (LEAD-RULINGS R27 Q2 (b), R28), so the model hands none. A ruled omission, never
         /// drawn under the chance.
         case season
+        /// The update line (`update`) on every page but the one D6 draws (today's posted
+        /// status with no details): where the chance leads (D1 and D1b draw none), on the
+        /// details form, on the tomorrow forms (S3; sheet D's D4, route step 12) and under a
+        /// held lead. Held until a drawing carries it (LEAD-RULINGS R35 (b), R17.1).
+        case update
     }
 
     /// The panel's rest (State/PanelPlace.swift): with the status alone, with details, or
@@ -224,11 +261,47 @@ private func postedOf(_ line: SchoolStatusLine, row: StatusRow, day: String, inp
     )
 }
 
+/// The model of a screen that draws nothing of the school: the tabs and the lead alone (the
+/// first reads on their way, or the data out of reach, sheet D's D5), at the status page's rest.
+private func bareModel(_ tabs: [ShownText], _ lead: MySchoolModel.Lead) -> MySchoolModel {
+    return MySchoolModel(
+        tabs: tabs,
+        callout: nil,
+        header: nil,
+        lead: lead,
+        chance: nil,
+        season: nil,
+        update: nil,
+        rest: MySchoolModel.PanelRest.statusOnly,
+        held: [],
+        nextChange: nil
+    )
+}
+
+/// The moment the update line stops calling the file live, one millisecond on, as the site's
+/// UpdateTime sets its timers (ui/UpdateTime.svelte:62-77): twenty minutes after the file was
+/// made, or after the app took it, whichever comes first; nil where the line does not call it
+/// live.
+private func liveTurn(_ state: UpdateState?, generatedAt: Int64, heldMs: Int64, now: Int64) -> Int64? {
+    guard let shown = state, shown.live else {
+        return nil
+    }
+    let byHold = now + max(0, liveFreshMs - heldMs) + 1
+    let byAge = generatedAt + liveFreshMs + 1
+    return byAge > now ? min(byHold, byAge) : byHold
+}
+
 /// The My School model for an input.
 public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     let record = input.record
     let zone = input.schoolZone
     let tabs = [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings]
+
+    // Until the first read of both files has ended, nothing of the school is drawn (the site's
+    // `settled`): the shape of what is coming, D5's loading.
+    if let reads = input.reads, !reads.settled {
+        return bareModel(tabs, MySchoolModel.Lead.loading)
+    }
 
     var held: [MySchoolModel.HeldPart] = []
     let named = SchoolLines.schoolName(record)
@@ -272,7 +345,11 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         )
     }
 
-    var lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.loading)
+    // With no closings file had, nothing of the school's day can be said: unless the chance
+    // leads, the screen says it cannot reach its data (D5).
+    var lead = MySchoolModel.Lead.cantReach(AppWords.cantReach)
+    // The one page D6 draws the update line on: today's posted status with no details.
+    var updatePage = false
     if let closings = input.closings {
         let days = mySchoolDays(closings: closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
         var heroAt: Int?
@@ -288,6 +365,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
                 if line.tone == ClosingStatus.closed, let row = days.hero, let statusDay = days.statusDay,
                    let posted = try? postedOf(line, row: row, day: statusDay, input: input) {
                     lead = MySchoolModel.Lead.posted(posted)
+                    updatePage = posted.details == nil && statusDay == schoolToday(input.now, zone)
                     if row.manual {
                         held.append(MySchoolModel.HeldPart.confirmed)
                     }
@@ -308,11 +386,25 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     // The chance leads where no row is posted for the status day (PLAN section 4, second).
     if chance != nil {
         switch lead {
-        case .posted, .held(.status), .chance:
+        case .posted, .held(.status), .chance, .loading:
             break
-        case .held(.otherDayOnly), .held(.quiet), .held(.loading):
+        case .held(.otherDayOnly), .held(.quiet), .cantReach:
             lead = MySchoolModel.Lead.chance
         }
+    }
+    if case .cantReach = lead {
+        // D5 draws the line alone: no name, no marker, no callout, no card.
+        return bareModel(tabs, lead)
+    }
+
+    // The site's update line of the closings file, on the viewer's clock, from the screen's
+    // reads; a fixture as it is tells none, nor does a phone whose zone has no clock here.
+    var update: ShownText?
+    var updateTurn: Int64?
+    if let reads = input.reads, let closings = input.closings, let viewer = input.viewerZone {
+        let state = try? updateState(generatedAt: closings.generatedAt, online: reads.online, zone: viewer, now: input.now, heldMs: reads.closingsHeldMs)
+        update = state?.text
+        updateTurn = liveTurn(state, generatedAt: closings.generatedAtMs, heldMs: reads.closingsHeldMs, now: input.now)
     }
 
     // A season file the site's reader throws on gives no card, as it gives the site no line.
@@ -345,6 +437,11 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             }
         }
     }
+    // The update line is drawn on D6's page alone; on every other page no drawing carries it.
+    if update != nil, !updatePage {
+        held.append(MySchoolModel.HeldPart.update)
+        update = nil
+    }
 
     return MySchoolModel(
         tabs: tabs,
@@ -353,8 +450,13 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         lead: lead,
         chance: chance,
         season: season,
+        update: update,
         rest: rest,
         held: held,
-        nextChange: panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now)
+        // The line is shown again when it stops calling the file live, where it is handed.
+        nextChange: earlier(
+            panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now),
+            update == nil ? nil : updateTurn
+        )
     )
 }

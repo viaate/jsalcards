@@ -87,4 +87,9 @@ enum AppWords {
     /// (myschool-chance-light.html:54 `64<small>%</small>`; ui/ChanceSection.svelte:130); the
     /// owner approved D1 (R28).
     static let percent = ShownText("%")
+    // My School while it cannot reach the live files (route step 8, sheet D's D5).
+    /// Approved: the owner, R28 ("all yes"), owner question 14's recommended line: what the app
+    /// says when it cannot reach the live files and has nothing yet, with the site's apostrophe
+    /// (U+2019, as web/src/copy-account.ts:114 types "can’t").
+    static let cantReach = ShownText("Snowlight can’t reach its data right now.")
 }

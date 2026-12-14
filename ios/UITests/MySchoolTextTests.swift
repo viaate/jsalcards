@@ -2,9 +2,10 @@
 //
 // The picture tour (tools/tour.sh) compares the words the screen's MODEL offers with
 // tools/tour-words/<picture>.txt; it never reads the screen. This test reads the screen:
-// for each of the ten iPhone pictures of My School (closed, closed with details, closed
-// for tomorrow, and from route step 6 the chance and the chance with its late start, light
-// and dark) it starts the app with that picture's launch
+// for each of the sixteen iPhone pictures of My School (closed, closed with details, closed
+// for tomorrow, from route step 6 the chance and the chance with its late start, and from
+// route step 8 the first read on its way, the line that says the data cannot be reached and
+// the update line, light and dark) it starts the app with that picture's launch
 // arguments, in that picture's look, and reads the label and the value of every element
 // the app shows, as VoiceOver and the system's other readers are given them. Every one it
 // reads is printed, one line each, starting "ui-read".
@@ -99,6 +100,42 @@ final class MySchoolTextTests: XCTestCase {
     func testDarkMySchoolChanceDelay() throws {
         try readScreen(picture: "dark-myschool-chance-delay", fixture: "tour-chance", look: XCUIDevice.Appearance.dark)
     }
+
+    // The first read and the update line (route step 8, sheet D's D5 and D6), each tour-closed
+    // at a point of its reads (-tour.read): while the first reads are on their way only the
+    // tab bar's names are read (the bones are a drawing, the site's skeleton is aria-hidden);
+    // with no file, the owner's line alone; with the files just read, the closed screen's
+    // elements and the update line as one more.
+
+    @MainActor
+    func testLightMySchoolLoading() throws {
+        try readScreen(picture: "light-myschool-loading", fixture: "tour-closed", look: XCUIDevice.Appearance.light, read: "loading")
+    }
+
+    @MainActor
+    func testDarkMySchoolLoading() throws {
+        try readScreen(picture: "dark-myschool-loading", fixture: "tour-closed", look: XCUIDevice.Appearance.dark, read: "loading")
+    }
+
+    @MainActor
+    func testLightMySchoolCantReach() throws {
+        try readScreen(picture: "light-myschool-cant-reach", fixture: "tour-closed", look: XCUIDevice.Appearance.light, read: "unreached")
+    }
+
+    @MainActor
+    func testDarkMySchoolCantReach() throws {
+        try readScreen(picture: "dark-myschool-cant-reach", fixture: "tour-closed", look: XCUIDevice.Appearance.dark, read: "unreached")
+    }
+
+    @MainActor
+    func testLightMySchoolLive() throws {
+        try readScreen(picture: "light-myschool-live", fixture: "tour-closed", look: XCUIDevice.Appearance.light, read: "live")
+    }
+
+    @MainActor
+    func testDarkMySchoolLive() throws {
+        try readScreen(picture: "dark-myschool-live", fixture: "tour-closed", look: XCUIDevice.Appearance.dark, read: "live")
+    }
 }
 
 /// One element read off the screen.
@@ -123,10 +160,10 @@ extension MySchoolTextTests {
     /// The start of every asset name of the app's glyph catalog (Shell/Names.swift).
     private static let assetName = "glyph."
 
-    /// Starts the app as the tour does for the picture, reads the screen and holds what it
-    /// reads to the picture's files.
+    /// Starts the app as the tour does for the picture (with `read`, the tour's -tour.read),
+    /// reads the screen and holds what it reads to the picture's files.
     @MainActor
-    private func readScreen(picture: String, fixture: String, look: XCUIDevice.Appearance) throws {
+    private func readScreen(picture: String, fixture: String, look: XCUIDevice.Appearance, read: String? = nil) throws {
         let groups = try lines(of: picture, in: "tour-words/ui").map { line in
             line.components(separatedBy: "\t")
         }
@@ -139,6 +176,9 @@ extension MySchoolTextTests {
         XCUIDevice.shared.appearance = look
         let app = XCUIApplication()
         app.launchArguments = ["-tour.screen", "myschool", "-tour.name", picture, "-tour.fixture", fixture]
+        if let point = read {
+            app.launchArguments += ["-tour.read", point]
+        }
         app.launch()
 
         var reads: [Read] = []

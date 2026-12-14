@@ -247,7 +247,12 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if variant == "chance" || variant == "chance-delay" {
         return mySchoolChancePoints(look: dark)
     }
-    guard ["closed", "details", "tomorrow", "closed-ax5"].contains(variant) else {
+    if variant == "loading" || variant == "cant-reach" {
+        return mySchoolFirstReadPoints(look: dark, loading: variant == "loading")
+    }
+    // The update line's picture (route step 8, D6) is the closed screen with one more line at
+    // the panel's foot: the closed screen's points, and a run across that line.
+    guard ["closed", "details", "tomorrow", "closed-ax5", "live"].contains(variant) else {
         return []
     }
     // At the largest text size (closed-ax5, M1 6.4) the panel rests and the marker sits where
@@ -292,6 +297,71 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     points.append(NamedPoint(x: 8, y: 56, expect: .near(fill, 8), what: "the season card, fill " + fill.hex, judged: placesMeasuredHere))
     if !details {
         points.append(NamedPoint(x: 50, y: 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
+    }
+    if variant == "live" {
+        // D6:74, :96: the update line, 564 to 579 pt, centred (its ink 163.2 to 238.8 in the
+        // draft's renderer): across y 65% (568.1 pt), from x 38% to 62% (152.8 to 249.2 pt),
+        // some point at least 60 from the panel's sheet, `ink3` on `sheet` (#6f727b on white
+        // is 144 away, #8b8e99 on #1b1c21 112).
+        points.append(NamedPoint(
+            x: 38, y: 65, expect: .awayFrom(sheet, 60),
+            what: "the update line drawn at the panel's foot: ink somewhere across to x 62%", judged: placesMeasuredHere,
+            runTo: 65, run: .someAwayFrom(sheet, 60), runAcrossTo: 62
+        ))
+    }
+    return points
+}
+
+/// The points of the first read's pictures on the iPhone (route step 8, sheet D's D5:
+/// <look>-myschool-loading and -cant-reach), in its look. The panel rests at 260, the status
+/// page's rest (D5:14), and nothing of the school is drawn over the map:
+///   - the panel's ground at 50%, 75%, the tab points at 94% and the map's ground at 5%, 23%,
+///     as on the closed screen;
+///   - no marker: where the closed one would be, 43%, 17% (172.9, 148.6 pt), the map's
+///     ground `mapBg` within 8;
+///   - no callout: where it would be, 50%, 11% (201.0, 96.1 pt, below the map's 90 pt fade),
+///     the map's ground within 8;
+///   - the grabber at 50%, 31% (201.0, 270.9 pt; it is 267 to 272): `grab` within 16;
+///   - on -loading, the bones (D5:71-73, :85-86): the district line's at 15%, 34% (60.3,
+///     297.2 pt; the bone 20 to 128.6 across, 291 to 309 down) and the name's at 37%, 39%
+///     (148.7, 340.9 pt; 20 to 309.6, 327 to 353), `fill` within 8; and right of each,
+///     40%, 34% (160.8 pt) and 85%, 39% (341.7 pt), the panel's `sheet` within 8 (in dark
+///     the panel's top gradient there is within 4 of it, the draft's own #1e1f25): the
+///     bones are 30% and 80% of the column, not the row.
+/// The can't-reach line's ink is read as an ink line (mySchoolInkLines). Each colour was read
+/// off the draft's own render at the same point: the bones #f2f3f5 and #2a2b31, the map
+/// #e6ebf2 and #000000, the grabber #d4d5da and #55575f, the panel #ffffff and #1b1c21.
+func mySchoolFirstReadPoints(look dark: Bool, loading: Bool) -> [NamedPoint] {
+    let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
+    let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
+    let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
+    let fill = pick(Wanted.fillLight, Wanted.fillDark)
+    let grab = pick(Wanted.grabLight, Wanted.grabDark)
+    var points = [
+        NamedPoint(x: 50, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere),
+    ]
+    for tab in tabs {
+        if tab.screen == "myschool" {
+            let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere))
+        } else {
+            let what = "the bar's glass over " + tab.screen + ", within 10 of the panel's sheet"
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere))
+        }
+    }
+    points += [
+        NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 43, y: 17, expect: .near(mapBg, 8), what: "no marker: the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 50, y: 11, expect: .near(mapBg, 8), what: "no callout: the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 50, y: 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
+    ]
+    if loading {
+        points += [
+            NamedPoint(x: 15, y: 34, expect: .near(fill, 8), what: "the district line's bone, fill " + fill.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 37, y: 39, expect: .near(fill, 8), what: "the name's bone, fill " + fill.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 40, y: 34, expect: .near(sheet, 8), what: "right of the district line's bone (30% of the column): the panel's sheet " + sheet.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 85, y: 39, expect: .near(sheet, 8), what: "right of the name's bone (80% of the column): the panel's sheet " + sheet.hex, judged: placesMeasuredHere),
+        ]
     }
     return points
 }
@@ -417,6 +487,27 @@ func mySchoolInkLines(variant: String) -> [InkLine] {
             // "Posted 4:10 PM", 105.34 wide: right aligned; the clock's ink ends left of 271.
             InkLine(what: "Posted's words", top: 435, bottom: 457, left: 271, right: 392, first: 275.35, firstWithin: 1.05, last: 380.70, lastWithin: 1),
             InkLine(what: "the season card's line", top: 512, bottom: 534, left: 30, right: 345, first: 37.00, firstWithin: 1, last: 290.27, lastWithin: 2.53),
+        ]
+    case "live":
+        // The update line's picture (route step 8, sheet D's D6, d6-live-light.html with
+        // tour-closed's words, "Live · 6:50 AM", through the same renderer at 3x, the same in
+        // either look to 0.01 pt): the closed screen's four lines, judged as there, and the
+        // update line, in the new `updateLine` style, whose tracking is not fitted yet:
+        // printed only.
+        return mySchoolInkLines(variant: "closed") + [
+            // "Live · 6:50 AM", 75.63 wide: centred on the column (20 to 382, its middle 201).
+            InkLine(what: "the update line", top: 564, bottom: 579, left: 15, right: 392, first: 163.20, firstWithin: 1, last: 238.83, lastWithin: 1, judged: false),
+        ]
+    case "cant-reach":
+        // The line that says the data cannot be reached (route step 8, sheet D's D5,
+        // d5-cant-reach-light.html, through the same renderer at 3x, the same in either look
+        // to 0.04 pt): two lines of 40 from 282, broken after "reach", in the new `cantReach`
+        // style, whose tracking is not fitted yet: printed only.
+        return [
+            // "Snowlight can’t reach", 321.93 wide: left aligned.
+            InkLine(what: "the can't-reach line's first line", top: 282, bottom: 322, left: 15, right: 392, first: 20.91, firstWithin: 1, last: 342.84, lastWithin: 3.22, judged: false),
+            // "its data right now.", 260.88 wide: left aligned.
+            InkLine(what: "the can't-reach line's second line", top: 322, bottom: 362, left: 15, right: 392, first: 21.37, firstWithin: 1, last: 282.25, lastWithin: 2.61, judged: false),
         ]
     case "chance", "chance-delay":
         // The chance (route step 6): sheet D's D1 and D1b (d1-chance-light.html,
@@ -565,7 +656,10 @@ func duoMySchoolPoints(look dark: Bool, variant: String, page: Shade) -> [NamedP
     if ["chance", "chance-delay", "chance-under"].contains(variant) {
         return duoChancePoints(look: dark, under: variant == "chance-under", page: page)
     }
-    guard ["closed", "details", "closed-under"].contains(variant) else {
+    if variant == "loading" || variant == "cant-reach" {
+        return duoFirstReadPoints(look: dark, loading: variant == "loading", page: page)
+    }
+    guard ["closed", "details", "closed-under", "live"].contains(variant) else {
         return []
     }
     let details = variant == "details"
@@ -591,6 +685,50 @@ func duoMySchoolPoints(look dark: Bool, variant: String, page: Shade) -> [NamedP
     ]
     if under {
         points.append(NamedPoint(x: 50, y: 21, expect: .near(sheet, 8), what: "no grabber centred on the whole panel: the sheet " + sheet.hex, judged: true))
+    }
+    if variant == "live" {
+        // The update line (route step 8, D6 in A; the Duo's tour takes no -live picture until
+        // route step 2's split, LEAD-RULINGS R35, and these points are kept for it): 444 to 459 pt, centred on the content
+        // (16 to 366 on the simulator's 466 pt; its middle 191): across y 67% (454.3 pt), from
+        // x 30% to 52% (139.8 to 242.3 pt), some point at least 60 from the panel's sheet.
+        points.append(NamedPoint(
+            x: 30, y: 67, expect: .awayFrom(sheet, 60),
+            what: "the update line drawn at the panel's foot: ink somewhere across to x 52%", judged: true,
+            runTo: 67, run: .someAwayFrom(sheet, 60), runAcrossTo: 52
+        ))
+    }
+    return points
+}
+
+/// The points of the Duo's first read's pictures (route step 8, sheet D's D5 in A:
+/// -myschool-loading and -cant-reach, taken in light only until route step 2, LEAD-RULINGS
+/// R35): the panel at 140, the status page's rest, and nothing
+/// of the school over the map. M1's Duo points but the season card's and the marker's, and:
+///   - no marker: where it would be, 38%, 13% (177.1, 88.1 pt), the map's ground within 8;
+///   - on -loading, the bones (on the simulator's 350 pt column: 105 and 280 wide): the
+///     district line's at 15%, 26% (69.9, 176.3 pt; 16 to 121, 171 to 189) and the name's at
+///     40%, 32% (186.4, 217.0 pt; 16 to 296, 207 to 233), `fill` within 8; right of the
+///     district line's, 32%, 26% (149.1 pt), the panel's `sheet` within 8.
+func duoFirstReadPoints(look dark: Bool, loading: Bool, page: Shade) -> [NamedPoint] {
+    let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
+    let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
+    let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
+    let fill = pick(Wanted.fillLight, Wanted.fillDark)
+    let grab = pick(Wanted.grabLight, Wanted.grabDark)
+    var points = [
+        NamedPoint(x: 40, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex + ", left of the side controls", judged: true),
+        NamedPoint(x: 25, y: 94, expect: .near(sheet, 8), what: "no tab bar along the bottom: the panel's sheet " + sheet.hex, judged: true),
+        NamedPoint(x: 90, y: 66, expect: .awayFrom(page, 3), what: "the side tab platter's glass, at least 3 from the page", judged: false),
+        NamedPoint(x: 90, y: 40, expect: .near(mapBg, 16), what: "Beside the map: the map's ground, mapBg " + mapBg.hex + ", runs on under the side column", judged: true),
+        NamedPoint(x: 38, y: 13, expect: .near(mapBg, 8), what: "no marker: the map's ground, mapBg " + mapBg.hex, judged: true),
+        NamedPoint(x: 41, y: 22, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: true),
+    ]
+    if loading {
+        points += [
+            NamedPoint(x: 15, y: 26, expect: .near(fill, 8), what: "the district line's bone, fill " + fill.hex, judged: true),
+            NamedPoint(x: 40, y: 32, expect: .near(fill, 8), what: "the name's bone, fill " + fill.hex, judged: true),
+            NamedPoint(x: 32, y: 26, expect: .near(sheet, 8), what: "right of the district line's bone (30% of the column): the panel's sheet " + sheet.hex, judged: true),
+        ]
     }
     return points
 }

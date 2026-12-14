@@ -1,0 +1,79 @@
+// My School's first read, the line that says its data cannot be reached, and its update line
+// (route step 8), as sheet D draws them (design/app/sheet-d/html/d5-loading-light.html "D5",
+// d5-cant-reach-light.html "D5R", d6-live-light.html "D6"), which copy approved draft 3's "My
+// School, closed" (premium/d3t/myschool-closed-light.html) and its Duo mock-up. The owner
+// approved all three (LEAD-RULINGS R28).
+//
+// - Loading (D5): the shape of what is coming, without words, as the site's skeleton is
+//   (ui/DetailPanel.svelte:259-264, `aria-hidden`): in draft 3's places, the district line's
+//   bone centred in the top row, 30% of the column wide and 18 high, then 9 below the row the
+//   name's, 80% wide and 26 high, each rounded 6 and filled `fill` (D5:71-73, :85-86). Nothing
+//   of it is read: there are no words.
+// - Can't reach (D5R): the owner's line in draft 3's page-title type (CSS:272 `.title`, 700
+//   34/40), in `ink`, as the panel's first line (D5R:80), wrapping at its 40 point line box.
+// - The update line (D6): one quiet line centred at the foot of the panel's content, in draft
+//   3's tick type (500 12/15, `ink3`), 17 under what is above it (D6:74, :96).
+//
+// Every word is the model's (MySchoolModel), every length a band or a share of SnowlightCore's
+// Bands.swift, every color a token.
+
+import SnowlightCore
+import SwiftUI
+
+/// The loading bones (D5): a drawing only, hidden from VoiceOver.
+struct LoadingBones: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The district line's bone, centred in the top row (D5:69, CSS .toprow).
+            LoadingBone(share: BandShare.boneShort, height: CGFloat(Bands.length(Band.boneShortHeight)))
+                .frame(maxWidth: .infinity, minHeight: CGFloat(Bands.length(Band.topRow)), alignment: .leading)
+            LoadingBone(share: BandShare.boneName, height: CGFloat(Bands.length(Band.boneNameHeight)))
+                .padding(.top, CGFloat(Bands.length(Band.nameGap)))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One bone: a share of the column's width, rounded, in `fill`.
+private struct LoadingBone: View {
+    let share: BandShare
+    let height: CGFloat
+
+    var body: some View {
+        GeometryReader { column in
+            RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.boneRadius)), style: RoundedCornerStyle.circular)
+                .fill(Color.token(.fill))
+                .frame(width: column.size.width * CGFloat(Bands.share(share)), height: height)
+        }
+        .frame(height: height)
+    }
+}
+
+/// The line that says the data cannot be reached (D5R).
+struct CantReachLine: View {
+    let line: ShownText
+
+    var body: some View {
+        ShownLabel(line)
+            .typeStyle(.cantReach)
+            .foregroundStyle(Color.token(.ink))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The update line at the foot of the panel (D6).
+struct UpdateLine: View {
+    let line: ShownText
+
+    var body: some View {
+        ShownLabel(line)
+            .typeStyle(.updateLine)
+            .foregroundStyle(Color.token(.ink3))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, CGFloat(Bands.length(Band.updateGap)))
+    }
+}

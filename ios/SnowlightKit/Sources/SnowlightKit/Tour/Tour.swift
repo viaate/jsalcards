@@ -26,6 +26,14 @@
 //                                 picture, an IANA name, in place of the fixture's own; its
 //                                 UTF-8 bytes go to the decoder, which refuses a name off the
 //                                 app's list
+//     -tour.read <state>          with -tour.fixture only: where the screen's reads of the live
+//                                 files stand (route step 8, SnowlightCore's LiveReads):
+//                                 loading, the first reads on their way (sheet D's D5
+//                                 loading); unreached, the first reads ended with no file
+//                                 (D5 can't reach: the fixture's live files left out); or
+//                                 live, the first reads ended, the phone online and the
+//                                 closings file just taken (D6, its update line). Without it
+//                                 the fixture is handed as it is: settled, no update line
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
@@ -220,14 +228,28 @@ struct TourPlan: Sendable {
                 Tour.note("there is no tour fixture named " + fixtureName)
                 return nil
             }
-            let named = TourFixture(name: fixtureName, bytes: bytes, viewerZone: defaults.string(forKey: "tour.zone"))
+            var read: TourRead?
+            if let readName = defaults.string(forKey: "tour.read") {
+                switch readName {
+                case "loading":
+                    read = TourRead.loading
+                case "unreached":
+                    read = TourRead.unreached
+                case "live":
+                    read = TourRead.live
+                default:
+                    Tour.note("there is no tour read named " + readName)
+                    return nil
+                }
+            }
+            let named = TourFixture(name: fixtureName, bytes: bytes, viewerZone: defaults.string(forKey: "tour.zone"), read: read)
             guard named.input != nil else {
                 Tour.note("the tour fixture " + fixtureName + " does not read" + named.zoneNote)
                 return nil
             }
             fixture = named
-        } else if defaults.string(forKey: "tour.zone") != nil {
-            Tour.note("tour.zone is read only with tour.fixture")
+        } else if defaults.string(forKey: "tour.zone") != nil || defaults.string(forKey: "tour.read") != nil {
+            Tour.note("tour.zone and tour.read are read only with tour.fixture")
             return nil
         }
         var camera: TourCamera?
@@ -385,7 +407,19 @@ struct TourPlan: Sendable {
     }
 }
 
-/// A My School fixture a launch names, and the viewer's zone the launch gives for it.
+/// Where a launch shows the screen's reads of the live files standing (-tour.read, route
+/// step 8).
+enum TourRead: Sendable {
+    /// The first reads on their way (sheet D's D5 loading).
+    case loading
+    /// The first reads ended, and none brought a file (D5 can't reach).
+    case unreached
+    /// The first reads ended, the phone online, the closings file just taken (D6).
+    case live
+}
+
+/// A My School fixture a launch names, the viewer's zone the launch gives for it, and where
+/// its reads stand.
 struct TourFixture: Sendable {
     /// The fixture's name, as tour.fixture gives it.
     let name: String
@@ -393,19 +427,46 @@ struct TourFixture: Sendable {
     let bytes: Data
     /// The zone tour.zone names, or nil to keep the fixture's own viewer_zone.
     let viewerZone: String?
+    /// Where the reads stand (tour.read), or nil to hand the fixture as it is.
+    let read: TourRead?
 
     /// The screen's input the fixture holds, read as the app reads its input: the zone goes
-    /// in as its UTF-8 bytes. Nil when the fixture does not read.
+    /// in as its UTF-8 bytes; then, with tour.read, at that point of its reads (SnowlightCore's
+    /// `reading` and `withNoLiveFile`). Nil when the fixture does not read.
     var input: MySchoolInput? {
-        MySchoolInput.decode(bytes, viewerZone: viewerZone.map { Data($0.utf8) })
+        guard let decoded = MySchoolInput.decode(bytes, viewerZone: viewerZone.map { Data($0.utf8) }) else {
+            return nil
+        }
+        switch read {
+        case .none:
+            return decoded
+        case .some(.loading):
+            return decoded.reading(LiveReads(settled: false, online: true, closingsHeldMs: 0))
+        case .some(.unreached):
+            return decoded.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
+        case .some(.live):
+            return decoded.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
+        }
     }
 
-    /// The words of a note that name the viewer's zone the launch gave, or none.
+    /// The words of a note that name the viewer's zone the launch gave, or none, and where
+    /// the reads stand.
     var zoneNote: String {
-        guard let zone = viewerZone else {
-            return ""
+        var note = ""
+        if let zone = viewerZone {
+            note += " with the viewer's zone " + zone
         }
-        return " with the viewer's zone " + zone
+        switch read {
+        case .none:
+            break
+        case .some(.loading):
+            note += ", its first reads on their way"
+        case .some(.unreached):
+            note += ", its first reads ended with no file"
+        case .some(.live):
+            note += ", its files just read"
+        }
+        return note
     }
 }
 
