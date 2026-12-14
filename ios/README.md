@@ -113,7 +113,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    host's text and nothing else, which only this file can make or read, so no other file can
    hand in bytes of its own as a tag; it is named only in its five places (that struct, the
    answer's `file(Data, Tag?)`, what a host sent, the read's signature and the one tag made
-   from the ETag), and nothing extends it or takes its name; the file names none of the
+   from the ETag), and nothing in the file extends it or takes its name; no other file can make
+   one or read its `value` (both are `fileprivate`: the compiler holds that), nor turn one into
+   text another way (check-ios: `Mirror` by `words.value`, `String(describing:)` by
+   `words.system`, a string with it put in by `words.literal`); the file names none of the
    phone's clocks or its zone (`DeviceClock`); and nothing reads past the session
    (`net.fetch`, `net.literal`). Refusing a redirect is a difference from the site, whose
    fetch follows one: if the live root ever redirected
@@ -136,7 +139,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 211 today; the UI tests have a count of their
+   in `tools/test-count.txt` (`tests.count`, 212 today; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 11 today, since they run on the `ui` job only).
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
@@ -189,7 +192,7 @@ wherever its list applies: in SnowlightCore, in a test, in a view), each of whic
 refused; and one change to the clean live fetcher for every entry of `net.fetch`'s forms and
 of the names it refuses (each setting written twice among them, which only the count's upper
 bound refuses, five other tags sent as If-None-Match, and the tag's struct opened, grown,
-extended, named again or taken as a generic's name), each of which must be refused for that
+given a conformance, extended, named again or taken as a generic's name), each of which must be refused for that
 entry's own reason, not by another entry by chance.
 Its lists are lists: a spelling a list leaves out passes it. The locks that need no list
 are the compiler's (the word tables, `ShownText`'s initializer and every text form of
@@ -553,8 +556,9 @@ Posted), where the site would tell it in UTC. A third family holds all of it to 
   start, the decided days, the lines and the lead, the next turn, and the words, which are
   those of the same input with no file and the chance's own; from step 6 also that a leading
   chance, and only a leading chance, is drawn with its chip and its rest, the season card
-  held and not handed, a chance that does not lead held, and that `tour-chance-no-delay`'s
-  predictions file is the family's own D1 file).
+  held and not handed, a chance that does not lead held (alone where it has no late start:
+  `tour-closed` by the examples file with Wednesday's chance of a delay at 0), and that
+  `tour-chance-no-delay`'s predictions file is the family's own D1 file).
 
 The three tour fixtures of M1 (`Fixtures/tour/{tour-closed,tour-details,tour-tomorrow}.json`,
 made once from the pipeline's synthetic files and the source from then on) show "Synthetic
@@ -737,11 +741,11 @@ step 11: until then the debug tour hands the screen the model of a fixture.
 
 Its words, each the site's own or the app's list: the chip and VoiceOver's reading of the
 number, "62%" (`format.chance`, `web/src/copy-format.ts:275`; `ui/ChanceSection.svelte:133`
-reads `{chance.number}%`); "62" (`chanceFormat.chanceNumber`, `copy-chance.ts:484`;
-`app/chance.ts:1465`); "%" (the app's word, LR-10, `tools/app-words.txt`); "Chance of no
-school Tuesday" (`chanceOn`, `copy-chance.ts:479`, its `noSchool` `:43` and `weekday`
-`:473`; `app/chance.ts:1466`); "21% chance of a late start instead" (`delayInstead`,
-`copy-chance.ts:756`; `app/chance.ts:1551`). The name and the district line are M1's.
+reads `{chance.number}%`); "62" (`chanceFormat.chanceNumber`, `copy-chance.ts:492`;
+`app/chance.ts:1510`); "%" (the app's word, LR-10, `tools/app-words.txt`); "Chance of no
+school Tuesday" (`chanceOn`, `copy-chance.ts:487`, its `noSchool` `:43` and `weekday`
+`:481`; `app/chance.ts:1511`); "21% chance of a late start instead" (`delayInstead`,
+`copy-chance.ts:764`; `app/chance.ts:1596`). The name and the district line are M1's.
 
 The pictures: `<look>-myschool-chance` (D1, `tour-chance-no-delay`) and
 `<look>-myschool-chance-delay` (D1b, `tour-chance`) on the iPhone 17 Pro, light and dark;
@@ -945,7 +949,7 @@ through. Step 11 wires them; until then nothing calls them, and no build reads t
 
 | File | What it does | Held by |
 |---|---|---|
-| `Net/DeviceClock.swift` | `wall()`: the phone's clock, whole milliseconds since 1970 (`Date().timeIntervalSince1970`); `forward()`: a clock that only moves forward, the milliseconds the phone has been awake (`ProcessInfo.processInfo.systemUptime`). They are the two clocks of the site's `Clocks` (`data/live.ts:267-276`) that `State/LiveSchedule.swift` counts on. `zone()`: the phone's zone name as UTF-8 bytes, read afresh each time (`TimeZone.autoupdatingCurrent`), for SnowlightCore to check against the app's list: until step 11 through the public `MySchoolInput.decode(_:viewerZone:)` (the check itself, `viewerClock`, is SnowlightCore's own and not public) | rule 4, `device.clock` |
+| `Net/DeviceClock.swift` | `wall()`: the phone's clock, whole milliseconds since 1970 (`Date().timeIntervalSince1970`); `forward()`: a clock that only moves forward, the milliseconds the phone has been awake (`ProcessInfo.processInfo.systemUptime`). They are the two clocks of the site's `Clocks` (`data/live.ts:268-277`) that `State/LiveSchedule.swift` counts on. `zone()`: the phone's zone name as UTF-8 bytes, read afresh each time (`TimeZone.autoupdatingCurrent`), for SnowlightCore to check against the app's list: until step 11 through the public `MySchoolInput.decode(_:viewerZone:)` (the check itself, `viewerClock`, is SnowlightCore's own and not public) | rule 4, `device.clock` |
 | `Net/LiveFetcher.swift` | An actor with one ephemeral session. `read(_:within:tag:)` reads one of the three live files once, with the tag of the file the caller holds as If-None-Match (none when it holds none), gives it up after the seconds the caller gives (`LivePace`'s timeouts) or when the caller's task is cancelled, and answers `file(bytes, tag)` (a 200, with the tag the host gave it, a `Tag` only this file makes or reads (`fileprivate`, and `net.fetch` holds the struct whole), which the caller keeps in memory with the file it takes and hands back with its next read of that file), `unchanged` (a 304: the file held is still the newest), `tooMany` (a 429) or `failed` (anything else, a redirect included): the ends `LiveSchedule`'s `ReadEnd` counts. The fetcher itself keeps nothing between reads | rule 5, `net.*` |
 
 **The parse's seconds and size** (LR-3). On the Mac's picture tour, the launch
@@ -1274,9 +1278,9 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/SiteFormat.swift` | `format.number`, `clock`, `time`, `day`, `dayWithYear`, `liveAt`, `updatedAt`, `offline`, `posted`, `statusOn`, `delay`, `dismissal`, `chance`, `grades` (`copy-format.ts`); `weekday`, `chanceOn`, `chanceNumber`, `delayInstead` (`copy-chance.ts`); `dotted` | `ClockAndTimeTests`, `DaysTests`, `StampsTests`, `StatusOnTests`, `ShiftTests`, `ChanceWordsTests`, `GradesTests` |
 | `Words/DetailsWords.swift` | `detailsFormat.said` (`copy-details.ts`) | `DetailsWordsTests` |
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
-| `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:226-248`), the pace (`:179`, `:211`, `:256`, `:590`), `turnTimer`'s wait (`data/live.ts:1121-1165`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:267-287`, `:337-414`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:385-391`; `closingsReader`'s `renew`, `:558-565`), while the predictions file keeps its own five-minute gate (`app/school.ts:1137-1144`, `data/live.ts:686-690`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1159-1161`) | `LiveScheduleTests` |
-| `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1005-1015`, with `toldZones`, `data/live.ts:710-725`), `latestZone` and `nextTurn` (`app/chance.ts:420-555`), `nearbyTurn` and `earlier` (`app/school.ts:583-602`), and the panel's next turn (`app/school.ts:1062-1063`) | `MySchoolChanceTests`, `MySchoolClockTests` |
-| `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1447-1576`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:749-752`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings | `ChanceHeroTests` |
+| `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:227-249`), the pace (`:179`, `:212`, `:257`, `:606`), `turnTimer`'s wait (`data/live.ts:1150-1202`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:268-288`, `:338-415`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:386-392`; `closingsReader`'s `renew`, `:574-581`), while the predictions file keeps its own five-minute gate (`app/school.ts:1256-1272`, `data/live.ts:715-719`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1301-1303`) | `LiveScheduleTests` |
+| `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1124-1134`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyTurn` and `earlier` (`app/school.ts:603-622`), and the panel's next turn (`app/school.ts:1181-1182`) | `MySchoolChanceTests`, `MySchoolClockTests` |
+| `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings | `ChanceHeroTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
 | `State/SavedSchools.swift` | the app's own: ids only, at most five, each once, the first home | `SavedSchoolsTests` |
@@ -1289,7 +1293,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 211 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 212 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

@@ -1,7 +1,7 @@
 // The one way the app reaches the network (README rule 5, route step 3): the three live files
 // the site reads from the live root its build names (web/src/data/files.ts `LIVE_PATHS`,
 // :80-84; .github/workflows/preview.yml:271), each read as the site reads it, with
-// `cache: 'no-cache'` (data/live.ts:492-496 for the closings file, :644-648 for the
+// `cache: 'no-cache'` (data/live.ts:503-507 for the closings file, :667-671 for the
 // predictions file, data/season.ts:180 for the season file).
 //
 // What a read sends and keeps, and nothing else:

@@ -333,6 +333,8 @@ const LIVE_FETCHER_FORMS = [
     breaks: [
       ['        fileprivate let value: String\n', '        let value: String\n', "the tag's value open to the module (fileprivate dropped)"],
       ['        fileprivate let value: String\n', '        public let value: String\n', "the tag's value made public"],
+      // A conformance more: Decodable would make a tag from any bytes a caller decodes.
+      ['    struct Tag: Equatable, Sendable {\n', '    struct Tag: Equatable, Sendable, Decodable {\n', 'struct Tag: Equatable, Sendable, Decodable {'],
       ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var school = Data()\n        init(school: Data) {\n            value = school.base64EncodedString()\n            self.school = school\n        }\n', 'a second stored member in the tag, with an init of its own'],
       ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var sent: String { value }\n', "a computed member that hands the tag's text out"],
       ['        let asked = request\n', '        let make = Tag.init\n        let asked = request\n', "the tag's init named as a function"],

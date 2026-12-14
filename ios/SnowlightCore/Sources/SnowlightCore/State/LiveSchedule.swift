@@ -24,7 +24,7 @@ enum LivePace {
     /// How often the season file is read while the screen is in front: the site's
     /// `SEASON_READ_MS` (data/season.ts:36), the time one read of it serves every panel opened
     /// after it (`readSeason`). The site itself reads the file only as a panel opens
-    /// (app/school.ts:1159-1161) and never again while it is open: reading it again at this
+    /// (app/school.ts:1301-1303) and never again while it is open: reading it again at this
     /// pace, with the closings file's timeout (`timeout(_:)`), is the app's rule (the route's
     /// "season 10 min"), as the back-off below is.
     static let seasonEvery: Int64 = 600_000
@@ -191,13 +191,13 @@ struct LiveSchedule: Equatable {
     }
 
     /// The phone came back online while the screen is in front (data/live.ts
-    /// `pollWhileVisible`'s `online`, :385-391, which reads only while the page is seen): the
+    /// `pollWhileVisible`'s `online`, :386-392, which reads only while the page is seen): the
     /// closings file held may be older than a read could now get, so it is read at once,
     /// whatever is left of its period, as the site renews its one reader of that file and reads
-    /// through it (`closingsReader`'s `renew`, :558-565, which also gives up a read of it on its
+    /// through it (`closingsReader`'s `renew`, :574-581, which also gives up a read of it on its
     /// way: that is the caller's to do). The predictions file keeps its own pace: the site's
     /// read on coming back passes the panel's five-minute gate and the reader's own
-    /// (app/school.ts:1137-1144, data/live.ts:686-690), which coming back opens neither of. The
+    /// (app/school.ts:1256-1272, data/live.ts:715-719), which coming back opens neither of. The
     /// season file keeps its own too: the site reads it only as a panel opens. A run of "too
     /// many" is kept: a 429 again stretches the closings file's period further.
     mutating func online() {

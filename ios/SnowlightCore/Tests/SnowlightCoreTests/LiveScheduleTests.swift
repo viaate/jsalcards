@@ -242,10 +242,10 @@ final class LiveScheduleTests: XCTestCase {
         XCTAssertEqual(schedule.untilDue(.season, at: slept), 240_000)
     }
 
-    /// Back online (data/live.ts `pollWhileVisible`'s `online`, :385-391, which renews the page's
-    /// one closings reader, `renew`, :558-565): the closings file is read at once, whatever is
+    /// Back online (data/live.ts `pollWhileVisible`'s `online`, :386-392, which renews the page's
+    /// one closings reader, `renew`, :574-581): the closings file is read at once, whatever is
     /// left of its period. The predictions file waits for its own five minutes from its last
-    /// read (app/school.ts:1137-1144, data/live.ts:686-690), and the season file for its own
+    /// read (app/school.ts:1256-1272, data/live.ts:715-719), and the season file for its own
     /// ten: the site never reads it again for coming back. A run of 429s is kept, so a 429
     /// again stretches further.
     func testBackOnlineReadsOnlyTheClosingsFileAtOnce() throws {

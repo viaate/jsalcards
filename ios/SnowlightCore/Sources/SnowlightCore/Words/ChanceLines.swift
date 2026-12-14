@@ -1,4 +1,4 @@
-// The chance section's headline (web/src/app/chance.ts `chanceView`, :1447-1576), ported for
+// The chance section's headline (web/src/app/chance.ts `chanceView`, :1492-1621), ported for
 // the app's My School: of everything the site's chance section says, the four answers the app
 // reads (route-to-phone section 2, step 1a): the day the chance is for, the number, its line
 // ("Chance of no school Tuesday") and the chance of a late start instead. Held to the site,
@@ -26,7 +26,7 @@ struct ChanceHeadline: Equatable {
     /// "62%" (`format.chance`): what the site reads out in place of the drawn number and its
     /// sign (ui/ChanceSection.svelte:129-133, `<span class="sr-only">{chance.number}%</span>`,
     /// which is `format.chance` since `chanceNumber` is `format.chance` with its "%" cut,
-    /// copy-chance.ts:483-486), and the word of the chance's chip over the map (route step 6,
+    /// copy-chance.ts:491-494), and the word of the chance's chip over the map (route step 6,
     /// sheet D's D1: `format.chance`, copy-format.ts:274-283).
     let spoken: ShownText
     /// The chance of no school, 0 to 1, as the predictions file gives it: drawn as an amount
@@ -35,8 +35,8 @@ struct ChanceHeadline: Equatable {
 }
 
 enum ChanceLines {
-    /// The headline of the site's chance section (chance.ts `chanceView`, :1447-1468 and
-    /// :1542-1555): nil where it gives no section (no outlook, no day that is not decided or
+    /// The headline of the site's chance section (chance.ts `chanceView`, :1492-1513 and
+    /// :1587-1600): nil where it gives no section (no outlook, no day that is not decided or
     /// under way, or a number or a day its formatters refuse, `catch { return null; }`).
     /// `decidedToday` and `decidedTomorrow` are the school panel's `decided`
     /// (SchoolLines.decided).

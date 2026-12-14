@@ -462,6 +462,48 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(mySchoolModel(unread).lead, mySchoolModel(own).lead)
     }
 
+    /// A chance beside a status, with no late start (step 6's verifier, LEAD-RULINGS R31):
+    /// tour-closed (closed on Tuesday) by the examples predictions file with the district's
+    /// chance of a delay on Wednesday at 0, at 6:55 AM in New York. The status leads; the chance
+    /// is Wednesday's 22%, with no late start, as the site gives it; it does not lead, so it is
+    /// held (`otherDayChance`), and there is no late start to hold. Every word but the chance's is
+    /// tour-closed's own, under the zone the file tells.
+    func testAChanceBesideAStatusWithNoLateStartIsHeldAlone() throws {
+        var fields = try XCTUnwrap(FixtureFile.json("tour/tour-closed.json").fields)
+        let examples = try XCTUnwrap(FixtureFile.json("tour/tour-chance.json").fields?["predictions"])
+        // ["districts", 0, "days", 1, "p_delay"]: the district's Wednesday, 0.31 in the examples file.
+        let path = GoldenValue.array([.string("districts"), .number(0), .string("days"), .number(1), .string("p_delay")])
+        let file = try XCTUnwrap(withChanges(examples, .array([.array([path, .number(0)])])))
+        fields["predictions"] = file
+        fields["school_zone"] = .string("America/Chicago")
+        let data = try JSONEncoder().encode(EncodableJSON(.object(fields)))
+        let input = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), "tour-closed with the changed predictions file does not decode")
+        XCTAssertEqual(input.schoolZone, toldSchoolZone(input.predictions, record: input.record), "the fixture's zone is the one the panel tells from the file")
+        let model = mySchoolModel(input)
+        guard case .posted(let posted) = model.lead else {
+            XCTFail("the status leads: \(model.lead)")
+            return
+        }
+        XCTAssertEqual(posted.status, .closed)
+        let chance = try XCTUnwrap(model.chance, "the site gives Wednesday's chance beside Tuesday's status")
+        XCTAssertEqual(chance.day, "2027-01-13")
+        XCTAssertEqual(chance.number.drawnString, "22")
+        XCTAssertEqual(chance.meaning.drawnString, "Chance of no school Wednesday")
+        XCTAssertNil(chance.delay, "a chance of a delay of 0 gives no late start")
+        XCTAssertEqual(model.held, [.otherDayChance], "the chance beside the status is held, and nothing else")
+        XCTAssertEqual(model.rest, .statusOnly)
+        XCTAssertEqual(model.callout?.form, .status)
+        // With the late start the examples file gives (31%), the same chance holds both.
+        fields["predictions"] = examples
+        let withDelay = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try JSONEncoder().encode(EncodableJSON(.object(fields))), viewerZone: nil)))
+        XCTAssertEqual(withDelay.chance?.delay?.drawnString, "31% chance of a late start instead")
+        XCTAssertEqual(withDelay.held, [.otherDayChance, .delay])
+        let ownWords = shownTexts(in: mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil)))).map { $0.drawnString }
+        // The chance's words come before the season card's, in the model's order.
+        XCTAssertEqual(ownWords.suffix(3), ["This school year", "2 closed · 1 delayed ", "since Oct 27"])
+        XCTAssertEqual(shownTexts(in: model).map { $0.drawnString }, ownWords.dropLast(3) + ["22", "%", "Chance of no school Wednesday", "22%"] + ownWords.suffix(3))
+    }
+
     /// The tour's chance fixture (D1b's pictures): its zone is the one its predictions file
     /// gives, the chance leads, drawn with its late start, under its own chip, and the season
     /// card is held.

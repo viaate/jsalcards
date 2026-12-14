@@ -11,7 +11,7 @@ import Foundation
 // nearby school's clock is told by a file.
 
 /// The zones a school of `directory` has its day told by (data/live.ts `toldZones`,
-/// :710-725, with the panel's own read as `own`): the file's, where it was read against that
+/// :739-754, with the panel's own read as `own`): the file's, where it was read against that
 /// directory; else none can be had yet (the site's undefined).
 func toldZones(_ predictions: PredictionsFile?, _ directory: DirectoryStamp) -> ToldZones {
     if let file = predictions {
@@ -23,7 +23,7 @@ func toldZones(_ predictions: PredictionsFile?, _ directory: DirectoryStamp) -> 
     return ToldZones.unread
 }
 
-/// The clock the panel tells a school's day by (school.ts `watchSchool`, :1005-1013): its
+/// The clock the panel tells a school's day by (school.ts `watchSchool`, :1124-1132): its
 /// zone from the file (nil where the file gives it none), else, while none can be had, the
 /// unread mark of its state (`unreadZoneOf`: `unreadZone` in the contiguous US,
 /// `unknownZone` outside it).
@@ -176,7 +176,7 @@ func nearbyTurn(_ record: SchoolRecord, zone: String?, told: ToldZones, now: Int
 }
 
 /// The next instant the school panel shows again by the clock alone (school.ts
-/// `watchSchool`, :1060-1064): the earlier of the chance's turn (7:30 AM on the clock the
+/// `watchSchool`, :1179-1183): the earlier of the chance's turn (7:30 AM on the clock the
 /// outlook gives, else the latest of the school's state, or the buses) and the map's turn of
 /// each light the panel shows.
 func panelTurn(_ outlook: Outlook?, record: SchoolRecord, zone: String?, predictions: PredictionsFile?, now: Int64) -> Int64? {
