@@ -44,7 +44,9 @@ interface Sheet {
   /**
    * Adds it again after its last link, under an address of its own (`?retry=<attempt>`), so the
    * browser fetches it afresh rather than join a request that has stalled; unless one of its
-   * links has loaded. The links that failed go then; one still loading stays, and may yet win.
+   * links has loaded. The links that failed go then; of those still loading, the last stays, and
+   * may yet win, and any before it go, their requests with them, so a stall that goes on never
+   * holds more than two.
    */
   again(attempt: number): void;
 }
@@ -101,6 +103,7 @@ function watchSheet(first: HTMLLinkElement): Sheet {
       for (const gone of failed) gone.remove();
       links = [...links.filter((each) => !failed.has(each)), link];
       failed.clear();
+      while (links.length > 2) links.shift()?.remove();
     },
   };
 }
@@ -109,6 +112,8 @@ function watchSheet(first: HTMLLinkElement): Sheet {
 interface Download {
   readonly done: Promise<unknown>;
   heard: number;
+  /** Calls its request off. */
+  readonly stop: AbortController;
 }
 
 /**
@@ -117,8 +122,9 @@ interface Download {
  * started that is still coming: one that has had some of its answer within the last `quiet` ms
  * (TRY_TIMES.deadline, the time a try has before the next is set going beside it), so a slow link
  * downloads each file once. One that has had none for that long (a request that has stalled) is
- * asked for again, past the browser's cache, as lateFiles' own get asks. A server's error, or a
- * wait it asks for, is no answer (data/files.ts noAnswer): the try fails, and the next asks again.
+ * called off, so no stalled request is left holding a connection, and asked for again, past the
+ * browser's cache, as lateFiles' own get asks. A server's error, or a wait it asks for, is no
+ * answer (data/files.ts noAnswer): the try fails, and the next asks again.
  */
 export function downloads(
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
@@ -130,9 +136,12 @@ export function downloads(
   return (url, attempt) => {
     const earlier = going.get(url);
     if (earlier !== undefined && clock() - earlier.heard < quiet) return earlier.done;
+    earlier?.stop.abort();
+    const stop = new AbortController();
     const download: Download = {
       heard: clock(),
-      done: fetchImpl(url, attempt > 0 ? { cache: 'reload' } : {})
+      stop,
+      done: fetchImpl(url, { ...(attempt > 0 ? { cache: 'reload' } : {}), signal: stop.signal })
         .then(async (response) => {
           download.heard = clock();
           if (noAnswer(response.status)) {

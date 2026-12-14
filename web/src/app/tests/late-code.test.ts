@@ -70,7 +70,12 @@ describe('lateFiles', () => {
 
 describe('downloads', () => {
   /** A response whose body comes a piece at a time, as `push` hands them, until `end`. */
-  function coming(): { response: Response; push: () => void; end: () => void } {
+  function coming(): {
+    response: Response;
+    push: () => void;
+    end: () => void;
+    fail: (reason: unknown) => void;
+  } {
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
     const body = new ReadableStream<Uint8Array>({
       start(each) {
@@ -81,6 +86,7 @@ describe('downloads', () => {
       response: new Response(body),
       push: () => controller?.enqueue(new Uint8Array([1])),
       end: () => controller?.close(),
+      fail: (reason) => controller?.error(reason),
     };
   }
 
@@ -107,11 +113,53 @@ describe('downloads', () => {
     const second = get(A, 2);
     expect(second).not.toBe(first);
     expect(fetches).toEqual([
-      [A, {}],
-      [A, { cache: 'reload' }],
+      [A, { signal: expect.any(AbortSignal) as AbortSignal }],
+      [A, { cache: 'reload', signal: expect.any(AbortSignal) as AbortSignal }],
     ]);
     answers[1]?.end();
     await expect(second).resolves.toBeUndefined();
+  });
+
+  it('calls off a download that has stalled before it asks for it again, and keeps one still coming', async () => {
+    let now = 0;
+    const answers = [coming(), coming(), coming()];
+    const signals: AbortSignal[] = [];
+    const get = downloads(
+      (_url, init) => {
+        const answer = answers[signals.length];
+        // Called off, its body stops with an error, as the browser's does.
+        const { signal } = init;
+        if (signal) {
+          signals.push(signal);
+          signal.addEventListener('abort', () => answer?.fail(signal.reason));
+        }
+        return Promise.resolve(answer?.response ?? new Response('x'));
+      },
+      () => now,
+      2_000,
+    );
+    const first = get(A, 0);
+    first.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    // Still coming: joined, and left going.
+    now = 1_500;
+    answers[0]?.push();
+    await vi.advanceTimersByTimeAsync(0);
+    now = 3_000;
+    expect(get(A, 1)).toBe(first);
+    expect(signals.map((signal) => signal.aborted)).toEqual([false]);
+    // Stalled: called off as it is asked for again, so it holds no connection.
+    now = 3_600;
+    const second = get(A, 2);
+    second.catch(() => undefined);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    await expect(first).rejects.toThrow();
+    // And the same again for the next that stalls: never more than one request going.
+    now = 6_000;
+    const third = get(A, 3);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true, false]);
+    answers[2]?.end();
+    await expect(third).resolves.toBeUndefined();
   });
 
   it('fails a try the server answers with an error or a wait it asks for, and takes a 404 as come', async () => {
@@ -259,6 +307,34 @@ describe('lateCode', () => {
     expect(links[0]?.isConnected).toBe(false);
     expect([...document.head.querySelectorAll('link')]).toEqual([sheets[1]]);
     expect(imports()).toBe(2);
+  });
+
+  it('keeps at most one link loading beside the newest for a sheet that never answers, the oldest going', async () => {
+    const { load, links } = styled();
+    const loading = load();
+    // Tries at 3 s, 7 s and 13 s (each wait doubling), every one past its deadline.
+    const hrefs = () => [...document.head.querySelectorAll('link')].map((link) => link.href);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(hrefs()).toEqual([
+      'https://snow.test/assets/panel-1234567.css',
+      'https://snow.test/assets/panel-1234567.css?retry=1',
+    ]);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(hrefs()).toEqual([
+      'https://snow.test/assets/panel-1234567.css?retry=1',
+      'https://snow.test/assets/panel-1234567.css?retry=2',
+    ]);
+    expect(links[0]?.isConnected).toBe(false);
+    await vi.advanceTimersByTimeAsync(6_000);
+    const sheets = [...document.head.querySelectorAll('link')];
+    expect(sheets.map((link) => link.href)).toEqual([
+      'https://snow.test/assets/panel-1234567.css?retry=2',
+      'https://snow.test/assets/panel-1234567.css?retry=3',
+    ]);
+    // The one before the newest may still win.
+    sheets[0]?.dispatchEvent(new Event('load'));
+    expect(await loading).toBe('panel');
+    expect([...document.head.querySelectorAll('link')]).toEqual([sheets[0]]);
   });
 
   it('keeps a slow sheet that loads first, and drops the one added beside it', async () => {
