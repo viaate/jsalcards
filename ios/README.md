@@ -136,7 +136,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 206 today; the UI tests have a count of their
+   in `tools/test-count.txt` (`tests.count`, 211 today; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 11 today, since they run on the `ui` job only).
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
@@ -975,12 +975,12 @@ replaced first, S2 to move up only if the next measure is still over 0.5 s: `JSO
 reads the same bytes into the same value in one pass ("The port", "How a file's bytes are
 read"). On Linux, the same file (4,378,805 bytes with the fixture around it) through
 `MySchoolInput.decode`, on one machine shared with other work, three rounds of three processes
-of three reads each, the old read against the new: in a Debug build 1.23 to 1.76 s against 0.16
-to 0.29 s (median 0.19 s; one read in 27 over 0.25 s, the second of a process started while the
-machine was busy); in a Release build 1.18 to 2.03 s against 0.06 to 0.14 s (median 0.09 s);
-the whole process at most 74 to 76 MB resident against 66 to 67 MB. Step 3's simulator read was
-about 1.35 times Linux's, which puts the new one near 0.25 s and at most about 0.4 s; only the
-next macos-26 run's `measure-parse` says. A measure of a Release build would need a ruling of
+of three reads each, the old read against the new (measured again once the reader worked out
+long numbers itself, R33): in a Debug build 1.21 to 1.75 s against 0.16 to 0.25 s (median 0.19
+s); in a Release build 1.21 to 1.44 s against 0.06 to 0.10 s (median 0.08 s); the whole process
+at most 75 to 90 MB resident against 66 to 67 MB. Step 3's simulator read was about 1.35 times
+Linux's, which puts the new one near 0.26 s and at most about 0.34 s; only the next macos-26
+run's `measure-parse` says. A measure of a Release build would need a ruling of
 its own, since the tour is debug only (rule 8).
 
 What Linux proves, in CI: check-ios's self-test and its rules on the two files, and the
@@ -1000,9 +1000,12 @@ key `tour.measure` in the Release app. From R30, also: that `JSONReader` reads e
 Apple's JSONDecoder read it with the judge's key strategy (`JSONReadTests` in the Mac jobs' core
 tests, its made and changed files judged by Apple's Foundation: its encodings from
 String(bytes:encoding:), its rounding of numbers, its check of a zero and its read of a repeated
-key's later value); that the Mac's Swift runtime reads the numbers `shortened` writes as Apple's
-strtod reads the whole (the table's numbers, of up to a million bytes, and the 600 made ones;
-Swift's own parser on a 6.4 runtime, the C library's strtod before it); and the new read's
+key's later value); that the Mac's Swift runtime's `Double(String)` reads the numbers the
+reader hands it (at most 19 significant digits, from 1e-307, as digits and an exponent) as
+Apple's strtod reads them as written (Swift's own parser on a 6.4 runtime, the C library's
+strtod before it; which one the Mac's runtime has, and which 6.4 release, no job prints; Linux
+CI's 6.4.3 was probed, no other release was), and that the reader's own reading of every other
+number, plain Swift on its own arrays, gives there what it gives on Linux; and the new read's
 seconds and memory on the simulator (`measure-parse`). Not proven by any job: which iOS 26
 releases' JSONDecoder passes a repeated key's later value over (the Mac's is not the phone's).
 Not proven by any job yet: that Apple's session hands a redirect met by an async `data(for:)` to
@@ -1128,8 +1131,9 @@ file's bytes into a `JSONValue` in one pass. Until R30 that was JSONDecoder's wo
 each value by trying a Bool, a Double, a String, a list and an object in turn; on a predictions
 file of today's size it took over a second (LR-3, "The live files and the phone's clocks"
 above). The reader takes and refuses what that JSONDecoder took and refused, and gives the same
-value, every number to the bit and every text to the byte, as swift-foundation's JSONDecoder read
-a `JSONValue` in its 6.2 releases (Swift 6.2 came with iOS 26.0, the app's oldest system).
+value, every number to the bit (an exact tie between two Doubles to the even one, however many
+zeros follow it; below) and every text to the byte, as swift-foundation's JSONDecoder read a
+`JSONValue` in its 6.2 releases (Swift 6.2 came with iOS 26.0, the app's oldest system).
 
 JSONDecoder did not read one thing the same way on every system: the value of a repeated key. To
 6.2 it read every value, a repeated key's later one too, and kept the first. From 6.3
@@ -1143,31 +1147,82 @@ Foundation has the later read took those files and now refuses them. The pipelin
 them, and the site refuses each of them too but the number too large, the lone surrogate and the
 bytes that are not UTF-8 (the table below).
 
-`JSONReadTests` holds the two equal, with JSONDecoder's read kept there alone as the judge, its
-key strategy one of its own (it turns no key; any strategy but the default sends every object
-through the read that decodes each value) so that it reads as 6.2 did on every Foundation:
-every golden family; every fixture, with the checked files and, from a tour fixture, the input
-and the model made from it; a predictions file of today's size, built as the tour's measure
-builds it; 20,000 files made from a seed (numbers at a Double's edges and past 1,024 bytes,
+`JSONReadTests` holds the two equal, with JSONDecoder's read kept there alone as the judge, its key
+strategy one of its own (it turns no key; any strategy but the default sends every object through
+the read that decodes each value) so that it reads as 6.2 did on every Foundation: every golden
+family; every fixture, with the checked files and, from a tour fixture, the input and the model
+made from it; a predictions file of today's size, built as the tour's measure builds it; 20,000
+files made from a seed (numbers at a Double's edges and long ones whose whole part, fraction's
+leading zeros, fraction digits, zeros or nines after those and exponent's leading zeros each have
+up to 1,100 digits, exact ties between two Doubles with zeros after them to 700 to 1,100 bytes,
 every escape, surrogates, UTF-8 and bytes that are not, keys that repeat or that Unicode deems
-equal, a byte order mark, UTF-16 and UTF-32); over 20,000 more, the fixtures and those files cut
-short at each place or changed by one byte; 600 numbers of up to 40,807 bytes; and a table of
-the edge cases, each with what the app reads. The Mac's core tests hold the same against
-Apple's JSONDecoder. So the reader keeps JSONDecoder's ways, odd ones too: one comma after a
-last item, at most 512 lists and objects one inside another, the first of two same keys, and a
-zero written with an exponent refused where JSONDecoder's check of it misread its last bytes
-(`isTrueZero`: `0e1` and `-0.0e5` are refused, `0e0` and `-0e1` are zero). It reads a number
-of any length, as the strtod JSONDecoder called did: from its 6.4 runtime, Swift's own
-`Double(String)` reads at most 16,384 bytes and is nil past that (strtod, which it called
-before, has no such bound), so a number of more than 1,024 bytes is first written again with
-the same value in at most 801 significant digits (`shortened`; no point where rounding to a
-Double turns has more than 768). It keeps what is open in an array of its own, never in a call
-inside a call, so no depth of nesting can use up a thread's stack, and it checks every byte it
-reads against the file's end: a file cut short, or not JSON, is nil, never a crash. It uses no
-raw memory (rule 2). JSONSerialization was measured and not used: on Linux it read the same
-file in 2.2 s with 355 MB at its peak, and Apple's hands back `true` and `1` as one kind of
-number, which the site's checks keep apart. `JSONValue` is no longer `Decodable` (a test holds
-that), so the old read cannot come back by mistake.
+equal, a byte order mark, UTF-16 and UTF-32);
+over 20,000 more, the fixtures and those files cut short at each place or changed by one byte; 600
+numbers of up to 40,807 bytes; exponents too large for a Double whose low digits a parse that
+wrapped would read as a small one; and a table of the edge cases, each with what the app reads. 600
+more exact ties, normal and subnormal, of either sign, are held to the even Double worked out in
+the test itself, and 2,063 numbers next to such ties, of every count of significant digits from 20
+to 801, to the Double each is made next to. The Mac's core tests hold the same against Apple's
+JSONDecoder. So the reader keeps JSONDecoder's ways, odd ones too: one comma after a last item, at
+most 512 lists and objects one inside another, the first of two same keys, and a zero written with
+an exponent refused where JSONDecoder's check of it misread its last bytes (`isTrueZero`: `0e1` and
+`-0.0e5` are refused, `0e0` and `-0e1` are zero). It reads a number of any length to the nearest
+Double, an exact tie to the even one, as the strtod JSONDecoder called did. From its 6.4 runtime,
+Swift's own `Double(String)` is no longer strtod but Swift's own parser, and on Swift 6.4.3 (Linux
+CI's) it is wrong on some numbers in three ways, each the standard library's bug, noted here and
+not reported from this repo (it is also nil past 16,384 bytes). First, it rounds an exact tie
+between two Doubles written with more than 768 digits (counted from the first that is not 0,
+trailing zeros included) away from zero, where strtod rounds it to the even one, so it is wrong
+where the even Double is the one nearer zero: it reads the first 768 digits exactly and sums up the
+rest as one digit, 0 where they are all 0, but its sum (`initMPFromDigits` in the standard
+library's `FloatingPointFromString.swift`, `if digit >= 0x30`; its main branch has since compared
+`> 0x30`) takes a 0 for a digit that is not 0. So 1 + 2^-53 written out with 715 zeros after it
+(770 bytes) is 1.0000000000000002 there, not 1, and 2^-1075 in its 752 digits with 17 zeros and
+`e-324` (775 bytes) is 5e-324, not 0 (which JSONDecoder refused); R32's probe of 80,492 ties
+written to every length from 600 to 1,100 bytes found it wrong on none of the 31,512 of 768 digits
+or fewer and on 26,552 of the 48,980 of more (glibc's strtod: none). Second, it stops the process
+with an assertion (`divideMPbyMP`, `FloatingPointFromString.swift:1211`) on some numbers of 58 or
+more digits, counted as it counts them (trailing zeros included), that its fast path cannot settle
+(58 is where R33's verifier's model of its sizing first finds one; it finds none of 50 or fewer):
+the shortest seen are the whole number 87487863878712927455281152 written with a point and 138
+zeros (165 bytes) and as 8.7487863878712927455281152, 138 zeros and `e25` (168 bytes), and a tour
+fixture with one more key holding either stopped `MySchoolInput.decode` with R32's reader, where
+the JSONDecoder before R30 took it (the reader now takes it). Third, it reads a number at or just
+above the point halfway from the largest Double below 2^-1021 to 2^-1021 as 2^-1022 where it is
+2^-1021: 4.45014771701440252e-308, 445014771701440252e-325, and that point itself, (2^54 - 1) x
+2^-1075, in its 768 digits in any form. Its fast path needs a binary exponent above -1022, and its
+slow path's branch for subnormals, which takes that binade too, carries a rounding up into the
+exponent only once. So `Double(String)` is handed only a number of at most 19 significant digits
+whose first is in the place of 1e-307 or more (`JSONReader.handedToSwift`), and only as those
+digits and an exponent (`-12345e-20`), never as the file writes it; a number of at most 15 digits
+and no exponent the reader still works out with one exact division, and one whose first digit is in
+the place of 10^309 or more is refused as past the largest Double. A probe of 1,132,454 numbers
+next to the points halfway between two Doubles, 1,085,932 of them of 16 to 19 significant digits,
+the rest fewer, in every binade from 1e-307 to the largest Double, of both signs, written as the
+reader hands them, found Swift 6.4.3's `Double(String)` wrong on none and stopped by none, and
+glibc's strtod wrong on none, against answers worked out exactly in Python (two ways that share
+nothing). Before 6.4 the runtime calls the C library's strtod (glibc's was right on all of them).
+Every other number, of more than 19 significant digits or below 1e-307, the reader works out
+itself, exactly, with no raw memory and no C library (`LongDecimal`, the way Go's strconv reads the
+numbers its fast paths cannot, in the reader's own words and code): it keeps the first 800
+significant digits and whether any after them is not 0 (`cut`); halves and doubles that decimal by
+powers of two, each step exact but for digits past the 800th, which are dropped, setting `cut`
+where one is not 0, until its whole part is the Double's significand; and rounds that whole part to
+the nearest, a tie to the even one unless `cut` says the number is above it. No point where
+rounding to a Double turns has more than 768 significant digits, so with 800 kept, each such point
+lies on the place of the last digit kept or above it at every step, and the number cut short lies
+on the same side of it as the whole number. Probes of 68,792 numbers next to ties, of every count
+of significant digits from 20 to 801, three times for each of six kinds of Double (normal,
+subnormal, near the smallest normal, near the largest Double, near 1, named edges), both signs, in
+four forms; of R33's verifier's 4,919 cases, the numbers that stopped 6.4.3 and those near 2^-1021
+among them; and of 106,455 more made by its generator, found the reader wrong on none and stopped
+by none. It keeps what is open in an array of its own, never in a call inside a call, so no depth
+of nesting can use up a thread's stack, and it checks every byte it reads against the file's end: a
+file cut short, or not JSON, is nil, never a crash. It uses no raw memory (rule 2).
+JSONSerialization was measured and not used: on Linux it read the same file in 2.2 s with 355 MB at
+its peak, and Apple's hands back `true` and `1` as one kind of number, which the site's checks keep
+apart. `JSONValue` is no longer `Decodable` (a test holds that), so the old read cannot come back
+by mistake.
 
 The judge is the JSONDecoder of the machine the tests run on, and that changes with the
 runner's Swift, not with the repo (Linux CI's went from 6.4.2, P9, to 6.4.3). Should a later
@@ -1234,7 +1289,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 206 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 211 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

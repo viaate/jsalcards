@@ -6,9 +6,13 @@ import Foundation
 /// what JSONDecoder gave, the read it replaced, kept here alone as the judge: the same value,
 /// every number to the bit and every text to the byte, or a refusal where that refused. Over
 /// every golden family, every fixture, a predictions file of today's size, files made from a
-/// seed and those files and the fixtures mutated, and numbers of every length. A table of the
-/// edge cases says what each reads as, and the reader is held to it alone; the judge is held to
-/// it apart (`testJSONDecoderStillReadsTheEdgeCasesAsTheTableSays`), so a change in the runner's
+/// seed and those files and the fixtures mutated, and numbers of every length. Exact ties
+/// between two Doubles written with zeros after them, and numbers next to such ties of every
+/// count of significant digits from 20 to 801, are each held to the Double worked out here;
+/// those Swift's own `Double(_:)` is not handed (LEAD-RULINGS R33: more than 19 significant
+/// digits, or below 1e-307) the reader works out itself. A table of the edge cases says what
+/// each reads as, and the reader is held to it alone; the judge is held to it apart
+/// (`testJSONDecoderStillReadsTheEdgeCasesAsTheTableSays`), so a change in the runner's
 /// Foundation shows there as that. Where the site's own read differs, the table says so; the
 /// app keeps the read it had.
 final class JSONReadTests: XCTestCase {
@@ -86,12 +90,14 @@ final class JSONReadTests: XCTestCase {
         XCTAssertEqual(model, mySchoolModel(fromJudged))
     }
 
-    /// Files made from a seed: every kind of value, numbers of every form (a minus zero, too
-    /// large, rounding to zero, below the smallest normal, more digits than a Double holds,
-    /// past `JSONReader.longestNumber` bytes, malformed), text with every escape, surrogate
-    /// pairs and lone halves, UTF-8 of every length and bytes that are not UTF-8, keys that
-    /// repeat or that Unicode deems equal, space of every kind, a comma after a last item, a
-    /// byte order mark, UTF-16 and UTF-32.
+    /// Files made from a seed: every kind of value, numbers of every form (a minus zero, too large,
+    /// rounding to zero, below the smallest normal, more digits than a Double holds, long ones
+    /// whose whole part, fraction's leading zeros, fraction digits, zeros or nines after those and
+    /// exponent's leading zeros each have up to 1,100 digits, exact ties between two Doubles with
+    /// zeros after them to 700 to 1,100 bytes, malformed), text with every escape, surrogate pairs
+    /// and lone halves, UTF-8 of every length and bytes that are not UTF-8, keys that repeat or
+    /// that Unicode deems equal, space of every kind, a comma after a last item, a byte order mark,
+    /// UTF-16 and UTF-32.
     func testMadeFilesReadAsJSONDecoderReadThem() {
         var maker = MadeFiles(seed: 0x5EED_2026_1213)
         var taken = 0
@@ -110,9 +116,10 @@ final class JSONReadTests: XCTestCase {
             }
         }
         XCTAssertEqual(differ, [], "\(differ.count) of 20,000 made files read differently")
-        // The made files hold both kinds, many of each.
+        // The made files hold both kinds, many of each, and many exact ties.
         XCTAssertGreaterThan(taken, 15_000)
         XCTAssertGreaterThan(refused, 4_000)
+        XCTAssertGreaterThan(maker.ties, 60)
     }
 
     /// The fixtures and made files cut short at each place (every place in a file of up to
@@ -162,9 +169,8 @@ final class JSONReadTests: XCTestCase {
     /// Numbers of every length, made from a seed, read by both: whole parts and fractions of
     /// up to 20,000 digits, zeros leading a fraction or trailing it, an exponent of every size
     /// or none, so that most fall in a Double's reach, some past it and some rounding to zero.
-    /// JSONDecoder hands any length to strtod; the reader writes a number of more than
-    /// `JSONReader.longestNumber` bytes again shorter before Swift's `Double(_:)` reads it, since
-    /// from Swift 6.4 that reads at most 16,384 bytes.
+    /// JSONDecoder hands any length to strtod; the reader works out any of more than 19
+    /// significant digits itself, keeping 800 of them and whether any after those is not 0.
     func testNumbersOfEveryLengthReadAsJSONDecoderReadThem() {
         var seeded = Seeded(0x0104_6E06)
         var long = 0
@@ -173,7 +179,7 @@ final class JSONReadTests: XCTestCase {
         var differ: [String] = []
         for _ in 0..<600 {
             let number = LongNumbers.made(&seeded)
-            if number.count > JSONReader.longestNumber {
+            if number.count > 768 {
                 long += 1
             }
             if number.count > 16_384 {
@@ -189,11 +195,208 @@ final class JSONReadTests: XCTestCase {
             }
         }
         XCTAssertEqual(differ, [], "numbers read differently")
-        // Most past 1,024 bytes, many past 16,384; most taken, some refused.
+        // Most past 768 bytes, many past 16,384; most taken, some refused.
         XCTAssertGreaterThan(long, 300)
         XCTAssertGreaterThan(past, 100)
         XCTAssertGreaterThan(taken, 450)
         XCTAssertLessThan(taken, 580)
+    }
+
+    /// Exact ties, the points halfway between two Doubles next to each other (normal and
+    /// subnormal, of either sign, the named edges among them), written with zeros after their
+    /// digits to 700 to 1,100 bytes: each reads as the even one of the two Doubles, as strtod
+    /// rounds it, and is refused where that is 0 or past the largest Double, as JSONDecoder
+    /// refused both. The answers are worked out here, not by the runner's Foundation. Swift
+    /// 6.4.3's own `Double(_:)` rounds a tie written with more than 768 digits, the zeros
+    /// counted, away from zero, so it misreads those whose even Double is the one nearer zero;
+    /// the reader hands it none of more than 19 significant digits (`JSONReader.handedToSwift`).
+    func testExactTiesWithZerosAfterThemReadAsTheEvenDouble() {
+        var seeded = Seeded(0x7E57_0768)
+        var differ: [String] = []
+        var atMost768Bytes = 0
+        var turnedBySwift64 = 0
+        var pastAKilobyte = 0
+        var negative = 0
+        var subnormal = 0
+        var refused = 0
+        for _ in 0..<600 {
+            let tie = ExactTies.made(&seeded)
+            let bytes = Array(tie.text.utf8)
+            if bytes.count <= 768 {
+                atMost768Bytes += 1
+            }
+            // Those Swift 6.4.3's `Double(_:)` reads wrongly as written: past 768 digits, where
+            // the even one is the nearer to zero (the farther one it reads is right otherwise).
+            if tie.digits > 768, tie.evenIsNearerZero {
+                turnedBySwift64 += 1
+            }
+            if bytes.count > 1_024 {
+                pastAKilobyte += 1
+            }
+            if bytes.first == 0x2D {
+                negative += 1
+            }
+            if tie.subnormal {
+                subnormal += 1
+            }
+            if tie.reads == nil {
+                refused += 1
+            }
+            if sameRead(JSONValue.read(Data(bytes)), tie.reads.map { JSONValue.number($0) }) == false, differ.count < 10 {
+                differ.append(String(decoding: bytes.prefix(60), as: UTF8.self) + "... (\(bytes.count) bytes, \(tie.digits) digits)")
+            }
+        }
+        XCTAssertEqual(differ, [], "ties read otherwise than to the even Double")
+        // Every side of the bounds, both signs, both kinds, and some refused.
+        XCTAssertGreaterThan(atMost768Bytes, 30)
+        XCTAssertGreaterThan(turnedBySwift64, 150)
+        XCTAssertGreaterThan(pastAKilobyte, 50)
+        XCTAssertGreaterThan(negative, 200)
+        XCTAssertGreaterThan(subnormal, 80)
+        XCTAssertGreaterThan(refused, 5)
+    }
+
+    /// An exponent too large for a Double whose low digits would come back into a Double's
+    /// reach were it held modulo a large number (10^9 + 7, 2^31, 2^32, 2^63 or 2^64, as a parse
+    /// that wraps would hold it: so 1,000,000,012 would be 5, and 18,446,744,073,709,551,611
+    /// would be -5 in 64 bits), on numbers of more than 19 significant digits, which the reader
+    /// works out itself from the exponent it parsed, and on short ones: refused, as JSONDecoder
+    /// refused it (past the largest Double, or rounding to 0 from digits not all 0), or 0 where
+    /// every digit is 0.
+    func testAnExponentThatWouldWrapReadsAsJSONDecoderReadIt() {
+        let exponents = [
+            "1000000012", "1000000307", "2000000019", "1000000007", "2147483653", "2147483948",
+            "4294967301", "4294967596", "4294967291", "9223372036854775813", "9223372036854776108",
+            "18446744073709551621", "18446744073709551916", "18446744073709551611", "18446744073709551286",
+            "36893488147419103237",
+        ]
+        let long = [
+            "0." + String(repeating: "1", count: 800),
+            "-" + String(repeating: "9", count: 900) + "." + String(repeating: "9", count: 200),
+            "0." + String(repeating: "0", count: 2_000) + "1",
+            "1." + String(repeating: "0", count: 1_100) + "1",
+        ]
+        let zero = "-0." + String(repeating: "0", count: 800)
+        var cases = 0
+        var differ: [String] = []
+        for exponent in exponents {
+            for sign in ["", "+", "-"] {
+                for mantissa in long + [zero, "1", "-2.5", "0"] {
+                    let number = mantissa + "e" + sign + exponent
+                    // Every digit 0 reads as a zero (with its sign); any other is refused.
+                    let isZero = mantissa == zero || mantissa == "0"
+                    let expected: JSONValue? = isZero ? .number(mantissa == zero ? -0.0 : 0) : nil
+                    let data = Data(("[" + number + "]").utf8)
+                    let read = JSONValue.read(data)
+                    cases += 1
+                    if sameRead(read, JSONDecoderRead.read(data)) == false || sameRead(read, expected.map { .array([$0]) }) == false {
+                        differ.append(String(mantissa.prefix(12)) + "...e" + sign + exponent)
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(differ, [], "exponents past a wrap read otherwise than JSONDecoder read them")
+        XCTAssertEqual(cases, 16 * 3 * 8)
+    }
+
+    /// The reader keeps more significant digits than any point halfway between two Doubles has
+    /// (`JSONReader.keptDigits`), so a number it cuts short lies on the same side of each such
+    /// point as the whole number. Such a point is an odd whole number below 2^54 times 2 to some
+    /// power: from 2^0 up it is a whole number below 2^1024, of at most 309 digits; below that,
+    /// times 2^-k, its digits are those of the odd number times 5^k, with k at most 1,075, so it
+    /// has at most as many as (2^54 - 1) x 5^1075, worked out here digit by digit: 768, as does
+    /// the point halfway from the largest subnormal to the smallest normal, (2^53 - 1) x 2^-1075.
+    func testTheReaderKeepsMoreDigitsThanAnyTieHas() {
+        let most = Written.exactDigits((UInt64(1) << 54) - 1, fives: 1_075).utf8.count
+        XCTAssertEqual(most, 768)
+        XCTAssertEqual(Written.exactDigits((UInt64(1) << 53) - 1, fives: 1_075).utf8.count, 768)
+        XCTAssertEqual(Written.exactDigits((UInt64(1) << 54) - 1, twos: 970).utf8.count, 309)
+        XCTAssertGreaterThan(JSONReader.keptDigits, most)
+        XCTAssertEqual(JSONReader.keptDigits, 800)
+    }
+
+    /// Swift's `Double(_:)` is handed only numbers of at most 19 significant digits whose first
+    /// is in the place of 1e-307 or more (LEAD-RULINGS R33): there Swift 6.4.3's parser was found
+    /// right on every number tried (ios/README.md), and nowhere else. 19 nines fit one UInt64;
+    /// 1e-307 is above 2^-1020, so no number handed rounds into the two lowest binades of normal
+    /// Doubles, where 6.4.3 misreads some of those that round to 2^-1021. Every other number the
+    /// reader works out itself; either side of each bound reads right.
+    func testSwiftsDoubleIsHandedOnlyNumbersOfAtMost19DigitsFrom1eMinus307() {
+        XCTAssertEqual(JSONReader.swiftDigits, 19)
+        XCTAssertEqual(JSONReader.swiftLeast, -307)
+        XCTAssertEqual(UInt64("9999999999999999999"), 9_999_999_999_999_999_999)
+        XCTAssertGreaterThan(1e-307, Double(sign: .plus, exponent: -1_020, significand: 1))
+        for (digits, lead, handed) in [
+            (1, 0, true), (19, 0, true), (19, -307, true), (19, 308, true), (1, -307, true),
+            (20, 0, false), (20, -307, false), (19, -308, false), (1, -308, false), (800, 0, false), (20, 308, false),
+        ] {
+            XCTAssertEqual(JSONReader.handedToSwift(digits: digits, lead: lead), handed, "\(digits) digits from 10^\(lead)")
+        }
+    }
+
+    /// Numbers next to the points halfway between two Doubles, of every count of significant
+    /// digits from 20 to 801 (`NearTies`): each point itself, with zeros after it to that many
+    /// digits, read as the even Double, and numbers just above and just below it, of that many
+    /// digits, read as the Double above and the one below; normal and subnormal, near the
+    /// smallest normal, the largest Double and 1, and named edges, a kind for each count in
+    /// turn and every kind from 790 digits on, about the 800 the reader keeps; of either sign,
+    /// in four forms. The answers come from how each number is made, not from any parser. All
+    /// but a few have more than 19 significant digits or lie below 1e-307, so the reader works
+    /// them out itself.
+    func testNearTiesOfEveryDigitCountReadAsTheirDouble() {
+        var seeded = Seeded(0x0EA2_7E5D)
+        let pool = NearTies.pool(&seeded)
+        var differ: [String] = []
+        var made = 0
+        var sides = [0, 0, 0]
+        var byKind = [Int](repeating: 0, count: NearTies.kinds)
+        var ownPath = 0
+        var cutShort = 0
+        var pastTies = 0
+        var negative = 0
+        var refused = 0
+        for count in 20...801 {
+            var numbers: [NearTie] = []
+            for kind in count >= 790 ? Array(0..<NearTies.kinds) : [count % NearTies.kinds] {
+                numbers += NearTies.made(&seeded, pool: pool, count: count, kind: kind)
+            }
+            for near in numbers {
+                made += 1
+                sides[near.side + 1] += 1
+                byKind[near.kind] += 1
+                if !JSONReader.handedToSwift(digits: near.digits, lead: near.lead) {
+                    ownPath += 1
+                }
+                if near.digits > JSONReader.keptDigits {
+                    cutShort += 1
+                }
+                if near.digits > 768 {
+                    pastTies += 1
+                }
+                if near.text.hasPrefix("-") {
+                    negative += 1
+                }
+                if near.reads == nil {
+                    refused += 1
+                }
+                let read = JSONValue.read(Data(("[" + near.text + "]").utf8))
+                if sameRead(read, near.reads.map { .array([.number($0)]) }) == false, differ.count < 10 {
+                    differ.append(String(near.text.prefix(60)) + "... (\(near.text.utf8.count) bytes, \(near.digits) digits)")
+                }
+            }
+        }
+        XCTAssertEqual(differ, [], "numbers next to a tie read otherwise than as their Double")
+        // Every kind, each side, both signs, past the digits kept and the digits of any tie.
+        XCTAssertGreaterThan(made, 2_000)
+        XCTAssertGreaterThan(sides[0], 800)
+        XCTAssertGreaterThan(sides[1], 350)
+        XCTAssertGreaterThan(sides[2], 800)
+        XCTAssertGreaterThan(byKind.min() ?? 0, 250)
+        XCTAssertGreaterThan(ownPath, 2_000)
+        XCTAssertGreaterThan(cutShort, 10)
+        XCTAssertGreaterThan(pastTies, 150)
+        XCTAssertGreaterThan(negative, 950)
+        XCTAssertGreaterThan(refused, 150)
     }
 
     /// The edge cases, each read by the app as the table says. The table is the reader's own,
@@ -390,6 +593,8 @@ enum EdgeCases {
             ("a decimal", Array("0.1".utf8), .number(0.1)),
             ("an exponent, either case, either sign", Array("[1E2,1e+2,1e-2]".utf8), .array([.number(100), .number(100), .number(0.01)])),
             ("past 2^53, rounded to even", Array("9007199254740993".utf8), .number(9_007_199_254_740_992)),
+            ("16 digits and a point, their digits past 2^53: not one division", Array("91399620.84340797".utf8), .number(91_399_620.843_407_97)),
+            ("another, negative", Array("-944608837.2433843".utf8), .number(-944_608_837.243_384_3)),
             ("more digits than a Double holds", Array("123456789012345678901234567890".utf8), .number(1.2345678901234568e29)),
             ("the largest Double", Array("1.7976931348623157e308".utf8), .number(Double.greatestFiniteMagnitude)),
             ("below the smallest normal", Array("4.9e-324".utf8), .number(Double.leastNonzeroMagnitude)),
@@ -502,11 +707,16 @@ enum EdgeCases {
         return cases
     }
 
-    /// Numbers of any length, as the site reads them too: past `JSONReader.longestNumber` bytes
-    /// the reader writes one again shorter, its value the same, before Swift's `Double(_:)`
-    /// reads it (from Swift 6.4, that reads at most 16,384 bytes); and the points where rounding
-    /// to a Double turns, written out in full, exactly (to the even one) and then just past them
-    /// either way by a digit thousands of places on.
+    /// Numbers of any length, as the site reads them too (Swift's `Double(_:)` is handed none of
+    /// more than 19 significant digits: from Swift 6.4 it reads at most 16,384 bytes, and 6.4.3
+    /// rounds an exact tie of more than 768 digits away from zero); the points where rounding to
+    /// a Double turns, written out in full, exactly (to the even one) and then just past them
+    /// either way by a digit thousands of places on; two of those points with zeros after them
+    /// to either side of 768 bytes and of 768 digits; the numbers Swift 6.4.3's `Double(_:)`
+    /// stops the process on or reads as 2^-1022 for 2^-1021 (LEAD-RULINGS R33), each read as its
+    /// Double; a tie whose digit past halfway is dropped in a halving or doubling, or as the
+    /// number is read (the 801st), which the reader keeps as `cut`; and numbers either side of
+    /// the bounds of what Swift's `Double(_:)` is handed.
     private static func numbersInFull() -> [(String, [UInt8], JSONValue?)] {
         let ninth = JSONValue.number(1.0 / 9.0)
         let zeros = String(repeating: "0", count: 2_000)
@@ -520,9 +730,52 @@ enum EdgeCases {
         let halfNormal = Written.exactDigits((UInt64(1) << 53) - 1, fives: 1_075)
         // 2^1024 - 2^970, halfway from the largest Double to the next power of two.
         let halfTop = Written.exactDigits((UInt64(1) << 54) - 1, twos: 970)
+        // 1 + 2^-53 written out (55 bytes, 54 digits), and 2^-1075 in its 752 digits with a
+        // point after the first (753 bytes), each then given zeros: Swift 6.4.3's own
+        // `Double(_:)` reads the first as 1.0000000000000002 from 769 digits (770 bytes) and the
+        // second as 5e-324 from 769 digits (775 bytes, with `e-324`), not as the even one.
+        let one = Written.point(halfOne, 53)
+        let lowest = Written.point(halfLowest, 751)
+        func zeroRun(_ count: Int) -> String {
+            return String(repeating: "0", count: count)
+        }
+        // 87487863878712927455281152 with 138 zeros after it, a whole number of 164 digits.
+        let crashWhole = "87487863878712927455281152." + zeroRun(138)
+        let crashValue = JSONValue.number(Double(bitPattern: 0x4552_1791_A6AA_BC24))
+        // The point halfway above 0x23B1F83EE4F2FF08 (369 digits), the even one below it.
+        let crashDouble = Double(bitPattern: 0x23B1_F83E_E4F2_FF08)
+        let crashTie = ExactTies.halfway(above: crashDouble)
+        func tieText(_ form: Int, _ negative: Bool, _ length: Int) -> String {
+            return ExactTies.written(crashTie.digits, crashTie.power, negative: negative, form: form, length: length)?.text ?? ""
+        }
+        // (2^54 - 1) x 2^-1075, halfway from the largest Double below 2^-1021 to 2^-1021.
+        let halfCarry = Written.exactDigits((UInt64(1) << 54) - 1, fives: 1_075)
+        let carry = JSONValue.number(Double(bitPattern: 0x0020_0000_0000_0000))
+        let carryBelow = JSONValue.number(-Double(bitPattern: 0x0020_0000_0000_0000))
+        let carrySci = String(halfCarry.prefix(1)) + "." + String(halfCarry.dropFirst())
+        // 5 x 2^-1075, halfway from twice the smallest Double (even) to three times it, in 753
+        // digits, then a 1 as its 800th digit, which a doubling drops, or as its 801st, which
+        // the read drops: either way past halfway, to three times the smallest.
+        let halfTwo = Written.point(Written.exactDigits(5, fives: 1_075), 1_075)
+        let twoLowest = Double(bitPattern: 2)
+        let threeLowest = Double(bitPattern: 3)
+        // The Double nearest 1e-307 (0x0031FA182C40C60D), read from either side of the bounds.
+        let nearLeast = JSONValue.number(Double(bitPattern: 0x0031_FA18_2C40_C60D))
         let cases: [(String, String, JSONValue?)] = [
-            ("1,024 bytes: a ninth, read as written", "0." + String(repeating: "1", count: 1_022), ninth),
-            ("1,025 bytes: a ninth, written again shorter", "0." + String(repeating: "1", count: 1_023), ninth),
+            ("768 bytes: a ninth", "0." + String(repeating: "1", count: 766), ninth),
+            ("769 bytes: a ninth", "0." + String(repeating: "1", count: 767), ninth),
+            ("1,024 bytes: a ninth", "0." + String(repeating: "1", count: 1_022), ninth),
+            ("1,025 bytes: a ninth", "0." + String(repeating: "1", count: 1_023), ninth),
+            ("halfway from 1 up, then 713 zeros: 768 bytes, 767 digits, to the even one", one + zeroRun(713), .number(1)),
+            ("halfway from 1 up, then 714 zeros: 769 bytes, 768 digits, to the even one", one + zeroRun(714), .number(1)),
+            ("halfway from 1 up, then 715 zeros: 770 bytes, 769 digits, to the even one (Swift 6.4.3's Double(String) alone: the other)", one + zeroRun(715), .number(1)),
+            ("halfway from 1 up, then 714 zeros and a 1: 770 bytes, past halfway", one + zeroRun(714) + "1", .number(Double(1).nextUp)),
+            ("halfway from -1 down, then 715 zeros: 771 bytes, to the even one", "-" + one + zeroRun(715), .number(-1)),
+            ("halfway from 0 to the smallest Double in 752 digits, 10 zeros and e-324: 768 bytes, refused (the site: 0)", lowest + zeroRun(10) + "e-324", nil),
+            ("halfway from 0 to the smallest Double in 752 digits, 11 zeros and e-324: 769 bytes, refused (the site: 0)", lowest + zeroRun(11) + "e-324", nil),
+            ("halfway from 0 to the smallest Double in 752 digits, 16 zeros and e-324: 774 bytes, 768 digits, refused (the site: 0)", lowest + zeroRun(16) + "e-324", nil),
+            ("halfway from 0 to the smallest Double in 752 digits, 17 zeros and e-324: 775 bytes, 769 digits, refused (the site: 0; Swift 6.4.3's Double(String) alone: 5e-324)", lowest + zeroRun(17) + "e-324", nil),
+            ("halfway from 0 to the smallest Double in 752 digits, 16 zeros, a 1 and e-324: past halfway", lowest + zeroRun(16) + "1e-324", .number(Double.leastNonzeroMagnitude)),
             ("16,384 bytes: a ninth", "0." + String(repeating: "1", count: 16_382), ninth),
             ("16,385 bytes: a ninth (Swift 6.4's Double(String) alone is nil)", "0." + String(repeating: "1", count: 16_383), ninth),
             // (A hundred thousand ones, not a million: a strtod that reads every digit it is
@@ -549,6 +802,35 @@ enum EdgeCases {
             ("halfway past the largest Double, then zeros (the site: Infinity)", halfTop + "." + zeros, nil),
             ("just below halfway past the largest Double, then nines", Written.lessOne(halfTop) + "." + nines, .number(Double.greatestFiniteMagnitude)),
             ("the same, negative", "-" + Written.lessOne(halfTop) + "." + nines, .number(-Double.greatestFiniteMagnitude)),
+            ("a whole number, a point and 138 zeros, 165 bytes (Swift 6.4.3's Double(String) alone: stops the process)", crashWhole, crashValue),
+            ("the same, negative", "-" + crashWhole, .number(-Double(bitPattern: 0x4552_1791_A6AA_BC24))),
+            ("the same in 168 bytes, with e25 (Swift 6.4.3's Double(String) alone: stops the process)", "8.7487863878712927455281152" + zeroRun(138) + "e25", crashValue),
+            ("the same in 168 bytes, negative", "-8.7487863878712927455281152" + zeroRun(138) + "e25", .number(-Double(bitPattern: 0x4552_1791_A6AA_BC24))),
+            ("a tie of 369 digits, 267 zeros and e-137: 642 bytes, to the even one (Swift 6.4.3's Double(String) alone: stops the process)", tieText(0, false, 642), .number(crashDouble)),
+            ("the same, negative: 643 bytes", tieText(0, true, 643), .number(-crashDouble)),
+            ("the same tie written out with its 267 zeros: 774 bytes, to the even one", tieText(1, false, 774), .number(crashDouble)),
+            ("4.45014771701440252e-308, just past halfway below 2^-1021: 2^-1021 (Swift 6.4.3's Double(String) alone: 2^-1022)", "4.45014771701440252e-308", carry),
+            ("the same, negative", "-4.45014771701440252e-308", carryBelow),
+            ("445014771701440252e-325: 2^-1021 (Swift 6.4.3's Double(String) alone: 2^-1022)", "445014771701440252e-325", carry),
+            ("the same, negative", "-445014771701440252e-325", carryBelow),
+            ("halfway below 2^-1021 in its 768 digits written out: to the even one, 2^-1021 (Swift 6.4.3's Double(String) alone: 2^-1022)", Written.point(halfCarry, 1_075), carry),
+            ("the same, negative", "-" + Written.point(halfCarry, 1_075), carryBelow),
+            ("the same in scientific form, e-308", carrySci + "e-308", carry),
+            ("the same in scientific form, negative", "-" + carrySci + "e-308", carryBelow),
+            ("the same as 768 digits and e-1075", halfCarry + "e-1075", carry),
+            ("the same as 768 digits and e-1075, negative", "-" + halfCarry + "e-1075", carryBelow),
+            ("the same written out, then 2,000 zeros", Written.point(halfCarry, 1_075) + zeros, carry),
+            ("the same written out, then 2,000 zeros, negative", "-" + Written.point(halfCarry, 1_075) + zeros, carryBelow),
+            ("the same in scientific form with 100 zeros, E-308", carrySci + zeroRun(100) + "E-308", carry),
+            ("the same in scientific form with 100 zeros, negative", "-" + carrySci + zeroRun(100) + "E-308", carryBelow),
+            ("halfway from twice the smallest Double up, in 753 digits: to the even one, twice the smallest", halfTwo, .number(twoLowest)),
+            ("the same, then zeros and a 1 as its 800th digit, which a doubling drops: past halfway", halfTwo + zeroRun(46) + "1", .number(threeLowest)),
+            ("the same, then zeros and a 1 as its 801st digit, which the read drops: past halfway", halfTwo + zeroRun(47) + "1", .number(threeLowest)),
+            ("the same 801 digits, negative", "-" + halfTwo + zeroRun(47) + "1", .number(-threeLowest)),
+            ("19 digits from 1e-307, handed to Swift's Double(String)", "1000000000000000001e-325", nearLeast),
+            ("20 digits from 1e-307, worked out by the reader", "10000000000000000001e-326", nearLeast),
+            ("19 digits from just below 1e-307, worked out by the reader", "9999999999999999999e-326", nearLeast),
+            ("19 digits from just below 1e-307, negative", "-9999999999999999999e-326", .number(-Double(bitPattern: 0x0031_FA18_2C40_C60D))),
         ]
         return cases.map { ($0.0, Array($0.1.utf8), $0.2) }
     }
@@ -559,9 +841,11 @@ enum EdgeCases {
 /// Numbers written out in full: whole numbers as exact decimal digits, and from them the points
 /// where rounding to a Double turns.
 enum Written {
-    /// The exact decimal digits of `multiplier` times 2 to the `twos` times 5 to the `fives`.
+    /// The exact decimal digits of `multiplier` (below 10^18) times 2 to the `twos` times 5 to
+    /// the `fives`.
     static func exactDigits(_ multiplier: UInt64, twos: Int = 0, fives: Int = 0) -> String {
-        // Least significant first, one decimal digit each.
+        // Least significant first, one decimal digit each. Each factor is below 10^18, so a
+        // digit times it, and the carry (below the factor), stay below 2^64.
         var digits: [UInt64] = [1]
         func times(_ factor: UInt64) {
             var carry: UInt64 = 0
@@ -575,11 +859,21 @@ enum Written {
                 carry /= 10
             }
         }
-        for _ in 0..<twos {
-            times(2)
+        var left = twos
+        while left > 0 {
+            let step = min(left, 59)
+            times(UInt64(1) << UInt64(step))
+            left -= step
         }
-        for _ in 0..<fives {
-            times(5)
+        left = fives
+        while left > 0 {
+            let step = min(left, 25)
+            var factor: UInt64 = 1
+            for _ in 0..<step {
+                factor *= 5
+            }
+            times(factor)
+            left -= step
         }
         times(multiplier)
         return String(decoding: digits.reversed().map { UInt8($0) + 0x30 }, as: UTF8.self)
@@ -600,6 +894,21 @@ enum Written {
         return String(decoding: bytes, as: UTF8.self)
     }
 
+    /// A whole number's digits, plus one.
+    static func plusOne(_ digits: String) -> String {
+        var bytes = Array(digits.utf8)
+        var place = bytes.count - 1
+        while place >= 0 {
+            if bytes[place] < 0x39 {
+                bytes[place] += 1
+                return String(decoding: bytes, as: UTF8.self)
+            }
+            bytes[place] = 0x30
+            place -= 1
+        }
+        return "1" + String(decoding: bytes, as: UTF8.self)
+    }
+
     /// A whole number's digits times 10 to the minus `places`, with a point.
     static func point(_ digits: String, _ places: Int) -> String {
         let count = digits.utf8.count
@@ -607,6 +916,259 @@ enum Written {
             return "0." + String(repeating: "0", count: places - count) + digits
         }
         return String(digits.prefix(count - places)) + "." + String(digits.suffix(places))
+    }
+}
+
+/// One exact tie written out (`ExactTies`).
+struct WrittenTie {
+    let text: String
+    /// Its significant digits, the zeros after them counted (the count Swift 6.4's parser goes by).
+    let digits: Int
+    /// What it reads as: the even Double, with the tie's sign; nil where that is 0 or past the
+    /// largest Double, as JSONDecoder refused both (a tie has a digit that is not 0).
+    let reads: Double?
+    /// Whether the even Double is the one nearer to zero, which Swift 6.4.3's `Double(_:)` misses
+    /// past 768 digits.
+    let evenIsNearerZero: Bool
+    /// Whether the Double below it is subnormal (or 0).
+    let subnormal: Bool
+}
+
+/// Exact ties: the points halfway between two Doubles next to each other, normal and
+/// subnormal, of either sign, written out with zeros after their digits.
+enum ExactTies {
+    /// The point halfway from `double`'s magnitude to the next Double away from zero: its digits
+    /// and the power of ten of the last (below 1 the last digit is a 5; a whole number's digits,
+    /// power 0, may end in zeros), and the even one of the two Doubles, which it rounds to
+    /// (infinity past the largest Double).
+    static func halfway(above double: Double) -> (digits: String, power: Int, even: Double, evenIsNearerZero: Bool) {
+        let magnitude = double.magnitude
+        let stored = Int(magnitude.bitPattern >> 52)
+        let fraction = magnitude.bitPattern & ((UInt64(1) << 52) - 1)
+        let whole = stored == 0 ? fraction : fraction | (UInt64(1) << 52)
+        // The Double is `whole` times 2^(twos + 1), the next one `whole + 1` times that, and
+        // the point halfway is 2 whole + 1, an odd number, times 2^twos.
+        let twos = (stored == 0 ? -1_074 : stored - 1_075) - 1
+        let next = magnitude == .greatestFiniteMagnitude ? Double.infinity : magnitude.nextUp
+        let nearer = whole % 2 == 0
+        let even = nearer ? magnitude : next
+        if twos >= 0 {
+            return (Written.exactDigits(2 * whole + 1, twos: twos), 0, even, nearer)
+        }
+        // An odd number times 2^-k is that number times 5^k, over 10^k.
+        return (Written.exactDigits(2 * whole + 1, fives: -twos), twos, even, nearer)
+    }
+
+    /// A tie's digits (times 10 to `power`) written as `form` says, 0: d.ddd and an exponent,
+    /// 1: the plain decimal, 2: the digits and an exponent with no point, with as many zeros
+    /// after its digits as make it `length` bytes, and how many; nil where that form of it is
+    /// longer than `length`.
+    static func written(_ digits: String, _ power: Int, negative: Bool, form: Int, length: Int) -> (text: String, zeros: Int)? {
+        let sign = negative ? "-" : ""
+        let count = digits.utf8.count
+        switch form {
+        case 0:
+            let exponent = "e" + String(power + count - 1)
+            let zeros = length - sign.utf8.count - count - 1 - exponent.utf8.count
+            guard zeros >= 0 else {
+                return nil
+            }
+            return (sign + String(digits.prefix(1)) + "." + String(digits.dropFirst()) + String(repeating: "0", count: zeros) + exponent, zeros)
+        case 1:
+            // A whole tie needs a digit after its point.
+            let plain = power < 0 ? Written.point(digits, -power) : digits + "."
+            let zeros = length - sign.utf8.count - plain.utf8.count
+            guard zeros >= (power < 0 ? 0 : 1) else {
+                return nil
+            }
+            return (sign + plain + String(repeating: "0", count: zeros), zeros)
+        default:
+            // The exponent's length, its minus included, is 1 to 8.
+            for width in 1...8 {
+                let zeros = length - sign.utf8.count - count - 1 - width
+                guard zeros >= 0 else {
+                    return nil
+                }
+                let exponent = String(power - zeros)
+                if exponent.utf8.count == width {
+                    return (sign + digits + String(repeating: "0", count: zeros) + "e" + exponent, zeros)
+                }
+            }
+            return nil
+        }
+    }
+
+    /// One tie from a seed: of a Double near the smallest normal (ties of 767 and 768 digits),
+    /// a subnormal one, one near 1, one of any size, or a named edge (halfway from 0 to the
+    /// smallest Double, from 1 up, to the smallest normal, to 2^-1021 from the Double below it,
+    /// past the largest); of either sign;
+    /// written in a form picked from the seed to a length from 700 to 1,100 bytes, or in
+    /// another where that form cannot be that long, or with no zeros where none can.
+    static func made(_ seeded: inout Seeded) -> WrittenTie {
+        let named: [Double] = [0, 1, Double.leastNormalMagnitude.nextDown, Double(bitPattern: 0x001F_FFFF_FFFF_FFFF), Double.greatestFiniteMagnitude]
+        let fraction = UInt64(seeded.below(1 << 52))
+        let double: Double
+        switch seeded.below(10) {
+        case 0:
+            double = seeded.pick(named)
+        case 1, 2:
+            double = Double(bitPattern: fraction | UInt64(1 + seeded.below(3)) << 52)
+        case 3, 4:
+            double = Double(bitPattern: fraction)
+        case 5, 6:
+            double = Double(bitPattern: fraction | UInt64(1_000 + seeded.below(47)) << 52)
+        default:
+            double = Double(bitPattern: fraction | UInt64(1 + seeded.below(2_046)) << 52)
+        }
+        let negative = seeded.oneIn(2)
+        let tie = halfway(above: double)
+        let length = 700 + seeded.below(401)
+        let first = seeded.below(3)
+        var made = written(tie.digits, tie.power, negative: negative, form: first, length: length)
+        for form in [0, 1, 2] where made == nil {
+            made = written(tie.digits, tie.power, negative: negative, form: form, length: length)
+        }
+        let shortest = (text: (negative ? "-" : "") + String(tie.digits.prefix(1)) + "." + String(tie.digits.dropFirst()) + "e" + String(tie.power + tie.digits.utf8.count - 1), zeros: 0)
+        let chosen = made ?? shortest
+        let even = negative ? -tie.even : tie.even
+        return WrittenTie(
+            text: chosen.text, digits: tie.digits.utf8.count + chosen.zeros, reads: even.isFinite && even != 0 ? even : nil,
+            evenIsNearerZero: tie.evenIsNearerZero, subnormal: double.magnitude < Double.leastNormalMagnitude)
+    }
+}
+
+/// One number next to a point halfway between two Doubles (`NearTies`).
+struct NearTie {
+    let text: String
+    /// Its significant digits, from the first that is not 0 to the last that is not 0.
+    let digits: Int
+    /// The place of its first significant digit: 10 to the `lead`.
+    let lead: Int
+    /// What it reads as, with its sign: nil where that is 0 or past the largest Double, as
+    /// JSONDecoder refused both (its digits are not all 0).
+    let reads: Double?
+    /// -1 just below the point, 0 the point itself, 1 just above it.
+    let side: Int
+    /// The kind of Double the point is next to (`NearTies.kinds`).
+    let kind: Int
+}
+
+/// Numbers next to the points halfway between two Doubles next to each other, with a given count of
+/// significant digits: the point itself, with zeros after its digits to that count; and the numbers
+/// of that many digits just above it and just below it (by one or two in the last place, never more
+/// than 2 x 10^-19 of the point away, where the Doubles either side are at least 2^-54 of it away),
+/// so each reads as the even Double, the one above or the one below.
+enum NearTies {
+    /// The kinds of Double: any normal one, a subnormal one, one near the smallest normal (the
+    /// three lowest binades of normals and the highest subnormals, with 2^-1021's Double below
+    /// it), one near the largest Double, one near 1, and a named edge (0, 1, the largest
+    /// subnormal, 2^-1021's Double below it, the largest Double, twice the smallest).
+    static let kinds = 6
+
+    /// A point to be near: a positive Double, of a kind, and the point halfway from it to the
+    /// next Double up, as its significant digits (the last not 0) and the power of ten of the
+    /// last, with the even one of the two Doubles.
+    struct Point {
+        let double: Double
+        let kind: Int
+        let digits: String
+        let power: Int
+        let even: Double
+    }
+
+    /// Eight points of each kind, from a seed.
+    static func pool(_ seeded: inout Seeded) -> [Point] {
+        var points: [Point] = []
+        for kind in 0..<kinds {
+            for _ in 0..<8 {
+                let fraction = UInt64(seeded.below(1 << 52))
+                let bits: UInt64
+                switch kind {
+                case 0:
+                    bits = UInt64(1 + seeded.below(2_046)) << 52 | fraction
+                case 1:
+                    bits = UInt64(1 + seeded.below((1 << 52) - 1))
+                case 2:
+                    let lowNormal = UInt64(1 + seeded.below(3)) << 52 | fraction
+                    let highSubnormal = UInt64((1 << 52) - 1 - seeded.below(4))
+                    bits = seeded.pick([lowNormal, highSubnormal, 0x001F_FFFF_FFFF_FFFF])
+                case 3:
+                    let highNormal = UInt64(2_045 + seeded.below(2)) << 52 | fraction
+                    bits = seeded.pick([highNormal, 0x7FEF_FFFF_FFFF_FFFF, 0x7FEF_FFFF_FFFF_FFFE])
+                case 4:
+                    bits = UInt64(1_020 + seeded.below(7)) << 52 | fraction
+                default:
+                    bits = seeded.pick([0, 0x3FF0_0000_0000_0000, 0x000F_FFFF_FFFF_FFFF, 0x001F_FFFF_FFFF_FFFF, 0x7FEF_FFFF_FFFF_FFFF, 2])
+                }
+                let double = Double(bitPattern: bits)
+                let tie = ExactTies.halfway(above: double)
+                var digits = Array(tie.digits.utf8)
+                var power = tie.power
+                while digits.last == 0x30 {
+                    digits.removeLast()
+                    power += 1
+                }
+                points.append(Point(double: double, kind: kind, digits: String(decoding: digits, as: UTF8.self), power: power, even: tie.even))
+            }
+        }
+        return points
+    }
+
+    /// The numbers of `count` significant digits next to a point of the pool of `kind`: the
+    /// point itself where it has no more digits (with zeros after them to the count), then one
+    /// just above it where it has fewer, and one just below it; each of either sign, written in
+    /// one of four forms.
+    static func made(_ seeded: inout Seeded, pool: [Point], count: Int, kind: Int) -> [NearTie] {
+        let point = pool[kind * 8 + seeded.below(8)]
+        let below = point.double
+        let above = below == .greatestFiniteMagnitude ? Double.infinity : below.nextUp
+        let length = point.digits.utf8.count
+        // Each: its digits as written, the power of ten of the last, its significant digits,
+        // what it reads as, and its side.
+        var numbers: [(String, Int, Int, Double, Int)] = []
+        if count >= length {
+            let zeros = String(repeating: "0", count: count - length)
+            let power = point.power - (count - length)
+            numbers.append((point.digits + zeros, power, length, point.even, 0))
+            if count > length {
+                numbers.append((point.digits + String(zeros.dropLast()) + "1", power, count, above, 1))
+            }
+            var less = Written.lessOne(point.digits + zeros)
+            if less.hasSuffix("0") {
+                less = Written.lessOne(less)
+            }
+            numbers.append((less, power, less.utf8.count, below, -1))
+        } else {
+            let cut = String(point.digits.prefix(count))
+            let power = point.power + (length - count)
+            var more = Written.plusOne(cut)
+            if more.hasSuffix("0") {
+                more = Written.plusOne(more)
+            }
+            numbers.append((more, power, more.utf8.count, above, 1))
+            let less = cut.hasSuffix("0") ? Written.lessOne(cut) : cut
+            numbers.append((less, power, less.utf8.count, below, -1))
+        }
+        return numbers.map { number in
+            let (written, power, digits, value, side) = number
+            let negative = seeded.oneIn(2)
+            let sign = negative ? "-" : ""
+            let lead = power + written.utf8.count - 1
+            let first = String(written.prefix(1)) + "." + String(written.dropFirst())
+            let text: String
+            switch seeded.below(4) {
+            case 0:
+                text = sign + first + "e" + String(lead)
+            case 1:
+                text = sign + (power >= 0 ? written + String(repeating: "0", count: power) + ".0" : Written.point(written, -power))
+            case 2:
+                text = sign + written + "e" + String(power)
+            default:
+                text = sign + first + "E" + (lead < 0 ? "-" : "+") + "00" + String(abs(lead))
+            }
+            let reads = negative ? -value : value
+            return NearTie(text: text, digits: digits, lead: lead, reads: reads.isFinite && reads != 0 ? reads : nil, side: side, kind: kind)
+        }
     }
 }
 
@@ -825,6 +1387,8 @@ struct Seeded {
 struct MadeFiles {
     private var seeded: Seeded
     private var bytes: [UInt8] = []
+    /// How many exact ties between two Doubles the files hold so far (`ExactTies`).
+    private(set) var ties = 0
 
     init(seed: UInt64) {
         seeded = Seeded(seed)
@@ -928,9 +1492,16 @@ struct MadeFiles {
 
     private mutating func number() {
         if seeded.oneIn(150) {
-            // Near `JSONReader.longestNumber` bytes and past it.
+            // Each part of up to 1,100 digits, about the 768 digits of the longest tie and the
+            // 800 the reader keeps, and past them.
             let long = LongNumbers.made(&seeded, longest: 1_100)
             bytes += long
+            return
+        }
+        if seeded.oneIn(150) {
+            // An exact tie between two Doubles, with zeros after it to 700 to 1,100 bytes.
+            bytes += Array(ExactTies.made(&seeded).text.utf8)
+            ties += 1
             return
         }
         if seeded.oneIn(5) {

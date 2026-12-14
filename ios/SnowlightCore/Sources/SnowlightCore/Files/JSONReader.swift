@@ -20,9 +20,13 @@ import Foundation
 //     object (`[1,]`, which that reader took and JSON.parse refuses), at most 512 lists and
 //     objects one inside another, and any value at the top.
 //   - A number of any length, correctly rounded to the nearest Double, as the C library's strtod
-//     that JSONDecoder called rounds it; refused where it is too large for a Double, and where it
-//     reads as zero but that reader's check of its bytes (`isTrueZero`, below) did not call it
-//     zero.
+//     that JSONDecoder called rounds it, an exact tie to the even one; refused where it is too
+//     large for a Double, and where it reads as zero but that reader's check of its bytes
+//     (`isTrueZero`, below) did not call it zero. Swift's own `Double(_:)` is handed only a
+//     number of at most 19 significant digits and at least 1e-307, written as those digits and
+//     an exponent, since from its 6.4 runtime it is Swift's own parser, which on 6.4.3 misreads
+//     some others and stops the process on some; the reader works out every other number
+//     itself, exactly (`number`, `LongDecimal`).
 //   - Text that is UTF-8 (a lone surrogate escaped, `\ud800`, is refused), with no control
 //     character (below 0x20) unescaped.
 //   - Every value read, the value of a repeated key too: of two keys that Swift calls the same
@@ -320,29 +324,63 @@ enum JSONReader {
         return true
     }
 
-    /// The longest number handed to Swift's `Double(_:)` as it is written; a longer one is
-    /// written again first (`shortened`). From its 6.4 runtime, Swift's own parser reads at most
-    /// 16,384 bytes and is nil past that, where the strtod JSONDecoder called reads any length.
-    static let longestNumber = 1_024
+    /// The most significant digits a number handed to Swift's `Double(_:)` has (LEAD-RULINGS
+    /// R33): each such number's digits fit one UInt64, and Swift 6.4.3's parser was found right
+    /// on every one of the near-halfway numbers of 16 to 19 digits it was given (ios/README.md,
+    /// "How a file's bytes are read"). A number of more is worked out here (`LongDecimal`).
+    static let swiftDigits = 19
 
-    /// The significant digits a shortened number keeps before its one sticky digit. Rounding a
-    /// decimal to the nearest Double needs at most 768 of them: no point where two Doubles are
-    /// equally near, nor the point past which one rounds to infinity, has more.
+    /// The least power of ten of the first significant digit of a number handed to Swift's
+    /// `Double(_:)`: it is handed none below 1e-307, so none in the two lowest binades of normal
+    /// Doubles, below 2^-1020 (8.9e-308), where Swift 6.4.3's parser misreads some numbers that
+    /// round to 2^-1021 (`number`). A smaller number is worked out here (`LongDecimal`).
+    static let swiftLeast = -307
+
+    /// Whether a number of `digits` significant digits, the first of them in the place of 10 to
+    /// the `lead`, is handed to Swift's `Double(_:)`; otherwise it is worked out here.
+    static func handedToSwift(digits: Int, lead: Int) -> Bool {
+        return digits <= swiftDigits && lead >= swiftLeast
+    }
+
+    /// The significant digits a `LongDecimal` keeps, as read and after each halving or doubling;
+    /// past them it keeps only whether a digit that is not 0 was dropped (`cut`). No point where
+    /// two Doubles are equally near has more than 768 significant digits (the one halfway from
+    /// the largest subnormal to the smallest normal has 768; JSONReadTests works them out), so
+    /// with more than 768 kept, the point nearest the number lies on the place of the last digit
+    /// kept or above it, and the number cut there, `cut` set for what was dropped, lies on the
+    /// same side of that point as the whole number.
     static let keptDigits = 800
 
     /// A number: `-`, then 0 or a digit 1 to 9 and digits, then `.` and digits, then `e` or `E`,
     /// a sign and digits, each part but the whole one only where it is there; read as strtod
-    /// reads it, and refused where it is no finite Double or reads as zero where `isTrueZero`
-    /// says it is not.
+    /// reads it, to the nearest Double and an exact tie to the even one, and refused where it is
+    /// no finite Double or reads as zero where `isTrueZero` says it is not.
     ///
     /// A number of at most 15 digits and no exponent is worked out here, exactly as strtod
     /// rounds it: its digits make a whole number below 2^53, which a Double holds exactly, and
     /// so does 10 to the power of its places, so the one division rounds the true quotient once,
     /// to the nearest Double, as strtod rounds the decimal. Such a number, when zero, is always
-    /// a zero to `isTrueZero` (it has no digit 1 to 9 and no exponent). Any other number is
-    /// read by Swift's own `Double(_:)`, which rounds to the nearest Double as strtod does (on
-    /// a Swift runtime before 6.4 it calls strtod; from 6.4 it is Swift's own parser), a number
-    /// of more than `longestNumber` bytes once it is `shortened`.
+    /// a zero to `isTrueZero` (it has no digit 1 to 9 and no exponent).
+    ///
+    /// Any other number is read from its significant digits, the first and last that are not 0
+    /// (none: a zero, with its sign). One whose first is in the place of 10^309 or more is past
+    /// the largest Double and refused. Swift's own `Double(_:)` is handed one of at most 19
+    /// such digits whose first is in the place of 1e-307 or more (`handedToSwift`), written as
+    /// those digits and an exponent (`-12345e-20`), never as the file writes it; on a Swift
+    /// runtime before 6.4 it calls the C library's strtod, and from 6.4 it is Swift's own
+    /// parser, which on 6.4.3 is wrong off that range in three ways: it rounds an exact tie
+    /// between two Doubles written with more than 768 digits, trailing zeros counted, away from
+    /// zero (its sum of the digits past the 768th, `initMPFromDigits`, takes a 0 for a digit
+    /// that is not 0, so it is wrong where the even Double is the one nearer zero); it stops
+    /// the process with an assertion (FloatingPointFromString.swift:1211, in `divideMPbyMP`) on
+    /// some numbers of 58 or more digits (trailing zeros counted) that its fast path cannot
+    /// settle, the shortest seen 165 bytes; and it reads a number at or just above the point
+    /// halfway from the largest Double below 2^-1021 to 2^-1021 (4.45014771701440252e-308) as
+    /// 2^-1022, since its fast path needs a binary exponent above -1022 and its slow path's
+    /// branch for subnormals, which takes that binade too, carries a rounding up into the
+    /// exponent only once. Every other number, of more than 19 significant digits or below
+    /// 1e-307, is worked out here, exactly (`LongDecimal`). The bugs are the standard
+    /// library's, noted in ios/README.md and not reported from this repo.
     private static func number(_ bytes: [UInt8], _ at: inout Int) -> Double? {
         let start = at
         let end = bytes.count
@@ -431,50 +469,309 @@ enum JSONReader {
             let value = places == 0 ? Double(whole) : Double(whole) / ten
             return negative ? -value : value
         }
-        let digitBytes = bytes[start..<place]
-        let written: String
-        if place - start <= longestNumber {
-            written = String(decoding: digitBytes, as: UTF8.self)
+        let written = Digits(bytes: bytes, whole: wholeStart..<wholeEnd, fraction: fractionStart..<(fractionStart + places))
+        var value: Double
+        if let first = written.firstSignificant(), let last = written.lastSignificant() {
+            // The place of the first significant digit, 10 to the `leading`.
+            let leading = written.whole.count - 1 - first + power
+            guard leading <= 308 else {
+                return nil
+            }
+            if handedToSwift(digits: last - first + 1, lead: leading) {
+                guard let read = Double(written.shortest(first, last, leading, negative)) else {
+                    return nil
+                }
+                value = read
+            } else {
+                var decimal = LongDecimal(written, first, last, leading)
+                value = decimal.nearestDouble(negative)
+            }
         } else {
-            written = shortened(bytes, negative, wholeStart..<wholeEnd, fractionStart..<(fractionStart + places), power)
+            value = negative ? -0.0 : 0
         }
-        guard let value = Double(written), value.isFinite else {
+        guard value.isFinite else {
             return nil
         }
-        guard value != 0 || isTrueZero(digitBytes) else {
+        guard value != 0 || isTrueZero(bytes[start..<place]) else {
             return nil
         }
         return value
     }
 
-    /// A number written again with the same value, short enough for any Double parser: its
-    /// significant digits, as a whole number, and an exponent. The number is its digits, whole
-    /// and fraction (`whole`, `fraction`, places in `bytes`), times 10 to the power of `power`
-    /// less the fraction's length; its leading and trailing zeros are dropped (each trailing one
-    /// adds 1 to the exponent). Past `keptDigits` digits it keeps that many and then a 1, as the
-    /// last digit dropped is not a zero: the number and the one written lie strictly between the
-    /// same two numbers of `keptDigits` digits, and no point where rounding to a Double turns
-    /// lies there (such a point has at most 768 significant digits), so both round to the same
-    /// Double. An exponent past 100,000 either way is written as 100,000, since 801 digits
-    /// times 10 to that are past a Double's largest and below half its smallest alike. A number
-    /// of no digit but 0 is written as a zero with its sign.
-    private static func shortened(_ bytes: [UInt8], _ negative: Bool, _ whole: Range<Int>, _ fraction: Range<Int>, _ power: Int) -> String {
-        var all: [UInt8] = []
-        all.reserveCapacity(whole.count + fraction.count)
-        all.append(contentsOf: bytes[whole])
-        all.append(contentsOf: bytes[fraction])
-        guard let first = all.firstIndex(where: { $0 != 0x30 }), let last = all.lastIndex(where: { $0 != 0x30 }) else {
-            return negative ? "-0" : "0"
+    /// A number's digits as the file writes them, its whole part then its fraction, with no
+    /// point: the `index`th of all of them, counted from 0.
+    private struct Digits {
+        let bytes: [UInt8]
+        let whole: Range<Int>
+        let fraction: Range<Int>
+
+        var count: Int {
+            return whole.count + fraction.count
         }
-        var kept = Array(all[first...last])
-        var scale = power - fraction.count + (all.count - 1 - last)
-        if kept.count > keptDigits {
-            scale += kept.count - keptDigits - 1
-            kept.removeSubrange(keptDigits...)
-            kept.append(0x31)
+
+        /// The `index`th digit, 0 to 9.
+        func digit(_ index: Int) -> UInt8 {
+            if index < whole.count {
+                return bytes[whole.lowerBound + index] - 0x30
+            }
+            return bytes[fraction.lowerBound + index - whole.count] - 0x30
         }
-        scale = min(max(scale, -100_000), 100_000)
-        return (negative ? "-" : "") + String(decoding: kept, as: UTF8.self) + "e" + String(scale)
+
+        /// The index of the first digit that is not 0, or nil where every one is 0.
+        func firstSignificant() -> Int? {
+            var index = 0
+            let total = count
+            while index < total {
+                if digit(index) != 0 {
+                    return index
+                }
+                index += 1
+            }
+            return nil
+        }
+
+        /// The index of the last digit that is not 0, or nil where every one is 0.
+        func lastSignificant() -> Int? {
+            var index = count - 1
+            while index >= 0 {
+                if digit(index) != 0 {
+                    return index
+                }
+                index -= 1
+            }
+            return nil
+        }
+
+        /// The digits from `first` to `last` and an exponent, with the sign: the same number,
+        /// written with no zero before or after them (`-12345e-20`). `leading` is the place of
+        /// the first.
+        func shortest(_ first: Int, _ last: Int, _ leading: Int, _ negative: Bool) -> String {
+            var text: [UInt8] = []
+            text.reserveCapacity(last - first + 9)
+            if negative {
+                text.append(0x2D)
+            }
+            var index = first
+            while index <= last {
+                text.append(digit(index) + 0x30)
+                index += 1
+            }
+            text.append(0x65)
+            text.append(contentsOf: String(leading - (last - first)).utf8)
+            return String(decoding: text, as: UTF8.self)
+        }
+    }
+
+    /// A decimal of at most `keptDigits` significant digits, worked out exactly and turned into
+    /// the nearest Double by the reader itself, for every number Swift's `Double(_:)` is not
+    /// handed (LEAD-RULINGS R33; the way Go's strconv reads a number its fast paths cannot, a
+    /// decimal of 800 digits and a flag, written here in the reader's own words and code). The
+    /// number is 0.d1 d2 d3 ... times 10 to the `point`. It is halved and doubled by powers of
+    /// two, each step exact but for the digits past the `keptDigits`th, which are dropped (`cut`
+    /// is set where one of them is not 0), until it lies from 2^52 to 2^53 times a power of two,
+    /// or below that at the least power a Double has; its whole part, rounded, is the Double's
+    /// significand. Where it lies exactly halfway between two whole numbers it rounds to the
+    /// even one, but where `cut` says that digits not 0 were dropped, the number is above
+    /// halfway and rounds up: the flag is the sticky bit. No point where rounding turns has more
+    /// significant digits than 768, so at every step it lies on the place of the last digit
+    /// kept, and the number cut short lies on the same side of it as the whole number.
+    private struct LongDecimal {
+        /// The digits, 0 to 9, the first not 0 and the last not 0, from index 0; room for 20
+        /// more past `keptDigits`, where a doubling writes before it drops.
+        private var digits: [UInt8]
+        private var count = 0
+        private var point: Int
+        /// Whether a digit that is not 0 was dropped: the number is above the one the digits make.
+        private var cut = false
+
+        /// How many places to halve or double by, for each place of the point from 0 to 18: the
+        /// most that keeps the number from passing 1 on the way up (2 to the step is at most 10
+        /// to the place), and 1 at 0. Past 18 places it is 60, the most a step takes.
+        private static let steps = [1, 3, 6, 9, 13, 16, 19, 23, 26, 29, 33, 36, 39, 43, 46, 49, 53, 56, 59]
+
+        /// The significant digits of `written` from `first` to `last`, the first in the place
+        /// of 10 to the `leading`: the first `keptDigits` kept, and `cut` set where a later one
+        /// is not 0.
+        init(_ written: Digits, _ first: Int, _ last: Int, _ leading: Int) {
+            digits = [UInt8](repeating: 0, count: JSONReader.keptDigits + 20)
+            point = leading + 1
+            var index = first
+            while index <= last {
+                let digit = written.digit(index)
+                if count < JSONReader.keptDigits {
+                    digits[count] = digit
+                    count += 1
+                } else if digit != 0 {
+                    cut = true
+                    break
+                }
+                index += 1
+            }
+            dropTrailingZeros()
+        }
+
+        /// The Double nearest the number, with `negative`'s sign: an exact tie to the even one,
+        /// infinity from halfway between the largest Double and 2^1024 up, and zero below half
+        /// the smallest.
+        mutating func nearestDouble(_ negative: Bool) -> Double {
+            let sign: UInt64 = negative ? 1 << 63 : 0
+            let infinity = sign | 0x7FF0_0000_0000_0000
+            // 10^310 and more is past the largest Double; below 10^-331, half the smallest.
+            guard point <= 310 else {
+                return Double(bitPattern: infinity)
+            }
+            guard point >= -330, count > 0 else {
+                return Double(bitPattern: sign)
+            }
+            // Halved or doubled until it lies from 1/2 to 1, times 2 to the `twos`.
+            var twos = 0
+            while point > 0 {
+                let step = point < Self.steps.count ? Self.steps[point] : 60
+                halve(step)
+                twos += step
+            }
+            while point < 0 || (point == 0 && digits[0] < 5) {
+                let step = -point < Self.steps.count ? Self.steps[-point] : 60
+                double(step)
+                twos -= step
+            }
+            // From 1 to 2 times 2 to the `twos`, a normal Double's place; below the least a
+            // Double has, halved to it (a subnormal).
+            twos -= 1
+            if twos < -1_022 {
+                var left = -1_022 - twos
+                while left > 0 {
+                    let step = min(left, 60)
+                    halve(step)
+                    left -= step
+                }
+                twos = -1_022
+            }
+            guard twos <= 1_023 else {
+                return Double(bitPattern: infinity)
+            }
+            // The 53 bits of a Double's significand are the whole part, rounded.
+            double(53)
+            var significand = roundedWhole()
+            if significand == 1 << 53 {
+                // Rounded up to the next power of two.
+                significand >>= 1
+                twos += 1
+                guard twos <= 1_023 else {
+                    return Double(bitPattern: infinity)
+                }
+            }
+            // A significand below 2^52 is a subnormal's (stored exponent 0); one rounded up to
+            // 2^52 from below is the smallest normal's.
+            let stored: UInt64 = significand & (1 << 52) == 0 ? 0 : UInt64(twos + 1_023)
+            return Double(bitPattern: sign | stored << 52 | significand & ((1 << 52) - 1))
+        }
+
+        /// The number divided by 2^`step` (at most 60): digit by digit from the first, the
+        /// remainder carried; the digits past `keptDigits` dropped.
+        private mutating func halve(_ step: Int) {
+            let mask: UInt64 = (1 << UInt64(step)) - 1
+            var read = 0
+            var write = 0
+            var carried: UInt64 = 0
+            // Enough digits to make a whole number of at least 2^step, zeros past the last.
+            while carried >> UInt64(step) == 0 {
+                carried = carried * 10 + (read < count ? UInt64(digits[read]) : 0)
+                read += 1
+            }
+            point -= read - 1
+            while read < count {
+                digits[write] = UInt8(carried >> UInt64(step))
+                write += 1
+                carried = (carried & mask) * 10 + UInt64(digits[read])
+                read += 1
+            }
+            // The rest of the remainder, a digit at a time, until none is left.
+            while carried > 0 {
+                let digit = carried >> UInt64(step)
+                carried = (carried & mask) * 10
+                if write < JSONReader.keptDigits {
+                    digits[write] = UInt8(digit)
+                    write += 1
+                } else if digit != 0 {
+                    cut = true
+                }
+            }
+            count = write
+            dropTrailingZeros()
+        }
+
+        /// The number times 2^`step` (at most 60): digit by digit from the last, the carry
+        /// passed up, written 19 places on (2^60 has 19 digits, so no carry needs more) and
+        /// moved back to index 0; the digits past `keptDigits` dropped.
+        private mutating func double(_ step: Int) {
+            var carried: UInt64 = 0
+            var read = count - 1
+            var write = count - 1 + 19
+            while read >= 0 {
+                carried += UInt64(digits[read]) << UInt64(step)
+                let tens = carried / 10
+                digits[write] = UInt8(carried - tens * 10)
+                carried = tens
+                read -= 1
+                write -= 1
+            }
+            while carried > 0 {
+                let tens = carried / 10
+                digits[write] = UInt8(carried - tens * 10)
+                carried = tens
+                write -= 1
+            }
+            let first = write + 1
+            let added = 19 - first
+            var made = count + added
+            var index = 0
+            while index < made {
+                digits[index] = digits[first + index]
+                index += 1
+            }
+            point += added
+            if made > JSONReader.keptDigits {
+                index = JSONReader.keptDigits
+                while index < made {
+                    if digits[index] != 0 {
+                        cut = true
+                        break
+                    }
+                    index += 1
+                }
+                made = JSONReader.keptDigits
+            }
+            count = made
+            dropTrailingZeros()
+        }
+
+        /// The trailing zeros dropped, so that the last digit kept is not 0.
+        private mutating func dropTrailingZeros() {
+            while count > 0, digits[count - 1] == 0 {
+                count -= 1
+            }
+        }
+
+        /// The whole part (below 2^54 here), rounded to the nearest whole number: up where the
+        /// first digit past the point is above 5, or is 5 with more after it, kept or `cut`; to
+        /// the even one where it is 5 and the last.
+        private func roundedWhole() -> UInt64 {
+            var made: UInt64 = 0
+            var index = 0
+            while index < point {
+                made = made * 10 + (index < count ? UInt64(digits[index]) : 0)
+                index += 1
+            }
+            guard point >= 0, point < count else {
+                return made
+            }
+            let next = digits[point]
+            if next == 5, point + 1 == count, !cut {
+                return made % 2 == 1 ? made + 1 : made
+            }
+            return next >= 5 ? made + 1 : made
+        }
     }
 
     /// Whether a number that reads as zero is one, as JSONDecoder judged it (swift-foundation's
