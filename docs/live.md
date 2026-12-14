@@ -94,7 +94,7 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   and the ledger travel in the same pushed state, and only the run's end may hand one over:
   every pass writes the record afresh, unmarked, and `live finish --record` (the step after
   the reader has ended and before the end push, one line `carry final: <n> sources` or `carry
-final: none (<code>)`) marks it final. A successor carries nothing from a record without
+  final: none (<code>)`) marks it final. A successor carries nothing from a record without
   the mark (`not final`): a snapshot pushed while the run went on, which a successor pulls
   when the run's end push failed (it is tried again only at the next slot), the runner was
   lost or the job cut off (no end push), the pushes were hourly or refused under the write
@@ -111,9 +111,9 @@ final: none (<code>)`) marks it final. A successor carries nothing from a record
   above); a read the ledger could not take moves nothing, but the reader holds that source
   dark from that moment, so it takes the source out of the record on disk at once (one line
   `carry drop: 1 source (observe), <n> left`; a record it cannot rewrite is removed, `carry
-drop: record removed (<error type>)`). A source whose resolve failed at the pass is carried
+  drop: record removed (<error type>)`). A source whose resolve failed at the pass is carried
   as any other and also listed `unknown` with an end (the lines read `carry: <n> sources, <m>
-unknown` and `carry final: <n> sources, <m> unknown`): the run before withheld its states
+  unknown` and `carry final: <n> sources, <m> unknown`): the run before withheld its states
   (`source_unknown`) at every pass while its resolve failed. The successor cannot tell a
   failure that would recur from one that has passed. It resolves a carried source from the
   derivations the ledger stores, without the read's rows, so a step only a read's rows reach
@@ -148,7 +148,7 @@ unknown` and `carry final: <n> sources, <m> unknown`): the run before withheld i
   the host client for the rest of the process) and carries nothing when the record's time is
   earlier than that file's `generated_at` (`behind`; whole seconds, as published: another
   writer's later file, an overrides-only run or a blank), when the host cannot be read (`host
-<error type>`, a timeout or a rate limit's `HostRefusedError` included) or when it holds no
+  <error type>`, a timeout or a rate limit's `HostRefusedError` included) or when it holds no
   file (`unpublished`). Stopping the carry is always the safe side: today's behaviour.
   Carrying asks nothing of any list server. Nov 5 showed the need: a calm source's 18:25Z
   read in the run before was not good, so the successor (run 42084876453) did not read it
@@ -255,8 +255,8 @@ unknown` and `carry final: <n> sources, <m> unknown`): the run before withheld i
     loop for good: after a cancel, a later start (the schedule, a live-ingest run, a push) begins the
     chain again.
   - Every check is one log line of codes and counts (`cross-start: flights-live: active (1
-in_progress)`, `cross-start: live-read: no active run, newest failure ended 14 min ago:
-dispatched (HTTP 204)`): the first in the start step's log, the later ones printed by the
+    in_progress)`, `cross-start: live-read: no active run, newest failure ended 14 min ago:
+    dispatched (HTTP 204)`): the first in the start step's log, the later ones printed by the
     stop step. A list or a dispatch that fails is one `::notice::` line (a dispatch is tried
     again at most every 30 minutes). The stop step ends the watch's process group only when
     that group still runs the watch. The watch never fails
@@ -331,8 +331,8 @@ dispatched (HTTP 204)`): the first in the start step's log, the later ones print
     a day as before. chances-watch takes a `workflow_dispatch` on the default branch only.
     Each has state files of its own: a 422 is one `::notice::` per watch and no dispatch of
     that workflow for 30 minutes; any other answer is one `::notice::` (`ingest-start:
-chances-watch: the dispatch answered HTTP 500: the next live-ingest dispatch tries
-again`), and the next live-ingest 204 tries again. A held, quiet, stranded, refused or
+    chances-watch: the dispatch answered HTTP 500: the next live-ingest dispatch tries
+    again`), and the next live-ingest 204 tries again. A held, quiet, stranded, refused or
     failed live-ingest dispatch dispatches neither. They never change live-ingest's stamp,
     its 422 hold, its stranded count or the script's exit status, and they are bounded: each
     waits 10 s at most and never past 36 s from the check's start (one `::notice::` when under
@@ -453,11 +453,11 @@ again`), and the next live-ingest 204 tries again. A held, quiet, stranded, refu
   ended while the live host refused an edition blank), or an exit-1 cause such as `passes`,
   `threads`, `state`). `live-read host refused <reason> until <time>` is a notice for each new
   refusal of the live host (2 a run at most, then plain lines), and `live-read host answers
-<time>` a plain line when it answers again, so the soak report can type such a gap as
+  <time>` a plain line when it answers again, so the soak report can type such a gap as
   `host`. A job still running has no annotations on the API
   yet, so the report gives it no cold start. A step prints `live-read caches
-restored <bytes> bytes`, and live-ingest's `reader` job `github token used <n> of <limit>
-reset <time>` on every tick.
+  restored <bytes> bytes`, and live-ingest's `reader` job `github token used <n> of <limit>
+  reset <time>` on every tick.
 - **Code ahead of the deploy.** `publish.<prefix>.json` keeps the directory content each
   upload was made against. When the deployed content differs from this run's build but is
   that content, this run checked out a directory-changing head before Preview deployed it:
@@ -553,25 +553,25 @@ reset <time>` on every tick.
   - The archive counts (rows whose words state each detail, distinct texts, and rows lit with
     it):
 
-    | Detail                            | Rows whose words state it | Distinct texts | Rows lit with it |
-    | --------------------------------- | ------------------------- | -------------- | ---------------- |
-    | students and staff                | 11                        | 10             | 1                |
-    | staff report                      | 184                       | 25             | 2                |
-    | buses on snow routes              | 29                        | 12             | 0                |
-    | limited routes                    | 1                         | 1              | 0                |
-    | no buses                          | 67                        | 38             | 0                |
-    | no breakfast                      | 25                        | 7              | 0                |
-    | no lunch                          | 3                         | 2              | 0                |
-    | no morning pre-K                  | 204                       | 43             | 0                |
-    | no afternoon pre-K                | 17                        | 6              | 0                |
-    | no pre-K                          | 100                       | 52             | 0                |
-    | activities cancelled              | 826                       | 125            | 0                |
-    | after-school activities cancelled | 346                       | 105            | 0                |
-    | evening activities cancelled      | 445                       | 83             | 0                |
-    | childcare closed                  | 62                        | 52             | 0                |
-    | childcare open                    | 115                       | 34             | 0                |
-    | offices closed                    | 143                       | 40             | 0                |
-    | offices open                      | 8                         | 6              | 1                |
+    | Detail | Rows whose words state it | Distinct texts | Rows lit with it |
+    |---|---|---|---|
+    | students and staff | 11 | 10 | 1 |
+    | staff report | 184 | 25 | 2 |
+    | buses on snow routes | 29 | 12 | 0 |
+    | limited routes | 1 | 1 | 0 |
+    | no buses | 67 | 38 | 0 |
+    | no breakfast | 25 | 7 | 0 |
+    | no lunch | 3 | 2 | 0 |
+    | no morning pre-K | 204 | 43 | 0 |
+    | no afternoon pre-K | 17 | 6 | 0 |
+    | no pre-K | 100 | 52 | 0 |
+    | activities cancelled | 826 | 125 | 0 |
+    | after-school activities cancelled | 346 | 105 | 0 |
+    | evening activities cancelled | 445 | 83 | 0 |
+    | childcare closed | 62 | 52 | 0 |
+    | childcare open | 115 | 34 | 0 |
+    | offices closed | 143 | 40 | 0 |
+    | offices open | 8 | 6 | 1 |
 
     Staff report late, emergency routes, paved roads only, no hot lunch and grab-and-go meals
     are read from no archive row. Hand checks: the first round found false readings where a
@@ -584,7 +584,6 @@ reset <time>` on every tick.
     lit rows are all right. Every row-like fixture and example in the code, tests and docs is
     synthetic: a literal-against-archive scan finds 0 archive rows of two or more clauses or
     25 or more characters.
-
   - The details reader is part of `live_version`, so this change moves `derived_version`: the
     first run on it refuses the carry (`carry: none (key)`) and reads every stored derivation
     again, and a source not read yet gives only dissents until its first read. It lands, as
@@ -601,12 +600,12 @@ reset <time>` on every tick.
   the live guards read the words through one function (`names_part_of_district` in
   `snowlight/replays/build.py`), so both see the same text.
 - **Commits.** Each upload's commit message is `live <prefix> pass <start> run <id> sweep <s>
-due <n> good <n> lit <n> state <bytes>`: counts only, the public record the soak report reads.
+  due <n> good <n> lit <n> state <bytes>`: counts only, the public record the soak report reads.
   A message names its own commit only: any other write of a live-read process (an alerts file,
   a blank) gets its own message, by default `Publish the live files (live-read run <id>)`, so
   a reader commit under `v1/` can always be told apart from the overrides job's. The
   overrides job (`live overrides`) keeps the message it always wrote, `Publish the live
-files`. The owner's stop writes `live-blank <prefixes> hold|blank|release <time>`. Every
+  files`. The owner's stop writes `live-blank <prefixes> hold|blank|release <time>`. Every
   commit's author and committer is the Actions bot (`github-actions[bot]`, its noreply address;
   `publishers.BOT`), never the token's owner, so the passes (about 300 commits a day) do not
   count on the owner's GitHub contribution graph. GitHub still shows the owner as the one who
@@ -647,9 +646,9 @@ runs while the host refuses.
   `bad_credentials`, `no_permission`, `forbidden`, `not_found`, `conflict`, `unprocessable`,
   `server`, `other`), the rate counts and reset, the retry wait, the permission it needs and
   GitHub's request id, for example `live host refused read v1/live/hold.json: HTTP 403
-(primary_rate_limit; 0 of 5000 left, used 5000, core, resets 17:31:15Z; request
-40BC:27D4F6)`. The pass's error and its note carry the same text without the `live host
-refused` prefix. GitHub's older words for a secondary limit ("abuse detection") count as
+  (primary_rate_limit; 0 of 5000 left, used 5000, core, resets 17:31:15Z; request
+  40BC:27D4F6)`. The pass's error and its note carry the same text without the `live host
+  refused` prefix. GitHub's older words for a secondary limit ("abuse detection") count as
   `secondary_rate_limit`. Never the body's words, never a header the reader sent. Every pass line ends with what the last answer said
   is left, `host 4321/5000 reset 17:00Z`, so a budget that drains shows before it is gone.
 - **The wait.** A rate limit names when to ask again: the answer's `Date` + `retry-after`
@@ -661,7 +660,7 @@ refused` prefix. GitHub's older words for a secondary limit ("abuse detection") 
   cost 2-5 a minute (GitHub warns that calling on while limited may ban the integration).
   The first answer after it logs `live host answers again after N s`; the first answer after
   an error that named no wait (a 5xx, a plain 403) logs `live host answers (after HTTP 502,
-server)`. An answer that succeeds with no call left does not stop the next call: that call
+  server)`. An answer that succeeds with no call left does not stop the next call: that call
   is refused (one request) and the wait starts from it.
 - **The state is kept.** A pass the host refuses is refused (`host`, exit 3): it counts toward
   the `gate` alert (open from the second), and nothing else moves. What is lit, the change
@@ -770,7 +769,7 @@ database exactly `snowlight-live-state`), on the free plan with no card.
 - **The morning tables** (predict-next LIVE-READS): the predict job's serving passes read the
   morning record as it stood minutes before, not the export (written only at a run's end, so up
   to 640 minutes old). Two tables beside the state's own: `morning_head(day, sha256, parts,
-bytes, through, epoch, run_id, shipped_at, prev_sha256)` and `morning_parts(sha256, n, data)`.
+  bytes, through, epoch, run_id, shipped_at, prev_sha256)` and `morning_parts(sha256, n, data)`.
   In the idle time after the pass of each :00 and :30 UTC mark, after the state push (which keeps
   the whole idle time it had: the shipment starts on a fresh clock, ends inside the push's 30 s
   margin and is skipped with less than 20 s left, so a slow D1 can never starve the push into a
@@ -782,7 +781,7 @@ bytes, through, epoch, run_id, shipped_at, prev_sha256)` and `morning_parts(sha2
   least its own (a cancelled run's end, or a successor whose pulled record is behind, is
   refused until it passes), then the heads before D-1 and every part no head names as current
   or previous are deleted. Each shipment is one line, `morning shipped: <day> <outcome>, <raw>
-B raw, <gzip> B gzip, <parts> parts, <rows> rows, <requests> requests, <ms> ms`; a failure is
+  B raw, <gzip> B gzip, <parts> parts, <rows> rows, <requests> requests, <ms> ms`; a failure is
   one line (`morning ship: <day> failed: <type>`) and never touches the pass or the push; a
   file that failed is shipped at the next mark. Billed in `budget` under the day and under
   `<day>/morning`, which has its own 1,000 rows a day past the 30,000. The rows count in the
@@ -851,7 +850,7 @@ only once the evidence store holds it; the evidence store keeps every day.
   next step when the owner allows it.
 - **What.** `morning/<UTC day>.json` once 2 hours have passed after its day,
   `changes/<day>.jsonl` 4 days after its day, and from the predict workflow (`predict
-evidence`) each school day's weather-class snapshot once 12 hours of its day have passed, the
+  evidence`) each school day's weather-class snapshot once 12 hours of its day have passed, the
   district table of every directory content predict ran under (kept while it is deployed,
   before a snapshot indexed under it settles; a finished snapshot whose content has no kept
   table is named in a warning) and every version of the labels (`learn.json`). The live
@@ -861,7 +860,7 @@ evidence`) each school day's weather-class snapshot once 12 hours of its day hav
   The bytes are the files' own, xz compressed: codes, LEAIDs, NCES ids, registry ids, keyed
   row HMACs, counts and times. No name, listing text, URL or secret; nothing personal.
 - **Append-only.** Tables `items(kind, key, sha256, bytes, packed, parts, codec, kept_at,
-run_id)` and `parts(sha256, n, data)` (64 KiB a part as base64). Every statement is an
+  run_id)` and `parts(sha256, n, data)` (64 KiB a part as base64). Every statement is an
   `INSERT ... ON CONFLICT DO NOTHING` or a `SELECT`; the store has no `UPDATE`, `DELETE` or
   `DROP`, so nothing kept is ever changed or removed. A file that changed after it was kept is
   kept again as a second version beside the first. A version's parts go first and are read
@@ -873,7 +872,7 @@ run_id)` and `parts(sha256, n, data)` (64 KiB a part as base64). Every statement
   the reader job: it restores the export that job just saved (this run's cache key only) and
   reads the finished days straight from the archive. It has no concurrency group, so the
   successor reader never waits for it (two pushes that overlap write the same rows, `DO
-NOTHING` on conflict). It gives itself 4 minutes of new writes and at most 1,000 rows a
+  NOTHING` on conflict). It gives itself 4 minutes of new writes and at most 1,000 rows a
   database (a finished day is a few rows), with an 8-minute step limit; what is left waits for
   the next run, which offers the same days again. The job runs only after a reader job that ran
   (succeeded or failed), with read-only contents permission, and sets nothing up before it finds
@@ -900,7 +899,7 @@ NOTHING` on conflict). It gives itself 4 minutes of new writes and at most 1,000
   hold it. With no evidence store to ask (a state outside D1, or its secrets missing), a day
   the valve dropped still opens the alert, for 7 days.
 - **Reading it back.** `snowlight live evidence pull --kind morning --since 2026-10-27 --out
-<private folder>` writes the newest version of each kept day, checked, from whichever
+  <private folder>` writes the newest version of each kept day, checked, from whichever
   database holds it whole, an older version when no copy of the newest reads (a warning names
   it), and a warning for a day kept in more than one version; `--all` writes every version as
   `<day>.<sha256 prefix>.<ext>`. It needs the two secrets, as a workflow step has them. The
@@ -983,18 +982,18 @@ Where an alert goes depends on the mode:
   `stale` is open, `gate`, `health`, `source`, `cold` and `chain` comment on it instead of
   opening their own.
 
-| Kind       | Opens when                                                                                                                                                                                    | Clears when                                             |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `gate`     | 2 refused passes in a row                                                                                                                                                                     | a pass publishes                                        |
-| `health`   | healthy share under 60% for 3 passes in a row (a real reading problem lasts)                                                                                                                  | 2 passes at 60% or more                                 |
-| `source`   | the daily digest (after 15:00 UTC): sources erring 3 h or more inside their windows that did not err in the 24 h before                                                                       | the next digest has none                                |
-| `breaker`  | the breaker or the spike hold fired                                                                                                                                                           | 2 clean passes                                          |
-| `edition`  | a mismatch, a blank, an unreadable deployment, or code ahead of the deploy for 15 min                                                                                                         | the handshake is good                                   |
-| `cold`     | 20 or more candidate rows and over 25% `unknown_start` in a morning window                                                                                                                    | the window ends                                         |
-| `state`    | a failed pull or push, a lost swap, overrides-only, the write cap, state over 12 MB                                                                                                           | the next good push                                      |
-| `chain`    | 2 runs in a row exited 1, a successor could not be dispatched, or a run's directory step failed (it starts no successor)                                                                      | a run records any other exit (0, or the routine 3)      |
-| `timer`    | no live-ingest run created in 15 minutes, by the watches or the timer (no longer the timer's own health: [live-ingest without the timer](#the-reader))                                        | one is created                                          |
-| `stale`    | the served file is over 15 minutes old, missing or over 60 s ahead (`watch` job)                                                                                                              | a fresh file is served                                  |
+| Kind | Opens when | Clears when |
+|---|---|---|
+| `gate` | 2 refused passes in a row | a pass publishes |
+| `health` | healthy share under 60% for 3 passes in a row (a real reading problem lasts) | 2 passes at 60% or more |
+| `source` | the daily digest (after 15:00 UTC): sources erring 3 h or more inside their windows that did not err in the 24 h before | the next digest has none |
+| `breaker` | the breaker or the spike hold fired | 2 clean passes |
+| `edition` | a mismatch, a blank, an unreadable deployment, or code ahead of the deploy for 15 min | the handshake is good |
+| `cold` | 20 or more candidate rows and over 25% `unknown_start` in a morning window | the window ends |
+| `state` | a failed pull or push, a lost swap, overrides-only, the write cap, state over 12 MB | the next good push |
+| `chain` | 2 runs in a row exited 1, a successor could not be dispatched, or a run's directory step failed (it starts no successor) | a run records any other exit (0, or the routine 3) |
+| `timer` | no live-ingest run created in 15 minutes, by the watches or the timer (no longer the timer's own health: [live-ingest without the timer](#the-reader)) | one is created |
+| `stale` | the served file is over 15 minutes old, missing or over 60 s ahead (`watch` job) | a fresh file is served |
 | `evidence` | a finished morning-record or change-log day not in both evidence databases 2 days after it ended, or a day the size valve dropped before any database held it ([The evidence](#the-evidence)) | both hold every finished day (a dropped day: a week on) |
 
 **What `unknown_start` counts.** The `cold` alert's `unknown_start` is the resolver's count of
@@ -1098,7 +1097,7 @@ Thursday Nov. 5 lights. Nor is it read, and the row stays held, when the words:
 - say the school is open again or back on its schedule ("open since", "reopened", "resumed",
   "back in session", "is in session", "open on time", "classes resume", "normal schedule", "now open", "open again", "back open",
   "lifted", "all clear"), or that the closure or delay is over ("closure over", "is over",
-  "(over)", "[over]", "_over_", "- over", "over" ending the words or a clause, "open once more",
+  "(over)", "[over]", "*over*", "- over", "over" ending the words or a clause, "open once more",
   "ended", "expired", "no longer", "delay cancelled", "closing rescinded"), or put the status
   before ("was", "were", "had been closed"): the row may report a closure that has ended. "Closed Thursday, open
   Friday", "Delayed opening Thursday" and "Closed Thursday, over 6 inches of snow" still light;
@@ -1146,76 +1145,75 @@ that end it, read on over each clause and each run of marks to the first with a 
 word (or the next weekday, or 400 characters past the marks), either way round, whatever words with no status or
 event word stand between ("Closed Wednesday · Thursday hours 8:30-3:15", "Thursday office hours 9:00-11:00", "Thursday:
 from 9 AM to 3 PM", "Thursday | from approx. 9 AM - 3 PM", "Thursday hours: 9 AM - 3 PM", "9 AM
-
 - 3 PM: hours Thursday", "8:30-3:15 hours on Thursday", "Friday: between 9 AM and 3 PM",
-  "Thursday posted 5:14 AM", "Thursday hours 5:14 AM", "Thursday | hours (8:30-3:15)", "Thursday |
-  from (9:14-9:30 PM)", "Thursday: hours - 8:30-3:15", "Thursday | office | hours 8:30-3:15",
-  "(8:30-3:15) | hours | Thursday", "between 9 and 3 hours Thursday"), for bare hours ("Thursday: 9
-  to 3", "9 to 3 on Thursday", "Friday: 9 - 3", glued to the marks too: "Thursday:9 to 3",
-  "Thursday...between 9 and 3", "Friday!#9 to 3", "Friday _9 to 3", "9 to 3_ Thursday"; never "0-5
-  degrees" or "2 to 4 inches"; "9 to 3 in effect" and "9 to 3 students report" are hours, and a
-  spaced dash in such a span ends no clause: "Thursday: 2 - 3 hour delay" lights), for a bare
-  number of one or two digits on either side of the marks, glued or spaced, with words after it
-  or none, after the "." a weekday ends with too, with a mark glued before it before the
-  marks, and with a line break in or by the marks, as a clock time past them is read ("Thursday:
-  45" and "45 · Thursday" on two lines; "Thursday...9", "Thursday ... 9", "Thursday: 9 | info", "Thursday.45", "Thursday. 60
-  info", "10.Thursday", "9:: Thursday", "3_ Thursday", ":9 · Thursday", "#12 :: Thursday", "$9 ·
-  Thursday": unreadable; a clock time, a date and a count with a delay's length unit are read as
-  before: "Thursday: 2 hour delay", "Thursday. 2 hour delay", "Closed Thursday. 45 schools",
-  "Closed Wednesday · 10:30 · Thursday"), for a 24-hour time with a leading zero
-  before a run of marks ("0900: } Friday"), for a time cut short after the weekday ("Friday: 9 a")
-  and for a span cut short or written with an "h" on either side ("9a-3p >> Friday", "Thursday
-  time 8h30-15h15"): one rule, swept over 21,888 shapes and the round 7 critic's 96,921 (0 that
-  light), every run of one to three of 33 marks either way round, glued or spaced, by seven forms
-  of span (448,448 shapes, 0 that light), and 119,952 shapes of a weekday, marks, a connector
-  word, more marks and a span (0 that light). With a status word in the weekday's clause such a
-  row is read as before ("Closed Thursday:9 to 3" and "Thursday | closed | 8:30-3:15" light
-  Thursday). A weekday glued to a "_" ("5:14 AM| . _Friday") names no day: the row is held. Words that name hours
-  are no status ("Thursday school hours 8:30-3:15", "Thursday open hours 9 to 3" are stamps), and a
-  single clock time something runs until is no stamp ("Friday Evening: help desk available until 8:30 PM"
-  names Friday). A span of hours gives no time a row went up at, so a stamp with one is
-  unreadable and keeps the hold ("Closed Thursday · Wednesday 9 AM - 3 PM" read Thursday). A
-  weekday right before a stamp word that starts its clause is the stamp's day ("Closed Wednesday ·
-  Thursday posted 5:14 AM", "Closed Wednesday · Thursday. Posted 5:14 AM" are "Posted Thursday
-  5:14 AM"; "Closed Thursday · Friday posted 9 PM" read Thursday stays held); with a word before it
-  in its clause it is the day the row is for ("Closed Thursday, updated 5:00 AM", "Snow day
-  Thursday. Updated 5:00 AM" light). A stamp is never a
-  day the row lights,
-  and on the weekday path it bounds the row as "Posted Fri 9:14 PM" would (below), so "Closed
-  Thursday · Fri 9:14 PM" read Thursday stays held and lights neither Thursday nor Friday, while
-  "Closed Thursday · Thu 5:02 AM" read Thursday at 06:00 lights. A bare hour is after the read
-  when it is so in the morning or in the evening. A status word in its clause makes it a day the
-  row is for ("Early dismissal Thursday 1:30 PM", "Early dismissal Thursday (1:30 PM)", "Thursday
-  10 AM start"), and so does a word that makes the clock time when the school starts, opens,
-  closes or lets out, or a notice takes effect ("Opening at 10 AM Thursday", "Closing at 1 p.m.
-  Thursday", "In effect at 5 p.m. Saturday"), a report or an arrival only with who it is for or
-  with a status or event word ("Staff report Thursday 9 AM", "2 hour delay Thursday, staff report
-  9 AM"; "Closed Wednesday · Thursday report 5:14 AM" and "Thursday arrival 7:45 AM" are stamps).
-  A word that is no status word ("begins", "in effect", "effective", a report or an arrival,
-  and the start, opening and dismissal words the status reader reads no status from: "dismiss",
-  "starting", "opened") owns only a single clock time in the weekday's own clause with no mark
-  between the weekday, the word and the clock time, wherever the word stands, and never a span of
-  hours or a clock time a mark parts from the weekday, a clause mark or a stamp's ("=", "#", "»"):
-  "Closed Wednesday · Thursday | begins (8:30-3:15)", "Closed Wednesday · Thursday in effect 9 to
-  3", "Closed Wednesday · Thursday: staff report 9:14 PM", "Closed Wednesday · in effect Thursday:
-  9:14 PM", "Closed Wednesday · 9:14 PM: Thursday begins", "Closed Wednesday · Thursday: 9:14 PM
-  effective immediately", "Closed Wednesday · Thursday = begin 9:14 PM", "Closed Wednesday ·
-  Thursday | dismiss 9:14 PM", "Closed Wednesday · Thursday | starting (8:30-3:15)", "Thursday:
-  students report 10 AM" and "Closed Thursday · Friday in effect 9 AM - 3 PM" are stamps, while
-  "Closed Wednesday · Thursday begins 9:14 PM" and "Closed Wednesday · Thursday begins around 9:14
-  PM" name Thursday. "At" or "@" between such a word and the clock time changes none of this
-  ("Closed Wednesday · Thursday: started at 9:14 PM", "Closed Wednesday · opened at 9:14 PM,
-  Thursday", "Closed Wednesday · Thursday started at 9 AM - 3 PM" and "Closed Wednesday · Thursday
-  opened at 9 to 3" are stamps), and a "~" is a mark there as anywhere by a weekday ("Closed
-  Wednesday · Thursday begins ~ 9:14 PM" and "... begins ~9:14 PM" are stamps, as "Thursday ~
-  9:14 PM" is). The one such word that owns a clock time past the marks is a dismissal with "at"
-  or "@" right before a single clock time the status reader reads a dismissal at, 8 a.m. to 1:30
-  p.m. ("Thursday: dismiss at 1:30", "Thursday | dismiss @ 1:30" light; "Closed Wednesday ·
-  Thursday: dismiss at 9:14 PM", "... dismiss at 7:30" and "... dismiss at 8:30-3:15" are
-  stamps). So does an event named next to it ("No 8 AM Mass Thursday",
-  "10am Thursday worship canceled") or a span of hours a status word is said with ("6 a.m. to 8
-  p.m. on Thursday: closed"); a part of the day as a heading ("Thursday Afternoon: Closed") is no
-  time.
+"Thursday posted 5:14 AM", "Thursday hours 5:14 AM", "Thursday | hours (8:30-3:15)", "Thursday |
+from (9:14-9:30 PM)", "Thursday: hours - 8:30-3:15", "Thursday | office | hours 8:30-3:15",
+"(8:30-3:15) | hours | Thursday", "between 9 and 3 hours Thursday"), for bare hours ("Thursday: 9
+to 3", "9 to 3 on Thursday", "Friday: 9 - 3", glued to the marks too: "Thursday:9 to 3",
+"Thursday...between 9 and 3", "Friday!#9 to 3", "Friday _9 to 3", "9 to 3_ Thursday"; never "0-5
+degrees" or "2 to 4 inches"; "9 to 3 in effect" and "9 to 3 students report" are hours, and a
+spaced dash in such a span ends no clause: "Thursday: 2 - 3 hour delay" lights), for a bare
+number of one or two digits on either side of the marks, glued or spaced, with words after it
+or none, after the "." a weekday ends with too, with a mark glued before it before the
+marks, and with a line break in or by the marks, as a clock time past them is read ("Thursday:
+45" and "45 · Thursday" on two lines; "Thursday...9", "Thursday ... 9", "Thursday: 9 | info", "Thursday.45", "Thursday. 60
+info", "10.Thursday", "9:: Thursday", "3_ Thursday", ":9 · Thursday", "#12 :: Thursday", "$9 ·
+Thursday": unreadable; a clock time, a date and a count with a delay's length unit are read as
+before: "Thursday: 2 hour delay", "Thursday. 2 hour delay", "Closed Thursday. 45 schools",
+"Closed Wednesday · 10:30 · Thursday"), for a 24-hour time with a leading zero
+before a run of marks ("0900: } Friday"), for a time cut short after the weekday ("Friday: 9 a")
+and for a span cut short or written with an "h" on either side ("9a-3p >> Friday", "Thursday
+time 8h30-15h15"): one rule, swept over 21,888 shapes and the round 7 critic's 96,921 (0 that
+light), every run of one to three of 33 marks either way round, glued or spaced, by seven forms
+of span (448,448 shapes, 0 that light), and 119,952 shapes of a weekday, marks, a connector
+word, more marks and a span (0 that light). With a status word in the weekday's clause such a
+row is read as before ("Closed Thursday:9 to 3" and "Thursday | closed | 8:30-3:15" light
+Thursday). A weekday glued to a "_" ("5:14 AM| . _Friday") names no day: the row is held. Words that name hours
+are no status ("Thursday school hours 8:30-3:15", "Thursday open hours 9 to 3" are stamps), and a
+single clock time something runs until is no stamp ("Friday Evening: help desk available until 8:30 PM"
+names Friday). A span of hours gives no time a row went up at, so a stamp with one is
+unreadable and keeps the hold ("Closed Thursday · Wednesday 9 AM - 3 PM" read Thursday). A
+weekday right before a stamp word that starts its clause is the stamp's day ("Closed Wednesday ·
+Thursday posted 5:14 AM", "Closed Wednesday · Thursday. Posted 5:14 AM" are "Posted Thursday
+5:14 AM"; "Closed Thursday · Friday posted 9 PM" read Thursday stays held); with a word before it
+in its clause it is the day the row is for ("Closed Thursday, updated 5:00 AM", "Snow day
+Thursday. Updated 5:00 AM" light). A stamp is never a
+day the row lights,
+and on the weekday path it bounds the row as "Posted Fri 9:14 PM" would (below), so "Closed
+Thursday · Fri 9:14 PM" read Thursday stays held and lights neither Thursday nor Friday, while
+"Closed Thursday · Thu 5:02 AM" read Thursday at 06:00 lights. A bare hour is after the read
+when it is so in the morning or in the evening. A status word in its clause makes it a day the
+row is for ("Early dismissal Thursday 1:30 PM", "Early dismissal Thursday (1:30 PM)", "Thursday
+10 AM start"), and so does a word that makes the clock time when the school starts, opens,
+closes or lets out, or a notice takes effect ("Opening at 10 AM Thursday", "Closing at 1 p.m.
+Thursday", "In effect at 5 p.m. Saturday"), a report or an arrival only with who it is for or
+with a status or event word ("Staff report Thursday 9 AM", "2 hour delay Thursday, staff report
+9 AM"; "Closed Wednesday · Thursday report 5:14 AM" and "Thursday arrival 7:45 AM" are stamps).
+A word that is no status word ("begins", "in effect", "effective", a report or an arrival,
+and the start, opening and dismissal words the status reader reads no status from: "dismiss",
+"starting", "opened") owns only a single clock time in the weekday's own clause with no mark
+between the weekday, the word and the clock time, wherever the word stands, and never a span of
+hours or a clock time a mark parts from the weekday, a clause mark or a stamp's ("=", "#", "»"):
+"Closed Wednesday · Thursday | begins (8:30-3:15)", "Closed Wednesday · Thursday in effect 9 to
+3", "Closed Wednesday · Thursday: staff report 9:14 PM", "Closed Wednesday · in effect Thursday:
+9:14 PM", "Closed Wednesday · 9:14 PM: Thursday begins", "Closed Wednesday · Thursday: 9:14 PM
+effective immediately", "Closed Wednesday · Thursday = begin 9:14 PM", "Closed Wednesday ·
+Thursday | dismiss 9:14 PM", "Closed Wednesday · Thursday | starting (8:30-3:15)", "Thursday:
+students report 10 AM" and "Closed Thursday · Friday in effect 9 AM - 3 PM" are stamps, while
+"Closed Wednesday · Thursday begins 9:14 PM" and "Closed Wednesday · Thursday begins around 9:14
+PM" name Thursday. "At" or "@" between such a word and the clock time changes none of this
+("Closed Wednesday · Thursday: started at 9:14 PM", "Closed Wednesday · opened at 9:14 PM,
+Thursday", "Closed Wednesday · Thursday started at 9 AM - 3 PM" and "Closed Wednesday · Thursday
+opened at 9 to 3" are stamps), and a "~" is a mark there as anywhere by a weekday ("Closed
+Wednesday · Thursday begins ~ 9:14 PM" and "... begins ~9:14 PM" are stamps, as "Thursday ~
+9:14 PM" is). The one such word that owns a clock time past the marks is a dismissal with "at"
+or "@" right before a single clock time the status reader reads a dismissal at, 8 a.m. to 1:30
+p.m. ("Thursday: dismiss at 1:30", "Thursday | dismiss @ 1:30" light; "Closed Wednesday ·
+Thursday: dismiss at 9:14 PM", "... dismiss at 7:30" and "... dismiss at 8:30-3:15" are
+stamps). So does an event named next to it ("No 8 AM Mass Thursday",
+"10am Thursday worship canceled") or a span of hours a status word is said with ("6 a.m. to 8
+p.m. on Thursday: closed"); a part of the day as a heading ("Thursday Afternoon: Closed") is no
+time.
 
 A weekday the row lights whose clock time, right by it or in its clause, is after the read on
 its day, and that no such word owns, keeps the hold: "Closed Friday 9:14 PM", "Friday closed
@@ -1264,7 +1262,8 @@ the read ("Closed Thursday. Updated 11/5 6:30 AM", or "Closed Thursday · Thu 5:
 04:30), or of the day before at a time after the read in the zone it states ("Updated 11/4 11:30
 PM PT" read at 23:00 Pacific), is unreadable, since it may be the same weekday's a week before,
 and keeps the hold. A stamp's clock time is read past the "." that ends its weekday or date
-("Updated Thu. 7:00 AM", "Updated Thu., 7:00 AM", "Updated Thu. Nov. 5 7:00 AM", "Updated Nov. 5. 7:00 AM" read at 06:00 stay held, and light read at 08:00). On the weekday path a clock time
+("Updated Thu. 7:00 AM", "Updated Thu., 7:00 AM", "Updated Thu. Nov. 5 7:00 AM", "Updated Nov.
+5. 7:00 AM" read at 06:00 stay held, and light read at 08:00). On the weekday path a clock time
 that gives no day, in a stamp ("Updated 7 AM", "Updated noon", "Posted this evening", "Posted
 tonight") or standing in its own clause with no other number and no word that makes it the
 time of a status or an event on its day ("Closed Thursday · 7:14 AM", "Thursday: Closed. 7:14
@@ -1439,11 +1438,11 @@ are `shadow`. The overrides job's own `LIVE_OVERRIDES_PUBLISH` is read as before
 `on`, `shadow` or `off` (another value, another case included, fails the job and publishes
 nothing).
 
-| Value             | live-read                                                              | live-ingest.yml                                                       |
-| ----------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| unset or `shadow` | writes `v1-shadow/`                                                    | check, publish and notify as before: the admin's statuses reach `v1/` |
-| `on`              | the one writer of `v1/` (lists and the admin's statuses in every pass) | the publish job is skipped; notify as before                          |
-| `off`             | runs the gate, uploads nothing (alerts are issues)                     | as in shadow                                                          |
+| Value | live-read | live-ingest.yml |
+|---|---|---|
+| unset or `shadow` | writes `v1-shadow/` | check, publish and notify as before: the admin's statuses reach `v1/` |
+| `on` | the one writer of `v1/` (lists and the admin's statuses in every pass) | the publish job is skipped; notify as before |
+| `off` | runs the gate, uploads nothing (alerts are issues) | as in shadow |
 
 `LIVE_OVERRIDES_PUBLISH` stays the publish job's own switch while `LIVE_PUBLISH` is not `on`
 ([Manual statuses](#manual-statuses-the-admin)). A change takes effect within one tick: the
@@ -1453,11 +1452,10 @@ stay as they were meanwhile). On to shadow: the publish job takes `v1/` back at 
 the cancelled reader ends within 5 s of the cancel, so the two overlap for seconds only.
 
 **Go-live** (after the trial, on the owner's word): Settings > Secrets and variables > Actions
-
 > Variables > New repository variable `LIVE_PUBLISH` = `on`. Within one tick live-ingest stops
-> its overrides publish and restarts the reader in `on`; `v1/` carries the lists and the admin's
-> statuses within about 9 minutes. From then on alerts are issues (one email each).
-> **Rollback:** set the variable back to `shadow` (or delete it), or run live-blank.
+its overrides publish and restarts the reader in `on`; `v1/` carries the lists and the admin's
+statuses within about 9 minutes. From then on alerts are issues (one email each).
+**Rollback:** set the variable back to `shadow` (or delete it), or run live-blank.
 
 ## Drills
 
@@ -1542,22 +1540,22 @@ Workers > snowlight-timer > Settings > Variables and secrets, replace its token 
 
 All from `pipeline/` (`uv run snowlight live ...`).
 
-| Command                                                                                                                        | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `live once [--only ID ...]`                                                                                                    | One pass: read, resolve, merge, gate, publish. It always uploads. `--only` reads only those sources, so the health check counts every other due source as unread and refuses: it is for looking, not for publishing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `live run --until +320m [--push-every 30] [--overrides-only]`                                                                  | The reader's loop ([The reader](#the-reader)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `live blank [--prefix every\|v1\|v1-shadow]`                                                                                   | The emergency stop for a wrong light. Sets the hold and blanks the public closings files (every prefix by default).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `live release --prefix every\|v1\|v1-shadow`                                                                                   | Clears the hold under the prefix named (required). The next pass there publishes again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `live check --url URL --max-age 15m`                                                                                           | The watchdog. Checks that the public file is fresh, is not stamped ahead of the clock, and carries the deployed directory's stamp.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `live state pull [--retry]` / `live state push` / `live state export`                                                          | Restore or keep the private state; write the export predict learn reads.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `live evidence push [--export ARCHIVE]` / `live evidence pull --kind K [--since DAY] [--all] --out DIR` / `live evidence size` | Keep the finished morning-record and change-log days (of the state folder, or of a live-state export) for good in both evidence databases; read kept files back into a private folder (not the record kind: refused, each-school LR-P6A-1); print what each holds ([The evidence](#the-evidence)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `live rehearse`                                                                                                                | The switch rehearsal on `v1-rehearse` ([Drills](#drills)); live-drill.yml's `switch`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `live alert --kind K --open\|--close`                                                                                          | A workflow step's alert (in shadow an annotation and `alerts.json`, else an issue).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `live finish --exit N`                                                                                                         | live-read.yml's closing step: the exit, the summary notice, the `chain` alert.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `live soak --since T --until T [--prefix v1]`                                                                                  | The soak report from public records; `--prefix v1` reads the reader's commits under `v1/` (LIVE_PUBLISH on), where the shadow soak's bar of no reader commit under `v1/` does not apply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `live overrides --api ROOT`                                                                                                    | One pass of the admin's manual statuses: read the active overrides from the API, check them against the deployed directory, gate and publish. Stops, writing nothing, when the overrides light nothing and the public files show no status.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `live sweep --cache-dir DIR --state DIR --log FILE --report FILE`                                                              | One measured pass of the pool over every source the ingest polls (or `--only` ids), resolving and publishing nothing. Appends each request to the log (its pace key, its floor and when it held the key) and writes a report: the sweep's time, when each source finished, the outcomes, the requests sent against those paced, the pacing violations and the robots.txt requests per origin (every attempt, counted from the log). `--state` keeps what servers asked of the sweep across sweeps: robots.txt verdicts and holds in `robots.json`, and in `cadence.json` only each source whose server asked for a `Retry-After` or answered 403. Such a source is not asked again until that wait or the 24 h block ends, and the report lists it under `held_back`. A source the sweep read is not recorded as read, so a live reader sharing the folder still reads it on its own cadence. Exits `1` on any violation or unpaced request. Ids, hosts, codes and times only. |
-| `live overrides --none`                                                                                                        | The same pass with no override: takes every manual status down (`live-ingest.yml` runs it when no API is left to read).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Command | What it does |
+|---|---|
+| `live once [--only ID ...]` | One pass: read, resolve, merge, gate, publish. It always uploads. `--only` reads only those sources, so the health check counts every other due source as unread and refuses: it is for looking, not for publishing. |
+| `live run --until +320m [--push-every 30] [--overrides-only]` | The reader's loop ([The reader](#the-reader)). |
+| `live blank [--prefix every\|v1\|v1-shadow]` | The emergency stop for a wrong light. Sets the hold and blanks the public closings files (every prefix by default). |
+| `live release --prefix every\|v1\|v1-shadow` | Clears the hold under the prefix named (required). The next pass there publishes again. |
+| `live check --url URL --max-age 15m` | The watchdog. Checks that the public file is fresh, is not stamped ahead of the clock, and carries the deployed directory's stamp. |
+| `live state pull [--retry]` / `live state push` / `live state export` | Restore or keep the private state; write the export predict learn reads. |
+| `live evidence push [--export ARCHIVE]` / `live evidence pull --kind K [--since DAY] [--all] --out DIR` / `live evidence size` | Keep the finished morning-record and change-log days (of the state folder, or of a live-state export) for good in both evidence databases; read kept files back into a private folder (not the record kind: refused, each-school LR-P6A-1); print what each holds ([The evidence](#the-evidence)). |
+| `live rehearse` | The switch rehearsal on `v1-rehearse` ([Drills](#drills)); live-drill.yml's `switch`. |
+| `live alert --kind K --open\|--close` | A workflow step's alert (in shadow an annotation and `alerts.json`, else an issue). |
+| `live finish --exit N` | live-read.yml's closing step: the exit, the summary notice, the `chain` alert. |
+| `live soak --since T --until T [--prefix v1]` | The soak report from public records; `--prefix v1` reads the reader's commits under `v1/` (LIVE_PUBLISH on), where the shadow soak's bar of no reader commit under `v1/` does not apply. |
+| `live overrides --api ROOT` | One pass of the admin's manual statuses: read the active overrides from the API, check them against the deployed directory, gate and publish. Stops, writing nothing, when the overrides light nothing and the public files show no status. |
+| `live sweep --cache-dir DIR --state DIR --log FILE --report FILE` | One measured pass of the pool over every source the ingest polls (or `--only` ids), resolving and publishing nothing. Appends each request to the log (its pace key, its floor and when it held the key) and writes a report: the sweep's time, when each source finished, the outcomes, the requests sent against those paced, the pacing violations and the robots.txt requests per origin (every attempt, counted from the log). `--state` keeps what servers asked of the sweep across sweeps: robots.txt verdicts and holds in `robots.json`, and in `cadence.json` only each source whose server asked for a `Retry-After` or answered 403. Such a source is not asked again until that wait or the 24 h block ends, and the report lists it under `held_back`. A source the sweep read is not recorded as read, so a live reader sharing the folder still reads it on its own cadence. Exits `1` on any violation or unpaced request. Ids, hosts, codes and times only. |
+| `live overrides --none` | The same pass with no override: takes every manual status down (`live-ingest.yml` runs it when no API is left to read). |
 
 Exit codes:
 
@@ -1634,13 +1632,13 @@ Owner decision, Nov 10: the site's logo is a snow crystal coming up over a snowy
 
 **The script.** `npm run build:icons` (`web/scripts/build-icons.mjs`) makes every icon file and the manifest from the sources, and the files are committed under `web/public/`. `node scripts/build-icons.mjs --check` exits 1 when a committed file is not what the sources give, and the unit tests run it. To change the logo: replace the sources, bump the set (below), run the script, and commit what it writes.
 
-| File under `web/public/`                         | Size     | What it is                                                                                  |
-| ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------- |
-| `favicon-16.v2.png`, `favicon-32.v2.png`         | 16, 32   | the source PNG, byte for byte                                                               |
-| `favicon-48.v2.png`                              | 48       | the tile, corners rounded                                                                   |
+| File under `web/public/` | Size | What it is |
+|---|---|---|
+| `favicon-16.v2.png`, `favicon-32.v2.png` | 16, 32 | the source PNG, byte for byte |
+| `favicon-48.v2.png` | 48 | the tile, corners rounded |
 | `icons/icon-192.v2.png`, `icons/icon-512.v2.png` | 192, 512 | the tile, corners rounded (manifest purpose `any`; the 192 is also the notification's icon) |
-| `icons/icon-maskable-512.v2.png`                 | 512      | the maskable drawing, a full square (purpose `maskable`)                                    |
-| `icons/apple-touch-icon.v2.png`                  | 180      | the tile, a full square: iOS rounds it                                                      |
+| `icons/icon-maskable-512.v2.png` | 512 | the maskable drawing, a full square (purpose `maskable`) |
+| `icons/apple-touch-icon.v2.png` | 180 | the tile, a full square: iOS rounds it |
 
 The tile is `icon.svg` drawn at 1024 px and shrunk; a rounded tile has its corners cut to 0.224 of its side and is clear outside them. The maskable drawing is the same picture seen from further back (0.8 about its center), with the sky and the snow run on to the wider square by the hill's own curve, so the crystal sits inside the circle every mask shape keeps; drawn at full size, its middle is the tile itself. The script makes it from `icon.svg` by five text replacements and stops if any of them does not match exactly once.
 
@@ -1666,28 +1664,28 @@ Owner decision, Nov 9: the school panel's Share gives a picture of the school's 
 
 **The picture** (`web/src/ui/share-card.ts`, the logo's shapes in `web/src/ui/share-card-art.ts`; owner decision, Nov 10): a poster. One flat color from edge to edge says the status, the same card in light and dark: closed `#1791dc`, delayed `#f0a020`, remote `#8f72f7`, early dismissal `#22b46d`, open `#4b5563`, and a deep teal `#143f3c` for a chance alone (a solid color says this happened, the teal says this might). Type is white on closed, remote and open; dark on delayed (`#241500`, small type `#3d2a04`) and on early dismissal (`#03200f`), where white would be too faint; near-white on the chance card, its number `#5fe3cc` and its small type `#b4d6d1`. The card is about the first status line that is not open; with none and a chance it is the chance's card; with only "Open today" it is the open card.
 
-_The artwork_ is the logo's own picture, painted right after the field and before any word: half a snow crystal, in a deeper tone of the card's color (closed `#0d80ca`, delayed `#e6930d`, remote `#7f60ec`, early dismissal `#1aa560`, open `#414a57`; on the teal a paler `#1c524d`), coming up over a white hill at the foot (near-white on the chance card). The hill is the same on every card of a size: its crest at 1785 on a Story and 1284 on a Post, falling to nothing at the two bottom corners. The crystal's arm is 550 pixels at most, and its top tip stops 28 pixels under the big line's last baseline (under the ticks on a chance card), so it is drawn smaller where the answer leaves less room, and not at all under an arm of 150. Everything is flat fills, straight edges and one curve: no gradient, shadow, blur, glow or image, no badge, no dot and no hairline.
+*The artwork* is the logo's own picture, painted right after the field and before any word: half a snow crystal, in a deeper tone of the card's color (closed `#0d80ca`, delayed `#e6930d`, remote `#7f60ec`, early dismissal `#1aa560`, open `#414a57`; on the teal a paler `#1c524d`), coming up over a white hill at the foot (near-white on the chance card). The hill is the same on every card of a size: its crest at 1785 on a Story and 1284 on a Post, falling to nothing at the two bottom corners. The crystal's arm is 550 pixels at most, and its top tip stops 28 pixels under the big line's last baseline (under the ticks on a chance card), so it is drawn smaller where the answer leaves less room, and not at all under an arm of 150. Everything is flat fills, straight edges and one curve: no gradient, shadow, blur, glow or image, no badge, no dot and no hairline.
 
-_The type_ is the site's own face (Geist, which the page already has; nothing new downloads), in weights 500, 600 and 700, every line's ink starting on one left edge (x = 84) and ending by one right edge (996). Top to bottom: the place, the school's name (68 pixels on one or two lines, else 60 down to 48 on three, else cut on the third), its campus, then the answer as the big line ("Closed today", 150 to 330 pixels, broken into one to three lines, another line only where the type grows by more than 15 percent for it), the day, the delay's or dismissal's times, the reason (with the school's own words after it as one short paragraph), as of when; at the foot the school-year line, and the sign-off: the logo in one color standing on the bottom line, with the site's address beside it. A chance card has its number in place of the big line (260 to 600 pixels, the sign small beside it), fifty ticks under it lit by twos up to the number, then what it is the chance of and its day. All type but the big line is set at its size times K, which is tried from 1.5 on a status Story (1.3 on a status Post and a chance Story, 1 on a chance Post) down to 1 in steps of 0.05: the K with the largest big line wins and, among equals, the largest K, so the small type grows to fill the frame and gives way before the answer does.
+*The type* is the site's own face (Geist, which the page already has; nothing new downloads), in weights 500, 600 and 700, every line's ink starting on one left edge (x = 84) and ending by one right edge (996). Top to bottom: the place, the school's name (68 pixels on one or two lines, else 60 down to 48 on three, else cut on the third), its campus, then the answer as the big line ("Closed today", 150 to 330 pixels, broken into one to three lines, another line only where the type grows by more than 15 percent for it), the day, the delay's or dismissal's times, the reason (with the school's own words after it as one short paragraph), as of when; at the foot the school-year line, and the sign-off: the logo in one color standing on the bottom line, with the site's address beside it. A chance card has its number in place of the big line (260 to 600 pixels, the sign small beside it), fifty ticks under it lit by twos up to the number, then what it is the chance of and its day. All type but the big line is set at its size times K, which is tried from 1.5 on a status Story (1.3 on a status Post and a chance Story, 1 on a chance Post) down to 1 in steps of 0.05: the K with the largest big line wins and, among equals, the largest K, so the small type grows to fill the frame and gives way before the answer does.
 
-_Whole or absent._ Nothing is ever set under 40 pixels, and no line is cut while a smaller allowed size or another break would hold it whole. The school-year line stands on one line or two (broken after the colon, else after a comma so no count is parted from its unit, else at a space) or is left out. The school's own words are whole sentences: the last is left out first until the paragraph stands on two lines at 40 pixels or more, and with none left the reason stands alone. A K at which the name would end cut is passed over. Only a line too long at 40 pixels ends in "…" (a very long place, a name too long for three lines), and a single word wider than the card is broken, never clipped. _One line for another day._ A second status is one line under the first's facts ("Closed tomorrow too · Tuesday, Jan 13", without its date where that would not fit at 40 pixels); its own times and reason stay in the share's text. A chance on a status card is one line too ("64% · Chance of no school Tuesday", with "Few local records" under it where the panel says so): the big number and the ticks belong to the chance card alone. On the chance card an "Open today" line is such a line.
+*Whole or absent.* Nothing is ever set under 40 pixels, and no line is cut while a smaller allowed size or another break would hold it whole. The school-year line stands on one line or two (broken after the colon, else after a comma so no count is parted from its unit, else at a space) or is left out. The school's own words are whole sentences: the last is left out first until the paragraph stands on two lines at 40 pixels or more, and with none left the reason stands alone. A K at which the name would end cut is passed over. Only a line too long at 40 pixels ends in "…" (a very long place, a name too long for three lines), and a single word wider than the card is broken, never clipped. *One line for another day.* A second status is one line under the first's facts ("Closed tomorrow too · Tuesday, Jan 13", without its date where that would not fit at 40 pixels); its own times and reason stay in the share's text. A chance on a status card is one line too ("64% · Chance of no school Tuesday", with "Few local records" under it where the panel says so): the big number and the ticks belong to the chance card alone. On the chance card an "Open today" line is such a line.
 
-_What gives first._ The big line never goes under 150 pixels (the number 260). Before it would, K steps down to 1, then lines are left out in this order: the school's own words, the school-year line, the reason, the other days with the chance line. A card that still does not fit is not made at all (the link goes in its place): no line is ever drawn over another. The worst real card (the longest name, two days, every plain detail on each) is made in both formats, a Story with every line and four whole sentences of the school's words, a Post without the school's words and the school-year line. _The zones._ On a Story the first line's capitals start at y = 256 and the sign-off stands on y = 1650, so no word is in the top 250 or the bottom 260 pixels, where a story's own bars sit; the hill and the crystal's foot fill the bottom zone. A Post runs from 90 to 1266.
+*What gives first.* The big line never goes under 150 pixels (the number 260). Before it would, K steps down to 1, then lines are left out in this order: the school's own words, the school-year line, the reason, the other days with the chance line. A card that still does not fit is not made at all (the link goes in its place): no line is ever drawn over another. The worst real card (the longest name, two days, every plain detail on each) is made in both formats, a Story with every line and four whole sentences of the school's words, a Post without the school's words and the school-year line. *The zones.* On a Story the first line's capitals start at y = 256 and the sign-off stands on y = 1650, so no word is in the top 250 or the bottom 260 pixels, where a story's own bars sit; the hill and the crystal's foot fill the bottom zone. A Post runs from 90 to 1266.
 
-_Measuring and drawing._ Each text is measured once a card, at 100 pixels (its advance and its ink's two edges), and widths scale with size; cap height 0.71 and descender 0.17 of the size are Geist's, held as constants and checked against the page's face in the e2e. The card draws every line letter by letter, each kern kept before its own letter and the tracking added between, and never sets the browser's letter spacing, so every browser makes the same picture; untracked, that is the browser's own line. A Story's PNG is about 220 KB. The sample pictures (`npm run cards:samples -- <folder>` in `web/`, never committed) use an invented school, town and county, and are drawn with font hinting off, as a phone sets type. Desktop Linux Chromium, and the Chromium the tests run in, hint the face: each advance fitted to a whole pixel at each size, so a line placed from the 100 pixel measures, scaled, drifts from that browser's own setting of it by up to about 4 pixels on a big line (Nov 10 probe: "Delayed start" at 250 pixels 4.5, "today" at 291 pixels 3.6, "Tuesday, Jan 13" at 68 pixels 3.4; the right ink edge from 2 short to 4 long). `npm run cards:samples -- <folder> --hinting` draws the samples that way; looked at beside the unhinted set (Nov 10), the 46 cards are the same posters, their figures within 1 pixel (the big line 1 smaller or larger on some, the ticks 1 or 2 taller), the spacing even, nothing cut or past the right edge, so the measure-once-and-scale rule is kept. The e2e's letter-by-letter check measures and draws at the same 150 pixels, where the hinted face's own line and the card's are one picture.
+*Measuring and drawing.* Each text is measured once a card, at 100 pixels (its advance and its ink's two edges), and widths scale with size; cap height 0.71 and descender 0.17 of the size are Geist's, held as constants and checked against the page's face in the e2e. The card draws every line letter by letter, each kern kept before its own letter and the tracking added between, and never sets the browser's letter spacing, so every browser makes the same picture; untracked, that is the browser's own line. A Story's PNG is about 220 KB. The sample pictures (`npm run cards:samples -- <folder>` in `web/`, never committed) use an invented school, town and county, and are drawn with font hinting off, as a phone sets type. Desktop Linux Chromium, and the Chromium the tests run in, hint the face: each advance fitted to a whole pixel at each size, so a line placed from the 100 pixel measures, scaled, drifts from that browser's own setting of it by up to about 4 pixels on a big line (Nov 10 probe: "Delayed start" at 250 pixels 4.5, "today" at 291 pixels 3.6, "Tuesday, Jan 13" at 68 pixels 3.4; the right ink edge from 2 short to 4 long). `npm run cards:samples -- <folder> --hinting` draws the samples that way; looked at beside the unhinted set (Nov 10), the 46 cards are the same posters, their figures within 1 pixel (the big line 1 smaller or larger on some, the ticks 1 or 2 taller), the spacing even, nothing cut or past the right edge, so the measure-once-and-scale rule is kept. The e2e's letter-by-letter check measures and draws at the same 150 pixels, where the hinted face's own line and the card's are one picture.
 
 **Speed.** The cards' code (`web/src/ui/share-cards.ts` and what it reads) loads with the first press of Share, never with the page: one file of about 16,500 characters (the e2e holds it under 20,000), and no character of it in the page's first script. The cards are made one after another as the options open, so a tap shares at once, within the tap a phone's share sheet needs; a tap on a card whose panel has changed since makes it again first. Each made card is timed on the page's performance timeline as `share-card story` and `share-card post`. In the e2e (`web/e2e/app.spec.ts`, a Pixel 7 with the CPU at a quarter of its speed) the cards are made five times, each on a phone new to the site, as a first press of Share finds it. One make times the runner as much as the page, so a fixed reference picture (a Story's size, a glow and 600 bars, encoded to a PNG the same way) is timed three times beside each make, and the Story's median time is read as the mid phone's: scaled by the reference picture's median against its 300 ms on the build machine. That reading must be under the 500 ms bar, which is to say a Story may take no longer than five thirds of the reference picture on any machine. The poster reads 233 to 264 ms on the build machine (three runs, Nov 10; single Story makes 200 to 337 ms as timed, a Post 96 to 181 ms), where the card before it read 245 to 349 ms. The test prints every time it took, so a CI log shows them.
 
 ## Switches and secrets (environment only)
 
-| Name                                                 | Meaning                                                                                                                                                                                                                                                                                                                              |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `LIVE_PUBLISH`                                       | `shadow` (default, and any value but `on` or `off`, case ignored): write under `v1-shadow/`. `on`: write under `v1/`, the root the site reads. `off`: run the gate, write nothing. `off` is not an emergency stop: lights already published stay until their day ends. Use `live blank`. See [The switch](#the-switch-live_publish). |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`      | The D1 state store (state `d1`), and the API root's lookup. Only the pull, loop and end-push steps of live-read.yml get them.                                                                                                                                                                                                        |
-| `SNOWLIGHT_API_ROOT`                                 | The API root for the admin's statuses (optional; else the account's `snowlight-api` Worker).                                                                                                                                                                                                                                         |
-| `LIVE_HOST_TOKEN`                                    | Writes the Pages repository (host `github`). Contents write on that repository only.                                                                                                                                                                                                                                                 |
-| `LIVE_R2_ACCESS_KEY_ID`, `LIVE_R2_SECRET_ACCESS_KEY` | The bucket keys (host `r2`, or state `bucket`).                                                                                                                                                                                                                                                                                      |
-| `GITHUB_TOKEN`                                       | Reads the site's deployments for the directory check, in the ingest and in `check` (`deployments: read`, `actions: read`, `contents: read`).                                                                                                                                                                                         |
+| Name | Meaning |
+|---|---|
+| `LIVE_PUBLISH` | `shadow` (default, and any value but `on` or `off`, case ignored): write under `v1-shadow/`. `on`: write under `v1/`, the root the site reads. `off`: run the gate, write nothing. `off` is not an emergency stop: lights already published stay until their day ends. Use `live blank`. See [The switch](#the-switch-live_publish). |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | The D1 state store (state `d1`), and the API root's lookup. Only the pull, loop and end-push steps of live-read.yml get them. |
+| `SNOWLIGHT_API_ROOT` | The API root for the admin's statuses (optional; else the account's `snowlight-api` Worker). |
+| `LIVE_HOST_TOKEN` | Writes the Pages repository (host `github`). Contents write on that repository only. |
+| `LIVE_R2_ACCESS_KEY_ID`, `LIVE_R2_SECRET_ACCESS_KEY` | The bucket keys (host `r2`, or state `bucket`). |
+| `GITHUB_TOKEN` | Reads the site's deployments for the directory check, in the ingest and in `check` (`deployments: read`, `actions: read`, `contents: read`). |
 
 Host `github` needs the Pages repository to serve its whole tree: today
 `viaate/snowlight-live` deploys only the S8-A probe, so a committed file is never served.
@@ -1774,22 +1772,29 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   (a 5xx, a 408 or a 429, as a host does while it is overloaded or a deploy is in flight), its
   body stops coming, or nothing comes within 20 s (60 s for the predictions file); any other
   answer, a 404 among them, is the server's word on the file (`noAnswer` in
-  `web/src/data/files.ts`). A school, area or district panel whose first read of a live file got
-  no answer reads that file again 1 s later, then 2, 4, 8 and 16 s later until one answers; its
-  reads every poll go on beside them as before, and a file that answers, the file or not (a 404
-  before it is published), waits for the next poll. The school records, the areas around a ZIP
-  code, the directory a district panel reads and the records of its schools, and the directory
-  a school panel reads for its nearby schools' lights and the districts next door, are read
-  again a while after a read that got no answer (1 s, each wait doubling up to 30 s,
-  `web/src/app/tries.ts`), until one answers: the panel says it is reading meanwhile, never that
-  there is no such school, area or district. A directory the server answered with none (a 404,
-  or files that do not read together) is kept as none, so it is not downloaded again at every
-  ask. Each panel's code and the data code the map's glow reads with are fetched before they
-  are imported, each file again after a failed or stalled download or a server's error (a
-  download still coming is waited for, not asked for again), and a style sheet that failed, or
-  that a try's 2 s deadline passed without, is added again under an address of its own
-  (`?retry=1`, and so on) before the import is tried again, the first of its links to load kept
-  (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`). The app's own code
+  `web/src/data/files.ts`). The directory (`schools/meta.json` and `schools/points.bin`, some
+  megabytes) has no such limit on the whole of it: both its requests are given up once either
+  has had nothing, from the server or of its body, for 20 s, and a slow download that keeps
+  coming is never cut (`loadDirectory` in `web/src/data/directory.ts`). A school, area or
+  district panel whose first read of a live file got no answer reads that file again 1 s later,
+  then 2, 4, 8 and 16 s later until one answers; its reads every poll go on beside them as
+  before, and a file that answers, the file or not (a 404 before it is published), waits for the
+  next poll. The school records, the areas around a ZIP code, the directory a district panel
+  reads and the records of its schools, and the directory a school panel reads for its nearby
+  schools' lights and the districts next door, are read again a while after a read that got no
+  answer (1 s, each wait doubling up to 30 s; when the first read stalled and was given up, the
+  waits start again from 1 s, once, `web/src/app/tries.ts`), until one answers: the panel says
+  it is reading meanwhile, never that there is no such school, area or district. A directory the
+  server answered with none (a 404, or files that do not read together) is kept as none, so it
+  is not downloaded again at every ask. Each panel's code and the data code the map's glow reads
+  with are fetched before they are imported, each file again after a failed or stalled download
+  or a server's error (a download still coming is waited for, not asked for again; one that has
+  stalled is called off first), and a style sheet that failed, or that a try's 2 s deadline
+  passed without, is added again under an address of its own (`?retry=1`, and so on, which the
+  worker's precache answers as the sheet itself) before the import is tried again, the first of
+  its links to load kept, and no more than two loading at once (`web/src/app/late-code.ts`,
+  `web/tools/chunk-url.ts`, `web/src/pwa/config.ts`). A panel's code is tried for only while a
+  panel that needs it is open; the next to open starts the tries again. The app's own code
   (`web/src/app/boot.ts`) is fetched first too, each file again after a failed or stalled
   download, but for the chunks it shares with the address store and the map's code, which ask
   for them before it. Chromium keeps a module that failed to download failed, with every module
@@ -1799,11 +1804,13 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
   (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`),
-  and the page's first script failing. The page then loads again at the same address (`snowlightLost` in
-  `web/index.html`), though not twice in a row: lost again within ten minutes of that load, the
-  module keeps failing, and the page stays as it is; lost later, in a tab kept open for days,
-  it loads again. Ten minutes, because a page loaded again reaches what it lost within its first
-  tries, which begin a second apart and are 30 s apart after about a minute.
+  and the page's first script failing. The page then loads again at the same address
+  (`snowlightLost` in `web/index.html`), for a panel's code only while a panel that needs it is
+  open, never by itself for one the person has closed, and not twice in a row: lost again within
+  ten minutes of that load, the module keeps failing, and the page stays as it is; lost later, in
+  a tab kept open for days, it loads again. Ten minutes, because a page loaded again reaches what
+  it lost within its first tries, which begin a second apart and are 30 s apart after about a
+  minute.
 - A replay lights the day it replays, as before. Notifications are unchanged
   ([docs/notify.md](notify.md)).
 
@@ -1876,7 +1883,6 @@ Cost: the proxy runs on the Cloudflare account's free Workers plan, whose 100,00
 are shared by the whole account, refused requests included: the status page's own Function and
 checker (about 3,600 a day for 1,000 status visitors), `snowlight-timer` (288, one every 5
 minutes) and the accounts API (`snowlight-api`) count against the same limit (docs/status.md, What it costs). With this proxy added:
-
 - A page on a network that blocks the live host: about 20 requests an hour while it is open and
   in view (the closings file at most every 3 minutes, though the page polls each minute), and a
   few more for an open panel's chances and season counts.
@@ -1895,13 +1901,13 @@ minutes) and the accounts API (`snowlight-api`) count against the same limit (do
   live host answers with errors (the usual outage), none.
 - The costly case: a live host that answers everyone, but slower than 4 s. The proxy's read then
   works, so each open page reads it for as long as that lasts, about 20 an hour.
-  So the account's limit holds about 4,500 page-hours of blocked, slow-link and slow-host pages in
-  one day, after its other uses (about 95,000 left of the 100,000, at about 20 an hour each). Past the limit, until midnight UTC: the proxy's requests fail, so a blocked page gets
-  the copy its worker kept, with its time, or nothing (as before this proxy); the status page says
-  it cannot load; the accounts stop answering; and if the timer is refused too, predict.yml
-  loses that start, while live-ingest goes on from the reader's watch and live-read keeps the
-  closings going through its successor and schedule. Nothing is ever billed. The proxy refuses another site's pages, but
-  anyone can still send it requests from a script; each counts against the same limit.
+So the account's limit holds about 4,500 page-hours of blocked, slow-link and slow-host pages in
+one day, after its other uses (about 95,000 left of the 100,000, at about 20 an hour each). Past the limit, until midnight UTC: the proxy's requests fail, so a blocked page gets
+the copy its worker kept, with its time, or nothing (as before this proxy); the status page says
+it cannot load; the accounts stop answering; and if the timer is refused too, predict.yml
+loses that start, while live-ingest goes on from the reader's watch and live-read keeps the
+closings going through its successor and schedule. Nothing is ever billed. The proxy refuses another site's pages, but
+anyone can still send it requests from a script; each counts against the same limit.
 
 The chance job reads `closings.json`, `opens.json`, the day timelines and their index, and the
 deployed site's `edition.json`, `meta.json` and `points.bin`. Before changing the shape of any
@@ -2115,18 +2121,18 @@ The ingest reacts within one 60 s check of a deploy going live. The host's cache
 
 ## The gate refused: what each reason means
 
-| Reason        | Meaning                                                                                                                                                                                                                                                                                                              | What to do                                                                                                                                                                 |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `edition`     | The deployed directory is not the one this build indexes into, or it cannot be read (see above).                                                                                                                                                                                                                     | Nothing by hand: the run waits, or stops for its successor. If it repeats, see `docs/deployed-edition.md`.                                                                 |
-| `held`        | `live blank` set the hold.                                                                                                                                                                                                                                                                                           | `live release --prefix P` (or live-blank.yml, action `release`) once the cause is fixed.                                                                                   |
-| `overrides`   | The admin's statuses could not be read from the API this pass.                                                                                                                                                                                                                                                       | Nothing by hand: the next pass reads them again. If it repeats, check the API (docs/accounts.md).                                                                          |
-| `host`        | The live host (GitHub) refused for a rate limit; the pass line says until when. Nothing was sent after the refusal and nothing is lost.                                                                                                                                                                              | Nothing by hand: the pass at that time uploads every change. Stop any bulk GitHub API use acting as the owner ([When the live host refuses](#when-the-live-host-refuses)). |
-| `health`      | Under 60% of the sources due (the cadence's recently due sources, less the standing 401/403 blocks while blocks are no more than 15% of the polled sources: Standing blocks, under G12b) read cleanly in the last 15 min, or the share is under half the previous pass's. A due source not read counts as not clean. | Look at `health.json` `reads` and `blocks`. A network or runner problem passes by itself. Standing blocks under the cap raise no alert: restore or retire those lists.     |
-| `not_newer`   | Another writer published a newer file, or the clock went back.                                                                                                                                                                                                                                                       | Make sure only one ingest runs.                                                                                                                                            |
-| `clock_ahead` | The box's clock is more than 60 s ahead of the host's.                                                                                                                                                                                                                                                               | Fix the clock (NTP).                                                                                                                                                       |
-| `oversize`    | The file is over 400 KB gzipped.                                                                                                                                                                                                                                                                                     | A breaker or a bad match is likely: look at `health.json` `published`.                                                                                                     |
-| `invalid`     | The file does not validate. For example: a school index outside the directory, two rows for one school and day, or an open statement dated after the file.                                                                                                                                                           | A bug: keep the map as it is and report it.                                                                                                                                |
-| `spike_hold`  | More than 2,000 new school-days at once with few alerts. Held once, then published if the next pass shows the same.                                                                                                                                                                                                  | Check a few new rows by hand. `live blank` if they are wrong.                                                                                                              |
+| Reason | Meaning | What to do |
+|---|---|---|
+| `edition` | The deployed directory is not the one this build indexes into, or it cannot be read (see above). | Nothing by hand: the run waits, or stops for its successor. If it repeats, see `docs/deployed-edition.md`. |
+| `held` | `live blank` set the hold. | `live release --prefix P` (or live-blank.yml, action `release`) once the cause is fixed. |
+| `overrides` | The admin's statuses could not be read from the API this pass. | Nothing by hand: the next pass reads them again. If it repeats, check the API (docs/accounts.md). |
+| `host` | The live host (GitHub) refused for a rate limit; the pass line says until when. Nothing was sent after the refusal and nothing is lost. | Nothing by hand: the pass at that time uploads every change. Stop any bulk GitHub API use acting as the owner ([When the live host refuses](#when-the-live-host-refuses)). |
+| `health` | Under 60% of the sources due (the cadence's recently due sources, less the standing 401/403 blocks while blocks are no more than 15% of the polled sources: Standing blocks, under G12b) read cleanly in the last 15 min, or the share is under half the previous pass's. A due source not read counts as not clean. | Look at `health.json` `reads` and `blocks`. A network or runner problem passes by itself. Standing blocks under the cap raise no alert: restore or retire those lists. |
+| `not_newer` | Another writer published a newer file, or the clock went back. | Make sure only one ingest runs. |
+| `clock_ahead` | The box's clock is more than 60 s ahead of the host's. | Fix the clock (NTP). |
+| `oversize` | The file is over 400 KB gzipped. | A breaker or a bad match is likely: look at `health.json` `published`. |
+| `invalid` | The file does not validate. For example: a school index outside the directory, two rows for one school and day, or an open statement dated after the file. | A bug: keep the map as it is and report it. |
+| `spike_hold` | More than 2,000 new school-days at once with few alerts. Held once, then published if the next pass shows the same. | Check a few new rows by hand. `live blank` if they are wrong. |
 
 The pass report sets `alert` (S8-E opens an issue for it) when:
 
