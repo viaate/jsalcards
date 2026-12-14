@@ -81,6 +81,62 @@ describe('tries', () => {
     expect(answers).toHaveLength(2);
   });
 
+  it('starts the waits again, once, when the first try fails only after later ones have joined it', async () => {
+    const counts: number[] = [];
+    // One read that stalls, which every try joins, as the school panel's tries join the
+    // directory's read (data/directory.ts): it fails at 20 s, given up.
+    let fail: (error: Error) => void = () => undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    let next: Promise<string> = stalled;
+    const attempts = tries((count) => {
+      counts.push(count);
+      return next;
+    });
+    // Tries at 0, 3, 7 and 13 s, each past its deadline; the next would come at 23 s.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(counts).toEqual([0, 1, 2, 3]);
+    // Given up at 20 s: the next try comes a second later, not at 23 s, and asks afresh.
+    next = Promise.reject(new TypeError('Failed to fetch'));
+    next.catch(() => undefined);
+    fail(new Error('nothing for 20000 ms'));
+    await vi.advanceTimersByTimeAsync(999);
+    expect(counts).toEqual([0, 1, 2, 3]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(counts).toEqual([0, 1, 2, 3, 4]);
+    // That one failed at once: two seconds, then four, as from the start.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(counts).toEqual([0, 1, 2, 3, 4, 5]);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(counts).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    attempts.stop();
+  });
+
+  it('starts the waits again no more than once, so a host that keeps failing slowly is asked less and less often', async () => {
+    const starts: number[] = [];
+    let now = 0;
+    // Every try fails 10 s after it starts, past its deadline; the first while a later one waits.
+    const attempts = tries(() => {
+      starts.push(now);
+      return new Promise<never>((_, reject) => {
+        setTimeout(() => {
+          reject(new Error('HTTP 504'));
+        }, 10_000);
+      });
+    });
+    for (let step = 0; step < 120; step++) {
+      now += 1_000;
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    // At 0, 3 and 7 s; the first failing at 10 s, the waits start again: 11 s, then 2, 4, 8, 16
+    // and 30 s after each deadline. The later ones failing as slowly start them again no more.
+    expect(starts).toEqual([
+      0, 3_000, 7_000, 11_000, 15_000, 21_000, 31_000, 49_000, 81_000, 113_000,
+    ]);
+    attempts.stop();
+  });
+
   it('settles the first try only after what waits on the win has heard it', async () => {
     const heard: string[] = [];
     const attempts = tries(() => Promise.resolve('code'));

@@ -2,7 +2,10 @@
  * Tries a download that can fail, or hang without failing, until one try
  * works. The next try starts a while after one fails, or after one has gone
  * `deadline` without an answer; a slow try still counts if it comes first.
- * Each wait doubles, up to `longest`.
+ * Each wait doubles, up to `longest`. When the first try fails only once a
+ * later one is waiting to start (a read that stalled, which the tries since
+ * only joined, given up at last), the waits start again from the first: once,
+ * so a host that keeps failing slowly is still asked less and less often.
  */
 
 export interface TryTimes {
@@ -27,12 +30,13 @@ export interface Tries<T> {
 export function tries<T>(attempt: (count: number) => Promise<T>, times = TRY_TIMES): Tries<T> {
   let over = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
-  const later = (ms: number, run: () => void): void => {
+  const later = (ms: number, run: () => void): ReturnType<typeof setTimeout> => {
     const timer = setTimeout(() => {
       timers.delete(timer);
       if (!over) run();
     }, ms);
     timers.add(timer);
+    return timer;
   };
   const stop = (): void => {
     over = true;
@@ -48,15 +52,23 @@ export function tries<T>(attempt: (count: number) => Promise<T>, times = TRY_TIM
     firstOver = resolve;
   });
 
-  const run = (count: number, wait: number): void => {
+  let tried = 0;
+  /** The next try, while it waits to start. */
+  let upcoming: ReturnType<typeof setTimeout> | undefined;
+  const after = (wait: number): void => {
+    upcoming = later(wait, () => {
+      run(Math.min(wait * 2, times.longest));
+    });
+  };
+  const run = (wait: number): void => {
+    const count = tried++;
+    upcoming = undefined;
     let moved = false;
     const next = (): void => {
       if (moved) return;
       moved = true;
       if (count === 0) firstOver();
-      later(wait, () => {
-        run(count + 1, Math.min(wait * 2, times.longest));
-      });
+      after(wait);
     };
     later(times.deadline, next);
     attempt(count).then(
@@ -68,10 +80,14 @@ export function tries<T>(attempt: (count: number) => Promise<T>, times = TRY_TIM
         firstOver();
       },
       () => {
-        if (!over) next();
+        if (over) return;
+        if (count === 0 && upcoming !== undefined) {
+          clearTimeout(upcoming);
+          after(times.wait);
+        } else next();
       },
     );
   };
-  run(0, times.wait);
+  run(times.wait);
   return { won, first, stop };
 }
