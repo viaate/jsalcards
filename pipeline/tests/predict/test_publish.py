@@ -35,7 +35,7 @@ from snowlight.predict.publish import (
 )
 from snowlight.predict.serve import DeployedDirectory
 from snowlight.schemas.directory import DirectoryEdition, written_edition
-from snowlight.schemas.predictions import PredictionsFile
+from snowlight.schemas.predictions import Forecast, PredictionsFile
 from snowlight.sources.nws.alerts import ActiveFeed, parse_active
 
 SETTINGS = world.CONFIG.serve
@@ -420,6 +420,45 @@ def test_the_day_after_counts_a_closing_with_no_reason_under_the_snapshot_s_aler
         "2026-01-06": {"content": content, "classes": "00000", "taken": taken},
     }
     assert cli._closed_on(run, built)(date(2026, 1, 6)) == frozenset({1})
+
+
+def test_a_pass_says_how_its_day_after_was_counted(capsys: pytest.CaptureFixture[str]) -> None:
+    """SYNTHETIC: one line says, for each day, the districts counted closed the school day
+    before, how many by a closing that names a reason, for how many the day's class was known
+    (none: the snapshot record does not hold the day) and the days served from a state's
+    record, so a pass that fell back on reasons alone says so."""
+    host = MemoryHost()
+    host.files["v1/live/days/2026-01-06.json"] = world.timeline().to_json_bytes()
+    run = make_pass(host, directory=world.directory())
+    built = run.serve_model(world.directory())
+    assert cli.one_pass(run) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if "day after:" in line]
+    assert lines == [
+        "predict: day after: 2026-01-06: 0 closed 2026-01-05 (0 naming a reason; classes known"
+        " for 0 of 5), 0 from a state's record; 2026-01-07: 1 closed 2026-01-06 (1 naming a"
+        " reason; classes known for 0 of 5), 0 from a state's record"
+    ]
+    taken = dict.fromkeys(set(built.time_zone), "2026-01-06T04:30:00+00:00")
+    again = make_pass(host, directory=world.directory())
+    again.state.snapshots = {
+        "2026-01-06": {
+            "content": learn.content_key(built.directory), "classes": "00010", "taken": taken
+        },
+    }  # fmt: skip
+    assert cli.one_pass(again) == 0
+    made = PredictionsFile.from_json_bytes(host.files["v1/predictions/latest.json"])
+    d = made.days.index(date(2026, 1, 7))
+    recorded = sum(
+        1
+        for entry in made.districts
+        if isinstance(item := entry.days[d], Forecast) and item.why.base.kind == "state_record"
+    )
+    lines = [line for line in capsys.readouterr().out.splitlines() if "day after:" in line]
+    assert lines == [
+        "predict: day after: 2026-01-06: 0 closed 2026-01-05 (0 naming a reason; classes known"
+        " for 0 of 5), 0 from a state's record; 2026-01-07: 2 closed 2026-01-06 (1 naming a"
+        f" reason; classes known for 5 of 5), {recorded} from a state's record"
+    ]
 
 
 def test_the_stamp_is_made_from_the_file_s_own_bytes() -> None:

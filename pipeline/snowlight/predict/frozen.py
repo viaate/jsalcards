@@ -66,6 +66,7 @@ from snowlight.schemas.predictions import (
     ClassBase,
     Forecast,
     PredictionsFile,
+    StateRecordBase,
     trial_line,
     without_trial,
 )
@@ -625,13 +626,27 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
     kinds: set[str],
 ) -> tuple[float | None, float | None]:
     """The chance of no school and of a delay before publishing rounded them, where the pass's
-    model says (``None``: the file's lines come from elsewhere, so it is not known here)."""
-    q_rate = float(model.q_rate[i, k]) if model.q_rate.size else math.nan
+    model says (``None``: the file's lines come from elsewhere, so it is not known here). A day
+    served from a state's record of the day after has the record's share and late start."""
+    record = model.after_record.get(i) if isinstance(item.why.base, StateRecordBase) else None
+    q_rate = (
+        record.q_rate
+        if record is not None
+        else float(model.q_rate[i, k])
+        if model.q_rate.size
+        else math.nan
+    )
     settings = model.artifact.settings
     if "said_open" in kinds:
         return item.p_no_school, 0.0
     if not kinds:
-        raw = float(model.p_rate[i, k]) if model.p_rate.size else math.nan
+        raw = (
+            record.level
+            if record is not None
+            else float(model.p_rate[i, k])
+            if model.p_rate.size
+            else math.nan
+        )
         shown = min(max(round(raw, 2), settings.floor), settings.ceiling)
         if not math.isfinite(raw) or round(shown * 100) != round(item.p_no_school * 100):
             return None, None
@@ -733,7 +748,9 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     if hidden is not None:
         row["why"] = hidden
     weather = WeatherClass(int(inputs.classes[i, d]))
-    situation = Situation.of(weather, i in inputs.after.get(day, frozenset()))
+    # A day served from a state's record of the day after is one, by the record's calendar.
+    on_record = isinstance(item.why.base, StateRecordBase)
+    situation = Situation.of(weather, on_record or i in inputs.after.get(day, frozenset()))
     k = SITUATION_POSITION[situation.key]
     kinds: set[str] = {str(reason.kind) for reason in item.why.reasons}
     regular = inputs.maker == "model"

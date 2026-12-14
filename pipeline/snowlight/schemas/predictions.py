@@ -522,6 +522,24 @@ class PooledBase(CompactModel):
         return self
 
 
+type RecordState = Literal["MO"]
+"""A state whose own school records count the day after a winter closing (its open days
+too): Missouri's (``config/predict.yaml`` ``model.day_after``)."""
+
+
+class StateRecordBase(CompactModel):
+    """A district's day right after a day it had no school under a winter alert, with no alert
+    class of its own: in ``state``'s own school records, districts stayed closed or went remote
+    on about ``points`` in 100 of such days. A kind of its own, so a reader that does not know it
+    shows no words for it rather than a pooled base's."""
+
+    kind: Literal["state_record"]
+    points: Percent
+    state: RecordState = Field(
+        description="The state whose own school records the days are (MO: Missouri's)."
+    )
+
+
 _WARNING_ALERTS: Final = frozenset(
     {"winter_storm_warning", "ice_storm_warning", "blizzard_warning"}
 )
@@ -597,7 +615,7 @@ class ClassBase(CompactModel):
 
 
 type Base = Annotated[
-    AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase,
+    AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase | StateRecordBase,
     Field(discriminator="kind", description="Where the chance starts, before any reason."),
 ]
 

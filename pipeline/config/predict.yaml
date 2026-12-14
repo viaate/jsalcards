@@ -67,6 +67,21 @@ model:
   # was 0.159 against B0's 0.082; with 30 it is 0.080). Chosen after that backtest, so the
   # private backtest is not out of sample for this one setting (docs/predict.md).
   private_level_min_days: 30
+  # The day after a winter closing in Missouri (the lead's ruling of 2026-12-14; it overrules
+  # LR-9 for this one use). A Missouri district takes the record's share, closed of days, on a
+  # day with no alert class right after a day it had no school under a winter alert class. Every
+  # other day after, and every other state, keeps none_after's fallback above. Missouri only: no
+  # other state's record counts its open days. Not typed in: `uv run snowlight predict
+  # day-after-level --weather <labels>/weather.parquet` counts it from
+  # data/records/mo/mo-days-ed1.csv.gz (pinned in config/state-records.yaml) and the labels
+  # run's class history (weather.parquet, its SHA-256 below), prints the held-out check by
+  # school year, and with --check fails when these numbers differ (docs/predict.md, "The day
+  # after a winter closing in Missouri").
+  day_after:
+    mo:
+      closed: 1586
+      days: 4882
+      weather_sha256: 7550449a8e8a78a984c3c2edc4f502ce3b1aa2bb42461df991ba504441075c11
 
 # The backtest (spec c.3).
 backtest:

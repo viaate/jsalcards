@@ -1580,7 +1580,8 @@ export type AlertKind =
   | 'extreme_cold_warning';
 
 /** Where the chance starts, before any reason. */
-export type Base = AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase;
+export type Base =
+  AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase | StateRecordBase;
 
 /**
  * A chance of no school, from 0.01 to 0.99 in hundredths: never a certainty, so how it adds up
@@ -2002,6 +2003,8 @@ export interface RecordReason {
   readonly points: Points;
 }
 
+export type RecordState = 'MO';
+
 /**
  * The district (every one of its eligible schools, as a statement it posted for all of
  * them reaches) or the private school said school is on for the day: it takes the chance
@@ -2123,6 +2126,19 @@ export interface SnowTotalReason {
  * @pattern ^[A-Z]{2}$
  */
 export type StateCode = string;
+
+/**
+ * A district's day right after a day it had no school under a winter alert, with no alert
+ * class of its own: in ``state``'s own school records, districts stayed closed or went remote
+ * on about ``points`` in 100 of such days. A kind of its own, so a reader that does not know it
+ * shows no words for it rather than a pooled base's.
+ */
+export interface StateRecordBase {
+  readonly kind: 'state_record';
+  readonly points: Percent;
+  /** The state whose own school records the days are (MO: Missouri's). */
+  readonly state: RecordState;
+}
 
 /** Sun the afternoon before helps melt the ice: it only takes points away. */
 export interface SunReason {

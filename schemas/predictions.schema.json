@@ -51,7 +51,8 @@
           "class": "#/$defs/ClassBase",
           "day_after": "#/$defs/DayAfterBase",
           "pooled": "#/$defs/PooledBase",
-          "similar_days": "#/$defs/SimilarDaysBase"
+          "similar_days": "#/$defs/SimilarDaysBase",
+          "state_record": "#/$defs/StateRecordBase"
         },
         "propertyName": "kind"
       },
@@ -70,6 +71,9 @@
         },
         {
           "$ref": "#/$defs/ClassBase"
+        },
+        {
+          "$ref": "#/$defs/StateRecordBase"
         }
       ]
     },
@@ -1097,6 +1101,10 @@
       "title": "RecordReason",
       "type": "object"
     },
+    "RecordState": {
+      "const": "MO",
+      "type": "string"
+    },
     "SaidOpenReason": {
       "additionalProperties": false,
       "description": "The district (every one of its eligible schools, as a statement it posted for all of\nthem reaches) or the private school said school is on for the day: it takes the chance\ndown to the floor, so it only takes points away.",
@@ -1360,6 +1368,30 @@
       "description": "A state's two capitals, as its postal code.",
       "pattern": "^[A-Z]{2}$",
       "type": "string"
+    },
+    "StateRecordBase": {
+      "additionalProperties": false,
+      "description": "A district's day right after a day it had no school under a winter alert, with no alert\nclass of its own: in ``state``'s own school records, districts stayed closed or went remote\non about ``points`` in 100 of such days. A kind of its own, so a reader that does not know it\nshows no words for it rather than a pooled base's.",
+      "properties": {
+        "kind": {
+          "const": "state_record",
+          "type": "string"
+        },
+        "points": {
+          "$ref": "#/$defs/Percent"
+        },
+        "state": {
+          "$ref": "#/$defs/RecordState",
+          "description": "The state whose own school records the days are (MO: Missouri's)."
+        }
+      },
+      "required": [
+        "kind",
+        "points",
+        "state"
+      ],
+      "title": "StateRecordBase",
+      "type": "object"
     },
     "Status": {
       "description": "What a school is doing on a day because of weather.\n\n0 closed, 1 delayed start, 2 remote or e-learning, 3 early dismissal.",

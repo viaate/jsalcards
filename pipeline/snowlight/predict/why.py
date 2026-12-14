@@ -50,8 +50,10 @@ from snowlight.schemas.predictions import (
     PastDay,
     PastRecord,
     PooledBase,
+    RecordState,
     SaidOpenReason,
     SimilarDaysBase,
+    StateRecordBase,
     Why,
 )
 from snowlight.schemas.vocab import Reason, Status
@@ -131,9 +133,13 @@ def base_for(  # noqa: PLR0913 - the counted days, the chance, where it comes fr
     of: Of = "districts",
     whole: bool = False,
     thin: bool = False,
+    after: RecordState | None = None,
 ) -> Base:
     """The base of a forecast whose whole chance is ``p_no_school``, counted over
     ``situation`` days, on a day of situation ``day`` (default the same).
+
+    ``after``: the chance is this state's own record of the day after a winter closing
+    (``model.day_after``): a base of its own kind that names the state's days like this.
 
     ``live``: the counted days are days the live pipeline read, not the archive's recorded
     days (the situation is re-anchored on them, :mod:`snowlight.predict.learn`). ``of``: a
@@ -167,6 +173,10 @@ def base_for(  # noqa: PLR0913 - the counted days, the chance, where it comes fr
     weather = WEATHER_NAME.get(situation.weather) if named else None
     if thin and (own or scope != "nation" or live):
         raise ValueError("only a base that names the nation from recorded days is thin")
+    if after is not None:
+        if own or scope != "state" or not situation.after or borrowed or live or of != "districts":
+            raise ValueError("only a state's own record of the day after is an after base")
+        return StateRecordBase(kind="state_record", points=points, state=after)
     if not own:
         if scope not in SCOPES:
             raise ValueError(f"not a pooled scope: {scope!r}")
@@ -250,20 +260,30 @@ def why_for(  # noqa: PLR0913 - as base_for
     classed: Standing | None = None,
     usual: float | None = None,
     tropical: bool = False,
+    after: RecordState | None = None,
 ) -> Why:
     """The base alone: it adds up to the chance exactly. With ``said_open`` (the chance the
     unit's word that school is on leaves, the floor), a ``said_open`` line takes the rest of
     the base away, so the base and the line add up to that chance exactly (no line when the
     base is already there). ``classed``: the day is served from its storm class's level
     (:func:`class_base`, with this standing, said against the class's ``usual`` level), never
-    from recorded days."""
+    from recorded days. ``after``: the state's own record of the day after (:func:`base_for`)."""
     base: Base = (
         class_base(
             situation if day is None else day, p_no_school, classed, of, usual, tropical=tropical
         )
         if classed is not None
         else base_for(
-            situation, p_no_school, own, scope, day, live=live, of=of, whole=whole, thin=thin
+            situation,
+            p_no_school,
+            own,
+            scope,
+            day,
+            live=live,
+            of=of,
+            whole=whole,
+            thin=thin,
+            after=after,
         )
     )
     if said_open is None:

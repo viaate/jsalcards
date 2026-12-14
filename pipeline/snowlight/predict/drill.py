@@ -1089,6 +1089,7 @@ BASE_LETTERS: Final = {
     "alert": "A",
     "day_after": "D",
     "similar_days": "S",
+    "state_record": "R",
 }
 NO_NUMBER: Final = "--"
 NOT_IN_FILE: Final = "n/a"
@@ -1325,16 +1326,21 @@ def verdicts(
         for (i, _m), c in found.items()
         if world.stories[i].key != "daytwo" and isinstance(c, Cell) and c.after
     )
-    calm_n = sum(1 for c in two if calm(c))
+    # The story is in Missouri: its day after a closing under a warning, with no alert of its
+    # own, reads Missouri's record of such days (model.day_after), never the calm 1%.
+    record = config.model.day_after.get("mo")
+    shown = percent(record.level) if record is not None else 1
+    on_record = sum(
+        1 for c in sure(two) if c.base == "state_record" and c.p == shown and not c.alert
+    )
     after_n = sum(1 for c in sure(two) if c.after)
-    borrowed_n = sum(1 for c in sure(two) if c.borrowed)
-    shows = calm_n == after_n == borrowed_n == len(two) and others == 0
+    shows = on_record == after_n == len(two) and others == 0
     v.append(
         Verdict(
             "B2",
             shows,
-            f"{calm_n} of {len(two)} at 1% for Wed at 4 PM Tue; after {after_n}, borrowed "
-            f"{borrowed_n}; other districts after: {others}",
+            f"{on_record} of {len(two)} at {shown}% from Missouri's record for Wed at 4 PM Tue;"
+            f" after {after_n}; other districts after: {others}",
         )
     )
     cold = at("coldadv", "d1_2130") + at("coldadv", "d0_0500")
@@ -2531,9 +2537,10 @@ def frozen_day_lines(day: FrozenDay) -> list[str]:
 
 LEGEND: Final = (
     "legend: NN% the chance; ^MM up from, vMM down from, =MM same as (the panel's move line); "
-    "C class, P pooled, A alert, D day after, S similar days (the base); b a borrowed base; "
-    "f a forecast line; a the day after a weather closing; -- no number (no file or over 90 "
-    "minutes old); n/a the day not in the file; off the panel heads another day"
+    "C class, P pooled, A alert, D day after, S similar days, R a state's record of the day "
+    "after (the base); b a borrowed base; f a forecast line; a the day after a weather closing; "
+    "-- no number (no file or over 90 minutes old); n/a the day not in the file; off the panel "
+    "heads another day"
 )
 
 

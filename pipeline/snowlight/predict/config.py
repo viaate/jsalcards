@@ -53,6 +53,28 @@ class WeatherSettings(_Settings):
     memory_hours: int = Field(ge=1)
 
 
+class DayAfterRecord(_Settings):
+    """A state's own school record of the day after a winter closing (``model.day_after``):
+    of ``days`` school days that followed a no-school day under a winter alert class and had
+    no alert class themselves, ``closed`` had no school. ``predict day-after-level`` counts both
+    from the committed record and the class history whose SHA-256 is ``weather_sha256``."""
+
+    closed: int = Field(ge=0)
+    days: int = Field(ge=1)
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _check(self) -> "DayAfterRecord":
+        if self.closed > self.days:
+            raise ValueError("a day-after record closes on at most all its days")
+        return self
+
+    @property
+    def level(self) -> float:
+        """The record's share: the chance it serves."""
+        return self.closed / self.days
+
+
 class ModelSettings(_Settings):
     """The pooled rates (spec c.1)."""
 
@@ -68,6 +90,20 @@ class ModelSettings(_Settings):
     private_level_min_days: int = Field(ge=1)
     """The private schools' chain names a place below the nation only with this many labeled
     private school-days (contract C3): private lists come a storm day at a time."""
+    day_after: dict[str, DayAfterRecord] = Field(default_factory=dict)
+    """By state (``mo``): the record a district of that state takes on a day with no alert
+    class right after a day it had no school under a winter alert class (the lead's ruling of
+    2026-12-14; :mod:`snowlight.predict.day_after`). Every other day after, and every other
+    state, keeps the ``none_after`` fallback."""
+
+    @model_validator(mode="after")
+    def _check_day_after(self) -> "ModelSettings":
+        unknown = sorted(set(self.day_after) - {"mo"})
+        if unknown:
+            raise ValueError(
+                f"model.day_after: only Missouri's record counts its open days, not {unknown}"
+            )
+        return self
 
     def private(self) -> "ModelSettings":
         """The settings of the private schools' chain."""

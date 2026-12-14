@@ -400,6 +400,10 @@ function typeAlias(name, value) {
     return `export type ${name} = readonly [\n${members.join('')}];\n`;
   }
   const members = splitTopLevel(value, ' | ');
+  // A union that fits on the next line stays on it; one that does not puts each member on its own.
+  if (members.length > 1 && INDENT.length + value.length + 1 <= PRINT_WIDTH) {
+    return `export type ${name} =\n${INDENT}${value};\n`;
+  }
   if (members.length > 1) {
     return `export type ${name} =\n${members.map((m) => `${INDENT}| ${m}`).join('\n')};\n`;
   }

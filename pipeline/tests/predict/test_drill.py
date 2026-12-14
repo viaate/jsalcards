@@ -554,8 +554,12 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
         assert all(not c.alert and c.base != "class" and c.forecast for c in cells), key
         assert [c.p for c in cells] == shown, key
     assert all(c.calm for c in _cells(result, "coldadv", "d0_0500"))
+    # Missouri's day after a winter closing, with no alert of its own: its record, not 1%.
     two = _cells(result, "daytwo", "d0_1600")
-    assert all(c.calm and c.after and c.borrowed for c in two)
+    record = round(PredictConfig.load().model.day_after["mo"].level * 100)
+    assert all(
+        c.base == "state_record" and c.after and not c.borrowed and c.p == record for c in two
+    )
     assert not any(
         isinstance(c, drill.Cell) and c.after
         for (i, _m), c in result.cells.items()
@@ -858,7 +862,10 @@ def test_the_feed_and_the_day_read_as_the_services_give_them(
     assert timeline.schools() == tuple(closers)
     closed = serve.closed_districts(timeline, run.model, world_inputs.config.weather.covered_share)
     assert closed == frozenset(world.of("daytwo"))
-    assert all(c.base == "pooled" and c.borrowed for c in _cells(story.result, "daytwo", "d0_1600"))
+    assert all(
+        c.base == "state_record" and not c.borrowed
+        for c in _cells(story.result, "daytwo", "d0_1600")
+    )
     assert not any(
         isinstance(c, drill.Cell) and c.borrowed
         for (i, _m), c in story.result.cells.items()
@@ -1618,15 +1625,73 @@ def test_the_story_publishes_the_same_bytes_with_the_dry_trial_as_with_no_trial(
     assert any(key.endswith("trial-pass.json") for _when, key, _data in dry_host.log)
 
 
-def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(story: Spied) -> None:
+type Uploads = list[tuple[datetime, bytes]]
+
+
+@pytest.fixture(scope="module")
+def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
+    """The uploads of the dry story once more with Missouri's record of the day after off
+    (``model.day_after`` empty), as the code before it served."""
+
+    def build() -> Uploads:
+        config = world_inputs.config
+        off = config.model_copy(update={"model": config.model.model_copy(update={"day_after": {}})})
+        temp = tmp_path_factory.mktemp("drill-record-off")
+        labels = temp / "labels"
+        labels.mkdir()
+        run = drill.story_drill(
+            off, world_inputs.committed, world_inputs.exposure, labels, temp / "frozen",
+            trial_mode="dry",
+        )  # fmt: skip
+        return list(run.host.uploads())
+
+    return _once(tmp_path_factory, "record_off", build)
+
+
+def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(record_off: Uploads) -> None:
     # Every upload of the dry story is, byte for byte, what the code before stage 2 uploaded
-    # (golden/stage1_trial_off.json, written once with that code).
+    # (golden/stage1_trial_off.json, written once with that code), with Missouri's record of the
+    # day after off: it came later and changes A on purpose, on the story's Missouri day after
+    # alone (test_missouri_s_record_changes_only_its_day_after).
     golden = json.loads(
         (Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text(encoding="utf-8")
     )
-    host = cast(drill.DrillHost, story.host)
-    found = [[when.isoformat(), hashlib.sha256(data).hexdigest()] for when, data in host.uploads()]
+    found = [[when.isoformat(), hashlib.sha256(data).hexdigest()] for when, data in record_off]
     assert found == golden["story_uploads"]
+
+
+def test_missouri_s_record_changes_only_its_day_after(story: Spied, record_off: Uploads) -> None:
+    # The story with the record on uploads at the same moments, and each file differs from the
+    # record-off one only in the daytwo districts' Wednesday, which reads Missouri's record (its
+    # day after a closing under a warning, with no alert of its own); every other cell, every
+    # other district and every other field is the same.
+    world = story.result.story.world
+    on = cast(drill.DrillHost, story.host).uploads()
+    off = record_off
+    assert [when for when, _ in on] == [when for when, _ in off]
+    wednesday = (drill.DAY + timedelta(days=1)).isoformat()
+    daytwo = set(world.of("daytwo"))
+    changed: set[int] = set()
+    for (_when, with_record), (_same, without) in zip(on, off, strict=True):
+        new, old = json.loads(with_record), json.loads(without)
+        new_districts, old_districts = new.pop("districts"), old.pop("districts")
+        assert new == old
+        assert len(new_districts) == len(old_districts)
+        for mine, theirs in zip(new_districts, old_districts, strict=True):
+            if mine == theirs:
+                continue
+            i = mine["district"]
+            changed.add(i)
+            assert i in daytwo
+            for day, now, before in zip(new["days"], mine["days"], theirs["days"], strict=True):
+                if now == before:
+                    continue
+                assert day == wednesday
+                assert now["why"]["base"] == {
+                    "kind": "state_record", "points": now["why"]["base"]["points"], "state": "MO",
+                }  # fmt: skip
+                assert before["why"]["base"]["borrowed"] is True
+    assert changed == daytwo
 
 
 def test_the_story_with_switch_json_saying_c_serves_c_and_never_goes_dark(

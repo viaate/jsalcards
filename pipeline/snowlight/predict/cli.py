@@ -70,6 +70,7 @@ from snowlight.predict import (
     candidates_cli,
     chart_evidence,
     dark_reads,
+    day_after,
     drill,
     forecast_adjust,
     forecast_adjust_cli,
@@ -228,7 +229,7 @@ from snowlight.predict.standing import guard as standing_guard
 from snowlight.predict.standing import path_of as standing_path
 from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.predictions import Forecast as ServedForecast
-from snowlight.schemas.predictions import PredictionsFile, trial_line
+from snowlight.schemas.predictions import PredictionsFile, StateRecordBase, trial_line
 from snowlight.sources.nws.alerts import NwsAlert
 
 if TYPE_CHECKING:
@@ -380,6 +381,7 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
                 record,
                 anchor_cli,
                 forecast_adjust_cli,
+                day_after,
             )
         ),
     ):
@@ -2726,6 +2728,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     timelines: dict[date, DayTimeline | None] = {}
     closed_on = _closed_on(run, model, timelines)
     closed_schools = _closed_on(run, model, timelines, private=True, events=events, now=now)
+    closed_alerted = _closed_on(run, model, timelines, alerted=True)
     said = _said_open(run, model, now)
     serve = run.config.serve
     forecasts: Forecasts = NO_FORECASTS
@@ -2795,6 +2798,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             trial_last=trial_run.last if trial_run is not None else None,
             trial_out=out if used is not None else None,
             trial_a=kept,
+            closed_alerted=closed_alerted,
         )
 
     def make(fit: Fit, nights: Nights) -> PredictionsFile:
@@ -2848,6 +2852,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         made, data, packed, more = _ladder(run, current, make, serve, stage.nights, last)
         _adjust_note(made, adjust and not reasons, model, outs.get(id(made), ([], None, {}))[2])
         _follow_note(made, adjust and not reasons, model, forecasts)
+        _day_after_note(run, model, made, after, timelines)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
         _chart_report(run, made, stage.nights, stage.withheld + more, stage.read_ms, built_ms, now)
@@ -2859,6 +2864,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     made, data, packed, _none = _ladder(run, current, make, serve, NO_NIGHTS, last)
     _adjust_note(made, adjust and not reasons, model, outs.get(id(made), ([], None, {}))[2])
     _follow_note(made, adjust and not reasons, model, forecasts)
+    _day_after_note(run, model, made, after, timelines)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
     shadow = None
     if serve.chart == "shadow" and run.night is not None:
@@ -3429,6 +3435,7 @@ def _closed_on(  # noqa: PLR0913 - the pass, its model, the days read and the al
     private: bool = False,
     events: Sequence[LiveEvent] = (),
     now: datetime | None = None,
+    alerted: bool = False,
 ) -> Callable[[date], frozenset[int] | None]:
     """The districts (or, ``private``, the private schools by directory position) closed for
     weather on a day, from the live ingest's day timeline on the host
@@ -3441,22 +3448,12 @@ def _closed_on(  # noqa: PLR0913 - the pass, its model, the days read and the al
     (the label rule). A district's class is the one the passes took at its snapshot, 9 PM the
     evening before (the state's snapshot record, as the labels read it); a private school's is
     its class from the alerts the pass still remembers (``events``, as known at ``now``), since
-    no snapshot holds private schools. A class not known counts only a weather reason."""
+    no snapshot holds private schools. A class not known counts only a weather reason.
+    ``alerted``: only the districts closed under an alert class that day (the day after a
+    winter closing that a state's record counts, ``model.day_after``)."""
     read = timelines if timelines is not None else {}
     config = run.config
-    window = Window(
-        config.weather.window_from, config.weather.window_until, config.weather.snapshot_hour
-    )
-
-    def district_classes_on(day: date) -> list[WeatherClass | None]:
-        return snapshot_classes(
-            run.state.snapshots,
-            day,
-            content=learn.content_key(model.directory),
-            zones=model.time_zone,
-            window=window,
-            slack=timedelta(minutes=config.learn.snapshot_slack_minutes),
-        )
+    window = _window(run)
 
     def private_classes_on(day: date) -> dict[int, WeatherClass | None]:
         if model.private is None or now is None or not events:
@@ -3504,9 +3501,72 @@ def _closed_on(  # noqa: PLR0913 - the pass, its model, the days read and the al
         share = config.weather.covered_share
         if private:
             return closed_private(timeline, model, private_classes_on(day))
-        return closed_districts(timeline, model, share, district_classes_on(day))
+        classes = _district_classes_on(run, model, day)
+        return closed_districts(timeline, model, share, classes, alerted=alerted)
 
     return closed
+
+
+def _window(run: Pass) -> Window:
+    weather = run.config.weather
+    return Window(weather.window_from, weather.window_until, weather.snapshot_hour)
+
+
+def _district_classes_on(run: Pass, model: ServeModel, day: date) -> list[WeatherClass | None]:
+    """Each deployed district's class for ``day`` as the passes took it at its snapshot, 9 PM
+    the evening before (the state's snapshot record, as the labels read it); ``None``: not
+    known (not taken, taken for another directory, or taken too early)."""
+    return snapshot_classes(
+        run.state.snapshots,
+        day,
+        content=learn.content_key(model.directory),
+        zones=model.time_zone,
+        window=_window(run),
+        slack=timedelta(minutes=run.config.learn.snapshot_slack_minutes),
+    )
+
+
+def _day_after_note(
+    run: Pass,
+    model: ServeModel,
+    made: PredictionsFile,
+    after: Mapping[date, frozenset[int]],
+    timelines: Mapping[date, DayTimeline | None],
+) -> None:
+    """The pass's note of the day after a closing, one line: for each school day of the file,
+    the districts counted closed for weather the school day before, how many of them by a
+    closing that names a weather reason, for how many districts that day's class was known (0:
+    no snapshot record holds the day, so only a closing that names a reason counts), and the
+    district-days served from a state's record of the day after. No line where no unit had the
+    days before off (no day timeline) and no day is served from a record."""
+    share = run.config.weather.covered_share
+    parts: list[str] = []
+    said = False
+    for d, day in enumerate(made.days):
+        if not is_school_day(day):
+            continue
+        before = previous_school_day(day)
+        timeline = timelines.get(before)
+        said = said or timeline is not None
+        try:
+            named = len(closed_districts(timeline, model, share)) if timeline is not None else 0
+        except ServeError:
+            named = 0
+        known = sum(1 for found in _district_classes_on(run, model, before) if found is not None)
+        record = sum(
+            1
+            for entry in made.districts
+            if isinstance(item := entry.days[d], ServedForecast)
+            and isinstance(item.why.base, StateRecordBase)
+        )
+        said = said or record > 0
+        parts.append(
+            f"{day}: {len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
+            f" classes known for {known:,} of {len(model.time_zone):,}), {record:,} from a"
+            " state's record"
+        )
+    if said:
+        _out("predict: day after: " + "; ".join(parts))
 
 
 def _said_open(run: Pass, model: ServeModel, now: datetime) -> SaidOpen:
