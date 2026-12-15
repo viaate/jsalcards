@@ -1152,6 +1152,7 @@ def cells(story: StoryRun, config: PredictConfig) -> dict[tuple[int, str], CellV
     world = story.world
     uploads = [(when, PredictionsFile.from_json_bytes(data)) for when, data in story.host.uploads()]
     share = config.weather.covered_share
+    morning = serve.morning_minute(config.labels)
     after: dict[tuple[date, datetime], frozenset[int]] = {}
 
     def closed(day: date, at: datetime) -> frozenset[int]:
@@ -1161,7 +1162,7 @@ def cells(story: StoryRun, config: PredictConfig) -> dict[tuple[int, str], CellV
                 frozenset()
                 if data is None
                 else serve.closed_districts(
-                    DayTimeline.model_validate_json(data), story.model, share
+                    DayTimeline.model_validate_json(data), story.model, share, morning=morning
                 )
             )
         return after[(day, at)]

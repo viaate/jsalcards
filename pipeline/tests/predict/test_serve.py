@@ -8,7 +8,7 @@ import numpy.typing as npt
 import pytest
 
 from predict import world
-from snowlight.predict import frozen
+from snowlight.predict import frozen, record
 from snowlight.predict import serve as serve_module
 from snowlight.predict.alerts_live import LiveEvent, UgcIndex, live_events
 from snowlight.predict.artifact import SITUATION_KEYS, RecordDay
@@ -22,6 +22,7 @@ from snowlight.predict.serve import (
     closed_districts,
     district_classes,
     forecast_file,
+    morning_minute,
     pass_days,
 )
 from snowlight.predict.share import says_true as share_says_true
@@ -40,6 +41,7 @@ from snowlight.schemas.predictions import (
     StateRecordBase,
     Why,
 )
+from snowlight.schemas.vocab import Reason, Status
 from snowlight.sources.nws.alerts import parse_active
 
 WINDOW = Window(time(18), time(9), 21)
@@ -507,6 +509,66 @@ def test_a_closing_with_no_reason_counts_on_an_alert_class_day() -> None:
     assert closed_districts(timeline, built, 0.5, [WeatherClass.NONE] * 5) >= frozenset({1})
     with pytest.raises(ValueError, match="each deployed district"):
         closed_districts(timeline, built, 0.5, [WeatherClass.ADVISORY])
+
+
+MORNING = 9 * 60 + 30  # the morning read's end, 09:30 local
+
+
+def test_the_morning_minute_is_the_minute_the_record_reads_a_day_off_at() -> None:
+    """The pass reads no part of the record, so it takes the morning read's end from the
+    labels' settings: the same minute the record's day off is read at."""
+    labels = world.CONFIG.labels
+    assert morning_minute(labels) == record.morning_end(labels) == MORNING
+
+
+def test_a_closing_the_morning_saw_counts_though_its_line_went_dark_that_evening() -> None:
+    """SYNTHETIC: a source that swaps a day's line for the next day's before midnight takes the
+    day's status back (a dark change at 18:00). The district had no school all the same: a
+    school counts when it showed closed or remote at the morning read's end or at the day's
+    last change, as the record counts a day off. A school taken back before 09:30 did not."""
+    built = model()
+    closed, remote, dark = Status.CLOSED, Status.REMOTE, None
+    snow = Reason.WINTER_STORM
+    timeline = world.changes_timeline({
+        0: ((-100, remote, snow), (1080, dark, None)),  # district 1: remote, dark at 18:00
+        2: ((300, closed, snow), (1080, dark, None)),  # district 2: closed 05:00, dark 18:00
+        4: ((300, closed, snow), (480, dark, None)),  # district 3: taken back at 08:00
+        6: ((700, closed, snow),),  # district 4: posted after 09:30 and kept
+    })  # fmt: skip
+    calm: list[WeatherClass | None] = [WeatherClass.NONE] * 5
+    assert closed_districts(timeline, built, SHARE, calm, morning=MORNING) == {1, 2, 4}
+    # The last change alone (the rule before Dec 15, 2026) misses the two that went dark.
+    assert closed_districts(timeline, built, SHARE, calm) == {4}
+    # Under a winter class the day after a winter closing reads them too.
+    advisory: list[WeatherClass | None] = [WeatherClass.ADVISORY] * 5
+    alerted = closed_districts(timeline, built, SHARE, advisory, alerted=True, morning=MORNING)
+    assert alerted == {1, 2, 4}
+    # A school whose only change is after 09:30 and is a dark one never had a status.
+    late = world.changes_timeline({2: ((700, closed, snow), (1080, dark, None))})
+    assert closed_districts(late, built, SHARE, calm, morning=MORNING) == frozenset()
+
+
+def test_a_closing_counts_by_the_reason_of_the_view_that_shows_it() -> None:
+    """SYNTHETIC: each view (09:30, the last change) counts with its own reason: a weather
+    reason on any day, no reason named only under an alert class, and a stated cause that is
+    not the weather never."""
+    built = model()
+    closed, dark = Status.CLOSED, None
+    snow, outage = Reason.WINTER_STORM, Reason.POWER_OUTAGE
+    timeline = world.changes_timeline({
+        5: ((300, closed, snow), (700, closed, outage)),  # district 0: snow at 09:30
+        0: ((300, closed, outage), (700, closed, snow)),  # district 1: snow at the end
+        2: ((300, closed, None), (1080, dark, None)),  # district 2: no reason at 09:30
+        4: ((300, closed, outage), (1080, dark, None)),  # district 3: an outage at 09:30
+    })  # fmt: skip
+    calm: list[WeatherClass | None] = [WeatherClass.NONE] * 5
+    advisory: list[WeatherClass | None] = [WeatherClass.ADVISORY] * 5
+    unknown: list[WeatherClass | None] = [None] * 5
+    assert closed_districts(timeline, built, SHARE, calm, morning=MORNING) == {0, 1}
+    assert closed_districts(timeline, built, SHARE, unknown, morning=MORNING) == {0, 1}
+    assert closed_districts(timeline, built, SHARE, advisory, morning=MORNING) == {0, 1, 2}
+    assert closed_districts(timeline, built, SHARE, morning=MORNING) == {0, 1}
+    assert closed_districts(timeline, built, SHARE, calm) == {1}
 
 
 def test_the_day_after_comes_from_the_live_day_timeline() -> None:

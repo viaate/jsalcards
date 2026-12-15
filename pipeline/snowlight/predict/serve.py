@@ -57,7 +57,7 @@ from snowlight.predict.artifact import (
     Settings,
 )
 from snowlight.predict.calendar import forecast_days, is_school_day, previous_school_day
-from snowlight.predict.config import PredictConfig
+from snowlight.predict.config import LabelSettings, PredictConfig
 from snowlight.predict.exposure import CLASS_OF_WEATHER, CLASSES
 from snowlight.predict.forecast_values import NO_FORECASTS, Forecasts
 from snowlight.predict.geography import REGION_OF, districts_near, neighbors, state_of_leaid
@@ -3703,18 +3703,38 @@ def _alerted(weather: WeatherClass | None, *, winter: bool = False) -> bool:
     return not (winter and weather is WeatherClass.TROPICAL)
 
 
+def morning_minute(labels: LabelSettings) -> int:
+    """The minute of the day (local) a school's morning status is read at: the labels' read
+    window's end (``labels.read_until``, 09:30), the minute the labels' record of a day off
+    reads too. Taken from the settings here: no pass reads any part of the record."""
+    return labels.read_until.hour * 60 + labels.read_until.minute
+
+
 def _no_school_schools(
-    timeline: DayTimeline, served: Container[int] | None = None
+    timeline: DayTimeline, served: Container[int] | None = None, morning: int | None = None
 ) -> tuple[set[int], set[int]]:
-    """The schools (of ``served`` where given) whose last status on the timeline's day is closed
-    or remote: those for a weather reason, and those with no reason named."""
+    """The schools (of ``served`` where given) that showed closed or remote on the timeline's
+    day: those for a weather reason, and those with no reason named. A school counts when its
+    status at the morning read's end (its last change before minute ``morning`` of the day,
+    local, :func:`morning_minute`) or at the day's last change is closed or remote, each view
+    with its own reason, as the labels' record counts a day off: a source that swaps a day's
+    line for the next day's before midnight takes the day's status back at its last change.
+    ``morning`` ``None``: the day's last change alone."""
     reasoned: set[int] = set()
     unreasoned: set[int] = set()
     start = 0
     for school, count in zip(timeline.schools(), timeline.counts, strict=True):
-        last = start + count - 1
-        status, reason = timeline.statuses[last], timeline.reasons[last]
-        if (served is None or school in served) and status in NO_SCHOOL:
+        if served is not None and school not in served:
+            start += count
+            continue
+        views = [start + count - 1]
+        if morning is not None:
+            before = [p for p in range(start, start + count) if timeline.minutes[p] < morning]
+            views += before[-1:]
+        for view in views:
+            status, reason = timeline.statuses[view], timeline.reasons[view]
+            if status not in NO_SCHOOL:
+                continue
             if reason in WEATHER_REASONS:
                 reasoned.add(school)
             elif reason is None:
@@ -3730,20 +3750,23 @@ def _other_directory(timeline: DayTimeline, model: ServeModel) -> bool:
     )
 
 
-def closed_districts(
+def closed_districts(  # noqa: PLR0913 - the timeline, the model, the share and the rules
     timeline: DayTimeline,
     model: ServeModel,
     share: float,
     classes: Sequence[WeatherClass | None] | None = None,
     *,
     alerted: bool = False,
+    morning: int | None = None,
 ) -> frozenset[int]:
     """The deployed districts that had no school for weather on the timeline's day: at least
-    ``share`` of their eligible schools ended the day closed or remote, for a weather reason,
-    or with no reason named on a day the district's weather class was an alert class (the
-    label rule, :func:`snowlight.predict.labels.weather_positive`). ``classes``: each deployed
-    district's class that day, in index order; a district whose class is not known (``None``,
-    or no ``classes``) counts only closings that name a weather reason. ``alerted``: only the
+    ``share`` of their eligible schools showed closed or remote at the morning read's end
+    (minute ``morning`` of the day, local; ``None``: not read) or at the day's last change
+    (:func:`_no_school_schools`), for a weather reason, or with no reason named on a day the
+    district's weather class was an alert class (the label rule,
+    :func:`snowlight.predict.labels.weather_positive`). ``classes``: each deployed district's
+    class that day, in index order; a district whose class is not known (``None``, or no
+    ``classes``) counts only closings that name a weather reason. ``alerted``: only the
     districts whose class that day is a winter alert class, not a hurricane or tropical storm
     warning's (the day after a winter closing that a state's record counts,
     :class:`AfterRecord`).
@@ -3758,7 +3781,7 @@ def closed_districts(
             left out, as before.
         ValueError: ``classes`` does not hold one class for each deployed district.
     """
-    closed, unreasoned = _no_school_schools(timeline)
+    closed, unreasoned = _no_school_schools(timeline, morning=morning)
     if _other_directory(timeline, model):
         if closed:
             raise ServeError(f"the day timeline of {timeline.day} indexes another directory")
@@ -3781,16 +3804,20 @@ def closed_private(
     timeline: DayTimeline,
     model: ServeModel,
     classes: Mapping[int, WeatherClass | None] | None = None,
+    *,
+    morning: int | None = None,
 ) -> frozenset[int]:
-    """The served private schools (directory positions) that ended the timeline's day closed or
-    remote for a weather reason, or with no reason named on a day the school's weather class
-    was an alert class (``classes``, by directory position; a school whose class is not known
-    counts only a weather reason). A timeline for another directory gives none
-    (:func:`closed_districts` darkens the pass for it when it shows a closing)."""
+    """The served private schools (directory positions) that showed closed or remote at the
+    morning read's end (minute ``morning`` of the day, local; ``None``: not read) or at the
+    day's last change (:func:`_no_school_schools`), for a weather reason, or with no reason
+    named on a day the school's weather class was an alert class (``classes``, by directory
+    position; a school whose class is not known counts only a weather reason). A timeline for
+    another directory gives none (:func:`closed_districts` darkens the pass for it when it
+    shows a closing)."""
     private = model.private
     if private is None or _other_directory(timeline, model):
         return frozenset()
     served = frozenset(private.positions.tolist())
-    closed, unreasoned = _no_school_schools(timeline, served)
+    closed, unreasoned = _no_school_schools(timeline, served, morning)
     known = classes if classes is not None else {}
     return frozenset(closed | {s for s in unreasoned if _alerted(known.get(s))})

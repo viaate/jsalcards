@@ -215,6 +215,30 @@ def test_a_school_said_open_drops_to_the_floor() -> None:
     assert usual.p_no_school > 0.3
 
 
+def test_a_private_school_closed_in_the_morning_counts_though_its_line_went_dark() -> None:
+    """SYNTHETIC: as a district's schools, a private school counts when it showed closed or
+    remote at the morning read's end (09:30) or at the day's last change, each view with its
+    own reason: school 7 closed for snow at 05:00 and went dark at 18:00 (the next day's line
+    took its place), school 8 closed with no reason named and went dark too (it counts under
+    an alert class only), school 9 was taken back at 08:00 (it does not count)."""
+    model = build_model(world.directory(), world.model(), world.CONFIG, chicago)
+    closed, dark = Status.CLOSED, None
+    timeline = world.changes_timeline(
+        {
+            7: ((300, closed, Reason.WINTER_STORM), (1080, dark, None)),
+            8: ((300, closed, None), (1080, dark, None)),
+            9: ((300, closed, Reason.WINTER_STORM), (480, dark, None)),
+        },
+        day=date(2026, 1, 5),
+    )
+    morning = 9 * 60 + 30
+    assert closed_private(timeline, model, morning=morning) == {7}
+    assert closed_private(timeline, model, {8: WeatherClass.ADVISORY}, morning=morning) == {7, 8}
+    assert closed_private(timeline, model, {8: WeatherClass.NONE}, morning=morning) == {7}
+    # The last change alone (the rule before Dec 15, 2026) reads every one of them dark.
+    assert closed_private(timeline, model, {8: WeatherClass.ADVISORY}) == frozenset()
+
+
 def test_the_day_after_a_private_school_closed() -> None:
     model = build_model(world.directory(), world.model(), world.CONFIG, chicago)
     timeline = DayTimeline(

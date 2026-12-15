@@ -160,7 +160,11 @@ winter storm warning or advisory for the area.
   sentence is true of the labeled days, not of every warning the weather service issues.
 - The day after a closing comes from the live ingest's day timeline for the school day
   before (`live/days/<day>.json` on the live host): a district at least half of whose
-  schools ended that day closed or remote for weather. A closing that names a weather reason
+  schools showed closed or remote for weather at the morning read's end (09:30 local,
+  `labels.read_until`) or at that day's last change, each view with its own reason, as the
+  record counts a day off (Dec 15, 2026: before, the last change alone, so a district whose
+  source put the next day's line in place of the day's before midnight, a dark last change,
+  was not counted; private schools the same). A closing that names a weather reason
   counts on any day; one that names no reason counts on a day the district's weather class
   was an alert class, as the labels count it (`labels.weather_positive`; Dec 14, 2026: before,
   it never counted, so on Dec 14 only 2 of the 192 districts closed were flagged). The
@@ -5059,6 +5063,22 @@ competitor job changes. A replay of Dec 14-15 through `forecast_file` (the 15:07
 the Dec 14 day timeline): the day after counts 181 districts closed Monday (149 in Missouri; 2
 before the no-reason rule), Tuesday serves 32% to the 149, and no other of the 36,454 chances or
 late starts moves.
+
+**The day off a source took back (Dec 15, 2026: the lead's ruling, the serving flag only).** The
+passes of Dec 15 served 1% for Tuesday to 28 Missouri districts that closed Monday: their source
+swapped Monday's line for Tuesday's before Monday's local midnight, the live history recorded a
+dark change for Monday, and the flag read each school's last change alone. The flag now reads
+each school's status at the morning read's end (09:30 local) as well as at the day's last change,
+as the record's own `no_school_units` does (`serve._no_school_schools`, `closed_districts` and
+`closed_private` take the minute, `serve.morning_minute`: the labels' `read_until`, the minute
+`record.morning_end` reads, taken from the settings since no pass reads the record;
+`cli._closed_on`, the day-after line and the drill's `after` pass it). A replay of the 06:07Z Dec 15 inputs and the Dec 14 day timeline through
+`forecast_file`: the day after counts 182 districts closed Monday (152 before), 150 Missouri
+districts take the record for Tuesday (122 before: the 28 move from 1% to 32%, none leaves it),
+5 Missouri districts with no winter class at Monday's snapshot stay at 1%, and no other chance or
+late start moves (two Arkansas districts' 1% now reads as a borrowed `none_after`, the same
+number). The labels (`live_labels.lit_of`) still read the last change, and the live history's
+ingest still records the dark change: a follow-up decides both.
 
 **The count** (`snowlight/predict/day_after.py`; `uv run snowlight predict day-after-level
 --weather <labels folder>/weather.parquet [--check]`). From `mo-days-ed1.csv` (the committed,

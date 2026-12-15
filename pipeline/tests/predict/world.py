@@ -284,6 +284,34 @@ def timeline(stamp: DirectoryStamp = STAMP) -> DayTimeline:
     )
 
 
+type Change = tuple[int, Status | None, Reason | None]
+"""A change of a school's status: its minute of the day (local), status and reason."""
+
+
+def changes_timeline(
+    changes: dict[int, tuple[Change, ...]], day: date = date(2026, 1, 6)
+) -> DayTimeline:
+    """SYNTHETIC: a day timeline of these schools' changes (school index to its changes, in
+    order), of this world's directory."""
+    schools = sorted(changes)
+    runs = [changes[school] for school in schools]
+    return DayTimeline(
+        schema_version=1,
+        day=day,
+        generated_at=utc(f"{day.isoformat()}T23:00:00"),
+        directory=STAMP,
+        content_sha256=None,
+        final=False,
+        gaps=tuple(s - (schools[i - 1] + 1 if i else 0) for i, s in enumerate(schools)),
+        counts=tuple(len(run) for run in runs),
+        minutes=tuple(minute for run in runs for minute, _, _ in run),
+        statuses=tuple(status for run in runs for _, status, _ in run),
+        reasons=tuple(reason for run in runs for _, _, reason in run),
+        shifts=(),
+        clocks=(),
+    )
+
+
 def before_alert_out(data: bytes) -> bytes:
     """A predictions file's bytes as the code before ``why.alert_out`` (Dec 14, 2026) wrote
     them: every day's flag cleared, districts' and private schools' (their shared outlooks

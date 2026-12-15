@@ -220,6 +220,7 @@ from snowlight.predict.serve import (
     district_classes,
     follow_note,
     forecast_file,
+    morning_minute,
     pass_days,
     reached_by,
     school_classes,
@@ -3471,13 +3472,17 @@ def _closed_on(  # noqa: PLR0913 - the pass, its model, the days read and the al
     not validate darkens the pass: a chance is never published from fewer inputs.
     ``timelines`` keeps the days read, so the districts and the schools read each day once.
 
-    A closing with no reason named counts on a day the unit's weather class was an alert class
-    (the label rule). A district's class is the one the passes took at its snapshot, 9 PM the
-    evening before (the state's snapshot record, as the labels read it); a private school's is
-    its class from the alerts the pass still remembers (``events``, as known at ``now``), since
-    no snapshot holds private schools. A class not known counts only a weather reason.
-    ``alerted``: only the districts closed under an alert class that day (the day after a
-    winter closing that a state's record counts, ``model.day_after``)."""
+    A school counts as closed when it showed closed or remote at the morning read's end (09:30
+    local, :func:`snowlight.predict.serve.morning_minute`) or at the day's last change, as the
+    labels' record counts a day off: a source that swaps a day's line for the next day's before
+    midnight takes the day's status back at its last change. A closing with no reason named
+    counts on a day the unit's weather class was an alert class (the label rule). A district's
+    class is the one the passes took at its snapshot, 9 PM the evening before (the state's
+    snapshot record, as the labels read it); a private school's is its class from the alerts
+    the pass still remembers (``events``, as known at ``now``), since no snapshot holds private
+    schools. A class not known counts only a weather reason. ``alerted``: only the districts
+    closed under an alert class that day (the day after a winter closing that a state's record
+    counts, ``model.day_after``)."""
     read = timelines if timelines is not None else {}
     config = run.config
     window = _window(run)
@@ -3526,10 +3531,11 @@ def _closed_on(  # noqa: PLR0913 - the pass, its model, the days read and the al
         if timeline is None:
             return None
         share = config.weather.covered_share
+        morning = morning_minute(config.labels)
         if private:
-            return closed_private(timeline, model, private_classes_on(day))
+            return closed_private(timeline, model, private_classes_on(day), morning=morning)
         classes = _district_classes_on(run, model, day)
-        return closed_districts(timeline, model, share, classes, alerted=alerted)
+        return closed_districts(timeline, model, share, classes, alerted=alerted, morning=morning)
 
     return closed
 
@@ -3568,6 +3574,7 @@ def _day_after_note(
     many of those are later days). No line where no unit had the days before off (no day
     timeline) and no day is served from a record."""
     share = run.config.weather.covered_share
+    morning = morning_minute(run.config.labels)
     parts: list[str] = []
     said = False
     for d, day in enumerate(made.days):
@@ -3577,7 +3584,11 @@ def _day_after_note(
         timeline = timelines.get(before)
         said = said or timeline is not None
         try:
-            named = len(closed_districts(timeline, model, share)) if timeline is not None else 0
+            named = (
+                len(closed_districts(timeline, model, share, morning=morning))
+                if timeline is not None
+                else 0
+            )
         except ServeError:
             named = 0
         known = sum(1 for found in _district_classes_on(run, model, before) if found is not None)

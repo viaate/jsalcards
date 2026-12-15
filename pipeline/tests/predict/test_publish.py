@@ -36,6 +36,7 @@ from snowlight.predict.publish import (
 from snowlight.predict.serve import DeployedDirectory
 from snowlight.schemas.directory import DirectoryEdition, written_edition
 from snowlight.schemas.predictions import Forecast, PredictionsFile
+from snowlight.schemas.vocab import Reason, Status
 from snowlight.sources.nws.alerts import ActiveFeed, parse_active
 
 SETTINGS = world.CONFIG.serve
@@ -463,6 +464,29 @@ def test_a_pass_says_how_its_day_after_was_counted(capsys: pytest.CaptureFixture
         f" known for 5 of 5), {recorded} from a state's record; 0 alert days from a state's"
         " record (0 after a day with no school)"
     ]
+
+
+def test_a_pass_counts_a_closing_the_morning_saw_though_its_line_went_dark(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """SYNTHETIC: the pass reads each school's status at the morning read's end (09:30, the
+    labels' read window) as well as at the day's last change: district 2's school and private
+    school 7 closed for snow at 05:00 and went dark at 18:00, when the source swapped the day's
+    line for the next day's. Both had the day off, and the pass's line counts the district."""
+    host = MemoryHost()
+    snow = Reason.WINTER_STORM
+    host.files["v1/live/days/2026-01-06.json"] = world.changes_timeline({
+        2: ((300, Status.CLOSED, snow), (1080, None, None)),
+        7: ((300, Status.CLOSED, snow), (1080, None, None)),
+    }).to_json_bytes()  # fmt: skip
+    run = make_pass(host, directory=world.directory())
+    built = run.serve_model(world.directory())
+    assert cli._closed_on(run, built)(date(2026, 1, 6)) == frozenset({2})
+    assert cli._closed_on(run, built, private=True)(date(2026, 1, 6)) == frozenset({7})
+    assert cli.one_pass(run) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if "day after:" in line]
+    assert len(lines) == 1
+    assert "2026-01-07: 1 closed 2026-01-06 (1 naming a reason;" in lines[0]
 
 
 def test_the_stamp_is_made_from_the_file_s_own_bytes() -> None:
