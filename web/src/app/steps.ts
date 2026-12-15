@@ -402,7 +402,8 @@ export function stepsView(input: StepsInput): PlainWhyView | null {
  * A storm-class day the test step moved (stage 2, DESIGN2 5.1): the rows of the chance without
  * the step (every forecast row and its "does not change" sentence as they are), then the step's
  * row after every other one, so the rows still add up to the chance shown. The step is never a
- * headline pick: where it moved the chance most, the headline says the parts add up.
+ * headline pick: where it moved the chance most, the headline says the parts add up. A state's
+ * own record of an alert day takes the step as a class day does.
  */
 function trialView(
   input: StepsInput,
@@ -410,7 +411,12 @@ function trialView(
   percent: number,
 ): PlainWhyView | null {
   const why = input.detail.why;
-  if (why?.base.kind !== 'class') return null;
+  if (why === null) return null;
+  const base = why.base;
+  const alertDay =
+    base.kind === 'class' ||
+    (base.kind === 'state_record' && (base.alert ?? base.weather ?? null) !== null);
+  if (!alertDay) return null;
   const reasons = why.reasons.slice(0, -1);
   const a = percent - step.points;
   if (a < 1 || a > 99) return null;
@@ -1063,7 +1069,12 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   // where it counted none), and says truly whether that record made the chance: a district's
   // own days of an alert or weather did; a pool's did not; any other day's chance does not come
   // from storm warning days.
-  const counted = base.kind === 'alert' || base.kind === 'pooled' ? base.alert : null;
+  const counted =
+    base.kind === 'alert' || base.kind === 'pooled'
+      ? base.alert
+      : base.kind === 'state_record'
+        ? (base.alert ?? null)
+        : null;
   const named = counted ?? weather;
   const klass: StepClass = named === null ? 'warning' : (CLASS_OF[named] ?? 'warning');
   if (named !== null && CLASS_OF[named] === undefined) return null;
@@ -1072,8 +1083,13 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   // A winter alert is out now, though none counts for this day: never "none is out".
   const out = why.alertOut === true;
   const calm = (): string | null => (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
+  // A pool's or a state's record is not the district's own days: they did not make the chance.
   const ending: 'storm' | 'ordinary' | 'alert' =
-    named === null ? 'ordinary' : base.kind === 'pooled' ? 'storm' : 'alert';
+    named === null
+      ? 'ordinary'
+      : base.kind === 'pooled' || base.kind === 'state_record'
+        ? 'storm'
+        : 'alert';
   // The start's title names the alert or the calm day, so its line does not say it again.
   switch (base.kind) {
     case 'alert':
@@ -1095,11 +1111,30 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       reason = base.borrowed ? null : named === null ? calm() : headline.alertDays(named, p);
       break;
     }
-    case 'state_record':
-      // The day after a winter closing, from the state's own school records.
-      text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)}`;
-      reason = headline.afterRecord(base.state, p);
+    case 'state_record': {
+      // The state's own school records: of an alert class's days, or of the day after; an ice
+      // storm or blizzard warning day at its advisory days' share says it starts no lower.
+      const after = base.after === true;
+      if (
+        base.floor === 'advisory' &&
+        (base.alert === 'ice_storm_warning' || base.alert === 'blizzard_warning')
+      ) {
+        text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(base.alert)}`;
+        reason = headline.floorRecord(base.state, base.alert, after, p);
+        break;
+      }
+      const day = base.alert ?? base.weather ?? null;
+      if (day === 'ice_storm_warning' || day === 'blizzard_warning') return null;
+      text =
+        day === null
+          ? `${row.ordRecord(base.state)} ${row.ordShare(p, false)}`
+          : `${row.ordRecordAlert(base.state, day, after)} ${row.ordShare(p, false)}`;
+      reason =
+        day === null
+          ? headline.afterRecord(base.state, p)
+          : headline.alertRecord(base.state, day, after, p);
       break;
+    }
   }
   const title =
     named !== null

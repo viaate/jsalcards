@@ -76,6 +76,53 @@ function forms(): string[] {
       ),
     );
   }
+  // Missouri's alert days from its own record: every class it serves, first and later days.
+  for (const p of [39, 66, 75, 77, 96, 98]) {
+    for (const named of ['advisory', 'cold', 'winter_storm_warning'] as const) {
+      for (const after of [false, true]) {
+        out.push(
+          headline.alertRecord('MO', named, after, p),
+          `${row.ordRecordAlert('MO', named, after)} ${row.ordShare(p, false)}`,
+          chanceFormat.baseReason(
+            {
+              kind: 'state_record',
+              points: p,
+              state: 'MO',
+              ...(named === 'winter_storm_warning' ? { alert: named } : { weather: named }),
+              ...(after ? { after: true as const } : {}),
+              borrowed: false,
+              live: false,
+            },
+            'Riverside',
+          ),
+        );
+      }
+    }
+  }
+  // An ice storm or blizzard warning day at the record's advisory days' share.
+  for (const p of [39, 66]) {
+    for (const alert of ['ice_storm_warning', 'blizzard_warning'] as const) {
+      for (const after of [false, true]) {
+        out.push(
+          headline.floorRecord('MO', alert, after, p),
+          `${row.ordRecordAlert('MO', 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(alert)}`,
+          chanceFormat.baseReason(
+            {
+              kind: 'state_record',
+              points: p,
+              state: 'MO',
+              alert,
+              ...(after ? { after: true as const } : {}),
+              floor: 'advisory',
+              borrowed: false,
+              live: false,
+            },
+            'Riverside',
+          ),
+        );
+      }
+    }
+  }
   out.push(build.startCalmOut);
   for (const text of [row.offAll, row.unread, row.limit, row.noPast, row.coldDay, row.blizzard]) {
     out.push(text);

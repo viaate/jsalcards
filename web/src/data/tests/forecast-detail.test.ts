@@ -792,13 +792,99 @@ describe('the day after a winter closing, from a state’s own school records', 
     for (const base of [
       { state: 'KS' },
       { state: undefined },
-      { alert: 'winter_storm_warning' },
-      { weather: 'advisory' },
       { borrowed: true },
       { live: true },
+      // A state record's alert day names one alert class it counts, and only those.
+      { alert: 'ice_storm_warning' },
+      { alert: 'winter_weather_advisory' },
+      { weather: 'lake_snow' },
+      { alert: 'winter_storm_warning', weather: 'advisory' },
+      // A later day is an alert day's; a flag that is there is a boolean.
+      { after: true },
+      { weather: 'advisory', after: 'yes' },
     ]) {
       expect(read(record(base)).why).toBeNull();
     }
+  });
+
+  it('reads an alert day from a state’s record, its later days said', () => {
+    expect(read(record({ weather: 'advisory' })).why?.base).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      weather: 'advisory',
+      borrowed: false,
+      live: false,
+    });
+    expect(read(record({ alert: 'winter_storm_warning', after: true })).why?.base).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      alert: 'winter_storm_warning',
+      after: true,
+      borrowed: false,
+      live: false,
+    });
+    expect(read(record({ weather: 'cold', after: false })).why?.base).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      weather: 'cold',
+      borrowed: false,
+      live: false,
+    });
+  });
+
+  it('reads an ice storm or blizzard warning day at the record’s advisory days’ share', () => {
+    expect(
+      read(record({ alert: 'ice_storm_warning', after: true, floor: 'advisory' })).why?.base,
+    ).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      alert: 'ice_storm_warning',
+      after: true,
+      floor: 'advisory',
+      borrowed: false,
+      live: false,
+    });
+    expect(read(record({ alert: 'blizzard_warning', floor: 'advisory' })).why?.base).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      alert: 'blizzard_warning',
+      floor: 'advisory',
+      borrowed: false,
+      live: false,
+    });
+    // The floor is an ice storm or blizzard warning day's, of advisory days only.
+    for (const base of [
+      { alert: 'winter_storm_warning', floor: 'advisory' },
+      { weather: 'advisory', floor: 'advisory' },
+      { floor: 'advisory' },
+      { alert: 'ice_storm_warning', floor: 'cold' },
+    ]) {
+      expect(read(record(base)).why).toBeNull();
+    }
+  });
+
+  it('reads the test step on a state record’s alert day, never on its day after', () => {
+    const step = { kind: 'trial', points: -6, state: 'MO', days: 3 };
+    const alert = read({
+      ...record({ weather: 'advisory' }),
+      p_no_school: 0.26,
+      why: {
+        base: { kind: 'state_record', points: 32, state: 'MO', weather: 'advisory' },
+        reasons: [step],
+      },
+    });
+    expect(alert.why?.reasons.map((item) => item.kind)).toEqual(['trial']);
+    const after = read({
+      ...record({}),
+      p_no_school: 0.26,
+      why: { base: { kind: 'state_record', points: 32, state: 'MO' }, reasons: [step] },
+    });
+    expect(after.why).toBeNull();
   });
 
   it('reads no words from a pooled base that names a state’s record (a file it never got)', () => {

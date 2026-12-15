@@ -465,6 +465,66 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
+  it('says a Missouri alert day comes from the state’s own list of school days lost to weather', () => {
+    const record = (base: object): WhyDetail =>
+      ({
+        base: { kind: 'state_record', state: 'MO', borrowed: false, live: false, ...base },
+        reasons: [],
+      }) as unknown as WhyDetail;
+    const first = stepsView(input(record({ points: 39, weather: 'advisory' }), 0.39));
+    expect(first?.headline).toBe(
+      'A winter advisory is out. In Missouri, more than 1 in 3 districts have no school on days like this.',
+    );
+    expect(first?.rows).toEqual([
+      {
+        key: 'start',
+        number: '39%',
+        points: 39,
+        title: 'Winter advisory',
+        text: 'This chance comes from Missouri’s own list of school days lost to weather. Those are winter advisory days. More than 1 in 3 of those days had no school.',
+        parts: null,
+      },
+    ]);
+    if (first !== null) readsPlain(first);
+    const later = stepsView(
+      input(record({ points: 98, alert: 'winter_storm_warning', after: true }), 0.98),
+    );
+    expect(later?.headline).toBe(
+      'School was off the day before. A winter storm warning is out. In Missouri, 49 in 50 districts have no school on days like this.',
+    );
+    expect(later?.rows[0]?.title).toBe('Winter storm warning');
+    expect(later?.rows[0]?.text).toBe(
+      'This chance comes from Missouri’s own list of school days lost to weather. Those are days with a winter storm warning, right after a day with no school. 49 in 50 of those days had no school.',
+    );
+    if (later !== null) readsPlain(later);
+    const cold = stepsView(input(record({ points: 77, weather: 'cold' }), 0.77));
+    expect(cold?.rows[0]?.text).toBe(
+      'This chance comes from Missouri’s own list of school days lost to weather. Those are cold warning days. More than 3 in 4 of those days had no school.',
+    );
+    expect(cold?.headline).toContain('A cold warning is out.');
+    // An ice storm warning day at the record's advisory days' share: it starts no lower.
+    const ice = stepsView(
+      input(
+        record({ points: 66, alert: 'ice_storm_warning', after: true, floor: 'advisory' }),
+        0.66,
+      ),
+    );
+    expect(ice?.headline).toBe(
+      'School was off the day before. An ice storm warning is out. It starts no lower than a winter advisory day like this. In Missouri, more than 3 in 5 districts have no school on those days.',
+    );
+    expect(ice?.rows[0]?.title).toBe('Ice storm warning');
+    expect(ice?.rows[0]?.text).toBe(
+      'This chance comes from Missouri’s own list of school days lost to weather. Those are winter advisory days, right after a day with no school. More than 3 in 5 of those days had no school. A day with an ice storm warning starts no lower.',
+    );
+    if (ice !== null) readsPlain(ice);
+    const blizzard = stepsView(
+      input(record({ points: 39, alert: 'blizzard_warning', floor: 'advisory' }), 0.39),
+    );
+    expect(blizzard?.rows[0]?.text).toContain('A day with a blizzard warning starts no lower.');
+    expect(blizzard?.headline).toContain('A blizzard warning is out.');
+    if (blizzard !== null) readsPlain(blizzard);
+  });
+
   it('shows no why where the published parts do not add to the chance', () => {
     expect(stepsView(input(classDay(30, [], WAIT), 0.31))).toBeNull();
     // A line it cannot say and no fallback.
@@ -1469,6 +1529,36 @@ describe('the test step (stage 2)', () => {
     expect(fallback?.total.number).toBe('17%');
     if (fallback !== null) readsPlain(fallback);
     if (fallback !== null) expect(strings(fallback).flatMap(unnamedDenials)).toEqual([]);
+  });
+
+  it('shows the step after a Missouri alert day’s start row from the state’s own list', () => {
+    const record = {
+      base: {
+        kind: 'state_record',
+        points: 39,
+        state: 'MO',
+        weather: 'advisory',
+        borrowed: false,
+        live: false,
+      },
+      reasons: [],
+    } as unknown as WhyDetail;
+    const without = input(record, 0.39);
+    const a = stepsView(without);
+    const c = stepsView(withStep(without, -6));
+    expect(a).not.toBeNull();
+    if (a === null || c === null) throw new Error('no view');
+    expect(c.rows.slice(0, -1)).toEqual(a.rows);
+    expect(c.rows[0]?.text).toContain('Missouri’s own list of school days lost to weather');
+    expect(c.rows.at(-1)?.key).toBe('trial');
+    expect(c.total.number).toBe('33%');
+    readsPlain(c);
+    // The day after a closing has no alert class: C never takes it, so no view with a step.
+    const after = {
+      base: { kind: 'state_record', points: 32, state: 'MO', borrowed: false, live: false },
+      reasons: [],
+    } as unknown as WhyDetail;
+    expect(stepsView(withStep(input(after, 0.32), 4))).toBeNull();
   });
 
   it('keeps a blizzard day’s "does not change" line beside a step, and waits at fc 0 with one', () => {

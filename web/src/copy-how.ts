@@ -39,6 +39,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'Each kind of alert day has its own start. Every district starts at the same chance for the same kind of day. The school’s page shows it.',
       'We set these starts from past school closing lists. Most of those lists were kept on storm mornings, so we fix for that.',
       'This winter’s storms can move these starts. If they do, the school’s page says so.',
+      'Missouri is different. The state sent us its list of school days lost to weather. That list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. A day right after a day with no school starts higher. How often storms come does not change these starts. On a day with an advisory, the forecast can still move the start. It does not move the other two. Some days have an ice storm or blizzard warning. They start no lower than a day with an advisory. The list leaves out days most schools there have off, like the winter break. On those days, we start as we do in other states.',
     ]),
     section('How often storms come', [
       'Places that get lots of storm alerts start lower. Places that get few start higher. A place used to storms closes less for each one.',
@@ -95,9 +96,9 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'From 9 PM the evening before, the National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast.',
+      'From 9 PM the evening before, the National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. That chance is as it would be without a state’s own list.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
-      'Missouri is different the next day after school was off for a storm. The state sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. We use it when school was off under a winter alert and the next day has none. This chance can be higher than a winter advisory day’s.',
+      'Missouri is different the next day after school was off for a storm. The state sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. We use it when school was off under a winter alert and the next day has none. It starts lower than a day with a winter advisory there.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [

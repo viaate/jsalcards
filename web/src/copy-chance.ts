@@ -208,6 +208,27 @@ const RECORD_STATE_NAMES = { MO: 'Missouri' } as const;
 /** A state whose own school records count the day after a winter closing. */
 export type RecordState = keyof typeof RECORD_STATE_NAMES;
 
+/** The days of an alert class a state's record counts, as a sentence names them. */
+const RECORD_DAYS = {
+  winter_storm_warning: 'days with a winter storm warning',
+  advisory: 'winter advisory days',
+  cold: 'cold warning days',
+} as const;
+
+/** The alert a state record's alert day names, and the weather of a class that mixes codes. */
+export type RecordAlert = 'winter_storm_warning';
+export type RecordWeather = 'advisory' | 'cold';
+/** The alerts whose days start no lower than a state record's advisory days (the class order). */
+export type FloorAlert = 'ice_storm_warning' | 'blizzard_warning';
+
+function recordName(state: RecordState): string {
+  return RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
+}
+
+function recordDays(named: RecordAlert | RecordWeather): string {
+  return RECORD_DAYS[checkKey(RECORD_DAYS, named, 'alert')];
+}
+
 /** The private schools a private school's pooled base counts (contract C3), around its name. */
 const PRIVATE_POOLS = {
   nearby: (school: string) => `Private schools near ${school}`,
@@ -268,10 +289,19 @@ export type BaseInput =
       readonly of?: 'districts' | 'private_schools';
     }
   | {
-      /** The day after a winter closing, counted over this state's own school records. */
+      /**
+       * Counted over this state's own school records: the day after a winter closing, or with
+       * an alert or a weather a day of that alert class (`after`: right after a day with no
+       * school).
+       */
       readonly kind: 'state_record';
       readonly points: number;
       readonly state: RecordState;
+      readonly alert?: RecordAlert | FloorAlert;
+      readonly weather?: RecordWeather;
+      readonly after?: true;
+      /** The days counted are winter advisory days, which this alert's day starts no lower than. */
+      readonly floor?: 'advisory';
       readonly borrowed: false;
       readonly live: false;
     }
@@ -900,8 +930,13 @@ function baseReason(input: BaseInput, district: string): string {
         : `After ${snowDay}, ${district} ${extreme} stayed closed or went remote the next day.`;
     case 'similar_days':
       return input.borrowed ? lent(district, null) : closed(district, null, false);
-    case 'state_record':
-      return afterRecord(input.state, percent);
+    case 'state_record': {
+      const named = input.alert ?? input.weather ?? null;
+      if (named === null) return afterRecord(input.state, percent);
+      return input.floor === 'advisory'
+        ? floorRecord(input.state, input.after === true, percent)
+        : alertRecord(input.state, input.after === true, percent);
+    }
     case 'pooled': {
       const pools = input.of === 'private_schools' ? PRIVATE_POOLS : POOLS;
       const who = pools[checkKey(pools, input.scope, 'pool')](district);
@@ -920,6 +955,27 @@ function baseReason(input: BaseInput, district: string): string {
 function afterRecord(state: RecordState, percent: number): string {
   const name = RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
   return `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
+}
+
+/**
+ * An alert day from a state's own school records: "In Missouri, more than 1 in 3 districts had no
+ * school on days like this." True to the whole percent (:func:`levelShare`); a later day says the
+ * days counted came right after a day with no school.
+ */
+function alertRecord(state: RecordState, after: boolean, percent: number): string {
+  // The alert is said by the start's title and line: here only the share.
+  const said = `In ${recordName(state)}, ${levelShare(percent)} districts had no school on days like this.`;
+  return after ? `${said} Those days came right after a day with no school.` : said;
+}
+
+/**
+ * An ice storm or blizzard warning day at a state record's advisory days' share, which it starts
+ * no lower than: "It starts no lower than a winter advisory day like this. In Missouri, more than
+ * 3 in 5 districts had no school on those days."
+ */
+function floorRecord(state: RecordState, after: boolean, percent: number): string {
+  const said = `It starts no lower than a winter advisory day like this. In ${recordName(state)}, ${levelShare(percent)} districts had no school on those days.`;
+  return after ? `${said} Those days came right after a day with no school.` : said;
 }
 
 /**
@@ -1661,6 +1717,21 @@ const headline = {
    * the next day ("more than 3 in 10" at 32%, true to the whole percent). */
   afterRecord: (state: RecordState, p: number) =>
     `School was closed or remote for winter weather the day before. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school the next day too.`,
+  /** An alert day from a state's own school records (a ``state_record`` base with an alert or
+   * a weather): the alert, and how often that state's districts have no school on such days
+   * ("more than 1 in 3" at 39%, true to the whole percent). */
+  alertRecord: (
+    state: RecordState,
+    named: RecordAlert | RecordWeather,
+    after: boolean,
+    p: number,
+  ) =>
+    `${after ? 'School was off the day before. ' : ''}${anAlert(alertOf(named))} is out. In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
+  /** An ice storm or blizzard warning day at a state record's advisory days' share (its
+   * ``floor``): the alert, how often that state's districts have no school on advisory days like
+   * it, and that this day starts no lower. */
+  floorRecord: (state: RecordState, alert: FloorAlert, after: boolean, p: number) =>
+    `${after ? 'School was off the day before. ' : ''}${anAlert(alertOf(alert))} is out. It starts no lower than a winter advisory day like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on those days.`,
 };
 
 /** The rows' sentences (WHY-PLAIN 3d), `{end}` filled by the caller's clock. */
@@ -1766,6 +1837,13 @@ const row = {
   /** The day after a winter closing, from a state's own school records. */
   ordRecord: (state: RecordState) =>
     `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school.`,
+  /** An alert day from a state's own school records: where the chance comes from, and which
+   * days ("Those are winter advisory days, right after a day with no school."). */
+  ordRecordAlert: (state: RecordState, named: RecordAlert | RecordWeather, after: boolean) =>
+    `This chance comes from ${recordName(state)}’s own list of school days lost to weather. Those are ${recordDays(named)}${after ? ', right after a day with no school' : ''}.`,
+  /** An ice storm or blizzard warning day at a state record's advisory days' share: the day
+   * starts no lower ("A day with an ice storm warning starts no lower."). */
+  ordFloor: (alert: FloorAlert) => `A day with ${withArticle(alertOf(alert))} starts no lower.`,
   ordAlert: (alert: string) => `Those are days with ${withArticle(alertOf(alert))}.`,
   ordShare: (points: number, own: boolean) =>
     own

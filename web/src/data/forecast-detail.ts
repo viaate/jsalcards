@@ -40,6 +40,11 @@ const STANDINGS = ['usual', 'more', 'fewer'] as const;
 /** The states whose own school records count the day after a winter closing (a
  * `state_record` base's `state`). */
 const RECORD_STATES = ['MO'] as const;
+/** The alert, or the weather of a class that mixes codes, a state record's alert day names. */
+const RECORD_ALERTS = ['winter_storm_warning'] as const;
+const RECORD_WEATHERS = ['advisory', 'cold'] as const;
+/** The alerts whose days start no lower than a state record's advisory days (its `floor`). */
+const FLOOR_ALERTS = ['ice_storm_warning', 'blizzard_warning'] as const;
 const ALERTS: readonly AlertKind[] = [
   'winter_storm_warning',
   'winter_weather_advisory',
@@ -126,13 +131,20 @@ export type BaseDetail =
     }
   | {
       /**
-       * The day comes right after a day the district had no school under a winter alert, with
-       * no alert class of its own: the days counted are such days in this state's own school
-       * records.
+       * The days counted are this state's own school records. With no alert and no weather:
+       * the day comes right after a day the district had no school under a winter alert, with
+       * no alert class of its own. With one: a day of that alert class, `after` when the
+       * district had no school the school day before.
        */
       readonly kind: 'state_record';
       readonly points: number;
       readonly state: RecordState;
+      readonly alert?: (typeof RECORD_ALERTS)[number] | (typeof FLOOR_ALERTS)[number];
+      readonly weather?: (typeof RECORD_WEATHERS)[number];
+      readonly after?: true;
+      /** The days counted are winter advisory days, which this ice storm or blizzard warning
+       * day starts no lower than. */
+      readonly floor?: 'advisory';
       readonly borrowed: false;
       readonly live: false;
     }
@@ -567,11 +579,33 @@ function baseOf(value: unknown): BaseDetail | null {
       };
     }
     case 'state_record': {
-      // A state's record of the day after names that state's days like this, nothing else.
+      // A state's record names its days by one alert or one weather, or by none (the day after).
+      // An ice storm or blizzard warning day at the record's advisory days' share names its
+      // alert and the floor.
       const state = RECORD_STATES.find((item) => item === base.state);
-      if (state === undefined || lent || live || named !== null) return null;
-      if ((base.alert ?? null) !== null) return null;
-      return { kind: 'state_record', points, state, borrowed: false, live: false };
+      const floor = base.floor ?? null;
+      if (floor !== null && floor !== 'advisory') return null;
+      const alert = (floor === null ? RECORD_ALERTS : FLOOR_ALERTS).find(
+        (item) => item === base.alert,
+      );
+      const weather = RECORD_WEATHERS.find((item) => item === named);
+      const after = base.after ?? false;
+      if (state === undefined || lent || live || typeof after !== 'boolean') return null;
+      if ((base.alert ?? null) !== null && alert === undefined) return null;
+      if ((named !== null && weather === undefined) || (alert && weather)) return null;
+      if (after && alert === undefined && weather === undefined) return null;
+      if (floor !== null && alert === undefined) return null;
+      return {
+        kind: 'state_record',
+        points,
+        state,
+        ...(alert === undefined ? {} : { alert }),
+        ...(weather === undefined ? {} : { weather }),
+        ...(after ? { after: true as const } : {}),
+        ...(floor === null ? {} : { floor }),
+        borrowed: false,
+        live: false,
+      };
     }
     case 'class': {
       // One name for the day, its alert or its weather, and a standing only a district has.
@@ -775,14 +809,17 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const reasons = list.map((item) => reasonOf(item, context.districts, context));
   if (!reasons.every((item): item is ReasonDetail => item !== null)) return null;
   if (new Set(reasons.map((item) => item.kind)).size !== reasons.length) return null;
-  // The test step is last, on a district's storm-class day only (never with a said-open or
-  // outlook line): anywhere else the sum would not say what the file means.
+  // The test step is last, on a district's storm-class day only, or an alert day from a
+  // state's own list (never with a said-open or outlook line): anywhere else the sum would not
+  // say what the file means.
   const step = reasons.findIndex((item) => item.kind === 'trial');
+  const stormy =
+    (base.kind === 'class' && base.of === 'districts') ||
+    (base.kind === 'state_record' && (base.alert ?? base.weather ?? null) !== null);
   if (
     step !== -1 &&
     (step !== reasons.length - 1 ||
-      base.kind !== 'class' ||
-      base.of !== 'districts' ||
+      !stormy ||
       reasons.some((item) => item.kind === 'said_open' || item.kind === 'outlook'))
   ) {
     return null;
