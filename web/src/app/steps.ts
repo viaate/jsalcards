@@ -1125,13 +1125,15 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       }
       const day = base.alert ?? base.weather ?? null;
       if (day === 'ice_storm_warning' || day === 'blizzard_warning') return null;
+      // Missouri's record of the day after, lent to a district of another state, says so.
+      const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
       text =
         day === null
-          ? `${row.ordRecord(base.state)} ${row.ordShare(p, false)}`
+          ? `${row.ordRecord(base.state)} ${row.ordShare(p, false)}${lent}`
           : `${row.ordRecordAlert(base.state, day, after)} ${row.ordShare(p, false)}`;
       reason =
         day === null
-          ? headline.afterRecord(base.state, p)
+          ? headline.afterRecord(base.state, p, base.borrowed)
           : headline.alertRecord(base.state, day, after, p);
       break;
     }

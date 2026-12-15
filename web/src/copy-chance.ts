@@ -302,7 +302,8 @@ export type BaseInput =
       readonly after?: true;
       /** The days counted are winter advisory days, which this alert's day starts no lower than. */
       readonly floor?: 'advisory';
-      readonly borrowed: false;
+      /** The day after only: this state's record, lent to a district of another state. */
+      readonly borrowed: boolean;
       readonly live: false;
     }
   | {
@@ -932,7 +933,7 @@ function baseReason(input: BaseInput, district: string): string {
       return input.borrowed ? lent(district, null) : closed(district, null, false);
     case 'state_record': {
       const named = input.alert ?? input.weather ?? null;
-      if (named === null) return afterRecord(input.state, percent);
+      if (named === null) return afterRecord(input.state, percent, input.borrowed);
       return input.floor === 'advisory'
         ? floorRecord(input.state, input.after === true, percent)
         : alertRecord(input.state, input.after === true, percent);
@@ -950,11 +951,13 @@ function baseReason(input: BaseInput, district: string): string {
 /**
  * The day after a winter closing, from a state's own school records: "In Missouri, more than 3
  * in 10 districts had no school the next day." True to the whole percent (:func:`levelShare`);
- * the records count the next school day with no new alert.
+ * the records count the next school day with no new alert. `borrowed`: a district of another
+ * state, which takes that state's record, and the sentence says so.
  */
-function afterRecord(state: RecordState, percent: number): string {
+function afterRecord(state: RecordState, percent: number, borrowed: boolean): string {
   const name = RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
-  return `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
+  const said = `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
+  return borrowed ? `${said} ${row.ordLent(state)}` : said;
 }
 
 /**
@@ -1714,9 +1717,12 @@ const headline = {
       : 'School was off the day before.',
   /** The day after a winter closing, from a state's own school records (a ``state_record``
    * base): what happened the day before, and how often that state's districts stay closed
-   * the next day ("more than 3 in 10" at 32%, true to the whole percent). */
-  afterRecord: (state: RecordState, p: number) =>
-    `School was closed or remote for winter weather the day before. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school the next day too.`,
+   * the next day ("more than 3 in 10" at 32%, true to the whole percent). `borrowed`: a
+   * district of another state, told plainly that the number is that state's record. */
+  afterRecord: (state: RecordState, p: number, borrowed = false) =>
+    borrowed
+      ? `School was closed or remote for winter weather the day before. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day too. We use ${recordName(state)}’s number here.`
+      : `School was closed or remote for winter weather the day before. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school the next day too.`,
   /** An alert day from a state's own school records (a ``state_record`` base with an alert or
    * a weather): the alert, and how often that state's districts have no school on such days
    * ("more than 1 in 3" at 39%, true to the whole percent). */
@@ -1837,6 +1843,8 @@ const row = {
   /** The day after a winter closing, from a state's own school records. */
   ordRecord: (state: RecordState) =>
     `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school.`,
+  /** A state's record of the day after, lent to a district of another state. */
+  ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
   /** An alert day from a state's own school records: where the chance comes from, and which
    * days ("Those are winter advisory days, right after a day with no school."). */
   ordRecordAlert: (state: RecordState, named: RecordAlert | RecordWeather, after: boolean) =>

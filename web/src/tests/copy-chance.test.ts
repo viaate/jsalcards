@@ -69,12 +69,19 @@ function forms(): string[] {
   out.push(headline.calmOut(true) ?? '', headline.afterOut(), headline.afterOut(true));
   for (const p of [12, 32, 33, 50, 75]) {
     out.push(headline.afterRecord('MO', p), `${row.ordRecord('MO')} ${row.ordShare(p, false)}`);
+    // Lent to a district of another state.
     out.push(
-      chanceFormat.baseReason(
-        { kind: 'state_record', points: p, state: 'MO', borrowed: false, live: false },
-        'Riverside',
-      ),
+      headline.afterRecord('MO', p, true),
+      `${row.ordRecord('MO')} ${row.ordShare(p, false)} ${row.ordLent('MO')}`,
     );
+    for (const borrowed of [false, true]) {
+      out.push(
+        chanceFormat.baseReason(
+          { kind: 'state_record', points: p, state: 'MO', borrowed, live: false },
+          'Riverside',
+        ),
+      );
+    }
   }
   // Missouri's alert days from its own record: every class it serves, first and later days.
   for (const p of [39, 66, 75, 77, 96, 98]) {

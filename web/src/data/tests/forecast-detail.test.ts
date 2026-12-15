@@ -792,7 +792,7 @@ describe('the day after a winter closing, from a state’s own school records', 
     for (const base of [
       { state: 'KS' },
       { state: undefined },
-      { borrowed: true },
+      { borrowed: 'yes' },
       { live: true },
       // A state record's alert day names one alert class it counts, and only those.
       { alert: 'ice_storm_warning' },
@@ -802,6 +802,27 @@ describe('the day after a winter closing, from a state’s own school records', 
       // A later day is an alert day's; a flag that is there is a boolean.
       { after: true },
       { weather: 'advisory', after: 'yes' },
+    ]) {
+      expect(read(record(base)).why).toBeNull();
+    }
+  });
+
+  it('reads a state’s record of the day after lent to a district of another state', () => {
+    expect(read(record({ borrowed: true })).why?.base).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      borrowed: true,
+      live: false,
+    });
+    expect(read(record({ borrowed: false })).why?.base).toEqual(read(record({})).why?.base);
+    // Only the day after is lent: never an alert day's record, nor a later day.
+    for (const base of [
+      { borrowed: true, weather: 'advisory' },
+      { borrowed: true, alert: 'winter_storm_warning', after: true },
+      { borrowed: true, alert: 'ice_storm_warning', floor: 'advisory' },
+      { borrowed: true, after: true },
+      { borrowed: true, state: 'KS' },
     ]) {
       expect(read(record(base)).why).toBeNull();
     }

@@ -145,7 +145,9 @@ export type BaseDetail =
       /** The days counted are winter advisory days, which this ice storm or blizzard warning
        * day starts no lower than. */
       readonly floor?: 'advisory';
-      readonly borrowed: false;
+      /** The day after only: the district is in another state, with no such record of its own,
+       * so the days counted are this state's (Missouri's), lent to it. */
+      readonly borrowed: boolean;
       readonly live: false;
     }
   | {
@@ -590,10 +592,11 @@ function baseOf(value: unknown): BaseDetail | null {
       );
       const weather = RECORD_WEATHERS.find((item) => item === named);
       const after = base.after ?? false;
-      if (state === undefined || lent || live || typeof after !== 'boolean') return null;
+      if (state === undefined || live || typeof after !== 'boolean') return null;
       if ((base.alert ?? null) !== null && alert === undefined) return null;
       if ((named !== null && weather === undefined) || (alert && weather)) return null;
-      if (after && alert === undefined && weather === undefined) return null;
+      // A later day is an alert day's; a record lent to another state, the day after's.
+      if ((alert ?? weather) === undefined ? after : lent) return null;
       if (floor !== null && alert === undefined) return null;
       return {
         kind: 'state_record',
@@ -603,7 +606,7 @@ function baseOf(value: unknown): BaseDetail | null {
         ...(weather === undefined ? {} : { weather }),
         ...(after ? { after: true as const } : {}),
         ...(floor === null ? {} : { floor }),
-        borrowed: false,
+        borrowed: lent,
         live: false,
       };
     }

@@ -465,6 +465,41 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
+  it('says another state’s day after a winter closing comes from Missouri’s record, plainly', () => {
+    const lent = {
+      base: { kind: 'state_record', points: 32, state: 'MO', borrowed: true, live: false },
+      reasons: [],
+    } as unknown as WhyDetail;
+    const view = stepsView(input(lent, 0.32));
+    expect(view?.headline).toBe(
+      'School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too. We use Missouri’s number here.',
+    );
+    expect(view?.rows).toEqual([
+      {
+        key: 'start',
+        number: '32%',
+        points: 32,
+        title: 'Right after a day with no school',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school. We use Missouri’s list in other states too.',
+        parts: null,
+      },
+    ]);
+    expect(view?.total).toEqual({ label: 'All together', number: '32%' });
+    if (view !== null) readsPlain(view);
+    // True to the whole percent at another level, as Missouri's own day after is.
+    const other = stepsView(
+      input(
+        {
+          base: { kind: 'state_record', points: 33, state: 'MO', borrowed: true, live: false },
+          reasons: [],
+        } as unknown as WhyDetail,
+        0.33,
+      ),
+    );
+    expect(other?.headline).toContain('In Missouri, 1 in 3 districts have no school the next day');
+    if (other !== null) readsPlain(other);
+  });
+
   it('says a Missouri alert day comes from the state’s own list of school days lost to weather', () => {
     const record = (base: object): WhyDetail =>
       ({
