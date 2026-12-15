@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COPY_FORMAT_URL_MODULE,
   FILES_MODULE_PREFIX,
+  LATE_MODULES,
   MAPLIBRE_URL_MODULE,
   URL_STORE_URL_MODULE,
   chunkFiles,
@@ -128,8 +129,8 @@ describe('the URL of the formatters', () => {
 describe('the files of a module the page loads when first needed', () => {
   const PANEL = path.join('/site', 'src/ui/DetailPanel.svelte');
   /** chunkFiles' plugin as the bundler drives it, with its generateBundle too. */
-  function files(command: 'build' | 'serve', after: readonly string[] = []) {
-    const made = chunkFiles('detail-panel', 'src/ui/DetailPanel.svelte', after);
+  function files(command: 'build' | 'serve', after: readonly string[] = [], preloads = true) {
+    const made = chunkFiles('detail-panel', 'src/ui/DetailPanel.svelte', after, preloads);
     const hook = (name: keyof typeof made): Hook => {
       const value = made[name] as unknown;
       if (typeof value !== 'function') throw new Error(`no ${name} hook`);
@@ -230,28 +231,39 @@ describe('the files of a module the page loads when first needed', () => {
     );
   });
 
-  it('need no module preloads once the page has fetched them, and other chunks keep theirs', () => {
-    const { buildStart, generateBundle } = files('build');
-    buildStart();
+  it('keep their module preloads though the page has fetched them, unless their module says not to', () => {
     const deps = ['assets/PanelShell-abcdefg.js', 'assets/DetailPanel-abcdefg.css'];
-    generateBundle(
-      {},
-      {
-        'assets/DetailPanel-abcdefg.js': {
-          type: 'chunk',
-          fileName: 'assets/DetailPanel-abcdefg.js',
-          facadeModuleId: PANEL,
-        },
-        'assets/DetailPanel-abcdefg.css': {
-          type: 'asset',
-          fileName: 'assets/DetailPanel-abcdefg.css',
-        },
+    const bundle = {
+      'assets/DetailPanel-abcdefg.js': {
+        type: 'chunk',
+        fileName: 'assets/DetailPanel-abcdefg.js',
+        facadeModuleId: PANEL,
       },
-    );
+      'assets/DetailPanel-abcdefg.css': {
+        type: 'asset',
+        fileName: 'assets/DetailPanel-abcdefg.css',
+      },
+    };
+    // A panel's code: its import asks for every chunk at once, not one level of imports a turn.
+    const panel = files('build');
+    panel.buildStart();
+    panel.generateBundle({}, bundle);
+    expect(preloadsFor('assets/DetailPanel-abcdefg.js', deps)).toEqual(deps);
+    // A module that says not to (the app's own code): none; other chunks keep theirs.
+    const bare = files('build', [], false);
+    bare.buildStart();
+    bare.generateBundle({}, bundle);
     expect(preloadsFor('assets/DetailPanel-abcdefg.js', deps)).toEqual([]);
     expect(preloadsFor('assets/menu-abcdefg.js', deps)).toEqual(deps);
     // A new build starts from none.
-    buildStart();
+    bare.buildStart();
     expect(preloadsFor('assets/DetailPanel-abcdefg.js', deps)).toEqual(deps);
+  });
+
+  it('are imported with their module preloads but for the app’s own code, which the first script imports', () => {
+    const without = Object.entries(LATE_MODULES)
+      .filter(([, module]) => typeof module !== 'string' && module.preloads === false)
+      .map(([name]) => name);
+    expect(without).toEqual(['boot']);
   });
 });

@@ -136,7 +136,8 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
       // Every browser the app supports preloads modules itself; the polyfill would watch every
       // change to the page for as long as it is open. A module whose files the page fetches before
-      // it imports it (src/app/late-code.ts) needs none of them preloaded: its style sheets alone.
+      // it imports it (src/app/late-code.ts) keeps its preloads, so its chunks are asked for at once
+      // rather than one level of imports at a time; the app's own code has none (preloadsFor).
       modulePreload: { polyfill: false, resolveDependencies: preloadsFor },
       rollupOptions: {
         output: {

@@ -1801,6 +1801,10 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   though the browser may keep a link's request going for a while after the link is taken out
   (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`, `web/src/pwa/config.ts`). A panel's code
   is tried for only while a panel that needs it is open; the next to open starts the tries again.
+  Its import keeps Vite's module preloads, so once its files have come the browser asks for all
+  its chunks at once, from its cache, rather than one level of imports at a time, each level
+  waiting on a turn of a main thread that a map in flight gives up a frame at a time (a ZIP code's
+  panel picked as the map flies came about a fifth later without them).
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
   which ask for them before it. Chromium keeps a module that failed to download failed, with

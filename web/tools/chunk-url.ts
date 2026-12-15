@@ -98,17 +98,25 @@ export function chunkUrl(id: string, source: string): Plugin {
 /** Where the modules a page loads when first needed are listed by their files (chunkFiles). */
 export const FILES_MODULE_PREFIX = 'virtual:snowlight/files/';
 
-/** The chunks whose files the page fetches before it imports them, by file name, as last built. */
-const fetchedFirst = new Set<string>();
+/**
+ * The chunks whose dynamic import adds no module preloads (chunkFiles' `preloads`), by file name,
+ * as last built.
+ */
+const unpreloaded = new Set<string>();
 
 /**
  * The module preloads Vite's preload helper adds for a dynamic import of `fileName`
- * (build.modulePreload.resolveDependencies), given `deps`: none for a chunk of a module
- * chunkFiles lists, whose files the page has fetched already, so the import asks for each from
- * the browser's cache once and for nothing else that could fail; `deps` for any other.
+ * (build.modulePreload.resolveDependencies), given `deps`. A module whose files the page fetches
+ * before it imports it (chunkFiles) keeps them: a fetch puts a file in the browser's cache and no
+ * more, so without them the import asks for its chunks one level of their imports at a time, each
+ * level waiting on a turn of the page's main thread, which a map in flight gives up a frame at a
+ * time (a ZIP code's panel picked as the map flies came about a fifth later). With them the
+ * browser asks for every chunk at once, from its cache, and the import's own request for each is
+ * the one its preload made: nothing more is asked for that could fail. None for a module whose
+ * chunkFiles says so (LATE_MODULES: the app's own code).
  */
 export function preloadsFor(fileName: string, deps: string[]): string[] {
-  return fetchedFirst.has(fileName) ? [] : deps;
+  return unpreloaded.has(fileName) ? [] : deps;
 }
 
 /**
@@ -124,9 +132,15 @@ export function preloadsFor(fileName: string, deps: string[]): string[] {
  * fetch of it would come too late to help. Its style sheets are not among
  * them: the bundler names them only after the chunks are written (Vite's
  * preload helper adds them as the module is imported). The dev server, which
- * serves each source file apart, lists none.
+ * serves each source file apart, lists none. With `preloads` false, a dynamic
+ * import of the chunk adds no module preloads (preloadsFor).
  */
-export function chunkFiles(name: string, source: string, after: readonly string[] = []): Plugin {
+export function chunkFiles(
+  name: string,
+  source: string,
+  after: readonly string[] = [],
+  preloads = true,
+): Plugin {
   const id = `${FILES_MODULE_PREFIX}${name}`;
   const resolvedId = `\0${id}`;
   /** Stands for the files, relative to the chunk that asks for them, until the chunks are written. */
@@ -140,7 +154,7 @@ export function chunkFiles(name: string, source: string, after: readonly string[
       building = config.command === 'build';
     },
     buildStart() {
-      fetchedFirst.clear();
+      unpreloaded.clear();
     },
     resolveId(request) {
       return request === id ? resolvedId : null;
@@ -188,7 +202,7 @@ export function chunkFiles(name: string, source: string, after: readonly string[
     generateBundle(_options, bundle) {
       const chunks = Object.values(bundle).filter((output) => output.type === 'chunk');
       const target = chunkOf(chunks, path.join(root, source));
-      if (target !== undefined) fetchedFirst.add(target.fileName);
+      if (target !== undefined && !preloads) unpreloaded.add(target.fileName);
     },
   };
 }
@@ -214,15 +228,26 @@ export function copyFormatUrl(): Plugin {
  * goes under: the app's own (app/boot.ts), each panel's code and view, and the
  * data code the map's glow reads with, whose chunks the panels' code imports.
  * Each is its source, or its source and the modules the page imports before it
- * (chunkFiles' `after`).
+ * (chunkFiles' `after`), and whether its import adds module preloads (chunkFiles'
+ * `preloads`, by default true).
  */
 export const LATE_MODULES: Readonly<
-  Record<string, string | { readonly source: string; readonly after: readonly string[] }>
+  Record<
+    string,
+    | string
+    | {
+        readonly source: string;
+        readonly after: readonly string[];
+        readonly preloads?: boolean;
+      }
+  >
 > = {
   // The address store, imported as the page starts, and the map's code, imported as it first
   // paints (src/map/basemap/load.ts), ask for the chunks they share with the app's code before
   // it is asked for: a chunk one of them failed is lost to the page however it is fetched after
   // (index.html snowlightLost loads the page again for it).
+  // Its import adds no module preloads: the page's first script imports it, and their list would
+  // cost that script bytes its budget does not have (e2e/shell.spec.ts).
   boot: {
     source: 'src/app/boot.ts',
     after: [
@@ -230,6 +255,7 @@ export const LATE_MODULES: Readonly<
       'src/map/basemap/index.ts',
       'src/map/basemap/school-tiles.ts',
     ],
+    preloads: false,
   },
   school: 'src/app/school.ts',
   area: 'src/app/area.ts',
@@ -250,6 +276,6 @@ export function lateModuleFiles(): Plugin[] {
   return Object.entries(LATE_MODULES).map(([name, module]) =>
     typeof module === 'string'
       ? chunkFiles(name, module)
-      : chunkFiles(name, module.source, module.after),
+      : chunkFiles(name, module.source, module.after, module.preloads),
   );
 }
