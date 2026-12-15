@@ -340,6 +340,45 @@ def test_ours_on_every_board_is_a_read_through_the_trial_step() -> None:
     assert datetime(2026, 12, 7, tzinfo=UTC).date() == DAY
 
 
+def test_a_state_record_s_alert_day_is_an_alert_day_for_c_and_its_day_after_is_not() -> None:
+    # Missouri's alert days from its own record (a state record base naming the alert or the
+    # weather) are alert days on every board and for C, with A the file's chance less the
+    # trial's step; its record of the day after a closing names neither and is no alert day.
+    for base, warning in (
+        ({"kind": "state_record", "points": 39, "state": "MO", "weather": "advisory"}, 0.0),
+        (
+            {
+                "kind": "state_record", "points": 98, "state": "MO",
+                "alert": "winter_storm_warning", "after": True,
+            },
+            1.0,
+        ),
+        (
+            {
+                "kind": "state_record", "points": 66, "state": "MO",
+                "alert": "ice_storm_warning", "after": True, "floor": "advisory",
+            },
+            1.0,
+        ),
+    ):  # fmt: skip
+        lined = _predictions(p_no_school=0.70)
+        entry = lined["districts"][0]["days"][0]
+        entry["why"] = {
+            "base": base,
+            "reasons": [{"kind": "trial", "points": 8, "state": "MO", "days": 3}],
+        }
+        assert served.ours_on(lined, DAY).alert[1] is True
+        found = trial.active(entry)
+        assert found is not None
+        assert found.a == pytest.approx(0.62)
+        assert found.warning == warning
+    after = _predictions(p_no_school=0.32)
+    day = after["districts"][0]["days"][0]
+    day["why"] = {"base": {"kind": "state_record", "points": 32, "state": "MO"}}
+    assert served.ours_on(after, DAY).alert[1] is False
+    assert trial.active(day) is None
+
+
 # --- stage 3: the held set in the record, the parity and the scoring --------------------------
 
 

@@ -69,6 +69,9 @@ night-before outlook lines the day."""
 TRIAL_KIND: Final = "trial"
 """The reason kind of the trial's step line (stage 2); A is the chance less its points."""
 FORECAST: Final = "forecast"
+STATE_RECORD: Final = "state_record"
+"""A base from a state's own school records: an alert class's days (Missouri's alert days,
+``model.alert_levels``) where it names an alert or a weather, else the day after a closing."""
 EVENING_UTC: Final = time(3, 0)
 MORNING_UTC: Final = time(11, 0)
 JULY: Final = 7
@@ -441,16 +444,28 @@ def active_of(  # noqa: PLR0913, PLR0917 - the day's fields the predicate reads
     kinds: Sequence[str],
 ) -> float | None:
     """The predicate both sides run (L-N1): C applies to a forecast day whose base is a storm
-    class (advisory, cold, lake snow, snow warning, ice or blizzard; never tropical), a
-    district's own, with no said-open or outlook line; its warning input (1 on a warning class),
-    else ``None``. The predict pass calls it on the values it holds; :func:`active` on a file's
-    JSON."""
-    if state != FORECAST or base_kind != "class" or (base_of or "districts") != "districts":
+    class (advisory, cold, lake snow, snow warning, ice or blizzard; never tropical), or a
+    state's own record of such a class's days (:func:`alert_base`), a district's own, with no
+    said-open or outlook line; its warning input (1 on a warning class), else ``None``. The
+    predict pass calls it on the values it holds; :func:`active` on a file's JSON."""
+    if (
+        state != FORECAST
+        or not alert_base(base_kind, weather, alert)
+        or (base_of or "districts") != "districts"
+    ):
         return None
     if weather in INACTIVE_WEATHERS or any(kind in LEFT_AT_A for kind in kinds):
         return None
     warning = alert in WARNING_ALERTS or weather in WARNING_WEATHERS
     return 1.0 if warning else 0.0
+
+
+def alert_base(kind: str | None, weather: str | None, alert: str | None) -> bool:
+    """Whether a day's base counts an alert class: a storm class's level, or a state's own
+    record of the class's days in its place (Missouri's alert days, ``model.alert_levels``),
+    which names the alert or the weather. A state's record of the day after names neither: that
+    day has no alert class."""
+    return kind == "class" or (kind == STATE_RECORD and (weather or alert) is not None)
 
 
 def active(entry: Mapping[str, Any]) -> Active | None:

@@ -3,7 +3,8 @@
 The file is read as plain JSON (it is ours and already checked when it was published): each
 district's ``p_no_school`` for the day asked, where the day is a school day of the file
 (``state: forecast``), and whether that day's base counted an alert class (``why.base.kind`` is
-``class``: a winter advisory, warning or cold day as the pass saw the alerts).
+``class``: a winter advisory, warning or cold day as the pass saw the alerts; or
+``state_record`` naming an alert or a weather: such a day from a state's own record).
 
 Ours on every board is A, the chance without the trial (stage 2): a day the pass served C on
 carries the trial's step, which :func:`ours_on` takes off, so the pairs, the live board and the
@@ -21,6 +22,7 @@ from snowlight.competitor.rows import Ours
 
 FORECAST: Final = "forecast"
 CLASS_BASE: Final = "class"
+STATE_RECORD_BASE: Final = "state_record"
 TRIAL_KIND: Final = "trial"
 
 
@@ -79,7 +81,12 @@ def ours_on(found: Mapping[str, Any], day: date, districts: int | None = None) -
             held = step.get("delay_before")
             delay[k] = float(entry.get("p_delay", 0.0) if held is None else held)
         base = entry.get("why", {}).get("base", {})
-        alert[k] = base.get("kind") == CLASS_BASE
+        # An alert day from a state's own record names its alert or weather; its day after
+        # names neither (that day has no alert class).
+        alert[k] = base.get("kind") == CLASS_BASE or (
+            base.get("kind") == STATE_RECORD_BASE
+            and (base.get("alert") or base.get("weather")) is not None
+        )
     return Ours(p=p, alert=alert, delay=delay)
 
 

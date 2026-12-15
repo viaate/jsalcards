@@ -527,17 +527,60 @@ type RecordState = Literal["MO"]
 too): Missouri's (``config/predict.yaml`` ``model.day_after``)."""
 
 
+type RecordWeather = Literal["advisory", "cold"]
+"""The weathers a state's record names its alert days by (``config/predict.yaml``
+``model.alert_levels``): advisory and cold days mix alert codes."""
+
+
 class StateRecordBase(CompactModel):
-    """A district's day right after a day it had no school under a winter alert, with no alert
-    class of its own: in ``state``'s own school records, districts stayed closed or went remote
-    on about ``points`` in 100 of such days. A kind of its own, so a reader that does not know it
-    shows no words for it rather than a pooled base's."""
+    """A day whose chance starts from ``state``'s own school records, where districts stayed
+    closed or went remote on about ``points`` in 100 of the days it counts. With no alert and no
+    weather: a district's day right after a day it had no school under a winter alert, with no
+    alert class of its own (``model.day_after``). With one: a day of that alert class
+    (``model.alert_levels``), ``after`` when the district had no school the school day before;
+    with ``floor`` too, an ice storm or blizzard warning day whose chance is the record's
+    advisory days', which it starts no lower than (the class order).
+    A kind of its own, so a reader that does not know it shows no words for it rather than a
+    pooled or class base's; one that knows only the day after shows none for an alert day."""
 
     kind: Literal["state_record"]
     points: Percent
     state: RecordState = Field(
         description="The state whose own school records the days are (MO: Missouri's)."
     )
+    alert: AlertKind | None = Field(
+        default=None,
+        description="The alert of the days counted, for a class of one alert kind.",
+    )
+    weather: RecordWeather | None = Field(
+        default=None,
+        description=(
+            "The weather of the days counted, for a class whose alerts mix codes: advisory, cold."
+        ),
+    )
+    after: bool = Field(
+        default=False,
+        description=(
+            "The days counted are alert days right after a day the district had no school."
+        ),
+    )
+    floor: Literal["advisory"] | None = Field(
+        default=None,
+        description=(
+            "The days counted are winter advisory days, which this day's ice storm or blizzard"
+            " warning starts no lower than."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _one_day(self) -> "StateRecordBase":
+        if self.alert is not None and self.weather is not None:
+            raise ValueError("a state record names its days by alert or by weather, not both")
+        if self.after and self.alert is None and self.weather is None:
+            raise ValueError("only an alert day of a state record is after a closing")
+        if self.floor is not None and self.alert not in _FLOOR_ALERTS:
+            raise ValueError("only an ice storm or blizzard warning day takes the advisory floor")
+        return self
 
 
 _WARNING_ALERTS: Final = frozenset(
@@ -546,6 +589,8 @@ _WARNING_ALERTS: Final = frozenset(
 """The alerts of the warning class (``live_score.classes``)."""
 _WARNING_WEATHERS: Final = frozenset({"lake_snow", "tropical"})
 """The weathers of the warning class with no one alert kind."""
+_FLOOR_ALERTS: Final = frozenset({"ice_storm_warning", "blizzard_warning"})
+"""The alerts a state record's advisory floor serves (:class:`StateRecordBase` ``floor``)."""
 
 
 class ClassBase(CompactModel):
@@ -1087,7 +1132,12 @@ class Why(CompactModel):
             return
         if kinds[-1] != TRIAL_KIND:
             raise ValueError("why: the trial's step is the last line")
-        if not isinstance(self.base, ClassBase) or self.base.of != "districts":
+        # A storm class's day, or one of a state's own record of a class's days (it names the
+        # alert or the weather; the record's day after a closing names neither).
+        recorded = isinstance(self.base, StateRecordBase) and (
+            self.base.alert is not None or self.base.weather is not None
+        )
+        if not recorded and (not isinstance(self.base, ClassBase) or self.base.of != "districts"):
             raise ValueError("why: the trial's step is only on a district's storm-class day")
         if {"said_open", "outlook"} & set(kinds):
             raise ValueError("why: no trial step on a day said open or an outlook's")

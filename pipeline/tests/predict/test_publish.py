@@ -435,8 +435,10 @@ def test_a_pass_says_how_its_day_after_was_counted(capsys: pytest.CaptureFixture
     lines = [line for line in capsys.readouterr().out.splitlines() if "day after:" in line]
     assert lines == [
         "predict: day after: 2026-01-06: 0 closed 2026-01-05 (0 naming a reason; classes known"
-        " for 0 of 5), 0 from a state's record; 2026-01-07: 1 closed 2026-01-06 (1 naming a"
-        " reason; classes known for 0 of 5), 0 from a state's record"
+        " for 0 of 5), 0 from a state's record; 0 alert days from a state's record (0 after a"
+        " day with no school); 2026-01-07: 1 closed 2026-01-06 (1 naming a reason; classes"
+        " known for 0 of 5), 0 from a state's record; 0 alert days from a state's record (0"
+        " after a day with no school)"
     ]
     taken = dict.fromkeys(set(built.time_zone), "2026-01-06T04:30:00+00:00")
     again = make_pass(host, directory=world.directory())
@@ -456,8 +458,10 @@ def test_a_pass_says_how_its_day_after_was_counted(capsys: pytest.CaptureFixture
     lines = [line for line in capsys.readouterr().out.splitlines() if "day after:" in line]
     assert lines == [
         "predict: day after: 2026-01-06: 0 closed 2026-01-05 (0 naming a reason; classes known"
-        " for 0 of 5), 0 from a state's record; 2026-01-07: 2 closed 2026-01-06 (1 naming a"
-        f" reason; classes known for 5 of 5), {recorded} from a state's record"
+        " for 0 of 5), 0 from a state's record; 0 alert days from a state's record (0 after a"
+        " day with no school); 2026-01-07: 2 closed 2026-01-06 (1 naming a reason; classes"
+        f" known for 5 of 5), {recorded} from a state's record; 0 alert days from a state's"
+        " record (0 after a day with no school)"
     ]
 
 

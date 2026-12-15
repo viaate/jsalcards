@@ -374,6 +374,13 @@ class Held:
     """The held districts of a state that serves (over ``district_max``, or exposure unknown)."""
 
 
+def alert_day(item: Forecast) -> bool:
+    """Whether a file's day counts an alert class (:func:`trial.alert_base`): a storm class's
+    level, or a state's own record of the class's days in its place."""
+    base = item.why.base
+    return trial.alert_base(base.kind, getattr(base, "weather", None), getattr(base, "alert", None))
+
+
 def candidates(plan: Plan) -> list[int]:
     """The districts that can take C: a state with a climate region from the LEAID and an
     eligible school (the grid coverage aside, so the held set reads none of the pass's

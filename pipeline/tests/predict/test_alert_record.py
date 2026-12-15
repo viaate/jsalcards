@@ -1,0 +1,458 @@
+"""Missouri's alert days from its own record, served (config model.alert_levels): the model's
+levels, the days' bases, nothing outside Missouri, previous chances and G6. SYNTHETIC world:
+districts 1 to 3 are in Missouri (LEAIDs 29...), district 0 in Kansas, district 4 in Utah."""
+
+from dataclasses import replace
+from datetime import date, timedelta
+from typing import Literal, cast
+
+import numpy as np
+import pytest
+from pydantic import ValidationError
+
+from predict import world
+from predict.test_forecast_adjust import NATION, SETTINGS, forecast
+from snowlight.predict import anchor as an
+from snowlight.predict import frozen, serve
+from snowlight.predict.config import PredictConfig
+from snowlight.predict.exposure import CLASSES, Exposure
+from snowlight.predict.forecast_values import Forecasts
+from snowlight.predict.geography import REGION_OF, state_of_leaid
+from snowlight.predict.serve import (
+    SITUATION_POSITION,
+    ServeModel,
+    alert_records,
+    build_model,
+    forecast_file,
+)
+from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass
+from snowlight.predict.why import base_for
+from snowlight.schemas.predictions import ClassBase, Forecast, PredictionsFile, StateRecordBase
+
+ON = PredictConfig.load()
+OFF = world.CONFIG
+MISSOURI = (1, 2, 3)
+ADVISORY = SITUATION_POSITION["advisory"]
+AFTER = SITUATION_POSITION["advisory_after"]
+WARNING = SITUATION_POSITION["snow_warning"]
+COLD = SITUATION_POSITION["cold"]
+ICE = SITUATION_POSITION["ice"]
+DAYS = (date(2026, 1, 7), date(2026, 1, 8))
+AT = world.utc("2026-01-07T02:00:00")
+
+
+def anchored(config: PredictConfig) -> ServeModel:
+    anchor = an.fit(
+        an.AnchorSettings.of(config), Exposure((), {}, {}, {}, {}, {}), an.NO_LABELS, {}
+    )
+    return build_model(world.directory(), world.model(), config, lambda _x, _y: None, anchor=anchor)
+
+
+def levels() -> dict[str, tuple[float, float]]:
+    found = ON.model.alert_levels["mo"].classes()
+    return {name: (c.first.level, c.later.level) for name, c in found.items()}
+
+
+def test_missouri_districts_take_the_record_s_levels_and_no_one_else_does() -> None:
+    on, off = anchored(ON), anchored(OFF)
+    assert sorted(on.alert_record) == list(MISSOURI)
+    assert not off.alert_record
+    shares = levels()
+    for i in MISSOURI:
+        assert on.p[i, ADVISORY] == round(shares["advisory"][0], 2)
+        assert on.p[i, AFTER] == round(shares["advisory"][1], 2)
+        assert on.p[i, WARNING] == round(shares["snow_warning"][0], 2)
+        assert on.p[i, COLD] == round(shares["cold"][0], 2)
+        # Ice storm and blizzard warnings keep the class level, as do the late starts' shares.
+        assert on.p[i, ICE] == off.p[i, ICE]
+        assert np.array_equal(on.q_rate[i], off.q_rate[i])
+        record = on.alert_record[i][(int(WeatherClass.SNOW_WARNING), True)]
+        assert record.p == round(shares["snow_warning"][1], 2)
+        assert record.q == round((1 - record.p) * record.q_rate, 2)
+    for i in (0, 4):
+        assert np.array_equal(on.p[i], off.p[i])
+        assert np.array_equal(on.q[i], off.q[i])
+    assert on.record_check is not None
+    assert not on.record_check.failing
+
+
+def _classes(day0: WeatherClass, day1: WeatherClass) -> np.ndarray:
+    found = np.zeros((len(world.DISTRICTS), 2), dtype=np.int64)
+    found[:, 0] = int(day0)
+    found[:, 1] = int(day1)
+    return found
+
+
+def test_an_alert_day_is_a_later_day_after_a_closing_by_the_record_s_calendar() -> None:
+    on = anchored(ON)
+    classes = _classes(WeatherClass.ADVISORY, WeatherClass.SNOW_WARNING)
+    asked: list[date] = []
+
+    def closed(day: date) -> frozenset[int]:
+        asked.append(day)
+        # District 1 closed Tuesday, district 2 Wednesday; Kansas both days.
+        return {date(2026, 1, 6): frozenset({0, 1}), date(2026, 1, 7): frozenset({0, 2})}.get(
+            day, frozenset()
+        )
+
+    made = forecast_file(on, classes, DAYS, AT, closed_on=closed, last=None)
+    assert {date(2026, 1, 6), date(2026, 1, 7)} <= set(asked)
+    shares = levels()
+    said = {
+        (i, d): item
+        for i in MISSOURI
+        for d, item in enumerate(made.districts[i].days)
+        if isinstance(item, Forecast)
+    }
+    first = StateRecordBase(
+        kind="state_record", points=round(shares["advisory"][0] * 100), state="MO",
+        weather="advisory",
+    )  # fmt: skip
+    later = first.model_copy(update={"points": round(shares["advisory"][1] * 100), "after": True})
+    assert said[(1, 0)].why.base == later
+    assert said[(2, 0)].why.base == first
+    assert said[(3, 0)].why.base == first
+    warning = StateRecordBase(
+        kind="state_record", points=round(shares["snow_warning"][0] * 100), state="MO",
+        alert="winter_storm_warning",
+    )  # fmt: skip
+    assert said[(3, 1)].why.base == warning
+    assert said[(2, 1)].why.base == warning.model_copy(
+        update={"points": round(shares["snow_warning"][1] * 100), "after": True}
+    )
+    for item in said.values():
+        assert item.why.total() == round(item.p_no_school * 100)
+        assert item.p_no_school + item.p_delay <= 1
+    # Kansas keeps its class base on both days.
+    assert all(
+        isinstance(item, Forecast) and isinstance(item.why.base, ClassBase)
+        for item in made.districts[0].days
+    )
+
+
+def test_nothing_outside_missouri_and_no_missouri_day_with_no_alert_moves() -> None:
+    on, off = anchored(ON), anchored(OFF)
+    for day0, day1 in (
+        (WeatherClass.ADVISORY, WeatherClass.NONE),
+        (WeatherClass.COLD, WeatherClass.ICE),
+        (WeatherClass.SNOW_WARNING, WeatherClass.BLIZZARD),
+    ):
+        classes = _classes(day0, day1)
+        with_record = forecast_file(
+            on, classes, DAYS, AT, closed_on=lambda _d: frozenset({1}), last=None
+        )
+        without = forecast_file(
+            off, classes, DAYS, AT, closed_on=lambda _d: frozenset({1}), last=None
+        )
+        for i in (0, 4):
+            assert with_record.districts[i] == without.districts[i]
+        for i in MISSOURI:
+            mine, theirs = with_record.districts[i].days, without.districts[i].days
+            # The no-alert day keeps the class's, and so do the ice storm and blizzard warning
+            # days but district 1's, a later day: it starts at the record's advisory later days'
+            # (test_an_ice_storm_or_blizzard_day_starts_no_lower_than_the_record_s_advisory_day).
+            if i != 1 or day1 is WeatherClass.NONE:
+                assert mine[1] == theirs[1]
+            else:
+                assert isinstance(mine[1], Forecast)
+                assert isinstance(mine[1].why.base, StateRecordBase)
+                assert mine[1].why.base.floor == "advisory"
+            assert isinstance(mine[0], Forecast)
+            assert isinstance(mine[0].why.base, StateRecordBase)
+
+
+def test_a_day_onto_the_record_or_off_it_makes_no_new_previous_chance() -> None:
+    on, off = anchored(ON), anchored(OFF)
+    classes = _classes(WeatherClass.ADVISORY, WeatherClass.SNOW_WARNING)
+
+    def nobody(_day: date) -> frozenset[int]:
+        return frozenset()
+
+    before = forecast_file(off, classes, DAYS, AT, closed_on=nobody, last=None)
+    later, latest = world.utc("2026-01-07T02:30:00"), world.utc("2026-01-07T03:00:00")
+    after = forecast_file(on, classes, DAYS, later, closed_on=nobody, last=before)
+    back = forecast_file(off, classes, DAYS, latest, closed_on=nobody, last=after)
+    for i in MISSOURI:
+        for made in (after, back):
+            for item in made.districts[i].days:
+                assert isinstance(item, Forecast)
+                assert item.previous is None
+    # Outside Missouri the second file reads the first as before.
+    still = forecast_file(off, classes, DAYS, later, closed_on=nobody, last=before)
+    for i in (0, 4):
+        assert after.districts[i] == still.districts[i]
+
+
+def test_the_frozen_record_keeps_a_later_day_s_unrounded_share() -> None:
+    on = anchored(ON)
+    classes = _classes(WeatherClass.SNOW_WARNING, WeatherClass.NONE)
+    made = forecast_file(on, classes, DAYS, AT, closed_on=lambda _d: frozenset({3}), last=None)
+    item = made.districts[3].days[0]
+    assert isinstance(item, Forecast)
+    record = on.alert_record[3][(int(WeatherClass.SNOW_WARNING), True)]
+    found = frozen._unrounded(on, 3, WARNING, item, None, set())
+    assert found == (record.level, (1.0 - item.p_no_school) * record.q_rate)
+
+
+def test_the_frozen_record_keeps_a_floored_day_s_advisory_share_and_own_late_start() -> None:
+    on = anchored(ON)
+    classes = _classes(WeatherClass.ICE, WeatherClass.NONE)
+    made = forecast_file(on, classes, DAYS, AT, closed_on=lambda _d: frozenset({3}), last=None)
+    item = made.districts[3].days[0]
+    assert isinstance(item, Forecast)
+    assert isinstance(item.why.base, StateRecordBase)
+    assert item.why.base.floor == "advisory"
+    record = on.alert_record[3][(int(WeatherClass.ADVISORY), True)]
+    found = frozen._unrounded(on, 3, ICE, item, None, set())
+    assert found == (record.level, (1.0 - item.p_no_school) * float(on.q_rate[3, ICE]))
+
+
+def test_the_record_serves_only_where_g6_holds_with_it() -> None:
+    on = anchored(ON)
+    anchor = on.anchor
+    assert anchor is not None
+    deployed = on.directory.district_ids
+    # Each district's days a winter (CLASSES order): an advisory, 1.4 warnings, a cold day or so.
+    assert CLASSES == ("advisory", "warning", "cold")
+    days = np.tile(np.array([1.0, 1.4, 0.3]), (len(deployed), 1))
+    class_p = np.full((len(deployed), len(CLASSES)), 0.1)
+    found, check = alert_records(
+        deployed, on.q_rate, ON, on.artifact.settings, anchor, class_p, days
+    )
+    assert sorted(found) == list(MISSOURI)
+    assert check is not None
+    assert not check.failing
+    assert "state record plausibility: 3 districts" in check.line()
+    tight = replace(
+        anchor,
+        settings=replace(
+            anchor.settings, plausibility=replace(anchor.settings.plausibility, district_max=1.0)
+        ),
+    )
+    found, check = alert_records(
+        deployed, on.q_rate, ON, on.artifact.settings, tight, class_p, days
+    )
+    assert found == {}
+    assert check is not None
+    assert "district_max" in check.failing
+    assert check.line().endswith("the class levels serve, no record")
+    # No record configured, or no class anchor: none and no check.
+    assert alert_records(deployed, on.q_rate, OFF, on.artifact.settings, anchor, class_p, days) == (
+        {},
+        None,
+    )
+
+
+def test_a_state_record_names_one_alert_class_and_a_later_day_only_with_one() -> None:
+    advisory = Situation(WeatherClass.ADVISORY)
+    base = base_for(advisory, 0.39, False, "state", alert_record=("MO", False))
+    assert base == StateRecordBase(kind="state_record", points=39, state="MO", weather="advisory")
+    warning = Situation(WeatherClass.SNOW_WARNING)
+    base = base_for(warning, 0.98, False, "state", alert_record=("MO", True))
+    assert base == StateRecordBase(
+        kind="state_record", points=98, state="MO", alert="winter_storm_warning", after=True
+    )
+    with pytest.raises(ValueError, match="alert record base"):
+        base_for(Situation(WeatherClass.LAKE_SNOW), 0.5, False, "state", alert_record=("MO", False))
+    with pytest.raises(ValueError, match="alert record base"):
+        base_for(advisory, 0.39, False, "region", alert_record=("MO", False))
+    with pytest.raises(ValidationError, match="by alert or by weather"):
+        StateRecordBase(
+            kind="state_record", points=39, state="MO", alert="winter_storm_warning",
+            weather="advisory",
+        )  # fmt: skip
+    with pytest.raises(ValidationError, match="only an alert day"):
+        StateRecordBase(kind="state_record", points=32, state="MO", after=True)
+
+
+def adjusting(config: PredictConfig) -> ServeModel:
+    """The world's model with the forecast's adjustment on (the national climate of
+    test_forecast_adjust), at ``config``."""
+    anchor = an.fit(an.AnchorSettings.of(ON), Exposure((), {}, {}, {}, {}, {}), an.NO_LABELS, {})
+    anchor = replace(anchor, climate=NATION, adjust=replace(SETTINGS, timing_bus=False))
+    return build_model(world.directory(), world.model(), config, lambda _x, _y: None, anchor=anchor)
+
+
+SNOW_DAYS = (date(2026, 1, 14), date(2026, 1, 15))
+SNOW_AT = world.utc("2026-01-14T03:00:00")  # 9 PM CST: Missouri's and Kansas's snapshot
+
+
+def _snowy(model: ServeModel, classes: np.ndarray, forecasts: Forecasts) -> PredictionsFile:
+    """The snow days' file: districts 0 to 2 had no school the day before, 0 and 1 under a
+    winter alert (district 1 takes Missouri's record of the day after, 2 the chain's)."""
+    return forecast_file(
+        model, classes, SNOW_DAYS, SNOW_AT,
+        closed_on=lambda _d: frozenset({0, 1, 2}),
+        closed_alerted=lambda _d: frozenset({0, 1}),
+        last=None, forecasts=forecasts, adjust=True,
+    )  # fmt: skip
+
+
+def test_the_record_moves_no_missouri_day_with_no_alert_class_whatever_the_snow() -> None:
+    # A no-alert day's raise by the forecast is capped at the district's advisory chance: where
+    # the record serves, still the class's (the model before the record), so no Missouri day
+    # with no alert class moves, the record's day after a winter closing (32%) and the chain's
+    # day after any closing among them. Every cell of every district is the same, byte for byte.
+    on, off = adjusting(ON), adjusting(OFF)
+    assert on.class_model is not None
+    assert on.adjust_check is not None
+    assert off.adjust_check is not None
+    assert not on.adjust_check.failing
+    assert not off.adjust_check.failing
+    classes = _classes(WeatherClass.NONE, WeatherClass.NONE)
+    kinds: set[str] = set()
+    for snow in (0.0, 1.0, 3.0, 6.0, 10.0, 20.0):
+        forecasts = Forecasts(
+            {day: {i: forecast(snow) for i in range(len(world.DISTRICTS))} for day in SNOW_DAYS}
+        )
+        made = [_snowy(model, classes, forecasts) for model in (on, off)]
+        assert made[0].districts == made[1].districts
+        for entry in made[0].districts:
+            for item in entry.days:
+                if isinstance(item, Forecast):
+                    kinds.add(item.why.base.kind)
+    # The record's day after (district 1), the chain's (district 2) and a plain day (3).
+    assert {"state_record", "similar_days", "pooled"} <= kinds
+
+
+def test_the_class_model_is_the_model_with_the_record_off() -> None:
+    on, off = adjusting(ON), adjusting(OFF)
+    at = on.class_model
+    assert at is not None
+    for name in ("p", "q", "p_rate", "q_rate", "usual_snow", "snow_usual", "usual_cause"):
+        assert np.array_equal(getattr(at, name), getattr(off, name), equal_nan=True), name
+    assert at.adjust_check == off.adjust_check
+    assert not at.alert_record
+    # Outside Missouri the record's model solves every usual snow as the class model does.
+    for i in (0, 4):
+        assert np.array_equal(on.usual_snow[i], off.usual_snow[i], equal_nan=True)
+        assert np.array_equal(on.usual_cause[i], off.usual_cause[i])
+    assert off.class_model is None
+
+
+def test_the_adjust_check_leaves_out_a_day_after_only_where_a_record_serves() -> None:
+    # G6 on the forecast's adjustment counts each class's days at its highest situation's
+    # average; the day after a closing is left out only for the districts whose state's record
+    # serves their later days (the record's own check holds those).
+    off = adjusting(OFF)
+    anchor = off.anchor
+    assert anchor is not None
+    places = [
+        (leaid, None, REGION_OF.get(state_of_leaid(leaid) or "")) for leaid in world.DISTRICTS
+    ]
+    zones = list(off.time_zone)
+    p = np.array(off.p, copy=True)
+    p[0, SITUATION_POSITION["advisory_after"]] = 0.9  # Kansas: no record
+    grid = an.Grid(0.01, 0.99)
+    nobody = np.zeros(len(places), dtype=np.bool_)
+    missouri = np.array([i in MISSOURI for i in range(len(places))])
+    kansas = np.array([i == 0 for i in range(len(places))])
+    _u, _a, plain = serve._usual_snow(anchor, p, places, zones, grid)
+    _u, _a, recorded = serve._usual_snow(anchor, p, places, zones, grid, None, missouri)
+    _u, _a, none = serve._usual_snow(anchor, p, places, zones, grid, None, nobody)
+    _u, _a, left = serve._usual_snow(anchor, p, places, zones, grid, None, kansas)
+    assert plain is not None
+    assert recorded is not None
+    assert none is not None
+    assert left is not None
+    means = [check.mean for check in (plain, recorded, none, left)]
+    assert all(mean is not None for mean in means)
+    plain_mean, recorded_mean, none_mean, left_mean = cast("list[np.ndarray]", means)
+    assert np.array_equal(plain_mean, recorded_mean, equal_nan=True)
+    assert np.array_equal(plain_mean, none_mean, equal_nan=True)
+    j = CLASSES.index("advisory")
+    assert left_mean[0, j] < plain_mean[0, j]  # Kansas's day after left out only when recorded
+    assert np.array_equal(left_mean[1:], plain_mean[1:], equal_nan=True)
+
+
+MLK = date(2026, 1, 19)
+"""Martin Luther King Jr. Day 2026: a school day on the site's calendar, a day off in the
+record's (day_after.day_off)."""
+
+
+def test_the_record_serves_none_of_its_own_days_off() -> None:
+    # On MLK Day the record counts no day: a Missouri advisory day then serves its class
+    # level, as with the record off. Tuesday is a later day after a closing on the Friday
+    # before (the record's school day before it), not after one on MLK Day.
+    on, off = anchored(ON), anchored(OFF)
+    days = (MLK, MLK + timedelta(days=1))
+    classes = _classes(WeatherClass.ADVISORY, WeatherClass.ADVISORY)
+    closed = {date(2026, 1, 16): frozenset({1}), MLK: frozenset({2})}
+
+    def closed_on(day: date) -> frozenset[int]:
+        return closed.get(day, frozenset())
+
+    at = world.utc("2026-01-19T02:00:00")
+    with_record = forecast_file(on, classes, days, at, closed_on=closed_on, last=None)
+    without = forecast_file(off, classes, days, at, closed_on=closed_on, last=None)
+    shares = levels()
+    for i in range(len(world.DISTRICTS)):
+        assert with_record.districts[i].days[0] == without.districts[i].days[0]
+    tuesday = {i: with_record.districts[i].days[1] for i in MISSOURI}
+    for i, item in tuesday.items():
+        assert isinstance(item, Forecast)
+        assert isinstance(item.why.base, StateRecordBase)
+        later = i == 1
+        assert item.why.base.after is later
+        assert item.why.base.points == round(shares["advisory"][int(later)] * 100)
+
+
+def test_an_ice_storm_or_blizzard_day_starts_no_lower_than_the_record_s_advisory_day() -> None:
+    # The class order inside Missouri (PHYS-R3-S1): an ice storm or blizzard warning day takes
+    # the record's advisory level for the same day where it is over the class's, said as such
+    # (a state record base naming the alert, its days counted the advisory days').
+    on, off = anchored(ON), anchored(OFF)
+    shares = levels()
+    first, later = (round(v * 100) for v in shares["advisory"])
+    classes = _classes(WeatherClass.ICE, WeatherClass.BLIZZARD)
+    closed = {date(2026, 1, 6): frozenset({0, 1}), date(2026, 1, 7): frozenset({0, 2})}
+
+    def closed_on(day: date) -> frozenset[int]:
+        return closed.get(day, frozenset())
+
+    made = forecast_file(on, classes, DAYS, AT, closed_on=closed_on, last=None)
+    plain = forecast_file(off, classes, DAYS, AT, closed_on=closed_on, last=None)
+    for i in (0, 4):
+        assert made.districts[i] == plain.districts[i]
+    floored: tuple[tuple[int, int, Literal["ice_storm_warning", "blizzard_warning"]], ...] = (
+        (1, 0, "ice_storm_warning"),
+        (2, 1, "blizzard_warning"),
+    )
+    for i, d, alert in floored:
+        item = made.districts[i].days[d]
+        assert isinstance(item, Forecast)
+        assert item.why.base == StateRecordBase(
+            kind="state_record", points=later, state="MO", alert=alert, after=True,
+            floor="advisory",
+        )  # fmt: skip
+        assert item.why.total() == later
+        k = SITUATION_POSITION["ice" if d == 0 else "blizzard"]
+        assert item.p_delay == round((1 - item.p_no_school) * float(on.q_rate[i, k]), 2)
+    # A first day keeps the class level where it is over the record's advisory first days'.
+    for i, d in ((2, 0), (3, 0), (3, 1), (1, 1)):
+        item, theirs = made.districts[i].days[d], plain.districts[i].days[d]
+        assert isinstance(theirs, Forecast)
+        assert round(theirs.p_no_school * 100) >= first
+        assert item == theirs
+    # Every Missouri warning day is at least its advisory day's chance with the same history.
+    advisory = forecast_file(
+        on, _classes(WeatherClass.ADVISORY, WeatherClass.ADVISORY), DAYS, AT,
+        closed_on=closed_on, last=None,
+    )  # fmt: skip
+    for i in MISSOURI:
+        for d in range(2):
+            low, high = advisory.districts[i].days[d], made.districts[i].days[d]
+            assert isinstance(low, Forecast)
+            assert isinstance(high, Forecast)
+            assert high.p_no_school >= low.p_no_school
+    with pytest.raises(ValidationError, match="advisory floor"):
+        StateRecordBase(
+            kind="state_record", points=66, state="MO", alert="winter_storm_warning",
+            floor="advisory",
+        )  # fmt: skip
+    with pytest.raises(ValueError, match="advisory floor"):
+        base_for(
+            Situation(WeatherClass.SNOW_WARNING), 0.66, False, "state",
+            alert_record=("MO", True), record_floor=True,
+        )  # fmt: skip
+    assert SITUATIONS[SITUATION_POSITION["ice"]].weather is WeatherClass.ICE

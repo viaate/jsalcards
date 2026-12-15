@@ -75,6 +75,48 @@ class DayAfterRecord(_Settings):
         return self.closed / self.days
 
 
+class RecordCount(_Settings):
+    """Days of a state's record and those with no school."""
+
+    closed: int = Field(ge=0)
+    days: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> "RecordCount":
+        if self.closed > self.days:
+            raise ValueError("a record count closes on at most all its days")
+        return self
+
+    @property
+    def level(self) -> float:
+        """The record's share: the chance it serves."""
+        return self.closed / self.days
+
+
+class AlertRecord(_Settings):
+    """One alert class's days in a state's record: its first days, and its later days (the
+    district had no school the school day before)."""
+
+    first: RecordCount
+    later: RecordCount
+
+
+class AlertLevels(_Settings):
+    """A state's own record of its winter alert days (``model.alert_levels``): each served
+    class's first and later days. ``predict alert-levels`` counts them from the committed record
+    and the class history whose SHA-256 is ``weather_sha256``."""
+
+    advisory: AlertRecord | None = None
+    snow_warning: AlertRecord | None = None
+    cold: AlertRecord | None = None
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    def classes(self) -> dict[str, AlertRecord]:
+        """Each served class's record, by the class's name (``snow_warning``)."""
+        found = {"advisory": self.advisory, "snow_warning": self.snow_warning, "cold": self.cold}
+        return {name: record for name, record in found.items() if record is not None}
+
+
 class ModelSettings(_Settings):
     """The pooled rates (spec c.1)."""
 
@@ -96,13 +138,22 @@ class ModelSettings(_Settings):
     2026-12-14; :mod:`snowlight.predict.day_after`). Every other day after, and every other
     state, keeps the ``none_after`` fallback."""
 
+    alert_levels: dict[str, AlertLevels] = Field(default_factory=dict)
+    """By state (``mo``): the record a district of that state takes on a day of a served alert
+    class (advisory, snow warning, cold) in place of the class's level, first and later days
+    apart (the lead's ruling of 2026-12-15; :mod:`snowlight.predict.alert_levels`), on the days
+    the record counts. Every other class keeps its class's level (an ice storm or blizzard
+    warning day never under the record's advisory level for the same day), and so does every
+    other state."""
+
     @model_validator(mode="after")
     def _check_day_after(self) -> "ModelSettings":
-        unknown = sorted(set(self.day_after) - {"mo"})
-        if unknown:
-            raise ValueError(
-                f"model.day_after: only Missouri's record counts its open days, not {unknown}"
-            )
+        for name, block in (("day_after", self.day_after), ("alert_levels", self.alert_levels)):
+            unknown = sorted(set(block) - {"mo"})
+            if unknown:
+                raise ValueError(
+                    f"model.{name}: only Missouri's record counts its open days, not {unknown}"
+                )
         return self
 
     def private(self) -> "ModelSettings":

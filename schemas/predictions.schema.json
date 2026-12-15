@@ -1105,6 +1105,13 @@
       "const": "MO",
       "type": "string"
     },
+    "RecordWeather": {
+      "enum": [
+        "advisory",
+        "cold"
+      ],
+      "type": "string"
+    },
     "SaidOpenReason": {
       "additionalProperties": false,
       "description": "The district (every one of its eligible schools, as a statement it posted for all of\nthem reaches) or the private school said school is on for the day: it takes the chance\ndown to the floor, so it only takes points away.",
@@ -1371,8 +1378,35 @@
     },
     "StateRecordBase": {
       "additionalProperties": false,
-      "description": "A district's day right after a day it had no school under a winter alert, with no alert\nclass of its own: in ``state``'s own school records, districts stayed closed or went remote\non about ``points`` in 100 of such days. A kind of its own, so a reader that does not know it\nshows no words for it rather than a pooled base's.",
+      "description": "A day whose chance starts from ``state``'s own school records, where districts stayed\nclosed or went remote on about ``points`` in 100 of the days it counts. With no alert and no\nweather: a district's day right after a day it had no school under a winter alert, with no\nalert class of its own (``model.day_after``). With one: a day of that alert class\n(``model.alert_levels``), ``after`` when the district had no school the school day before;\nwith ``floor`` too, an ice storm or blizzard warning day whose chance is the record's\nadvisory days', which it starts no lower than (the class order).\nA kind of its own, so a reader that does not know it shows no words for it rather than a\npooled or class base's; one that knows only the day after shows none for an alert day.",
       "properties": {
+        "after": {
+          "description": "The days counted are alert days right after a day the district had no school.",
+          "type": "boolean"
+        },
+        "alert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlertKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The alert of the days counted, for a class of one alert kind."
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "const": "advisory",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The days counted are winter advisory days, which this day's ice storm or blizzard warning starts no lower than."
+        },
         "kind": {
           "const": "state_record",
           "type": "string"
@@ -1383,6 +1417,17 @@
         "state": {
           "$ref": "#/$defs/RecordState",
           "description": "The state whose own school records the days are (MO: Missouri's)."
+        },
+        "weather": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordWeather"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The weather of the days counted, for a class whose alerts mix codes: advisory, cold."
         }
       },
       "required": [

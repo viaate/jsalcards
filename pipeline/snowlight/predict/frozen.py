@@ -41,7 +41,7 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.output import write_bytes_atomic
-from snowlight.predict import trial_guard
+from snowlight.predict import alert_levels, trial_guard
 from snowlight.predict.alerts_live import LiveEvent
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.config import PIPELINE_ROOT
@@ -52,6 +52,8 @@ from snowlight.predict.serve import (
     ADJUST_KINDS,
     SITUATION_POSITION,
     AdjustDetail,
+    AfterRecord,
+    AlertLevel,
     Noted,
     ServeModel,
     adjust_detail,
@@ -60,7 +62,7 @@ from snowlight.predict.serve import (
     arms_agree,
     exposure_offsets,
 )
-from snowlight.predict.situations import Situation, WeatherClass, Window, counts
+from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass, Window, counts
 from snowlight.predict.why import ALERT_KIND
 from snowlight.schemas.predictions import (
     ClassBase,
@@ -627,11 +629,23 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
 ) -> tuple[float | None, float | None]:
     """The chance of no school and of a delay before publishing rounded them, where the pass's
     model says (``None``: the file's lines come from elsewhere, so it is not known here). A day
-    served from a state's record of the day after has the record's share and late start."""
-    record = model.after_record.get(i) if isinstance(item.why.base, StateRecordBase) else None
+    served from a state's record (of the day after, or of an alert class) has the record's share
+    and late start."""
+    base = item.why.base
+    record: AfterRecord | AlertLevel | None = None
+    floor = isinstance(base, StateRecordBase) and base.floor is not None
+    if isinstance(base, StateRecordBase):
+        # An ice storm or blizzard warning day at the record's advisory days' share (its floor)
+        # has their share and its own class's late-start share.
+        weather = WeatherClass.ADVISORY if floor else SITUATIONS[k].weather
+        record = (
+            model.after_record.get(i)
+            if base.alert is None and base.weather is None
+            else model.alert_record.get(i, {}).get((int(weather), base.after))
+        )
     q_rate = (
         record.q_rate
-        if record is not None
+        if record is not None and not floor
         else float(model.q_rate[i, k])
         if model.q_rate.size
         else math.nan
@@ -726,6 +740,14 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     arms: Sequence[tuple["Shadow", "ArmModels | None", Mapping[int, float | None]]] = (),
 ) -> dict[str, object]:
     model, made = inputs.model, inputs.made
+    # On one of the record's days off, a district whose state's record serves its alert days
+    # serves its class levels (serve.forecast_file): its fields read the class's model there.
+    if (
+        model.class_model is not None
+        and i in model.alert_record
+        and not alert_levels.record_day(day)
+    ):
+        model = model.class_model
     row: dict[str, object] = {"l": model.directory.district_ids[i]}
     shown = made.districts[i].days[d] if i < len(made.districts) else None
     # A's chain (P-B3): every field below is A's, from the pass's own A day where the day took
@@ -748,9 +770,15 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     if hidden is not None:
         row["why"] = hidden
     weather = WeatherClass(int(inputs.classes[i, d]))
-    # A day served from a state's record of the day after is one, by the record's calendar.
-    on_record = isinstance(item.why.base, StateRecordBase)
-    situation = Situation.of(weather, on_record or i in inputs.after.get(day, frozenset()))
+    # A day served from a state's record of the day after is one, by the record's calendar; an
+    # alert day served from a state's record is a later day as its base says.
+    base = item.why.base
+    on_record = isinstance(base, StateRecordBase) and base.alert is None and base.weather is None
+    situation = (
+        Situation.of(weather, base.after)
+        if isinstance(base, StateRecordBase) and not on_record
+        else Situation.of(weather, on_record or i in inputs.after.get(day, frozenset()))
+    )
     k = SITUATION_POSITION[situation.key]
     kinds: set[str] = {str(reason.kind) for reason in item.why.reasons}
     regular = inputs.maker == "model"

@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
@@ -1629,31 +1629,67 @@ def test_the_story_publishes_the_same_bytes_with_the_dry_trial_as_with_no_trial(
 type Uploads = list[tuple[datetime, bytes]]
 
 
-@pytest.fixture(scope="module")
-def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
-    """The uploads of the dry story once more with Missouri's record of the day after off
-    (``model.day_after`` empty), as the code before it served."""
+type Standings = dict[str, bytes]
 
-    def build() -> Uploads:
+
+def _standings(log: Iterable[tuple[object, str, bytes]]) -> Standings:
+    return {key: data for _when, key, data in log if "/standing/" in key}
+
+
+def _story_off(
+    world_inputs: Inputs,
+    tmp_path_factory: pytest.TempPathFactory,
+    off: dict[str, object],
+    name: str,
+) -> tuple[Uploads, Standings]:
+    """The uploads of the dry story once more with the ``model`` settings in ``off`` emptied,
+    and the standing files it wrote (by key)."""
+
+    def build() -> tuple[Uploads, Standings]:
         config = world_inputs.config
-        off = config.model_copy(update={"model": config.model.model_copy(update={"day_after": {}})})
-        temp = tmp_path_factory.mktemp("drill-record-off")
+        emptied = config.model_copy(update={"model": config.model.model_copy(update=off)})
+        temp = tmp_path_factory.mktemp(f"drill-{name}")
         labels = temp / "labels"
         labels.mkdir()
         run = drill.story_drill(
-            off, world_inputs.committed, world_inputs.exposure, labels, temp / "frozen",
+            emptied, world_inputs.committed, world_inputs.exposure, labels, temp / "frozen",
             trial_mode="dry",
         )  # fmt: skip
-        return list(run.host.uploads())
+        return list(run.host.uploads()), _standings(run.host.log)
 
-    return _once(tmp_path_factory, "record_off", build)
+    return _once(tmp_path_factory, name, build)
+
+
+@pytest.fixture(scope="module")
+def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
+    """The uploads of the dry story once more with Missouri's records off, the day after's and
+    its alert days' (``model.day_after`` and ``model.alert_levels`` empty), as the code before
+    them served."""
+    return _story_off(
+        world_inputs, tmp_path_factory, {"day_after": {}, "alert_levels": {}}, "record_off"
+    )[0]
+
+
+@pytest.fixture(scope="module")
+def day_after_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
+    """The uploads of the dry story with Missouri's record of the day after off alone."""
+    return _story_off(world_inputs, tmp_path_factory, {"day_after": {}}, "day_after_off")[0]
+
+
+@pytest.fixture(scope="module")
+def alert_levels_off(
+    world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[Uploads, Standings]:
+    """The uploads and standing files of the dry story with Missouri's record of its alert days
+    off alone."""
+    return _story_off(world_inputs, tmp_path_factory, {"alert_levels": {}}, "alert_levels_off")
 
 
 def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(record_off: Uploads) -> None:
     # Every upload of the dry story is, byte for byte, what the code before stage 2 uploaded
-    # (golden/stage1_trial_off.json, written once with that code), with Missouri's record of the
-    # day after off: it came later and changes A on purpose, on the story's Missouri day after
-    # alone (test_missouri_s_record_changes_only_its_day_after).
+    # (golden/stage1_trial_off.json, written once with that code), with Missouri's records off:
+    # they came later and change A on purpose, on the story's Missouri days alone
+    # (test_missouri_s_record_changes_only_its_day_after and _only_its_alert_days).
     golden = json.loads(
         (Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text(encoding="utf-8")
     )
@@ -1667,14 +1703,14 @@ def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(record_off: Up
     assert found == golden["story_uploads"]
 
 
-def test_missouri_s_record_changes_only_its_day_after(story: Spied, record_off: Uploads) -> None:
+def test_missouri_s_record_changes_only_its_day_after(story: Spied, day_after_off: Uploads) -> None:
     # The story with the record on uploads at the same moments, and each file differs from the
     # record-off one only in the daytwo districts' Wednesday, which reads Missouri's record (its
     # day after a closing under a warning, with no alert of its own); every other cell, every
     # other district and every other field is the same.
     world = story.result.story.world
     on = cast(drill.DrillHost, story.host).uploads()
-    off = record_off
+    off = day_after_off
     assert [when for when, _ in on] == [when for when, _ in off]
     wednesday = (drill.DAY + timedelta(days=1)).isoformat()
     daytwo = set(world.of("daytwo"))
@@ -1698,6 +1734,71 @@ def test_missouri_s_record_changes_only_its_day_after(story: Spied, record_off: 
                     "kind": "state_record", "points": now["why"]["base"]["points"], "state": "MO",
                 }  # fmt: skip
                 assert before["why"]["base"]["borrowed"] is True
+    assert changed == daytwo
+
+
+def _same_standing_but_daytwo(on: Standings, off: Standings, daytwo: set[int]) -> None:
+    """The standing file with Missouri's record of its alert days on differs from the one with
+    it off only in the daytwo districts' advisory usual snow, its own forecast count (shown only
+    with a usual snow) and flags: its usual snow is solved at Missouri's own advisory level, its
+    warning column at the ice days' level."""
+    assert len(on) == len(off) == 1
+    new, old = (json.loads(next(iter(files.values()))) for files in (on, off))
+    for found in (new, old):
+        del found["generated_at"], found["stamp"]
+    columns = [
+        ("usual", "advisory"),
+        ("alone", "advisory"),
+        ("own", "advisory"),
+        ("own", "warning"),
+    ]
+    for field, klass in columns:
+        for i, (now, before) in enumerate(
+            zip(new[field].pop(klass), old[field].pop(klass), strict=True)
+        ):
+            assert now == before or i in daytwo
+    for i, (now, before) in enumerate(zip(new.pop("flags"), old.pop("flags"), strict=True)):
+        assert now == before or i in daytwo
+    assert new == old
+
+
+def test_missouri_s_record_changes_only_its_alert_days(
+    story: Spied, alert_levels_off: tuple[Uploads, Standings]
+) -> None:
+    # With Missouri's record of its alert days on, each file differs from the one with it off
+    # only in the daytwo districts' days with an alert class, which read Missouri's own record
+    # (a state record base naming the alert) where they read their class's level, and in the
+    # standing file they name; every other cell, district and field is the same.
+    world = story.result.story.world
+    host = cast(drill.DrillHost, story.host)
+    on = host.uploads()
+    off, off_standings = alert_levels_off
+    assert [when for when, _ in on] == [when for when, _ in off]
+    daytwo = set(world.of("daytwo"))
+    _same_standing_but_daytwo(_standings(host.log), off_standings, daytwo)
+    changed: set[int] = set()
+    record = PredictConfig.load().model.alert_levels["mo"].classes()
+    shares = {round(level.level * 100) for c in record.values() for level in (c.first, c.later)}
+    for (_when, with_record), (_same, without) in zip(on, off, strict=True):
+        new, old = json.loads(with_record), json.loads(without)
+        new_districts, old_districts = new.pop("districts"), old.pop("districts")
+        new.pop("standing")
+        old.pop("standing")
+        assert new == old
+        for mine, theirs in zip(new_districts, old_districts, strict=True):
+            if mine == theirs:
+                continue
+            i = mine["district"]
+            changed.add(i)
+            assert i in daytwo
+            for now, before in zip(mine["days"], theirs["days"], strict=True):
+                if now == before:
+                    continue
+                base = now["why"]["base"]
+                assert base["kind"] == "state_record"
+                assert base.get("alert") or base.get("weather")
+                assert base["points"] in shares
+                assert before["why"]["base"]["kind"] == "class"
     assert changed == daytwo
 
 
@@ -1725,6 +1826,8 @@ def test_the_split_story_serves_c_in_one_state_holds_the_others_and_never_goes_d
 ) -> None:
     labels = tmp_path / "labels"
     labels.mkdir()
+    # The split story serves C in Missouri, its alert days from Missouri's own record (the
+    # committed config): C applies to them as to a class's days.
     found = drill.run_split_story(
         world_inputs.config, world_inputs.committed, world_inputs.exposure, labels, tmp_path
     )
@@ -1764,12 +1867,19 @@ def test_the_split_story_s_held_districts_publish_the_dry_story_s_bytes(
     lost_k = split.world.leaids.index(lost[0])
     dry_at = dict(dry.host.uploads())
     stepped_ever: set[int] = set()
+    bases: set[str] = set()
     compared = 0
     for when, data in split.host.uploads():
         made = json.loads(data)
         stepped = {
             k
             for k, entry in enumerate(made["districts"])
+            for day in entry["days"]
+            if any(r.get("kind") == "trial" for r in day.get("why", {}).get("reasons", ()))
+        }
+        bases |= {
+            day["why"]["base"]["kind"]
+            for entry in made["districts"]
             for day in entry["days"]
             if any(r.get("kind") == "trial" for r in day.get("why", {}).get("reasons", ()))
         }
@@ -1783,6 +1893,8 @@ def test_the_split_story_s_held_districts_publish_the_dry_story_s_bytes(
                 compared += 1
     assert compared > 0
     assert stepped_ever
+    # C steps Missouri's alert days from its own record (the committed config) as class days.
+    assert bases == {"state_record"}
     assert lost_k not in stepped_ever  # Missouri serves, its district of unknown exposure never
     records = [json.loads(d) for _w, key, d in split.host.log if key.endswith("trial-pass.json")]
     assert any(lost_k in r["inside"] for r in records)

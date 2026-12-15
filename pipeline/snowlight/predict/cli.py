@@ -65,6 +65,7 @@ from snowlight.live.publishers import (
 )
 from snowlight.output import write_bytes_atomic, write_json
 from snowlight.predict import (
+    alert_levels,
     anchor_cli,
     backtest,
     candidates_cli,
@@ -384,6 +385,7 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
                 anchor_cli,
                 forecast_adjust_cli,
                 day_after,
+                alert_levels,
             )
         ),
     ):
@@ -1576,6 +1578,14 @@ def said_plausible(built: ServeModel, *, prefix: str = "", report: Path | None =
         said = f"{prefix}{check.line()}"
         _out(f"predict: {said}")
         if check.failing:
+            _warn(said)
+    record = built.record_check
+    if record is not None:
+        # G6 with a state's record of its alert days (model.alert_levels); a failing clause
+        # serves the class levels and warns.
+        said = f"{prefix}{record.line()}"
+        _out(f"predict: {said}")
+        if record.failing:
             _warn(said)
     if report is not None:
         try:
@@ -2943,14 +2953,14 @@ def _trial_plan(run: Pass, model: ServeModel, now: datetime) -> trial_serve.Plan
 
 
 def _trial_cells(last: PredictionsFile | None, plan: trial_serve.Plan) -> int:
-    """The C cells a served plan may change, for the size projection: the class days of its day
-    in the last file (its active days then), else every district that can take C."""
+    """The C cells a served plan may change, for the size projection: the alert-class days of
+    its day in the last file (its active days then), else every district that can take C."""
     if last is not None and plan.day in last.days:
         d = last.days.index(plan.day)
         return sum(
             1
             for entry in last.districts
-            if isinstance(item := entry.days[d], ServedForecast) and item.why.base.kind == "class"
+            if isinstance(item := entry.days[d], ServedForecast) and trial_serve.alert_day(item)
         )
     return sum(1 for k in range(len(plan.states)) if plan.ok(k))
 
@@ -3554,8 +3564,9 @@ def _day_after_note(
     the districts counted closed for weather the school day before, how many of them by a
     closing that names a weather reason, for how many districts that day's class was known (0:
     no snapshot record holds the day, so only a closing that names a reason counts), and the
-    district-days served from a state's record of the day after. No line where no unit had the
-    days before off (no day timeline) and no day is served from a record."""
+    district-days served from a state's record of the day after, and of an alert class (and how
+    many of those are later days). No line where no unit had the days before off (no day
+    timeline) and no day is served from a record."""
     share = run.config.weather.covered_share
     parts: list[str] = []
     said = False
@@ -3570,17 +3581,21 @@ def _day_after_note(
         except ServeError:
             named = 0
         known = sum(1 for found in _district_classes_on(run, model, before) if found is not None)
-        record = sum(
-            1
+        bases = [
+            item.why.base
             for entry in made.districts
             if isinstance(item := entry.days[d], ServedForecast)
             and isinstance(item.why.base, StateRecordBase)
-        )
-        said = said or record > 0
+        ]
+        record = sum(1 for base in bases if base.alert is None and base.weather is None)
+        alert_days = len(bases) - record
+        later = sum(1 for base in bases if base.after)
+        said = said or len(bases) > 0
         parts.append(
             f"{day}: {len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
             f" classes known for {known:,} of {len(model.time_zone):,}), {record:,} from a"
-            " state's record"
+            f" state's record; {alert_days:,} alert days from a state's record ({later:,} after"
+            " a day with no school)"
         )
     if said:
         _out("predict: day after: " + "; ".join(parts))

@@ -2005,6 +2005,8 @@ export interface RecordReason {
 
 export type RecordState = 'MO';
 
+export type RecordWeather = 'advisory' | 'cold';
+
 /**
  * The district (every one of its eligible schools, as a statement it posted for all of
  * them reaches) or the private school said school is on for the day: it takes the chance
@@ -2128,16 +2130,32 @@ export interface SnowTotalReason {
 export type StateCode = string;
 
 /**
- * A district's day right after a day it had no school under a winter alert, with no alert
- * class of its own: in ``state``'s own school records, districts stayed closed or went remote
- * on about ``points`` in 100 of such days. A kind of its own, so a reader that does not know it
- * shows no words for it rather than a pooled base's.
+ * A day whose chance starts from ``state``'s own school records, where districts stayed
+ * closed or went remote on about ``points`` in 100 of the days it counts. With no alert and no
+ * weather: a district's day right after a day it had no school under a winter alert, with no
+ * alert class of its own (``model.day_after``). With one: a day of that alert class
+ * (``model.alert_levels``), ``after`` when the district had no school the school day before;
+ * with ``floor`` too, an ice storm or blizzard warning day whose chance is the record's
+ * advisory days', which it starts no lower than (the class order).
+ * A kind of its own, so a reader that does not know it shows no words for it rather than a
+ * pooled or class base's; one that knows only the day after shows none for an alert day.
  */
 export interface StateRecordBase {
   readonly kind: 'state_record';
   readonly points: Percent;
   /** The state whose own school records the days are (MO: Missouri's). */
   readonly state: RecordState;
+  /** The days counted are alert days right after a day the district had no school. */
+  readonly after?: boolean;
+  /** The alert of the days counted, for a class of one alert kind. */
+  readonly alert?: AlertKind | null;
+  /**
+   * The days counted are winter advisory days, which this day's ice storm or blizzard warning
+   * starts no lower than.
+   */
+  readonly floor?: 'advisory' | null;
+  /** The weather of the days counted, for a class whose alerts mix codes: advisory, cold. */
+  readonly weather?: RecordWeather | null;
 }
 
 /** Sun the afternoon before helps melt the ice: it only takes points away. */

@@ -32,11 +32,13 @@ from snowlight.predict import (
     trial_read,
     trial_serve,
 )
+from snowlight.predict.config import PredictConfig
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
 from snowlight.schemas.predictions import (
     Forecast,
     NoThreat,
     PredictionsFile,
+    StateRecordBase,
     trial_line,
     without_trial,
 )
@@ -634,6 +636,42 @@ def test_a_served_pass_publishes_c_with_its_step_record_and_frozen_a(tmp_path: P
         trial_line(day) for e in again.districts for day in e.days if isinstance(day, Forecast)
     )
     assert run.trial.health["why"] == "kill switch off"
+
+
+def test_a_served_pass_steps_missouri_s_alert_days_from_its_own_record(tmp_path: Path) -> None:
+    # The committed config: Missouri's advisory days start from its own record (a state record
+    # base naming the advisory), and C applies to them as to a class's days, with A the
+    # record's chance as served; the trial's record and the frozen rows say the same A.
+    clock = fz.Clock("2026-01-14T02:40:00")
+    host = MemoryHost()
+    run = known_pass(tmp_path, clock, host)
+    run.config = PredictConfig.load()
+    assert run.config.model.alert_levels
+    run.trial = trial_run(lambda: trial_serve.files_of(switch("C"), (FIT,)))
+    assert cli.one_pass(run, grid=True) == 0
+    published = PredictionsFile.from_json_bytes(host.files[KEY])
+    record = json.loads(host.files[RECORD])
+    assert record["served"] == "C"
+    a_of = {k: a for k, a, _c, _s, _i in record["districts"]}
+    shares = run.config.model.alert_levels["mo"].classes()["advisory"]
+    stepped = 0
+    for leaid in ("2900001", "2900002", "2900003"):
+        k = world.DISTRICTS.index(leaid)
+        for day in published.districts[k].days:
+            if not isinstance(day, Forecast):
+                continue
+            base = day.why.base
+            assert isinstance(base, StateRecordBase)
+            assert base.weather == "advisory"
+            assert base.points in {round(shares.first.level * 100), round(shares.later.level * 100)}
+            step = trial_line(day)
+            if step is None:
+                continue
+            stepped += 1
+            a = round(day.p_no_school * 100) - step.points
+            assert a == a_of[k]
+            assert trial.active(json.loads(day.model_dump_json(by_alias=True))) is not None
+    assert stepped > 0
 
 
 def row_p(row: dict[str, Any]) -> int:

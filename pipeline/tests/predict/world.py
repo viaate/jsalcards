@@ -29,7 +29,20 @@ from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.predictions import Forecast, NoThreat, PredictionsFile
 from snowlight.schemas.vocab import Reason, Status
 
-CONFIG = PredictConfig.load()
+
+def alert_levels_off(config: PredictConfig) -> PredictConfig:
+    """``config`` with Missouri's record of its alert days off (``model.alert_levels`` empty):
+    the world's Missouri districts then take their class levels, as the tests of the class
+    levels, the forecast's adjustment and the trial expect of any district. The committed config
+    serves it in its own tests: the record's days, its days off, the ice storm and blizzard floor,
+    no day with no alert class moved by the forecast, the adjustment's check
+    (test_alert_record.py), the trial on its days (test_trial_pass.py) and the story and split
+    story (test_drill.py)."""
+    return config.model_copy(update={"model": config.model.model_copy(update={"alert_levels": {}})})
+
+
+CONFIG = alert_levels_off(PredictConfig.load())
+"""The world's config: the committed one, Missouri's alert record off (:func:`alert_levels_off`)."""
 
 # One district in Kansas, three in one county of Missouri, one far away in Utah.
 DISTRICTS = ("2000004", "2900001", "2900002", "2900003", "4900005")
