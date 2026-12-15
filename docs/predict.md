@@ -173,11 +173,13 @@ winter storm warning or advisory for the area.
   another directory and shows a closing for a weather reason, darkens the pass (such a
   timeline's closings with no reason are left out, as before). A pass that read a day timeline
   logs one line, `predict: day after: <day>: N closed <day before> (M naming a reason; classes
-  known for K of D), R from a state's record` for each of its days: K of 0 means the snapshot
-  record did not hold the day before (missing, taken too early or for another directory), so
-  only closings that name a reason counted. The first pass after a deploy should show about as
-  many closed as the day's list, and R the Missouri day-after cells ("The day after a winter
-  closing in Missouri").
+  known for K of D), R from a state's record; A alert days from a state's record (L after a day
+  with no school)` for each of its days: K of 0 means the snapshot record did not hold the day
+  before (missing, taken too early or for another directory), so only closings that name a
+  reason counted. The first pass after a deploy should show about as many closed as the day's
+  list, R the Missouri day-after cells ("The day after a winter closing in Missouri"), and A the
+  Missouri alert days served from its record, L of them later days ("Missouri's alert days from
+  its own record").
 
 ## The storm-class levels (advisory-sane L3): what an alert day serves
 
@@ -188,7 +190,9 @@ and big pages (it read 0.28% of plain mornings, 7.4% of advisory mornings and 20
 mornings), so its shares (74% to 93% on an advisory day) say how the lists were picked, not how
 often districts close. The days with no alert (`none`, `none_after`) stay on the chain above,
 but for a Missouri day after a winter closing, which takes Missouri's own record ("The day after
-a winter closing in Missouri").
+a winter closing in Missouri"). A Missouri district's advisory, snow warning and cold days take
+Missouri's own record in place of the class's level, with no standing and no region delta
+("Missouri's alert days from its own record").
 
 - **Classes** (`live_score.classes`): `advisory` (winter weather, freezing rain and lake effect
   snow advisories, and the day after a closing under one), `cold` (extreme cold warnings),
@@ -3084,6 +3088,7 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 | `uv run snowlight predict blank` | Sets the hold and uploads a valid file with no districts to `v1/` and `v1-shadow/`: every chance disappears and stays off until `predict release`. |
 | `uv run snowlight predict release` | Clears the hold. |
 | `uv run snowlight predict check --max-age 45m` | The watchdog: exit 3 when the public file is missing, invalid, blank, ahead of the clock or older than the limit. The workflow runs it after every run, a failed pass included, and opens one issue, "Snow-day chances are stale", unless one is already open. The watch every 5 minutes (`chances-watch.yml`) shares that issue and closes it when a fresh file is served (see "Staying on air"). |
+| `uv run snowlight predict alert-levels --weather out/internal/predict/weather.parquet [--check]` | Counts Missouri's record of its alert days (`model.alert_levels`: advisory, snow warning and cold, first and later days) from the committed `mo-days-ed1.csv.gz` and the labels run's class history, prints the held-out check by class and school year (ice storm and blizzard warning days too, never served) and the config's lines; exits 1 when first and later days apart are not better held out, and with `--check` when the config differs (see "Missouri's alert days from its own record"). Counts by class and school year only. |
 | `uv run snowlight predict day-after-level --weather out/internal/predict/weather.parquet [--check]` | Counts Missouri's record of the day after a winter closing (`model.day_after`) from the committed `mo-days-ed1.csv.gz` and the labels run's class history, prints the held-out check by school year and the config's lines; `--check` exits 1 when the config differs (see "The day after a winter closing in Missouri"). Counts by school year only. |
 | `uv run snowlight predict exposure --work out/internal/predict` | Builds `data/predict/exposure.json.gz` (each district's storm-class days a winter, county medians, national references, the archive's region tallies) from the labels folder (see "The storm-class levels"). Codes and counts only. |
 | `uv run snowlight predict learn` | Labels the live-read days not yet labeled and swaps in a refit only when the held-out live days find it no worse (see "The model learns on its own"). Exit 0 swapped, reset (a served file counted an excluded day) or nothing to change, 4 kept the model served because the refit was worse, 1 an error: before or in its write (nothing written that the step knows of), or after it, when a file written did not read back as written or its read failed (the file went up; see "Swap or keep"). The workflow runs it before the passes. |
@@ -5032,15 +5037,21 @@ Easter) takes none. Its base is a kind of its own (`kind: "state_record"`, `stat
 points), checked true of the record's counts as every pooled sentence is: a web client that does
 not know the kind reads no base and shows no words, rather than a calm day's. The forecast's snow
 raises it as on any no-alert day (snow follow, from the record's share; a raise is never above the
-same forecast's advisory chance, so a record day over that chance is not raised). A day after a
+same forecast's advisory chance at the class's level, the model before Missouri's record of its
+alert days, `ServeModel.class_model`, so a record day over that chance is not raised). A day after a
 closing with no alert class that day, a day after a private school's closing, and every other
 state keep the `none_after` fallback: no other state's record counts its open days, and the live
 board's 6 alert-then-calm days elsewhere this winter all stayed open. A day with an alert class
-of its own keeps its class's chance (an advisory on Dec 15 would have served 9% to 11% to those
-149 districts, in a replay): in the record, when the next school day had an alert class too, 931
-of 1,147 (81%) had no school, so an alert issued for the day after brings its chance down from
-32% (the lead's to rule on). A no-alert day that moves onto or off the record since the last
-file, with no alert then either, makes no new previous chance (the level-moved rule's way).
+of its own takes its class's chance: since Dec 15, for an advisory, snow warning or cold day,
+Missouri's record of that class's later days ("Missouri's alert days from its own record": an
+advisory day right after a day with no school 66%, a snow warning day 98%, a cold day 96%); an
+ice storm or blizzard warning day keeps its class's level, never under the record's advisory
+later days' 66% (the class order). In the record, when the next school day had an alert class
+too, 931 of 1,147 (81%) had no school; it takes the later days' level of its class, with no
+level of its own (the lead's ruling of Dec 15, item 2; the variants are in "Missouri's alert
+days from its own record"). A
+no-alert day that moves onto or off the record since the last file, with no alert then either,
+makes no new previous chance (the level-moved rule's way).
 The frozen record keeps the record's share before rounding as the day's `pr` (0.3249) and its
 situation as `none_after`. Nothing national moves:
 `model.fallback.none_after` stays `none`, and no window, snow term, class level, trial (C) or
@@ -5104,6 +5115,224 @@ above). A client from before it reads a `state_record` base as no base, so the p
 chance with no words; it ignores `alert_out`, so it still says "No winter warning or advisory is
 out" on such a day until it updates. A pass started before the deploy keeps its code for up to
 320 minutes: the record serves only from its successor on.
+
+### Missouri's alert days from its own record (Dec 15, 2026: served, the lead's ruling)
+
+On Monday Dec 14, 2026, southern Missouri closed under advisories and a winter storm warning:
+at least 59% of the advisory-zone districts and 65% of the warning-zone districts had no school,
+while A showed a median 16% and 60%. A's alert-class levels are one national number (the
+registered prior targets, advisory 10% and warning 45%, "The storm-class levels"), while
+Missouri's own record says its districts close far more often. The lead's ruling of Dec 15
+(the owner approved a same-day push of checked model fixes; it overrules LR-9 and the region
+delta's clip for Missouri only): a Missouri district's advisory and snow warning days take
+Missouri's own record levels in place of the national class levels, in the form that does best
+held out by school year; A's snow shift and standing stay on top only where the held-out check
+with the full served engine says they help in Missouri; ice storm, blizzard and cold days stay
+out unless held out clearly better in most school years.
+
+**The rule** (`config/predict.yaml` `model.alert_levels`, `snowlight/predict/serve.py`
+`alert_records`, `build_model` and `forecast_file`). A Missouri district (LEAID 29..., charters
+included) on a day of class advisory, snow warning or cold takes the record's share of that
+class's days, as the chain publishes a share (rounded to whole percent, within the floor and
+ceiling): its **first days'** share (advisory 2,843 of 7,265, 39%; snow warning 759 of 1,006,
+75%; cold 439 of 567, 77%), or its **later days'** where the district had no school for weather
+on the record's school day before (`day_after.closed_day`, at most a weekend and one day off
+back; the closings the pass reads, as for the day after: advisory 824 of 1,251, 66%; snow
+warning 318 of 326, 98%; cold 191 of 198, 96%). The late start is the class's delay share on
+the rest, as on any class day. The record serves only the days it counts: on one of its days
+off (Martin Luther King Jr. Day, Presidents' Day, Thanksgiving week, December 20 to January 2,
+Good Friday, Easter Monday) or from June to September (`alert_levels.record_day`), a Missouri
+district serves its class levels as before the record (`ServeModel.class_model`), as the day
+after does; a later day is never told from a closing on such a day. The first days' levels
+(and the advisory's later days', its own situation `advisory_after`) are the district's levels
+in the model (`ServeModel.class_model` keeps the class levels beside them), so everything that
+reads a district's class level reads the record's (the forecast's solve and its check, the frozen
+record, the outlook's shadow); a snow warning's or cold day's later day is served from the
+record by `forecast_file`. No standing term (exposure) and no region delta: the record is
+Missouri's whole. Its base is the day after's kind (`kind: "state_record"`, `state: "MO"`, its
+points) with the class's alert or weather (`alert: "winter_storm_warning"`, or `weather:
+"advisory"` or `"cold"`) and `after: true` on a later day, checked true of the record's counts
+as every share is; a web client that does not know the fields reads no base and shows the
+chance with no words. Ice storm and blizzard warning days keep the class levels, never under the
+record's advisory level for the same day (below); lake effect snow and tropical days, every
+private school (Missouri's too) and every other state keep the class levels. A day that
+moves onto the record from its class's level, or off it to the class's, makes no new previous
+chance (the level-moved rule's way); a class whose level moved elsewhere is still told from the
+districts not on the record, and from a Missouri district's days off the record.
+
+- **The class order inside Missouri** (PHYS-R3-S1: an advisory day is never over a warning day
+  with the same forecast; the lead's ruling of Dec 15). An ice storm or blizzard warning day of a
+  Missouri district starts no lower than the record's advisory level for the same day, first or
+  later (`_record_floor`): where the class's level, after any forecast term, is under it in whole
+  percent, the day takes the advisory days' share (39% on a first day, 66% on a later one) with
+  its own class's late-start share, no forecast line, and a base that names its own alert with
+  `floor: "advisory"` (the days counted are advisory days); the panel says the chance comes from
+  Missouri's own list of advisory days and that the day starts no lower. Missouri's class levels
+  for those warnings are 44% to 52%, so in practice the floor binds on later days (and on a first
+  day the forecast lowers under 39%). Lake effect snow warnings do not come to Missouri. The snow
+  warning (75% and 98%) and cold days are over the advisory's already. In the record, the 136
+  ice storm item-2 days (one date, 2018-19, 134 closed) score Brier 0.2831 and log loss 0.7594 at
+  A's class level as served and 0.0959 and 0.3691 floored at the advisory later level held out.
+- **C (the trial)** applies to Missouri's record days as to class days (the lead's ruling of
+  Dec 15, option A: `trial.alert_base`, the one predicate the pass and the job read), with A the
+  record's chance as served: a day's warning input is 1 on a snow warning, ice storm or blizzard
+  warning, so the trial's Missouri rows, closing storms and Brier, and the national switch rule's
+  Missouri clauses, read Missouri's alert days as before (docs/competitor.md). The record's day
+  after a closing names no alert and stays outside C.
+
+- **The forecast.** An advisory day keeps A's snow shift from the record's share: the forecast
+  moves it as on any advisory day, its usual snow solved at the record's level, under the class
+  order's cap (never over the same district's warning day with the same forecast, the ice storm
+  and blizzard warnings at their class levels). At the served 39% the cap leaves no usual snow
+  that balances the climate for 545 of Missouri's 566 districts (the why's `fc` 9): their
+  advisory days keep the record's share, and 21 follow the forecast. A later advisory day (66%)
+  is over the cap and keeps its share. Snow warning and cold days take no forecast term.
+- **No day with no alert class moves.** A no-alert day's raise by the forecast (snow follow), and
+  the day after a closing's (the record's 32% or the chain's), is capped at the district's
+  advisory chance with the same forecast: for a Missouri district, still the class's (the model
+  at the class levels, kept beside the record's as `ServeModel.class_model`, solved and checked
+  as before the record). The record never turns the forecast's adjustment on or off for the
+  nation: where the national check of the adjustment passes with the record and not without it,
+  or the other way, no district takes the record (`RecordCheck` fails with "the forecast
+  adjustment's check").
+- **G6.** The record's levels are checked as the class levels are, before anything serves:
+  each Missouri district's chance a winter is each class's record share over all its days
+  (advisory 43.1%, cold 82.4%; the warning class at the larger of the snow warning's 80.9% and
+  the district's class level), and every clause is held over the deployed districts
+  (`RecordCheck`; the pass logs `predict: state record plausibility: 566 districts; advisory
+  mean 0.349 p99 1.852, advisory and warning mean 1.022, most 5.51`). Where a clause fails, no
+  district takes the record (the class levels serve) and the pass warns. The forecast's own
+  check (`AdjustCheck`) now leaves a class's day after a closing out of its class's highest
+  situation for the districts the record serves only (their later days are the record's
+  check's); every other district counts both situations as before. In the Dec 15 replay it read
+  advisory mean 0.310 and p99 0.880 before the record, and 0.344 and 1.677 with it (0.376 and
+  2.838 had the 66% of the advisory's later days counted for all its days).
+
+**The count** (`snowlight/predict/alert_levels.py`; `uv run snowlight predict alert-levels
+--weather <labels folder>/weather.parquet [--check]`). From `mo-days-ed1.csv` and the same
+pinned class history as the day after (`7550449a...`): an alert day is an LEA's school day in a
+complete school year, October to May, a weekday that is not one of the record's days off, with
+an alert class in the history; it had no school when it is closed or at home (a day with no row
+counts as school held, so each share is a floor). 11,427 alert days: advisory 8,516, snow
+warning 1,332, cold 765, ice storm warning 446, blizzard warning 368. The step prints the
+held-out table below against the class level A serves a typical district, fails when first and
+later days apart are not better than one level, or not better than the class level, held out,
+for a served class, and with `--check` when the config's counts or pin differ.
+
+**Held out** (leave one school year out). A as served is the served model (the committed model
+and exposure, no live label, the deployed directory): each district's own class chance, and on
+the school years the forecast history covers (2018-19, 2024-25, 2025-26) the full engine at the
+9 PM code (the archive engine, "The archive engine (C2)"). The record's levels are learned on
+the other years, first and later days apart, published as served:
+
+| Class, school year | Days | Closed | A Brier | A log loss | Record Brier | Record log loss |
+|---|---|---|---|---|---|---|
+| Advisory 2016-17 (level) | 399 | 193 | 0.3950 | 1.1585 | 0.2585 | 0.7107 |
+| Advisory 2017-18 (level) | 2,085 | 686 | 0.2720 | 0.8224 | 0.2343 | 0.6624 |
+| Advisory 2018-19 | 3,710 | 1,460 | 0.3262 | 0.9943 | 0.2362 | 0.6657 |
+| Advisory 2024-25 | 1,505 | 1,018 | 0.5348 | 1.5642 | 0.2777 | 0.7514 |
+| Advisory 2025-26 | 817 | 310 | 0.3154 | 0.9662 | 0.2313 | 0.6553 |
+| Advisory pooled | 8,516 | 3,667 | 0.3520 | 1.0579 | 0.2436 | 0.6811 |
+| Snow warning 2017-18 (level) | 43 | 36 | 0.2906 | 0.7747 | 0.1384 | 0.4997 |
+| Snow warning 2018-19 | 118 | 93 | 0.2846 | 0.7635 | 0.1718 | 0.5418 |
+| Snow warning 2024-25 | 1,171 | 948 | 0.2803 | 0.7537 | 0.1494 | 0.4707 |
+| Snow warning pooled | 1,332 | 1,077 | 0.2810 | 0.7552 | 0.1511 | 0.4780 |
+| Cold 2017-18 (level) | 25 | 8 | 0.2719 | 0.8440 | 0.4480 | 1.1658 |
+| Cold 2018-19 | 181 | 174 | 0.7924 | 2.2959 | 0.1092 | 0.3999 |
+| Cold 2024-25 | 155 | 148 | 0.7795 | 2.2370 | 0.0401 | 0.1779 |
+| Cold 2025-26 | 404 | 300 | 0.5963 | 1.6984 | 0.2077 | 0.6345 |
+| Cold pooled | 765 | 630 | 0.6692 | 1.9210 | 0.1583 | 0.5038 |
+
+- **The form.** First and later days apart beat one level for every served class pooled
+  (Brier and log loss: advisory 0.2436 and 0.6811 against 0.2531 and 0.6998, snow warning 0.1511
+  and 0.4780 against 0.1549 and 0.4886, cold 0.1583 and 0.5038 against 0.1625 and 0.5371), not
+  in every school year. Advisory: apart better in 4 of 5 (2016-17 one level, 0.2526 against
+  0.2585). Snow warning: apart better only in 2024-25 (1,171 of its 1,332 days); one level is
+  better in 2017-18 (0.1370 and 0.4468 against 0.1384 and 0.4997) and 2018-19 (0.1675 and 0.5179
+  against 0.1718 and 0.5418). Cold: apart better in 3 of 4 (2018-19 one level, 0.0701 against
+  0.1092).
+- **The held-out classes**, set before any score: a class serves only where the record beats A
+  on both Brier and log loss in more than half its school years, and pooled. Cold passes (3 of
+  4 years, and pooled 0.1583 and 0.5038 against A's 0.6692 and 1.9210) and serves (the lead's
+  ruling of Dec 15), though it rests on 7 dates (1 in 2017-18, 2 in 2018-19, 1 in 2024-25, 3 in
+  2025-26) and 2017-18 was worse: 25 days, 8 closed, the record 0.4480 and 1.1658 against A's
+  0.2719 and 0.8440. Ice storm warnings do not (one
+  level: 2 of 4 years; first and later apart: 1 of 4, pooled 0.4460 against A's 0.2794), nor
+  blizzard warnings (1 of 2, pooled 0.3005 against 0.2661): both keep the class level.
+- **The terms**, on the forecast years with the full engine (6,032 advisory and 1,289 snow
+  warning days), set before any score: a term stays only where it lowers the pooled Brier and
+  log loss. The snow shift lowers both for advisory (0.24589 and 0.68567 to 0.24504 and
+  0.68402; 2024-25 better, 2025-26 better by 0.0001, 2018-19 the same: the class order's cap
+  leaves it no room there) and stays; for snow warning it raises both (0.15149 and 0.47725 to
+  0.15150 and 0.47735) and is left out. The standing (A's exposure term, its level calibrated
+  to the record's share) does not lower both on top of the snow shift for advisory (0.24504
+  and 0.68402 to 0.24503 and 0.68403) and raises both for snow warning (0.15149 to 0.15226):
+  left out. Cold days take no forecast term in A; their standing was not tried.
+- **Item 2** (an alert day right after a winter no-school day: 1,011 days of the served
+  classes, 797 closed; 931 of 1,147 with ice storm and blizzard warning days). The lead's ruling
+  of Dec 15: no separate level; each class's later days' level serves it. Held out by school
+  year, rounded to whole percent as served:
+
+  | Item-2 days, held out | Days | Brier | Log loss | Better than the later days' level, by school year |
+  |---|---|---|---|---|
+  | Served classes: the later days' level of the class (served) | 1,011 | 0.1521 | 0.4617 | |
+  | Served classes: one own level pooled over the classes | 1,011 | 0.1873 | 0.5778 | 0 of 4 |
+  | Served classes: an own level per class | 1,011 | 0.1506 | 0.4495 | 1 of 4 (2024-25; 2025-26 the same; 2017-18 and 2018-19 worse) |
+  | Ice storm and blizzard: A's class level as served | 136 | 0.2831 | 0.7594 | |
+  | Ice storm and blizzard: one own level pooled | 136 | 0.0418 | 0.2208 | 1 of 1 (2018-19, one date) |
+  | Ice storm and blizzard: floored at the advisory later level (served) | 136 | 0.0959 | 0.3691 | 1 of 1 |
+  | All 1,147: later days' levels, A on ice and blizzard | 1,147 | 0.1677 | 0.4970 | |
+  | All 1,147: later days' levels, own pooled level on ice and blizzard | 1,147 | 0.1391 | 0.4331 | 1 of 4 (2018-19) |
+  | All 1,147: as served now (later days' levels, the floor on ice and blizzard) | 1,147 | 0.1455 | 0.4507 | 1 of 4 (2018-19) |
+
+  The own level per class is better pooled by 0.0015 Brier, mixed by school year (2017-18
+  0.3038 against 0.2977, 2018-19 0.2281 against 0.2276, 2024-25 0.0993 against 0.1033) and by
+  class (advisory worse, 0.2521 against 0.2473; cold 0.0168 against 0.0209 and snow warning
+  0.0167 against 0.0305 better). All 136 ice storm and blizzard item-2 days are one date in
+  2018-19 (no blizzard among them), so there is no held-out year to check a level of their own:
+  they keep their class level, floored at the advisory later days' (the class order).
+
+**Dec 14 and 15, replayed** through `forecast_file` (the 02:57Z, 10:57Z and 15:07Z files' inputs
+and the Dec 14 day timeline; no live label), against the base (659e7d1) on the same inputs. Every
+district's day reads a forecast: the pass's own 9 PM NDFD read at each file's time (the settled
+reader over NOAA's bucket, read once and given to both sides), with each class day's forecast as
+its published why read it. Missouri's Monday, 527 districts with B beside (150 closed):
+
+| Monday, Missouri | A before | A after | B | C as published |
+|---|---|---|---|---|
+| Evening file (02:57Z, the class levels) Brier | 0.2049 | 0.1298 | 0.1265 | 0.1611 |
+| Evening log loss | 0.6102 | 0.3751 | 0.4096 | 0.4620 |
+| Morning file (10:57Z) Brier | 0.1800 | 0.1300 | 0.1497 | 0.1450 |
+| Morning log loss | 0.5156 | 0.3772 | 0.5119 | 0.4281 |
+
+A before is the published file (C as published, A where it computed none). The base replayed
+reads the same in the evening, and 0.1807 and 0.5184 in the morning: the replay does not repeat
+every forecast read of the published file (79 of Missouri's 566 Monday cells differ from it in
+the morning). By class, in the morning file (A before as published): the 172 advisory districts
+(108 closed) go from Brier 0.4443 and log loss 1.2024 to 0.2901 and 0.7749 (B 0.2818 and 0.8225,
+C 0.3169 and 0.8492); the 57 warning districts (37 closed) go from 0.2352 and 0.6624 to 0.2379
+and 0.6732 (B 0.3342 and 1.4827, C 0.2965 and 0.9196), a little worse: the morning's forecast had
+already moved A there. In the evening file, before any forecast moved them, the warning districts
+go from 0.2662 and 0.7256 to 0.2379 and 0.6732.
+
+Missouri's 190 Monday advisory district-days read 39% (37% to 40% where the forecast moved
+them; A showed 9% to 11% in the evening file and 7% to 27% in the morning's) and its 57 warning
+district-days 75% (A showed 45% to 46%, then 35% to 74%); the 15 southeast districts whose
+advisory tail counts for Tuesday read 39% (A showed 11% to 12%). No chance, late start or line
+outside Missouri moves in any of the three files, nor any Missouri day with no alert class: its
+319 Monday no-alert days (19 of them raised by the forecast in the morning file, as before) and
+Tuesday's 149 day-after cells (the day after's 32%) and 402 other cells are the same. No ice
+storm or blizzard warning was out in Missouri, so the floor did not bind.
+
+**Limits.** One state, five school years, 53 advisory dates and 10 snow warning dates. A
+floor: a day with no row is school held, and LR-7's question on codes 12 and 13 is still open. The advisory first-day share
+runs from 31% to 62% between school years, and light-snow advisories will be over-called; the
+record cannot see the snow. Cold rests on 7 dates, and 2017-18 was worse. The record's later day reads the closings the
+pass reads, so a closing no list names is not a later day. The ice storm and blizzard floor rests
+on the advisory record, not on those warnings' own days. The live board's no-worse gates test
+nothing here: their frame (Oct 28 to Dec 4, fixed once, "Ours against our competitor on the live
+board") holds no Missouri row, and extending it needs a new backfill of the board and a replay of
+each of its days, so the Dec 14 replay above is the check.
 
 ## The forecast history (S7-F, piece F1: data only)
 
@@ -6881,8 +7110,10 @@ its own read path as the independent check (DECISIONS2 2).
 on the school day) and the morning phase (30 minutes before 11:00 UTC), on one day only: the open
 day, the school day whose phase is open at the pass. Every other day of the file is A. Where it
 applies is `trial.active_of`, the one predicate the job uses: a district's own storm-class day
-(advisory, cold, lake snow, snow warning, ice storm or blizzard; never tropical), no said-open or
-outlook line, an eligible school on the blend's grid, a state of the 48 or DC.
+(advisory, cold, lake snow, snow warning, ice storm or blizzard; never tropical), or such a day
+from a state's own record (`trial.alert_base`: a `state_record` base that names the alert or the
+weather, Missouri's since Dec 15, with A the record's chance as served), no said-open or outlook
+line, an eligible school on the blend's grid, a state of the 48 or DC.
 
 **One computation for the dry run and for serving.** The pass makes the file as A, then computes C
 for every active district of the open day in one vector call (`trial.c_whole`, the job's own, so

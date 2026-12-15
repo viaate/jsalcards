@@ -694,7 +694,13 @@ elsewhere.
 
 **The Brier gain**, Brier(A) less Brier(C), with its 90% ranges from 1,000 resamples (seed
 20261209) of whole region storms and of whole days (`score.margin_interval`'s form). **Missouri**:
-its rows, closed district-days, closing storms and Brier for A and C. **The last 6**: the newest 6
+its rows, closed district-days, closing storms and Brier for A and C. Since Dec 15 a Missouri
+district's advisory, snow warning and cold days start from Missouri's own record, and its ice
+storm and blizzard warning days no lower than the record's advisory days (docs/predict.md,
+"Missouri's alert days from its own record"); their base is a `state_record` that names the alert
+or the weather, which `trial.active_of` reads as a class day (`trial.alert_base`, the lead's
+ruling of Dec 15, option A), with A the record's chance as served. So Missouri's rows and closing
+storms, and the rule's Missouri clauses, read the same days as before; only A on them moved. **The last 6**: the newest 6
 closing region storms by first day, and the Brier of A and C on their rows.
 
 ### The rule (locked 2026-12-09, pre-registered)
