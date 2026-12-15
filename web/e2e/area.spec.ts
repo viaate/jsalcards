@@ -859,7 +859,10 @@ test('a ZIP code picked opens its area beside the map, where the school panel op
   await pickZip(page, '64130');
   await expect.poll(() => new URL(page.url()).searchParams.get('zip')).toBe('64130');
   const panel = panelOf(page);
-  await expect(panel).toHaveAttribute('aria-label', 'Schools around 64130');
+  // The panel's code comes once a ZIP code first opens: on a slow machine, after a while. It is
+  // fetched, then compiled and run in the gaps between the frames the map draws as it flies to the
+  // pick, each a fifth of a second or more in software WebGL.
+  await expect(panel).toHaveAttribute('aria-label', 'Schools around 64130', { timeout: 30_000 });
   await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
   await expect(panel.locator('h2')).toHaveText('64130');
   await expect(panel.locator('.place')).toHaveText('Kansas City, MO');
@@ -1308,7 +1311,10 @@ test.describe('the wordmark', () => {
       const opening = await openingView(browser, options);
       const { context, page, problems } = await visit(browser, calm, options);
       await pickZip(page, '64130');
-      await expect(panelOf(page)).toHaveAttribute('aria-label', 'Schools around 64130');
+      // The panel's code comes once a ZIP code first opens: on a slow machine, after a while.
+      await expect(panelOf(page)).toHaveAttribute('aria-label', 'Schools around 64130', {
+        timeout: 30_000,
+      });
       await expect(page.locator('input.search-input')).not.toHaveValue('');
       await wordmarkOf(page).click();
       await expectOpening(page, opening);
