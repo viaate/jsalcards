@@ -524,7 +524,8 @@ class PooledBase(CompactModel):
 
 type RecordState = Literal["MO"]
 """A state whose own school records count the day after a winter closing (its open days
-too): Missouri's (``config/predict.yaml`` ``model.day_after``)."""
+too): Missouri's (``config/predict.yaml`` ``model.day_after``). Every other state's district
+takes Missouri's record of the day after until its state has one of its own (``borrowed``)."""
 
 
 type RecordWeather = Literal["advisory", "cold"]
@@ -536,12 +537,14 @@ class StateRecordBase(CompactModel):
     """A day whose chance starts from ``state``'s own school records, where districts stayed
     closed or went remote on about ``points`` in 100 of the days it counts. With no alert and no
     weather: a district's day right after a day it had no school under a winter alert, with no
-    alert class of its own (``model.day_after``). With one: a day of that alert class
+    alert class of its own (``model.day_after``), ``borrowed`` when the district is in another
+    state, which has no such record of its own. With one: a day of that alert class
     (``model.alert_levels``), ``after`` when the district had no school the school day before;
     with ``floor`` too, an ice storm or blizzard warning day whose chance is the record's
     advisory days', which it starts no lower than (the class order).
     A kind of its own, so a reader that does not know it shows no words for it rather than a
-    pooled or class base's; one that knows only the day after shows none for an alert day."""
+    pooled or class base's; one that knows only the day after shows none for an alert day, and
+    one that knows no ``borrowed`` record shows none for a borrowed one."""
 
     kind: Literal["state_record"]
     points: Percent
@@ -571,6 +574,13 @@ class StateRecordBase(CompactModel):
             " warning starts no lower than."
         ),
     )
+    borrowed: bool = Field(
+        default=False,
+        description=(
+            "The district is in another state, with no record of the day after a winter"
+            " closing of its own: the days counted are the named state's (MO: Missouri's)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _one_day(self) -> "StateRecordBase":
@@ -578,6 +588,8 @@ class StateRecordBase(CompactModel):
             raise ValueError("a state record names its days by alert or by weather, not both")
         if self.after and self.alert is None and self.weather is None:
             raise ValueError("only an alert day of a state record is after a closing")
+        if self.borrowed and (self.alert is not None or self.weather is not None):
+            raise ValueError("only a state's record of the day after is lent to another state")
         if self.floor is not None and self.alert not in _FLOOR_ALERTS:
             raise ValueError("only an ice storm or blizzard warning day takes the advisory floor")
         return self

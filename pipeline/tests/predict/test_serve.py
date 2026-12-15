@@ -1,5 +1,6 @@
 """One serving pass over the synthetic world."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, time
 
@@ -211,11 +212,13 @@ def test_the_day_after_a_closing_and_previous_chances() -> None:
 def test_missouri_s_day_after_a_winter_closing_takes_its_record() -> None:
     """SYNTHETIC world: districts 1 to 3 are in Missouri (LEAIDs 29...), district 0 in Kansas.
     A Missouri district closed under a winter alert class the day before, on a day with no
-    alert class, publishes Missouri's record (model.day_after); one closed without an alert
-    class keeps the chain's day after, and so does every district outside Missouri."""
+    alert class, publishes Missouri's record (model.day_after), its own; one closed without an
+    alert class keeps the chain's day after. A district outside Missouri takes Missouri's record
+    as borrowed (test_every_state_s_day_after_a_winter_closing_takes_missouri_s_record)."""
     built = model()
     record = world.CONFIG.model.day_after["mo"]
-    assert sorted(built.after_record) == [1, 2, 3]
+    assert sorted(built.after_record) == [0, 1, 2, 3, 4]
+    assert [built.after_record[i].borrowed for i in range(5)] == [True, False, False, False, True]
     assert built.after_record[3].p == round(record.level, 2)
     days = (date(2026, 1, 7), date(2026, 1, 8))
     at = world.utc("2026-01-07T02:00:00")
@@ -232,8 +235,13 @@ def test_missouri_s_day_after_a_winter_closing_takes_its_record() -> None:
         kind="state_record", points=round(record.level * 100), state="MO"
     )
     assert after.why.total() == round(after.p_no_school * 100)
-    # Kansas has no record: its day after is the chain's, as before.
-    assert made.districts[0].days[0] == plain.districts[0].days[0]
+    # Kansas has no record of its own: Missouri's, said borrowed.
+    kansas = made.districts[0].days[0]
+    assert isinstance(kansas, Forecast)
+    assert kansas != plain.districts[0].days[0]
+    assert kansas.why.base == StateRecordBase(
+        kind="state_record", points=round(record.level * 100), state="MO", borrowed=True
+    )
     # Closed with no alert class: the chain's day after.
     alone = forecast_file(
         built, calm, days, at, closed_on=lambda _d: frozenset({0, 3}), last=None,
@@ -264,6 +272,155 @@ def test_missouri_s_day_after_a_winter_closing_takes_its_record() -> None:
     assert PredictionsFile.from_json_bytes(data) == made
 
 
+def test_every_state_s_day_after_a_winter_closing_takes_missouri_s_record() -> None:
+    """SYNTHETIC world: district 0 is in Kansas (LEAID 20...), district 4 in Utah (49...);
+    neither state has a record of the day after of its own. Each takes Missouri's on the same
+    rule as a Missouri district (the lead's ruling of Dec 15, 2026): closed under a winter alert
+    class the day before, no alert class today, Missouri's share (32% from 1,586 of 4,882 in the
+    config) with a base that names Missouri's record and says it is borrowed; open the day
+    before, the chain's day after as before; an alert class today, its class's chance."""
+    built = model()
+    record = world.CONFIG.model.day_after["mo"]
+    for i in (0, 4):
+        lent = built.after_record[i]
+        assert (lent.state, lent.borrowed, lent.level) == ("MO", True, record.level)
+        assert (lent.closed, lent.days) == (record.closed, record.days)
+        assert lent.p == built.after_record[3].p == round(record.level, 2)
+    days = (date(2026, 1, 7), date(2026, 1, 8))
+    at = world.utc("2026-01-07T02:00:00")
+    calm = np.zeros((len(world.DISTRICTS), 2), dtype=np.int64)
+
+    def tuesday(day: date) -> frozenset[int]:
+        """Closed on Tuesday Jan 6 only."""
+        return frozenset({0, 4}) if day == date(2026, 1, 6) else frozenset()
+
+    plain = forecast_file(built, calm, days, at, closed_on=tuesday, last=None)
+    made = forecast_file(
+        built, calm, days, at, closed_on=tuesday, last=None, closed_alerted=tuesday
+    )
+    points = round(record.level * 100)
+    for i in (0, 4):
+        day = made.districts[i].days[0]
+        assert isinstance(day, Forecast)
+        assert day.p_no_school == built.after_record[i].p == 0.32
+        assert day.why.base == StateRecordBase(
+            kind="state_record", points=points, state="MO", borrowed=True
+        )
+        assert day.why.total() == round(day.p_no_school * 100)
+        before = plain.districts[i].days[0]
+        assert isinstance(before, Forecast)
+        assert before.p_no_school == 0.01
+    # The districts not closed the day before, and Thursday (open Wednesday), are as before.
+    for i in (1, 2, 3):
+        assert made.districts[i] == plain.districts[i]
+    for entry, unmade in zip(made.districts, plain.districts, strict=True):
+        assert entry.days[1] == unmade.days[1]
+    assert made.schools == plain.schools
+    assert made.outlooks == plain.outlooks
+    data = made.to_json_bytes()
+    assert PredictionsFile.from_json_bytes(data) == made
+
+    # Closed the day before with no alert class, or open while a Missouri district closed
+    # under one: as before.
+    def on_tuesday(units: frozenset[int]) -> Callable[[date], frozenset[int]]:
+        return lambda day: units if day == date(2026, 1, 6) else frozenset()
+
+    for closed, alerted in ((frozenset({0, 4}), frozenset()), (frozenset({3}), frozenset({3}))):
+        same = forecast_file(
+            built, calm, days, at, closed_on=on_tuesday(closed), last=None,
+            closed_alerted=on_tuesday(alerted),
+        )  # fmt: skip
+        unflagged = forecast_file(built, calm, days, at, closed_on=on_tuesday(closed), last=None)
+        for i in (0, 4):
+            assert same.districts[i] == unflagged.districts[i]
+    # An alert class today: its class's chance, never the record.
+    snowy = calm.copy()
+    snowy[0, 0] = int(WeatherClass.ADVISORY)
+    snowy[4, 0] = int(WeatherClass.SNOW_WARNING)
+    classed = forecast_file(
+        built, snowy, days, at, closed_on=tuesday, last=None, closed_alerted=tuesday
+    )
+    unlent = forecast_file(built, snowy, days, at, closed_on=tuesday, last=None)
+    for i in (0, 4):
+        day = classed.districts[i].days[0]
+        assert isinstance(day, Forecast)
+        assert not isinstance(day.why.base, StateRecordBase)
+        assert day == unlent.districts[i].days[0]
+    # The record coming is not a change in the weather: no "Up from" the chain's 1%.
+    later = forecast_file(
+        built, calm, days, world.utc("2026-01-07T02:30:00"), closed_on=tuesday, last=plain,
+        closed_alerted=tuesday,
+    )  # fmt: skip
+    moved = later.districts[0].days[0]
+    assert isinstance(moved, Forecast)
+    assert moved.p_no_school == 0.32
+    assert moved.previous is None
+
+
+def test_every_district_takes_a_record_of_the_day_after_by_its_state() -> None:
+    """SYNTHETIC LEAIDs: a Missouri district takes Missouri's own record; a Kansas, an Ohio and a
+    Bureau of Indian Education district (59..., no state of its own) take Missouri's, borrowed,
+    the same counts; each with its own late-start rate. With no record configured, none."""
+    settings = world.model().settings
+    record = world.CONFIG.model.day_after["mo"]
+    deployed = ("2900001", "2000004", "3900007", "5900008")
+    q_rate = np.array([0.1, 0.2, 0.3, 0.4])
+    found = serve_module.after_records(deployed, q_rate, world.CONFIG, settings)
+    assert sorted(found) == [0, 1, 2, 3]
+    assert [found[i].borrowed for i in range(4)] == [False, True, True, True]
+    for i in range(4):
+        assert (found[i].state, found[i].level) == ("MO", record.level)
+        assert (found[i].closed, found[i].days) == (record.closed, record.days)
+        assert found[i].p == 0.32
+        assert found[i].q_rate == q_rate[i]
+    bare = world.CONFIG.model_copy(
+        update={"model": world.CONFIG.model.model_copy(update={"day_after": {}})}
+    )
+    assert serve_module.after_records(deployed, q_rate, bare, settings) == {}
+
+
+def test_another_state_s_borrowed_record_is_served_by_missouri_s_calendar() -> None:
+    """SYNTHETIC: district 0 (Kansas) had no school under a winter alert class on Friday Jan 15,
+    2027. The weekend has no chance; Monday Jan 18 is Martin Luther King Jr. Day, a day off in
+    the record's calendar: never served there, and the Tuesday after reads the Friday's closing,
+    as for a Missouri district. A closing on a Friday is read by the Monday after the weekend."""
+    built = model()
+    calm = np.zeros((len(world.DISTRICTS), 2), dtype=np.int64)
+    asked: list[date] = []
+
+    def alerted(day: date) -> frozenset[int]:
+        asked.append(day)
+        return frozenset({0}) if day in (date(2027, 1, 15), date(2027, 1, 22)) else frozenset()
+
+    def closed(day: date) -> frozenset[int]:
+        return frozenset({0}) if day in (date(2027, 1, 15), date(2027, 1, 22)) else frozenset()
+
+    holiday = (date(2027, 1, 18), date(2027, 1, 19))
+    at = world.utc("2027-01-18T02:00:00")
+    made = forecast_file(built, calm, holiday, at, closed_on=closed, last=None,
+                         closed_alerted=alerted)  # fmt: skip
+    plain = forecast_file(built, calm, holiday, at, closed_on=closed, last=None)
+    monday, tuesday = made.districts[0].days
+    assert asked == [date(2027, 1, 15)]
+    assert monday == plain.districts[0].days[0]
+    assert isinstance(tuesday, Forecast)
+    assert tuesday.why.base == StateRecordBase(
+        kind="state_record", points=32, state="MO", borrowed=True
+    )
+    # A weekend between: Sunday has none, the Monday after takes the record.
+    asked.clear()
+    weekend = (date(2027, 1, 24), date(2027, 1, 25))
+    later = forecast_file(built, calm, weekend, world.utc("2027-01-24T02:00:00"),
+                          closed_on=closed, last=None, closed_alerted=alerted)  # fmt: skip
+    sunday, next_monday = later.districts[0].days
+    assert isinstance(sunday, NoThreat)
+    assert isinstance(next_monday, Forecast)
+    assert asked == [date(2027, 1, 22)]
+    assert next_monday.why.base == StateRecordBase(
+        kind="state_record", points=32, state="MO", borrowed=True
+    )
+
+
 def test_the_frozen_record_keeps_the_record_s_unrounded_share() -> None:
     """SYNTHETIC: a day served from Missouri's record freezes the record's share before rounding
     (``pr``) and its late start, not the chain's 1%."""
@@ -281,6 +438,16 @@ def test_the_frozen_record_keeps_the_record_s_unrounded_share() -> None:
     found = frozen._unrounded(built, 3, k, item, None, set())
     assert found == (record.level, (1.0 - item.p_no_school) * record.q_rate)
     assert round(record.level, 2) == item.p_no_school
+    # Kansas's borrowed record freezes the same share, with its own late start.
+    lent = forecast_file(
+        built, calm, days, world.utc("2026-01-07T02:00:00"),
+        closed_on=lambda _d: frozenset({0}), last=None, closed_alerted=lambda _d: frozenset({0}),
+    )  # fmt: skip
+    kansas = lent.districts[0].days[0]
+    assert isinstance(kansas, Forecast)
+    borrowed = built.after_record[0]
+    found = frozen._unrounded(built, 0, k, kansas, None, set())
+    assert found == (record.level, (1.0 - kansas.p_no_school) * borrowed.q_rate)
 
 
 def test_missouri_s_record_is_served_by_its_own_calendar() -> None:
@@ -349,6 +516,20 @@ def test_an_after_base_counts_a_state_s_record_only() -> None:
         base_for(Situation(WeatherClass.NONE), 0.32, False, "state", after="MO")
     with pytest.raises(ValueError, match="after base"):
         base_for(after, 0.32, False, "state", after="MO", of="private_schools")
+    # Lent to a district of another state: the same base, said borrowed; only the day after's.
+    lent = base_for(after, 0.32, False, "state", after="MO", lent=True)
+    assert lent == StateRecordBase(kind="state_record", points=32, state="MO", borrowed=True)
+    assert why_for(after, 0.32, False, "state", after="MO", lent=True).base == lent
+    with pytest.raises(ValueError, match="lent to another state"):
+        base_for(after, 0.32, False, "state", lent=True)
+    with pytest.raises(ValueError, match="lent to another state"):
+        StateRecordBase(
+            kind="state_record", points=39, state="MO", weather="advisory", borrowed=True
+        )
+    with pytest.raises(ValueError, match="lent to another state"):
+        StateRecordBase(
+            kind="state_record", points=98, state="MO", alert="winter_storm_warning", borrowed=True
+        )
     assert serve_module.record_state("MO") == "MO"
     with pytest.raises(ServeError, match="no day-after record"):
         serve_module.record_state("KS")

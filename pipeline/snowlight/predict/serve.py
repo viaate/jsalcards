@@ -394,10 +394,12 @@ class PrivateServe:
 @dataclass(frozen=True, slots=True)
 class AfterRecord:
     """A deployed district's day after a winter closing from its state's own school records
-    (``model.day_after``): the chance and late start it publishes, and the record's days it is
-    said over (``closed`` of ``days``)."""
+    (``model.day_after``), or from Missouri's where its state has none of its own: the chance
+    and late start it publishes, and the record's days it is said over (``closed`` of
+    ``days``)."""
 
     state: RecordState
+    """The state whose record it is."""
     level: float
     """The record's share before publishing rounds it (the frozen record's ``pr``)."""
     p: float
@@ -405,6 +407,9 @@ class AfterRecord:
     q_rate: float
     closed: int
     days: int
+    borrowed: bool = False
+    """The district is in another state, which has no record of its own: ``state``'s is lent
+    to it (the lead's ruling of Dec 15, 2026; its base says so)."""
 
 
 RECORD_CLASSES: Final = frozenset(
@@ -564,8 +569,9 @@ class ServeModel:
     why); ``None``: it was, or there is no class anchor."""
     after_record: Mapping[int, AfterRecord] = field(default_factory=dict)
     """By deployed district index: its state's own record of the day after a winter closing
-    (``model.day_after``), which a day with no alert class right after a day it had no school
-    under a winter alert class publishes (:func:`forecast_file`); a district not here keeps
+    (``model.day_after``), or Missouri's where its state has none, which a day with no alert
+    class right after a day it had no school under a winter alert class publishes
+    (:func:`forecast_file`); with no record configured, none is here and every district keeps
     the chain's ``none_after``."""
     alert_record: Mapping[int, Mapping[tuple[int, bool], AlertLevel]] = field(default_factory=dict)
     """By deployed district index: its state's own record of its alert days
@@ -605,7 +611,11 @@ def after_records(
 ) -> dict[int, AfterRecord]:
     """Each deployed district's state record of the day after a winter closing
     (``model.day_after``), its chance published as the chain's are (:func:`publish_rates`,
-    with the district's ``none_after`` late-start rate in ``q_rate``, one per district).
+    with the district's ``none_after`` late-start rate in ``q_rate``, one per district). A
+    district whose state has no record of its own takes Missouri's, the same counts, marked
+    ``borrowed`` (the lead's ruling of Dec 15, 2026: every state, by Missouri's rule, until it
+    has a record of its own); so does one whose LEAID names no state (a Bureau of Indian
+    Education LEA, ``59...``), whose state can have no record.
 
     Raises:
         ServeError: a record's share as the website says it is not true of its days.
@@ -614,23 +624,26 @@ def after_records(
     levels = config.model.day_after
     if not levels:
         return found
+    lender, lent_by = levels.get(day_after.STATE), day_after.STATE.upper()
     for index, leaid in enumerate(deployed):
         state = state_of_leaid(leaid)
-        record = levels.get(state.lower()) if state is not None else None
-        if state is None or record is None:
+        own = levels.get(state.lower()) if state is not None else None
+        record = own if own is not None else lender
+        if record is None:
             continue
         p, q = publish_rates(
             np.array([record.level]), np.array([float(q_rate[index])]), settings.floor,
             settings.ceiling,
         )  # fmt: skip
         found[index] = AfterRecord(
-            state=record_state(state),
+            state=record_state(state if state is not None and own is not None else lent_by),
             level=record.level,
             p=float(p[0]),
             q=float(q[0]),
             q_rate=float(q_rate[index]),
             closed=record.closed,
             days=record.days,
+            borrowed=own is None,
         )
     if found:
         cells = list(found.values())
@@ -2283,8 +2296,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
 
     ``closed_alerted``: the districts that had no school under a winter alert class on a day
     (:func:`closed_districts`, ``alerted``). A district with its state's record of the day
-    after (``model.after_record``) publishes that record on a day with no alert class right
-    after such a day, by the record's own calendar
+    after (``model.after_record``: Missouri's, lent to every state with none of its own)
+    publishes that record on a day with no alert class right after such a day, by the record's
+    own calendar
     (:func:`snowlight.predict.day_after.closed_day`: never on a day the record counts as most
     districts' day off, and over a weekend and one day off at most), with a base of its own
     kind (``state_record``), the forecast's snow still able to raise it as on any no-alert day.
@@ -2467,6 +2481,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
                     records={},
                     of="districts",
                     after=record.state,
+                    lent=record.borrowed,
                 )
             )
             call = functools.partial(
@@ -3444,6 +3459,9 @@ class _Cell:
     after: RecordState | None = None
     """The rates are this state's own record of the day after a winter closing (its base says
     so: :func:`~snowlight.predict.why.base_for`)."""
+    lent: bool = False
+    """With ``after``: the record is lent to a district of another state (its base says
+    ``borrowed``)."""
     alert_record: tuple[RecordState, bool] | None = None
     """The rates are this state's own record of the day's alert class, its later days where
     the flag is set (its base says so: :func:`~snowlight.predict.why.base_for`)."""
@@ -3650,6 +3668,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         after=cell.after,
         alert_record=cell.alert_record,
         record_floor=cell.record_floor,
+        lent=cell.lent,
     )
     if lines is not None:
         why = Why(base=why.base, reasons=lines.reasons)

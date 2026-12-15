@@ -144,12 +144,15 @@ def base_for(  # noqa: PLR0913 - the counted days, the chance, where it comes fr
     after: RecordState | None = None,
     alert_record: tuple[RecordState, bool] | None = None,
     record_floor: bool = False,
+    lent: bool = False,
 ) -> Base:
     """The base of a forecast whose whole chance is ``p_no_school``, counted over
     ``situation`` days, on a day of situation ``day`` (default the same).
 
     ``after``: the chance is this state's own record of the day after a winter closing
-    (``model.day_after``): a base of its own kind that names the state's days like this.
+    (``model.day_after``): a base of its own kind that names the state's days like this;
+    ``lent`` too where the district is in another state, which has no such record of its own
+    (the base says ``borrowed``).
     ``alert_record``: the chance starts from this state's own record of the day's alert class
     (``model.alert_levels``), its later days where the flag is set: the same kind, naming the
     alert (or the weather of a class that mixes codes) and whether the days are later days.
@@ -189,10 +192,12 @@ def base_for(  # noqa: PLR0913 - the counted days, the chance, where it comes fr
     weather = WEATHER_NAME.get(situation.weather) if named else None
     if thin and (own or scope != "nation" or live):
         raise ValueError("only a base that names the nation from recorded days is thin")
+    if lent and after is None:
+        raise ValueError("only a state's record of the day after is lent to another state")
     if after is not None:
         if own or scope != "state" or not situation.after or borrowed or live or of != "districts":
             raise ValueError("only a state's own record of the day after is an after base")
-        return StateRecordBase(kind="state_record", points=points, state=after)
+        return StateRecordBase(kind="state_record", points=points, state=after, borrowed=lent)
     if alert_record is not None:
         if own or scope != "state" or live or of != "districts":
             raise ValueError("only a state's own record of an alert class is an alert record base")
@@ -315,15 +320,16 @@ def why_for(  # noqa: PLR0913 - as base_for
     after: RecordState | None = None,
     alert_record: tuple[RecordState, bool] | None = None,
     record_floor: bool = False,
+    lent: bool = False,
 ) -> Why:
     """The base alone: it adds up to the chance exactly. With ``said_open`` (the chance the
     unit's word that school is on leaves, the floor), a ``said_open`` line takes the rest of
     the base away, so the base and the line add up to that chance exactly (no line when the
     base is already there). ``classed``: the day is served from its storm class's level
     (:func:`class_base`, with this standing, said against the class's ``usual`` level), never
-    from recorded days. ``after``: the state's own record of the day after, ``alert_record`` of
-    the day's alert class, ``record_floor`` of its advisory days as an ice storm or blizzard
-    warning day's floor (:func:`base_for`)."""
+    from recorded days. ``after``: the state's own record of the day after (``lent`` to a
+    district of another state), ``alert_record`` of the day's alert class, ``record_floor`` of
+    its advisory days as an ice storm or blizzard warning day's floor (:func:`base_for`)."""
     base: Base = (
         class_base(
             situation if day is None else day, p_no_school, classed, of, usual, tropical=tropical
@@ -342,6 +348,7 @@ def why_for(  # noqa: PLR0913 - as base_for
             after=after,
             alert_record=alert_record,
             record_floor=record_floor,
+            lent=lent,
         )
     )
     if said_open is None:

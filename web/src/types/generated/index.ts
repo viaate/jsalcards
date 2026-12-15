@@ -2133,12 +2133,14 @@ export type StateCode = string;
  * A day whose chance starts from ``state``'s own school records, where districts stayed
  * closed or went remote on about ``points`` in 100 of the days it counts. With no alert and no
  * weather: a district's day right after a day it had no school under a winter alert, with no
- * alert class of its own (``model.day_after``). With one: a day of that alert class
+ * alert class of its own (``model.day_after``), ``borrowed`` when the district is in another
+ * state, which has no such record of its own. With one: a day of that alert class
  * (``model.alert_levels``), ``after`` when the district had no school the school day before;
  * with ``floor`` too, an ice storm or blizzard warning day whose chance is the record's
  * advisory days', which it starts no lower than (the class order).
  * A kind of its own, so a reader that does not know it shows no words for it rather than a
- * pooled or class base's; one that knows only the day after shows none for an alert day.
+ * pooled or class base's; one that knows only the day after shows none for an alert day, and
+ * one that knows no ``borrowed`` record shows none for a borrowed one.
  */
 export interface StateRecordBase {
   readonly kind: 'state_record';
@@ -2149,6 +2151,11 @@ export interface StateRecordBase {
   readonly after?: boolean;
   /** The alert of the days counted, for a class of one alert kind. */
   readonly alert?: AlertKind | null;
+  /**
+   * The district is in another state, with no record of the day after a winter closing of its own:
+   * the days counted are the named state's (MO: Missouri's).
+   */
+  readonly borrowed?: boolean;
   /**
    * The days counted are winter advisory days, which this day's ice storm or blizzard warning
    * starts no lower than.
