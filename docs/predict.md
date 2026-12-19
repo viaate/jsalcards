@@ -178,13 +178,15 @@ winter storm warning or advisory for the area.
   timeline's closings with no reason are left out, as before). A pass that read a day timeline
   logs one line, `predict: day after: <day>: N closed <day before> (M naming a reason; classes
   known for K of D), R from a state's record; A alert days from a state's record (L after a day
-  with no school)` for each of its days: K of 0 means the snapshot record did not hold the day
-  before (missing, taken too early or for another directory), so only closings that name a
-  reason counted. The first pass after a deploy should show about as many closed as the day's
-  list, R the day-after cells from Missouri's record, in every state ("The day after a winter
-  closing in Missouri", "The day after a winter closing in every state"), and A the
-  Missouri alert days served from its record, L of them later days ("Missouri's alert days from
-  its own record").
+  with no school); F alert days at the day after's floor` for each of its days: K of 0 means the
+  snapshot record did not hold the day before (missing, taken too early or for another
+  directory), so only closings that name a reason counted. The first pass after a deploy should
+  show about as many closed as the day's list, R the day-after cells from Missouri's record, in
+  every state ("The day after a winter closing in Missouri", "The day after a winter closing in
+  every state"), A the Missouri alert days served from its record, L of them later days
+  ("Missouri's alert days from its own record"), and F the alert days right after a winter
+  closing that start at the record of the day after ("The day after a winter closing in every
+  state", the floor).
 
 ## The storm-class levels (advisory-sane L3): what an alert day serves
 
@@ -5157,6 +5159,30 @@ to raise it. Private schools follow their own closed flag as before (no record s
 Nothing else changes: no class level outside Missouri, no window, no forecast term, no trial
 (C) or competitor job.
 
+**The floor** (Dec 19, 2026, the lead's ruling; `serve._after_floor`). Outside Missouri a school
+day right after a winter closing that has an alert class of its own kept its class's chance, so
+an advisory or cold day there could read below the 32% the same district got with no alert
+(every one of the 17,661 districts that borrow the record has a level for an advisory day after
+a closing under 32% in the served model). The ruling: a school day right after a winter
+closing (the same `day_after.closed_day` test and the same closed-under-a-winter-alert flag the
+record uses) never starts below the district's record of the day after, own or borrowed,
+whatever alert class it has (advisory, cold, snow warning, lake effect snow, ice storm,
+blizzard, tropical). It is done the way an ice storm or blizzard warning day in Missouri starts
+no lower than the record's advisory day: where the chance the class (or, in Missouri, the
+state's record of the class) and the forecast give the day is under the record in whole
+percent, the day takes the record's share (as the chain publishes it) and its own class's
+late-start share, and its forecast lines go; else it keeps its own chance and lines. The test
+step (C) still applies to the day as to any alert day, and a district's word that school is on,
+or the outlook's line, still wins. A day that moves onto the floor from its class's level, or
+off it, since the last file makes no new previous chance. In Missouri it moves nothing on the
+record's own days: a day after a closing there is a later day on its own record, whose alert
+days start at 66% (advisory, which the forecast moves down to about half its odds at most), 98%
+(snow warning) and 96% (cold), its ice storm and blizzard warning days no lower than 66%, all
+over its 32% (the tests and the replay below show it). Only a school day in June right after a
+winter closing in late May, which the day after's calendar reads but the alert record does not
+count (`alert_levels.record_day`), would take its class levels there and so the floor, as in any
+other state.
+
 **The why.** The base is the same kind (`kind: "state_record"`, `state: "MO"`, its points) with
 `borrowed: true`: the level is Missouri's record, lent to a district of another state
 (`StateRecordBase.borrowed`, only on the day after; an alert day of a state's record is never
@@ -5164,8 +5190,17 @@ lent). The panel's headline says "School was closed or remote for winter weather
 before. In Missouri, more than 3 in 10 districts have no school the next day too. We use
 Missouri's number here.", and the start row adds "We use Missouri's list in other states too."
 after the record's own sentences (true to the whole percent, as Missouri's own day after is).
-The How page says every state uses the number, that in Missouri it starts lower than an
-advisory day, and that in other states it can start higher than one. The deployed first script
+A day at the floor has the same kind of base with the day's own alert (`alert`, for a snow,
+ice storm or blizzard warning) or weather (`weather`: advisory, cold, lake effect snow or
+tropical), `floor: "day_after"` and `borrowed` as the record is (`StateRecordBase.floor`; it
+names the day's alert as its class base would, so the trial and the competitor job read it as
+an alert day). Its panel's headline says "School was closed or remote for winter weather the
+day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri,
+more than 3 in 10 districts have no school the next day. We use Missouri's number here.", its
+start row is titled by the alert and adds "With a winter advisory, this day starts no lower."
+after the record's own sentences. The How page says every state uses the number,
+that in Missouri it starts lower than an advisory day, that a next day with no alert starts at
+it, and that a next day with an alert starts no lower. The deployed first script
 is unchanged in size but for the chunk names it holds (28,813 B gzipped, 28,817 before).
 
 **A replay** of the newest published pass (13:32Z Dec 15, its classes and alert-out flags, the
@@ -5175,7 +5210,16 @@ same (182 districts closed under a winter class Monday, 196 Tuesday); 32 distric
 Missouri move from 1% to 32% for Tuesday (Arkansas 23, Illinois 9) and 196 for Wednesday
 (Michigan 153, Indiana 31, Illinois 6, Ohio 6); Missouri's 150 Tuesday cells on its own record,
 every other district and private school chance, late start and word are the same (0 other cells
-of 36,454 and 0 of 44,220 private cells differ).
+of 36,454 and 0 of 44,220 private cells differ). The floor (Dec 19) moves nothing more there: no
+district that closed under a winter alert class had an alert class of its own the next day (0
+district and 0 private cells differ from the day-after lane's replay). To exercise it on the real
+model and closings, each of the 378 district-days right after such a closing (182 on Tuesday,
+150 of them in Missouri, and 196 on Wednesday) was given one alert class in turn, both arms
+alike: with an advisory or a cold class, the floor lifts all 228 outside Missouri to 32% (from 8
+to 13% on an advisory day, 10 to 12% on a cold day; Tuesday Arkansas 23 and Illinois 9, Wednesday
+Michigan 153, Indiana 31, Illinois 6 and Ohio 6); with a snow warning, lake effect snow, ice
+storm, blizzard or tropical class it moves none, their chances there being 32% or more; in every
+arm 0 Missouri cells and 0 private-school cells move.
 
 **Limits.** Missouri's record is Missouri's: how often a district stays closed the next day turns
 on refreezing roads and on how each state's districts decide, which no other state's record
@@ -5185,7 +5229,8 @@ lent one.
 
 **Old web clients.** A client from before this reads a `borrowed` state record as no base, so its
 panel shows the chance with no words until it updates (it never says a Kansas district's number
-is its own).
+is its own). A client from before the floor reads a `day_after` floor as no base too (it never
+says the day's own class level).
 
 ### Missouri's alert days from its own record (Dec 15, 2026: served, the lead's ruling)
 

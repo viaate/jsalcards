@@ -1113,7 +1113,15 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     }
     case 'state_record': {
       // The state's own school records: of an alert class's days, or of the day after; an ice
-      // storm or blizzard warning day at its advisory days' share says it starts no lower.
+      // storm or blizzard warning day at its advisory days' share says it starts no lower, and
+      // so does an alert day right after a winter closing at the record of the day after.
+      if (base.floor === 'day_after') {
+        if (named === null) return null;
+        const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
+        text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${lent}`;
+        reason = headline.afterFloor(base.state, named, p, base.borrowed);
+        break;
+      }
       const after = base.after === true;
       if (
         base.floor === 'advisory' &&

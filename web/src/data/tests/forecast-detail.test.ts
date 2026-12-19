@@ -889,6 +889,47 @@ describe('the day after a winter closing, from a state’s own school records', 
     }
   });
 
+  it('reads an alert day right after a winter closing at the record of the day after', () => {
+    expect(
+      read(record({ weather: 'advisory', floor: 'day_after', borrowed: true })).why?.base,
+    ).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      weather: 'advisory',
+      floor: 'day_after',
+      borrowed: true,
+      live: false,
+    });
+    expect(read(record({ alert: 'ice_storm_warning', floor: 'day_after' })).why?.base).toEqual({
+      kind: 'state_record',
+      points: 32,
+      state: 'MO',
+      alert: 'ice_storm_warning',
+      floor: 'day_after',
+      borrowed: false,
+      live: false,
+    });
+    // Any alert class's day: its weather where the class mixes codes, lake effect snow too.
+    expect(read(record({ weather: 'lake_snow', floor: 'day_after' })).why?.base).toMatchObject({
+      weather: 'lake_snow',
+      floor: 'day_after',
+    });
+    // One name for the day, an alert class's own; never a later day's flag or none.
+    for (const base of [
+      { floor: 'day_after' },
+      { floor: 'day_after', borrowed: true },
+      { weather: 'advisory', alert: 'winter_storm_warning', floor: 'day_after' },
+      { alert: 'winter_weather_advisory', floor: 'day_after' },
+      { weather: 'sleet', floor: 'day_after' },
+      { weather: 'cold', after: true, floor: 'day_after' },
+      { weather: 'cold', floor: 'day_after', live: true },
+      { weather: 'cold', floor: 'day_after', state: 'KS' },
+    ]) {
+      expect(read(record(base)).why).toBeNull();
+    }
+  });
+
   it('reads the test step on a state record’s alert day, never on its day after', () => {
     const step = { kind: 'trial', points: -6, state: 'MO', days: 3 };
     const alert = read({

@@ -45,6 +45,9 @@ const RECORD_ALERTS = ['winter_storm_warning'] as const;
 const RECORD_WEATHERS = ['advisory', 'cold'] as const;
 /** The alerts whose days start no lower than a state record's advisory days (its `floor`). */
 const FLOOR_ALERTS = ['ice_storm_warning', 'blizzard_warning'] as const;
+/** The alerts an alert class day names where it starts no lower than a state's record of the
+ * day after (its `floor` of `day_after`): a class of one alert kind (else it names its weather). */
+const DAY_AFTER_ALERTS = ['winter_storm_warning', 'ice_storm_warning', 'blizzard_warning'] as const;
 const ALERTS: readonly AlertKind[] = [
   'winter_storm_warning',
   'winter_weather_advisory',
@@ -147,6 +150,22 @@ export type BaseDetail =
       readonly floor?: 'advisory';
       /** The day after only: the district is in another state, with no such record of its own,
        * so the days counted are this state's (Missouri's), lent to it. */
+      readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
+       * A day of an alert class right after a day the district had no school under a winter
+       * alert, which starts no lower than this state's record of the day after: the days counted
+       * are that record's (no alert class of their own), the day named by its own alert or, for
+       * a class that mixes codes, its weather. `borrowed`: the record is lent, as the day after's.
+       */
+      readonly kind: 'state_record';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
+      readonly weather?: CountedWeather;
+      readonly floor: 'day_after';
       readonly borrowed: boolean;
       readonly live: false;
     }
@@ -586,6 +605,24 @@ function baseOf(value: unknown): BaseDetail | null {
       // alert and the floor.
       const state = RECORD_STATES.find((item) => item === base.state);
       const floor = base.floor ?? null;
+      if (floor === 'day_after') {
+        // An alert day right after a winter closing at the record of the day after: one name
+        // for the day, its alert or its weather, never a later day's flag.
+        const alert = DAY_AFTER_ALERTS.find((item) => item === base.alert);
+        if (state === undefined || live || (base.after ?? false) !== false) return null;
+        if ((base.alert ?? null) !== null && alert === undefined) return null;
+        if ((alert === undefined) === (named === null)) return null;
+        return {
+          kind: 'state_record',
+          points,
+          state,
+          ...(alert === undefined ? {} : { alert }),
+          ...(named === null ? {} : { weather: named }),
+          floor,
+          borrowed: lent,
+          live: false,
+        };
+      }
       if (floor !== null && floor !== 'advisory') return null;
       const alert = (floor === null ? RECORD_ALERTS : FLOOR_ALERTS).find(
         (item) => item === base.alert,

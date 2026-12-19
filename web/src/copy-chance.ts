@@ -308,6 +308,21 @@ export type BaseInput =
     }
   | {
       /**
+       * An alert day right after a winter closing, at this state's record of the day after,
+       * which it starts no lower than: named by its own alert, or with none by its weather.
+       * `borrowed`: the record is lent to a district of another state.
+       */
+      readonly kind: 'state_record';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly alert?: AlertKind;
+      readonly weather?: CountedWeather;
+      readonly floor: 'day_after';
+      readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
        * A storm-class day: the class's level for districts (or schools) like this one, never a
        * share of recorded days. Named by the day's alert, or with none by its weather.
        */
@@ -932,6 +947,7 @@ function baseReason(input: BaseInput, district: string): string {
     case 'similar_days':
       return input.borrowed ? lent(district, null) : closed(district, null, false);
     case 'state_record': {
+      if (input.floor === 'day_after') return afterFloor(input.state, percent, input.borrowed);
       const named = input.alert ?? input.weather ?? null;
       if (named === null) return afterRecord(input.state, percent, input.borrowed);
       return input.floor === 'advisory'
@@ -958,6 +974,15 @@ function afterRecord(state: RecordState, percent: number, borrowed: boolean): st
   const name = RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
   const said = `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
   return borrowed ? `${said} ${row.ordLent(state)}` : said;
+}
+
+/**
+ * An alert day right after a winter closing at a state's record of the day after, which it
+ * starts no lower than: "It starts no lower than if no alert were out. In Missouri, more than 3
+ * in 10 districts had no school the next day." `borrowed`: the sentence says the record is lent.
+ */
+function afterFloor(state: RecordState, percent: number, borrowed: boolean): string {
+  return `It starts no lower than if no alert were out. ${afterRecord(state, percent, borrowed)}`;
 }
 
 /**
@@ -1733,6 +1758,12 @@ const headline = {
     p: number,
   ) =>
     `${after ? 'School was off the day before. ' : ''}${anAlert(alertOf(named))} is out. In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
+  /** An alert day right after a winter closing at a state's record of the day after (its
+   * ``floor`` of ``day_after``): what happened the day before, the alert, that the day starts no
+   * lower than with none, and how often that state's districts stay closed the next day.
+   * `borrowed`: a district of another state, told plainly that the number is that state's. */
+  afterFloor: (state: RecordState, named: string, p: number, borrowed: boolean) =>
+    `School was closed or remote for winter weather the day before. ${anAlert(alertOf(named))} is out. The chance starts no lower than with no alert. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
   /** An ice storm or blizzard warning day at a state record's advisory days' share (its
    * ``floor``): the alert, how often that state's districts have no school on advisory days like
    * it, and that this day starts no lower. */
@@ -1852,6 +1883,10 @@ const row = {
   /** An ice storm or blizzard warning day at a state record's advisory days' share: the day
    * starts no lower ("A day with an ice storm warning starts no lower."). */
   ordFloor: (alert: FloorAlert) => `A day with ${withArticle(alertOf(alert))} starts no lower.`,
+  /** An alert day right after a winter closing at a state's record of the day after: the day
+   * starts no lower ("With a winter advisory, this day starts no lower."). */
+  ordAfterFloor: (named: string) =>
+    `With ${withArticle(alertOf(named))}, this day starts no lower.`,
   ordAlert: (alert: string) => `Those are days with ${withArticle(alertOf(alert))}.`,
   ordShare: (points: number, own: boolean) =>
     own

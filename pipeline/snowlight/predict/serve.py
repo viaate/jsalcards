@@ -2304,7 +2304,10 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     kind (``state_record``), the forecast's snow still able to raise it as on any no-alert day.
     A no-alert day that moves onto or off the record since ``last``, with no alert then either,
     makes no new previous chance (the level-moved rule's way): the record coming or going is
-    not a change in the weather.
+    not a change in the weather. A day with an alert class of its own right after such a day
+    (the same calendar) starts no lower than the district's record (own or borrowed), whatever
+    the class (:func:`_after_floor`, the lead's ruling of Dec 19, 2026); a day that moves onto
+    that floor or off it since ``last`` makes no new previous chance either.
 
     A district whose state's record serves its alert days (``model.alert_levels``) publishes the
     record's first or later level on an advisory, snow warning or cold day the record counts
@@ -2444,6 +2447,18 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             if floored is not None:
                 moved_by, forecast_read, snapshot, read = None, False, None, None
                 alert_level = floored
+            # The day after a winter closing (the lead's ruling of Dec 19, 2026): an alert class
+            # day right after a day the district had no school under a winter alert class, by
+            # the record's own calendar, starts no lower than its record of the day after, own
+            # or borrowed, as an ice storm or blizzard warning day starts no lower than above.
+            after_floor = (
+                _after_floor(serving, index, k, alert_level, moved_by)
+                if weather is not WeatherClass.NONE and index in alerted_sets[day] and line is None
+                else None
+            )
+            if after_floor is not None:
+                moved_by, forecast_read, snapshot, read = None, False, None, None
+                alert_level, record = None, after_floor
             cell = (
                 _alert_cell(alert_level, situation, floor=floored is not None)
                 if alert_level is not None
@@ -2482,6 +2497,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
                     of="districts",
                     after=record.state,
                     lent=record.borrowed,
+                    after_floor=after_floor is not None,
                 )
             )
             call = functools.partial(
@@ -2510,11 +2526,12 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
                     and (index, day) not in bases
                     and (record is not None) != ((index, day) in recorded_last)
                 )
-                # Onto an alert record from the class's level, or off it to the class's: the
-                # method changed, not the weather.
-                or (alert_level is not None and (index, day) in bases)
+                # Onto an alert record (or the day after's floor) from the class's level, or off
+                # it to the class's: the method changed, not the weather.
+                or ((alert_level is not None or after_floor is not None) and (index, day) in bases)
                 or (
                     alert_level is None
+                    and after_floor is None
                     and weather is not WeatherClass.NONE
                     and (index, day) in alerted_last
                 ),
@@ -3468,6 +3485,10 @@ class _Cell:
     record_floor: bool = False
     """With ``alert_record``: the rates are the record's advisory days', which the day's ice
     storm or blizzard warning starts no lower than (:data:`FLOORED_RECORD`)."""
+    after_floor: bool = False
+    """With ``after``: the day has an alert class of its own, right after a winter closing, and
+    the rates are the record of the day after's, which it starts no lower than
+    (:func:`_after_floor`)."""
 
 
 def _record_floor(  # noqa: PLR0913, PLR0917 - the model, the cell and what the forecast made
@@ -3497,6 +3518,38 @@ def _record_floor(  # noqa: PLR0913, PLR0917 - the model, the cell and what the 
         np.array([advisory.level]), np.array([q_rate]), settings.floor, settings.ceiling
     )
     return replace(advisory, p=float(p[0]), q=float(q[0]), q_rate=q_rate)
+
+
+def _after_floor(
+    model: ServeModel,
+    index: int,
+    k: int,
+    level: AlertLevel | None,
+    moved: Moved | None,
+) -> AfterRecord | None:
+    """An alert class day's floor right after a winter closing (the lead's ruling of Dec 19,
+    2026): the district's record of the day after (``model.after_record``, its own state's or
+    Missouri's lent), with the day's own late-start share, where it is over the chance the
+    day's class (or its state's record of the class, ``level``) and the forecast give it
+    (whole percent); else ``None``. Missouri's alert days on its record are all over it."""
+    record = model.after_record.get(index)
+    if record is None:
+        return None
+    shown = (
+        moved.p_no_school
+        if moved is not None
+        else level.p
+        if level is not None
+        else float(model.p[index, k])
+    )
+    if percent(record.p) <= percent(shown):
+        return None
+    q_rate = float(model.q_rate[index, k]) if model.q_rate.size else record.q_rate
+    settings = model.artifact.settings
+    p, q = publish_rates(
+        np.array([record.level]), np.array([q_rate]), settings.floor, settings.ceiling
+    )
+    return replace(record, p=float(p[0]), q=float(q[0]), q_rate=q_rate)
 
 
 def _alert_cell(level: AlertLevel, situation: Situation, *, floor: bool = False) -> _Cell:
@@ -3669,6 +3722,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         alert_record=cell.alert_record,
         record_floor=cell.record_floor,
         lent=cell.lent,
+        after_floor=cell.after_floor,
     )
     if lines is not None:
         why = Why(base=why.base, reasons=lines.reasons)

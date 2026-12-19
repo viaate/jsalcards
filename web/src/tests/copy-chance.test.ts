@@ -83,6 +83,36 @@ function forms(): string[] {
       );
     }
   }
+  // An alert day right after a winter closing at the record of the day after, own or lent.
+  for (const p of [12, 32, 33, 50, 75]) {
+    for (const named of ['advisory', 'cold', 'lake_snow', 'tropical'] as const) {
+      for (const borrowed of [false, true]) {
+        out.push(
+          headline.afterFloor('MO', named, p, borrowed),
+          `${row.ordRecord('MO')} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${borrowed ? ` ${row.ordLent('MO')}` : ''}`,
+          chanceFormat.baseReason(
+            {
+              kind: 'state_record',
+              points: p,
+              state: 'MO',
+              weather: named,
+              floor: 'day_after',
+              borrowed,
+              live: false,
+            },
+            'Riverside',
+          ),
+        );
+      }
+    }
+    for (const alert of [
+      'winter_storm_warning',
+      'ice_storm_warning',
+      'blizzard_warning',
+    ] as const) {
+      out.push(headline.afterFloor('MO', alert, p, true), row.ordAfterFloor(alert));
+    }
+  }
   // Missouri's alert days from its own record: every class it serves, first and later days.
   for (const p of [39, 66, 75, 77, 96, 98]) {
     for (const named of ['advisory', 'cold', 'winter_storm_warning'] as const) {
@@ -909,6 +939,27 @@ describe('the page How Snowlight guesses', () => {
         }
       }
     }
+  });
+
+  it('says an alert day right after a winter closing starts no lower than the day after’s number', () => {
+    for (const p of [12, 32, 33, 50, 75]) {
+      const base = { kind: 'state_record', points: p, state: 'MO', live: false } as const;
+      for (const borrowed of [false, true]) {
+        const floor = chanceFormat.baseReason(
+          { ...base, weather: 'cold', floor: 'day_after', borrowed },
+          'Riverside',
+        );
+        expect(floor.startsWith('It starts no lower than if no alert were out. In Missouri,')).toBe(
+          true,
+        );
+        expect(floor.endsWith(row.ordLent('MO'))).toBe(borrowed);
+      }
+    }
+    const page = paragraphs.join(' ');
+    expect(page).not.toContain('can start higher than an advisory day');
+    expect(page).toContain(
+      'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+    );
   });
 });
 

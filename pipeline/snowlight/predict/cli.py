@@ -3599,14 +3599,15 @@ def _day_after_note(
             and isinstance(item.why.base, StateRecordBase)
         ]
         record = sum(1 for base in bases if base.alert is None and base.weather is None)
-        alert_days = len(bases) - record
+        floored = sum(1 for base in bases if base.floor == "day_after")
+        alert_days = len(bases) - record - floored
         later = sum(1 for base in bases if base.after)
         said = said or len(bases) > 0
         parts.append(
             f"{day}: {len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
             f" classes known for {known:,} of {len(model.time_zone):,}), {record:,} from a"
             f" state's record; {alert_days:,} alert days from a state's record ({later:,} after"
-            " a day with no school)"
+            f" a day with no school); {floored:,} alert days at the day after's floor"
         )
     if said:
         _out("predict: day after: " + "; ".join(parts))

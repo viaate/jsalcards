@@ -635,12 +635,13 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
     record: AfterRecord | AlertLevel | None = None
     floor = isinstance(base, StateRecordBase) and base.floor is not None
     if isinstance(base, StateRecordBase):
-        # An ice storm or blizzard warning day at the record's advisory days' share (its floor)
-        # has their share and its own class's late-start share.
+        # An ice storm or blizzard warning day at the record's advisory days' share (its floor),
+        # or an alert day at the record of the day after's (the day after's floor), has that
+        # share and its own class's late-start share.
         weather = WeatherClass.ADVISORY if floor else SITUATIONS[k].weather
         record = (
             model.after_record.get(i)
-            if base.alert is None and base.weather is None
+            if (base.alert is None and base.weather is None) or base.floor == "day_after"
             else model.alert_record.get(i, {}).get((int(weather), base.after))
         )
     q_rate = (
@@ -771,12 +772,13 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
         row["why"] = hidden
     weather = WeatherClass(int(inputs.classes[i, d]))
     # A day served from a state's record of the day after is one, by the record's calendar; an
-    # alert day served from a state's record is a later day as its base says.
+    # alert day served from a state's record is a later day as its base says; an alert day at the
+    # day after's floor is its class's day, after a day off as the site's calendar says.
     base = item.why.base
     on_record = isinstance(base, StateRecordBase) and base.alert is None and base.weather is None
     situation = (
         Situation.of(weather, base.after)
-        if isinstance(base, StateRecordBase) and not on_record
+        if isinstance(base, StateRecordBase) and not on_record and base.floor != "day_after"
         else Situation.of(weather, on_record or i in inputs.after.get(day, frozenset()))
     )
     k = SITUATION_POSITION[situation.key]

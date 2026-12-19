@@ -500,6 +500,54 @@ describe('the why in plain words', () => {
     if (other !== null) readsPlain(other);
   });
 
+  it('says an alert day right after a winter closing starts no lower than the day after’s number', () => {
+    const floor = (base: object, p: number): WhyDetail =>
+      ({
+        base: {
+          kind: 'state_record',
+          points: p,
+          state: 'MO',
+          floor: 'day_after',
+          live: false,
+          ...base,
+        },
+        reasons: [],
+      }) as unknown as WhyDetail;
+    const lent = stepsView(input(floor({ weather: 'advisory', borrowed: true }, 32), 0.32));
+    expect(lent?.headline).toBe(
+      'School was closed or remote for winter weather the day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri, more than 3 in 10 districts have no school the next day. We use Missouri’s number here.',
+    );
+    expect(lent?.rows).toEqual([
+      {
+        key: 'start',
+        number: '32%',
+        points: 32,
+        title: 'Winter advisory',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school. With a winter advisory, this day starts no lower. We use Missouri’s list in other states too.',
+        parts: null,
+      },
+    ]);
+    expect(lent?.total).toEqual({ label: 'All together', number: '32%' });
+    if (lent !== null) readsPlain(lent);
+    // A cold warning day; a lake effect snow warning day; Missouri's own record, not lent.
+    const cold = stepsView(input(floor({ weather: 'cold', borrowed: true }, 32), 0.32));
+    expect(cold?.rows[0]?.title).toBe('Cold warning');
+    expect(cold?.headline).toContain(
+      'A cold warning is out. The chance starts no lower than with no alert.',
+    );
+    expect(cold?.rows[0]?.text).toContain('With a cold warning, this day starts no lower.');
+    if (cold !== null) readsPlain(cold);
+    const lake = stepsView(input(floor({ weather: 'lake_snow', borrowed: true }, 32), 0.32));
+    expect(lake?.rows[0]?.title).toBe('Lake effect snow warning');
+    if (lake !== null) readsPlain(lake);
+    const own = stepsView(input(floor({ alert: 'ice_storm_warning', borrowed: false }, 33), 0.33));
+    expect(own?.headline).toBe(
+      'School was closed or remote for winter weather the day before. An ice storm warning is out. The chance starts no lower than with no alert. In Missouri, 1 in 3 districts have no school the next day.',
+    );
+    expect(own?.rows[0]?.text).not.toContain('other states');
+    if (own !== null) readsPlain(own);
+  });
+
   it('says a Missouri alert day comes from the state’s own list of school days lost to weather', () => {
     const record = (base: object): WhyDetail =>
       ({

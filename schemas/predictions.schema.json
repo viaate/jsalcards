@@ -1105,13 +1105,6 @@
       "const": "MO",
       "type": "string"
     },
-    "RecordWeather": {
-      "enum": [
-        "advisory",
-        "cold"
-      ],
-      "type": "string"
-    },
     "SaidOpenReason": {
       "additionalProperties": false,
       "description": "The district (every one of its eligible schools, as a statement it posted for all of\nthem reaches) or the private school said school is on for the day: it takes the chance\ndown to the floor, so it only takes points away.",
@@ -1378,7 +1371,7 @@
     },
     "StateRecordBase": {
       "additionalProperties": false,
-      "description": "A day whose chance starts from ``state``'s own school records, where districts stayed\nclosed or went remote on about ``points`` in 100 of the days it counts. With no alert and no\nweather: a district's day right after a day it had no school under a winter alert, with no\nalert class of its own (``model.day_after``), ``borrowed`` when the district is in another\nstate, which has no such record of its own. With one: a day of that alert class\n(``model.alert_levels``), ``after`` when the district had no school the school day before;\nwith ``floor`` too, an ice storm or blizzard warning day whose chance is the record's\nadvisory days', which it starts no lower than (the class order).\nA kind of its own, so a reader that does not know it shows no words for it rather than a\npooled or class base's; one that knows only the day after shows none for an alert day, and\none that knows no ``borrowed`` record shows none for a borrowed one.",
+      "description": "A day whose chance starts from ``state``'s own school records, where districts stayed\nclosed or went remote on about ``points`` in 100 of the days it counts. With no alert and no\nweather: a district's day right after a day it had no school under a winter alert, with no\nalert class of its own (``model.day_after``), ``borrowed`` when the district is in another\nstate, which has no such record of its own. With one: a day of that alert class\n(``model.alert_levels``), ``after`` when the district had no school the school day before;\nwith ``floor`` too, an ice storm or blizzard warning day whose chance is the record's\nadvisory days', which it starts no lower than (the class order). With ``floor`` of\n``day_after``: a day of that alert class right after a day the district had no school under\na winter alert, whose chance is the record of the day after (``borrowed`` as that record\nis), which it starts no lower than (the lead's ruling of Dec 19, 2026).\nA kind of its own, so a reader that does not know it shows no words for it rather than a\npooled or class base's; one that knows only the day after shows none for an alert day, one\nthat knows no ``borrowed`` record shows none for a borrowed one, and one that knows no\n``day_after`` floor shows none for such a day.",
       "properties": {
         "after": {
           "description": "The days counted are alert days right after a day the district had no school.",
@@ -1393,7 +1386,7 @@
               "type": "null"
             }
           ],
-          "description": "The alert of the days counted, for a class of one alert kind."
+          "description": "The alert of the days counted, for a class of one alert kind; with a floor, the alert of the day itself, whose day starts no lower than the days counted."
         },
         "borrowed": {
           "description": "The district is in another state, with no record of the day after a winter closing of its own: the days counted are the named state's (MO: Missouri's).",
@@ -1402,14 +1395,17 @@
         "floor": {
           "anyOf": [
             {
-              "const": "advisory",
+              "enum": [
+                "advisory",
+                "day_after"
+              ],
               "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "description": "The days counted are winter advisory days, which this day's ice storm or blizzard warning starts no lower than."
+          "description": "advisory: the days counted are winter advisory days, which this day's ice storm or blizzard warning starts no lower than. day_after: the days counted are days right after a day with no school under a winter alert, with no alert class of their own, which this alert day, right after such a day, starts no lower than."
         },
         "kind": {
           "const": "state_record",
@@ -1425,13 +1421,13 @@
         "weather": {
           "anyOf": [
             {
-              "$ref": "#/$defs/RecordWeather"
+              "$ref": "#/$defs/CountedWeather"
             },
             {
               "type": "null"
             }
           ],
-          "description": "The weather of the days counted, for a class whose alerts mix codes: advisory, cold."
+          "description": "The weather of the days counted, for a class whose alerts mix codes: advisory, cold; with the day_after floor, the weather of the day itself (lake_snow and tropical too), whose day starts no lower than the days counted."
         }
       },
       "required": [

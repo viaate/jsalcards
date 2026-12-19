@@ -541,10 +541,14 @@ class StateRecordBase(CompactModel):
     state, which has no such record of its own. With one: a day of that alert class
     (``model.alert_levels``), ``after`` when the district had no school the school day before;
     with ``floor`` too, an ice storm or blizzard warning day whose chance is the record's
-    advisory days', which it starts no lower than (the class order).
+    advisory days', which it starts no lower than (the class order). With ``floor`` of
+    ``day_after``: a day of that alert class right after a day the district had no school under
+    a winter alert, whose chance is the record of the day after (``borrowed`` as that record
+    is), which it starts no lower than (the lead's ruling of Dec 19, 2026).
     A kind of its own, so a reader that does not know it shows no words for it rather than a
-    pooled or class base's; one that knows only the day after shows none for an alert day, and
-    one that knows no ``borrowed`` record shows none for a borrowed one."""
+    pooled or class base's; one that knows only the day after shows none for an alert day, one
+    that knows no ``borrowed`` record shows none for a borrowed one, and one that knows no
+    ``day_after`` floor shows none for such a day."""
 
     kind: Literal["state_record"]
     points: Percent
@@ -553,12 +557,17 @@ class StateRecordBase(CompactModel):
     )
     alert: AlertKind | None = Field(
         default=None,
-        description="The alert of the days counted, for a class of one alert kind.",
+        description=(
+            "The alert of the days counted, for a class of one alert kind; with a floor, the alert"
+            " of the day itself, whose day starts no lower than the days counted."
+        ),
     )
-    weather: RecordWeather | None = Field(
+    weather: CountedWeather | None = Field(
         default=None,
         description=(
-            "The weather of the days counted, for a class whose alerts mix codes: advisory, cold."
+            "The weather of the days counted, for a class whose alerts mix codes: advisory, cold;"
+            " with the day_after floor, the weather of the day itself (lake_snow and tropical"
+            " too), whose day starts no lower than the days counted."
         ),
     )
     after: bool = Field(
@@ -567,11 +576,13 @@ class StateRecordBase(CompactModel):
             "The days counted are alert days right after a day the district had no school."
         ),
     )
-    floor: Literal["advisory"] | None = Field(
+    floor: Literal["advisory", "day_after"] | None = Field(
         default=None,
         description=(
-            "The days counted are winter advisory days, which this day's ice storm or blizzard"
-            " warning starts no lower than."
+            "advisory: the days counted are winter advisory days, which this day's ice storm or"
+            " blizzard warning starts no lower than. day_after: the days counted are days right"
+            " after a day with no school under a winter alert, with no alert class of their own,"
+            " which this alert day, right after such a day, starts no lower than."
         ),
     )
     borrowed: bool = Field(
@@ -584,14 +595,23 @@ class StateRecordBase(CompactModel):
 
     @model_validator(mode="after")
     def _one_day(self) -> "StateRecordBase":
+        named = self.alert is not None or self.weather is not None
         if self.alert is not None and self.weather is not None:
             raise ValueError("a state record names its days by alert or by weather, not both")
-        if self.after and self.alert is None and self.weather is None:
+        if self.after and not named:
             raise ValueError("only an alert day of a state record is after a closing")
-        if self.borrowed and (self.alert is not None or self.weather is not None):
+        if self.borrowed and named and self.floor != "day_after":
             raise ValueError("only a state's record of the day after is lent to another state")
-        if self.floor is not None and self.alert not in _FLOOR_ALERTS:
+        if self.floor == "advisory" and self.alert not in _FLOOR_ALERTS:
             raise ValueError("only an ice storm or blizzard warning day takes the advisory floor")
+        if self.floor == "day_after" and (
+            not named
+            or self.after
+            or (self.alert is not None and self.alert not in _WARNING_ALERTS)
+        ):
+            raise ValueError("only an alert class day after a winter closing takes its floor")
+        if self.floor != "day_after" and self.weather not in (None, *_RECORD_WEATHERS):
+            raise ValueError("a state record's own alert days are advisory or cold days")
         return self
 
 
@@ -603,6 +623,9 @@ _WARNING_WEATHERS: Final = frozenset({"lake_snow", "tropical"})
 """The weathers of the warning class with no one alert kind."""
 _FLOOR_ALERTS: Final = frozenset({"ice_storm_warning", "blizzard_warning"})
 """The alerts a state record's advisory floor serves (:class:`StateRecordBase` ``floor``)."""
+_RECORD_WEATHERS: Final = frozenset({"advisory", "cold"})
+"""The weathers a state record's own alert days are named by (:data:`RecordWeather`); the day
+after's floor names the day's own weather, any of :data:`CountedWeather`."""
 
 
 class ClassBase(CompactModel):
