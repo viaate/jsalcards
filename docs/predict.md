@@ -5142,7 +5142,7 @@ out" on such a day until it updates. A pass started before the deploy keeps its 
 ### The day after a winter closing in every state (Dec 15, 2026: served, the lead's ruling)
 
 On Tuesday Dec 15, 2026, schools across the middle of the country closed the day after
-Monday's storm (196 districts under a winter alert class by the 13:32Z pass's day timeline, most
+Monday's storm (196 districts under a winter alert class by the 13:32Z pass's day timeline, all
 outside Missouri), and every pass outside Missouri said 1% for the next school day of each
 district that closed under a winter alert: only Missouri's day after took a record. The lead's
 ruling of that day: every state gets the day-after chance on Missouri's rule. Missouri keeps its
@@ -5201,7 +5201,8 @@ start row is titled by the alert and adds "With a winter advisory, this day star
 after the record's own sentences. The How page says every state uses the number,
 that in Missouri it starts lower than an advisory day, that a next day with no alert starts at
 it, and that a next day with an alert starts no lower. The deployed first script
-is unchanged in size but for the chunk names it holds (28,813 B gzipped, 28,817 before).
+is unchanged in size but for the chunk names it holds, whose hashes move its gzip a few bytes
+either way (28,816 B gzipped, 28,817 on 33757cb).
 
 **A replay** of the newest published pass (13:32Z Dec 15, its classes and alert-out flags, the
 Dec 14 and Dec 15 day timelines, the 03:07Z files' classes as the 9 PM snapshot stand-ins, no

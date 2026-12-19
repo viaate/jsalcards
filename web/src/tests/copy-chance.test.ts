@@ -941,6 +941,16 @@ describe('the page How Snowlight guesses', () => {
     }
   });
 
+  it('says a record of the day after lent to another state is lent, in the base too', () => {
+    for (const p of [12, 32, 33, 50, 75]) {
+      const base = { kind: 'state_record', points: p, state: 'MO', live: false } as const;
+      const lent = chanceFormat.baseReason({ ...base, borrowed: true }, 'Riverside');
+      expect(lent.endsWith(row.ordLent('MO'))).toBe(true);
+      const own = chanceFormat.baseReason({ ...base, borrowed: false }, 'Riverside');
+      expect(own).not.toContain(row.ordLent('MO'));
+    }
+  });
+
   it('says an alert day right after a winter closing starts no lower than the day after’s number', () => {
     for (const p of [12, 32, 33, 50, 75]) {
       const base = { kind: 'state_record', points: p, state: 'MO', live: false } as const;
