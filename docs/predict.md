@@ -1337,6 +1337,98 @@ does not rise. The code is one per day, and 0.10 in of ice or more outranks ever
 ice code. No-alert closings that name no reason count as unknown in the labels, so the fit's
 closings are those with a stated weather reason, and the raise is cautious.
 
+## The no-alert read before 9 PM: the test set before any score (Dec 19, 2026)
+
+Two reviews held the Dec 15 change above. The lead's rulings: before the 9 PM snapshot the
+newest read moves only no-alert days. An alert-class day keeps its class level until 9 PM, as
+before Dec 15, because A1's pre-registered gates (T3, C4 and C2-L, "The registry: one candidate,
+A1, the evening read") failed for alert rows and nothing here may stand in for them. A day's
+first read is when the forecast file first holds it: midnight Los Angeles time at the start of
+the day before (`serve.forecast_zone`, `calendar.forecast_days`). The test below decides from
+which lead the no-alert read serves. It was written and committed before any of its numbers was
+computed; the results follow it, and nothing in it is changed after them.
+
+**Rows.** The lead-time harness's archive rows ("The lead-time scores" above): every archive
+label since 2018-08 with no alert class (weather 0) that has the forecast history's codes and the
+pass reader's 29 h and 24 h reads, as that harness joined them: 1,736 no-alert district-days, 130
+closed, on 71 dates, in the seasons 2018 and 2020 to 2025.
+
+**Leads.** Every whole hour from the first read to 8 PM the evening before. Lead L is the read
+at 7 AM on the school day less L hours, on the row's own clock. The first read is latest on the
+clock in the Pacific zone (midnight, 31 h); every deployed zone is contiguous, so the leads are
+31 h to 11 h (8 PM). Every row is read at every lead, so each lead scores the same rows. The
+9 PM read (10 h, the snapshot) is scored beside them, not tested: it serves now.
+
+**Codes.** Leads 23 h to 11 h are the forecast history's samples 0 to 12 (`code_filled`: the
+history's reader at that hour, the newest run at most 3 hours old). Leads 31 h to 24 h are read
+by the pass's own reader at a fixed moment over the runs listed for the night, as lead2 read its
+29 h and 24 h codes: those two are reused, and 31, 30, 28, 27, 26 and 25 h are read by this
+branch's reader. Before the snapshot that reader takes, where the newest run gives a district no
+code (13), the newest earlier run at most 3 hours old that gives one, and else no read. On the
+history's leads the same rule is applied from the history's own samples: a code 13 takes the code
+of the latest earlier sample of the night whose run is at most 3 hours old at the hour asked. A
+row with no code at a lead reads the floor, as a pass with no read serves it.
+
+**The read's chance.** `forecast_adjust.no_alert_chance` on the row's chance with no read (the
+chain's chance, `level`: 1% on nearly every row), its code and its zone's window scale, capped at
+the district's advisory class level (before 9 PM an advisory day keeps its class level, so that
+is the advisory chance with the same read), rounded and floored as served. The floor is the
+chance with no read.
+
+**The test, at each lead.** A lead passes when all four hold:
+
+1. **Brier** on C2's capture-mapped scale: the read's is below the floor's. C2's map
+   (`aeng.capture_mapped`) multiplies the odds of class rows by 26.4 and leaves no-alert rows as
+   they are (C2 measured the capture gap on class rows only), so on these rows it is the plain
+   Brier.
+2. **Log loss** on the same scale: the read's is below the floor's.
+3. **AUC above 0.5.** The read's AUC (ties count half), with a 95% interval from 2,000 bootstrap
+   draws of season-day clusters (every row of one school date drawn together, dates drawn with
+   replacement; seed 20261219): its lower end is above 0.5.
+4. **AUC above a shuffled read.** The same lower end is above the shuffled-read baseline: the
+   97.5th percentile of the AUC of the lead's reads shuffled across its rows (2,000 shuffles, seed
+   20261219), a read with the same chances and no skill.
+
+**Per season.** For every lead, each season's rows, closed rows, Brier and log loss of the read
+and the floor, and AUC, as a report (not a gate).
+
+**The decision.** The no-alert read serves from the earliest lead from which every later lead
+passes: the longest lead L* such that every lead from L* down to 11 h passes. Before 7 AM less L*
+hours on the school's clock (and before the file holds the day) a no-alert day shows the floor.
+If 11 h fails, no lead passes: the change then does nothing before 9 PM, the code stops there
+(no-alert days wait for 9 PM as before Dec 15), and these docs say so plainly.
+
+**Reported beside it, not gates.** The 9 PM read on the same measures; the variant that maps
+every row's odds by 26.4 (as the second review did); each lead's Brier and AUC against the 9 PM
+read's.
+
+### The alert-day floor before 9 PM (tried once)
+
+Under the ruling, before 9 PM a no-alert district with snow forecast can read above a nearby
+advisory district: the advisory day keeps its class level, and the no-alert day rises toward
+its own district's advisory level. The rule tried once: **before 9 PM an alert-class day reads no
+lower than the no-alert read for the same forecast**: its chance is the higher of its class level
+and the no-alert ramp (`forecast_adjust.no_alert_chance` at the district's no-alert chance with
+the day's read, without the advisory cap), its delay chance at most 1 less that chance.
+
+**Rows and read.** A1's own board rows: the Competitor board's frame of Oct 28 to Dec 4 (both
+issues, the board's school-day weights and NBM snow), as A1's screen scored them. The rule moves
+only alert rows before 9 PM: the evening file's alert rows whose zone had not reached its 9 PM
+snapshot at the file's minute. Their read is the newest run at the file's minute, by this
+branch's reader (the runs listed for the night); every other row keeps the chance the board
+served, which on those rows is the class level.
+
+**Gates, as A1's screen ran them** (`modelfix/harness/py/screen.py`: `c1_pass` and `c4_test`),
+against the class level the evening file served:
+
+- **T3**: the closed-or-delayed Brier is no worse, on the every-closing and the winter board.
+- **C4**: on the board's alert rows, binned by NBM forecast snow 0.1-2 / 2-6 / 6+ in, the
+  candidate's bin means rise, and every bin moves closer to its observed rate than the served
+  chance, by at least 0.005.
+
+It ships only if both pass. If either fails it is left out, and the How page and these docs say
+that before 9 PM a no-alert district can read above an advisory district nearby, and why.
+
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
 **Since Nov 4, 2026 no timing serves** (predict-next TIMING-AUTO, the owner's ruling: no timing
