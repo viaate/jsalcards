@@ -18,6 +18,10 @@ def test_the_workflow_runs_the_two_steps_on_the_default_branch_only() -> None:
     assert job["environment"] == "live"
     assert "default_branch" in job["if"]
     assert loaded["permissions"] == {"contents": "read", "actions": "read", "deployments": "read"}
+    # Every step gets the run's own token, which reads our file's versions through GitHub's API
+    # (docs/competitor.md, "How early (live)"); no step sets another.
+    assert job["env"]["GITHUB_TOKEN"] == "${{ github.token }}"  # noqa: S105 - an expression
+    assert all("GITHUB_TOKEN" not in step.get("env", {}) for step in job["steps"])
     runs = [str(step.get("run", "")) for step in job["steps"]]
     made = f"--backfill-from {cli.LAUNCH.isoformat()} --max-issues {cli.MAX_ISSUES} --host github"
     assert any(run == f"uv run snowlight competitor run {made}" for run in runs)

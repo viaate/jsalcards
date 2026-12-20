@@ -5,7 +5,8 @@
   written to ``v1/competitor/days/<day>-<issue>.json`` and listed in ``v1/competitor/index.json``.
 * ``competitor score``: every pair whose day is over, scored against what the districts did
   (the live host's day timelines), with the archive backtest beside it, into
-  ``v1/competitor/scoreboard.json``, which the admin view's Competitor tab reads.
+  ``v1/competitor/scoreboard.json``, which the admin view's Competitor tab reads, with the
+  leaderboard (:mod:`leaderboard`) and how early each chance rose (:mod:`leadtime`).
 * ``competitor backtest`` (internal): the archive's labeled days, our walk-forward chances
   against the formula on the blend's archived forecasts; writes only aggregate scores.
 * ``competitor calibrate``: each model's calibration (tables, ECE, MCE, intercept and slope,
@@ -36,6 +37,7 @@ import polars as pl
 from snowlight.competitor import (
     blend,
     leaderboard,
+    leadtime,
     mapping,
     pairs,
     places,
@@ -562,6 +564,51 @@ def leaderboard_files(  # noqa: PLR0913, PLR0917 - the store, the board's rows a
     return {leaderboard.KEY: found}
 
 
+def leadtime_files(  # noqa: PLR0913, PLR0917 - the store, the versions, the board's rows and C
+    store: Store,
+    passes: leadtime.Passes,
+    fresh_frame: pl.DataFrame,
+    fresh: set[Key],
+    directory: Directory,
+    held: Mapping[str, bytes | None],
+    trialed: trial_board.Result,
+    now: datetime,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> dict[str, bytes]:
+    """How early (:mod:`leadtime`): each finished live day of the board's rows (every issue in
+    its own edition, from launch), A from every version of our file, B from the board's rows and
+    C from the trial's C files, merged into the held file; nothing when there was nothing to
+    count, or when anything fails (logged: nothing in it may stop the board). A run that had days
+    to count and counted none writes the held file with one more stalled run, and warns from
+    :data:`leadtime.STALLED` in a row. A run whose trial part failed counts nothing, as its C
+    files were not read and a day would be counted again without them."""
+    if "error" in trialed.key:
+        _out("competitor: how early: not counted this run (the trial's part did not read)")
+        return {}
+    try:
+        start = datetime(LAUNCH.year, LAUNCH.month, LAUNCH.day, tzinfo=UTC)
+        issues = board_issues(fresh_frame, fresh, directory, held, start, keep=_every_row)
+        days = leadtime.days_from(issues, trialed.c_files)
+        data = store.read(leadtime.KEY)
+        found = leadtime.update(
+            data, days, passes, now, clock=clock, say=lambda text: _out(f"competitor: {text}")
+        )
+    except Exception as error:  # nothing in the lead-time file may stop the board
+        _out(f"competitor: how early: not written ({error!r})")
+        return {}
+    if found is None:
+        _out("competitor: how early: nothing to count; not written")
+        return {}
+    written = leadtime.held_of(found)
+    _out(f"competitor: how early: {len(written.days)} days held")
+    if written.stalled_runs >= leadtime.STALLED:
+        _out(
+            f"::warning::competitor: how early: no day counted for {written.stalled_runs} runs "
+            "in a row; the lines above say why (the budget, a version not read, the listing)"
+        )
+    return {leadtime.KEY: found}
+
+
 def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and the board's rows
     store: Store,
     directory: Directory,
@@ -645,22 +692,40 @@ class Http:  # pragma: no cover - the network
 
 TRIAL_RECORD_KEY: Final = "v1/predictions/trial-pass.json"
 """The predict pass's beside record (stage 2), in the same commit as the file it describes."""
+API_RESERVE: Final = 200
+"""The GitHub API calls of the hour that reading our file's versions leaves unused (the job's
+token allows 5,000 an hour, shared by every workflow of the repository): the pairs' own listings,
+this run's and the next runs', and the other jobs keep theirs."""
+RAW_MEDIA: Final = "application/vnd.github.raw+json"
+"""The API's media type for a file's own bytes (up to 100 MB; our file is under 10)."""
+
+
+class ApiReserveError(RuntimeError):
+    """Reading on would spend the API calls kept for the pairs (:data:`API_RESERVE`)."""
 
 
 @dataclass(slots=True)
 class History:  # pragma: no cover - GitHub's API
     """Our published file as it stood at a moment (the live host's last commit of it at or
-    before then), and the predict pass's beside record at that same commit."""
+    before then), and the predict pass's beside record at that same commit. With ``token`` (the
+    job's own), every API call is authenticated and the versions are read through the API."""
 
     http: Http
     token: str | None
     shas: dict[datetime, str] = field(default_factory=dict)
+    remaining: int | None = None
+    """The API calls left this hour, as the last answer said."""
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         return headers
+
+    def _note(self, answer: httpx.Response) -> None:
+        left = answer.headers.get("x-ratelimit-remaining", "")
+        if left.isdigit():
+            self.remaining = int(left)
 
     def sha(self, moment: datetime) -> str:
         if moment not in self.shas:
@@ -670,6 +735,7 @@ class History:  # pragma: no cover - GitHub's API
                 params={"path": PREDICTIONS_KEY, "until": until, "per_page": 1},
                 headers=self._headers(),
             )
+            self._note(answer)
             answer.raise_for_status()
             commits = answer.json()
             if not commits:
@@ -680,6 +746,76 @@ class History:  # pragma: no cover - GitHub's API
     def __call__(self, moment: datetime) -> bytes:
         raw = f"https://raw.githubusercontent.com/{LIVE_REPOSITORY}/{self.sha(moment)}/"
         return self.http.get(raw + PREDICTIONS_KEY)
+
+    def commits(self, since: datetime, until: datetime) -> list[tuple[datetime, str]]:
+        """Every commit of our file after ``since`` and at or before ``until``, with the newest
+        at or before ``since`` first, oldest first (:class:`leadtime.Passes`)."""
+        url = f"https://api.github.com/repos/{LIVE_REPOSITORY}/commits"
+        first, last = (m.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ") for m in (since, until))
+        found: dict[str, datetime] = {}
+        page = 1
+        while True:
+            params: dict[str, str | int] = {
+                "path": PREDICTIONS_KEY,
+                "since": first,
+                "until": last,
+                "per_page": 100,
+                "page": page,
+            }
+            answer = self.http.client.get(url, params=params, headers=self._headers())
+            self._note(answer)
+            answer.raise_for_status()
+            commits = answer.json()
+            for c in commits:
+                moment = datetime.fromisoformat(c["commit"]["committer"]["date"])
+                if since < moment <= until:
+                    found[str(c["sha"])] = moment
+            if len(commits) < 100:  # noqa: PLR2004 - GitHub's largest page
+                break
+            page += 1
+        before = self.http.client.get(
+            url,
+            params={"path": PREDICTIONS_KEY, "until": first, "per_page": 1},
+            headers=self._headers(),
+        )
+        self._note(before)
+        before.raise_for_status()
+        for c in before.json():
+            found[str(c["sha"])] = datetime.fromisoformat(c["commit"]["committer"]["date"])
+        return sorted((moment, sha) for sha, moment in found.items())
+
+    def read(self, version: str) -> bytes:
+        """One version of our file (:class:`leadtime.Passes`): with a token, its contents at that
+        commit through the API (two tries; a refusal is not tried again), and none once the
+        hour's calls left are down to :data:`API_RESERVE`; without one, from
+        raw.githubusercontent.com, as the pairs' A is.
+
+        Raises:
+            ApiReserveError: the calls left are kept for the pairs (the run stops reading).
+        """
+        if not self.token:
+            raw = f"https://raw.githubusercontent.com/{LIVE_REPOSITORY}/{version}/"
+            return self.http.get(raw + PREDICTIONS_KEY)
+        if self.remaining is not None and self.remaining <= API_RESERVE:
+            raise ApiReserveError(f"{self.remaining} API calls left this hour, kept for the pairs")
+        url = f"https://api.github.com/repos/{LIVE_REPOSITORY}/contents/{PREDICTIONS_KEY}"
+        headers = {**self._headers(), "Accept": RAW_MEDIA}
+        error: Exception | None = None
+        for _ in range(2):
+            try:
+                answer = self.http.client.get(url, params={"ref": version}, headers=headers)
+                self._note(answer)
+                answer.raise_for_status()
+            except httpx.HTTPStatusError as caught:
+                if caught.response.status_code < httpx.codes.INTERNAL_SERVER_ERROR:
+                    raise
+                error = caught
+            except httpx.HTTPError as caught:
+                error = caught
+            else:
+                return answer.content
+        assert error is not None  # noqa: S101 - two tries, each raised or returned
+        raise error
 
     def record(self, moment: datetime) -> bytes | None:
         """The beside record at the paired file's commit: ``None`` only for a 404 (no record);
@@ -702,8 +838,9 @@ class PagesStore:
     and the month files of kept rows are read through the writer when there is one: the public
     copy can lag a deploy behind (Pages caches a file up to about 10 minutes), an index read
     stale would drop the pairs of the run before, and a month file read stale would drop the
-    rows kept the run before and be written back without them. So are the trial's changing files
-    and the leaderboard (a stale copy would lose the issues the run before added)."""
+    rows kept the run before and be written back without them. So are the trial's changing files,
+    the leaderboard (a stale copy would lose the issues the run before added) and the lead-time
+    file (one would lose the days the run before counted)."""
 
     http: Http
     root: str
@@ -711,7 +848,7 @@ class PagesStore:
 
     def read(self, key: str) -> bytes | None:
         if self.writer is not None and (
-            key in {pairs.INDEX_KEY, leaderboard.KEY}
+            key in {pairs.INDEX_KEY, leaderboard.KEY, leadtime.KEY}
             or key.startswith(pairs.KEPT_PREFIX)
             or key in trial_issue.THROUGH_WRITER
         ):
@@ -900,6 +1037,8 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
     trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now)
     files.update(trialed.files)
     files.update(leaderboard_files(store, frame, fresh_frame, fresh, directory, held, trialed, now))
+    passes = predictions_history(http, os.environ.get("GITHUB_TOKEN"))
+    files.update(leadtime_files(store, passes, fresh_frame, fresh, directory, held, trialed, now))
     board = scoreboard(frame, backtest, now, trialed.key)
     data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
     if scoreboard_changed(store.read(pairs.SCOREBOARD_KEY), board):
