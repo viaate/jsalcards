@@ -129,6 +129,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     sources: 'Lists',
     competitor: 'Competitor',
     winning: 'Who’s winning',
+    early: 'How early',
   },
   overview: {
     accounts: 'Accounts',
@@ -634,6 +635,66 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     unread: 'Not readable right now.',
     refresh: 'Refresh',
   },
+  /** How early (live): how far ahead each chance rose before a closing (docs/competitor.md). */
+  early: {
+    title: 'How early (live)',
+    legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+    intro:
+      'Live only: every finished school day since live scoring began. Each district counts once a day: closed (no school) or open (open or delayed), by the board’s own truth. Each chance as it stood at set times before 7 AM on the district’s own clock.',
+    whenA:
+      'A: every pass we published, since Oct 20, 2026. Our file takes on a day a few minutes after midnight PT the day before, about 28 hours ahead of 7 AM in ET and just under 31 in PT, so no district has a number 31 hours ahead.',
+    whenBC:
+      'B · C: made twice a school day only, at 10 PM ET and 6 AM ET, so neither has a number 15 hours ahead or more, and 10 hours ahead only in CT, MT and PT. C: since the trial began.',
+    board:
+      'Who’s winning can hold days this tab does not: it keeps days it counted under an earlier truth, which the board’s current truth gives no rows.',
+    rows: 'Rows',
+    comparisons: {
+      a: 'A alone',
+      ab: 'A · B',
+      ac: 'A · C',
+      abc: 'A · B · C',
+    },
+    comparisonsWhy: {
+      a: 'A alone: every district-day it has a number for at that time.',
+      ab: 'A · B: the district-days both have a number for at that time.',
+      ac: 'A · C: the district-days both have a number for at that time.',
+      abc: 'A · B · C: the district-days all three have a number for at that time.',
+    },
+    leads: {
+      '31': '31 h, 12 AM the day before',
+      '24': '24 h, 7 AM the day before',
+      '15': '15 h, 4 PM the day before',
+      '10': '10 h, 9 PM the day before',
+      '1': '1 h, 6 AM',
+    },
+    closingsTitle: 'Closings: each chance ahead of 7 AM',
+    passes:
+      'A: a pass publishes a few minutes after its hour, so each row is the chance just before the pass of that hour.',
+    openTitle: 'Open days: the share at or above',
+    brierTitle: 'Brier score on the same rows: lower is better',
+    firstTitle: 'First reached: hours ahead of 7 AM',
+    firstWhy: 'B · C: only their two times count, 9 to 12 hours ahead or 1 to 4.',
+    ahead: 'Ahead',
+    chance: 'Chance',
+    median: 'Median',
+    atLeast: {
+      '10': '10% or more',
+      '25': '25% or more',
+      '50': '50% or more',
+    },
+    threshold: 'Reached',
+    medianHours: 'Median hours ahead',
+    never: 'Never',
+    closings: 'Closings',
+    openDays: 'Open days',
+    days: 'Days',
+    noNumber: 'No number this far ahead',
+    empty: 'No finished live days in this period.',
+    counted: 'Counted',
+    loading: 'Reading…',
+    unread: 'Not readable right now.',
+    refresh: 'Refresh',
+  },
   errors: {
     forbidden: 'This view is for the admin.',
     failed: 'That didn’t work. Try again.',
@@ -813,6 +874,36 @@ function winsOf8(n: number): string {
   return `Wins ${format.number(n)} of 8 measures`;
 }
 
+/** "14.6 h": hours ahead, to the tenth. */
+function hours(n: number): string {
+  return `${n.toFixed(1)} h`;
+}
+
+/** "Dec 1 to Dec 18, 2026": the days a count covers, or one day. */
+function daySpan(first: string, last: string): string {
+  return format.span(first, last);
+}
+
+/** "14 school days, Dec 1 to Dec 18, 2026": how many days a number comes from, and which. */
+function daysFrom(n: number, first: string, last: string): string {
+  return `${format.number(n)} school ${n === 1 ? 'day' : 'days'}, ${format.span(first, last)}`;
+}
+
+/** "460 closings · 1,712 open days": the district-days a period holds. */
+function districtDays(closings: number, open: number): string {
+  return `${format.number(closings)} ${closings === 1 ? 'closing' : 'closings'} · ${format.number(open)} open ${open === 1 ? 'day' : 'days'}`;
+}
+
+/** "66 closings". */
+function closingsCount(n: number): string {
+  return `${format.number(n)} ${n === 1 ? 'closing' : 'closings'}`;
+}
+
+/** "3 district-days left out: no known time zone". */
+function noZone(n: number): string {
+  return `${format.number(n)} ${n === 1 ? 'district-day' : 'district-days'} left out: no known time zone`;
+}
+
 /** "December 2026": a month of the leaderboard (YYYY-MM), read from the month itself. */
 function monthName(key: string): string {
   return format.dateTimeFormat('monthYear', 'UTC').format(format.parseLocalDate(`${key}-01`));
@@ -897,6 +988,12 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   winsOf8,
   monthName,
   weekName,
+  hours,
+  daySpan,
+  daysFrom,
+  districtDays,
+  closingsCount,
+  noZone,
 });
 
 export type AccountCopy = typeof accountCopy;

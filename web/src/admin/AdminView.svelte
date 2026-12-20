@@ -8,6 +8,7 @@
   import Audit from './Audit.svelte';
   import Competitor from './Competitor.svelte';
   import Leaderboard from './Leaderboard.svelte';
+  import LeadTime from './LeadTime.svelte';
   import Moderation from './Moderation.svelte';
   import Overview from './Overview.svelte';
   import Sources from './Sources.svelte';
@@ -28,6 +29,7 @@
     | 'sources'
     | 'competitor'
     | 'winning'
+    | 'early'
     | 'users'
     | 'moderation'
     | 'audit';
@@ -37,6 +39,7 @@
     'sources',
     'competitor',
     'winning',
+    'early',
     'users',
     'moderation',
     'audit',
@@ -114,6 +117,8 @@
       <Competitor {app} />
     {:else if tab === 'winning'}
       <Leaderboard {app} />
+    {:else if tab === 'early'}
+      <LeadTime {app} />
     {:else if tab === 'users'}
       <Users {call} />
     {:else if tab === 'moderation'}

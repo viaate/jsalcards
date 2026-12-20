@@ -1902,6 +1902,76 @@ test.describe('the admin view with a directory', () => {
     await expect(page.getByText('Not readable right now.')).toBeVisible();
   });
 
+  /** Logs the admin in on the site on Dec 19, 2026 and opens How early, its file answered by `answer`. */
+  async function openEarly(page: Page, answer: (route: Route) => Promise<void>): Promise<void> {
+    test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin view');
+    const api = new StubApi();
+    api.users.push(await adminUser());
+    await page.clock.install({ time: new Date('2026-12-19T15:00:00Z') });
+    await api.attach(page);
+    await page.route('**/competitor/leadtime.json', answer);
+    await page.goto(`${site}?admin`);
+    await page.getByRole('button', { name: 'Sign up or log in' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Username or email').fill('Olivia');
+    await sheet.getByLabel('Password').fill(PASSWORD);
+    await sheet.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('tab', { name: 'How early' }).click();
+  }
+
+  test('the admin reads how early each chance rose before the live closings, beside the open days', async ({
+    page,
+  }) => {
+    // SYNTHETIC: made-up district-days of every weekday from Dec 1 to Dec 18, 2026, as the
+    // pipeline's own lead-time file holds them (pipeline/tests/competitor/test_leadtime.py).
+    const golden = readFileSync(
+      path.join(WEB, 'src/admin/tests/fixtures/leadtime-golden.json'),
+      'utf8',
+    );
+    const body = JSON.stringify((JSON.parse(golden) as { leadtime: unknown }).leadtime);
+    await openEarly(page, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body }),
+    );
+    const section = page.getByTestId('early');
+    await expect(page.getByTestId('early-legend')).toHaveText(
+      'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+    );
+    await expect(page.getByTestId('early-legend')).toHaveCSS('position', 'static');
+    await expect(section).toContainText('Live only');
+    await expect(page.getByTestId('early-when')).toContainText('midnight PT the day before');
+    // A, B and C only, in this section.
+    await expect(section).not.toContainText(/\bours\b|\btheirs\b/iu);
+    await expect(page.getByTestId('early-covered')).toContainText(
+      '14 school days, Dec 1 to Dec 18, 2026',
+    );
+    // A and B by default: B has no number 15 hours ahead or more.
+    const closings = page.getByTestId('early-closings');
+    await expect(page.getByTestId('early-closings-24')).toHaveText(/No number this far ahead/u);
+    await expect(page.getByTestId('early-closings-1')).toHaveCount(2);
+    await expect(page.getByTestId('early-brier').locator('tbody tr')).toHaveCount(5);
+    await expect(page.getByTestId('early-first').locator('tbody tr')).toHaveCount(6);
+    // A alone: a number at every lead.
+    await page.getByRole('button', { name: 'A alone', exact: true }).click();
+    await expect(closings.locator('tbody tr')).toHaveCount(5);
+    await expect(page.getByTestId('early-closings-24')).not.toContainText('No number');
+    await page.getByRole('button', { name: 'A · B · C', exact: true }).click();
+    await expect(page.getByTestId('early-first').locator('tbody tr')).toHaveCount(9);
+    // A stretch of days with no finished live day says so.
+    await page.getByRole('button', { name: 'From and to', exact: true }).click();
+    await page.getByTestId('early-from').fill('2026-12-12');
+    await page.getByTestId('early-to').fill('2026-12-13');
+    await expect(page.getByTestId('early-empty')).toHaveText(
+      'No finished live days in this period.',
+    );
+    await expect(closings).toHaveCount(0);
+  });
+
+  test('a lead-time file the live host does not hold reads as not readable', async ({ page }) => {
+    await openEarly(page, (route) => route.fulfill({ status: 404, body: '' }));
+    await expect(page.getByText('Not readable right now.')).toBeVisible();
+  });
+
   test('a scoreboard the live host does not hold reads as not readable', async ({ page }) => {
     await openCompetitor(page, new StubApi(), (route) => route.fulfill({ status: 404, body: '' }));
     await expect(page.getByText('Not readable right now.')).toBeVisible();
