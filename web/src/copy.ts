@@ -8,7 +8,8 @@
  *   counts, times, delays, chances. Its phrasing lives there too, so no
  *   component composes words. The page's shell needs one of them before the
  *   rest load, the key's counts: `shellFormat`, here.
- * - `mapLocale` gives MapLibre's own control labels the same voice.
+ * - `copy.map` gives MapLibre's own control labels the same voice, through
+ *   `mapLocale` (src/map/basemap/locale.ts), which loads with the map's code.
  *
  * House style: short, plain, confident, sentence case. No exclamation marks,
  * emoji or em dashes, no hedges or disclaimers, and never a word about where
@@ -294,7 +295,10 @@ export const copy = deepFreeze({
     },
   },
 
-  /** MapLibre's controls and the map itself; applied through `mapLocale`. */
+  /**
+   * MapLibre's controls and the map itself; applied through `mapLocale`
+   * (src/map/basemap/locale.ts), which loads with the map's code.
+   */
   map: {
     label: 'Map of weather school closings',
     unavailable: 'Map unavailable',
@@ -334,19 +338,6 @@ export const REASON_KEYS: readonly ReasonKey[] = /* @__PURE__ */ Object.freeze([
   'heat',
   'powerOutage',
 ] as const);
-
-/**
- * Labels for MapLibre's controls, keyed by MapLibre's string ids. Pass it as the
- * map's `locale` option so no English default reaches the page.
- */
-export const mapLocale: Readonly<Record<string, string>> = /* @__PURE__ */ deepFreeze({
-  'Map.Title': copy.map.label,
-  'NavigationControl.ZoomIn': copy.map.zoomIn,
-  'NavigationControl.ZoomOut': copy.map.zoomOut,
-  'NavigationControl.ResetBearing': copy.map.resetNorth,
-  'AttributionControl.ToggleAttribution': copy.map.attribution,
-  'Popup.Close': copy.map.closePopup,
-});
 
 // Formatters ------------------------------------------------------------------------
 // The one the page's first script needs is here; the rest are in copy-format.ts.

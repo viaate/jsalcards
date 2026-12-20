@@ -5,9 +5,12 @@ A storm-class day starts from its class's level for the district (:mod:`snowligh
 anchor`: the capture-corrected level, the district's exposure, the live labels and the
 plausibility pull), ``p0``. From the class snapshot on (9 PM the evening before on the school's
 clock; never before it, so no earlier run with a longer lead and no day after the next school
-day's is read: turn-on items 8 and 10), the forecast read then (:mod:`snowlight.predict.
-forecast_live`, the newest run at most 3 hours old) moves it on the log-odds scale by a few
-transparent terms, each with a physical reason:
+day's is read: turn-on items 8 and 10, and A1's gates, which an earlier read failed on alert
+days), the forecast read then (:mod:`snowlight.predict.forecast_live`, the newest run at most 3
+hours old) moves it on the log-odds scale by a few transparent terms, each with a physical
+reason. A no-alert day follows each pass's newest read from its first read on (4 PM the
+evening before: :func:`first_read`, :func:`no_alert_chance`; docs/predict.md, "The no-alert
+read from 4 PM"):
 
 * **Snow against the district's own climate** (two-sided): ``a ln((s + c) / (u + c))``, ``s``
   the district's 50% value of the window's snow still to come (the periods ending 06, 12 and
@@ -571,6 +574,26 @@ def snapshot(day: date, zone: str) -> datetime:
     """The class snapshot for school day ``day``: 9 PM the evening before on the school's
     clock (the forecast history's sample 13), in UTC."""
     return datetime.combine(day - timedelta(days=1), time(21), tzinfo=ZoneInfo(zone)).astimezone(
+        UTC
+    )
+
+
+FIRST_READ: Final = time(16)
+"""When a no-alert school day's forecast is first read: 4 PM the evening before on the school's
+clock, 15 hours before its 7 AM (docs/predict.md, "The no-alert read from 4 PM"). On the
+archive's no-alert district-days the read ranked the closings above chance (condition 3 of the
+test set before any score) at every lead from 4 PM to 8 PM, and at no lead before 4 PM. The
+day is in the predictions file by then in every US zone (the file holds today and tomorrow in
+Los Angeles time: ``serve.forecast_zone``)."""
+
+
+def first_read(day: date, zone: str) -> datetime:
+    """When the forecast first moves a no-alert school day ``day`` in ``zone``, in UTC: 4 PM the
+    evening before on the school's clock (:data:`FIRST_READ`; the wall clock, so on a day the
+    clocks change it is still 4 PM there). From then to the class snapshot (:func:`snapshot`)
+    each pass reads the newest run, and from the snapshot on the snapshot's; an alert day takes
+    no read before the snapshot."""
+    return datetime.combine(day - timedelta(days=1), FIRST_READ, tzinfo=ZoneInfo(zone)).astimezone(
         UTC
     )
 

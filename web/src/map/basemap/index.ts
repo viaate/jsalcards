@@ -11,10 +11,10 @@ import type {
 import { hideWhileMarked, otherModeMarked } from '../other-mode';
 import { DATA_FILES } from 'virtual:snowlight/data-files';
 
-import { mapLocale } from '../../copy';
 import { DATA_PATHS, createDataFiles, dataRootFor } from '../../data/files';
 import { mercatorXFromLng, mercatorYFromLat } from '../glow/mercator';
 import { collapsedAttribution, TERRAIN_ATTRIBUTION } from './attribution';
+import { mapLocale } from './locale';
 import { prepareCanvas, warmFirstPrograms, warmTilePrograms, withCanvas } from './warm-up';
 import { workerCount } from './workers';
 import { CONTROL_CLEARANCE, keepLabelsClear } from './clearance';

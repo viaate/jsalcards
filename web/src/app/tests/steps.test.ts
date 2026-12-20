@@ -242,6 +242,93 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
+  it('waits for the 4 PM forecast on a day with no alert in a file made before it, in the quiet line', () => {
+    const wait =
+      'The National Weather Service forecast is not in this chance yet. We add it at 4 PM Wednesday.';
+    const calm = {
+      base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
+      reasons: [],
+    } as unknown as WhyDetail;
+    const view = stepsView({ ...input(calm, 0.01), waits: true });
+    expect(view?.rows.map((row) => row.key)).toEqual(['start']);
+    expect(view?.still).toBe(wait);
+    if (view !== null) readsPlain(view);
+    // From 4 PM on the forecast is in the chance: nothing waits (a raise says its own line).
+    expect(stepsView(input(calm, 0.01))?.still).toBeNull();
+    expect(stepsView({ ...input(calm, 0.01), waits: false })?.still).toBeNull();
+    // The day after a winter closing starts at its record and waits the same way.
+    const record = {
+      base: { kind: 'state_record', points: 32, state: 'MO', borrowed: false, live: false },
+      reasons: [],
+    } as unknown as WhyDetail;
+    expect(stepsView({ ...input(record, 0.32), waits: true })?.still).toBe(wait);
+    const after = {
+      base: { kind: 'day_after', points: 1, live: false },
+      reasons: [],
+    } as unknown as WhyDetail;
+    expect(stepsView({ ...input(after, 0.01), waits: true })?.still).toBe(wait);
+    // Never a private school's day: the forecast does not change it.
+    const schoolDay = {
+      base: {
+        kind: 'pooled',
+        points: 1,
+        scope: 'state',
+        alert: null,
+        borrowed: false,
+        live: false,
+        of: 'private_schools',
+      },
+      reasons: [],
+    } as unknown as WhyDetail;
+    expect(
+      stepsView({
+        ...input(schoolDay, 0.01, { unit: { kind: 'school', index: 0 } }),
+        district: 'Lake Tahoe School',
+        waits: true,
+      })?.still ?? null,
+    ).toBeNull();
+    // Never a Missouri advisory day on the state's own list (its alert as the pipeline writes it):
+    // it waits for 9 PM.
+    const alertRecord = {
+      base: {
+        kind: 'state_record',
+        points: 20,
+        state: 'MO',
+        alert: 'advisory',
+        floor: null,
+        borrowed: false,
+        live: false,
+      },
+      reasons: [],
+    } as unknown as WhyDetail;
+    const recordView = stepsView({ ...input(alertRecord, 0.2), waits: true });
+    expect(recordView).not.toBeNull();
+    expect(recordView?.still ?? '').not.toContain('4 PM');
+    // An alert day still waits for 9 PM, whatever the file's time.
+    expect(stepsView({ ...input(classDay(30, [], WAIT), 0.3), waits: true })?.still).toBe(
+      'The National Weather Service forecast is not in this chance yet. We add it at 9 PM Wednesday.',
+    );
+  });
+
+  it('never waits for the 4 PM forecast on a day of alert weather or with a line of its own', () => {
+    // A day of cold weather (a weather class, which waits for 9 PM as an alert day does).
+    const cold = {
+      base: { kind: 'similar_days', points: 3, borrowed: false, live: false, weather: 'cold' },
+      reasons: [],
+    } as unknown as WhyDetail;
+    const coldView = stepsView({ ...input(cold, 0.03), waits: true });
+    expect(coldView).not.toBeNull();
+    expect(coldView?.still ?? '').not.toContain('4 PM');
+    // A calm day with a line of its own (the district said school is on).
+    const saidOpen = {
+      base: { kind: 'similar_days', points: 2, borrowed: false, live: false },
+      reasons: [{ kind: 'said_open', points: -1 }],
+    } as unknown as WhyDetail;
+    const openView = stepsView({ ...input(saidOpen, 0.01), waits: true });
+    expect(openView).not.toBeNull();
+    expect(openView?.still ?? '').not.toContain('4 PM');
+  });
+
   it('says the charter-only district and the private school by their county', () => {
     const charter = stepsView({
       ...input(classDay(57, [], WAIT), 0.57, { unit: { kind: 'district', index: 1 } }),

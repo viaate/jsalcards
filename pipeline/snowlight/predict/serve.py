@@ -2065,7 +2065,7 @@ def _class_base(item: Forecast) -> tuple[str, int] | None:
 
 def _earlier(item: Forecast, at: datetime) -> Earlier:
     # The chance shown (C where the trial's step served), and whether A had lines: a trial step
-    # alone never reads as A having had lines (A's own rules, the forecast arriving at 9 PM or a
+    # alone never reads as A having had lines (A's own rules, the forecast arriving or a
     # lost read, see A's lines only).
     return (
         item.p_no_school,
@@ -2261,7 +2261,11 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     district-day before it keeps its class level, and so does one with no forecast read, unless
     the last file holds its lines from the same snapshot at the same class level (a read that
     failed this pass gives the same snapshot's chance, never a swing to the class level and
-    back); and so does every day where ``fit`` carries none. ``read_last``: the district-days
+    back); and so does every day where ``fit`` carries none. With the snow follow, the newest
+    read (``forecasts``: each pass's newest run before the snapshot, the snapshot's from then
+    on) moves a no-alert day from its first read on (:func:`snowlight.predict.forecast_adjust.
+    first_read`), and a pass whose read fails keeps the last file's raise from then on (from 9 PM
+    too, until a read from the snapshot works: :func:`_kept`). ``read_last``: the district-days
     whose forecast the pass that made ``last`` read (``None``: not known, as after a restart):
     a day at its class level in ``last`` that this pass's forecast moves shows no previous
     chance unless that pass read it too (S-R2-3: a read that failed, then one that worked, is
@@ -2692,9 +2696,9 @@ FORECAST_CLAUSES: Final = ("advisory_mean", "advisory_p99", "advisory_warning_me
 
 
 type Kept = dict[tuple[int, date], tuple[tuple[int, str | None, str | None], Moved, "Read | None"]]
-"""Each district-day the last file moved by the forecast adjustment from its class snapshot on:
-its class level (whole percent) with the alert or weather its base names, and its chance,
-delay and lines."""
+"""Each district-day the last file moved by the forecast adjustment (an alert day from its
+class snapshot on, a no-alert day from its first read on): its class level (whole percent) with
+the alert or weather its base names, and its chance, delay and lines."""
 
 ADJUST_KINDS: Final = frozenset({"snow_total", "timing", "snow_hours", "ice", "wind_chill"})
 """The line kinds the forecast adjustment gives (:func:`snowlight.predict.forecast_adjust.
@@ -2712,11 +2716,11 @@ def _calm_base(item: Forecast) -> bool:
 
 
 def follow_note(made: PredictionsFile, model: ServeModel, forecasts: Forecasts) -> str | None:
-    """A pass's note of the snow-follow switch on its no-alert district-days from their 9 PM
-    snapshot on: how many, how many the forecast raised, and how many had no read this pass
-    (a missing or failed read: the last file's raise from the same snapshot kept, else the
-    chain's chance as with the switch off). ``None`` where the switch is off or none is past
-    its snapshot."""
+    """A pass's note of the snow-follow switch on its no-alert district-days from their first
+    read on (:func:`snowlight.predict.forecast_adjust.first_read`): how many, how many the
+    forecast raised, and how many had no read this pass (a missing or failed read: the last
+    file's raise kept, else the chain's chance as with the switch off). ``None`` where the
+    switch is off or none is past its first read."""
     anchor = model.anchor
     if anchor is None or anchor.adjust is None or anchor.adjust.no_alert_slope <= 0:
         return None
@@ -2728,7 +2732,7 @@ def follow_note(made: PredictionsFile, model: ServeModel, forecasts: Forecasts) 
                 not isinstance(item, Forecast)
                 or item.why.base.kind == "class"
                 or not _calm_base(item)
-                or made.generated_at < forecast_adjust.snapshot(day, zone)
+                or made.generated_at < forecast_adjust.first_read(day, zone)
             ):
                 continue
             past += 1
@@ -2743,16 +2747,23 @@ def follow_note(made: PredictionsFile, model: ServeModel, forecasts: Forecasts) 
     if not past:
         return None
     return (
-        f"snow follow: {past:,} no-alert district-days from 9 PM, {raised:,} raised by this"
+        f"snow follow: {past:,} no-alert district-days read, {raised:,} raised by this"
         f" pass's read, {unread:,} with no read ({kept:,} kept the last file's raise, the rest"
         " the chain's chance)"
     )
 
 
 def _kept(last: PredictionsFile | None, model: ServeModel) -> Kept:
-    """The last file's adjusted district-days read at their class snapshot (the file made at or
-    after it, so from the same snapshot's run), for a pass whose own read fails (PHYS-S7):
-    the snapshot has not changed, so neither has what its read gives."""
+    """The last file's adjusted district-days, for a pass whose own read fails (PHYS-S7: never a
+    swing to the start and back): an alert day's read at its class snapshot (the file made at or
+    after it, so from the same snapshot's run: the snapshot has not changed, so neither has what
+    its read gives), and a no-alert day's raise from its first read on
+    (:func:`snowlight.predict.forecast_adjust.first_read`, 4 PM the evening before). Before the
+    day's snapshot that is the newest read the pass has. From the snapshot on it is the
+    snapshot's read where a file since the snapshot read the day (its raise, or none where that
+    read gave none); where none has (the pass at 9 PM and every one since failed its read), the
+    last raise from 4 PM on, kept until a read from the snapshot works, which then holds (the
+    lead's ruling of Dec 20, 2026)."""
     if last is None or len(last.districts) != len(model.time_zone):
         return {}
     found: Kept = {}
@@ -2781,7 +2792,7 @@ def _kept(last: PredictionsFile | None, model: ServeModel) -> Kept:
                 and _calm_base(item)
                 and item.why.reasons
                 and all(reason.kind in NO_ALERT_KINDS for reason in item.why.reasons)
-                and last.generated_at >= forecast_adjust.snapshot(day, zone)
+                and last.generated_at >= forecast_adjust.first_read(day, zone)
             ):
                 moved = Moved(
                     p_no_school=item.p_no_school, p_delay=item.p_delay, reasons=item.why.reasons
@@ -2910,7 +2921,8 @@ def _adjusted(  # noqa: PLR0913, PLR0917 - the model, the cell, the day and its 
     """A district's storm-class day with the forecast on top of its class level
     (:func:`snowlight.predict.forecast_adjust.adjusted`), or ``None`` where the forecast does
     not move it: not an adjusted situation, before the day's class snapshot (9 PM the evening
-    before on the school's clock: turn-on items 8 and 10), no forecast read, or no term worth
+    before on the school's clock: turn-on items 8 and 10; an alert day never takes an earlier
+    read, docs/predict.md, "The no-alert read from 4 PM"), no forecast read, or no term worth
     a point; whether its forecast was read for the adjustment (adjusted or not, or the same
     snapshot's lines kept from the last file where this pass's read failed); the class
     snapshot (``None`` where the day is not adjusted); and what the why says of the forecast
@@ -2977,14 +2989,16 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
     record: AfterRecord | None = None,
 ) -> tuple[Moved | None, bool, datetime | None]:
     """A no-alert day's chance with the forecast snow (the snow-follow switch, A-F1c:
-    :func:`snowlight.predict.forecast_adjust.no_alert_chance`), from its 9 PM snapshot on, never
-    over the same district's chance as an advisory day (``advisory_after`` after a day off)
-    with the same read (:func:`_adjusted`, which writes nothing here), at the class's level
+    :func:`snowlight.predict.forecast_adjust.no_alert_chance`), from its first read on
+    (:func:`snowlight.predict.forecast_adjust.first_read`: each pass's newest read before the
+    class snapshot, the snapshot's from then on), never over the same district's chance as an
+    advisory day (``advisory_after`` after a day off) with the same read (:func:`_adjusted`,
+    which writes nothing here: before the snapshot its class level), at the class's level
     where a state's record serves its advisory days (:attr:`ServeModel.class_model`); ``None``
     where it does not rise, and on a pass whose national check fails (the forecast is then out
-    of every chance). Where this pass's read failed, the last file's raise from the same
-    snapshot at the same level is kept, as on alert days. Then whether the forecast was read
-    for it, and the snapshot (``None``: the switch off or no anchor). ``record``: the day's
+    of every chance). Where this pass's read failed, the last file's raise at the same level
+    is kept, as on alert days. Then whether the forecast was read for it, and its first read
+    (``None``: the switch off or no anchor). ``record``: the day's
     chance is its state's record of the day after, which the forecast raises from instead of
     the chain's."""
     anchor = model.anchor
@@ -2995,7 +3009,7 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
         or anchor.adjust.no_alert_slope <= 0
     ):
         return None, False, None
-    snapshot = forecast_adjust.snapshot(day, model.time_zone[index])
+    snapshot = forecast_adjust.first_read(day, model.time_zone[index])
     if generated < snapshot:
         return None, False, snapshot
     check = model.adjust_check
@@ -3612,7 +3626,8 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     floor and ceiling; ``announces``: the unit's usual posting time that day. ``adjusted``:
     the day's chance and lines with the forecast on its class level (advisory-sane L5), never
     on a day said open; ``forecast_read``: its forecast was read for that (moved or not);
-    ``snapshot``: its class snapshot, where the adjustment is on for it; ``last_read``: the
+    ``snapshot``: its class snapshot (a no-alert day's first read), where the adjustment is on
+    for it; ``last_read``: the
     pass that made the last file read its forecast too; ``level_moved``: the last file served
     the day from the same storm class's level, and that level moved since
     (:func:`_level_moved`). ``trial``: C in whole percent, the district and its step's maker
@@ -3664,8 +3679,9 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         # that moved the chance less than a point the pass before and moves it now is a change.
         # Where the last pass is not known to have read it (its read failed, or this process
         # did not make it), its class level may be a failed read's: no previous chance (S-R2-3).
-        # A no-alert day the snow-follow switch adjusts (its snapshot given) is held to the same
-        # rule: its raise arriving at 9 PM, or lost to a failed read, is not the weather.
+        # A no-alert day the snow-follow switch adjusts (its first read given) is held to the
+        # same rule: its raise arriving at its first read, or lost to a failed read, is not the
+        # weather.
         follow = not storm and snapshot is not None
         last_moved = (last_classed or follow) and last_lines
         now_moved = lines is not None

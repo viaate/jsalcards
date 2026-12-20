@@ -57,7 +57,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'A district’s main schools are its schools that are not charter or online schools. A district of only charter or online schools uses all of them.',
     ]),
     section('The snow forecast', [
-      'At 9 PM the evening before, we look at the National Weather Service forecast. Before that, the chance does not use it. Only the test step below can use a forecast sooner.',
+      'On alert days, we look at the National Weather Service forecast at 9 PM the evening before. Before that, their chances do not use it. Only the test step below can use a forecast sooner. Days with no winter alert can use it from 4 PM, as the part on those days says.',
       'From then on, the chance follows how much snow and ice the forecast has. On alert days, more raises it and less than usual lowers it.',
       'We count the snow still to come by late morning. The school’s page shows the exact time. We use the amount that half of the main schools get or more.',
       'On alert days, each place has a usual amount of snow. With that much, the National Weather Service forecast’s snow does not change the chance. More snow raises it, and less lowers it.',
@@ -96,7 +96,8 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'From 9 PM the evening before, the National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. That chance is as it would be without a state’s own list.',
+      'From 4 PM the evening before, the National Weather Service forecast can raise the chance. Until 9 PM, we use each new forecast when it comes out. At 9 PM, we keep that forecast until the morning. A later one would leave out snow that has already fallen. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. That chance is as it would be without a state’s own list.',
+      'Until 9 PM, a day with a winter advisory does not use the National Weather Service forecast. So then, a district with no alert can show a higher chance than a district near it with an advisory. We tried letting alert days use the earlier forecast too. On days with less than 6 inches of snow forecast, their chances moved away from how often schools closed. So they still wait for 9 PM.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
@@ -104,7 +105,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     section('What we do not count', [
       'We do not count the day of the week, wind or how high a school is. The only height that counts is for alerts for high places.',
       'When districts next door post a closing, that does not change the chance.',
-      'We count the National Weather Service forecast at 9 PM, not the hour by hour snow in the night chart. When the test step above is on, it counts the NOAA forecast that draws the night chart.',
+      'We count the National Weather Service forecast, not the hour by hour snow in the night chart. When the test step above is on, it counts the NOAA forecast that draws the night chart.',
     ]),
     section('When a school posts', [
       'When a school or district posts that it is closed, late or remote, we show that instead of a chance.',

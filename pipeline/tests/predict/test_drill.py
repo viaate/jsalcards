@@ -22,7 +22,7 @@ import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
 from typing import Any, Final, cast
@@ -882,7 +882,10 @@ def test_the_forecast_and_the_night_go_through_the_real_readers(
     read = drill.adjust_reader(world_inputs.config, drill.story_script(world))
     for key in ("watch", "late", "daytwo", "extcold"):
         zone = world.tz_of[key]
-        before = drill.local(zone, drill.DAY - timedelta(days=1), dtime(20, 59))
+        # Nothing is read before the day's first read, 4 PM the evening before on the school's
+        # clock (a no-alert day's; an alert day takes only the 9 PM read from it: the lead's
+        # ruling of Dec 20, 2026, in place of 9 PM for every day).
+        before = drill.local(zone, drill.DAY - timedelta(days=1), dtime(15, 59))
         at = drill.local(zone, drill.DAY - timedelta(days=1), dtime(21, 0))
         early = read(model, (drill.DAY,), before).by_day.get(drill.DAY, {})
         assert not any(i in early for i in world.of(key)), key
@@ -1671,6 +1674,21 @@ def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -
 
 
 @pytest.fixture(scope="module")
+def record_off_nine(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
+    """The uploads of the dry story with Missouri's records off and every day's forecast first
+    read at its 9 PM snapshot, as the code before Dec 20, 2026 served (a no-alert day's first
+    read, ``forecast_adjust.first_read``, put back on the snapshot)."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(forecast_adjust, "first_read", forecast_adjust.snapshot)
+        return _story_off(
+            world_inputs,
+            tmp_path_factory,
+            {"day_after": {}, "alert_levels": {}},
+            "record_off_nine",
+        )[0]
+
+
+@pytest.fixture(scope="module")
 def day_after_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
     """The uploads of the dry story with Missouri's record of the day after off alone."""
     return _story_off(world_inputs, tmp_path_factory, {"day_after": {}}, "day_after_off")[0]
@@ -1685,11 +1703,16 @@ def alert_levels_off(
     return _story_off(world_inputs, tmp_path_factory, {"alert_levels": {}}, "alert_levels_off")
 
 
-def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(record_off: Uploads) -> None:
+def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(
+    record_off_nine: Uploads,
+) -> None:
     # Every upload of the dry story is, byte for byte, what the code before stage 2 uploaded
-    # (golden/stage1_trial_off.json, written once with that code), with Missouri's records off:
-    # they came later and change A on purpose, on the story's Missouri days alone
-    # (test_missouri_s_record_changes_only_its_day_after and _only_its_alert_days).
+    # (golden/stage1_trial_off.json, written once with that code), with Missouri's records off
+    # and the forecast first read at 9 PM: they came later and change A on purpose, on the
+    # story's Missouri days alone (test_missouri_s_record_changes_only_its_day_after and
+    # _only_its_alert_days) and on its no-alert days from 4 PM to 9 PM alone
+    # (test_the_4_pm_read_changes_only_no_alert_days_from_4_pm).
+    record_off = record_off_nine
     golden = json.loads(
         (Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text(encoding="utf-8")
     )
@@ -1701,6 +1724,43 @@ def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(record_off: Up
         for when, data in record_off
     ]
     assert found == golden["story_uploads"]
+
+
+def test_the_4_pm_read_changes_only_no_alert_days_from_4_pm(
+    record_off: Uploads, record_off_nine: Uploads
+) -> None:
+    # The no-alert read from 4 PM (the lead's ruling of Dec 20, 2026) uploads at the same
+    # moments, and each file differs from the one with the read at 9 PM only in no-alert
+    # district-days from 4 PM the evening before to their 9 PM snapshot on the school's clock;
+    # elsewhere only in a previous chance, where the chance shown before was a raise from 4 PM (a
+    # no-alert day from its snapshot on, where the 9 PM read moved the raise, and a day an alert
+    # came to after one: "Up from" the raise, not the start). Every day before its 4 PM and every
+    # other field are the same, and some no-alert day does rise.
+    assert [when for when, _ in record_off] == [when for when, _ in record_off_nine]
+    window = alerted = 0
+    for (when, four), (_same, nine) in zip(record_off, record_off_nine, strict=True):
+        new, old = json.loads(four), json.loads(nine)
+        new_districts, old_districts = new.pop("districts"), old.pop("districts")
+        assert new == old
+        days = [date.fromisoformat(day) for day in new["days"]]
+        for mine, theirs in zip(new_districts, old_districts, strict=True):
+            if mine == theirs:
+                continue
+            zone = mine["time_zone"]
+            for day, a, b in zip(days, mine["days"], theirs["days"], strict=True):
+                if a == b:
+                    continue
+                base = b["why"]["base"]
+                assert when >= forecast_adjust.first_read(day, zone), (when, day)
+                calm = base["kind"] != "class" and not base.get("alert") and not base.get("weather")
+                if calm and when < forecast_adjust.snapshot(day, zone):
+                    window += 1
+                    continue
+                assert {k: v for k, v in a.items() if k != "previous"} == {
+                    k: v for k, v in b.items() if k != "previous"
+                }, (when, day)
+                alerted += not calm
+    assert window > 0
 
 
 def test_missouri_s_record_changes_only_its_day_after(story: Spied, day_after_off: Uploads) -> None:

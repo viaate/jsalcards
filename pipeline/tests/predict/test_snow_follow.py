@@ -234,16 +234,36 @@ def test_a_snowy_no_alert_morning_reads_higher_and_names_the_snow() -> None:
     for quiet in (dry, dusting):
         assert isinstance(quiet, Forecast)
         assert quiet.why.reasons == ()
-    # The next day has no read, and the day before its snapshot nothing moves.
+    # The next day has no read; before the day's first read (4 PM the evening before on the
+    # school's clock) nothing moves.
     later = days[1][1]
     assert isinstance(later, Forecast)
     assert later.why.reasons == ()
-    early = made(ON, at=AT - timedelta(minutes=61))
+    early = made(ON, at=fa.first_read(DAYS[0], "America/Chicago") - timedelta(minutes=1))
     assert all(
         isinstance(d, Forecast) and d.why.reasons == ()
         for e in early.districts
         if e.district != 0
         for d in e.days
+    )
+    # From it on, before the snapshot too, the same read raises the day, but no higher than the
+    # district's advisory class level: before 9 PM an advisory day keeps its class level (the
+    # lead's rulings of Dec 19 and 20, 2026), so that is the advisory chance with the same read.
+    sooner = made(ON, at=AT - timedelta(minutes=61))
+    raised = {e.district: e.days for e in sooner.districts}[1][0]
+    level = round(float(model.p[1, SITUATION_POSITION["advisory"]]), 2)
+    assert isinstance(raised, Forecast)
+    assert p0 < raised.p_no_school == min(snowy.p_no_school, level) < snowy.p_no_school
+    (early_line,) = raised.why.reasons
+    assert isinstance(early_line, SnowTotalReason)
+    assert (early_line.low, early_line.high) == (line.low, line.high)
+    assert raised.why.total() == round(raised.p_no_school * 100)
+    held = sooner.districts[0].days[0]
+    assert isinstance(held, Forecast)
+    assert (held.p_no_school, held.why.reasons, held.why.fc) == (
+        round(float(model.p[0, SITUATION_POSITION["advisory"]]), 2),
+        (),
+        0,
     )
     assert PredictionsFile.from_json_bytes(file.to_json_bytes()) == file
 
@@ -293,16 +313,18 @@ def test_the_alert_day_s_snapshot_rule_holds_for_the_no_alert_ramp() -> None:
     assert fa.snapshot(DAY, EAST) == SNAPSHOT
 
 
-def test_the_raise_arriving_at_9_pm_is_not_said_as_up_from() -> None:
-    """The file before the snapshot serves the chain's chance; the one at it the raise. That is
-    the forecast arriving, not the weather changing, so no "Up from" is said (as on alert days)."""
+def test_the_raise_arriving_at_the_first_read_is_not_said_as_up_from() -> None:
+    """The file before the day's first read serves the chain's chance; the one at it the raise.
+    That is the forecast arriving, not the weather changing, so no "Up from" is said (as on
+    alert days)."""
     model = model_with(ON)
+    opening = fa.first_read(DAYS[0], "America/Chicago")
     early = forecast_file(
-        model, classes_of(), DAYS, AT - timedelta(minutes=61), closed_on=lambda _d: None,
+        model, classes_of(), DAYS, opening - timedelta(minutes=1), closed_on=lambda _d: None,
         last=None, forecasts=FORECASTS, adjust=True,
     )  # fmt: skip
     later = forecast_file(
-        model, classes_of(), DAYS, AT, closed_on=lambda _d: None, last=early,
+        model, classes_of(), DAYS, opening, closed_on=lambda _d: None, last=early,
         forecasts=FORECASTS, adjust=True,
     )  # fmt: skip
     before = {e.district: e.days for e in early.districts}[1][0]
@@ -328,8 +350,10 @@ def test_a_missing_read_serves_today_s_chance_and_the_pass_notes_it() -> None:
             assert mine.days == theirs.days
     note = follow_note(unread, model, Forecasts({}))
     assert note is not None
-    calm = 3  # districts 1 to 3 (Missouri) are past 9 PM; 4 (Utah) is at 8 PM, 0 has an alert
-    assert f"{calm:,} no-alert district-days from 9 PM, 0 raised" in note
+    # Districts 1 to 4 are past the first day's first read (4 PM the evening before; Utah's 9 PM
+    # is an hour later), 0 has an alert; the second day's first read is 4 PM the next afternoon.
+    calm = 4
+    assert f"{calm:,} no-alert district-days read, 0 raised" in note
     assert f"{calm:,} with no read (0 kept" in note
     read = follow_note(made(ON), model, FORECASTS)
     assert read is not None

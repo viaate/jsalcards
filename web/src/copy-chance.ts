@@ -1709,7 +1709,7 @@ const headline = {
   parts: (alert: string, day: string) =>
     `${anAlert(alertOf(alert))} is out for ${day}. The parts below add up to this chance.`,
   /** A day with no winter alert (the chain's ``none``): what the chance leaves out (`snowy`: the
-   * 9 PM forecast's snow or ice raised it, the snow-follow switch), never how
+   * forecast's snow or ice raised it, the snow-follow switch), never how
    * often schools close (the record counts a no-reason closing on such a day as unknown, so
    * its 1% is the floor, not a measured rate; docs/predict.md, "Alert-day candidates against
    * our competitor's board (modelfix)"). "Low" only where it is. */
@@ -1850,8 +1850,10 @@ const row = {
       ? `The forecast shows a little ice by ${end}.`
       : `The forecast shows at least ${i} ${inchWord(i)} of ice by ${end}.`,
   coldRow: 'Very cold mornings raise the chance a little.',
-  wait: (day: string) =>
-    `The National Weather Service forecast is not in this chance yet. We add it at 9 PM ${day}.`,
+  /** The forecast step has not read yet: an alert day waits for 9 PM the evening before, a day
+   * with no alert for 4 PM (`forecast_adjust.snapshot`, `forecast_adjust.first_read`). */
+  wait: (day: string, at: '9 PM' | '4 PM' = '9 PM') =>
+    `The National Weather Service forecast is not in this chance yet. We add it at ${at} ${day}.`,
   offAll: 'The National Weather Service forecast is not in any chance right now.',
   unread:
     'The National Weather Service forecast did not come in this time. So it is not in this chance.',

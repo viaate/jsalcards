@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { copy, mapLocale, REASON_KEYS, shellFormat, STATUS_KEYS } from './copy';
+import { copy, REASON_KEYS, shellFormat, STATUS_KEYS } from './copy';
 import type { AlertLevelKey, HazardKey, StatusKey } from './copy';
 import { accountCopy, accountFormat, adminCopy } from './copy-account';
 import { notifyCopy, notifyFormat } from './copy-notify';
@@ -25,6 +25,7 @@ import { shareCopy } from './copy-share';
 import { getCopy } from './copy-get';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
+import { mapLocale } from './map/basemap/locale';
 import { howCopy } from './copy-how';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';

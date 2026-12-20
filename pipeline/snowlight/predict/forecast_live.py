@@ -1,20 +1,25 @@
 """The forecast amounts a pass gives the reasons: each district's NDFD values at the class
 snapshot (S7 spec, piece 3; addendum 2026-10-24 g).
 
-The terms were fit on the forecast as it stood at 21:00 local the evening before each school
-day (the history's sample 13, :mod:`snowlight.predict.forecast_history`), the class snapshot
-the base was counted at. A pass reads, for school day ``D`` and each time zone, the newest run
-that counts at ``min(now, 21:00 D-1 local)`` (:func:`snapshot_at`), with the history's own
-reader and rules (:func:`~snowlight.predict.forecast_history.run_values`, the district's 50%
-value and its bucket code). So every pass from 9 PM on, the morning's too, reads the one of
-9 PM: the forecast the base and the terms were counted on. A pass before 9 PM reads an earlier
-run than the terms were fit or backtested on (same window, school cell and 50% value, a longer
-lead): docs/predict.md lists it for the lead before turn-on. The chance does not change at any
-hour after 9 PM for the forecast's sake alone (a pass that dropped the forecast after 9 PM
-would move the chance back to its base with nothing in the weather changed, and show that as a
-change). The lines carry the run's time (``at``), and the web words them with it ("The 8:16 PM
-forecast has"): the time, not the day, so a morning panel names last night's run without
-saying it is last night's (also on the turn-on list).
+The terms were fit on the forecast as it stood at 21:00 local the evening before each school day
+(the history's sample 13, :mod:`snowlight.predict.forecast_history`), the class snapshot the
+base was counted at. A pass reads, for school day ``D`` and each time zone, the newest run that
+counts at ``min(now, 21:00 D-1 local)`` (:func:`snapshot_at`), with the history's own reader and
+rules (:func:`~snowlight.predict.forecast_history.run_values`, the district's 50% value and its
+bucket code). So every pass from 9 PM on, the morning's too, reads the one of 9 PM: the forecast
+the base and the terms were counted on. A pass before 9 PM reads the newest run then (same
+window still to come, school cell and 50% value, a longer lead), and only a no-alert day uses
+it, from its first read on (:func:`snowlight.predict.forecast_adjust.first_read`: 4 PM the
+evening before; docs/predict.md, "The no-alert read from 4 PM"): an alert day waits for the 9 PM
+read. Before the snapshot a read comes only from a listed run with a code for the district:
+where the newest run has none (13), the newest earlier run at most 3 hours old that has one, and
+else no read (:func:`_coded`). The chance does not change at any hour after 9 PM for the
+forecast's sake alone: a later run would leave out the snow already on the ground (the window
+counts only snow still to come), and a pass that dropped the forecast after 9 PM would move the
+chance back to its base with nothing in the weather changed, and show that as a change. The
+lines carry the run's time (``at``), and the web words them with it ("The 8:16 PM forecast
+has"): the time, not the day, so a morning panel names last night's run without saying it is
+last night's (also on the turn-on list).
 
 For the words it also keeps, over the district's deciding schools, the lowest and highest
 window snow, overnight snow (the periods ending 06 and 12 UTC on ``D``: 6 PM to 6 AM Central;
@@ -234,6 +239,38 @@ def _zone_run(
     return None, None
 
 
+def _coded(  # noqa: PLR0913, PLR0917 - one zone's read and the runs before it
+    found: dict[int, DistrictForecast],
+    runs: Sequence[Run],
+    newest: history.RunValues,
+    group: history.ZoneGroup,
+    day: date,
+    at: datetime,
+    read: ReadRun,
+    share: float,
+) -> dict[int, DistrictForecast]:
+    """A read before the class snapshot comes only from a listed run with a code for the
+    district: where the newest run gives a district no code (13, unknown), the newest earlier
+    run at most 3 hours old at ``at`` that gives it one, and where none does, no read (the
+    district is left out). A refused run or one that reads only in part gives way to the one
+    before it; a read that fails ends the search (those districts have no read this pass)."""
+    missing = {k for k, item in found.items() if item.code == ndfd.Bucket.UNKNOWN}
+    usable = [run for run in runs if run.time < newest.run.time]
+    while missing and (run := ndfd.newest_run(usable, at)) is not None:
+        usable = [item for item in usable if item.time != run.time]
+        try:
+            values = read(run, day)
+        except ndfd.NdfdError:
+            break
+        if values.refused is not None or values.errors:
+            continue
+        for k, item in zone_forecasts(values, group, day, at, share).items():
+            if k in missing and item.code != ndfd.Bucket.UNKNOWN:
+                found[k] = item
+                missing.discard(k)
+    return {k: item for k, item in found.items() if k not in missing}
+
+
 def forecasts(  # noqa: PLR0913, PLR0917 - the schools, the days, the runs and the reader
     schools: history.Schools,
     index_of: Mapping[str, int],
@@ -289,10 +326,13 @@ def forecasts(  # noqa: PLR0913, PLR0917 - the schools, the days, the runs and t
                 problems.append(f"{day} {group.zone}: no run counts at {at:%Y-%m-%d %H:%MZ}")
                 unread.setdefault(day, {})[group.zone] = "stale"
                 continue
-            for k, found in zone_forecasts(values, group, day, at, share).items():
+            read_now = zone_forecasts(values, group, day, at, share)
+            if at < history.sample_time(day, group.zone, SNAPSHOT_SAMPLE):
+                read_now = _coded(read_now, runs, values, group, day, at, read, share)
+            for k, item in read_now.items():
                 index = index_of.get(schools.districts[k])
                 if index is not None:
-                    mine[index] = found
+                    mine[index] = item
         # One line per cause: the zones whose read failed with it (read again next pass).
         problems.extend(
             f"{day} {', '.join(zones)}: not read, read again next pass: {cause}"

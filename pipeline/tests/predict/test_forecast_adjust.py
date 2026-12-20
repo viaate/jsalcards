@@ -7,7 +7,7 @@ import gzip
 import itertools
 import json
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -19,8 +19,8 @@ import numpy as np
 import polars as pl
 import pytest
 
+from predict import grib, world
 from predict import test_forecast_history as fh_test
-from predict import world
 from snowlight.predict import anchor as an
 from snowlight.predict import cli, forecast_live, ndfd, outlook_live, serve
 from snowlight.predict import forecast_adjust as fa
@@ -1761,6 +1761,11 @@ def test_a_stalled_forecast_host_holds_a_pass_no_longer_than_its_time_limit(
 
 NIGHT = date(2025, 1, 6)  # a Monday; Chicago's class snapshot is 03:00Z
 CHICAGO = "America/Chicago"
+DENVER = "America/Denver"
+READ_DAYS = (NIGHT,)
+"""The days a 03:07Z pass reads: Chicago's at its 9 PM snapshot and Denver's before it, at the
+pass (the same run). The next day's first read is 4 PM the next afternoon on each clock, so no
+read of it counts yet."""
 
 
 class Feed:
@@ -1813,7 +1818,7 @@ class Feed:
     ) -> Forecasts:
         assert callable(moment)
         assert isinstance(zones, list)
-        outlook_live.prune_days(self.cache, now)
+        outlook_live.prune_reads(self.cache, now)
         return forecast_live.forecasts(
             self.schools,
             self.index,
@@ -1851,7 +1856,7 @@ def test_a_run_read_that_fails_part_way_is_a_failed_read_kept_lines_and_no_previ
     read = whole.get(NIGHT, 1)
     assert read is not None
     assert read.snow == pytest.approx(5.5)
-    assert set(feed.cache) == {(feed.run.time, NIGHT)}
+    assert set(feed.cache) == {(feed.run.time, day) for day in READ_DAYS}
 
     def made(when: datetime, found: Forecasts, last: PredictionsFile | None) -> PredictionsFile:
         return forecast_file(
@@ -1873,11 +1878,12 @@ def test_a_run_read_that_fails_part_way_is_a_failed_read_kept_lines_and_no_previ
     short = feed.read(built, later, seconds=full // 2)
     assert 0 < feed.reads < full
     assert not any(short.by_day.values())
-    assert short.unread == {NIGHT: {CHICAGO: "error"}}
-    (line,) = short.problems
-    assert CHICAGO in line
-    assert "forecast reads are up" in line
-    assert "read again next pass" in line
+    assert short.unread == {day: {CHICAGO: "error", DENVER: "error"} for day in READ_DAYS}
+    assert len(short.problems) == 2  # one line per cause: Chicago's read ran out first
+    assert CHICAGO in short.problems[0]
+    for line in short.problems:
+        assert "forecast reads are up" in line
+        assert "read again next pass" in line
     assert feed.cache == {}
     failed = made(later, short, on)
     assert (day_one(failed).p_no_school, day_one(failed).why) == (
@@ -1903,7 +1909,7 @@ def test_a_run_read_that_fails_part_way_is_a_failed_read_kept_lines_and_no_previ
         day_one(on).why,
     )
     assert day_one(back).previous is None
-    assert set(feed.cache) == {(feed.run.time, NIGHT)}
+    assert set(feed.cache) == {(feed.run.time, day) for day in READ_DAYS}
 
 
 @pytest.mark.parametrize("element", [ndfd.Element.ICE, ndfd.Element.APT])
@@ -1918,17 +1924,18 @@ def test_a_run_with_one_element_that_did_not_read_is_not_kept_for_the_day(
     at = world.utc("2025-01-06T03:07:00")
     found = feed.read(built, at)
     assert found.get(NIGHT, 1) is None
-    assert found.unread == {NIGHT: {CHICAGO: "error"}}
-    (line,) = found.problems
-    assert f"{element.value}: read: HTTP 503" in line
-    assert CHICAGO in line
+    assert found.unread == {day: {CHICAGO: "error", DENVER: "error"} for day in READ_DAYS}
+    assert len(found.problems) == len(READ_DAYS)
+    for line in found.problems:
+        assert f"{element.value}: read: HTTP 503" in line
+        assert CHICAGO in line
     assert feed.cache == {}
     # Later the same morning (the day not over), the element reads: the run is read again.
     feed.broken = set()
     morning = world.utc("2025-01-06T11:07:00")
     again = feed.read(built, morning)
     assert feed.reads > 0
-    assert again.problems == ()
+    assert again.problems == ()  # the next day's first read is 4 PM: not read yet
     assert again.get(NIGHT, 1) is not None
     assert set(feed.cache) == {(feed.run.time, NIGHT)}
 
@@ -2023,12 +2030,33 @@ def test_the_adjustment_keeps_a_day_s_runs_until_the_day_has_passed() -> None:
     assert not kept
 
 
-def test_the_adjustment_reads_only_days_and_zones_past_their_class_snapshot() -> None:
-    # Turn-on items 8 and 10: a Saturday 8 PM Eastern pass reads nothing for Monday (its
-    # snapshot is Sunday 9 PM), a weekday evening pass nothing for the day after next, and a
-    # pass at 9:30 PM Eastern reads Eastern's and Central's... only those past 9 PM.
+def test_the_adjustment_drops_the_runs_no_later_read_can_use() -> None:
+    # Before a day's snapshots every pass reads the newest run: one no longer the newest (over
+    # RUNS_KEPT old) and too old to count at any zone's 9 PM snapshot of the day (the earliest,
+    # 01:00 UTC, less 3 hours) is dropped; a run that can still be a snapshot's is kept until
+    # the day has passed everywhere (prune_days).
+    values = history.RunValues(ndfd.Run(RUN, {}, RUN))
+    morning = world.utc("2026-01-13T15:00:00")  # 9 AM CST the day before DAY
+    evening = world.utc("2026-01-14T00:30:00")  # 6:30 PM CST: it can count at 9 PM
+    cache = {(morning, DAY): values, (evening, DAY): values}
+    outlook_live.prune_reads(cache, world.utc("2026-01-13T18:00:00"))
+    assert set(cache) == {(morning, DAY), (evening, DAY)}
+    outlook_live.prune_reads(cache, world.utc("2026-01-14T05:00:00"))
+    assert set(cache) == {(evening, DAY)}
+    outlook_live.prune_reads(cache, world.utc("2026-01-15T17:37:00"))  # the next day
+    assert set(cache) == {(evening, DAY)}
+    outlook_live.prune_reads(cache, world.utc("2026-01-16T00:07:00"))  # over in Hawaii too
+    assert not cache
+
+
+def test_the_adjustment_reads_each_day_from_its_first_read_and_holds_the_snapshot() -> None:
+    # Every zone whose first read of a day has come (4 PM the evening before on its clock) is
+    # read, at the pass before the day's 9 PM snapshot (the newest run) and at the snapshot from
+    # then on; none before (the lead's ruling of Dec 20, 2026, in place of turn-on items 8 and
+    # 10's 9 PM for a day with no alert: an alert day still takes only the snapshot's read).
     built, _anchor = adjusting_model(NATION)
     calls: list[tuple[tuple[date, ...], datetime, tuple[str, ...]]] = []
+    moments: dict[tuple[date, str], datetime] = {}
 
     def read(
         _model: ServeModel,
@@ -2041,18 +2069,109 @@ def test_the_adjustment_reads_only_days_and_zones_past_their_class_snapshot() ->
         assert isinstance(zones, list)
         for day in days:
             for zone in zones:
-                assert moment(day, zone) == fa.snapshot(day, zone) <= now
+                assert fa.first_read(day, zone) <= now
+                assert moment(day, zone) == forecast_live.snapshot_at(day, zone, now)
+                moments[(day, zone)] = moment(day, zone)
         calls.append((days, now, tuple(zones)))
         return NO_FORECASTS
 
     budget = outlook_live.Budget()
     reader = outlook_live.settled_reader(read, budget)
     monday = date(2026, 1, 19)
-    reader(built, (monday,), world.utc("2026-01-18T01:00:00"))  # Saturday 8 PM EST
+    both = ("America/Chicago", "America/Denver")
+    # Saturday 8 PM CST and Sunday 3:59 PM CST: Monday's first read has not come in any zone.
+    for early in (world.utc("2026-01-18T02:00:00"), world.utc("2026-01-18T21:59:00")):
+        reader(built, (monday,), early)
     assert calls == []
-    reader(built, (date(2026, 1, 14), date(2026, 1, 15)), world.utc("2026-01-14T03:30:00"))
-    assert calls == [((date(2026, 1, 14),), world.utc("2026-01-14T03:30:00"), ("America/Chicago",))]
-    assert forecast_live.readable(monday, world.utc("2026-01-18T01:00:00"))  # the old rule did
+    central = world.utc("2026-01-18T22:00:00")  # Sunday 4 PM CST, 3 PM MST: Central's alone
+    assert fa.first_read(monday, "America/Chicago") == central
+    reader(built, (monday,), central)
+    assert calls == [((monday,), central, ("America/Chicago",))]
+    mountain = world.utc("2026-01-18T23:00:00")  # Sunday 4 PM MST: both
+    assert fa.first_read(monday, "America/Denver") == mountain
+    reader(built, (monday,), mountain)
+    assert calls[-1] == ((monday,), mountain, both)
+    assert moments == {(monday, "America/Chicago"): mountain, (monday, "America/Denver"): mountain}
+    calls.clear()
+    moments.clear()
+    at = world.utc("2026-01-14T03:30:00")  # 9:30 PM CST, 8:30 PM MST
+    days = (date(2026, 1, 14), date(2026, 1, 15))
+    reader(built, days, at)
+    # The next day's first read is 4 PM CST the next afternoon: no read of it yet.
+    assert calls == [((days[0],), at, both)]
+    assert moments == {
+        (days[0], "America/Chicago"): fa.snapshot(days[0], "America/Chicago"),  # held
+        (days[0], "America/Denver"): at,  # its snapshot is 10 PM CST
+    }
+
+
+def _coded_feed(built: ServeModel) -> tuple[list[ndfd.Run], Callable[..., Forecasts]]:
+    """Two runs of the night of :data:`NIGHT`: one at 22:46Z with 7 inches (3 in the period ending
+    06Z and 4 by 12Z) and one at 00:46Z with no snow or ice and no 7 AM feel (so no code: 13),
+    read by the pass's reader at a fixed moment."""
+    store: dict[str, bytes] = {}
+    older = world.utc("2025-01-05T23:00:00")
+    newer = world.utc(f"{NIGHT}T01:00:00")
+    snowy = {
+        ndfd.Element.SNOW: fh_test.amounts(older, {6: 0.0762, 12: 0.1016}),
+        ndfd.Element.ICE: fh_test.amounts(older, {}, element=ndfd.Element.ICE),
+        ndfd.Element.APT: fh_test.apt(older, 263.0),
+    }
+    # The newer run's feel stops at 12Z, before Chicago's 7 AM (13Z): with no snow and no ice,
+    # the feel could decide the code, so the code is unknown.
+    no_feel = [
+        grib.message(ndfd.Element.APT.parameter, newer, lead_hours=h, values=263.0)
+        for h in range(1, 12)
+    ]
+    blank = {
+        ndfd.Element.SNOW: fh_test.amounts(newer, {}),
+        ndfd.Element.ICE: fh_test.amounts(newer, {}, element=ndfd.Element.ICE),
+        ndfd.Element.APT: no_feel,
+    }
+    listed = [
+        *fh_test.make_run("2025-01-05T22:46", snowy, store),
+        *fh_test.make_run(f"{NIGHT}T00:46", blank, store),
+    ]
+    runs = list(ndfd.assemble_runs(listed).runs)
+    schools = history.deciding_schools(built.directory, built.artifact)
+    index = {leaid: i for i, leaid in enumerate(built.directory.district_ids)}
+    cache: dict[tuple[datetime, date], history.RunValues] = {}
+    reader = forecast_live.run_reader(schools, fh_test.opener_of(store), cache)
+
+    def read_at(at: datetime, zone: str = CHICAGO) -> Forecasts:
+        return forecast_live.forecasts(
+            schools, index, (NIGHT,), at, lambda _d: runs, reader, 0.5,
+            moment=lambda _d, _z: at, zones=[zone],
+        )  # fmt: skip
+
+    return runs, read_at
+
+
+def test_a_read_before_the_snapshot_comes_from_the_newest_run_with_a_code() -> None:
+    # R2 (Dec 19, 2026): before the snapshot a read comes from a listed run with a code for the
+    # district: the newest run has none, so the newest earlier run at most 3 hours old that has
+    # one; none such, no read. From the snapshot on the newest run is read as before.
+    built, _anchor = adjusting_model(NATION)
+    runs, read_at = _coded_feed(built)
+    assert [run.time for run in runs] == [
+        world.utc("2025-01-05T22:46:00"),
+        world.utc(f"{NIGHT}T00:46:00"),
+    ]
+    evening = world.utc(f"{NIGHT}T01:30:00")  # 7:30 PM CST: both runs count, the older 2.7 h old
+    assert evening < fa.snapshot(NIGHT, CHICAGO)
+    found = read_at(evening).get(NIGHT, 1)
+    assert found is not None
+    assert found.run_time == runs[0].time
+    assert found.code == ndfd.Bucket.SNOW_6
+    # Past the older run's 3 hours, before the snapshot: no run with a code, so no read.
+    late = world.utc(f"{NIGHT}T01:50:00")
+    assert late < fa.snapshot(NIGHT, CHICAGO)
+    assert read_at(late).get(NIGHT, 1) is None
+    # At the snapshot the newest run's read stands, with no code, as before (no other run).
+    nine = read_at(fa.snapshot(NIGHT, CHICAGO)).get(NIGHT, 1)
+    assert nine is not None
+    assert nine.run_time == runs[1].time
+    assert nine.code == ndfd.Bucket.UNKNOWN
 
 
 def test_each_pass_notes_the_mean_shift_off_the_class_levels() -> None:

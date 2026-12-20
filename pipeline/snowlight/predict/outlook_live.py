@@ -71,12 +71,14 @@ READ_ATTEMPTS: Final = 2
 ADJUST_SECONDS: Final = 60.0
 """The most a pass's forecast adjustment (advisory-sane L5) spends on forecast reads
 (:func:`settled_reader`). Its reads are each zone's run at the class snapshot, about 5 a night
-(one per zone, fewer where zones share a run): on the real feed, the first pass to read them
-all took 22 to 28 seconds (Oct 30, 2026, five runs). Each run's values are kept in the
-process's memory until the day they were read for has passed (:func:`prune_days`), so later
-passes of the same process read nothing new; the cache is per process, and the predict job
-restarts every 320 minutes (``snowlight predict run --until +320m``), so each restart's first
-pass reads every zone's run again (the same 22 to 28 s): at least two full reads a night.
+(one per zone, fewer where zones share a run), and before a day's snapshot the newest run (one
+for every zone): on the real feed, the first pass to read five runs took 22 to 28 seconds (Oct
+30, 2026), so a pass reads one new run (about 5 s) each time the weather service issues one.
+Each run's values are kept in the process's memory until the day they were read for has passed
+or no later read can use them (:func:`prune_reads`), so later passes of the same process read
+nothing new; the cache is per process, and the predict job restarts every 320 minutes
+(``snowlight predict run --until +320m``), so each restart's first pass reads every zone's run
+again (the same 22 to 28 s): at least two full reads a night.
 Zones are read largest first (by deciding districts), so a pass whose time runs out leaves the
 fewest districts unread. A run read that fails part-way is never kept (T-R3-B1): its zones are
 unread that pass, which serves the same snapshot's lines the last file had (or the class
@@ -142,6 +144,29 @@ def prune_days(
         del cache[key]
 
 
+SNAPSHOT_EARLIEST: Final = timedelta(hours=1)
+"""The earliest class snapshot of a school day ``D`` the deployed zones have, as UTC hours on
+``D``: 9 PM the evening before in UTC-4 (Eastern daylight time) is 01:00 UTC, and every zone
+west of it comes later (:func:`prune_reads`)."""
+
+
+def prune_reads(
+    cache: dict[tuple[datetime, date], forecast_history.RunValues], now: datetime
+) -> None:
+    """Drop the runs no read at ``now`` or after can use: those of a day that has passed
+    (:func:`prune_days`), and before a day's snapshots those no longer the newest at ``now``
+    (older than :data:`RUNS_KEPT`) that are too old to count at any zone's class snapshot of the
+    day (:data:`SNAPSHOT_EARLIEST` less :data:`snowlight.predict.ndfd.MAX_AGE`). The cache only
+    saves reads: a run dropped and then wanted is read again."""
+    prune_days(cache, now)
+    oldest = now - RUNS_KEPT
+    for key in [key for key in cache if key[0] < oldest]:
+        run_time, day = key
+        earliest = datetime.combine(day, datetime.min.time(), UTC) + SNAPSHOT_EARLIEST
+        if run_time < earliest - ndfd.MAX_AGE:
+            del cache[key]
+
+
 def forecast_reader(
     fetcher: forecast_history.Fetcher,
     share: float,
@@ -204,11 +229,15 @@ def settled_reader(
     read: ReadForecast, budget: Budget
 ) -> Callable[[ServeModel, tuple[date, ...], datetime], Forecasts]:
     """The forecast adjustment's reader (advisory-sane L5) over the outlook's bounded reader
-    (:func:`forecast_reader`: short request limits, few tries, each run's values kept a few
-    hours, the day listings once per pass): ``budget`` starts at each pass (its ``check`` is the
-    fetcher's ``before``), and only the zones whose class snapshot for a day has passed (9 PM
-    the evening before on the school's clock) are read, at that snapshot, so no earlier run and
-    no day after the next school day's is read (turn-on items 8 and 10)."""
+    (:func:`forecast_reader`: short request limits, few tries, each run's values kept while a
+    read can use them, the day listings once per pass): ``budget`` starts at each pass (its
+    ``check`` is the fetcher's ``before``), and every zone whose first read of a day has come
+    (:func:`snowlight.predict.forecast_adjust.first_read`: 4 PM the evening before on the
+    school's clock) is read, at the pass before its class snapshot (the newest run with a code
+    for each district) and at the snapshot from then on (9 PM the evening before:
+    :func:`snowlight.predict.forecast_live.snapshot_at`). A no-alert day's chance follows each
+    new run until 9 PM and then holds the snapshot's (a later run would leave out the snow
+    already on the ground); an alert day takes only the snapshot's (turn-on items 8 and 10)."""
 
     def adjust_read(model: ServeModel, days: tuple[date, ...], now: datetime) -> Forecasts:
         budget.start()
@@ -216,11 +245,20 @@ def settled_reader(
         by_day: dict[date, Mapping[int, DistrictForecast]] = {}
         problems: list[str] = []
         unread: dict[date, Mapping[str, str]] = {}
+
+        def moment(day: date, zone: str) -> datetime:
+            return forecast_live.snapshot_at(day, zone, now)
+
         for day in days:
-            settled = [zone for zone in zones if forecast_adjust.snapshot(day, zone) <= now]
-            if not settled:
+            reading = [
+                zone
+                for zone in zones
+                if forecast_adjust.first_read(day, zone) <= now
+                and forecast_live.readable(day, moment(day, zone))
+            ]
+            if not reading:
                 continue
-            found = read(model, (day,), now, forecast_adjust.snapshot, settled)
+            found = read(model, (day,), now, moment, reading)
             by_day.update(found.by_day)
             problems.extend(found.problems)
             unread.update(found.unread)

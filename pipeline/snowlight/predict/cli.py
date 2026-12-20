@@ -165,7 +165,7 @@ from snowlight.predict.outlook_live import (
     as_shown_percent,
     forecast_reader,
     outlook_mode_of,
-    prune_days,
+    prune_reads,
     published_percent,
     settled_reader,
     stale_line,
@@ -1375,7 +1375,9 @@ class Pass:
     model_sha256: str | None = None
     """The committed model's SHA-256 (the terms name the model they were fit over)."""
     forecast: Callable[[ServeModel, tuple[date, ...], datetime], Forecasts] | None = None
-    """The NDFD forecast at the class snapshot (:mod:`snowlight.predict.forecast_live`)."""
+    """The NDFD forecast read for each day from its first read: the newest run before its class
+    snapshot (only a no-alert day takes it), the snapshot's from then on
+    (:mod:`snowlight.predict.forecast_live`)."""
     adjust_reads: dict[datetime, frozenset[tuple[int, date]]] = field(default_factory=dict)
     standing_sent: str | None = None
     """The stamp of the standing file this process last put up (WHY-TRANSPARENT): a file
@@ -3297,10 +3299,12 @@ def _adjusting(model: ServeModel) -> bool:
 
 
 def _forecasts(run: Pass, model: ServeModel, days: tuple[date, ...], now: datetime) -> Forecasts:
-    """The NDFD forecast at the class snapshot for the reasons and the forecast adjustment;
-    when it cannot be read, none (the forecast's terms add nothing, the pass says why, and the
-    base, the class levels and neighbors stand). Any failure of the read is that: a forecast
-    never stops a pass."""
+    """The NDFD forecast read for each day, for the reasons and the forecast adjustment: from
+    the day's first read the pass's newest run, from its class snapshot on the snapshot's (an
+    alert day takes only the snapshot's, a no-alert day each read: ``serve._adjusted`` and
+    ``serve._no_alert``); when it cannot be read, none (the forecast's terms add nothing, the
+    pass says why, and the base, the class levels and neighbors stand). Any failure of the read
+    is that: a forecast never stops a pass."""
     if run.forecast is None:
         return NO_FORECASTS
     try:
@@ -4353,8 +4357,8 @@ def _adjust_reader(
     """Reads the NDFD runs from AWS for the forecast adjustment (advisory-sane L5,
     :func:`~snowlight.predict.outlook_live.settled_reader`): the outlook's short request limits
     and few tries, every request inside the pass's :data:`~snowlight.predict.outlook_live.
-    ADJUST_SECONDS`, the day listings once a pass, and only the days whose class snapshot has
-    passed."""
+    ADJUST_SECONDS`, the day listings once a pass, and each day from its first read on: the
+    newest run before its class snapshot, the snapshot's from then on."""
     http = forecast_history._client()
     http.timeout = READ_TIMEOUT
     budget = Budget(seconds=ADJUST_SECONDS)
@@ -4362,7 +4366,7 @@ def _adjust_reader(
         http, attempts=READ_ATTEMPTS, before=budget.check, left=budget.remaining
     )
     return settled_reader(
-        forecast_reader(fetcher, config.weather.covered_share, prune_days), budget
+        forecast_reader(fetcher, config.weather.covered_share, prune_reads), budget
     )
 
 

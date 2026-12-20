@@ -24,6 +24,7 @@ import {
   shortDistrictName,
   standings,
   toldApart,
+  waitsForFirstRead,
   whyView,
 } from '../chance';
 import { Reason } from '../../types/generated';
@@ -358,6 +359,56 @@ describe('the school’s own clock', () => {
     // A half hour too: 7:30 AM, on a winter day and on the morning the clocks spring forward.
     expect(atLocalTime('2026-01-13', 7, 30, ZONE).toISOString()).toBe('2026-01-13T13:30:00.000Z');
     expect(atLocalTime('2026-03-08', 7, 30, ZONE).toISOString()).toBe('2026-03-08T12:30:00.000Z');
+  });
+});
+
+describe('the forecast’s first read on a day with no alert: 4 PM the evening before', () => {
+  it('waits in a file made before 4 PM on the school’s own clock, in each zone and as clocks change', () => {
+    const cases = [
+      ['2026-11-19', 'America/New_York', '2026-11-18T21:00:00Z'],
+      ['2026-11-19', 'America/Chicago', '2026-11-18T22:00:00Z'],
+      ['2026-11-19', 'America/Denver', '2026-11-18T23:00:00Z'],
+      ['2026-11-19', 'America/Phoenix', '2026-11-18T23:00:00Z'],
+      ['2026-11-19', 'America/Los_Angeles', '2026-11-19T00:00:00Z'],
+      // Monday after the clocks spring forward (Sunday Mar 8, 2026) and fall back (Nov 1).
+      ['2026-03-09', 'America/New_York', '2026-03-08T20:00:00Z'],
+      ['2026-03-09', 'America/Phoenix', '2026-03-08T23:00:00Z'],
+      ['2026-11-02', 'America/Chicago', '2026-11-01T22:00:00Z'],
+      ['2026-11-02', 'America/Los_Angeles', '2026-11-02T00:00:00Z'],
+    ] as const;
+    for (const [day, zone, four] of cases) {
+      const at = Date.parse(four);
+      expect([day, zone, waitsForFirstRead(day, new Date(at - 60_000), zone)]).toEqual([
+        day,
+        zone,
+        true,
+      ]);
+      expect([day, zone, waitsForFirstRead(day, new Date(at), zone)]).toEqual([day, zone, false]);
+    }
+    expect(waitsForFirstRead('2026-11-19', null, 'America/Chicago')).toBe(false);
+  });
+
+  it('says so in a district’s calm day made at 3:59 PM, and nothing from 4 PM on', () => {
+    const calm: WhyDetail = {
+      base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
+      reasons: [],
+    };
+    const chicago: Zones = { school: 'America/Chicago', viewer: 'America/Chicago' };
+    const view = (made: string): WhyView | null =>
+      whyView({
+        detail: { ...A_DETAIL, why: calm },
+        chance: 0.01,
+        day: '2026-11-19',
+        district: 'Shawnee Mission',
+        nameOf: NAME_OF,
+        now: at('2026-11-18T22:30:00Z'),
+        zones: chicago,
+        made: at(made),
+      });
+    expect(view('2026-11-18T21:59:00Z')?.still).toBe(
+      'The National Weather Service forecast is not in this chance yet. We add it at 4 PM Wednesday.',
+    );
+    expect(view('2026-11-18T22:00:00Z')?.still ?? null).toBeNull();
   });
 });
 

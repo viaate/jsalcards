@@ -714,7 +714,8 @@ physical reason. It is our own method; nothing in it reads a closure share.
   calibration is served, a Saturday evening pass says nothing of Monday's forecast (Monday's
   snapshot is Sunday 9 PM), and "overnight" always means the night before the day. (An earlier
   read was built and tested from Dec 15 to 19, 2026, and is not served: "An earlier forecast
-  read", below.)
+  read", below. A day with no alert class follows the forecast from 4 PM since Dec 20, 2026:
+  "The no-alert read from 4 PM".)
 - **No forecast** (the run did not list or read, none at most 3 hours old, an unknown code, a
   deciding school with no snow value in the run, such as one off the lower 48's grid, a day
   said open, a private school, which has no deciding schools of its own to read): no term,
@@ -1213,7 +1214,9 @@ that rose read a little lower (Buffalo's warning 34% at 6 inches, L5 39%; Atlant
 **What changed.** The owner asked for the public chance to count how many inches the forecast
 has. With `live_score.forecast_adjustment.snow_follow` on (the one switch, committed on), from a
 day's 9 PM snapshot on (the evening before, on the school's clock) every winter day follows the
-same forecast read. Alert days take its snow `s` and ice `i` still to come by the window's end
+same forecast read. (Since Dec 20, 2026 a no-alert day follows each pass's newest read from 4 PM
+the evening before, and the 9 PM read from then on: "The no-alert read from 4 PM", below.) Alert
+days take its snow `s` and ice `i` still to come by the window's end
 at half the deciding schools (`DistrictForecast.snow`, `.ice`), as L5 does; no-alert days take
 its code (`DistrictForecast.code`), as the evaluation scored them. This is "C before tuning" of
 the model fix round: today's chance (A) plus the snow-amount terms, nothing refit on this
@@ -1260,7 +1263,9 @@ winter's rows.
   the 9 PM raise nor its loss to a failed read is said as "Up from" or "Down from". Each pass's
   log notes them beside the forecast adjustment's note (`serve.follow_note`): "snow follow: N
   no-alert district-days from 9 PM, R raised by this pass's read, U with no read (K kept the last
-  file's raise, the rest the chain's chance)".
+  file's raise, the rest the chain's chance)". (Since Dec 20, 2026 the raise arrives at 4 PM, a
+  failed read keeps the last raise from 4 PM on (from 9 PM too, until a read from the 9 PM
+  snapshot works), and the note reads "N no-alert district-days read".)
 - **Off** (`snow_follow: false`): every setting and every file is today's, byte for byte
   (tests/predict/test_snow_follow.py, and the replays below).
 - **The words.** The panel's no-alert and day-after headlines say the forecast's snow or ice
@@ -1349,10 +1354,11 @@ forecast lane built that: from 8 PM two evenings before on the school's clock, e
 newest run moved no-alert and alert days alike, and from the 9 PM snapshot the snapshot's run
 held. Two reviews held the build on Dec 19 (below), and the lead's rulings of that day narrowed
 it to no-alert days and set the test that decides it before any score ("The no-alert read before
-9 PM", below). **No lead passed that test, so nothing is served differently:** before 9 PM a
-no-alert day shows the floor and an alert day its class level, and from the 9 PM snapshot on the
-snapshot's read moves both, exactly as before Dec 15. The build's code, its tests and its words
-on the How page and the panel are gone; the owner's request is not met by this change.
+9 PM", below). **No lead passed that test, so on Dec 19 nothing was served differently:** before
+9 PM a no-alert day showed the floor and an alert day its class level, and from the 9 PM snapshot
+on the snapshot's read moved both, exactly as before Dec 15. The build's code, its tests and its
+words on the How page and the panel are gone. On Dec 20 the lead's rulings served the no-alert
+read from 4 PM ("The no-alert read from 4 PM", below); alert days still wait for 9 PM.
 
 **When a day can be read.** A predictions file holds today and tomorrow in Los Angeles time
 (`serve.forecast_zone`, `calendar.forecast_days`), so a school day is first in a file at
@@ -1598,10 +1604,11 @@ that commit), and the first of its numbers was computed at 21:51 UTC; in this hi
 commit that adds the test alone keeps that time as its author date, and its text is as it was
 committed, byte for byte.
 
-**No lead passes, so nothing changes before 9 PM.** The 1,736 no-alert district-days (130 closed,
-71 dates), each read at every lead on its own clock (the history's code 13 at a sample: none from
-8 AM to 8 PM, 7 at 9 PM and none of them recoverable from an earlier sample; the reads at 31, 30
-and 28 hours found no listed run with a code on 15, 8 and 26 rows, which read the floor):
+**No lead passes, so nothing changes before 9 PM** (Dec 19; for the rulings of Dec 20, see "The
+no-alert read from 4 PM", below). The 1,736 no-alert district-days (130 closed, 71 dates), each
+read at every lead on its own clock (the history's code 13 at a sample: none from 8 AM to 8 PM,
+7 at 9 PM and none of them recoverable from an earlier sample; the reads at 31, 30 and 28 hours
+found no listed run with a code on 15, 8 and 26 rows, which read the floor):
 
 | Lead (clock the day before) | Brier: read / floor | Log loss: read / floor | AUC (95% season-day interval) | Shuffled 97.5th | Passes |
 |---|---|---|---|---|---|
@@ -1649,7 +1656,9 @@ changes no verdict: no lead passed.
   PM**: a no-alert day keeps the floor and an alert day its class level until the 9 PM snapshot,
   as before Dec 15, and the code stops there. The code built for the rulings (a no-alert day read
   from when the file first holds it, a read only from a listed run with a code for the district)
-  is not served. The owner's request is not met by this change.
+  is not served. The owner's request is not met by this change. (That was Dec 19. On Dec 20, with
+  these results seen, the lead dropped condition 4 and served the read from 4 PM, where
+  conditions 1 to 3 hold at every later lead: "The no-alert read from 4 PM", below.)
 
 **By season** (the read's AUC on each season's no-alert rows; "LL worse" where its log loss is
 worse than the floor's; no AUC where a season's rows have no closing):
@@ -1695,11 +1704,9 @@ closed-or-delayed Brier falls from 0.18700 to 0.18543 on the every-closing board
 to 0.02910 on the winter board. **C4 fails**: the alert rows' bins by NBM forecast snow go from
 0.104 / 0.229 / 0.237 to 0.106 / 0.238 / 0.306 against observed 0.008 / 0.164 / 0.547, so the
 0.1-2 and 2-6 inch bins move away from their observed rates (by 0.0014 and 0.0092) while the 6+
-inch bin moves 0.069 closer. So the floor is left out. Because no no-alert read serves before 9
-PM either, the case it was for does not arise: before 9 PM the forecast raises no no-alert
-district, so none reads above an advisory district nearby on the forecast's account, and the How
-page keeps its words (a no-alert day after a winter closing can still start above an advisory day
-on Missouri's record).
+inch bin moves 0.069 closer. So the floor is left out. On Dec 19 no no-alert read served before 9
+PM either, so the case it was for did not arise then. Since the read serves from 4 PM it does,
+and the How page says so ("The no-alert read from 4 PM", below).
 
 ## The no-alert read before 4 PM: the forward test set before any 2026-27 score at its leads (Dec 20, 2026)
 
@@ -1765,6 +1772,237 @@ floor, the AUC's 95% interval, and the same measures at 4 PM to 8 PM (15 h to 11
   plainly: if NOAA's archives no longer hold this winter's runs by then, the reads cannot be
   made; a night with no listed run reads the floor at that lead, and the count of such rows is
   reported with each lead.
+
+## The no-alert read from 4 PM (Dec 20, 2026: served, the lead's rulings)
+
+**What is served**, hour by hour on the school's own clock, for a school day D:
+
+- **Before 4 PM the evening before**, a day with no alert class shows exactly what it showed
+  before this change: the floor, or a record's start such as the day after a winter closing. A
+  district's panel says so in its quiet line, "The National Weather Service forecast is not in
+  this chance yet. We add it at 4 PM <weekday>.", worded from the file's own time
+  (`chance.waitsForFirstRead`: a file made before 4 PM the evening before on the school's
+  clock). Never on a private school's day (the forecast does not change it), an alert day's
+  (which waits for 9 PM, as before) or a day with a line of its own.
+- **From 4 PM to the 9 PM snapshot** each pass reads the newest NDFD run listed for the night,
+  at most 3 hours old, that gives the district a code; where the newest gives none (13), the
+  newest earlier listed run at most 3 hours old that gives one, and else no read
+  (`forecast_live._coded`, the reader rules of the Dec 19 rulings). A no-alert day takes
+  `forecast_adjust.no_alert_chance` on that read, never over the district's advisory class
+  level (before 9 PM an advisory day keeps its class level) and never under its chance with no
+  read. A pass whose read fails keeps the last file's raise from 4 PM on, at the same start
+  (PHYS-S7: never a swing to the floor and back). `forecast_adjust.first_read` is 4 PM on the
+  wall clock (`FIRST_READ`), so on the Sunday the clocks change it is still 4 PM there.
+- **From the 9 PM snapshot** the snapshot's read holds, as before: every pass reads the run that
+  was newest at 9 PM, so once a pass from 9 PM has read the day, its chance is the one the 9 PM
+  rule gave before this change. A pass whose read fails keeps the last file's raise
+  (`serve._kept`): the 9 PM read's where a file since 9 PM read the day, and where none has (the
+  9:07 PM pass's read failed, and so did every later one's), the last raise from 4 PM on, kept
+  until a pass's read works, and the 9 PM read then holds (the lead's ruling of Dec 20, 2026):
+  never a swing to the start and back. Two things can differ from 9 PM on: a raise from 8:37 PM that the
+  9 PM read moves is said as "Up from" or "Down from" the 8:37 PM chance, since it is the
+  forecast changing, where before the raise arrived at 9 PM with no previous chance; and where
+  the 9:07 PM read fails, the 8:37 PM raise shows until a read works, where before the day
+  showed its start (there was no raise to keep).
+- **Alert days are unchanged**: an advisory or warning day keeps its class level until its 9 PM
+  snapshot, says "We add it at 9 PM <weekday>." (`fc` 0), and takes the snapshot's read from
+  then on. A1's gates ("The registry: one candidate, A1, the evening read") still stand for
+  them. One word can differ: where an alert comes to a day after 4 PM that the read had raised,
+  its "Up from" names the raised chance it showed before, not the start.
+- **Records and floors are unchanged.** The day after a winter closing starts at its record and
+  the read only raises it, never over the district's advisory day after a closing before 9 PM
+  (so a 32% record day whose advisory level is lower does not rise before 9 PM); Missouri's
+  advisory days stay on the state's record, and the cap of a no-alert day there is the class's
+  advisory chance, as before; an alert day right after a closing starts no lower than the record
+  (the after-floor rule); the national and 6-day checks hold the 4 PM read as they hold the 9 PM
+  one. Tests: `tests/predict/test_first_read.py`.
+
+**Why 4 PM: condition 4 was dropped after the results were seen.** The Dec 19 test above
+required four conditions at a lead, and no lead passed. On Dec 20, after those results were
+seen, the lead dropped condition 4, because it rejects the read already served: the 9 PM read
+(AUC 0.710, 95% date-cluster interval 0.512 to 0.879) fails it against a shuffled read's 97.5th
+percentile of 0.535. Condition 4 sets the lower end of a date-cluster interval against a
+row-level null, so it asks for two margins at once, and with 130 closings on 71 dates even the
+served read cannot meet both. The 4 PM start is the test's own serving rule (the earliest lead
+from which every later lead passes) applied to conditions 1 to 3 alone: they hold at 15 h
+(4 PM) and at every later lead, and condition 3 fails at 16 h (3 PM) and at every earlier lead.
+This is a decision taken after the results, not a test passed as registered. The step from 3 PM
+to 4 PM rests largely on one season: 2023-24 (35 of the 130 closings) goes from an AUC of 0.66 to
+0.99, the next largest step is 2018-19's 0.52 to 0.61 (by season, above), and the pooled 4 PM
+interval's lower end is 0.528, so the forward test's measures at 4 PM to 8 PM on 2026-27,
+reported beside it, are also a check of the 4 PM start. Of the three,
+condition 3 is the one that says much: on these storm-picked rows (7.5% of them closed, against
+a 1% floor) a read with no skill also beats the floor in Brier and log loss (shuffled across
+rows, Brier 0.0730 against 0.0735), so conditions 1 and 2 hold for any read that rises.
+
+**Before 4 PM the read is not shown to rank closings better than chance.** On the 1,736
+no-alert district-days of the archive (130 closed, on 71 dates, in the winters 2018-19 and
+2020-21 to 2025-26), the read's AUC at each lead before 4 PM, with its 95% date-cluster interval:
+31 h 0.577 (0.447 to 0.718), 30 h 0.576 (0.445 to 0.718), 29 h 0.588 (0.460 to 0.732), 28 h
+0.589 (0.461 to 0.732), 27 h 0.601 (0.479 to 0.750), 26 h 0.599 (0.471 to 0.750), 25 h 0.562
+(0.442 to 0.699), 24 h to 21 h 0.574 (0.452 to 0.707), 20 h 0.570 (0.448 to 0.699), 19 h 0.572
+(0.449 to 0.701), 18 h 0.572 (0.450 to 0.702), 17 h 0.581 (0.463 to 0.711) and 16 h (3 PM) 0.608
+(0.472 to 0.738). Every interval holds 0.5. From 4 PM: 0.728 (0.528 to 0.898) at 4 PM and 0.712
+(0.511 to 0.883) at 8 PM, against 0.710 at 9 PM. Whether a lead before 4 PM serves is left to the
+forward test above, on this winter's days.
+
+**What a family sees, zone by zone.** The predict workflow's passes run on every :07 and :37 (its
+20-minute schedule only restarts a chain that broke), with an extra pass when the alerts change
+(at most one per 10 minutes). In December 2026 a grid pass's file was on the live host 30 s after
+its minute at the median, 45 s at the 90th percentile and 172 s at most (895 grid passes, from
+the live host's commit times), and an open panel reads the file again every 5 minutes
+(`LIVE_SIDE_POLL_MS`). Every deployed zone keeps whole-hour time, so in each the first pass to
+read a no-alert day is its 4:07 PM pass (or an alert-driven pass after 4 PM, if one comes first),
+and the snapshot's is its 9:07 PM pass:
+
+| Zone (standard time) | Last pass at the start alone | First read | Last newest-run pass | Snapshot pass |
+|---|---|---|---|---|
+| Eastern | 3:37 PM (20:37 UTC) | 4:07 PM (21:07 UTC) | 8:37 PM (01:37 UTC) | 9:07 PM (02:07 UTC) |
+| Central | 3:37 PM (21:37 UTC) | 4:07 PM (22:07 UTC) | 8:37 PM (02:37 UTC) | 9:07 PM (03:07 UTC) |
+| Mountain and Arizona | 3:37 PM (22:37 UTC) | 4:07 PM (23:07 UTC) | 8:37 PM (03:37 UTC) | 9:07 PM (04:07 UTC) |
+| Pacific | 3:37 PM (23:37 UTC) | 4:07 PM (00:07 UTC) | 8:37 PM (04:37 UTC) | 9:07 PM (05:07 UTC) |
+
+So from about 4:08 PM, and on a page within 5 minutes more, a no-alert district with half an inch
+of snow or more (or any ice) in the forecast reads above its start; the ten passes from 4:07 to
+8:37 PM each take the newest run (the weather service issues one about every hour, so a chance
+can step up or down as the forecast does); from 9:07 PM the 9 PM run holds to the morning. An
+alert district's forecast waits through the evening and moves it at 9:07 PM (where the test step
+is on, that step can move it from 6:30 PM, as before). The file is one for the nation, so a pass
+reads each zone on its own clock: the 21:07 UTC pass reads Eastern's next day and not yet
+Central's. In daylight time every UTC hour is one earlier (Arizona's are not). No district is
+deployed in Alaska, Hawaii or Atlantic time.
+
+**Can a no-alert district read above an alert district from 4 to 9 PM?** Within one district,
+no: before 9 PM the raise is capped at the district's own advisory class level, and its warning
+level is higher still. Missouri keeps the one exception it had from 9 PM before this change: its
+advisory days serve the state's record, and a no-alert day's cap is the class's advisory chance,
+which the record's level can be under (the How page says the cap is "as it would be without a
+state's own list"). Between districts, yes: a no-alert district rises toward its own advisory
+level while an advisory district next door keeps its own class level until 9 PM, and the levels
+differ by district. In the replays below, a no-alert district read above an alert district next
+door at one of the passes on three of the five storm evenings (5, 18 and 2 districts), and never
+in the base.
+
+The rule tried once for this case (an alert day reads no lower than the no-alert read for the
+same forecast, "The alert-day floor before 9 PM (tried once)" above) was tested on A1's board
+rows before 9 PM, and every row it moved came from an evening file made at 6:37 to 7:37 PM on
+the school's clock (Mountain and Pacific): all inside the 4 PM to 9 PM window, so the window's
+rows are those same rows and its verdict is the window's. Run again on this change's code with
+the window (`forecast_adjust.first_read` to the snapshot) and NDFD read afresh, it moves the same
+30 rows (105 school-days): T3 passes (0.18700 to 0.18543 and 0.03098 to 0.02910) and C4 fails
+(the 0.1-2 and 2-6 inch bins move away from their observed rates, by 0.0014 and 0.0092). It is
+left out, and the How page says that until 9 PM a district with no alert can show a higher chance
+than a district near it with an advisory, because the advisory day waits for 9 PM, and that
+letting alert days use the earlier forecast too moved their chances away from how often schools
+closed on days with less than 6 inches forecast.
+
+**The words.** The How page says that alert days look at the forecast at 9 PM the evening before
+and days with no alert from 4 PM; that from 4 PM to 9 PM each new forecast is used when it comes
+out and at 9 PM that forecast is kept until the morning, because a later one would leave out snow
+already fallen; that a raise never goes above a winter advisory day's chance with the same
+forecast (before 9 PM, that is the advisory day's start, which does not use the forecast); the
+disclosure above; and "We count the National Weather Service forecast" with no hour in "What we
+do not count". The panel's wait lines are above. The first script carries none of these words
+(the How page and the panel's words load with their own code).
+
+**The first script.** Built as deployed (`e2e/shell.spec.ts`'s deployed build), this change's
+first script held the same 74,778 characters as origin's but for the chunk names it lists, and
+their new hashes took it to 28,827 B gzipped, over the fixed 28,820 B budget (origin: 28,816 B).
+The room comes from words that load later: MapLibre's control labels (`mapLocale`, MapLibre's
+ids for the site's own words in `copy.map`, which only the map's code reads) moved from
+`src/copy.ts` to `src/map/basemap/locale.ts`, so they load with the map's code after the first
+paint. The words themselves are unchanged and still live in `copy.map`. The first script is then
+74,514 characters and 28,720 B gzipped as deployed, and 28,681 to 28,682 B in the end-to-end
+tests' build and CI's perf builds (28,783 to 28,790 B on origin); the map's own chunk, which loads
+after the first paint, grows by 62 B gzipped.
+
+**What the replays show** (a scratch harness through `serve.forecast_file`, aggregates only).
+Twenty published passes of the month's five storm evenings (the evenings before the school days
+with the most alert districts: Dec 3, 13, 14, 15 and 16), four an evening at 21:07, 23:07, 01:07
+and 03:37 UTC (Dec 14's first at 21:17: its 21:07 file was not uploaded), so each zone's 4 PM to
+9 PM is read at least twice; each made on origin (8687379, the base; a04edb4 after it changes
+only the CI and the end-to-end tests) and on this change (the head) from the inputs the
+published file shows (its classes, its day-after record districts and the districts with an
+alert out), with NDFD read afresh from AWS by each arm's own pass reader at the pass's minute
+and no last file. Each cell is placed by its own zone's clock for its day: before 4 PM the
+evening before, from 4 PM to its 9 PM snapshot, or from the snapshot on. A district is counted
+once an evening, at its highest:
+
+| Evening | No-alert districts raised above their start from 4 PM to 9 PM, by state: count (median / most) | Cells changed before 4 PM | Alert cells changed | Cells changed from 9 PM | Base = published |
+|---|---|---|---|---|---|
+| Thu Dec 3 (for Fri Dec 4) | 99: no state on file 1 (6% / 6%); CA 5 (5% / 5%); ID 9 (6% / 6%); MT 81 (6% / 6%); OR 1 (6% / 6%); WY 2 (6% / 6%) | 0 of 13,672 | 0 | 0 of 86,519 | 145,598 of 145,816 |
+| Sun Dec 13 (for Mon Dec 14) | 271: no state on file 1 (6% / 6%); AR 2 (6% / 6%); CO 10 (6% / 8%); ID 29 (6% / 8%); IL 19 (6% / 6%); IN 42 (7% / 7%); KS 7 (6% / 6%); ME 2 (3% / 3%); MI 28 (7% / 7%); MO 19 (6% / 10%); MT 14 (6% / 13%); OK 29 (6% / 6%); OR 3 (6% / 6%); UT 61 (6% / 6%); WY 5 (6% / 11%) | 0 of 13,672 | 0 | 0 of 86,519 | 71,920 of 72,908 |
+| Mon Dec 14 (for Tue Dec 15) | 644: CO 1 (6% / 6%); ID 9 (6% / 6%); IL 24 (6% / 6%); IN 223 (7% / 12%); MI 274 (7% / 10%); OH 110 (7% / 11%); OR 1 (5% / 5%); WA 1 (5% / 5%); WI 1 (6% / 6%) | 0 of 13,672 | 0 | 0 of 86,519 | 145,410 of 145,816 |
+| Tue Dec 15 (for Wed Dec 16) | 1,123: no state on file 8 (6% / 6%); CO 20 (6% / 8%); IN 29 (7% / 7%); KS 1 (6% / 6%); KY 25 (6% / 7%); MI 23 (7% / 7%); MT 42 (6% / 8%); NE 10 (6% / 6%); NY 348 (6% / 7%); OH 251 (7% / 10%); PA 292 (7% / 7%); SD 6 (6% / 6%); TN 12 (6% / 7%); UT 11 (6% / 6%); VA 3 (7% / 7%); WV 24 (7% / 9%); WY 18 (6% / 9%) | 0 of 13,672 | 0 | 0 of 86,519 | 145,816 of 145,816 |
+| Wed Dec 16 (for Thu Dec 17) | 1,772: no state on file 5 (6% / 7%); IA 27 (6% / 6%); ID 20 (5% / 5%); IL 415 (6% / 6%); IN 28 (6% / 6%); KY 16 (7% / 7%); ME 90 (6% / 7%); MI 422 (7% / 7%); MN 265 (6% / 6%); MT 1 (6% / 6%); NH 21 (6% / 6%); NY 1 (5% / 5%); VT 3 (6% / 6%); WA 13 (5% / 5%); WI 445 (6% / 6%) | 0 of 13,672 | 0 | 0 of 86,519 | 145,816 of 145,816 |
+
+- Every cell before 4 PM, every alert cell and every cell from 9 PM is the same in both arms (a
+  digest of the whole cell; the replays have no last file, so no previous chance). Only no-alert
+  cells from 4 PM to 9 PM differ, and every one of them is raised above its start; none is
+  lowered. The raises run from 3% to 13% (Montana, Dec 13).
+- A no-alert district shown above an alert district next door (the file's neighbours) at one of
+  the passes: 0, 0, 5, 18 and 2 districts on the five evenings, and none in the base.
+- The base equals the published file in every cell on Dec 15 and 16. The rest are not this
+  change: on Dec 13 and 14, Missouri's alert days (247 and 94 to 109 cells), which origin has
+  served from the state's own list since Dec 15; on Dec 3, 54 to 56 cells of Dec 3 itself,
+  raised by the snow follow, which serves since Dec 9.
+
+**Tests.** New: `tests/predict/test_first_read.py` (the first read at 4 PM on each US clock,
+5 hours before the snapshot and 15 before 7 AM, with the day in the file by then; the Sundays the
+clocks spring forward and fall back, still 4 PM there, Arizona unchanged; at 3:59 PM a no-alert
+day is exactly as with no read and at 4:00 PM it takes the read, in a Central and a Mountain
+district and on the Monday after the clocks spring forward there, and in a district put on each
+deployed clock (Eastern, Central, Mountain, Arizona and Pacific) and on the Mondays after the
+clocks spring forward and fall back in Eastern and Pacific time (the whole file at 3:59 PM equal
+to the one with no read, and at 4:00 PM a raise by the read no higher than the advisory level); a
+quiet read or none leaves the floor; alert days at their class level with `fc` 0 from before 4 PM
+to 8:59 PM, as with no read, and moved from 9 PM; from 9 PM the snapshot's read at every later
+pass, and a failed read keeping the last raise (the 9 PM read's from a file since 9 PM, and before
+9 PM one from 4 PM on); failed reads at 9:07 and 9:37 PM keeping the 8:47 PM raise with no move
+said, the next pass whose read works showing the 9 PM read (as a pass with no last file shows it)
+and a failed read after it keeping that, and a 9 PM read that gives no raise holding too (in place
+of a test that asserted the drop to the start, on the lead's ruling above); no "Up from" at 4 PM; the day after
+a closing at its record's start, raised only above it; at every pass from 4 PM to 10 PM and any
+snow, no district under its chance with no read and no no-alert day over its advisory level
+before 9 PM; the national, district and advisory bounds; and the whole file before 4 PM equal to
+the one with no read); in `tests/predict/test_drill.py`, that the read from 4 PM
+changes the storm drill's uploads only in no-alert days from 4 PM to 9 PM (and a previous chance
+named after them); in the web, the 4 PM wait line on a district's calm day, a record's day and the
+day after a day off, and never on a private school's day, a Missouri advisory day on the state's
+own list, an alert class day (which waits for 9 PM), a cold day or a calm day with a line of its
+own (`steps.test.ts`), and its clock in five zones and on both Sundays (`chance.test.ts`).
+
+Changed on purpose, each for the new rule: the reader reads each zone from its 4 PM (Monday's
+first at Sunday 4 PM Central, then Mountain), not only past 9 PM, so a 03:07 UTC pass also reads
+Mountain's day (`test_forecast_adjust.py`: the reader, the failed and part-read runs, which now
+fail for both zones, and the run cache, which keeps a run a later read can use:
+`outlook_live.prune_reads`); a snowy no-alert day rises from 4 PM capped at its advisory level,
+and its raise "arrives" at 4 PM (`test_snow_follow.py`); the pass's note counts no-alert days
+read from 4 PM; the forecast step's `fc` 0 and the left-out order hold an alert day to 9 PM past
+its 4 PM (`test_why_steps.py`); the How page's words on a calm day and its first read
+(`test_why_steps.py`); the drill reads nothing before 3:59 PM where it read
+nothing before 8:59 PM; the stage-1 bytes are checked on the drill with the read put back at
+9 PM, as the record-off story already puts Missouri's records back; and a Pacific school's panel
+past 7:30 AM on a Wednesday may name Wednesday in one place, its calm Thursday's wait for 4 PM
+Wednesday, while the day rolled past still leaves no chance, title or weekday anywhere else
+(`under-way.test.ts`); and the copy tests read `mapLocale` from its new module
+(`src/copy.test.ts`). Nothing was skipped, loosened or deleted.
+
+**Mutations** (the rule's seven test files, 311 tests, all passing as built): the first read moved
+to 3 PM fails 37 of them, moved to 5 PM 35, put on Central time in every zone 27, and on each
+zone's standard time all year 8; alert days taking the read from 4 PM (in `serve._adjusted`) 36;
+the 9 PM snapshot removed (every pass reads its newest run) 6; the advisory cap removed 19; the
+reader's fallback to an earlier listed run with a code removed 1; and a failed read keeping a
+no-alert raise only from a file made since 9 PM once 9 PM has come (the rule before the lead's
+ruling on a failed read at 9 PM) 1, only from a file made since the snapshot at every pass
+(origin's) 2, and never 3. In the web, over the whole suite (4,150 tests, all passing as built):
+the wait line's hour moved to 3 PM or to 5 PM fails 2 each, and read on the school day rather than
+the evening before 2 (all in `chance.test.ts`); the wait line shown on a private school's day 1,
+on a day of alert weather (the `named === null` guard removed) 2, and on a day with a line of its
+own (the `why.reasons.length === 0` guard removed) 1 (all in `steps.test.ts`).
+
+**Still to come.** Whether the read serves before 4 PM is decided by the forward test set before
+any 2026-27 score at its leads ("The no-alert read before 4 PM: the forward test", above).
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
@@ -3382,7 +3620,9 @@ Before the reasons are turned on (the lead and the owner):
    backtest the terms per pass slot from the history's samples 0 to 12, which the artifact
    already holds. (The forecast adjustment of advisory-sane L5 takes the first: it adjusts and
    reads a day only from its class snapshot on. Dec 19, 2026: still so for every day; an earlier
-   read for no-alert days passed its test at no lead: "An earlier forecast read".)
+   read for no-alert days passed its test at no lead: "An earlier forecast read". Dec 20, 2026:
+   still so for every alert day; a no-alert day reads from 4 PM: "The no-alert read from
+   4 PM".)
 9. Old web clients. The web on origin before piece 3, and any cached app bundle older than it,
    words every snow line "... than most storms" with no forecast time ("The forecast has 6 to
    7 inches overnight, more than most storms." for an advisory line, which is false: the storm
@@ -4033,7 +4273,8 @@ served code): a host that did not confirm at once would make the story wait for 
 drill's tests fail on any such sleep.
 
 **The seams.** The forecast goes through the real settled reader
-(`outlook_live.settled_reader`, which reads each zone only from 9 PM the evening before), the
+(`outlook_live.settled_reader`, which reads each zone from 4 PM the evening before since Dec 20,
+2026: the newest run until 9 PM, the 9 PM one from then on), the
 real per-district arithmetic (`forecast_live.forecasts`) and the real run assembly
 (`ndfd.assemble_runs`, over scripted listings whose files go up 50 minutes after their stamp);
 only the run's values at each school are scripted. The night chart goes through the real night
@@ -4077,6 +4318,10 @@ did not:
 | C1 | `blizzard` at 9:30 PM Mon: no forecast line, each chance the district's plain winter storm warning level |
 | C2 | `extcold` at 9:30 PM Mon: class base, no forecast line, each chance the district's cold class level, and the cold class still starting at 0.10 |
 | C4 | `overnight` at 5 AM Tue: a forecast line, each chance under its base's points |
+
+Since the read from 4 PM (Dec 20, 2026), B1's risk is gone from the `watch` districts' 4:07 PM
+pass, which raises them by their forecast (5% to 8%, each with its line), but the drill reads its
+4 PM cell from the 3:37 PM file, so B1 still shows.
 
 On the commit it landed on, every row shows, and the run line reads `drill: 96 passes (0
 dark), 96 uploads, the largest file 18,149 bytes`. The table then, for Tuesday (the last column
@@ -6782,7 +7027,8 @@ dates) and the owner approves its words; the lead then sets it `on`. Its words i
 page's: with the outlook on, a no-alert day's chance follows the forecast, so the line "On these
 days, the snow forecast does not change the chance." (`web/src/copy-how.ts`) changes with it (its
 test reads the config, not the Actions variable). Since snow follow (Dec 9, 2026) that line is
-gone: a no-alert day already rises with the 9 PM forecast's snow and ice. Since stage 2 the How
+gone: a no-alert day already rises with the forecast's snow and ice (from 4 PM the evening before
+since Dec 20, 2026; from 9 PM before). Since stage 2 the How
 page's "Only the test step below can use a forecast sooner." (before 9 PM) holds only while the
 outlook is not `on`: turning it on changes that line too.
 

@@ -120,7 +120,7 @@ CLOSING_MINUTE: Final = 465
 """7:45 AM: the ``daytwo`` schools post closed after 7:30 AM, when the day is under way."""
 SCHEMA: Final = 1
 ADJUST_COMPOSITION: Final = (
-    "settled_reader(forecast_reader(fetcher, config.weather.covered_share, prune_days), budget)"
+    "settled_reader(forecast_reader(fetcher, config.weather.covered_share, prune_reads), budget)"
 )
 """The reader ``cli._adjust_reader`` returns; the drill composes :func:`settled_reader` over
 :func:`drill_read` the same way (its tests compare the two)."""

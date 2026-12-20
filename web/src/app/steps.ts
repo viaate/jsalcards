@@ -135,7 +135,9 @@ function windowEnd(day: LocalDate): Date {
   return new Date(`${day}T18:00:00Z`);
 }
 
-/** The weekday of the evening before the day on the school's clock (the 9 PM forecast's). */
+/** The weekday of the evening before the day on the school's clock (the 9 PM forecast's, which
+ * an alert day waits for: `forecast_adjust.snapshot`; and 4 PM's, which a day with no alert waits
+ * for: `forecast_adjust.first_read`). */
 function eveningBefore(day: LocalDate, zone: string): string {
   const noon = new Date(`${day}T12:00:00Z`);
   const before = new Date(noon.getTime() - 86_400_000);
@@ -360,6 +362,12 @@ export interface StepsInput {
   readonly helps?: readonly (string | undefined)[];
   /** Whether `day` is today on the school's clock: the habit box says "today’s" only then. */
   readonly today?: boolean;
+  /**
+   * The file was made before 4 PM the evening before `day` on the school's clock, when a day
+   * with no alert first reads the forecast (`forecast_adjust.first_read`): its quiet line then
+   * says the forecast is not in the chance yet and when it comes.
+   */
+  readonly waits?: boolean;
   /**
    * The chance shown, where it is not `chance`: a day the test step moved is worded as the
    * chance without the step (`chance`), then the step's row; the habit box names the one shown.
@@ -1078,7 +1086,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const named = counted ?? weather;
   const klass: StepClass = named === null ? 'warning' : (CLASS_OF[named] ?? 'warning');
   if (named !== null && CLASS_OF[named] === undefined) return null;
-  // The 9 PM forecast's snow or ice raised a no-alert day (the snow-follow switch).
+  // The forecast's snow or ice raised a no-alert day (the snow-follow switch).
   const snowy = why.reasons.some((line) => line.kind === 'snow_total' || line.kind === 'ice');
   // A winter alert is out now, though none counts for this day: never "none is out".
   const out = why.alertOut === true;
@@ -1161,11 +1169,18 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const source = input.source;
   const unit =
     source !== null && school === (source.unit.kind === 'school') ? unitOf(source, klass, d) : null;
+  // A district's day with no alert, before its forecast's first read (4 PM the evening before):
+  // the forecast is not in it yet, so the quiet line says when it comes. Never on a private
+  // school's day (the forecast does not change it) or a day with a line of its own.
+  const waits =
+    input.waits === true && named === null && !school && why.reasons.length === 0
+      ? row.wait(eveningBefore(input.day, input.zones.school), '4 PM')
+      : null;
   return finish(
     percent,
     reason,
     habitView(unit, klass, { kind: ending, day: dayNamed(input), percent }, d),
     rows,
-    null,
+    waits,
   );
 }
