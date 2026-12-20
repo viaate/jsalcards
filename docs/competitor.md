@@ -15,7 +15,8 @@ never queried.
   the trial's files, scoring and switch (`trial_issue.py`, `trial_score.py`, `trial_switch.py`,
   `trial_board.py`; its model is `pipeline/snowlight/predict/trial.py`).
 - `.github/workflows/competitor.yml`: the live pairs and the scoreboard.
-- `web/src/admin/Competitor.svelte`: the admin view's Competitor tab.
+- `web/src/admin/Competitor.svelte`: the admin view's Competitor tab; `Leaderboard.svelte` its
+  Who's winning tab and `LeadTime.svelte` its How early tab.
 
 ## The formula
 
@@ -256,8 +257,10 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    deploy by minutes: a month file read stale would lose the rows the run before kept. Each
    file is written only when it says something the published one does not (the scoreboard's
    time aside), all in one commit, so a run with nothing new makes no commit and no deploy. The
-   same commit carries the trial's new fits and switch state, the scoreboard its `trial` key, and
-   `v1/competitor/leaderboard.json` when it changed ("Who's winning (live)" below).
+   same commit carries the trial's new fits and switch state, the scoreboard its `trial` key,
+   `v1/competitor/leaderboard.json` when it changed ("Who's winning (live)" below), and
+   `v1/competitor/leadtime.json` when it changed (a day counted, or one more run that counted
+   none: "How early (live)" below).
 
 **Rounding.** A pair keeps the formula's value in tenths, so the number shown, and with it the
 band, can differ from the unrounded value's at a band's edge (by at most 0.05: a stored 86.5
@@ -269,9 +272,10 @@ host, whose site limit is 1 GB. The kept rows hold everything the board scores, 
 a finished school year can be pruned once the publisher can delete a file (it writes text files
 only and deletes none today); until then the pairs stay, and the next school year's start is the
 time to prune. Only the pair files may ever be pruned (`pairs.PRUNABLE`): the kept rows, every
-file under `v1/competitor/trial/` and the leaderboard are kept for good (`pairs.KEPT_FOR_GOOD`; a
-test holds the two apart), as the trial's files are the only record of C's inputs and chances and
-the leaderboard's issues are appended, never dropped.
+file under `v1/competitor/trial/`, the leaderboard and the lead-time file are kept for good
+(`pairs.KEPT_FOR_GOOD`; a test holds the two apart), as the trial's files are the only record of
+C's inputs and chances and the leaderboard's issues and the lead-time file's days are appended,
+never dropped.
 
 It needs `SNOWLIGHT_LIVE_TOKEN` in the `live` environment (the predict job's) and publishes
 nothing without it. It costs nothing: a public repository's runners, public buckets, public
@@ -282,16 +286,17 @@ only, never to the host, so the issue itself is still made at its moment.
 
 ## The admin view
 
-The Who's winning tab is the live leaderboard ("Who's winning (live)" below). The Competitor tab
-reads `v1/competitor/scoreboard.json` beside the chances on the live root (the admin code loads only
-for the admin, outside the page's first script): who is ahead and by how much (the Brier scores,
-their gap and its 95% range, the days and schools), each side's scores per unit, the breakdowns,
-calibration, the competitor's bands, how many ZIP codes each side wins and where the competitor
-gains most, the day-by-day table, and the worst misses. "Since launch" is the live board, "Since
-launch, winter weather" the winter-weather board, "Past winters" the archive's (with its rule in a
-line under the buttons, which also says that our side there is the walk-forward chain without the
-served forecast terms; split by winter, each past winter shows what its fit was trained on, and a
-thin fit is flagged). "School-days, a closing or a delay" scores our chance of either against the
+The Who's winning tab is the live leaderboard ("Who's winning (live)" below), and the How early tab
+how far ahead each chance rose before the live closings ("How early (live)" below). The Competitor
+tab reads `v1/competitor/scoreboard.json` beside the chances on the live root (the admin code loads
+only for the admin, outside the page's first script): who is ahead and by how much (the Brier
+scores, their gap and its 95% range, the days and schools), each side's scores per unit, the
+breakdowns, calibration, the competitor's bands, how many ZIP codes each side wins and where the
+competitor gains most, the day-by-day table, and the worst misses. "Since launch" is the live board,
+"Since launch, winter weather" the winter-weather board, "Past winters" the archive's (with its rule
+in a line under the buttons, which also says that our side there is the walk-forward chain without
+the served forecast terms; split by winter, each past winter shows what its fit was trained on, and
+a thin fit is flagged). "School-days, a closing or a delay" scores our chance of either against the
 competitor's one number, whose bands mix delays and closings. The calibration table is of the unit
 picked.
 
@@ -427,6 +432,143 @@ about 13 ms (a speed test holds it under 50 ms). The page's measures are held to
 the pipeline makes (`web/src/admin/tests/fixtures/leaderboard-golden.json`: made-up rows, each
 case's measures computed on the rows by the rule's own code), to 1e-12; the pipeline's tests check
 that the fixture is the one it makes (`SNOWLIGHT_WRITE_FIXTURES=1` writes it).
+
+## How early (live)
+
+The owner asked whether we measure how far ahead our chance rises before a closing, beside the
+competitor, whose site shows a number at any time while ours, as the owner saw it in December 2026,
+sat at 1% until the evening before. Nothing measured it; this does. It is the admin view's **How
+early** tab (`LeadTime.svelte`, `LeadTimeView.svelte`, `leadtime.ts`), read from
+`v1/competitor/leadtime.json`, which `competitor score` writes
+(`pipeline/snowlight/competitor/leadtime.py`) in the same commit as the leaderboard, read through
+the publisher and kept for good (`pairs.KEPT_FOR_GOOD`) as the leaderboard is: aggregates only, on
+the live host, shown in the admin view only. It says A, B and C only, under the leaderboard's
+legend, and it is live only. It counts each chance as it was published, whatever rule made it: it
+assumes no serving rule, so a change to one shows in the days after it.
+
+**What history there is, and what there is not.**
+
+- **A, every pass.** The live host's own commit history of `v1/predictions/latest.json` keeps every
+  version a pass published, since Oct 20, 2026: 3,483 versions to 11:47 UTC Dec 20, about 57 a day
+  (44 to 91 a UTC day). A version is about 8.3 MB when the file holds two weekdays, 6.3 MB when it
+  holds one and 4.4 MB when it holds none, and about 0.65 MB gzipped. Nothing new is recorded for
+  it: the job reads those versions. At a moment, A is the version at or before it (a pass that found
+  its file unchanged made no commit, and the version standing is what was shown), read as every
+  board reads A (`served.ours_on`: the published chance with the trial's step taken off). The file
+  holds today and tomorrow by the Los Angeles clock: it takes on a school day a few minutes after
+  midnight PT the day before (the first pass after midnight), so A has a number for it from about 28
+  hours before 7 AM in ET, 29 in CT, 30 in MT and Arizona and just under 31 in PT. So 31 hours ahead
+  A has a number nowhere (the directory has no Alaska or Hawaii district): that row says so rather
+  than counting the day's 1%. The frozen record (docs/predict.md) keeps four freezes a day, but in
+  D1 and an Actions cache, so it is not read here.
+- **B and C, at their two issues only.** The pairs (`v1/competitor/days/`, listed in `index.json`
+  and backfilled by `competitor run --backfill-from 2026-10-27`) and the trial's C files (from
+  `trial.start`, Dec 10, 2026) are made at 03:00 and 11:00 UTC: 10 PM and 6 AM in ET, 9 PM and 5 AM
+  in CT, 7 PM and 3 AM in PT. No file keeps B or C at any other moment, and the competitor's site is
+  never read. So B and C have no number 15 hours ahead or more anywhere, and 10 hours ahead only
+  outside ET (03:00 UTC is 9 hours before 7 AM ET). At a moment, each is its value at the newest of
+  the day's two issues at or before it, and none where that issue's file is missing or does not hold
+  the district (never an older issue's in its place). B could be made at more moments from the
+  blend's archive by the same code (`competitor run --issued-at`, about 120 MB of range reads an
+  issue); this does not do that.
+
+**Rows.** The leaderboard's own rows on the live board (`ab`), one per district and finished live
+school day, whatever issue they were scored at: each labeled district with a known outcome by the
+board's truth (`competitor/truth.py`: closings for winter weather or with no reason named), closed
+(no school) or open (open or delayed). Each issue is read in its own edition, as the trial's part
+reads them (`cli.board_issues`); a day is counted in its morning issue's edition, and an issue of
+another edition that day is left out. B per district is the school-weighted mean over its ZIP codes
+(the board's district-day unit); C is the C file's own, where the file is of the day's edition. Each
+district's 7 AM is on its own clock (its time zone in the version of our file); a district no
+version names a zone for, or one our file gives a zone no district can have (outside
+`leadtime.ZONES`, below), is left out and counted (`no_zone`).
+
+**Leads.** 31, 24, 15, 10 and 1 hours before 7 AM: midnight at the start of the day before, 7 AM the
+day before, 4 PM, 9 PM and 6 AM. A pass publishes a few minutes after its hour, so each row is A as
+it stood just before the pass of that hour. On the count of Dec 20, all 25 closings whose A first
+stood at 50% or more did so 9.8 hours ahead, at the pass just after 9 PM: an observation of that
+count, not a rule, which a change to when a pass reads its forecast would move. **Comparisons**, as
+the leaderboard's: `a` (A alone, every row it has a number for at that lead), `ab`, `ac` and `abc`
+(the rows every chance in it has a number for at that lead), so each number beside another is on
+identical rows. **First reached**: for each closing, the first moment within the 31 hours before 7
+AM at which each chance stood at 10%, 25% and 50% or more (from the version standing 31 hours
+before), as hours ahead of 7 AM, rounded down to the tenth; on the closings every chance in the
+comparison has a number for at some moment of those 31 hours. B and C can first reach a threshold
+only at their two issue times (9 to 12 hours ahead, or 1 to 4), so their hours ahead can only take
+those values: the page says so.
+
+**The file: per-day sufficient statistics**, as the leaderboard's. For each day:
+
+| key | content |
+|---|---|
+| `day`, `closed`, `open`, `no_zone` | the school day; its closings, open days and districts left out with no known zone |
+| `rows_sha256` | what it was counted from: its edition, each district's outcome, which issues had B and C, and the method (`leadtime.METHOD`) |
+| `leads` | per lead (`"31"` to `"1"`) and comparison, `rows` and each chance's `[bin, closed, open]` in tenths of a percent (the leaderboard's histograms, every row weight 1) |
+| `first` | per comparison, `rows` (the closings) and per chance and threshold (`"10"`, `"25"`, `"50"`) `ahead` (`[tenths of an hour, closings]`) and `never` |
+
+with `schema_version` 1, `updated_at` (when a day was last counted), `stalled_runs` (below), `scale`
+1000, `leads`, `thresholds`, `tenth_of_hour` 360 and the `comparisons` beside them. From those sums
+the page works out, for any stretch of days, each chance's median chance among the closings, the
+share of closings and of open days at or above 10%, 25% and 50%, the Brier score (all rows), the
+median hours ahead of each first reach and the closings that never reached it, each with its rows,
+days and dates. A's and C's are exact (whole percents on their bins); B's district-day mean is held
+to its nearest tenth of a percent, as on the leaderboard.
+
+**Counted once.** Reading every version again on every run would take minutes, so a day is counted
+when it first finishes and again only when its digest changes (a later day widened the audience, a C
+file came, the method changed); a day the board no longer holds is kept as held, and days are
+appended and never pruned. A run counts at most 4 days (`leadtime.MAX_DAYS`): the days never counted
+first, newest first, then the days whose digest changed, newest first, at most 2 of them
+(`leadtime.MAX_RECOUNTS`). So a day that has just finished never waits behind the board's truth
+changing older days, which it does often (in 8 of the leaderboard's 11 updates from Dec 10 to 19,
+the truth changed 4 to 27 earlier days). A day reads the versions from 31 hours before the earliest
+7 AM of any zone a district can have to the latest 7 AM, with the one standing at the start
+(`leadtime.window_of`; `leadtime.ZONES` is the directory's own list, the NWS codes' zones in
+`weather.timezones.IANA_ZONES` with the places in `directory.zones.ZONE_OVERRIDES`): 05:00 UTC the
+day before to 15:00 UTC in winter, an hour earlier each in summer. Days whose windows overlap are
+read together, each version once for every day whose window holds it, in the order above. On the
+history to Dec 20 that is about 85 versions for one day (74 to 127), about 60 more for each next
+school day (51 to 92). A run stops reading after 4 minutes (`leadtime.BUDGET`; the score step's
+limit is 8), at the first version it could not read, or when a listing fails (the network, a
+refusal): a day whose versions were not all read waits for the next run, and the days read before
+are kept. A version that comes back but does not read gives no number.
+
+The versions are listed through GitHub's API (the path's commits, 100 a page: `cli.History.commits`)
+and, in the job, read through it too: the file's contents at each commit with the raw media type
+(`contents/v1/predictions/latest.json?ref=<commit>`, `cli.History.read`). Both are authenticated by
+the run's own token (`GITHUB_TOKEN`, which the workflow already gives every step; the job's
+permissions stay read-only). Measured on Dec 20, such a read of a 6.4 MB version took 0.4 to 0.6 s
+and gave the same bytes as the raw copy (its git blob). The token allows 5,000 API calls an hour,
+shared by every workflow of the repository, and each read is one, so the reads stop while 200 or
+fewer are left (`cli.API_RESERVE`), keeping those for the pairs' own listings and the other jobs.
+Without a token (a run on a laptop) the listing is unauthenticated and the versions come from
+raw.githubusercontent.com.
+
+A run that had days to count and counted none writes the held file again with one more
+`stalled_runs` (the time a day was last counted stays as it was; a run that counts a day sets it
+back to 0). From 3 in a row (`leadtime.STALLED`) the job prints a warning naming the count; the
+lines before it say why (the budget, a version not read, a listing that failed). A run whose trial
+part failed counts nothing (its C files were not read, and a day counted without them would be
+counted again); any other failure is logged and writes nothing, and nothing in it can stop the
+scoreboard. A held file that does not read is never written over. So the first runs after this lands
+fill the days since launch about 4 a run, newest first (on Dec 20 the newest 4, Dec 15 to 18, were
+353 version reads). Counted locally from a copy of the live host's history on Dec 20, the 27 board
+days took 1,875 version reads (2,131 with the earlier window, 00:00 UTC the day before to 00:00 UTC
+the day after).
+
+**The page** (the **How early** tab): the leaderboard's periods; the days, closings and open days
+the period covers; the comparison (A · B by default); then, per lead, the closings' median and
+shares at 10%, 25% and 50% with the closings counted and the days and dates they come from; the open
+days' shares; the Brier score per chance with the closings, open days and dates; and the first
+reaches with the closings counted and their dates. A lead with no row in the comparison says "No
+number this far ahead". One line says that Who's winning can hold days this tab does not: it keeps
+days it counted under an earlier truth, which the board's current truth gives no rows (on Dec 20 it
+held 8 such days, Oct 29 and 30, Nov 2 to 5 and Nov 10 and 11: 28 district-days with 12 closings,
+none of them here). The page's numbers are held to a golden fixture the pipeline makes
+(`web/src/admin/tests/fixtures/leadtime-golden.json`: made-up district-days, each case's numbers
+worked out on the rows themselves by a plain walk of the versions), to 1e-12; the pipeline's tests
+check that the fixture is the one it makes (`SNOWLIGHT_WRITE_FIXTURES=1` writes it; run prettier on
+it after).
 
 ## C, the trial: beside A on the live board
 
