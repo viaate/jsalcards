@@ -712,7 +712,9 @@ physical reason. It is our own method; nothing in it reads a closure share.
   gave): before 9 PM the evening before, and for any day after the next school day's, a day
   keeps its class level and is not read. So no earlier run with a longer lead than the 9 PM
   calibration is served, a Saturday evening pass says nothing of Monday's forecast (Monday's
-  snapshot is Sunday 9 PM), and "overnight" always means the night before the day.
+  snapshot is Sunday 9 PM), and "overnight" always means the night before the day. (An earlier
+  read was built and tested from Dec 15 to 19, 2026, and is not served: "An earlier forecast
+  read", below.)
 - **No forecast** (the run did not list or read, none at most 3 hours old, an unknown code, a
   deciding school with no snow value in the run, such as one off the lower 48's grid, a day
   said open, a private school, which has no deciding schools of its own to read): no term,
@@ -1337,6 +1339,166 @@ does not rise. The code is one per day, and 0.10 in of ice or more outranks ever
 ice code. No-alert closings that name no reason count as unknown in the labels, so the fit's
 closings are those with a stated weather reason, and the raise is cautious.
 
+## An earlier forecast read (Dec 15 to 19, 2026: built, held, not served)
+
+**What was asked, and what is served.** Until 9 PM the evening before, every no-alert day reads
+the 1% floor and every alert day its bare class level, however much snow the forecast has. The
+owner asked that the chance use the forecast before 9 PM the evening before. On Dec 15 the lead
+ruled that every pass use its newest forecast read for every day the file shows, and the
+forecast lane built that: from 8 PM two evenings before on the school's clock, every pass's
+newest run moved no-alert and alert days alike, and from the 9 PM snapshot the snapshot's run
+held. Two reviews held the build on Dec 19 (below), and the lead's rulings of that day narrowed
+it to no-alert days and set the test that decides it before any score ("The no-alert read before
+9 PM", below). **No lead passed that test, so nothing is served differently:** before 9 PM a
+no-alert day shows the floor and an alert day its class level, and from the 9 PM snapshot on the
+snapshot's read moves both, exactly as before Dec 15. The build's code, its tests and its words
+on the How page and the panel are gone; the owner's request is not met by this change.
+
+**When a day can be read.** A predictions file holds today and tomorrow in Los Angeles time
+(`serve.forecast_zone`, `calendar.forecast_days`), so a school day is first in a file at
+midnight Los Angeles time at the start of the day before: 2 AM Central, 3 AM Eastern, 28 to 31
+hours before 7 AM on the school day in every deployed (contiguous) zone. The build's first read,
+8 PM two evenings before (35 hours), could never serve, and neither could its panel line "We add
+it at 8 PM <day>". Its claim that 8 PM two evenings before is the first whole hour every zone
+can read was also wrong: in Eastern daylight time 8 PM is 00:00 UTC, when no run of the day is
+listed yet (all 572 lead rows read at 00:00 UTC have no code, and 741 of the 3,432 at 35 hours).
+Served today, an alert day before its snapshot says "We add it at 9 PM <day>" on the school's
+clock: it is in the file from midnight Los Angeles time the day before until then, so the line
+is reachable and true.
+
+**Why A1's gates still stand.** The Dec 8 evening read (A1, "The registry: one candidate, A1,
+the evening read") failed T3 (the closed-or-delayed Brier), C4 (the 6+ inch bin moved away from
+its observed rate) and C2-L (the walk-forward chain). The 9 PM term alone fails the same gates
+against the class level on the board's morning rows:
+
+| On the board's alert rows | Class level alone | The 9 PM read (served) |
+|---|---|---|
+| C4 bins 0.1-2 / 2-6 / 6+ in, morning issue (observed 0.010 / 0.139 / 0.605) | 0.129 / 0.243 / 0.275 | 0.086 / 0.189 / 0.234 (6+ in moves away) |
+| T3 closed-or-delayed Brier, morning issue | 0.16676 | 0.18591 (worse) |
+| C2-L against the walk-forward chain (archive) | | 0.19681 against 0.0658 (fails; the capture gap) |
+
+So those gates test the alert-day snow term itself, not only its lead. They were set before any
+score, though, and nothing written after them may stand in for them: the build's lead-time test
+compared the earlier reads with the class level, and against the same day's 9 PM read the 35 h
+read is worse on alert days (read minus 9 PM, Brier, 95% range 0.0065 to 0.0555). A1's gates
+still stand for alert days, which is why an alert day is not moved before 9 PM. Every check on
+the terms (the national and 6-day checks, `district_max`, the class bounds and the advisory
+cap) is unchanged.
+
+**The lead-time scores** (a scratch harness, aggregates only). Every archive label day since
+2018-08 with a forecast at each lead: 1,736 no-alert district-days (130 closed, 71 dates) and
+1,696 advisory and snow warning district-days (1,430 closed, 32 dates). The chance at each lead is
+the served one from that lead's code: on alert days the calibration's own code-to-chance table
+(the archive engine C2 scored), on no-alert days `forecast_adjust.no_alert_chance` under the
+advisory cap. The codes at 8 AM, 1 PM, 7 PM, 9 PM and 1 AM are the forecast history's
+(`ndfd-districts`, samples 0, 5, 11, 13 and 17); those at 8 PM two evenings before, 2 AM and 7 AM
+were read for these days by the pass's own reader (`forecast_live.forecasts` at a fixed moment,
+the runs listed for the night), which gives the history's code at 8 AM on every district-day it
+was checked on (94 of 94). Lead is hours before 7 AM on the school day. These are raw scores;
+the second review's capture-mapped, AUC and shuffled results follow the table.
+
+| Read (lead) | No-alert Brier: read / 9 PM / floor | No-alert log loss: read / 9 PM / floor | Alert Brier: read / 9 PM / class level | Alert log loss: read / 9 PM / class level |
+|---|---|---|---|---|
+| 48 h | no run listed for the day yet: not readable | | | |
+| 8 PM two evenings before (35 h; never served: not yet in the file) | 0.07172 / 0.06978 / 0.07349 | 0.3156 / 0.2884 / 0.3542 | 0.41300 / 0.38469 / 0.42797 | 1.1659 / 1.0771 / 1.2018 |
+| 2 AM the day before (29 h) | 0.07185 | 0.3172 | 0.40689 | 1.1539 |
+| 7 AM the day before (24 h; the same run as 8 AM on every row) | 0.07162 | 0.3206 | 0.38177 | 1.1067 |
+| 1 PM the day before (18 h) | 0.07165 | 0.3213 | 0.37411 | 1.0911 |
+| 7 PM the day before (12 h) | 0.06970 | 0.2869 | 0.38369 | 1.0758 |
+| 9 PM, the snapshot (10 h) | 0.06978 | 0.2884 | 0.38469 | 1.0771 |
+| 1 AM on the day (6 h; not served) | 0.07056 | 0.3013 | 0.43517 | 1.2002 |
+
+- **Raw scores reward any rise on these rows.** Before 9 PM every read beats the floor and the
+  class level in raw Brier and log loss, but these rows are storm-picked (alert days 84% closed,
+  no-alert days 7.5% closed against a 1% floor), so raw scores favor whatever reads higher: the
+  no-alert reads shuffled across rows, which carry no skill, also beat the floor (Brier 0.0730
+  against 0.0735).
+- **On C2's capture map** (class rows' odds times 26.4, as C2 scored them), advisory reads from 7
+  AM to 1 PM the day before score worse than the class level (Brier 0.1804 against 0.1749, log
+  loss 0.543 against 0.523), and so do all alert reads pooled there in Brier (0.1226 against
+  0.1221). At 35 h the pooled alert Brier is 0.1206 against 0.1221 and 0.1159 at 9 PM.
+- **AUC (ranking).** Advisory reads at 24 to 18 h rank worse than the class level (0.62 against
+  0.67); pooled alert reads at 35 h 0.693 against 0.731, and warning reads at 35 h 0.505 against
+  0.683. No-alert reads: 0.60 at 35 h, 0.59 at 29 h, 0.57 at 24 to 18 h, 0.71 at 9 PM.
+- **By season.** The no-alert read is worse than the floor in log loss in at most 1 of 7 seasons
+  (2018 and 2020 to 2025). Pooled alert reads are worse than the class level in 1 to 3 of 7, and
+  warning reads at 35 and 29 h in 4 of 6 seasons with warning rows.
+- **No shrink.** Held out by season (each season's weight picked on the others by log loss, `w`
+  from 0 to 1 by 0.05, the read's term times `w` toward the floor or class level), every held-out
+  season picks `w` = 1 at every lead before 9 PM on no-alert days, and on alert days every season
+  but one at 35 hours (0.45), where the held-out shrunk Brier is worse than none (0.41834 against
+  0.41300). Split by class the picks wander and every one scores worse held out than no shrink.
+- **After 9 PM the snapshot holds**, for a physical reason, not a score: the window counts only
+  snow still to come, so a run read after 9 PM leaves out the snow already on the ground by then,
+  which the 9 PM read counts. (On raw scores the 1 AM read is worse than the 9 PM read; on the
+  capture map it is better, alert 0.108 against 0.116 and advisory 0.144 against 0.164, with a
+  higher AUC, 0.789 against 0.761. Neither is why it holds.)
+- **Limits.** The alert rows are the archive's storm-picked mornings, so their scores compare
+  reads with each other, not with the live closing rate. The archive engine reads the code, not
+  the inches, as C2 did.
+
+**What the build would have served** (the build's own replay, a scratch harness through
+`serve.forecast_file`, aggregates only). Two published passes under the 9 PM rule and under the
+build, with the inputs the files served and NDFD read from AWS by the pass's own reader at the
+pass's minute; the 9 PM arm equals the published Dec 15 file in all 36,454 cells, and Sunday's in
+17,984 of 18,227 (the rest are Missouri's alert days, served on its record since). Sunday Dec 13,
+10:07 AM CST, for Monday: 363 of 17,563 no-alert districts above 1% and 289 of 664 alert
+districts off their level. Tuesday Dec 15, 8:13 AM CST, for Wednesday: 896 of 18,022 no-alert
+districts above 1% and 162 of 205 alert districts moved; Tuesday itself unchanged (9 PM held).
+Every no-alert district with a calm read or no read stayed at 1%. None of this is served:
+
+| State | Mon Dec 14 (Sun 10:07 AM): no-alert above 1%, median / most | Alert moved, median shift | Wed Dec 16 (Tue 8:13 AM): no-alert above 1%, median / most | Alert moved, median shift |
+|---|---|---|---|---|
+| Arkansas | 2 of 243, 6% / 6% | 39 of 47, +7 | | |
+| Colorado | 4 of 186, 4% / 5% | | 10 of 186, 5% / 6% | |
+| Idaho | 36 of 154, 6% / 10% | 32 of 36, -4 | | |
+| Illinois | 37 of 727, 6% / 6% | 102 of 193, -2 | | |
+| Indiana | 8 of 435, 6% / 7% | | 4 of 435, 7% / 7% | |
+| Kansas | 8 of 290, 6% / 6% | | | |
+| Kentucky | | | 39 of 175, 7% / 7% | |
+| Maryland | | | | 1 of 1, +5 |
+| Michigan | 2 of 881, 5% / 5% | | 18 of 837, 5% / 11% | 38 of 44, -3 |
+| Missouri | 36 of 323, 6% / 14% | 5 of 243, +1 | | |
+| Montana | 49 of 324, 5% / 28% | 56 of 70, -2 | 28 of 363, 5% / 9% | 31 of 31, -3 |
+| Nebraska | | | 4 of 273, 5% / 5% | |
+| New York | | | 305 of 1,108, 3% / 5% | |
+| Ohio | | | 228 of 880, 7% / 16% | 91 of 127, +2 |
+| Oklahoma | 49 of 505, 6% / 22% | 20 of 38, +3 | | |
+| Oregon | 3 of 202, 6% / 6% | 3 of 4, -1 | | |
+| Pennsylvania | | | 207 of 753, 4% / 6% | |
+| South Dakota | 1 of 151, 4% / 4% | | 11 of 151, 5% / 6% | |
+| Tennessee | | | 1 of 149, 7% / 7% | |
+| Utah | 121 of 155, 6% / 12% | | | |
+| Virginia | | | 1 of 147, 7% / 7% | |
+| Washington | | 31 of 31, -4 | | |
+| West Virginia | | | 25 of 60, 7% / 7% | 1 of 2, +6 |
+| Wyoming | 5 of 61, 5% / 6% | | 8 of 61, 5% / 6% | |
+| Districts with no state on file | 2 of 172, 5% / 6% | 1 of 2, -4 | 7 of 174, 6% / 6% | |
+
+An alert day's shift is in points from its level (less snow than usual lowers it).
+
+**What is served now.** The same two passes replayed (the same harness, NDFD read afresh) on
+origin as pushed (8687379) and on the docs-only change these results came with give the same
+chance, why and read in every cell: 0 of 36,454 cells differ on Dec 15 and 0 of 18,227 on Dec
+13. For Monday, 0 of 17,563 no-alert districts rise above 1% and 0 of 664 alert districts move
+(the build: 363 and 289); for Wednesday, 0 of 18,022 and 0 of 205 (the build: 896 and 162). The
+origin arm equals the published Dec 15 file in all 36,454 cells. The harness gives each arm only
+the day-after districts the published file shows (its state record bases), so it says nothing of
+the day-after change itself; that change's own replay is in "The day after a winter closing in
+every state".
+
+**Proof.** The 15 tests the build failed (`tests/predict/test_drill.py` 5,
+`test_trial_pass.py` 8 and `test_why_steps.py` 2) pass unchanged: the drill's risk rows B1 (a
+no-alert day with snow forecast shows 1% at 4 PM the day before), C3 (an alert day keeps its class
+level at 8 PM and takes the forecast at 9:30 PM) and B2 (Missouri's record for the day after, 32%
+for Wednesday at 4 PM Tuesday), the stage-1 bytes the trial passes and the storm story publish,
+and the forecast step's `fc` 0 before 9 PM. Every test the build changed or added is as it was
+before it. They guard the 9 PM rule: of the 261 tests in those three files and in
+`test_forecast_adjust.py`, `test_snow_follow.py` and `test_frozen.py`, 26 fail on the build's
+code, and 12 on the code built for the Dec 19 rulings and not served (a no-alert day read from
+midnight Los Angeles time, an alert day at 9 PM), among them the drill's B1 row and its stage-1
+story bytes, the reader's zones before the snapshot and the snow follow's 9 PM arrival.
+
 ## The no-alert read before 9 PM: the test set before any score (Dec 19, 2026)
 
 Two reviews held the Dec 15 change above. The lead's rulings: before the 9 PM snapshot the
@@ -1428,6 +1590,116 @@ against the class level the evening file served:
 
 It ships only if both pass. If either fails it is left out, and the How page and these docs say
 that before 9 PM a no-alert district can read above an advisory district nearby, and why.
+
+### The results (computed Dec 19, 2026, after the test above was committed)
+
+The test above was first committed at 21:36:16 UTC on Dec 19, 2026 (the local reflog time of
+that commit), and the first of its numbers was computed at 21:51 UTC; in this history the
+commit that adds the test alone keeps that time as its author date, and its text is as it was
+committed, byte for byte.
+
+**No lead passes, so nothing changes before 9 PM.** The 1,736 no-alert district-days (130 closed,
+71 dates), each read at every lead on its own clock (the history's code 13 at a sample: none from
+8 AM to 8 PM, 7 at 9 PM and none of them recoverable from an earlier sample; the reads at 31, 30
+and 28 hours found no listed run with a code on 15, 8 and 26 rows, which read the floor):
+
+| Lead (clock the day before) | Brier: read / floor | Log loss: read / floor | AUC (95% season-day interval) | Shuffled 97.5th | Passes |
+|---|---|---|---|---|---|
+| 31 h (midnight) | 0.07152 / 0.07349 | 0.3184 / 0.3542 | 0.577 (0.447 to 0.718) | 0.536 | no: 3, 4 |
+| 30 h (1 AM) | 0.07153 / 0.07349 | 0.3185 / 0.3542 | 0.576 (0.445 to 0.718) | 0.537 | no: 3, 4 |
+| 29 h (2 AM) | 0.07135 / 0.07349 | 0.3148 / 0.3542 | 0.588 (0.460 to 0.732) | 0.537 | no: 3, 4 |
+| 28 h (3 AM) | 0.07135 / 0.07349 | 0.3148 / 0.3542 | 0.589 (0.461 to 0.732) | 0.537 | no: 3, 4 |
+| 27 h (4 AM) | 0.07122 / 0.07349 | 0.3122 / 0.3542 | 0.601 (0.479 to 0.750) | 0.535 | no: 3, 4 |
+| 26 h (5 AM) | 0.07109 / 0.07349 | 0.3116 / 0.3542 | 0.599 (0.471 to 0.750) | 0.536 | no: 3, 4 |
+| 25 h (6 AM) | 0.07163 / 0.07349 | 0.3219 / 0.3542 | 0.562 (0.442 to 0.699) | 0.536 | no: 3, 4 |
+| 24 h (7 AM) | 0.07153 / 0.07349 | 0.3205 / 0.3542 | 0.574 (0.452 to 0.707) | 0.535 | no: 3, 4 |
+| 23 h (8 AM) | 0.07153 / 0.07349 | 0.3205 / 0.3542 | 0.574 (0.452 to 0.707) | 0.535 | no: 3, 4 |
+| 22 h (9 AM) | 0.07153 / 0.07349 | 0.3205 / 0.3542 | 0.574 (0.452 to 0.707) | 0.535 | no: 3, 4 |
+| 21 h (10 AM) | 0.07153 / 0.07349 | 0.3205 / 0.3542 | 0.574 (0.452 to 0.707) | 0.535 | no: 3, 4 |
+| 20 h (11 AM) | 0.07158 / 0.07349 | 0.3215 / 0.3542 | 0.570 (0.448 to 0.699) | 0.535 | no: 3, 4 |
+| 19 h (noon) | 0.07157 / 0.07349 | 0.3213 / 0.3542 | 0.572 (0.449 to 0.701) | 0.534 | no: 3, 4 |
+| 18 h (1 PM) | 0.07157 / 0.07349 | 0.3213 / 0.3542 | 0.572 (0.450 to 0.702) | 0.534 | no: 3, 4 |
+| 17 h (2 PM) | 0.07145 / 0.07349 | 0.3192 / 0.3542 | 0.581 (0.463 to 0.711) | 0.534 | no: 3, 4 |
+| 16 h (3 PM) | 0.07107 / 0.07349 | 0.3129 / 0.3542 | 0.608 (0.472 to 0.738) | 0.534 | no: 3, 4 |
+| 15 h (4 PM) | 0.06955 / 0.07349 | 0.2850 / 0.3542 | 0.728 (0.528 to 0.898) | 0.531 | no: 4 |
+| 14 h (5 PM) | 0.06960 / 0.07349 | 0.2858 / 0.3542 | 0.719 (0.521 to 0.885) | 0.532 | no: 4 |
+| 13 h (6 PM) | 0.06960 / 0.07349 | 0.2858 / 0.3542 | 0.719 (0.521 to 0.885) | 0.532 | no: 4 |
+| 12 h (7 PM) | 0.06960 / 0.07349 | 0.2858 / 0.3542 | 0.718 (0.521 to 0.885) | 0.533 | no: 4 |
+| 11 h (8 PM) | 0.06966 / 0.07349 | 0.2867 / 0.3542 | 0.712 (0.511 to 0.883) | 0.535 | no: 4 |
+| 10 h (9 PM, the snapshot: beside, not tested) | 0.06978 / 0.07349 | 0.2884 / 0.3542 | 0.710 (0.512 to 0.879) | 0.535 |  |
+
+Passes: the numbers of the conditions above that a lead fails (1 and 2 the Brier and log loss
+against the floor, 3 the AUC above 0.5, 4 the AUC above the shuffled read).
+
+A correction to the test's "Leads" paragraph, which stays as committed: midnight Pacific is the
+earliest local hour any zone first holds the day, so it is the longest lead (31 h), not the
+latest. A row in another zone first holds its day at 1 to 3 AM on its own clock (30 to 28 h), so
+the 31 to 29 h reads score rows of those zones at moments they could not have been served. It
+changes no verdict: no lead passed.
+
+- **Conditions 1 and 2** (Brier and log loss below the floor's; on these rows C2's map is the
+  plain scale) hold at every lead from 31 h to 11 h.
+- **Condition 3** (the AUC interval above 0.5) holds only from 4 PM (15 h) to 8 PM (11 h).
+- **Condition 4 fails at every lead**, the 9 PM read included (its interval's lower end 0.512
+  against the shuffled read's 0.535): the 130 closings fall on few dates, so drawing whole dates
+  leaves the interval wide, while a shuffled read's AUC stays near 0.5. An independent check
+  (whole dates repeated, the plain AUC, 500 draws of another seed) gives at 8 PM a lower end of
+  0.509 against a shuffled 0.531, and at 9 PM 0.511 against 0.532: the same verdict.
+- 8 PM (11 h) fails, so no lead has every later lead passing. **The change does nothing before 9
+  PM**: a no-alert day keeps the floor and an alert day its class level until the 9 PM snapshot,
+  as before Dec 15, and the code stops there. The code built for the rulings (a no-alert day read
+  from when the file first holds it, a read only from a listed run with a code for the district)
+  is not served. The owner's request is not met by this change.
+
+**By season** (the read's AUC on each season's no-alert rows; "LL worse" where its log loss is
+worse than the floor's; no AUC where a season's rows have no closing):
+
+| Lead | 2018-19 | 2020-21 | 2021-22 | 2022-23 | 2023-24 | 2024-25 | 2025-26 |
+|---|---|---|---|---|---|---|---|
+| Rows (closed) | 97 (41) | 90 (13) | 168 (23) | 660 (16) | 142 (35) | 330 (2) | 249 (0) |
+| 31 h | 0.57 | 0.86 | 0.48 | 0.40 (LL worse) | 0.56 | 0.89 | n/a |
+| 30 h | 0.57 | 0.86 | 0.47 | 0.40 (LL worse) | 0.56 | 0.89 | n/a |
+| 29 h | 0.60 | 0.86 | 0.47 | 0.40 (LL worse) | 0.56 | 0.89 | n/a |
+| 28 h | 0.62 | 0.86 | 0.47 | 0.40 (LL worse) | 0.56 | 0.89 | n/a |
+| 27 h | 0.62 | 0.86 | 0.49 | 0.39 (LL worse) | 0.56 | 0.93 | n/a |
+| 26 h | 0.62 | 0.87 | 0.49 | 0.38 (LL worse) | 0.56 | 0.93 | n/a |
+| 25 h | 0.52 | 0.87 | 0.49 | 0.38 (LL worse) | 0.56 | 0.93 | n/a |
+| 24 h | 0.52 | 0.87 | 0.49 | 0.41 (LL worse) | 0.56 | 0.93 | n/a |
+| 23 h | 0.52 | 0.87 | 0.49 | 0.41 (LL worse) | 0.56 | 0.93 | n/a |
+| 22 h | 0.52 | 0.87 | 0.49 | 0.41 (LL worse) | 0.56 | 0.93 | n/a |
+| 21 h | 0.52 | 0.87 | 0.49 | 0.41 (LL worse) | 0.56 | 0.93 | n/a |
+| 20 h | 0.51 | 0.87 | 0.49 | 0.41 (LL worse) | 0.56 | 0.93 | n/a |
+| 19 h | 0.51 | 0.87 | 0.49 | 0.41 (LL worse) | 0.56 | 0.93 | n/a |
+| 18 h | 0.51 | 0.87 | 0.49 | 0.41 (LL worse) | 0.56 | 0.93 | n/a |
+| 17 h | 0.52 | 0.87 | 0.49 | 0.42 (LL worse) | 0.56 | 0.93 | n/a |
+| 16 h | 0.52 | 0.87 | 0.49 | 0.42 (LL worse) | 0.66 | 0.97 | n/a |
+| 15 h | 0.61 | 0.86 | 0.49 | 0.48 (LL worse) | 0.99 | 0.97 | n/a |
+| 14 h | 0.60 | 0.86 | 0.50 | 0.46 (LL worse) | 0.99 | 0.97 | n/a |
+| 13 h | 0.60 | 0.86 | 0.50 | 0.46 (LL worse) | 0.99 | 0.97 | n/a |
+| 12 h | 0.60 | 0.86 | 0.50 | 0.46 (LL worse) | 0.99 | 0.97 | n/a |
+| 11 h | 0.60 | 0.86 | 0.50 | 0.44 (LL worse) | 0.99 | 0.97 | n/a |
+| 10 h | 0.60 | 0.87 | 0.52 | 0.44 (LL worse) | 0.91 | 0.97 | n/a |
+
+**Beside the test (not gates).** Mapping every row's odds by 26.4, as the second review did, the
+read is worse than the floor at every lead, 9 PM included (Brier 0.1015 at 9 PM, 0.1057 at 8 PM,
+0.1275 at 8 AM, against 0.0877): the reason C2 maps class rows only. Against the 9 PM read, the
+reads from 4 PM to 8 PM are a little better in Brier (by 0.0001 to 0.0002) and rank a little
+higher (AUC 0.002 to 0.018 more; 0.00246 at 8 PM); every read from 3 PM back to midnight is
+worse (Brier 0.0013 to 0.0019 more, AUC 0.10 to 0.15 less). The one season whose read scores
+worse than the floor in log loss at every lead (2022-23) is worse at 9 PM too.
+
+**The alert-day floor (tried once): left out.** On A1's board rows the rule moves 30
+evening rows (105 school-days), all in the Mountain and Pacific zones, whose evening file
+came before their 9 PM snapshot; the read is the newest run at the file's minute. T3 passes: the
+closed-or-delayed Brier falls from 0.18700 to 0.18543 on the every-closing board and from 0.03098
+to 0.02910 on the winter board. **C4 fails**: the alert rows' bins by NBM forecast snow go from
+0.104 / 0.229 / 0.237 to 0.106 / 0.238 / 0.306 against observed 0.008 / 0.164 / 0.547, so the
+0.1-2 and 2-6 inch bins move away from their observed rates (by 0.0014 and 0.0092) while the 6+
+inch bin moves 0.069 closer. So the floor is left out. Because no no-alert read serves before 9
+PM either, the case it was for does not arise: before 9 PM the forecast raises no no-alert
+district, so none reads above an advisory district nearby on the forecast's account, and the How
+page keeps its words (a no-alert day after a winter closing can still start above an advisory day
+on Missouri's record).
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
@@ -3044,7 +3316,8 @@ Before the reasons are turned on (the lead and the owner):
    terms only from the 21:00 D-1 snapshot on (earlier passes show the base alone), or fit and
    backtest the terms per pass slot from the history's samples 0 to 12, which the artifact
    already holds. (The forecast adjustment of advisory-sane L5 takes the first: it adjusts and
-   reads a day only from its class snapshot on.)
+   reads a day only from its class snapshot on. Dec 19, 2026: still so for every day; an earlier
+   read for no-alert days passed its test at no lead: "An earlier forecast read".)
 9. Old web clients. The web on origin before piece 3, and any cached app bundle older than it,
    words every snow line "... than most storms" with no forecast time ("The forecast has 6 to
    7 inches overnight, more than most storms." for an advisory line, which is false: the storm
@@ -7030,7 +7303,9 @@ Central, Mountain and Pacific zones, so their alert days show the bare class lev
 of the board's 724 alert school-days. A1 would also reverse turn-on items 8 and 10 (no run
 older than the 9 PM calibration serves), so it needed the lead's ruling besides every gate.
 
-**Result: A1 fails.** No model code was written and nothing is behind a flag.
+**Result: A1 fails.** No model code was written and nothing is behind a flag. (Dec 19, 2026:
+these gates still stand for alert days, which is why an alert day is not moved before 9 PM: "An
+earlier forecast read".)
 
 | Gate (set before any score) | Served | A1 | Verdict |
 |---|---|---|---|
