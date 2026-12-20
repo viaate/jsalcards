@@ -1701,6 +1701,71 @@ district, so none reads above an advisory district nearby on the forecast's acco
 page keeps its words (a no-alert day after a winter closing can still start above an advisory day
 on Missouri's record).
 
+## The no-alert read before 4 PM: the forward test set before any 2026-27 score at its leads (Dec 20, 2026)
+
+The lead's rulings of Dec 20, 2026, made on the results of the Dec 19 test above, serve the
+no-alert read from 4 PM the evening before on the school's own clock (lead 15 h) and hold every
+earlier lead until this test passes it. This test was written and committed before any 2026-27
+no-alert district-day was scored at the leads it reads (28 h to 16 h), and before the commit
+that serves the read from 4 PM. 2026-27 board rows (Oct 28 to Dec 4) were scored earlier at the
+evening and 9 PM reads (Snow follow; A1), and nothing the read uses was fit on them. Nothing in
+it is changed after its numbers. It is out of sample: the rows the Dec 19 test scored hold no
+2026-27 district-day, and their last school year (2025-26) holds no closing.
+
+**Rows.** The 2026-27 school year's district-days with no alert class (weather 0) that the
+archive labels give an outcome (`snowlight predict labels`, the builder of the rows the Dec 19
+test scored: no school, delayed or open; unknown left out), from Aug 1, 2026 to the evaluation
+date, in the deployed (contiguous) zones. A row is closed when its outcome is no school. The
+same labels and weather history code as the Dec 19 rows, run on the 2026-27 archive.
+
+**Leads.** Every whole hour from 28 h to 16 h before 7 AM on the school day, on the row's own
+clock (3 AM to 3 PM the day before). 28 h is the longest lead at which every deployed zone's
+file holds the day (midnight Los Angeles time is 3 AM Eastern); 31 to 29 h would be servable in
+some zones only and are not tested. Every row is read at every lead, so each lead scores the
+same rows.
+
+**Codes.** At each lead the pass's own reader with the rules it serves from 4 PM
+(`forecast_live.forecasts` before the class snapshot: the runs listed for the night, the newest
+at most 3 hours old that gives the district a code, else the newest earlier one at most 3 hours
+old that gives one, else no read), at the lead's moment, from NOAA's NDFD archive on AWS (NCEI's
+where AWS has no copy of a run). A row with no read at a lead reads the floor, as a pass with no
+read serves it.
+
+**The read's chance.** As served from 4 PM: `forecast_adjust.no_alert_chance` on the row's
+chance with no read, its code and its zone's window scale, capped at the district's advisory
+class level, rounded and floored as served.
+
+**The criterion, at each lead.** The read's AUC (ties count half) over the lead's rows, with
+2,000 bootstrap draws of school-date clusters (every row of one date drawn together, dates drawn
+with replacement; seed 20261220). The lead passes when the 5th percentile of the drawn AUCs is
+above 0.5.
+
+**When.** Scored once: on April 1, 2027, or as soon as the rows hold 30 distinct dates with a
+closing, whichever comes first. Until then only the count of closing dates is looked at (from the
+labels alone, with no read made or scored).
+
+**The decision.** The no-alert read serves from the longest lead L* of 28 h to 16 h such that
+every lead from L* down to 16 h passes: from 7 AM less L* on the school's clock. If 16 h fails,
+nothing changes, and the read keeps serving from 4 PM. No lead is tested again without a new
+registration.
+
+**Reported beside it, not gates.** At each lead the Brier and log loss of the read and of the
+floor, the AUC's 95% interval, and the same measures at 4 PM to 8 PM (15 h to 11 h) and for the
+9 PM read on the same rows.
+
+**What it needs, and what is kept** (checked Dec 20, 2026):
+
+- **The closings.** The labels builder reads the closings lists the Internet Archive keeps
+  (`archive-captures.yml` fetches them); the live host's history keeps the closings file of every
+  live pass, and the outcome-blind read labels keep each morning's districts with no school in
+  the evidence store. Kept.
+- **The forecast reads at 28 h to 16 h.** Not recorded: a pass reads a no-alert day only from
+  4 PM, and the forecast history's workflow covers 2018-19 to 2025-26. They are read at the
+  evaluation from NOAA's public archive, as the Dec 19 test read its 31 to 24 h reads. The gap,
+  plainly: if NOAA's archives no longer hold this winter's runs by then, the reads cannot be
+  made; a night with no listed run reads the floor at that lead, and the count of such rows is
+  reported with each lead.
+
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
 **Since Nov 4, 2026 no timing serves** (predict-next TIMING-AUTO, the owner's ruling: no timing
