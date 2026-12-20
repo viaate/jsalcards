@@ -75,11 +75,14 @@ jobs:
       - run: npm run check
       - run: npm test
 
-  # The end-to-end suite runs in three jobs side by side, so each stays well
+  # The end-to-end suite runs in four jobs side by side, so each stays well
   # inside the job's time limit as the suite grows. Nearly all of its time is
   # in the desktop project (most phone tests skip themselves), so the desktop
-  # tests are split in two halves and the phone tests run on their own.
-  # A desktop half's tests take about ten minutes; the limit leaves room for a slow setup.
+  # tests are split in three and the phone tests run on their own.
+  # Playwright splits a shard by its count of tests, and a file or describe in mode 'default'
+  # or 'serial' runs whole on one worker, so a long one sets its shard's time on its own.
+  # A desktop third's tests take 10 to 14 minutes on a typical runner and up to about 17 on
+  # the slowest seen; the limit leaves room for a slower one and a slow setup.
   e2e:
     name: e2e (${{ matrix.part }})
     runs-on: ubuntu-24.04
@@ -88,10 +91,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: desktop 1 of 2
-            args: --project=desktop --shard=1/2
-          - part: desktop 2 of 2
-            args: --project=desktop --shard=2/2
+          - part: desktop 1 of 3
+            args: --project=desktop --shard=1/3
+          - part: desktop 2 of 3
+            args: --project=desktop --shard=2/3
+          - part: desktop 3 of 3
+            args: --project=desktop --shard=3/3
           - part: phone
             args: --project=phone
     defaults:

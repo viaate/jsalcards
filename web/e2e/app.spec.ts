@@ -2870,8 +2870,12 @@ async function expectMenuGrid(menu: Locator, row: number, where: string): Promis
 }
 
 test.describe('with data staged', () => {
-  // One build, shared by the tests below, which run in order in one worker.
-  test.describe.configure({ mode: 'default' });
+  // One build in each worker that runs these tests, shared by the tests that worker runs. In
+  // parallel mode, with these hooks, Playwright deals the tests out in one run of them per worker
+  // rather than all to one worker while its shard's other worker waits (a desktop shard's time
+  // was this one run's). Each test makes its own browser context and only reads the build, so
+  // none needs another to have run before it.
+  test.describe.configure({ mode: 'parallel' });
   let root = '';
   let server: PreviewServer | undefined;
   let site = '';
