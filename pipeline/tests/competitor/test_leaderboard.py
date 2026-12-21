@@ -413,6 +413,28 @@ def test_the_file_appends_replaces_what_is_scored_again_and_never_prunes() -> No
     assert [d["day"] for d in json.loads(later)["days"]] == ["2026-12-07", "2026-12-08"]
 
 
+def test_an_issue_on_a_planned_break_day_is_dropped_as_the_truth_no_longer_scores_it() -> None:
+    # A file held from before the truth left out planned break days: Thanksgiving week's Tuesday
+    # and the first day of the winter break beside a school day like any other.
+    now = datetime(2026, 12, 21, 13, tzinfo=UTC)
+    school_day = {(date(2026, 12, 17), "morning"): {"ab": _blocks(5)}}
+    breaks = {
+        (date(2026, 11, 24), "evening"): {"ab": _blocks(6)},
+        (date(2026, 12, 18), "morning"): {
+            "ab": _blocks(7),
+            "ac": {"school_day": {"rows": 1, "models": {"A": [[10, 1, 0]], "C": [[20, 1, 0]]}}},
+        },
+    }
+    held = leaderboard.body_of({**school_day, **breaks}, now - timedelta(days=2))
+    # Nothing new scored this run: the file is written once more, without the break days.
+    after = leaderboard.update(held, {}, now)
+    assert after is not None
+    assert leaderboard.days_of(after) == school_day
+    assert leaderboard.update(after, {}, now) is None
+    # A break day's issue never enters, scored or not.
+    assert leaderboard.update(after, breaks, now) is None
+
+
 @pytest.mark.parametrize(
     "data",
     [

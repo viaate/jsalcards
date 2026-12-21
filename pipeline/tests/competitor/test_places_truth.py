@@ -11,6 +11,7 @@ import pytest
 from snowlight.competitor import places, served, truth
 from snowlight.competitor.truth import Outcome
 from snowlight.directory.points import NO_DISTRICT, encode
+from snowlight.predict.calendar import likely_break
 from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.vocab import Reason, Status
 
@@ -217,6 +218,42 @@ def test_district_outcomes_follow_the_shares_and_the_audience() -> None:
     # A closing for a power outage is not a snow day.
     outage = {k: truth.Shown(Status.CLOSED, int(Reason.POWER_OUTAGE)) for k in (0, 1, 2)}
     assert truth.outcomes(outage, schools, day, audience) == {}
+
+
+def test_a_planned_break_day_gives_no_outcome_as_the_labels_read_none() -> None:
+    # Tuesday of Thanksgiving week 2026: every eligible school of district 1 shown closed and
+    # naming no reason, district 0 shown nothing. The labels read no district that day
+    # (``predict.labels``, ``break``): a closing listed then is mostly a planned day off, and a
+    # quiet list says nothing about the weather. The board's truth leaves both unknown too.
+    directory = _directory()
+    schools = truth.district_schools(directory)
+    audience = {0: date(2026, 11, 2), 1: date(2026, 11, 2)}
+    shown = truth.last_shown(
+        _timeline("2026-11-24", [(k, [(Status.CLOSED, None)]) for k in (0, 1, 2)])
+    )
+    assert all(lit.winter for lit in shown.values())
+    assert truth.outcomes(shown, schools, date(2026, 11, 24), audience) == {}
+    # The same schools a week before, a school day like any other: no school and open.
+    assert truth.outcomes(shown, schools, date(2026, 11, 17), audience) == {
+        0: Outcome.OPEN,
+        1: Outcome.NO_SCHOOL,
+    }
+
+
+def test_the_truth_skips_exactly_the_days_the_labels_skip() -> None:
+    # One shared rule (``calendar.likely_break``), not a copy: every day of a whole school year.
+    day, skipped = date(2026, 8, 1), []
+    while day <= date(2027, 7, 31):
+        assert truth.scored(day) is not likely_break(day), day
+        if not truth.scored(day):
+            skipped.append(day)
+        day = date.fromordinal(day.toordinal() + 1)
+    # Election Day, Veterans Day, the Monday to Wednesday of Thanksgiving week, the winter
+    # break: the days the live board held closings on before this rule.
+    for planned in ("2026-11-03", "2026-11-11", "2026-11-23", "2026-11-25", "2026-12-18"):
+        assert date.fromisoformat(planned) in skipped
+    assert date(2026, 11, 17) not in skipped
+    assert date(2027, 1, 4) not in skipped
 
 
 def test_a_district_is_carried_once_shown_on_two_days_from_its_first() -> None:

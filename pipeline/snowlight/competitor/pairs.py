@@ -316,8 +316,9 @@ PRUNABLE: Final = (f"{ROOT}/days/",)
 delete a file: the pair files only, whose rows the kept rows hold."""
 KEPT_FOR_GOOD: Final = (KEPT_PREFIX, TRIAL_PREFIX, LEADERBOARD_KEY, LEADTIME_KEY)
 """Never pruned: the kept rows, every file of the trial (the only record of C's inputs and
-chances), never rewritten, the leaderboard, whose issues are appended and never dropped, and the
-lead-time file, whose days are too. A test holds them out of :data:`PRUNABLE`."""
+chances), never rewritten, the leaderboard, whose issues are appended and never dropped (but one
+on a planned break day, which the truth does not score), and the lead-time file, whose days are
+too. A test holds them out of :data:`PRUNABLE`."""
 
 
 def kept_key(month: str) -> str:

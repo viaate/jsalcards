@@ -747,6 +747,40 @@ def test_runs_that_count_nothing_are_counted_until_one_counts() -> None:
     )
 
 
+def test_a_held_planned_break_day_is_dropped_and_never_counted_again() -> None:
+    # A file held from before the truth left out planned break days: Dec 15 beside a copy of it
+    # dated Dec 18, the first day of the winter break (``calendar.likely_break``).
+    said: list[str] = []
+    first, _ = _update(None, [_day()])
+    assert first is not None
+    body = json.loads(first)
+    (entry,) = body["days"]
+    body["days"].append({**entry, "day": "2026-12-18"})
+    body["stalled_runs"] = 2
+    held = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
+    assert sorted(leadtime.days_of(held)) == [D15, date(2026, 12, 18)]
+    now = _at("2026-12-21T09:00")
+    passes = Passes(_storm_versions())
+    # Nothing to count (Dec 15's digest is the same; Dec 18's rows, if any, are not counted):
+    # the file is written without Dec 18, its time and stalled runs as held, nothing read.
+    after = leadtime.update(
+        held,
+        [_day(), _day(day=date(2026, 12, 18))],
+        passes,
+        now,
+        clock=lambda: now,
+        say=said.append,
+    )
+    found = leadtime.held_of(after)
+    assert sorted(found.days) == [D15]
+    assert found.days[D15] == leadtime.days_of(first)[D15]
+    assert (found.updated_at, found.stalled_runs) == (body["updated_at"], 2)
+    assert passes.reads == []
+    assert "how early: 1 held days dropped: planned break days" in said
+    # Then nothing is left to drop or count: nothing is written.
+    assert _update(after, [_day()])[0] is None
+
+
 def test_a_first_file_with_nothing_counted_holds_no_day() -> None:
     now = _at("2026-12-17T00:00")
     body = leadtime.update(None, [], Passes([]), now, clock=lambda: now, say=lambda _t: None)

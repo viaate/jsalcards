@@ -28,8 +28,9 @@ the calls there, and close means can tie for AUC): the tests hold the sums to ``
 The file holds aggregates only: no district, school or ZIP code. It is written only when what it
 says changes, and kept for good (:data:`pairs.KEPT_FOR_GOOD`): an issue's comparison scored this
 run replaces the one held (so it follows the board's truth as it stands), and one not scored this
-run is kept as held, so days are appended and never pruned. A file that does not read is never
-written over.
+run is kept as held, so days are appended and never pruned, but for an issue on a planned break
+day, which the truth gives no outcome (:func:`truth.scored`): it is dropped. A file that does not
+read is never written over.
 """
 
 import json
@@ -42,7 +43,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from snowlight.competitor import calibration, pairs, score, trial_score
+from snowlight.competitor import calibration, pairs, score, trial_score, truth
 from snowlight.competitor.trial_board import BoardIssue, same_edition
 from snowlight.competitor.trial_issue import CFile, zulu
 from snowlight.competitor.trial_score import Row
@@ -418,11 +419,16 @@ def merged(
     new: Mapping[Key, Mapping[str, Mapping[str, Block]]],
 ) -> dict[Key, dict[str, dict[str, Block]]]:
     """``held`` with each comparison scored this run in place of its held one: an issue or a
-    comparison not scored this run is kept as held (never pruned)."""
+    comparison not scored this run is kept as held (never pruned), but an issue on a day the
+    truth does not score (a planned break day, :func:`truth.scored`) is dropped."""
     found = {key: dict(value) for key, value in held.items()}
     for key, comparisons in new.items():
         found.setdefault(key, {}).update(comparisons)
-    return {key: {k: dict(v) for k, v in found[key].items()} for key in sorted(found)}
+    return {
+        key: {k: dict(v) for k, v in found[key].items()}
+        for key in sorted(found)
+        if truth.scored(key[0])
+    }
 
 
 def body_of(days: Mapping[Key, Mapping[str, Mapping[str, Block]]], updated: datetime) -> bytes:

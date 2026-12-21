@@ -12,6 +12,12 @@ virtual):
   district (below);
 * **unknown** otherwise (partly shown, or no list known to carry it).
 
+**Planned break days.** On a :func:`~snowlight.predict.calendar.likely_break` day (Election Day,
+Veterans Day, the Monday to Wednesday of Thanksgiving week, 18 December to 3 January and the
+other days off it names) every district is unknown, as the labels' own rule has it
+(:mod:`snowlight.predict.labels`, ``break``): a closing listed then is mostly a planned day off,
+and a quiet list says nothing about the weather (:func:`scored`).
+
 **Which districts a list carries.** The private record of which lists were read each morning
 never leaves the live job, so this uses the archive's audience rule on the public record: a
 district is carried from the first live day the map showed one of its schools, once the map has
@@ -29,6 +35,7 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.competitor.places import Directory
+from snowlight.predict.calendar import likely_break
 from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.vocab import Reason, Status
 
@@ -103,14 +110,24 @@ def carried(days: Mapping[date, set[int]], minimum: int = AUDIENCE_DAYS) -> dict
     return {k: found[0] for k, found in seen.items() if len(found) >= minimum}
 
 
+def scored(day: date) -> bool:
+    """Whether the truth gives any district an outcome on ``day``: not on a planned break day
+    (:func:`~snowlight.predict.calendar.likely_break`, the labels' own rule). What holds earlier
+    results (the leaderboard's issues, the lead-time file's days) drops one on a day it is not."""
+    return not likely_break(day)
+
+
 def outcomes(
     shown: Mapping[int, Shown],
     schools: Iterable[npt.NDArray[np.int64]],
     day: date,
     audience: Mapping[int, date],
 ) -> dict[int, Outcome]:
-    """Each district's outcome on ``day`` (unknown ones left out)."""
+    """Each district's outcome on ``day`` (unknown ones left out; every one on a day the truth
+    does not score, :func:`scored`)."""
     found: dict[int, Outcome] = {}
+    if not scored(day):
+        return found
     for k, members in enumerate(schools):
         total = len(members)
         if not total:

@@ -112,6 +112,20 @@ rule; the private record of which lists were read each morning never leaves the 
 audience is read from the days that are over only, so a day still in progress never changes an
 earlier day's rows. Closings named for flooding, storms, a power outage or fog count neither way.
 
+**Planned days off count neither way.** On a day the labels' own rule reads no district
+(`calendar.likely_break`: the general Election Day, Veterans Day as observed, Columbus Day, the
+Monday to Wednesday of Thanksgiving week, December 18 to January 3, Martin Luther King Jr. Day,
+Presidents' Day and Good Friday), every district is unknown (`truth.scored`, `truth.outcomes`): a
+closing listed then is mostly a planned day off, and a quiet list says nothing about the weather.
+It is the labels' rule itself, not a copy (`predict/labels.py`, `break`; a test holds the two to the
+same days over a whole school year). Before Dec 21, 2026 the board counted those days: on the score
+of Dec 21 (the live host's files, the job's own code), the Monday to Wednesday of Thanksgiving week
+and December 18 held 213 district-days an issue, 41 of them closed, of which 18 had snow or ice in
+the competitor's forecast and none a winter alert on our side. Every consumer of the truth drops
+them: both live boards and the trial's outcomes give them no row, and the leaderboard and the
+lead-time file, which keep what they scored before, drop a held issue or day on such a day
+(`leaderboard.merged`, `leadtime.update`).
+
 **Two live boards.** The lists name no reason for almost every status (Oct 27 to Dec 4, only a
 handful name one: a power outage), so a closing after a flood or a squall line reads like a snow
 day. The live board counts every closing; the winter-weather board (`score.winter_only`) keeps a
@@ -275,7 +289,8 @@ time to prune. Only the pair files may ever be pruned (`pairs.PRUNABLE`): the ke
 file under `v1/competitor/trial/`, the leaderboard and the lead-time file are kept for good
 (`pairs.KEPT_FOR_GOOD`; a test holds the two apart), as the trial's files are the only record of
 C's inputs and chances and the leaderboard's issues and the lead-time file's days are appended,
-never dropped.
+never dropped, but for an issue or day on a planned day off, which the truth no longer scores
+("Planned days off count neither way" above).
 
 It needs `SNOWLIGHT_LIVE_TOKEN` in the `live` environment (the predict job's) and publishes
 nothing without it. It costs nothing: a public repository's runners, public buckets, public
@@ -388,8 +403,10 @@ comparison scored this run replaces the one held, so the file follows the board'
 stands (a later day can widen the audience of an earlier one); an issue or a comparison not scored
 this run (a pair gone, the trial's part or its settings failed) is kept as held; A and B are scored
 whatever the trial does. So days are appended and never pruned (`pairs.KEPT_FOR_GOOD`, a test holds
-it out of `pairs.PRUNABLE`). A held file that does not read is never written over, and nothing in it
-can stop the scoreboard: a failure is logged.
+it out of `pairs.PRUNABLE`), but for an issue on a planned day off, which the truth gives no outcome:
+it is dropped (`leaderboard.merged`; on Dec 21, 2026 that took 12 held issues, Nov 3, Nov 11,
+Nov 23 to 25 and Dec 18, both issues each). A held file that does not read is never written over,
+and nothing in it can stop the scoreboard: a failure is logged.
 
 | key | content |
 |---|---|
@@ -517,7 +534,10 @@ to its nearest tenth of a percent, as on the leaderboard.
 **Counted once.** Reading every version again on every run would take minutes, so a day is counted
 when it first finishes and again only when its digest changes (a later day widened the audience, a C
 file came, the method changed); a day the board no longer holds is kept as held, and days are
-appended and never pruned. A run counts at most 4 days (`leadtime.MAX_DAYS`): the days never counted
+appended and never pruned, but for a planned day off, which the truth gives no outcome: a held one
+is dropped and none is counted (`leadtime.update`; on Dec 21, 2026 that took Dec 18, the one such
+day held, and Nov 23 to 25 are never counted). A run that only drops a day keeps `updated_at` and
+`stalled_runs` as held. A run counts at most 4 days (`leadtime.MAX_DAYS`): the days never counted
 first, newest first, then the days whose digest changed, newest first, at most 2 of them
 (`leadtime.MAX_RECOUNTS`). So a day that has just finished never waits behind the board's truth
 changing older days, which it does often (in 8 of the leaderboard's 11 updates from Dec 10 to 19,
@@ -564,7 +584,8 @@ reaches with the closings counted and their dates. A lead with no row in the com
 number this far ahead". One line says that Who's winning can hold days this tab does not: it keeps
 days it counted under an earlier truth, which the board's current truth gives no rows (on Dec 20 it
 held 8 such days, Oct 29 and 30, Nov 2 to 5 and Nov 10 and 11: 28 district-days with 12 closings,
-none of them here). The page's numbers are held to a golden fixture the pipeline makes
+none of them here; since Dec 21 it drops the two of them that are planned days off, Nov 3 and Nov
+11). The page's numbers are held to a golden fixture the pipeline makes
 (`web/src/admin/tests/fixtures/leadtime-golden.json`: made-up district-days, each case's numbers
 worked out on the rows themselves by a plain walk of the versions), to 1e-12; the pipeline's tests
 check that the fixture is the one it makes (`SNOWLIGHT_WRITE_FIXTURES=1` writes it; run prettier on

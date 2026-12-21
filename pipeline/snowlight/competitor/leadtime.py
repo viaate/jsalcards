@@ -35,9 +35,10 @@ never counted go first, newest first, then days to count again, newest first, at
 :data:`MAX_DAYS` a run of which at most :data:`MAX_RECOUNTS` counted again, read within
 :data:`BUDGET`; the rest wait for the next run. Each day reads the versions of its window
 (:func:`window_of`: the 31 hours before the earliest 7 AM of :data:`ZONES` to the latest). Days
-are appended and never pruned; a held file that does not read is never written over. The file
-also keeps how many runs in a row had days to count and counted none (``stalled_runs``), so the
-job can say so plainly once it is :data:`STALLED` or more.
+are appended and never pruned, but for a held day the truth does not score (a planned break day,
+:func:`truth.scored`), which is dropped; a held file that does not read is never written over. The
+file also keeps how many runs in a row had days to count and counted none (``stalled_runs``), so
+the job can say so plainly once it is :data:`STALLED` or more.
 """
 
 import hashlib
@@ -52,7 +53,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from snowlight.competitor import leaderboard, pairs, score, served
+from snowlight.competitor import leaderboard, pairs, score, served, truth
 from snowlight.competitor.pairs import Issue
 from snowlight.competitor.trial_board import BoardIssue, same_edition
 from snowlight.competitor.trial_issue import CFile, zulu
@@ -622,18 +623,29 @@ def update(  # noqa: PLR0913 - the held file, the days, the versions, the clock 
     max_recounts: int = MAX_RECOUNTS,
     budget: timedelta = BUDGET,
 ) -> bytes | None:
-    """The file to write, or ``None`` when there was nothing to count. A run that had days to
-    count and counted none writes the held days again with one more stalled run (and the time a
-    day was last counted kept); a run that counted a day sets it back to none.
+    """The file to write, or ``None`` when there was nothing to count and nothing to drop. A run
+    that had days to count and counted none writes the held days again with one more stalled run
+    (and the time a day was last counted kept); a run that counted a day sets it back to none. A
+    day the truth does not score (a planned break day, :func:`truth.scored`) is neither counted
+    nor held: a held one is dropped, and a run that only drops days keeps the time and the stalled
+    runs as held.
 
     Raises:
         LeadTimeError: the held file does not read (it is never written over).
     """
     held = held_of(held_file)
-    new, again = waiting(held.days, days)
+    kept = {day: entry for day, entry in held.days.items() if truth.scored(day)}
+    if len(kept) < len(held.days):
+        say(f"how early: {len(held.days) - len(kept)} held days dropped: planned break days")
+    days = [d for d in days if truth.scored(d.day)]
+    new, again = waiting(kept, days)
     if not new and not again:
-        return None if held_file is not None else body_of(held.days, now)
-    work = to_count(held.days, days, max_days, max_recounts)
+        if held_file is None:
+            return body_of(kept, now)
+        if len(kept) == len(held.days):
+            return None
+        return body_of(kept, held.updated_at or now, held.stalled_runs)
+    work = to_count(kept, days, max_days, max_recounts)
     say(
         f"how early: waiting, {len(new)} never counted and {len(again)} to count again; this run "
         f"counts {len(work)} ({', '.join(d.day.isoformat() for d in work)})"
@@ -642,8 +654,8 @@ def update(  # noqa: PLR0913 - the held file, the days, the versions, the clock 
     if not found:
         runs = held.stalled_runs + 1
         say(f"how early: no day counted this run ({runs} in a row)")
-        return body_of(held.days, held.updated_at or now, runs)
-    return body_of({**held.days, **found}, now)
+        return body_of(kept, held.updated_at or now, runs)
+    return body_of({**kept, **found}, now)
 
 
 # --- the measures (the page's, held to these by the golden fixture) ------------------------------
