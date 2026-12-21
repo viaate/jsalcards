@@ -13,7 +13,17 @@ import pytest
 
 from competitor import test_places_truth as fixtures
 from competitor.fakes import FakeReader
-from snowlight.competitor import backtest, blend, cli, pairs, places, score, served
+from snowlight.competitor import (
+    backtest,
+    blend,
+    cli,
+    pairs,
+    places,
+    score,
+    served,
+    trial_board,
+    truth,
+)
 from snowlight.competitor.pairs import Issue
 from snowlight.competitor.rows import Ours, Theirs
 from snowlight.competitor.truth import Outcome
@@ -408,6 +418,40 @@ def test_kept_rows_score_an_issue_whose_pair_is_of_another_edition() -> None:
     assert rows.select(sorted(rows.columns)).equals(frame.select(sorted(frame.columns)))
     board = cli.scoreboard(rows, None, datetime(2026, 12, 9, 12, tzinfo=UTC))
     assert board["live"]["units"]["school_day"]["rows"] == 1
+
+
+def test_kept_rows_of_a_planned_break_day_are_never_scored_again() -> None:
+    # An earlier run kept an issue of another edition (its indexes no longer read) on a day the
+    # truth now leaves out: neither the board, nor the leaderboard's issues, nor the trial's
+    # outcomes read it again. The same rows held for a school day still score.
+    world = _world(fixtures._predictions())
+    pair = cli.pair_for(world, _zips(world), DAY, Issue.MORNING)
+    days, frame = _scored(world, pair)
+    fresh = cli.fresh_issues([pair], days, world.directory)
+    _, files = cli.kept_rows(frame, fresh, world.directory, {"2026-12": None})
+    (kept,) = pairs.kept_from(files[pairs.kept_key("2026-12")])
+    earlier = replace(kept, directory={**kept.directory, "generated_on": "2026-01-01"})
+    start = datetime(2026, 10, 27, tzinfo=UTC)
+    held_day = date(2026, 12, 18)
+    assert truth.scored(DAY)
+    assert not truth.scored(held_day)
+    on_break = {"2026-12": pairs.kept_bytes([replace(earlier, day=held_day)])}
+    rows, written = cli.kept_rows(frame.clear(), set(), world.directory, on_break)
+    assert rows.is_empty()
+    assert written == {}
+    board = cli.board_issues(
+        frame.clear(), set(), world.directory, on_break, start, keep=cli._every_row
+    )
+    assert board == []
+    assert trial_board.kept_by_issue(on_break) == {}
+    on_school_day = {"2026-12": pairs.kept_bytes([earlier])}
+    rows, _ = cli.kept_rows(frame.clear(), set(), world.directory, on_school_day)
+    assert rows.height == 1
+    board = cli.board_issues(
+        frame.clear(), set(), world.directory, on_school_day, start, keep=cli._every_row
+    )
+    assert [(b.day, b.issue, b.rows.height) for b in board] == [(DAY, "morning", 1)]
+    assert list(trial_board.kept_by_issue(on_school_day)) == [(DAY, "morning")]
 
 
 def test_kept_rows_of_a_month_that_does_not_read_are_left_as_they_are() -> None:

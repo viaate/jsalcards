@@ -158,11 +158,17 @@ describe('what the tab says each board and score counts', () => {
     expect(copy.live).toBe('Since launch, every closing');
     // Every closing holds closings no weather forecast can see; the winter board does not.
     expect(copy.counts.live).toContain('no winter weather');
+    // A closing listed for a reason other than winter weather counts neither way (truth.py).
+    expect(copy.counts.live).toContain('counts neither way');
     expect(copy.counts.live_winter).toContain('winter alert or snow or ice');
     // The past winters score the archive's chance, not the chance served today, whose alert days
     // start from the class levels.
     expect(copy.counts.backtest).toContain('not the chance we serve today');
-    expect(copy.archiveRule).toContain('starts from its class level');
+    expect(copy.archiveRule).toContain('starts from its class level and then follows the forecast');
+    // Whole days are left out (calendar.likely_break), with any closing on them.
+    expect(copy.intro).toContain('December 18 to January 3');
+    expect(copy.intro).toContain('with any closing on them');
+    expect(copy.intro).toContain('six one-day holidays');
   });
 
   it('defines the scores table’s rows as score.py counts them, under the table', async () => {
@@ -172,12 +178,14 @@ describe('what the tab says each board and score counts', () => {
     expect(rule?.textContent).toBe(copy.rowsRule);
     expect(table?.parentElement?.nextElementSibling).toBe(rule);
     // A call is a chance of 50% or more (score.THRESHOLD), each issue on its own: the evening
-    // before at 03:00 UTC and the morning of at 11:00 UTC (pairs.ISSUE_UTC).
+    // before at 03:00 UTC and the morning of at 11:00 UTC (pairs.ISSUE_UTC), an hour later on
+    // Eastern clocks while they are on daylight time (from March and in launch week).
     for (const name of [copy.caught, copy.precision, copy.falseAlarms]) {
       expect(copy.rowsRule).toContain(`${name}: `);
     }
     expect(copy.rowsRule).toContain('50% or more');
-    expect(copy.rowsRule).toContain('10 PM ET');
-    expect(copy.rowsRule).toContain('6 AM ET');
+    expect(copy.rowsRule).toContain('10 PM ET (11 PM ET while clocks are on daylight time)');
+    expect(copy.rowsRule).toContain('6 AM ET (7 AM ET on daylight time)');
+    expect(copy.rowsRule).toContain('Brier score: the mean squared gap');
   });
 });

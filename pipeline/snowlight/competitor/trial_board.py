@@ -21,7 +21,7 @@ from typing import Any, Final
 import numpy as np
 import polars as pl
 
-from snowlight.competitor import pairs, trial_issue, trial_score, trial_switch
+from snowlight.competitor import pairs, trial_issue, trial_score, trial_switch, truth
 from snowlight.competitor.pairs import Issue
 from snowlight.competitor.places import Directory
 from snowlight.competitor.trial_issue import CFile, Index
@@ -607,7 +607,8 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
 
 
 def kept_by_issue(held: Mapping[str, bytes | None]) -> dict[tuple[date, str], Kept]:
-    """Each kept issue's stamp and its districts' outcomes, from the month files as held."""
+    """Each kept issue's stamp and its districts' outcomes, from the month files as held; none
+    for an issue on a day the truth does not score (a planned break day, :func:`truth.scored`)."""
     found: dict[tuple[date, str], Kept] = {}
     columns = pairs.KEPT_COLUMNS
     at_k, at_y = columns.index("district"), columns.index("y")
@@ -619,6 +620,8 @@ def kept_by_issue(held: Mapping[str, bytes | None]) -> dict[tuple[date, str], Ke
         except pairs.PairError:
             continue
         for k in kept:
+            if not truth.scored(k.day):
+                continue
             ys = {int(row[at_k]): int(float(row[at_y]) > 0.5) for row in k.rows}  # noqa: PLR2004
             found[(k.day, k.issue)] = Kept(directory=k.directory, y=ys)
     return found

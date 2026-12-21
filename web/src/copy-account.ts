@@ -296,7 +296,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
   },
   competitor: {
     intro:
-      'Our chance beside our competitor’s formula, scored on the same school days against what the districts did. A lower score is better. Planned days off, such as a holiday week or the winter break, count on neither board since launch.',
+      'Our chance beside our competitor’s formula, scored on the same school days against what the districts did. A lower score is better. Days many districts take off as planned are left out of both boards since launch, with any closing on them: December 18 to January 3, the Monday to Wednesday of the November holiday week, and six one-day holidays a year from October to April.',
     live: 'Since launch, every closing',
     live_winter: 'Since launch, winter weather',
     backtest: 'Past winters, the archive’s chance',
@@ -305,7 +305,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     counts: {
       live_winter:
         'Winter weather: a closing or delay counts only on a day with a winter alert or snow or ice in the forecast, beside every day that stayed open. This is what a weather forecast can call.',
-      live: 'Every closing: every closing the lists showed counts, also on days with no winter weather (after a flood, a storm or fog), which no weather forecast can see.',
+      live: 'Every closing: a closing or delay counts on any school day, also with no winter weather in the forecast. A closing listed for another reason, such as a flood or a power cut, counts neither way, but most lists give no reason, so some closings here follow a flood, a storm or fog, which no weather forecast can see.',
       backtest:
         'Past winters: the archive’s own chance, not the chance we serve today, on the storm mornings the archive read.',
     },
@@ -336,7 +336,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     mean: 'Mean chance',
     /** The scores table's rows as score.py counts them (score.calls: a call is a chance of 50% or more). */
     rowsRule:
-      'Every row is one issue, the evening before at 10 PM ET or the morning of at 6 AM ET, with each side’s chance as it stood then, so a closing counts at both. Closings caught at 50%: of the closings, the share whose chance was 50% or more. Calls at 50% that closed: of the chances of 50% or more, the share whose day closed. Calls at 50% that stayed open: those whose day did not close, counted in the unit picked. Ranking: of every closing paired with a day that stayed open, the share where the closing had the higher chance, ties counting half. Brier score and log loss: the gap between each chance and what happened.',
+      'Each day is scored twice, once at each issue: the evening before, at 10 PM ET (11 PM ET while clocks are on daylight time), and the morning of, at 6 AM ET (7 AM ET on daylight time), with each side’s chance as it stood then, so a closing counts at both. Closings caught at 50%: of the closings, the share whose chance was 50% or more. Calls at 50% that closed: of the chances of 50% or more, the share whose day closed. Calls at 50% that stayed open: those whose day did not close, counted in the unit picked. Ranking: of every closing paired with a day that stayed open, the share where the closing had the higher chance, ties counting half. Brier score: the mean squared gap between each chance and what happened. Log loss: the same gap, read so that a confident miss costs far more.',
     weight: 'Schools',
     rows: 'Rows',
     days: 'Days',
@@ -383,7 +383,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       'Each past winter is scored by a fit on the winters before it only. A thin fit had fewer than 1,000 labeled district days to learn from, so its scores say more about that than about our chances.',
     trained: 'Fit on',
     archiveRule:
-      'Far more closed on those mornings than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board. Our side here is the walk-forward chain alone: on an alert day it gives the archive’s own closing rate for that kind of day, while the chance we serve starts from its class level (on most Missouri alert days, from Missouri’s own record) and then follows the forecast. Only the boards since launch score the chance we serve.',
+      'Far more closed on those mornings than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board. Our side here is the walk-forward chain alone: on an alert day it gives the archive’s own closing rate for that kind of day, while the chance we serve starts from its class level and then follows the forecast. Only the boards since launch score the chance we serve.',
     chance: 'Chance',
     bands: 'The competitor’s bands',
     band: 'Number shown',

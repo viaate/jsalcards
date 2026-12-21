@@ -387,7 +387,8 @@ def kept_rows(
     Every issue scored now (``fresh``: its pair and its day's timeline of ``directory``'s
     edition) is kept as it was scored, with that edition's stamp; an issue kept before and not
     scored now (its pair or timeline of an earlier edition, whose indexes no longer read, or its
-    pair gone) is scored from its kept rows, so a directory deploy never empties the live board.
+    pair gone) is scored from its kept rows, so a directory deploy never empties the live board;
+    never one on a day the truth does not score (a planned break day, :func:`truth.scored`).
     ``held``: each month's file as the host holds it, by month; a month whose file does not read
     is neither used nor written (it is logged and left as it is)."""
     by_month, unread = _read_kept(held)
@@ -404,7 +405,7 @@ def kept_rows(
         {"day": k.day, "issue": k.issue, **dict(zip(columns, row, strict=True))}
         for issues in by_month.values()
         for key, k in issues.items()
-        if key not in fresh
+        if key not in fresh and truth.scored(k.day)
         for row in k.rows
     ]
     files = {
@@ -499,7 +500,7 @@ def board_issues(  # noqa: PLR0913 - the board's rows, where they are kept, and 
 ) -> list[trial_board.BoardIssue]:
     """The board's rows of each issue from ``start`` on (``keep``: the winter board's by
     default), with the edition their indexes are of: an issue scored now in the edition in use,
-    and an issue kept before in its own."""
+    and an issue kept before in its own, unless its day is one the truth does not score."""
     winter = keep(fresh_frame)
     found: list[trial_board.BoardIssue] = []
     for day, issue in sorted(fresh):
@@ -514,7 +515,11 @@ def board_issues(  # noqa: PLR0913 - the board's rows, where they are kept, and 
         except pairs.PairError:
             continue
         for k in kept:
-            if (k.day, k.issue) in fresh or pairs.issued_at(k.day, Issue(k.issue)) < start:
+            if (
+                (k.day, k.issue) in fresh
+                or not truth.scored(k.day)
+                or pairs.issued_at(k.day, Issue(k.issue)) < start
+            ):
                 continue
             rows = [
                 {"day": k.day, "issue": k.issue, **dict(zip(columns, r, strict=True))}

@@ -7,6 +7,7 @@ from typing import Any
 import polars as pl
 import pytest
 
+from snowlight.competitor import truth
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.labels import (
     WEATHER_REASONS,
@@ -345,6 +346,28 @@ def test_a_planned_day_off_labels_nothing(day: date) -> None:
         rows = label_day(day, inputs(reads=reads, weather=weather), lit, SETTINGS)
         assert set(outcomes(rows).values()) == {"unknown"}
         assert set(whys(rows).values()) == {"break"}
+
+
+@pytest.mark.parametrize(
+    "day",
+    [
+        date(2026, 11, 17),
+        date(2026, 11, 23),
+        date(2026, 11, 25),
+        date(2026, 12, 18),
+        date(2026, 11, 3),
+    ],
+)
+def test_the_labels_pause_on_exactly_the_days_the_competitor_truth_leaves_out(day: date) -> None:
+    # The competitor board's truth (truth.scored) and the labels leave out the same days: a
+    # school day is labeled, a planned day off is a break.
+    reads = [read("kaaa", f"{day.isoformat()}T13:00:00"), read("kbbb", f"{day}T13:00:00")]
+    weather = {(d, day): WeatherClass.SNOW_WARNING for d in ("d1", "d2", "d3")}
+    closed = {f"s{i}": CLOSED_SNOW for i in range(1, 8)}
+    rows = label_day(day, inputs(reads=reads, weather=weather), closed, SETTINGS)
+    assert rows
+    assert (set(whys(rows).values()) == {"break"}) is (not truth.scored(day))
+    assert ("no_school" in outcomes(rows).values()) is truth.scored(day)
 
 
 def test_likely_break_days_are_never_labeled() -> None:
