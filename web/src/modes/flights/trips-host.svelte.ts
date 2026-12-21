@@ -95,6 +95,10 @@ export class TripsHost {
     const client = this.#client;
     const user = this.#user;
     if (client === null || user === null) return;
+    // A read started before the Google state's turn changed (a return held or finished, a
+    // disconnect) never reads it: two panels can each start a read, and the second can answer
+    // after a finish whose answer is the state (SAFE-R4-B1).
+    const turn = this.#googleTurn;
     this.status = 'loading';
     try {
       const [trips, google] = await Promise.all([client.list(), client.googleConfig()]);
@@ -102,7 +106,8 @@ export class TripsHost {
       this.trips = trips;
       this.google = google;
       this.status = 'ready';
-      if (google.configured && !this.#googleHeld) await this.#readGoogle(client, user);
+      if (google.configured && !this.#googleHeld && turn === this.#googleTurn)
+        await this.#readGoogle(client, user);
     } catch {
       if (user === this.#user) this.status = 'failed';
     }
