@@ -1378,6 +1378,17 @@ test.describe('the admin view with a directory', () => {
     );
     const headline = page.getByTestId('competitor-headline');
     const lead = headline.locator('.tile').first();
+    const copy = adminCopy.competitor;
+    // The tab opens on the winter-weather board, the question our chance answers, each board
+    // with a line saying what it counts and the scores' rows defined under their table.
+    const winter = page.getByRole('button', { name: copy.live_winter, exact: true });
+    await expect(winter).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('competitor-counts')).toHaveText(copy.counts.live_winter);
+    await expect(page.getByTestId('competitor-rows-rule')).toHaveText(copy.rowsRule);
+    // The board of every closing is one click away.
+    await page.getByRole('button', { name: copy.live, exact: true }).click();
+    await expect(winter).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('competitor-counts')).toHaveText(copy.counts.live);
     // The made-up board's gap has a 95% range that holds 0: no side is named ahead, and the
     // side whose score is lower is said beside it.
     await expect(lead.locator('.value')).toHaveText('Not clear');
@@ -1416,13 +1427,14 @@ test.describe('the admin view with a directory', () => {
     await expect(page.getByTestId('competitor-calibration-title')).toHaveText(
       'Calibration, ZIP code days',
     );
-    await page.getByRole('button', { name: 'Since launch, winter weather', exact: true }).click();
+    await winter.click();
     // The winter board drops the delay on a day neither side saw winter weather.
     await expect(headline.locator('.tile').last().locator('.value')).not.toHaveText(
       liveShare ?? '',
     );
     await expect(page.getByTestId('competitor-archive-rule')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Past winters', exact: true }).click();
+    await page.getByRole('button', { name: copy.backtest, exact: true }).click();
+    await expect(page.getByTestId('competitor-counts')).toHaveText(copy.counts.backtest);
     // As in the real archive, the units can disagree: the competitor ahead by ZIP code days,
     // ours by school-days.
     await expect(lead.locator('.label')).toHaveText(
@@ -1807,9 +1819,9 @@ test.describe('the admin view with a directory', () => {
         await page.screenshot({ path: path.join(shots, file), fullPage: true });
       };
       for (const [set, name] of [
-        ['Since launch', 'live'],
-        ['Since launch, winter weather', 'live-winter'],
-        ['Past winters', 'backtest'],
+        [adminCopy.competitor.live_winter, 'live-winter'],
+        [adminCopy.competitor.live, 'live'],
+        [adminCopy.competitor.backtest, 'backtest'],
       ] as const) {
         await page.getByRole('button', { name: set, exact: true }).click();
         await shot(name);

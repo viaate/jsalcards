@@ -3,14 +3,17 @@
   import { accountFormat, adminCopy } from '../copy-account';
   import {
     BANDS,
+    BOARDS,
     SPLITS,
     UNITS,
     dayAhead,
+    openingBoard,
     parseScoreboard,
     relativeGap,
     scoreboardUrl,
     verdictOf,
     type Board,
+    type BoardName,
     type Scoreboard,
     type SplitName,
     type UnitName,
@@ -26,11 +29,10 @@
 
   let { app }: Props = $props();
 
-  type Set = 'live' | 'live_winter' | 'backtest';
-  const SETS: readonly Set[] = ['live', 'live_winter', 'backtest'];
-
   let board = $state<Scoreboard | null | undefined>(undefined);
-  let set = $state<Set>('live');
+  let set = $state<BoardName>('live_winter');
+  /** Whether the admin picked a board: a refresh keeps it while it has rows. */
+  let picked = false;
   let unit = $state<UnitName>('school_day');
   let split = $state<SplitName>('alert');
 
@@ -53,7 +55,7 @@
     } catch {
       board = null;
     }
-    if (board !== null && board.live === null && board.backtest !== null) set = 'backtest';
+    if (board !== null && (!picked || board[set] === null)) set = openingBoard(board);
   }
 
   let started = false;
@@ -91,7 +93,7 @@
   {:else}
     <div class="controls">
       <div class="segments" role="group" aria-label={copy.set}>
-        {#each SETS as name (name)}
+        {#each BOARDS as name (name)}
           <button
             type="button"
             class="button"
@@ -99,6 +101,7 @@
             aria-pressed={set === name}
             onclick={() => {
               set = name;
+              picked = true;
             }}>{copy[name]}</button
           >
         {/each}
@@ -114,6 +117,7 @@
       <span class="muted stamp">{copy.scored} {accountFormat.when(board.generatedAt)}</span>
     </div>
 
+    <p class="muted intro" data-testid="competitor-counts">{copy.counts[set]}</p>
     {#if set === 'backtest'}
       <p class="muted intro" data-testid="competitor-archive-rule">{copy.archiveRule}</p>
     {/if}
@@ -219,6 +223,7 @@
           </tbody>
         </table>
       </div>
+      <p class="muted intro rows-rule" data-testid="competitor-rows-rule">{copy.rowsRule}</p>
 
       <h4>{copy.split}</h4>
       <label class="split"
@@ -476,6 +481,10 @@
 
   .refresh {
     margin-top: 16px;
+  }
+
+  .rows-rule {
+    margin-top: 8px;
   }
 
   h4 {

@@ -141,6 +141,21 @@ export interface Scoreboard {
   readonly trial: Trial | null;
 }
 
+/** The scoreboard's three boards. */
+export type BoardName = 'live' | 'live_winter' | 'backtest';
+/** The tab's board buttons, the one it opens on when it has rows first. */
+export const BOARDS: readonly BoardName[] = ['live_winter', 'live', 'backtest'];
+
+/**
+ * The board the tab opens on: the winter-weather board when it has rows, as winter weather is
+ * what our chance answers; else the board on every closing, or the past winters' when only they
+ * scored (docs/competitor.md, "The admin view").
+ */
+export function openingBoard(board: Scoreboard): BoardName {
+  if (board.live_winter !== null) return 'live_winter';
+  return board.live === null && board.backtest !== null ? 'backtest' : 'live';
+}
+
 /** The trial's 8 measures, in the rule's order. */
 export type TrialMeasure =
   'auc' | 'brier' | 'ece' | 'prec50' | 'fa_at_a_recall' | 'prec90' | 'prec99' | 'log_loss';

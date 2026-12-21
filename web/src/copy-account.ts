@@ -296,11 +296,19 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
   },
   competitor: {
     intro:
-      'Our chance beside our competitor’s formula, scored on the same school days against what the districts did. A lower score is better. Winter weather keeps a closing only on a day with a winter alert or snow or ice in the forecast.',
-    live: 'Since launch',
+      'Our chance beside our competitor’s formula, scored on the same school days against what the districts did. A lower score is better. Planned days off, such as a holiday week or the winter break, count on neither board since launch.',
+    live: 'Since launch, every closing',
     live_winter: 'Since launch, winter weather',
-    backtest: 'Past winters',
+    backtest: 'Past winters, the archive’s chance',
     set: 'Which days',
+    /** What each board counts, in the line under the buttons. */
+    counts: {
+      live_winter:
+        'Winter weather: a closing or delay counts only on a day with a winter alert or snow or ice in the forecast, beside every day that stayed open. This is what a weather forecast can call.',
+      live: 'Every closing: every closing the lists showed counts, also on days with no winter weather (after a flood, a storm or fog), which no weather forecast can see.',
+      backtest:
+        'Past winters: the archive’s own chance, not the chance we serve today, on the storm mornings the archive read.',
+    },
     ahead: 'Ahead',
     ours: 'Ours',
     theirs: 'Competitor',
@@ -326,6 +334,9 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     precision: 'Calls at 50% that closed',
     falseAlarms: 'Calls at 50% that stayed open',
     mean: 'Mean chance',
+    /** The scores table's rows as score.py counts them (score.calls: a call is a chance of 50% or more). */
+    rowsRule:
+      'Every row is one issue, the evening before at 10 PM ET or the morning of at 6 AM ET, with each side’s chance as it stood then, so a closing counts at both. Closings caught at 50%: of the closings, the share whose chance was 50% or more. Calls at 50% that closed: of the chances of 50% or more, the share whose day closed. Calls at 50% that stayed open: those whose day did not close, counted in the unit picked. Ranking: of every closing paired with a day that stayed open, the share where the closing had the higher chance, ties counting half. Brier score and log loss: the gap between each chance and what happened.',
     weight: 'Schools',
     rows: 'Rows',
     days: 'Days',
@@ -372,7 +383,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       'Each past winter is scored by a fit on the winters before it only. A thin fit had fewer than 1,000 labeled district days to learn from, so its scores say more about that than about our chances.',
     trained: 'Fit on',
     archiveRule:
-      'Past winters: the lists were read on storm mornings, so far more closed than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board. Our side here is the walk-forward chain alone, without the forecast adjustment and the snow amount term the chance we serve adds, so only the boards since launch score the chance we serve.',
+      'Far more closed on those mornings than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board. Our side here is the walk-forward chain alone: on an alert day it gives the archive’s own closing rate for that kind of day, while the chance we serve starts from its class level (on most Missouri alert days, from Missouri’s own record) and then follows the forecast. Only the boards since launch score the chance we serve.',
     chance: 'Chance',
     bands: 'The competitor’s bands',
     band: 'Number shown',

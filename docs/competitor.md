@@ -152,11 +152,17 @@ so its closing share is far above a normal winter's. Only aggregate scores are c
 (`pipeline/data/competitor/backtest.json`): no ZIP-day row and no count of the days any ZIP code
 closed.
 
-**The archive does not score the chance we serve.** Its "ours" is the walk-forward chain alone:
-it lacks the served forecast adjustment and the snow amount term (`docs/predict.md`, "The
-forecast adjustment" and "The snow amount term"), so it says how the chain's chance compares, not
-how the served chance does. The live boards are the only measure of the chance we serve; the
-admin view's past winters' rule line says the same.
+**The archive does not score the chance we serve.** Its "ours" is the walk-forward chain alone,
+the class levels off: on an alert day it gives the archive's own closing rate for that kind of day
+(the archive was read on storm mornings, so 74% to 95% on an alert day), where the served chance
+starts from its class level (`docs/predict.md`, "The storm-class levels"; on most Missouri alert
+days Missouri's own record, "Missouri's alert days from its own record") and then follows the
+forecast (the forecast adjustment, the snow amount term and snow follow). So it says how the
+chain's chance compares, not how the served chance does: on the 25 alert district-days of the live
+board to Dec 11 the chain gave 0.82 on average and the served chance 0.18 at the evening issue
+(a replay of both on the same inputs). The live boards are the only measure of the chance we serve;
+the admin view's past winters' button and lines say the same ("Past winters, the archive's
+chance").
 
 - **Ours** is `predict backtest`'s walk-forward chance: each test season fit on the seasons before
   it only, on the labels' whole-archive rule. It is the chain's chance per district and weather
@@ -307,13 +313,30 @@ tab reads `v1/competitor/scoreboard.json` beside the chances on the live root (t
 only for the admin, outside the page's first script): who is ahead and by how much (the Brier
 scores, their gap and its 95% range, the days and schools), each side's scores per unit, the
 breakdowns, calibration, the competitor's bands, how many ZIP codes each side wins and where the
-competitor gains most, the day-by-day table, and the worst misses. "Since launch" is the live board,
-"Since launch, winter weather" the winter-weather board, "Past winters" the archive's (with its rule
-in a line under the buttons, which also says that our side there is the walk-forward chain without
-the served forecast terms; split by winter, each past winter shows what its fit was trained on, and
-a thin fit is flagged). "School-days, a closing or a delay" scores our chance of either against the
-competitor's one number, whose bands mix delays and closings. The calibration table is of the unit
-picked.
+competitor gains most, the day-by-day table, and the worst misses. The buttons are "Since launch,
+winter weather" (the winter-weather board), "Since launch, every closing" (the live board) and "Past
+winters, the archive's chance" (the archive's), each with a line under them saying what it counts.
+The tab opens on the winter-weather board when it has rows, as winter weather is the question our
+chance answers, with the board of every closing one click away: that board also counts closings on
+days with no winter weather (after a flood, a storm or fog), which no weather forecast can see
+(`competitor.openingBoard`; with no winter rows it opens on every closing, or on the past winters
+when neither live board has rows, as before; a board the admin picked stays picked across a refresh
+while it has rows). The past winters' lines say that our side there is the archive's chance, the
+walk-forward chain alone, not the chance we serve today: on an alert day the archive's closing rate
+for that kind of day, where the served chance starts from its class level and then follows the
+forecast; split by winter, each past winter shows what its fit was trained on, and a thin fit is
+flagged. "School-days, a closing or a delay" scores our chance of either against the competitor's
+one number, whose bands mix delays and closings. The calibration table is of the unit picked.
+
+A line under the scores table says what its rows count, as `score.py` does: every row is one issue,
+the evening before (03:00 UTC, 10 PM Eastern) or the morning of (11:00 UTC, 6 AM Eastern), with each
+side's chance as it stood then (ours the last published file at or before it), so a closing counts
+at both; **closings caught at 50%** is the share of the closings (by the unit's weight) whose chance
+was 50% or more (`score.calls`, `score.THRESHOLD`); **calls at 50% that closed** the share of the
+chances of 50% or more whose district closed; **calls at 50% that stayed open** the weight of those
+that did not (open or delayed: schools, ZIP codes or districts, by the unit); **ranking** the AUC
+(each closing against each day that stayed open, ties half); the Brier score and log loss the gap
+between chance and outcome (log loss with chances held to 1% to 99%).
 
 Below them, "The trial beside the chance without it" (`CompetitorTrial.svelte`) reads the
 scoreboard's `trial` key and says A, B and C only, under the legend "A: the chance without the
