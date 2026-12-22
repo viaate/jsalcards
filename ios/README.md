@@ -202,7 +202,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 536 today: 535 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 537 today: 536 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1954,6 +1954,12 @@ is kept whole, read and written off the main thread.
   later in the day still reads the file.
 - With a record kept, nothing would read the site's list, which names the live roots: it is read once a launch, after the
   closings file.
+
+**A whole week, by the minute** (`KeptWeekTests`). A made-up school's closings are posted, changed and taken back over a week with a new
+directory in the middle, and several phones live through it: the app opened, put away and ended at any
+step, a copy on its way to the disk lost with it, on a good, a slow and a silent network and on none, with the phone's clock set back for
+some launches. At every step and every minute the page is compared with an oracle written in that file from the rules
+above alone, which calls none of the app's rules. 60 such weeks were walked when it was written; CI walks the first three.
 
 ## A network that blocks the live host (R36d)
 
