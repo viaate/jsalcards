@@ -330,6 +330,20 @@ final class MapTapTests: XCTestCase {
             schools.add(HomeSchool(id: "99999900000\(number)"))
         }
         XCTAssertEqual(try offered(9, schools), ["Home school, opens first"], "no room for a sixth")
+
+        // With every saved school lost from the directory Pick is back, over the country's map: a school
+        // saved there would be the home school, and My School is not to be opened.
+        var lost = ChosenSchools()
+        lost.choose(HomeSchool(id: "999999000001"))
+        lost.hear(DirectoryWord(lost: HomeSchool(id: "999999000001")))
+        XCTAssertTrue(lost.allLost)
+        XCTAssertEqual(try offered(1, lost), ["Home school, opens first"])
+        XCTAssertEqual(try offered(0, lost), ["Home school, opens first"], "back in the directory, before it is looked for")
+        // With another saved that is there, that one is home, and the lost one can be home again.
+        lost.add(HomeSchool(id: "999999000002"))
+        XCTAssertEqual(try offered(1, lost), ["My School"])
+        XCTAssertEqual(try offered(0, lost), ["Home school, opens first"])
+        XCTAssertEqual(try offered(2, lost), ["Home school, opens first", "Add a school"])
     }
 
     // Its place --------------------------------------------------------------------------------

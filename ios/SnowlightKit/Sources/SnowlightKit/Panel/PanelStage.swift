@@ -35,6 +35,10 @@ struct PanelStage<Content: View>: View {
     let foot: CGFloat
     let content: Content
 
+    /// Whether the panel at the window's foot has been taken off its rest: the map then reaches the
+    /// window's foot, and stays so, since the panel is still on its way when it is let go.
+    @State private var isFree = false
+
     init(
         place: PanelPlace,
         shape: PanelShape,
@@ -59,7 +63,7 @@ struct PanelStage<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            MapWindow(place: place, callout: callout, marker: marker)
+            MapWindow(place: place, callout: callout, marker: marker, isFree: isFree)
             if let floating = place.floating {
                 GlassPanel(floating: floating, kept: kept) {
                     content
@@ -69,8 +73,26 @@ struct PanelStage<Content: View>: View {
                         .padding(.bottom, CGFloat(FloatingPlace.foot))
                 }
             } else {
-                RestingPanel(place: place, shape: shape, size: size, insets: insets, kept: kept, foot: foot, content: content)
+                RestingPanel(
+                    place: place,
+                    shape: shape,
+                    size: size,
+                    insets: insets,
+                    kept: kept,
+                    foot: foot,
+                    leaves: showAll,
+                    content: content
+                )
             }
+        }
+    }
+
+    /// The map reaches the window's foot from here on: at once, in no step of the panel's own way down.
+    private func showAll() {
+        var atOnce = Transaction()
+        atOnce.disablesAnimations = true
+        withTransaction(atOnce) {
+            isFree = true
         }
     }
 }
@@ -84,6 +106,8 @@ private struct RestingPanel<Content: View>: View {
     let insets: EdgeInsets
     let kept: KeptScroll
     let foot: CGFloat
+    /// Called as the panel is taken down from its rest.
+    let leaves: () -> Void
     let content: Content
 
     /// Whether the panel is let down, and where a finger has its top edge; nil while none does.
@@ -120,6 +144,9 @@ private struct RestingPanel<Content: View>: View {
                 settle: { height in stand(height, in: heights) }
             )
         )
+        .onChange(of: Double(top) > heights.highest) {
+            leaves()
+        }
     }
 
     /// Stands the panel at a height. Let down, it shows its first rows, wherever its page was.

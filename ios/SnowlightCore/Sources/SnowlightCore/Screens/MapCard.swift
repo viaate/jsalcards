@@ -111,8 +111,8 @@ public struct MapCard: Equatable, Sendable {
 
 /// What a card offers for its school, in the words the app already has for the same: the home
 /// school opens My School; any other can be made the home school, and saved while it is not and
-/// there is room. With no school picked yet, the first one saved would be the home school, so only
-/// that is offered.
+/// there is room. With no school picked yet, or with every saved one lost from the directory, Pick is
+/// what is seen and the first one saved would be the home school, so only that is offered.
 public struct MapCardOffers: Equatable, Sendable {
     /// Opens My School: the school is the home school.
     public let opens: ShownText?
@@ -128,10 +128,11 @@ public struct MapCardOffers: Equatable, Sendable {
             asSaved = nil
             return
         }
-        let isHome = school == schools.home
+        let home = schools.allLost ? nil : schools.home
+        let isHome = school == home
         opens = isHome ? AppWords.mySchool : nil
         asHome = isHome ? nil : SearchModel.asHome
-        asSaved = isHome || schools.home == nil || schools.holds(school) || schools.isFull ? nil : SearchModel.asSaved
+        asSaved = isHome || home == nil || schools.holds(school) || schools.isFull ? nil : SearchModel.asSaved
     }
 }
 

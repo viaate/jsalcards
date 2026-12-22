@@ -45,6 +45,9 @@ struct MapWindow: View {
     /// the chance's where the chance leads (route step 6), the plain one where nothing is posted
     /// (route step 9), and none otherwise.
     let marker: MySchoolModel.CalloutForm?
+    /// Whether the panel at the window's foot has been taken off its rest, so that the map shows
+    /// under where it stood (Panel/PanelStage.swift).
+    var isFree: Bool = false
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.mapBehind) private var mapBehind
@@ -60,7 +63,7 @@ struct MapWindow: View {
             // The live map, once the school's place on it is known, and on the open Duo from the
             // start (Map/SchoolMap.swift).
             if let host = mapBehind {
-                SchoolMap(host: host, place: place)
+                SchoolMap(host: host, place: place, isFree: isFree)
             }
             // Under the system's time at the top; on the open Duo, whose time stands at the side
             // and whose panel floats, there is none (duo/NOTES.md, round 6b, change 9).

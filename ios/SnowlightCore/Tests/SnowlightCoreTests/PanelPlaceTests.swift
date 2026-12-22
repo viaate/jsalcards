@@ -182,4 +182,21 @@ final class PanelPlaceTests: XCTestCase {
             XCTAssertEqual(place.rest + above + gap + card, bottom, "\(shape), details \(known)")
         }
     }
+
+    /// The map behind a panel at rest ends a little below the panel's top edge, far above where the panel
+    /// stands when it is let down; from then on it is drawn to the window's foot.
+    func testTheMapReachesTheFootOnceThePanelIsLetDown() throws {
+        let phone = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: .statusOnly, windowHeight: 874, bottomInset: 83, safeWidth: 402))
+        let foot = try XCTUnwrap(phone.mapFoot(shape: .bottomBar, isFree: false))
+        XCTAssertEqual(foot, phone.rest + 76)
+        XCTAssertLessThan(foot, PanelHeights.resting(at: phone.rest, windowHeight: 874, bottomInset: 83, peek: PanelHeights.peek).lowest)
+        XCTAssertNil(phone.mapFoot(shape: .bottomBar, isFree: true))
+        // The closed Duo's two layouts, and the open one, where the panel floats.
+        let closed = try XCTUnwrap(panelPlace(shape: .outsideUnder, rest: .statusOnly, windowHeight: 678, bottomInset: 34, safeWidth: 382))
+        XCTAssertEqual(closed.mapFoot(shape: .outsideUnder, isFree: false), closed.rest + 76)
+        XCTAssertNil(closed.mapFoot(shape: .outsideUnder, isFree: true))
+        XCTAssertNil(closed.mapFoot(shape: .outsideBeside, isFree: false))
+        let floating = try XCTUnwrap(floatingPlace(widthClass: .regular, windowWidth: 951, windowHeight: 669, top: 0, leading: 0, trailing: 84))
+        XCTAssertNil(PanelPlace(floating: floating, windowWidth: 951, windowHeight: 669, trailing: 84).mapFoot(shape: .bottomBar, isFree: false))
+    }
 }

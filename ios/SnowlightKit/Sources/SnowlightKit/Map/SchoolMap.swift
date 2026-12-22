@@ -7,9 +7,10 @@
 // it hear a tap, on a school's light or dot, whose card then opens beside the panel
 // (MySchool/MapWindow.swift). It reaches a little below the panel's top edge, so the
 // panel's round corners have map behind them, and no farther: what the panel covers is never
-// drawn. On the closed iPhone Duo Beside the map, where the panel stops at the system's side
-// controls, it runs on under them to the window's foot, as the Duo's drawings have it; and on the
-// open one, where the panel floats over it, it fills the window.
+// drawn. Once the panel has been let down it runs on to the window's foot (PanelPlace.mapFoot). On
+// the closed iPhone Duo Beside the map, where the panel stops at the system's side controls, it
+// runs on under them to the window's foot, as the Duo's drawings have it; and on the open one, where
+// the panel floats over it, it fills the window.
 //
 // The root view hands it down through the environment once the school's place is known; until
 // then, and on every launch of the picture tour, both pages keep the map's plain ground
@@ -24,6 +25,8 @@ import SwiftUI
 struct SchoolMap: View {
     let host: MapHost
     let place: PanelPlace
+    /// Whether the panel has been taken off its rest since the page was made.
+    let isFree: Bool
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -44,14 +47,9 @@ struct SchoolMap: View {
 
     /// How far down the map reaches; nil for the whole window.
     private var height: CGFloat? {
-        if place.floating != nil {
-            return nil
-        }
         let widthClass: WidthClass = sizeClass == .regular ? WidthClass.regular : WidthClass.compact
-        if panelShape(outsideScreen: outsideScreen, widthClass: widthClass) == PanelShape.outsideBeside {
-            return nil
-        }
-        return CGFloat(place.rest + 2 * Bands.length(Band.panelCorner))
+        let shape: PanelShape = panelShape(outsideScreen: outsideScreen, widthClass: widthClass)
+        return place.mapFoot(shape: shape, isFree: isFree).map { foot in CGFloat(foot) }
     }
 
     /// Where the map stands here, once the room has its size.

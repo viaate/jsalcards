@@ -191,7 +191,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 437 today: 436 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 438 today: 437 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 29 today, since they run on the `ui` job only). A test asks
@@ -1904,7 +1904,8 @@ it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 - My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map
   view. The page shown last holds it, and only the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
   map from the other only while it is shown, and news for a page behind the tabs changes nothing on
-  the page shown. The map ends just below the panel's top edge, but on the closed Duo Beside the
+  the page shown. The map ends just below the panel's top edge until the panel is first let down, and
+  from then on reaches the window's foot (`PanelPlace.mapFoot`); but on the closed Duo Beside the
   map, where it runs on under the system's side controls to the window's foot, and on the open Duo,
   where it fills the window.
 - No work over the schools is done on the main thread, which is handed the finished model; and the
@@ -1931,7 +1932,8 @@ schools are not drawn. On the Map tab the chosen school has its marker and no ca
 **A tap on a school** (lead ruling R37). A tap on a school's light, or near it, opens its card over the
 map's foot: its name, its town and its district, its status for the day the map shows or its chance,
 that day, and what Search offers for it in the same words, the home school (which goes on to My
-School) or a saved one; for the home school itself, "My School". The rules:
+School) or a saved one; for the home school itself, "My School". Over Pick, with no school picked or every saved one no longer
+listed, it offers the home school alone: a school saved there would be the home school. The rules:
 
 - *Which school*, as the site finds it (`web/src/map/school-taps.ts`): a mark is in reach within 16
   points of its edge, the site's own reach for a finger. The marks are the lights, at every zoom, and
@@ -1959,7 +1961,8 @@ School) or a saved one; for the home school itself, "My School". The rules:
   VoiceOver goes to it as it opens and says its words once they are had.
 - *On the open Duo* the map fills the display on every page, so there a tap works behind the panels of
   My School, Call it, Settings, Pick and Search too; that map is still moved by no hand, and the home
-  school, whose page lies beside it, opens no card there. On every other phone the map behind My
+  school opens no card where the map stands at it, whose page then lies beside it; on the whole
+  country behind Search it does, with "My School". On every other phone the map behind My
   School is a picture.
 
 **What proves it.** The core tests and golden files on every machine; the two styles, which

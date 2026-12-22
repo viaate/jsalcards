@@ -222,6 +222,12 @@ final class MapHost {
         watch.apply()
     }
 
+    /// Whether the page that shows the map has the chosen school's own page beside it, at whose marker
+    /// the map stands; not where the page shows the whole country.
+    var isAtSchool: Bool {
+        watch.marker != nil
+    }
+
     /// Whether the person asked for less motion, as the slot that shows the map hears it.
     @MainActor
     func keepStill(_ still: Bool) {

@@ -252,10 +252,12 @@ final class MapFeed: ObservableObject {
 
     // A tap -------------------------------------------------------------------------------
 
-    /// A tap on one of the maps: the school it means, if any, opens its card. My School's panel has
-    /// the home school's own page, so behind a panel that one is left out.
+    /// A tap on one of the maps: the school it means, if any, opens its card. Where the map stands at
+    /// the home school, behind a panel, that one is left out: its marker is drawn there, over its page's
+    /// own map. On the whole country, behind Search, its light opens its card as any other's.
     private func tap(at spot: MapPlace, zoom: Double, on page: MapHost.Place) {
-        cards.tap(live.tapped(at: spot, zoom: zoom, among: points, skipsHome: page == MapHost.Place.panel), on: page)
+        let atSchool: Bool = page == MapHost.Place.panel && panel?.isAtSchool == true
+        cards.tap(live.tapped(at: spot, zoom: zoom, among: points, skipsHome: atSchool), on: page)
     }
 
     /// What the open card asks for: the files now had, a school's record, and its ring on the map.

@@ -107,6 +107,20 @@ public struct PanelPlace: Equatable, Sendable {
     }
 }
 
+extension PanelPlace {
+    /// How far down the window the map behind the panel is drawn; nil for all of it. A panel at rest
+    /// hides what is under it, so the map ends a little below its top edge, where its two round corners
+    /// have map behind them. It is drawn whole where the panel floats over it, where the panel stops at
+    /// the system's side controls (Beside the map), and from the moment the panel is first taken off its
+    /// rest (`isFree`, PanelHeights.swift): let down, it leaves the map free to its lowest place.
+    public func mapFoot(shape: PanelShape, isFree: Bool) -> Double? {
+        if floating != nil || isFree || shape == PanelShape.outsideBeside {
+            return nil
+        }
+        return rest + 2 * Bands.length(Band.panelCorner)
+    }
+}
+
 /// The least room over the callout, in points: ours. The draft's own is 10 (H:15, the details
 /// form on the iPhone 17 Pro: the callout at 72 under a safe area from 62).
 private let leastOverCallout = 8.0
