@@ -49,8 +49,9 @@ struct RecordNearby: Equatable {
     let lat: Double
 }
 
-/// A school's record (details.ts `SchoolRecord`), with S3's two shown names.
-struct SchoolRecord: Equatable {
+/// A school's record (details.ts `SchoolRecord`), with S3's two shown names. Public as
+/// `ClosingsFile` is: the type, not what it holds.
+public struct SchoolRecord: Equatable, Sendable {
     let id: String
     /// The school's position in the directory.
     let index: Int

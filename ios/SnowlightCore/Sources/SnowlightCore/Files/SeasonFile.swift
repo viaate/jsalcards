@@ -15,8 +15,8 @@ let seasonGraceMs: Int64 = hourMs
 /// The most days a count may hold (`MAX_DAYS`).
 private let maxDays: Double = 366
 
-/// live/season.json, checked.
-struct SeasonFile: Equatable {
+/// live/season.json, checked. Public as `ClosingsFile` is: the type, not what it holds.
+public struct SeasonFile: Equatable, Sendable {
     let season: String
     let since: String
     let through: String
@@ -28,6 +28,11 @@ struct SeasonFile: Equatable {
     let delayed: [Int]
     let remote: [Int]
     let earlyDismissal: [Int]
+
+    /// The file in a read's bytes, checked; nil for bytes the site would not read as one.
+    public static func decode(_ data: Data) -> SeasonFile? {
+        return parseSeason(JSONValue.read(data))
+    }
 }
 
 /// A school's days this school year (copy-season.ts `SeasonDays`).

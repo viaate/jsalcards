@@ -23,7 +23,9 @@
 //       and a view laid out by the device's screen, idiom or orientation, or by a length
 //       the size of a screen;
 //   (c) impurity in SnowlightCore: the device's clock or zone, the process's environment,
-//       the network, a formatter, a pattern engine, a crash path, any import but
+//       the network (but for the site's data folder, written once in Files/SiteFiles.swift,
+//       which makes the site's file names below it in one form and reads none of them), a
+//       formatter, a pattern engine, a crash path, any import but
 //       Foundation; in the kit and the app, the device's clock and zone read anywhere but in
 //       Net/DeviceClock.swift and there in any but its three forms, and the network named
 //       anywhere but in Net/LiveFetcher.swift (and the tour's guard, (g)), which may reach
@@ -437,6 +439,16 @@ const SITE_LIVE = {
   config: 'web/src/pwa/config.ts',
   generated: 'web/src/types/generated/index.ts',
 };
+
+/**
+ * (c) The one file of SnowlightCore that makes an address (route step 7, R36), and how (rule
+ * core.address): the site's data folder, written once, and a URL made in one form below it,
+ * from a path that file has checked. It reads nothing from it; the kit's Net/ does.
+ */
+const SITE_FILES = 'ios/SnowlightCore/Sources/SnowlightCore/Files/SiteFiles.swift';
+const SITE_DATA = 'https://snowlightmap.com/data/';
+const FORM_SITE_FOLDER = /private\s+let\s+siteDataFolder\s*=\s*"https:\/\/snowlightmap\.com\/data\/"/;
+const FORM_SITE_URL = /URL\s*\(\s*string\s*:\s*siteDataFolder\s*\+\s*path\s*\)/;
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -1262,7 +1274,9 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) hit('core.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'core.device', hit);
-      checkNetwork(path, swift, 'core.network', hit);
+      // (c) One file of SnowlightCore makes the site's addresses, in its one form.
+      if (path === SITE_FILES) checkSiteFiles(path, swift, hit);
+      else checkNetwork(path, swift, 'core.network', hit);
       checkUnsafe(path, swift, hit);
       for (const [pattern, what] of CORE_FORMATTER) {
         for (const found of matches(swift.code, pattern)) hit('core.formatter', path, found.line, `${what}: ${found.text}`);
@@ -1366,6 +1380,35 @@ function checkNetwork(path, swift, rule, hit) {
   }
   for (const literal of swift.literals) {
     if (ADDRESS_LITERAL.test(literal.value)) hit(rule, path, literal.line, `the network: an address in a string, "${literal.value}"`);
+  }
+}
+
+/**
+ * (c) Files/SiteFiles.swift: every rule of the network but its one address and its one way to
+ * make a URL, each written once in its form (rule core.address).
+ */
+function checkSiteFiles(path, swift, hit) {
+  for (const [pattern, what] of NETWORK) {
+    if (what === 'a URL made from text') continue;
+    for (const found of matches(swift.code, pattern)) hit('core.network', path, found.line, `the network: ${what}`);
+  }
+  for (const literal of swift.literals) {
+    if (ADDRESS_LITERAL.test(literal.value) && literal.value !== SITE_DATA) {
+      hit('core.address', path, literal.line, `"${literal.value}" is not the site's data folder (${SITE_DATA})`);
+    }
+  }
+  for (const [name, forms, count, what] of [
+    [/(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, [FORM_SITE_URL], 1, 'one URL, made as URL(string: siteDataFolder + path)'],
+    [/(?<![A-Za-z0-9_])siteDataFolder(?![A-Za-z0-9_])/, [FORM_SITE_FOLDER, FORM_SITE_URL], 2, `the site's data folder, written once (private let siteDataFolder = "${SITE_DATA}") and named only where the one URL is made`],
+  ]) {
+    const named = matches(swift.code, name);
+    const spans = formSpans(swift.uncommented, forms);
+    if (named.length !== count) hit('core.address', path, named[count]?.line ?? 0, `it holds ${what}: named ${named.length} times, not ${count}`);
+    for (const found of named) {
+      if (!spans.some(([from, to]) => found.match.index >= from && found.match.index < to)) {
+        hit('core.address', path, found.line, `${found.text.trim()} outside its form: ${what}`);
+      }
+    }
   }
 }
 
@@ -2273,6 +2316,7 @@ const LIVE_FETCHER_CLEAN = [
   '}',
   '',
 ].join('\n');
+const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https://snowlightmap.com/data/"\npublic struct SiteFileName: Equatable {\n    public let address: URL\n    fileprivate init?(path: String) {\n        guard let address = URL(string: siteDataFolder + path) else {\n            return nil\n        }\n        self.address = address\n    }\n}\n';
 const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
@@ -2356,6 +2400,7 @@ const CLEAN = new Map([
   [DEVICE_CLOCK, DEVICE_CLOCK_CLEAN],
   [TOUR_MEASURE, TOUR_MEASURE_CLEAN],
   [LIVE_FETCHER, LIVE_FETCHER_CLEAN],
+  [SITE_FILES, SITE_FILES_CLEAN],
   [SITE_LIVE.preview, PREVIEW_CLEAN],
   [SITE_LIVE.files, FILES_TS_CLEAN],
   [SITE_LIVE.config, CONFIG_TS_CLEAN],
@@ -2867,6 +2912,20 @@ SAMPLES.push(
   { name: 'one type of SwiftUI imported in Net/', rules: ['net.import'], files: [[NET_OTHER, 'import struct SwiftUI.Color\nenum Other {\n}\n']] },
   { name: 'SwiftUI imported on the line that imports Foundation, in Net/DeviceClock.swift', rules: ['net.import'], files: [[DEVICE_CLOCK, clock('import Foundation\n', 'import Foundation; import SwiftUI\n')]] },
 );
+// (c) The one file of SnowlightCore that makes an address, with one change (rule core.address).
+const siteFiles = (old, made) => {
+  if (!SITE_FILES_CLEAN.includes(old)) throw new Error(`check-ios: the site files' clean sample has no "${old}"`);
+  return SITE_FILES_CLEAN.replace(old, made);
+};
+SAMPLES.push(
+  { name: "another host in Files/SiteFiles.swift", rules: ['core.address'], files: [[SITE_FILES, siteFiles('https://snowlightmap.com/data/', 'https://example.com/data/')]] },
+  { name: "the site's root in Files/SiteFiles.swift", rules: ['core.address'], files: [[SITE_FILES, siteFiles('https://snowlightmap.com/data/', 'https://snowlightmap.com/')]] },
+  { name: 'a second address in Files/SiteFiles.swift', rules: ['core.address'], files: [[SITE_FILES, siteFiles('public struct', 'private let other = "https://status.snowlightmap.com/"\npublic struct')]] },
+  { name: 'a URL made from a path alone in Files/SiteFiles.swift', rules: ['core.address'], files: [[SITE_FILES, siteFiles('URL(string: siteDataFolder + path)', 'URL(string: path)')]] },
+  { name: 'a second URL made in Files/SiteFiles.swift', rules: ['core.address'], files: [[SITE_FILES, siteFiles('        self.address = address\n', '        self.address = URL(string: siteDataFolder + path) ?? address\n')]] },
+  { name: 'a session in Files/SiteFiles.swift', rules: ['core.network'], files: [[SITE_FILES, siteFiles('        self.address = address\n', '        self.address = address\n        URLSession.shared.dataTask(with: address).resume()\n')]] },
+  { name: "the site's data folder in another file of SnowlightCore", rules: ['core.network'], files: [[CORE_FILE, core('let root = "https://snowlightmap.com/data/"')]] },
+);
 // (c) No file but Net/LiveFetcher.swift names the live fetcher before route step 11, not even
 // another file of Net/ or a debug tour file (rule net.caller).
 SAMPLES.push(
@@ -2910,7 +2969,7 @@ const RULES = [
   'view.device', 'view.layout', 'view.network', 'view.import', 'code.unsafe',
   'core.showntext', 'core.screenliteral', 'core.publicstring', 'language.file',
   'appwords.list', 'appwords.format', 'appwords.banned', 'appwords.style', 'appformat.literal',
-  'core.import', 'core.device', 'core.network', 'core.formatter', 'core.pattern', 'core.crash',
+  'core.import', 'core.device', 'core.network', 'core.address', 'core.formatter', 'core.pattern', 'core.crash',
   'tests.device', 'tests.network', 'tests.import', 'tests.skip', 'tests.count',
   'families.unnamed', 'families.missing',
   'tour.debug',

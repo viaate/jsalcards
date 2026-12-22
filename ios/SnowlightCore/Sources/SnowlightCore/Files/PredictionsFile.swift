@@ -58,8 +58,8 @@ struct SchoolForecast: Equatable {
     let days: [Int]
 }
 
-/// predictions/latest.json, checked.
-struct PredictionsFile: Equatable {
+/// predictions/latest.json, checked. Public as `ClosingsFile` is: the type, not what it holds.
+public struct PredictionsFile: Equatable, Sendable {
     let generatedAt: String
     /// `generated_at` as whole milliseconds.
     let generatedAtMs: Int64
@@ -73,6 +73,11 @@ struct PredictionsFile: Equatable {
     let zones: [String]
     /// The whole file as it was read.
     let raw: JSONValue
+
+    /// The file in a read's bytes, checked; nil for bytes the site would not read as one.
+    public static func decode(_ data: Data) -> PredictionsFile? {
+        return parsePredictions(JSONValue.read(data))
+    }
 }
 
 /// A probability: finite, 0 to 1 (`isProbability`).

@@ -48,13 +48,19 @@ struct ClosingsDay: Equatable {
     let details: JSONValue?
 }
 
-/// live/closings.json, checked.
-struct ClosingsFile: Equatable {
+/// live/closings.json, checked. The type is public so that the kit can hand it from its reads
+/// to the screens' models; what it holds is SnowlightCore's alone.
+public struct ClosingsFile: Equatable, Sendable {
     let generatedAt: String
     /// `generated_at` as whole milliseconds.
     let generatedAtMs: Int64
     let directory: DirectoryStamp
     let days: [ClosingsDay]
+
+    /// The file in a read's bytes, checked; nil for bytes the site would not read as one.
+    public static func decode(_ data: Data) -> ClosingsFile? {
+        return parseClosings(JSONValue.read(data))
+    }
 }
 
 /// One day's rows, checked as closings.ts `parseDay` checks them; nil for anything else.
