@@ -1,8 +1,10 @@
 // My School, live (route-to-phone step 11, R36): the loop that does what SnowlightCore's run of
-// the reads says (State/LiveRun.swift), and nothing of its own. At each step it starts the
-// reads the run asks for, shows the model it gives and sleeps until it says to look again; each
-// answer, each change of school, each time the app comes to the front or leaves it and each
-// change of the phone's network is handed to the run and is the next step.
+// the reads says (State/RootedRun.swift: State/LiveRun.swift over the two live roots of
+// State/LiveRoots.swift), and nothing of its own. At each step it makes the requests the run asks
+// for, stops those it no longer wants, shows the model it gives and sleeps until it says to look
+// again; the beginning and the end of each answer, each change of school, each time the app comes
+// to the front or leaves it and each change of the phone's network is handed to the run and is the
+// next step.
 //
 // The files are read by Net/LiveFetcher.swift (the three live ones) and Net/SiteFetcher.swift
 // (the site's own), and turned from bytes into checked files off the main thread; the screens
@@ -36,9 +38,11 @@ final class LiveSchool: ObservableObject {
 
     private let site: SiteFetcher
     private let live = LiveFetcher()
-    private var run = LiveRun()
+    private var run = RootedRun()
     /// The tag of each live file held.
     private var tags: [LiveFile: LiveFetcher.Tag] = [:]
+    /// The requests on their way, by the run's number for each.
+    private var onWay: [Int: Task<Void, Never>] = [:]
     /// The sleep until the next step.
     private var sleeping: Task<Void, Never>?
     /// The watch of the phone's network, from the first school on.
@@ -65,10 +69,13 @@ final class LiveSchool: ObservableObject {
 
     /// One step of the run.
     private func look() {
-        let step: LiveStep = run.step(at: LiveSchool.moment(), zone: DeviceClock.zone())
+        let step: RootedStep = run.step(at: LiveSchool.moment(), zone: DeviceClock.zone())
         hand(step.model)
-        for ask in step.asks {
-            start(ask)
+        for number in step.stops {
+            onWay.removeValue(forKey: number)?.cancel()
+        }
+        for request in step.requests {
+            start(request)
         }
         sleeping?.cancel()
         sleeping = nil
@@ -107,24 +114,50 @@ final class LiveSchool: ObservableObject {
         }
     }
 
-    /// Starts a read, whose answer is the next step.
-    private func start(_ ask: LiveAsk) {
+    /// Makes a request: the beginning of its answer, where that decides something, and its end are
+    /// each the next step.
+    private func start(_ request: LiveRequest) {
         let site: SiteFetcher = self.site
         let live: LiveFetcher = self.live
         var held: LiveFetcher.Tag?
-        if case .live(let file) = ask.source {
+        if request.sendsTag, case .live(let file, _) = request.source {
             held = tags[file]
         }
         let tag = held
-        Task { [weak self] in
-            let answer: Answer = await LiveSchool.answer(to: ask, site: site, live: live, tag: tag)
-            self?.ended(ask, answer)
+        onWay[request.id] = Task { [weak self] in
+            guard case .live(_, let address) = request.source else {
+                let answer: Answer = await LiveSchool.answer(to: request, site: site)
+                self?.ended(request, answer)
+                return
+            }
+            for await part in await live.read(address, within: request.seconds, tag: tag) {
+                switch part {
+                case .begun(let head):
+                    self?.begun(request, head)
+                case .ended(let read):
+                    let answer: Answer = await LiveSchool.answer(read, to: request)
+                    self?.ended(request, answer)
+                }
+            }
         }
     }
 
-    private func ended(_ ask: LiveAsk, _ answer: Answer) {
-        let stands: Bool = run.ended(ask, answer.end, at: LiveSchool.moment())
-        if stands, case .live(let file) = ask.source {
+    private func begun(_ request: LiveRequest, _ head: LiveHead) {
+        guard onWay[request.id] != nil else {
+            return
+        }
+        if run.answered(request, head, at: LiveSchool.moment()) {
+            look()
+        }
+    }
+
+    private func ended(_ request: LiveRequest, _ answer: Answer) {
+        // One that was stopped meanwhile is no answer.
+        guard onWay.removeValue(forKey: request.id) != nil else {
+            return
+        }
+        let stands: Bool = run.ended(request, answer.end, at: LiveSchool.moment())
+        if stands, case .live(let file, _) = request.source {
             tags[file] = answer.tag
         }
         look()
@@ -157,54 +190,47 @@ final class LiveSchool: ObservableObject {
         let tag: LiveFetcher.Tag?
     }
 
-    private nonisolated static func answer(to ask: LiveAsk, site: SiteFetcher, live: LiveFetcher, tag: LiveFetcher.Tag?) async -> Answer {
-        switch ask.source {
-        case .live(let file):
-            let read: LiveFetcher.Answer = await live.read(LiveSchool.fetched(file), within: ask.seconds, tag: tag)
-            switch read {
-            case .file(let data, let given):
-                return Answer(end: await LiveSchool.decoded(data, for: ask), tag: given)
-            case .unchanged:
-                return Answer(end: LiveEnd.unchanged, tag: nil)
-            case .tooMany:
-                return Answer(end: LiveEnd.tooMany, tag: nil)
-            case .failed:
-                return Answer(end: LiveEnd.failed, tag: nil)
-            }
+    /// What a read of a live file came to, its bytes read and checked.
+    private nonisolated static func answer(_ read: LiveFetcher.Answer, to request: LiveRequest) async -> Answer {
+        switch read {
+        case .file(let data, let given):
+            return Answer(end: await LiveSchool.decoded(data, for: request), tag: given)
+        case .unchanged:
+            return Answer(end: LiveEnd.unchanged, tag: nil)
+        case .tooMany:
+            return Answer(end: LiveEnd.tooMany, tag: nil)
+        case .failed:
+            return Answer(end: LiveEnd.failed, tag: nil)
+        }
+    }
+
+    /// A read of the site's own files (a live file's is the fetcher's, above).
+    private nonisolated static func answer(to request: LiveRequest, site: SiteFetcher) async -> Answer {
+        switch request.source {
+        case .live:
+            return Answer(end: LiveEnd.failed, tag: nil)
         case .files(let again):
             guard let files = await site.files(again: again) else {
                 return Answer(end: LiveEnd.failed, tag: nil)
             }
             return Answer(end: LiveEnd.brought(LiveBrought(files)), tag: nil)
         case .site(let name):
-            guard let data = await site.read(name, within: ask.seconds) else {
+            guard let data = await site.read(name, within: request.seconds) else {
                 return Answer(end: LiveEnd.failed, tag: nil)
             }
-            return Answer(end: await LiveSchool.decoded(data, for: ask), tag: nil)
+            return Answer(end: await LiveSchool.decoded(data, for: request), tag: nil)
         }
     }
 
     /// A read's bytes read and checked, in a task of its own, never on the main thread.
-    private nonisolated static func decoded(_ data: Data, for ask: LiveAsk) async -> LiveEnd {
+    private nonisolated static func decoded(_ data: Data, for request: LiveRequest) async -> LiveEnd {
         let task = Task<LiveEnd, Never>.detached(priority: .userInitiated) {
-            guard let brought = ask.decode(data) else {
+            guard let brought = request.decode(data) else {
                 return LiveEnd.failed
             }
             return LiveEnd.brought(brought)
         }
         return await task.value
-    }
-
-    /// The live fetcher's name for a file (it knows nothing of SnowlightCore).
-    private nonisolated static func fetched(_ file: LiveFile) -> LiveFetcher.File {
-        switch file {
-        case .closings:
-            return LiveFetcher.File.closings
-        case .predictions:
-            return LiveFetcher.File.predictions
-        case .season:
-            return LiveFetcher.File.season
-        }
     }
 
     /// The moment, on the phone's two clocks.

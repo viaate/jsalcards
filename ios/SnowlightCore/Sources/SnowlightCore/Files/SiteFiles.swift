@@ -16,12 +16,12 @@ import Foundation
 // `SHARD_FILE`). So no text a server sends can name an address outside the site's data folder,
 // or a file of it the app does not know.
 //
-// `live` (where the site reads its live files) is not read: the app reads them at the whole
-// addresses Net/LiveFetcher.swift holds, which tools/check-ios.mjs holds to the site's build.
+// `live` names the roots the site's own page reads its live files from: the first and the second,
+// or null for one it was not built with. Files/LiveAddress.swift says which of them the app takes.
 //
-// This is the one file of SnowlightCore that makes an address, and it makes it in one form,
-// below the one folder written here (rule core.address). It reads nothing from it: only the
-// kit's Net/ does.
+// This file makes an address in one form, below the one folder written here (rule core.address;
+// Files/LiveAddress.swift makes the live files'). It reads nothing from it: only the kit's Net/
+// does.
 
 /// The folder the site serves its data files from.
 private let siteDataFolder = "https://snowlightmap.com/data/"
@@ -124,6 +124,9 @@ public struct SiteFiles: Equatable, Sendable {
     public let schoolTiles: SiteFileName?
     /// The index of the school details' shards ("schools/details/index.json").
     public let detailsIndex: SiteFileName?
+    /// The roots of the live files, as the site's page was built with them; nil where the list
+    /// names no first one the app takes, and then the app's own stand.
+    let live: LiveRootPair?
 
     /// The list itself, by its one address: it is never cached under a hashed name.
     public static let list: SiteFileName? = SiteFileName(path: "files.json")
@@ -155,6 +158,7 @@ func parseSiteFiles(_ value: JSONValue?) -> SiteFiles? {
         searchIndex: named("search-index.bin"),
         points: named("schools/points.bin"),
         schoolTiles: named("schools/schools.pmtiles"),
-        detailsIndex: named(detailsFolder + "index.json")
+        detailsIndex: named(detailsFolder + "index.json"),
+        live: LiveRootPair(root: file["live"]?.fields?["root"]?.text, fallback: file["live"]?.fields?["fallback"]?.text)
     )
 }

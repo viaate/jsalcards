@@ -3,7 +3,8 @@ import Foundation
 // The run of My School's reads (route-to-phone steps 7 and 11, R36): which file to read next, what
 // an answer changes, what the screen shows and when to look again. All of it is a function of
 // what happened and when, on the phone's two clocks (`LiveMoment`): no clock is read here, no
-// timer set, nothing fetched. The kit's loop (Net/LiveSchool.swift) only does what each `step`
+// timer set, nothing fetched. State/RootedRun.swift keeps the one there is and asks each live file
+// of one of the two live roots; the kit's loop (Net/LiveSchool.swift) only does what each step
 // says: start the reads it asks for, show its model, wake when it says, and hand every answer
 // back. Held on fake clocks (LiveRunTests).
 //
@@ -74,6 +75,8 @@ public struct LiveAsk: Equatable, Sendable {
     let ticket: Int
     /// What the read is for.
     let part: Part
+    /// Whether it is one of the quick reads of a live file wanted, after one that brought nothing.
+    let isQuick: Bool
 
     enum Part: Equatable, Sendable {
         case live(LiveFile)
@@ -387,8 +390,7 @@ public struct LiveRun {
                 stands = next.generatedAt == hold.predictions?.generatedAt
                 how = hold.take(predictions: next) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
-                hold.take(season: next)
-                how = ReadEnd.newer
+                how = hold.take(season: next) ? ReadEnd.newer : ReadEnd.unchanged
             case .list, .index, .shard:
                 break
             }
@@ -645,13 +647,14 @@ public struct LiveRun {
                 quick[file] = nil
                 quickMade[file] = 0
             }
-            if quick[file]?.left(at: now) == 0 {
+            let isQuick = quick[file]?.left(at: now) == 0
+            if isQuick {
                 quickMade[file] = (quickMade[file] ?? 0) + 1
             }
             quick[file] = nil
             schedule.begin(file, at: now)
             hold.began(file, at: now)
-            let ask = made(LiveSource.live(file), LiveSchedule.timeout(file), LiveAsk.Part.live(file))
+            let ask = made(LiveSource.live(file), LiveSchedule.timeout(file), LiveAsk.Part.live(file), isQuick: isQuick)
             onWay[file] = OnWay(ask: ask, began: now)
             asks.append(ask)
         }
@@ -667,9 +670,9 @@ public struct LiveRun {
         return asks
     }
 
-    private mutating func made(_ source: LiveSource, _ timeout: Int64, _ part: LiveAsk.Part) -> LiveAsk {
+    private mutating func made(_ source: LiveSource, _ timeout: Int64, _ part: LiveAsk.Part, isQuick: Bool = false) -> LiveAsk {
         tickets += 1
-        return LiveAsk(source: source, seconds: Double(timeout) / 1000, ticket: tickets, part: part)
+        return LiveAsk(source: source, seconds: Double(timeout) / 1000, ticket: tickets, part: part, isQuick: isQuick)
     }
 
     /// How long until a live file is read: its own pace, or the quick read of one not had.

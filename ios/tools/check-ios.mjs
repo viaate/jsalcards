@@ -24,15 +24,17 @@
 //       the size of a screen;
 //   (c) impurity in SnowlightCore: the device's clock or zone, the process's environment,
 //       the network (but for the site's data folder, written once in Files/SiteFiles.swift,
-//       which makes the site's file names below it in one form and reads none of them), a
-//       formatter, a pattern engine, a crash path, any import but
+//       which makes the site's file names below it in one form, and the two live roots, written
+//       once each in Files/LiveAddress.swift, which makes the three live files' addresses at a
+//       root in one form; neither reads anything), a formatter, a pattern engine, a crash path, any import but
 //       Foundation; in the kit and the app, the device's clock and zone read anywhere but in
 //       Net/DeviceClock.swift and there in any but its three forms, and the network named
 //       anywhere but in Net/LiveFetcher.swift, Net/SiteFetcher.swift and, for the system's one
 //       monitor of it, Net/PhoneOnline.swift (and the tour's guard, (g)); the live fetcher may
-//       reach only the three live files the site reads, at the live root the site's build names
-//       (both held to the site's own files), and the site's fetcher only a file SnowlightCore
-//       named below the site's data folder, each by GET, with no body, cookie, credential,
+//       reach only an address SnowlightCore made for one of the three live files the site reads,
+//       at the two live roots the site's build names (all held to the site's own files) or at a
+//       root the site's list names that passes the site's rule for one, and the site's fetcher
+//       only a file SnowlightCore named below the site's data folder, each by GET, with no body, cookie, credential,
 //       cache or redirect and only its own headers, each setting written once in its one form
 //       and the request sent as set, the only tag sent the caller's own, of a struct whole that
 //       only that file makes or reads; Net/ logs nothing and each of its files imports only the
@@ -273,11 +275,12 @@ const SITE_FETCHER = `${NET_DIR}SiteFetcher.swift`;
 const LIVE_SCHOOL = `${NET_DIR}LiveSchool.swift`;
 const PHONE_ONLINE = `${NET_DIR}PhoneOnline.swift`;
 /**
- * What each file of Net/ imports (rule net.import): Foundation alone, but for the three that
+ * What each file of Net/ imports (rule net.import): Foundation alone, but for the four that
  * hand SnowlightCore's checked files on or hear the network, each with the modules named here
  * and no other. None imports a module that draws.
  */
 const NET_IMPORTS = new Map([
+  [LIVE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
   [SITE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
   [LIVE_SCHOOL, new Set(['Combine', 'Foundation', 'SnowlightCore'])],
   [PHONE_ONLINE, new Set(['Foundation', 'Network'])],
@@ -293,21 +296,21 @@ const DEVICE_CLOCK_FORMS = [
   /TimeZone\.autoupdatingCurrent\.identifier\.utf8(?![A-Za-z0-9_])/,
 ];
 /**
- * The live root the site's build names (.github/workflows/preview.yml, the default of
- * VITE_SNOWLIGHT_LIVE_ROOT) and the three files the site reads there (web/src/data/files.ts
- * LIVE_PATHS): Net/LiveFetcher.swift may name these three whole addresses and no other, and
- * rule net.site holds both lists to the site's own files.
+ * The two live roots the site's build names (.github/workflows/preview.yml, the defaults of
+ * VITE_SNOWLIGHT_LIVE_ROOT and VITE_SNOWLIGHT_LIVE_FALLBACK) and the three files the site reads
+ * there (web/src/data/files.ts LIVE_PATHS). SnowlightCore's Files/LiveAddress.swift alone writes
+ * them, each once (rule core.address), and rule net.site holds all five to the site's own files.
  */
 const LIVE_ROOT = 'https://viaate.github.io/snowlight-live/v1/';
+const LIVE_SECOND_ROOT = 'https://status.snowlightmap.com/api/live/v1/';
 const LIVE_PATHS = ['live/closings.json', 'predictions/latest.json', 'live/season.json'];
-const LIVE_ADDRESSES = new Set(LIVE_PATHS.map((path) => `${LIVE_ROOT}${path}`));
-/** Every other literal Net/LiveFetcher.swift may hold: the headers it sets or reads, and its two values. */
-const LIVE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en', 'If-None-Match', 'ETag']);
-/** The entries of the network list Net/LiveFetcher.swift may use: its session, its request and a URL made from one of its three addresses. */
-const LIVE_FETCHER_NETWORK = new Set(['URLSession', 'URLRequest', 'a URL made from text']);
+/** Every literal Net/LiveFetcher.swift may hold: the headers it sets or reads, and its two values. */
+const LIVE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en', 'If-None-Match', 'ETag', 'Content-Type', 'Access-Control-Allow-Origin']);
+/** The entries of the network list Net/LiveFetcher.swift may use: its session, its request. */
+const LIVE_FETCHER_NETWORK = new Set(['URLSession', 'URLRequest']);
 /** The one place Net/LiveFetcher.swift makes its configuration. */
 const FORM_CONFIGURATION = /let\s+configuration\s*=\s*URLSessionConfiguration\s*\.\s*ephemeral(?![A-Za-z0-9_])/;
-/** The one place it makes its session: with that configuration and the delegate that refuses every redirect. */
+/** The one place Net/SiteFetcher.swift makes its session: with that configuration and the delegate that refuses every redirect. */
 const FORM_SESSION = /session\s*=\s*URLSession\s*\(\s*configuration\s*:\s*configuration\s*,\s*delegate\s*:\s*NoRedirect\s*\(\s*\)\s*,\s*delegateQueue\s*:\s*nil\s*\)/;
 /** The six settings of the configuration, each in its one form. */
 const FORM_SETTINGS = [
@@ -340,27 +343,46 @@ const FORM_SIGNATURE = /(?<![A-Za-z0-9_])tag\s+held\s*:\s*Tag\s*\?(?![A-Za-z0-9_
 /**
  * The fetcher's tag, whole: one field, the host's own text, that only this file may make or
  * read (`fileprivate`), and nothing else, so no other file can make a tag of its own or read
- * what one holds. With FORM_ANSWER_FILE, FORM_SENT, FORM_SIGNATURE and FORM_TAG, these are the
- * five places the file names `Tag` (TAG_WHAT).
+ * what one holds. With FORM_ANSWER_FILE, FORM_READING, FORM_BEGUN, FORM_SIGNATURE and FORM_TAG,
+ * these are the six places the file names `Tag` (TAG_WHAT).
  */
 const FORM_TAG_TYPE = /struct\s+Tag\s*:\s*Equatable\s*,\s*Sendable\s*\{\s*fileprivate\s+let\s+value\s*:\s*String\s*\}/;
 /** The tag handed back with a file the host sent. */
 const FORM_ANSWER_FILE = /case\s+file\s*\(\s*Data\s*,\s*Tag\s*\?\s*\)/;
-/** What a host sent, whole: its status, the body and the tag it gave the file. */
-const FORM_SENT = /private\s+struct\s+Sent\s*:\s*Sendable\s*\{\s*let\s+status\s*:\s*Int\s+let\s+body\s*:\s*Data\s+let\s+tag\s*:\s*Tag\s*\?\s*\}/;
+/** What came of a read so far, whole: who listens, the status, the tag the host gave the file and the body. */
+const FORM_READING = /private\s+struct\s+Reading\s*\{\s*let\s+parts\s*:\s*AsyncStream\s*<\s*LiveFetcher\s*\.\s*Part\s*>\s*\.\s*Continuation\s+var\s+status\s*:\s*Int\s*=\s*0\s+var\s+tag\s*:\s*LiveFetcher\s*\.\s*Tag\s*\?\s+var\s+body\s*=\s*Data\s*\(\s*\)\s*\}/;
+/** Where the listener keeps it: the beginning of the answer, by the task's number. */
+const FORM_BEGUN = /private\s+func\s+begun\s*\(\s*_\s+number\s*:\s*Int\s*,\s*status\s*:\s*Int\s*,\s*tag\s*:\s*LiveFetcher\s*\.\s*Tag\s*\?\s*\)/;
 /** The one tag it makes: from the ETag the host sent. */
-const FORM_TAG = /answer\s*\.\s*value\s*\(\s*forHTTPHeaderField\s*:\s*"ETag"\s*\)\s*\.\s*map\s*\{\s*Tag\s*\(\s*value\s*:\s*\$0\s*\)\s*\}/;
+const FORM_TAG = /answer\s*\.\s*value\s*\(\s*forHTTPHeaderField\s*:\s*"ETag"\s*\)\s*\.\s*map\s*\{\s*LiveFetcher\s*\.\s*Tag\s*\(\s*value\s*:\s*\$0\s*\)\s*\}/;
+/** The live fetcher's session: with that configuration and its listener as the delegate. */
+const FORM_LIVE_SESSION = /session\s*=\s*URLSession\s*\(\s*configuration\s*:\s*configuration\s*,\s*delegate\s*:\s*listener\s*,\s*delegateQueue\s*:\s*nil\s*\)/;
+const FORM_LISTENER_MADE = /let\s+listener\s*=\s*Listener\s*\(\s*\)/;
+const FORM_LISTENER_KEPT = /private\s+let\s+listener\s*:\s*Listener(?![A-Za-z0-9_?!])/;
+const FORM_LISTENER_USED = /let\s+listener\s*:\s*Listener\s*=\s*self\s*\.\s*listener(?![A-Za-z0-9_])/;
+const FORM_LISTENER_ANSWER = /Listener\s*\.\s*answer\s*\(\s*reading\s*\)/;
+const FORM_LISTENER_TYPE = /private\s+final\s+class\s+Listener\s*:\s*NSObject\s*,\s*URLSessionDataDelegate\s*,\s*@unchecked\s+Sendable\s*\{/;
+/** Its one request: the request as it was set, through the session, a task of plain data. */
+const FORM_LIVE_READ = /let\s+reading\s*:\s*URLSessionDataTask\s*=\s*session\s*\.\s*dataTask\s*\(\s*with\s*:\s*asked\s*\)(?!\s*[{.(?!])/;
+/** The listener's four methods: an answer begun, its bytes, its end, and a redirect, whole, refused. */
+const FORM_HEARS_BEGIN = /func\s+urlSession\s*\(\s*_\s+session\s*:\s*URLSession\s*,\s*dataTask\s*:\s*URLSessionDataTask\s*,\s*didReceive\s+response\s*:\s*URLResponse\s*,\s*completionHandler\s*:\s*@escaping\s+@Sendable\s*\(\s*URLSession\s*\.\s*ResponseDisposition\s*\)\s*->\s*Void\s*\)/;
+const FORM_HEARS_DATA = /func\s+urlSession\s*\(\s*_\s+session\s*:\s*URLSession\s*,\s*dataTask\s*:\s*URLSessionDataTask\s*,\s*didReceive\s+data\s*:\s*Data\s*\)/;
+const FORM_HEARS_END = /func\s+urlSession\s*\(\s*_\s+session\s*:\s*URLSession\s*,\s*task\s*:\s*URLSessionTask\s*,\s*didCompleteWithError\s+error\s*:\s*\(\s*any\s+Error\s*\)\s*\?\s*\)/;
+const FORM_REFUSES = /func\s+urlSession\s*\(\s*_\s+session\s*:\s*URLSession\s*,\s*task\s*:\s*URLSessionTask\s*,\s*willPerformHTTPRedirection\s+response\s*:\s*HTTPURLResponse\s*,\s*newRequest\s+request\s*:\s*URLRequest\s*,\s*completionHandler\s*:\s*@escaping\s+@Sendable\s*\(\s*URLRequest\s*\?\s*\)\s*->\s*Void\s*\)\s*\{\s*completionHandler\s*\(\s*nil\s*\)\s*\}/;
+const FORM_TAKES_BODY = /completionHandler\s*\(\s*\.\s*allow\s*\)/;
+/** The address of a read: the one SnowlightCore made (a `LiveAddress`'s, a `SiteFileName`'s), and nothing else. */
+const FORM_FILE_ADDRESS = /let\s+address\s*=\s*file\s*\.\s*address(?![A-Za-z0-9_]|\s*[.([?!])/;
 /** The one read: the request as it was set, through the session. */
 const FORM_ASKED = /let\s+asked\s*=\s*request(?![A-Za-z0-9_])/;
 const FORM_READ = /session\s*\.\s*data\s*\(\s*for\s*:\s*asked\s*\)/;
 /** The session's delegate, whole: it refuses every redirect and does nothing else. */
 const FORM_DELEGATE = /private\s+final\s+class\s+NoRedirect\s*:\s*NSObject\s*,\s*URLSessionTaskDelegate\s*\{\s*func\s+urlSession\s*\(\s*_\s+session\s*:\s*URLSession\s*,\s*task\s*:\s*URLSessionTask\s*,\s*willPerformHTTPRedirection\s+response\s*:\s*HTTPURLResponse\s*,\s*newRequest\s+request\s*:\s*URLRequest\s*,\s*completionHandler\s*:\s*@escaping\s+@Sendable\s*\(\s*URLRequest\s*\?\s*\)\s*->\s*Void\s*\)\s*\{\s*completionHandler\s*\(\s*nil\s*\)\s*\}\s*\}/;
 /** What the entry for `Tag` says (rule net.fetch). */
-const TAG_WHAT = "the fetcher's own tag, whole (struct Tag: Equatable, Sendable { fileprivate let value: String }), named only there, in the answer's file (case file(Data, Tag?)), in what a host sent (private struct Sent: Sendable { let status: Int let body: Data let tag: Tag? }), where the read takes it (tag held: Tag?) and where it is made from the ETag";
+const TAG_WHAT = "the fetcher's own tag, whole (struct Tag: Equatable, Sendable { fileprivate let value: String }), named only there, in the answer's file (case file(Data, Tag?)), in what came of a read (private struct Reading { let parts: ... var status: Int = 0 var tag: LiveFetcher.Tag? var body = Data() }), where the listener keeps it (private func begun(_ number: Int, status: Int, tag: LiveFetcher.Tag?)), where the read takes it (tag held: Tag?) and where it is made from the ETag";
 /** What the entry for `held` says (rule net.fetch), which the samples of the tag's binding name. */
 const HELD_WHAT = "the caller's tag named only where the read takes it (tag held: Tag?) and where it is sent, whole (if let tag = held { request.setValue(tag.value, forHTTPHeaderField: \"If-None-Match\") })";
 /**
- * What Net/LiveFetcher.swift writes, and how (rule net.fetch): the request that goes is the
+ * What both fetchers of Net/ write, and how (rule net.fetch; each adds its own below): the request that goes is the
  * one it sets, through the session it sets. Each entry is a name, read in the code (`code`:
  * outside comments and strings; `text`: with the strings, outside comments), the forms in
  * which alone it may be named, how many times it is named (least and most), and a change to
@@ -368,14 +390,14 @@ const HELD_WHAT = "the caller's tag named only where the read takes it (tag held
  * twice could undo the first, and one named in another form could say something else, so each
  * is named once, in its one form.
  */
-const LIVE_FETCHER_FORMS = [
+const FETCHER_FORMS = [
   {
     name: /(?<![A-Za-z0-9_])URLSessionConfiguration(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_CONFIGURATION], count: [1, 1],
     what: 'one configuration, an ephemeral one (let configuration = URLSessionConfiguration.ephemeral)',
     breaks: [['URLSessionConfiguration.ephemeral', 'URLSessionConfiguration.default']],
   },
   {
-    name: /(?<![A-Za-z0-9_])configuration(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_CONFIGURATION, ...FORM_SETTINGS.map((setting) => setting[3]), FORM_SESSION], count: [1, Infinity],
+    name: /(?<![A-Za-z0-9_])configuration(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_CONFIGURATION, ...FORM_SETTINGS.map((setting) => setting[3]), FORM_SESSION, FORM_LIVE_SESSION], count: [1, Infinity],
     what: 'the configuration named only where it is made, in its six settings and where the session is made',
     breaks: [
       ['        configuration.urlCredentialStorage = nil\n', '        configuration.urlCredentialStorage = nil\n        configuration.protocolClasses = []\n'],
@@ -392,15 +414,6 @@ const LIVE_FETCHER_FORMS = [
     ],
   })),
   {
-    name: /(?<![A-Za-z0-9_])URLSession\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_SESSION], count: [1, 1],
-    what: 'one session, made with that configuration and the delegate that refuses every redirect (session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil))',
-    breaks: [
-      ['URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)', 'URLSession(configuration: configuration)'],
-      ['URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)', 'URLSession(configuration: .default, delegate: NoRedirect(), delegateQueue: nil)'],
-      ['        let session = self.session\n', '        let session = URLSession(configuration: configuration)\n'],
-    ],
-  },
-  {
     name: /(?<![A-Za-z0-9_])URLRequest\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_REQUEST], count: [1, 1],
     what: 'one request, past any local copy (URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: seconds))',
     breaks: [['cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval', 'cachePolicy: .returnCacheDataElseLoad, timeoutInterval']],
@@ -416,11 +429,6 @@ const LIVE_FETCHER_FORMS = [
     breaks: [['request.httpShouldHandleCookies = false', 'request.httpShouldHandleCookies = true']],
   },
   {
-    name: /(?<![A-Za-z0-9_])setValue\s*\(/, read: 'code', forms: [FORM_AGENT, FORM_LANGUAGE, FORM_HELD], count: [2, 3],
-    what: 'a header set only as its own User-Agent, its own Accept-Language and the held tag as If-None-Match',
-    breaks: [['        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")\n', '        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")\n        request.setValue(nil, forHTTPHeaderField: "User-Agent")\n']],
-  },
-  {
     name: /"User-Agent"/, read: 'text', forms: [FORM_AGENT], count: [1, 1],
     what: 'its own User-Agent in place of the system\'s, set once (request.setValue("Snowlight", forHTTPHeaderField: "User-Agent"))',
     breaks: [['        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")\n', '']],
@@ -429,6 +437,15 @@ const LIVE_FETCHER_FORMS = [
     name: /"Accept-Language"/, read: 'text', forms: [FORM_LANGUAGE], count: [1, 1],
     what: 'its own Accept-Language in place of the phone\'s languages, set once (request.setValue("en", forHTTPHeaderField: "Accept-Language"))',
     breaks: [['        request.setValue("en", forHTTPHeaderField: "Accept-Language")\n', '']],
+  },
+];
+/** Net/LiveFetcher.swift's own: its session with a listener that hears each answer begin, the caller's tag, and one request a read. */
+const LIVE_FETCHER_FORMS = [
+  ...FETCHER_FORMS,
+  {
+    name: /(?<![A-Za-z0-9_])setValue\s*\(/, read: 'code', forms: [FORM_AGENT, FORM_LANGUAGE, FORM_HELD], count: [2, 3],
+    what: 'a header set only as its own User-Agent, its own Accept-Language and the held tag as If-None-Match',
+    breaks: [['        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")\n', '        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")\n        request.setValue(nil, forHTTPHeaderField: "User-Agent")\n']],
   },
   {
     name: /"If-None-Match"/, read: 'text', forms: [FORM_HELD], count: [0, 1],
@@ -448,7 +465,7 @@ const LIVE_FETCHER_FORMS = [
     // The tag the caller hands back is a value only this file can make or read: a tag with
     // its text open to other files, or with anything else in it, would let a caller send its
     // own bytes as If-None-Match (README rule 5).
-    name: /(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_TAG_TYPE, FORM_ANSWER_FILE, FORM_SENT, FORM_SIGNATURE, FORM_TAG], count: [5, 5],
+    name: /(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_TAG_TYPE, FORM_ANSWER_FILE, FORM_READING, FORM_BEGUN, FORM_SIGNATURE, FORM_TAG], count: [6, 6],
     what: TAG_WHAT,
     breaks: [
       ['        fileprivate let value: String\n', '        let value: String\n', "the tag's value open to the module (fileprivate dropped)"],
@@ -458,7 +475,7 @@ const LIVE_FETCHER_FORMS = [
       ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var school = Data()\n        init(school: Data) {\n            value = school.base64EncodedString()\n            self.school = school\n        }\n', 'a second stored member in the tag, with an init of its own'],
       ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var sent: String { value }\n', "a computed member that hands the tag's text out"],
       ['        let asked = request\n', '        let make = Tag.init\n        let asked = request\n', "the tag's init named as a function"],
-      ['        let tag: Tag?\n', '        let tag: Tag?\n        let school: Data\n', 'a second thing kept beside the tag a host sent'],
+      ['        var tag: LiveFetcher.Tag?\n', '        var tag: LiveFetcher.Tag?\n        var school = Data()\n', 'a second thing kept beside the tag a host sent'],
       // Named once less: only the count's lower bound refuses it.
       ['        case file(Data, Tag?)\n', '        case file(Data, String?)\n', "the answer's tag handed back as text"],
       // Named once more, in its own form: only the count's upper bound refuses it.
@@ -467,8 +484,114 @@ const LIVE_FETCHER_FORMS = [
   },
   {
     name: /(?<![A-Za-z0-9_])Tag\s*(?:\.\s*init\s*)?\(|"ETag"/, read: 'text', forms: [FORM_TAG], count: [2, 2],
-    what: 'a tag made only from the ETag the host sent (answer.value(forHTTPHeaderField: "ETag").map { Tag(value: $0) })',
+    what: 'a tag made only from the ETag the host sent (answer.value(forHTTPHeaderField: "ETag").map { LiveFetcher.Tag(value: $0) })',
     breaks: [['        if let tag = held {\n', '        let made = Tag(value: tagOf(DeviceClock.zone()))\n        if let tag = held ?? made {\n']],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])URLSession\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_LIVE_SESSION], count: [1, 1],
+    what: 'one session, made with that configuration and the listener that refuses every redirect (session = URLSession(configuration: configuration, delegate: listener, delegateQueue: nil))',
+    breaks: [
+      ['URLSession(configuration: configuration, delegate: listener, delegateQueue: nil)', 'URLSession(configuration: configuration)'],
+      ['URLSession(configuration: configuration, delegate: listener, delegateQueue: nil)', 'URLSession(configuration: .default, delegate: listener, delegateQueue: nil)'],
+      ['session.dataTask(with: asked)', 'URLSession(configuration: configuration).dataTask(with: asked)'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])address(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_FILE_ADDRESS, FORM_REQUEST], count: [3, 3],
+    what: "the address of a read, a live file's own (let address = file.address) and named only where the request is made",
+    breaks: [
+      ['let address = file.address', 'let address = file.address.deletingLastPathComponent()'],
+      ['        let asked = request\n', '        request.url = other.address\n        let asked = request\n'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])asked(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_ASKED, FORM_LIVE_READ], count: [2, 2],
+    what: 'the request sent as it was set (let asked = request, then session.dataTask(with: asked))',
+    breaks: [['        let asked = request\n', '        var asked = request\n        asked.addValue(tag.value, forHTTPHeaderField: "If-None-Match")\n']],
+  },
+  {
+    // The method by its name, called or not, and the session's other of that kind (dataTaskPublisher).
+    name: /\.\s*dataTask[A-Za-z0-9_]*/, read: 'code', forms: [FORM_LIVE_READ], count: [1, 1],
+    what: 'one read, through the session, of the request as it was set (let reading: URLSessionDataTask = session.dataTask(with: asked))',
+    breaks: [
+      ['session.dataTask(with: asked)', 'session.dataTask(with: asked.url!)'],
+      ['session.dataTask(with: asked)', 'session.dataTask(with: asked) { _, _, _ in }'],
+      ['        let reading: URLSessionDataTask = session.dataTask(with: asked)\n', '        let reading: URLSessionDataTask = session.dataTask(with: asked)\n        session.dataTask(with: asked).resume()\n', 'a second request made of one read'],
+      ['        let asked = request\n', '        let asked = request\n        let make: (URLRequest) -> URLSessionDataTask = session.dataTask\n', 'the method that makes a request handed on by its name'],
+      ['        let asked = request\n', '        let asked = request\n        let other = session.dataTaskPublisher(for: request)\n', "a publisher's request beside the read"],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])Listener(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_LISTENER_MADE, FORM_LISTENER_KEPT, FORM_LISTENER_USED, FORM_LISTENER_ANSWER, FORM_LISTENER_TYPE], count: [5, 5],
+    what: "the session's delegate, made once with the session (let listener = Listener()) and named only there, where it is kept, where a read listens and in its own type",
+    breaks: [
+      ['private final class Listener: NSObject, URLSessionDataDelegate, @unchecked Sendable {', 'private final class Listener: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate, @unchecked Sendable {'],
+      ['        let listener = Listener()\n', '        let listener = Listener()\n        let other = Listener()\n'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])willPerformHTTPRedirection(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_REFUSES], count: [1, 1],
+    what: 'every redirect refused, in a method that does nothing else (willPerformHTTPRedirection, { completionHandler(nil) })',
+    breaks: [
+      ['completionHandler(nil)', 'completionHandler(request)'],
+      ['        completionHandler(nil)\n', '        begun(task.taskIdentifier)\n        completionHandler(nil)\n'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])completionHandler\s*\(/, read: 'code', forms: [FORM_REFUSES, FORM_TAKES_BODY], count: [2, 2],
+    what: 'two answers to the session: no redirect (completionHandler(nil)) and the body as plain data (completionHandler(.allow))',
+    breaks: [['completionHandler(.allow)', 'completionHandler(.becomeDownload)']],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])func\s+urlSession\s*\(/, read: 'code', forms: [FORM_HEARS_BEGIN, FORM_HEARS_DATA, FORM_HEARS_END, FORM_REFUSES], count: [4, 4],
+    what: "the delegate's four methods: an answer begun, its bytes, its end, and the refusal of every redirect",
+    breaks: [
+      ['    private let lock = NSLock()\n', '    private let lock = NSLock()\n    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, Int?) {\n        (.performDefaultHandling, nil)\n    }\n'],
+      ['actor LiveFetcher {\n', 'actor LiveFetcher {\n    func urlSession(_ session: URLSession) -> Int {\n        0\n    }\n'],
+    ],
+  },
+];
+/** What neither fetcher may ever name (rule net.fetch); each with a change that plants it in the clean sample. */
+const FETCHER_NEVER = [
+  [/(?<![A-Za-z0-9_])httpMethod(?![A-Za-z0-9_])/, 'a method named (every read is the request\'s own GET)', ['        request.httpShouldHandleCookies = false\n', '        request.httpShouldHandleCookies = false\n        request.httpMethod = "POST"\n']],
+  [/(?<![A-Za-z0-9_])httpBody(?:Stream)?(?![A-Za-z0-9_])/, 'a body (a read sends none)', ['        request.httpShouldHandleCookies = false\n', '        request.httpShouldHandleCookies = false\n        request.httpBody = Data()\n']],
+  [/URLSessionConfiguration\s*\.\s*(?:default|background)(?![A-Za-z0-9_])/, 'a configuration that keeps what it reads', ['URLSessionConfiguration.ephemeral', 'URLSessionConfiguration.default']],
+  [/(?<![A-Za-z0-9_])(?:httpAdditionalHeaders|allHTTPHeaderFields|addValue)(?![A-Za-z0-9_])/, 'a header set other than one by one, by name', ['        configuration.urlCredentialStorage = nil\n', '        configuration.urlCredentialStorage = nil\n        configuration.httpAdditionalHeaders = [:]\n']],
+  [/(?<![A-Za-z0-9_])(?:HTTPCookie|HTTPCookieStorage|URLCredential|URLCredentialStorage|URLCache)(?![A-Za-z0-9_])/, 'a cookie, a credential or a cache named', ['configuration.httpCookieStorage = nil', 'configuration.httpCookieStorage = HTTPCookieStorage()']],
+  [/\.\s*init\s*\(/, 'a value made by .init (each is made by its own name, in its one form)', ['        let asked = request\n', '        let other: URLSession = .init(configuration: .default)\n        let asked = request\n']],
+  [/(?<![A-Za-z0-9_])DeviceClock(?![A-Za-z0-9_])/, "the phone's clocks or zone (Net/DeviceClock.swift), which no read may carry", ['        let asked = request\n', '        let asked = request\n        _ = DeviceClock.zone()\n']],
+];
+const ADDRESS_MADE = [/(?<![A-Za-z0-9_])(?:appendingPathComponent|appendingPathExtension|appending|deletingLastPathComponent|deletingPathExtension|URLComponents|URLQueryItem|fileURLWithPath|NSURL|CFURL|URL)(?![A-Za-z0-9_])/, 'an address made or changed here (SnowlightCore makes each)', ['        let asked = request\n', '        let other = URL(fileURLWithPath: "/")\n        let asked = request\n']];
+const LIVE_FETCHER_NEVER = [
+  ...FETCHER_NEVER,
+  ADDRESS_MADE,
+  [/(?<![A-Za-z0-9_])(?:upload|download|stream|webSocket)Task(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:data|upload|download|bytes)\s*\(|(?<![A-Za-z0-9_])(?:becomeDownload|becomeStream)(?![A-Za-z0-9_])/, 'another kind of task than a read of data', ['session.dataTask(with: asked)', 'session.downloadTask(with: asked)']],
+  [/\.\s*delegate(?![A-Za-z0-9_])/, "a delegate of the read's own (the session's listener hears every read)", ['            reading.resume()\n', '            reading.delegate = other\n            reading.resume()\n']],
+  [/(?<![A-Za-z0-9_])shared(?![A-Za-z0-9_])/, 'a shared session, cache or store (each keeps what it is handed)', ['session.dataTask(with: asked)', 'URLSession.shared.dataTask(with: asked)']],
+  [/(?<![A-Za-z0-9_])contentsOf(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:InputStream|OutputStream|Stream)(?![A-Za-z0-9_])/, 'a read past the session (a file or a stream read by its address)', ['        let asked = request\n', '        _ = try? Data(contentsOf: address)\n        let asked = request\n']],
+  [/(?<![A-Za-z0-9_])(?:LiveFetcher|Self)\s*\(/, 'the fetcher made in its own file (only its caller, Net/LiveSchool.swift, makes one: net.caller)', ['    }\n}\nprivate final class Listener', '    }\n}\nlet reader = LiveFetcher()\nprivate final class Listener', 'let reader = LiveFetcher()']],
+  [/(?<![A-Za-z0-9_])extension\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*Tag(?![A-Za-z0-9_])/, 'an extension of the tag (it holds the host\'s text and nothing else, and only the read makes one)', ['actor LiveFetcher {\n', 'extension LiveFetcher.Tag {\n    init(school: Data) {\n        self.init(value: school.base64EncodedString())\n    }\n}\nactor LiveFetcher {\n', 'extension LiveFetcher.Tag']],
+  [/(?<![A-Za-z0-9_])(?:enum|class|actor|protocol|typealias|associatedtype)\s+Tag(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:func|init|subscript|struct|enum|class|actor|typealias|protocol)(?![A-Za-z0-9_])[^{(=\n]*?<[^<>{}]*(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])[^<>{}]*>/, "another type, alias or generic parameter named Tag (the tag is the fetcher's own struct)", ['    func read(_ file', '    func read<Tag: Sendable>(_ file', 'a generic parameter named Tag']],
+];
+/**
+ * (c) Net/SiteFetcher.swift (route step 11): the forms both fetchers share, a session whose
+ * delegate refuses every redirect and does nothing else, no tag, and the address of every read a
+ * `SiteFileName`'s, which only SnowlightCore's Files/SiteFiles.swift makes, below the site's data
+ * folder (rule core.address). So it writes no address and makes no URL, and its headers are the
+ * two of the live fetcher's own.
+ */
+const SITE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en']);
+const SITE_FETCHER_NETWORK = new Set(['URLSession', 'URLRequest']);
+const SITE_FETCHER_FORMS = [
+  ...FETCHER_FORMS,
+  {
+    name: /(?<![A-Za-z0-9_])URLSession\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_SESSION], count: [1, 1],
+    what: 'one session, made with that configuration and the delegate that refuses every redirect (session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil))',
+    breaks: [
+      ['URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)', 'URLSession(configuration: configuration)'],
+      ['URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)', 'URLSession(configuration: .default, delegate: NoRedirect(), delegateQueue: nil)'],
+      ['        let session = self.session\n', '        let session = URLSession(configuration: configuration)\n'],
+    ],
   },
   {
     name: /(?<![A-Za-z0-9_])asked(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_ASKED, FORM_READ], count: [2, 2],
@@ -496,44 +619,13 @@ const LIVE_FETCHER_FORMS = [
     what: "one delegate method, the delegate's refusal of every redirect",
     breaks: [['actor LiveFetcher {\n', 'actor LiveFetcher {\n    func urlSession(_ session: URLSession) -> Int {\n        0\n    }\n']],
   },
-];
-/** What Net/LiveFetcher.swift may never name (rule net.fetch); each with a change that plants it in the clean sample. */
-const LIVE_FETCHER_NEVER = [
-  [/(?<![A-Za-z0-9_])httpMethod(?![A-Za-z0-9_])/, 'a method named (every read is the request\'s own GET)', ['        request.httpShouldHandleCookies = false\n', '        request.httpShouldHandleCookies = false\n        request.httpMethod = "POST"\n']],
-  [/(?<![A-Za-z0-9_])httpBody(?:Stream)?(?![A-Za-z0-9_])/, 'a body (a read sends none)', ['        request.httpShouldHandleCookies = false\n', '        request.httpShouldHandleCookies = false\n        request.httpBody = Data()\n']],
-  [/(?<![A-Za-z0-9_])(?:data|upload|download|stream|webSocket)Task(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:upload|download|bytes)\s*\(/, 'another kind of task than a read of data', ['try? await session.data(for: asked)', 'try? await session.download(for: asked)']],
-  [/(?<![A-Za-z0-9_])shared(?![A-Za-z0-9_])/, 'a shared session, cache or store (each keeps what it is handed)', ['        let session = self.session\n', '        let session = URLSession.shared\n']],
-  [/URLSessionConfiguration\s*\.\s*(?:default|background)(?![A-Za-z0-9_])/, 'a configuration that keeps what it reads', ['URLSessionConfiguration.ephemeral', 'URLSessionConfiguration.default']],
-  [/(?<![A-Za-z0-9_])(?:httpAdditionalHeaders|allHTTPHeaderFields|addValue)(?![A-Za-z0-9_])/, 'a header set other than one by one, by name', ['        configuration.urlCredentialStorage = nil\n', '        configuration.urlCredentialStorage = nil\n        configuration.httpAdditionalHeaders = [:]\n']],
-  [/(?<![A-Za-z0-9_])(?:appendingPathComponent|appendingPathExtension|appending|deletingLastPathComponent|deletingPathExtension|URLComponents|URLQueryItem|fileURLWithPath|NSURL|CFURL)(?![A-Za-z0-9_])/, 'an address put together (each is written whole)', ['            return URL(string: "https://viaate.github.io/snowlight-live/v1/live/closings.json")\n', '            return URL(string: "https://viaate.github.io/snowlight-live/v1/live/closings.json")?.deletingLastPathComponent()\n']],
-  [/(?<![A-Za-z0-9_])(?:HTTPCookie|HTTPCookieStorage|URLCredential|URLCredentialStorage|URLCache)(?![A-Za-z0-9_])/, 'a cookie, a credential or a cache named', ['configuration.httpCookieStorage = nil', 'configuration.httpCookieStorage = HTTPCookieStorage()']],
-  [/(?<![A-Za-z0-9_])contentsOf(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:InputStream|OutputStream|Stream)(?![A-Za-z0-9_])/, 'a read past the session (a file or a stream read by its address)', ['try? await session.data(for: asked)', 'try? (Data(contentsOf: asked.url!), HTTPURLResponse())']],
-  [/\.\s*init\s*\(/, 'a value made by .init (each is made by its own name, in its one form)', ['        let session = self.session\n', '        let session: URLSession = .init(configuration: .default)\n']],
-  [/(?<![A-Za-z0-9_])DeviceClock(?![A-Za-z0-9_])/, "the phone's clocks or zone (Net/DeviceClock.swift), which no read may carry", ['        let asked = request\n', '        let asked = request\n        _ = DeviceClock.zone()\n']],
-  [/(?<![A-Za-z0-9_])(?:LiveFetcher|Self)\s*\(/, 'the fetcher made in its own file (only its caller, Net/LiveSchool.swift, makes one: net.caller)', ['    }\n}\nprivate final class NoRedirect', '    }\n}\nlet reader = LiveFetcher()\nprivate final class NoRedirect', 'let reader = LiveFetcher()']],
-  [/(?<![A-Za-z0-9_])extension\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*Tag(?![A-Za-z0-9_])/, 'an extension of the tag (it holds the host\'s text and nothing else, and only the read makes one)', ['actor LiveFetcher {\n', 'extension LiveFetcher.Tag {\n    init(school: Data) {\n        self.init(value: school.base64EncodedString())\n    }\n}\nactor LiveFetcher {\n', 'extension LiveFetcher.Tag']],
-  [/(?<![A-Za-z0-9_])(?:enum|class|actor|protocol|typealias|associatedtype)\s+Tag(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:func|init|subscript|struct|enum|class|actor|typealias|protocol)(?![A-Za-z0-9_])[^{(=\n]*?<[^<>{}]*(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])[^<>{}]*>/, "another type, alias or generic parameter named Tag (the tag is the fetcher's own struct)", ['    func read(within', '    func read<Tag: Sendable>(within', 'a generic parameter named Tag']],
-];
-/**
- * (c) Net/SiteFetcher.swift (route step 11): the live fetcher's own forms, but for the tag
- * (it sends none), and the address of every read a `SiteFileName`'s, which only SnowlightCore's
- * Files/SiteFiles.swift makes, below the site's data folder (rule core.address). So it writes no
- * address and makes no URL, and its headers are the two of the live fetcher's own.
- */
-const SITE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en']);
-const SITE_FETCHER_NETWORK = new Set(['URLSession', 'URLRequest']);
-const FORM_SITE_ADDRESS = /let\s+address\s*=\s*file\s*\.\s*address(?![A-Za-z0-9_]|\s*[.([?!])/;
-/** The entries of LIVE_FETCHER_FORMS and LIVE_FETCHER_NEVER about the tag, which the site fetcher has none of. */
-const ABOUT_TAG = /(?<![A-Za-z])tag(?![A-Za-z])/;
-const SITE_FETCHER_FORMS = [
-  ...LIVE_FETCHER_FORMS.filter((entry) => !ABOUT_TAG.test(entry.what)),
   {
     name: /(?<![A-Za-z0-9_])setValue\s*\(/, read: 'code', forms: [FORM_AGENT, FORM_LANGUAGE], count: [2, 2],
     what: 'a header set only as its own User-Agent and its own Accept-Language',
     breaks: [['        let asked = request\n', '        request.setValue(nil, forHTTPHeaderField: "User-Agent")\n        let asked = request\n']],
   },
   {
-    name: /(?<![A-Za-z0-9_])address(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_SITE_ADDRESS, FORM_REQUEST], count: [3, 3],
+    name: /(?<![A-Za-z0-9_])address(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_FILE_ADDRESS, FORM_REQUEST], count: [3, 3],
     what: "the address of a read, a site file's own (let address = file.address) and named only where the request is made",
     breaks: [
       ['let address = file.address', 'let address = file.address.deletingLastPathComponent()'],
@@ -542,8 +634,10 @@ const SITE_FETCHER_FORMS = [
   },
 ];
 const SITE_FETCHER_NEVER = [
-  ...LIVE_FETCHER_NEVER.filter(([, what]) => !ABOUT_TAG.test(what) && !what.startsWith('the fetcher made') && !what.startsWith('an address put together') && !what.startsWith('a read past the session')),
-  [/(?<![A-Za-z0-9_])(?:appendingPathComponent|appendingPathExtension|appending|deletingLastPathComponent|deletingPathExtension|URLComponents|URLQueryItem|fileURLWithPath|NSURL|CFURL|URL)(?![A-Za-z0-9_])/, 'an address made or changed here (SnowlightCore makes each)', ['        let asked = request\n', '        let other = URL(fileURLWithPath: "/")\n        let asked = request\n']],
+  ...FETCHER_NEVER,
+  ADDRESS_MADE,
+  [/(?<![A-Za-z0-9_])(?:data|upload|download|stream|webSocket)Task(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:upload|download|bytes)\s*\(/, 'another kind of task than a read of data', ['try? await session.data(for: asked)', 'try? await session.download(for: asked)']],
+  [/(?<![A-Za-z0-9_])shared(?![A-Za-z0-9_])/, 'a shared session, cache or store (each keeps what it is handed)', ['        let session = self.session\n', '        let session = URLSession.shared\n']],
   [/(?<![A-Za-z0-9_])contentsOf(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:InputStream|OutputStream|Stream)(?![A-Za-z0-9_])/, 'a read past the session (a file or a stream read by its address)', ['try? await session.data(for: asked)', 'try? (Data(contentsOf: file.address), HTTPURLResponse())']],
   [/(?<![A-Za-z0-9_])(?:SiteFetcher|Self)\s*\(/, 'the fetcher made in its own file (the root view makes the one: net.caller)', ['private final class NoRedirect', 'let reader = SiteFetcher()\nprivate final class NoRedirect']],
 ];
@@ -589,6 +683,69 @@ const SITE_FILES = 'ios/SnowlightCore/Sources/SnowlightCore/Files/SiteFiles.swif
 const SITE_DATA = 'https://snowlightmap.com/data/';
 const FORM_SITE_FOLDER = /private\s+let\s+siteDataFolder\s*=\s*"https:\/\/snowlightmap\.com\/data\/"/;
 const FORM_SITE_URL = /URL\s*\(\s*string\s*:\s*siteDataFolder\s*\+\s*path\s*\)/;
+
+/**
+ * (c) The other file of SnowlightCore that makes an address (R36d), and how (rule core.address):
+ * the two live roots, written once each and read only where their two values are made; one URL,
+ * made of a root (a `LiveRoot`'s text, which only this file can make) and one of the three paths;
+ * and no other address but the scheme a root of the site's list must begin with.
+ */
+const LIVE_ADDRESS = 'ios/SnowlightCore/Sources/SnowlightCore/Files/LiveAddress.swift';
+const LIVE_ADDRESS_LITERALS = new Set([LIVE_ROOT, LIVE_SECOND_ROOT, 'https://']);
+const exactly = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const FORM_FIRST_ROOT = new RegExp(`private\\s+let\\s+firstLiveRoot\\s*=\\s*"${exactly(LIVE_ROOT)}"`);
+const FORM_SECOND_ROOT = new RegExp(`private\\s+let\\s+secondLiveRoot\\s*=\\s*"${exactly(LIVE_SECOND_ROOT)}"`);
+const FORM_FIRST_MADE = /static\s+let\s+first\s*=\s*LiveRoot\s*\(\s*written\s*:\s*firstLiveRoot\s*\)/;
+const FORM_SECOND_MADE = /static\s+let\s+second\s*=\s*LiveRoot\s*\(\s*written\s*:\s*secondLiveRoot\s*\)/;
+const FORM_LIVE_URL = /let\s+path\s*=\s*livePath\s*\(\s*file\s*\)\s*guard\s+let\s+address\s*=\s*URL\s*\(\s*string\s*:\s*root\s*\.\s*text\s*\+\s*path\s*\)/;
+/** A root the site's list names is one only through the check, whole. */
+const FORM_SERVED = /init\s*\?\s*\(\s*served\s+text\s*:\s*String\s*\?\s*\)\s*\{\s*guard\s+let\s+root\s*=\s*text\s*,\s*isLiveRoot\s*\(\s*Array\s*\(\s*root\s*\.\s*utf8\s*\)\s*\)\s*else\s*\{\s*return\s+nil\s*\}\s*self\s*\.\s*text\s*=\s*root\s*\}/;
+const FORM_WRITTEN = /private\s+init\s*\(\s*written\s+text\s*:\s*String\s*\)\s*\{\s*self\s*\.\s*text\s*=\s*text\s*\}/;
+/** Its names, each in its forms and as often as it may be, and a change to the clean sample that breaks it. */
+const LIVE_ADDRESS_FORMS = [
+  {
+    name: /(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_LIVE_URL], count: [1, 1],
+    what: 'one URL, a root and one of the three paths (let path = livePath(file), then guard let address = URL(string: root.text + path))',
+    breaks: [
+      ['URL(string: root.text + path)', 'URL(string: path)'],
+      ['URL(string: root.text + path)', 'URL(string: root.text + path + "?school=1")'],
+      ['        self.address = address\n', '        self.address = URL(string: root.text) ?? address\n'],
+      ['        let path = livePath(file)\n', '        let path = "live/covered.json"\n'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])firstLiveRoot(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_FIRST_ROOT, FORM_FIRST_MADE], count: [2, 2],
+    what: `the first live root, written once (private let firstLiveRoot = "${LIVE_ROOT}") and named only where its value is made`,
+    breaks: [
+      [`"${LIVE_ROOT}"`, '"https://example.github.io/live/v1/"'],
+      ['LiveRoot(written: firstLiveRoot)', 'LiveRoot(written: firstLiveRoot + "beta/")'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])secondLiveRoot(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_SECOND_ROOT, FORM_SECOND_MADE], count: [2, 2],
+    what: `the second live root, written once (private let secondLiveRoot = "${LIVE_SECOND_ROOT}") and named only where its value is made`,
+    breaks: [
+      [`"${LIVE_SECOND_ROOT}"`, '"https://status.example.com/api/live/v1/"'],
+      [`"${LIVE_SECOND_ROOT}"`, '"http://status.snowlightmap.com/api/live/v1/"'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])written(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_WRITTEN, FORM_FIRST_MADE, FORM_SECOND_MADE], count: [3, 3],
+    what: 'a root made of text unchecked only from the two written here (private init(written text: String))',
+    breaks: [
+      ['    private init(written', '    init(written'],
+      ['    static let second = LiveRoot(written: secondLiveRoot)\n', '    static let second = LiveRoot(written: secondLiveRoot)\n    static func other(_ text: String) -> LiveRoot {\n        LiveRoot(written: text)\n    }\n', 'a root made of any text'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])served(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_SERVED, /LiveRoot\s*\(\s*served\s*:\s*(?:root|fallback)\s*\)/], count: [3, 3],
+    what: "a root the site's list names taken only through the check, whole (init?(served text: String?) { guard let root = text, isLiveRoot(Array(root.utf8)) else { return nil } self.text = root })",
+    breaks: [
+      ['isLiveRoot(Array(root.utf8))', '!root.isEmpty'],
+      ['        self.text = root\n', '        self.text = root + "v2/"\n'],
+    ],
+  },
+];
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -1243,10 +1400,10 @@ function checkTree(files, banned) {
         if (path === THIS_PHONE && !literal.interpolated && THIS_PHONE_NAMES.has(literal.value)) {
           continue;
         }
-        // (c) The live fetcher: its three whole addresses and its headers, nothing put in.
+        // (c) The live fetcher: its headers alone, no address, nothing put in.
         if (path === LIVE_FETCHER) {
-          if (literal.interpolated || !(LIVE_ADDRESSES.has(literal.value) || LIVE_FETCHER_WORDS.has(literal.value))) {
-            hit('net.literal', path, literal.line, `"${literal.value}" is not one of the three live addresses or ${[...LIVE_FETCHER_WORDS].join(', ')}${literal.interpolated ? ' (it puts a value in)' : ''}`);
+          if (literal.interpolated || !LIVE_FETCHER_WORDS.has(literal.value)) {
+            hit('net.literal', path, literal.line, `"${literal.value}" is not one of ${[...LIVE_FETCHER_WORDS].join(', ')}${literal.interpolated ? ' (it puts a value in)' : ''}`);
           }
           continue;
         }
@@ -1324,8 +1481,6 @@ function checkTree(files, banned) {
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
         if (STORE_FILES.has(path) && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
-        // (c) The live fetcher makes the URLs of its three addresses.
-        if (path === LIVE_FETCHER && what === URL_NAME) continue;
         if (path === DEVICE_CLOCK) {
           for (const found of matches(swift.code, pattern)) {
             const at = found.match.index;
@@ -1421,8 +1576,9 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) hit('core.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'core.device', hit);
-      // (c) One file of SnowlightCore makes the site's addresses, in its one form.
+      // (c) Two files of SnowlightCore make addresses, each in its one form.
       if (path === SITE_FILES) checkSiteFiles(path, swift, hit);
+      else if (path === LIVE_ADDRESS) checkLiveAddress(path, swift, hit);
       else checkNetwork(path, swift, 'core.network', hit);
       checkUnsafe(path, swift, hit);
       for (const [pattern, what] of CORE_FORMATTER) {
@@ -1599,6 +1755,25 @@ function checkSiteFiles(path, swift, hit) {
   }
 }
 
+/**
+ * (c) Files/LiveAddress.swift: every rule of the network but its two roots and its one way to make
+ * a URL (rule core.address, LIVE_ADDRESS_FORMS).
+ */
+function checkLiveAddress(path, swift, hit) {
+  for (const [pattern, what] of NETWORK) {
+    if (what === 'a URL made from text') continue;
+    for (const found of matches(swift.code, pattern)) hit('core.network', path, found.line, `the network: ${what}`);
+  }
+  for (const literal of swift.literals) {
+    if (ADDRESS_LITERAL.test(literal.value) && !LIVE_ADDRESS_LITERALS.has(literal.value)) {
+      hit('core.address', path, literal.line, `"${literal.value}" is not one of the two live roots the site's build names`);
+    }
+  }
+  const paths = swift.literals.map((literal) => literal.value).filter((value) => value.endsWith('.json'));
+  if (paths.join(' ') !== LIVE_PATHS.join(' ')) hit('core.address', path, 0, `the live files' paths written here (${paths.join(', ')}) are not the three the site reads (${LIVE_PATHS.join(', ')})`);
+  checkForms(path, swift, LIVE_ADDRESS_FORMS, [], 'core.address', hit);
+}
+
 /** Where each match of the given forms lies in a text: [from, to) pairs. */
 function formSpans(code, forms) {
   const spans = [];
@@ -1609,9 +1784,8 @@ function formSpans(code, forms) {
 }
 
 /**
- * (c) Net/LiveFetcher.swift: the network's names it may use, its addresses (each one of the
- * three whole, each URL made from one of them as written), what it must hold and what it may
- * never name.
+ * (c) Net/LiveFetcher.swift: the network's names it may use, no address of its own (SnowlightCore
+ * makes each), what it must hold and what it may never name.
  */
 function checkLiveFetcher(path, swift, hit) {
   for (const [pattern, what] of NETWORK) {
@@ -1619,16 +1793,7 @@ function checkLiveFetcher(path, swift, hit) {
     for (const found of matches(swift.code, pattern)) hit('view.network', path, found.line, `the network: ${what}`);
   }
   for (const literal of swift.literals) {
-    if (ADDRESS_LITERAL.test(literal.value) && !LIVE_ADDRESSES.has(literal.value)) {
-      hit('net.address', path, literal.line, `"${literal.value}" is not one of the three live files at the site's live root`);
-    }
-  }
-  for (const found of matches(swift.code, /(?<![A-Za-z0-9_])URL\s*\(/)) {
-    const rest = swift.uncommented.slice(found.match.index + found.text.length);
-    const form = /^\s*string\s*:\s*"([^"\\\n]*)"\s*\)/.exec(rest);
-    if (form === null || !LIVE_ADDRESSES.has(form[1])) {
-      hit('net.address', path, found.line, 'a URL made other than as URL(string: "<one of the three live addresses>")');
-    }
+    if (ADDRESS_LITERAL.test(literal.value)) hit('net.address', path, literal.line, `an address in Net/LiveFetcher.swift, "${literal.value}" (SnowlightCore's Files/LiveAddress.swift makes each)`);
   }
   checkForms(path, swift, LIVE_FETCHER_FORMS, LIVE_FETCHER_NEVER, 'net.fetch', hit);
 }
@@ -1653,7 +1818,7 @@ function checkForms(path, swift, forms, never, rule, hit) {
   }
 }
 
-/** (c) Net/SiteFetcher.swift: the live fetcher's forms with no address and no tag (SITE_FETCHER_FORMS). */
+/** (c) Net/SiteFetcher.swift: no address of its own and no tag (SITE_FETCHER_FORMS). */
 function checkSiteFetcher(path, swift, hit) {
   for (const [pattern, what] of NETWORK) {
     if (SITE_FETCHER_NETWORK.has(what)) continue;
@@ -1713,16 +1878,19 @@ function checkCallers(path, swift, hit) {
 }
 
 /**
- * (c) The live root and the three files Net/LiveFetcher.swift reads are the site's own: the
- * default of VITE_SNOWLIGHT_LIVE_ROOT in the site's build, and the values of the names in the
- * site's LIVE_PATHS (rule net.site). A site file that is not there, or no longer says so, is a hit.
+ * (c) The two live roots and the three files Files/LiveAddress.swift names are the site's own: the
+ * defaults of VITE_SNOWLIGHT_LIVE_ROOT and VITE_SNOWLIGHT_LIVE_FALLBACK in the site's build, and
+ * the values of the names in the site's LIVE_PATHS (rule net.site). A site file that is not there, or no longer says so, is a hit.
  */
 function checkLiveSite(files, hit) {
   const text = (path) => files.get(path) ?? null;
   const preview = text(SITE_LIVE.preview);
-  const root = LIVE_ROOT.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  if (preview === null || !new RegExp(`^[ \\t]*VITE_SNOWLIGHT_LIVE_ROOT:[^\\n]*\\|\\|[ \\t]*'${root}'`, 'm').test(preview)) {
-    hit('net.site', SITE_LIVE.preview, 0, `the site's build does not name ${LIVE_ROOT} as its live root (the default of VITE_SNOWLIGHT_LIVE_ROOT), which Net/LiveFetcher.swift reads`);
+  if (preview === null || !new RegExp(`^[ \\t]*VITE_SNOWLIGHT_LIVE_ROOT:[^\\n]*\\|\\|[ \\t]*'${exactly(LIVE_ROOT)}'`, 'm').test(preview)) {
+    hit('net.site', SITE_LIVE.preview, 0, `the site's build does not name ${LIVE_ROOT} as its live root (the default of VITE_SNOWLIGHT_LIVE_ROOT), which Files/LiveAddress.swift names`);
+  }
+  // The second one is the build's only where the first is the default above.
+  if (preview === null || !new RegExp(`^[ \\t]*VITE_SNOWLIGHT_LIVE_FALLBACK:[^\\n]*vars\\.SNOWLIGHT_LIVE_ROOT == '${exactly(LIVE_ROOT)}'\\)[ \\t]*&&[ \\t]*'${exactly(LIVE_SECOND_ROOT)}'`, 'm').test(preview)) {
+    hit('net.site', SITE_LIVE.preview, 0, `the site's build does not name ${LIVE_SECOND_ROOT} as its second live root beside ${LIVE_ROOT} (the default of VITE_SNOWLIGHT_LIVE_FALLBACK), which Files/LiveAddress.swift names`);
   }
   /** The values of the names LIVE_PATHS gives: the closings file's, and PUBLISHED_PATHS'. */
   const named = new Map();
@@ -1742,7 +1910,7 @@ function checkLiveSite(files, hit) {
     ? null
     : set[1].split(',').map((name) => name.trim()).filter((name) => name !== '').map((name) => named.get(name) ?? `${name} (unread)`);
   if (values === null || [...values].sort().join(' ') !== [...LIVE_PATHS].sort().join(' ')) {
-    hit('net.site', SITE_LIVE.files, 0, `the live files the site reads (LIVE_PATHS: ${values === null ? 'not found' : values.join(', ')}) are not the three Net/LiveFetcher.swift reads (${LIVE_PATHS.join(', ')})`);
+    hit('net.site', SITE_LIVE.files, 0, `the live files the site reads (LIVE_PATHS: ${values === null ? 'not found' : values.join(', ')}) are not the three Files/LiveAddress.swift names (${LIVE_PATHS.join(', ')})`);
   }
 }
 
@@ -2580,6 +2748,7 @@ const SWAPPED = [...MONTHS.slice(0, 3), 'May', 'April', ...MONTHS.slice(5)];
 const DEVICE_CLOCK_CLEAN = 'import Foundation\nenum DeviceClock {\n    static func wall() -> Int64 {\n        Int64((Date().timeIntervalSince1970 * 1000).rounded(.down))\n    }\n    static func forward() -> Int64 {\n        Int64((ProcessInfo.processInfo.systemUptime * 1000).rounded(.down))\n    }\n    static func zone() -> Data {\n        Data(TimeZone.autoupdatingCurrent.identifier.utf8)\n    }\n}\n';
 const LIVE_FETCHER_CLEAN = [
   'import Foundation',
+  'import SnowlightCore',
   'actor LiveFetcher {',
   '    struct Tag: Equatable, Sendable {',
   '        fileprivate let value: String',
@@ -2588,12 +2757,12 @@ const LIVE_FETCHER_CLEAN = [
   '        case file(Data, Tag?)',
   '        case failed',
   '    }',
-  '    private struct Sent: Sendable {',
-  '        let status: Int',
-  '        let body: Data',
-  '        let tag: Tag?',
+  '    enum Part: Equatable, Sendable {',
+  '        case begun(LiveHead)',
+  '        case ended(Answer)',
   '    }',
   '    private let session: URLSession',
+  '    private let listener: Listener',
   '    init() {',
   '        let configuration = URLSessionConfiguration.ephemeral',
   '        configuration.urlCache = nil',
@@ -2602,15 +2771,12 @@ const LIVE_FETCHER_CLEAN = [
   '        configuration.httpCookieAcceptPolicy = .never',
   '        configuration.httpShouldSetCookies = false',
   '        configuration.urlCredentialStorage = nil',
-  '        session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)',
+  '        let listener = Listener()',
+  '        session = URLSession(configuration: configuration, delegate: listener, delegateQueue: nil)',
+  '        self.listener = listener',
   '    }',
-  '    private static func address() -> URL? {',
-  '            return URL(string: "https://viaate.github.io/snowlight-live/v1/live/closings.json")',
-  '    }',
-  '    func read(within seconds: Double, tag held: Tag?) async -> Int {',
-  '        guard let address = LiveFetcher.address() else {',
-  '            return 0',
-  '        }',
+  '    func read(_ file: LiveAddress, within seconds: Double, tag held: Tag?) -> AsyncStream<Part> {',
+  '        let address = file.address',
   '        var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: seconds)',
   '        request.httpShouldHandleCookies = false',
   '        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")',
@@ -2619,18 +2785,103 @@ const LIVE_FETCHER_CLEAN = [
   '            request.setValue(tag.value, forHTTPHeaderField: "If-None-Match")',
   '        }',
   '        let asked = request',
-  '        let session = self.session',
-  '        guard let reply = try? await session.data(for: asked), let answer = reply.1 as? HTTPURLResponse else {',
-  '            return 0',
+  '        let reading: URLSessionDataTask = session.dataTask(with: asked)',
+  '        let listener: Listener = self.listener',
+  '        return AsyncStream<Part> { parts in',
+  '            listener.listen(to: reading.taskIdentifier, parts)',
+  '            reading.resume()',
   '        }',
-  '        let tag = answer.value(forHTTPHeaderField: "ETag").map { Tag(value: $0) }',
-  '        return tag == nil || answer.statusCode == 304 ? 1 : 2',
   '    }',
   '}',
-  'private final class NoRedirect: NSObject, URLSessionTaskDelegate {',
+  'private final class Listener: NSObject, URLSessionDataDelegate, @unchecked Sendable {',
+  '    private struct Reading {',
+  '        let parts: AsyncStream<LiveFetcher.Part>.Continuation',
+  '        var status: Int = 0',
+  '        var tag: LiveFetcher.Tag?',
+  '        var body = Data()',
+  '    }',
+  '    private let lock = NSLock()',
+  '    private var readings: [Int: Reading] = [:]',
+  '    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {',
+  '        if let answer = response as? HTTPURLResponse {',
+  '            let tag = answer.value(forHTTPHeaderField: "ETag").map { LiveFetcher.Tag(value: $0) }',
+  '            begun(dataTask.taskIdentifier, status: answer.statusCode, tag: tag)',
+  '        }',
+  '        completionHandler(.allow)',
+  '    }',
+  '    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {',
+  '        readings[dataTask.taskIdentifier]?.body.append(data)',
+  '    }',
+  '    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {',
+  '        guard let reading = readings.removeValue(forKey: task.taskIdentifier) else {',
+  '            return',
+  '        }',
+  '        reading.parts.yield(LiveFetcher.Part.ended(Listener.answer(reading)))',
+  '    }',
   '    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {',
   '        completionHandler(nil)',
   '    }',
+  '    private func begun(_ number: Int, status: Int, tag: LiveFetcher.Tag?) {',
+  '        readings[number]?.tag = tag',
+  '    }',
+  '    private static func answer(_ reading: Reading) -> LiveFetcher.Answer {',
+  '        reading.status == 200 ? LiveFetcher.Answer.file(reading.body, reading.tag) : LiveFetcher.Answer.failed',
+  '    }',
+  '}',
+  '',
+].join('\n');
+/** The clean file that makes the live files' addresses. */
+const LIVE_ADDRESS_CLEAN = [
+  'import Foundation',
+  `private let firstLiveRoot = "${LIVE_ROOT}"`,
+  `private let secondLiveRoot = "${LIVE_SECOND_ROOT}"`,
+  'struct LiveRoot: Equatable, Sendable {',
+  '    let text: String',
+  '    private init(written text: String) {',
+  '        self.text = text',
+  '    }',
+  '    init?(served text: String?) {',
+  '        guard let root = text, isLiveRoot(Array(root.utf8)) else {',
+  '            return nil',
+  '        }',
+  '        self.text = root',
+  '    }',
+  '    static let first = LiveRoot(written: firstLiveRoot)',
+  '    static let second = LiveRoot(written: secondLiveRoot)',
+  '}',
+  'struct LiveRootPair: Equatable, Sendable {',
+  '    let first: LiveRoot',
+  '    let second: LiveRoot?',
+  '    init?(root: String?, fallback: String?) {',
+  '        guard let first = LiveRoot(served: root) else {',
+  '            return nil',
+  '        }',
+  '        self.first = first',
+  '        second = LiveRoot(served: fallback)',
+  '    }',
+  '}',
+  'public struct LiveAddress: Equatable, Hashable, Sendable {',
+  '    public let address: URL',
+  '    init?(_ file: LiveFile, at root: LiveRoot) {',
+  '        let path = livePath(file)',
+  '        guard let address = URL(string: root.text + path) else {',
+  '            return nil',
+  '        }',
+  '        self.address = address',
+  '    }',
+  '}',
+  'private func livePath(_ file: LiveFile) -> String {',
+  '    switch file {',
+  '    case .closings:',
+  '        return "live/closings.json"',
+  '    case .predictions:',
+  '        return "predictions/latest.json"',
+  '    case .season:',
+  '        return "live/season.json"',
+  '    }',
+  '}',
+  'func isLiveRoot(_ text: [UInt8]) -> Bool {',
+  '    text.starts(with: Array("https://".utf8))',
   '}',
   '',
 ].join('\n');
@@ -2674,7 +2925,7 @@ const SITE_FETCHER_CLEAN = [
 const PHONE_ONLINE_CLEAN = 'import Foundation\nimport Network\nenum PhoneOnline {\n    static func changes() -> AsyncStream<Bool> {\n        AsyncStream<Bool> { continuation in\n            let monitor = NWPathMonitor()\n            monitor.pathUpdateHandler = { path in\n                continuation.yield(path.status != .unsatisfied)\n            }\n            continuation.onTermination = { _ in\n                monitor.cancel()\n            }\n            monitor.start(queue: DispatchQueue.main)\n        }\n    }\n}\n';
 const LIVE_SCHOOL_CLEAN = 'import Combine\nimport Foundation\nimport SnowlightCore\n@MainActor\nfinal class LiveSchool: ObservableObject {\n    private let site: SiteFetcher\n    private let live = LiveFetcher()\n    private var tags: [LiveFile: LiveFetcher.Tag] = [:]\n    init(site: SiteFetcher) {\n        self.site = site\n    }\n    func watch() async {\n        for await online in PhoneOnline.changes() {\n            front(online)\n        }\n    }\n}\n';
 const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https://snowlightmap.com/data/"\npublic struct SiteFileName: Equatable {\n    public let address: URL\n    fileprivate init?(path: String) {\n        guard let address = URL(string: siteDataFolder + path) else {\n            return nil\n        }\n        self.address = address\n    }\n}\n';
-const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n";
+const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n          VITE_SNOWLIGHT_LIVE_FALLBACK: ${{ vars.SNOWLIGHT_LIVE_FALLBACK || ((vars.SNOWLIGHT_LIVE_ROOT == '' || vars.SNOWLIGHT_LIVE_ROOT == 'https://viaate.github.io/snowlight-live/v1/') && 'https://status.snowlightmap.com/api/live/v1/' || '') }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
@@ -2788,6 +3039,7 @@ const CLEAN = new Map([
   [PHONE_ONLINE, PHONE_ONLINE_CLEAN],
   [LIVE_SCHOOL, LIVE_SCHOOL_CLEAN],
   [SITE_FILES, SITE_FILES_CLEAN],
+  [LIVE_ADDRESS, LIVE_ADDRESS_CLEAN],
   // (g) The map a build a person installs has: its addresses beside the site's, the one link,
   // the engine's settings, the two hosts and a host's one view.
   ['web/src/map/basemap/openfreemap.ts', MAP_ADDRESSES.filter((one) => one.site !== null && one.site[0].endsWith('openfreemap.ts')).map((one) => one.site[1]).join('\n')],
@@ -3301,23 +3553,24 @@ SAMPLES.push(
   { name: 'the network in Net/DeviceClock.swift', rules: ['view.network'], files: [[DEVICE_CLOCK, clock('enum DeviceClock {', 'enum DeviceClock {\n    static let session = URLSession(configuration: URLSessionConfiguration.ephemeral)')]] },
   { name: 'a session in another file of Net/', rules: ['view.network'], files: [[NET_OTHER, 'import Foundation\nenum Other {\n    static let session = URLSession(configuration: URLSessionConfiguration.ephemeral)\n}\n']] },
   { name: "a live address in a view", rules: ['view.network'], files: [[VIEW, view(`Color.clear.id("${ADDRESS}")`)]] },
-  { name: 'another host in Net/LiveFetcher.swift', rules: ['net.address', 'net.literal'], files: [[LIVE_FETCHER, fetcher(ADDRESS, 'https://snowlightmap.com/data/live/closings.json')]] },
-  { name: "the site's second live root in Net/LiveFetcher.swift", rules: ['net.address'], files: [[LIVE_FETCHER, fetcher(ADDRESS, 'https://status.snowlightmap.com/api/live/v1/live/closings.json')]] },
-  { name: 'a query on a live address', rules: ['net.address'], files: [[LIVE_FETCHER, fetcher('live/closings.json")', 'live/closings.json?school=1")')]] },
-  { name: 'a file the site does not read from the live root', rules: ['net.address'], files: [[LIVE_FETCHER, fetcher('live/closings.json")', 'live/covered.json")')]] },
-  { name: 'a URL made from a value', rules: ['net.address'], files: [[LIVE_FETCHER, fetcher(`URL(string: "${ADDRESS}")`, 'URL(string: held?.value ?? "en")')]] },
-  { name: 'URL(fileURLWithPath:) in Net/LiveFetcher.swift', rules: ['net.address', 'net.fetch'], files: [[LIVE_FETCHER, fetcher('    func read(within', '    let folder = URL(fileURLWithPath: "/tmp")\n    func read(within')]] },
-  { name: 'a live address with a path put after it', rules: ['net.fetch'], files: [[LIVE_FETCHER, fetcher(`URL(string: "${ADDRESS}")`, `URL(string: "${ADDRESS}")?.appendingPathComponent(held?.value ?? "en")`)]] },
+  { name: 'the first live address in Net/LiveFetcher.swift', rules: ['net.address', 'net.literal'], files: [[LIVE_FETCHER, fetcher('        let asked = request\n', `        let other = "${ADDRESS}"\n        let asked = request\n`)]] },
+  { name: "the site's second live root in Net/LiveFetcher.swift", rules: ['net.address', 'net.literal'], files: [[LIVE_FETCHER, fetcher('        let asked = request\n', `        let other = "${LIVE_SECOND_ROOT}live/closings.json"\n        let asked = request\n`)]] },
+  { name: 'another host in Net/LiveFetcher.swift', rules: ['net.address', 'net.literal'], files: [[LIVE_FETCHER, fetcher('        let asked = request\n', '        let other = "https://snowlightmap.com/data/live/closings.json"\n        let asked = request\n')]] },
+  { name: 'a URL made from a value in Net/LiveFetcher.swift', rules: ['net.fetch', 'view.network', 'view.device'], files: [[LIVE_FETCHER, fetcher('let address = file.address', 'let address = URL(string: held?.value ?? "en") ?? file.address')]] },
+  { name: 'URL(fileURLWithPath:) in Net/LiveFetcher.swift', rules: ['net.fetch', 'net.literal', 'view.device'], files: [[LIVE_FETCHER, fetcher('    func read(_ file', '    let folder = URL(fileURLWithPath: "/tmp")\n    func read(_ file')]] },
+  { name: 'a live address with a path put after it', rules: ['net.fetch'], files: [[LIVE_FETCHER, fetcher('let address = file.address', 'let address = file.address.appendingPathComponent(held?.value ?? "en")')]] },
   { name: "the phone's model sent as a header", rules: ['net.literal'], files: [[LIVE_FETCHER, fetcher('        let asked = request\n', '        request.setValue("iPhone19,4", forHTTPHeaderField: "X-Phone")\n        let asked = request\n')]] },
   { name: 'a header with a value put in', rules: ['net.literal'], files: [[LIVE_FETCHER, fetcher('        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")\n', '        request.setValue("Snowlight \\(held?.value ?? "en")", forHTTPHeaderField: "User-Agent")\n')]] },
   { name: 'a POST', rules: ['net.fetch', 'net.literal'], files: [[LIVE_FETCHER, fetcher('        request.httpShouldHandleCookies = false\n', '        request.httpShouldHandleCookies = false\n        request.httpMethod = "POST"\n')]] },
   { name: 'cookies accepted', rules: ['net.fetch'], files: [[LIVE_FETCHER, fetcher('httpCookieAcceptPolicy = .never', 'httpCookieAcceptPolicy = .always')]] },
-  { name: 'print in Net/LiveFetcher.swift', rules: ['net.log'], files: [[LIVE_FETCHER, fetcher('        let tag = answer.value', '        print(answer.statusCode)\n        let tag = answer.value')]] },
-  { name: "the tour's log in Net/LiveFetcher.swift", rules: ['net.log'], files: [[LIVE_FETCHER, fetcher('        let tag = answer.value', '        Tour.note(answer.statusCode)\n        let tag = answer.value')]] },
+  { name: 'print in Net/LiveFetcher.swift', rules: ['net.log'], files: [[LIVE_FETCHER, fetcher('            let tag = answer.value', '            print(answer.statusCode)\n            let tag = answer.value')]] },
+  { name: "the tour's log in Net/LiveFetcher.swift", rules: ['net.log'], files: [[LIVE_FETCHER, fetcher('            let tag = answer.value', '            Tour.note(answer.statusCode)\n            let tag = answer.value')]] },
   { name: 'NSLog in Net/DeviceClock.swift', rules: ['net.log'], files: [[DEVICE_CLOCK, clock('    static func zone() -> Data {\n', '    static func zone() -> Data {\n        NSLog(TimeZone.autoupdatingCurrent.identifier)\n')]] },
   { name: 'a Logger in another file of Net/', rules: ['net.log'], files: [[NET_OTHER, 'import os\nenum Other {\n    static let log = Logger()\n}\n']] },
   { name: 'the standard error stream in Net/', rules: ['net.log'], files: [[NET_OTHER, 'import Foundation\nenum Other {\n    static func say(_ bytes: Data) {\n        FileHandle.standardError.write(bytes)\n    }\n}\n']] },
   { name: "another live root in the site's build", rules: ['net.site'], files: [[SITE_LIVE.preview, PREVIEW_CLEAN.replace(LIVE_ROOT, 'https://example.github.io/live/v2/')]] },
+  { name: "another second live root in the site's build", rules: ['net.site'], files: [[SITE_LIVE.preview, PREVIEW_CLEAN.replace(LIVE_SECOND_ROOT, 'https://status.example.com/api/live/v1/')]] },
+  { name: "no second live root in the site's build", rules: ['net.site'], files: [[SITE_LIVE.preview, PREVIEW_CLEAN.replace(/^ *VITE_SNOWLIGHT_LIVE_FALLBACK.*\n/m, '')]] },
   { name: "no site build to read the live root from", rules: ['net.site'], files: [[SITE_LIVE.preview, null]] },
   { name: 'a fourth live file the site reads', rules: ['net.site'], files: [[SITE_LIVE.files, FILES_TS_CLEAN.replace('  PUBLISHED_PATHS.liveSeason,\n', '  PUBLISHED_PATHS.liveSeason,\n  PUBLISHED_PATHS.covered,\n')]] },
   { name: 'the predictions file moved on the site', rules: ['net.site'], files: [[SITE_LIVE.generated, GENERATED_CLEAN.replace("predictions: 'predictions/latest.json'", "predictions: 'predictions/latest-v2.json'")]] },
@@ -3341,6 +3594,8 @@ SAMPLES.push(
   { name: 'a second address in Files/SiteFiles.swift', rules: ['core.address'], files: [[SITE_FILES, siteFiles('public struct', 'private let other = "https://status.snowlightmap.com/"\npublic struct')]] },
   { name: 'a URL made from a path alone in Files/SiteFiles.swift', rules: ['core.address'], files: [[SITE_FILES, siteFiles('URL(string: siteDataFolder + path)', 'URL(string: path)')]] },
   { name: 'a second URL made in Files/SiteFiles.swift', rules: ['core.address'], files: [[SITE_FILES, siteFiles('        self.address = address\n', '        self.address = URL(string: siteDataFolder + path) ?? address\n')]] },
+  { name: 'a live root in Files/SiteFiles.swift', rules: ['core.address'], files: [[SITE_FILES, siteFiles('public struct', `private let other = "${LIVE_SECOND_ROOT}"\npublic struct`)]] },
+  { name: 'a live root in another file of SnowlightCore', rules: ['core.network'], files: [[CORE_STATE, `let other = "${LIVE_SECOND_ROOT}"\n`]] },
   { name: 'a session in Files/SiteFiles.swift', rules: ['core.network'], files: [[SITE_FILES, siteFiles('        self.address = address\n', '        self.address = address\n        URLSession.shared.dataTask(with: address).resume()\n')]] },
   { name: "the site's data folder in another file of SnowlightCore", rules: ['core.network'], files: [[CORE_FILE, core('let root = "https://snowlightmap.com/data/"')]] },
 );
@@ -3385,7 +3640,18 @@ SAMPLES.push(
   { name: "more asked of the phone's network in Net/PhoneOnline.swift", rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, 'path.status != .unsatisfied', 'path.status != .unsatisfied && !path.isExpensive')]] },
   { name: 'the path monitor in another file of Net/', rules: ['view.network'], files: [[NET_OTHER, 'import Foundation\nenum Other {\n    static let monitor = NWPathMonitor()\n}\n']] },
 );
-// (c) Each form of the live fetcher the site's fetcher keeps, broken in its clean sample too.
+// (c) Each form of Files/LiveAddress.swift, broken in its clean sample, and what else it may not hold.
+SAMPLES.push(
+  { name: 'a third live root in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, 'struct LiveRoot:', 'private let third = "https://live.example.com/v1/"\nstruct LiveRoot:')]] },
+  { name: 'a fourth live file in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '        return "live/season.json"\n', '        return "live/covered.json"\n')]] },
+  { name: 'a session in Files/LiveAddress.swift', rules: ['core.network'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '        self.address = address\n', '        self.address = address\n        URLSession.shared.dataTask(with: address).resume()\n')]] },
+);
+for (const entry of LIVE_ADDRESS_FORMS) {
+  for (const [old, made, said] of entry.breaks) {
+    SAMPLES.push({ name: `in Files/LiveAddress.swift, ${said ?? made.trim().split('\n').pop().trim()}`, rules: ['core.address'], says: entry.what, files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, old, made)]] });
+  }
+}
+// (c) Each form of the site's fetcher, those it shares with the live one among them, broken in its clean sample too.
 for (const entry of SITE_FETCHER_FORMS) {
   for (const [old, made, said] of entry.breaks) {
     const change = said ?? (made.trim() === '' ? `no ${old.trim()}` : made.trim().split('\n').pop().trim());
@@ -3399,7 +3665,7 @@ for (const [, what, [old, made, said]] of SITE_FETCHER_NEVER) {
 // each of these sends something else through the same setValue, and each is refused for the
 // binding's own reason.
 const PROBE_STRUCT = ['actor LiveFetcher {\n', 'struct Probe {\n    let value: String\n}\nactor LiveFetcher {\n'];
-const CALLER_DATA = ['tag held: Tag?) async -> Int {', 'tag held: Tag?, school: Data) async -> Int {'];
+const CALLER_DATA = ['tag held: Tag?) -> AsyncStream<Part> {', 'tag held: Tag?, school: Data) -> AsyncStream<Part> {'];
 SAMPLES.push(
   { name: "a tuple's value sent as If-None-Match", rules: ['net.fetch'], says: HELD_WHAT, files: [[LIVE_FETCHER, fetcherWith(['        if let tag = held {\n', '        if let tag = Optional((value: DeviceClock.zone().base64EncodedString(), at: 0)) {\n'])]] },
   { name: "a local struct's value field sent as If-None-Match", rules: ['net.fetch'], says: HELD_WHAT, files: [[LIVE_FETCHER, fetcherWith(PROBE_STRUCT, ['        if let tag = held {\n', '        if let tag = Optional(Probe(value: "en")) {\n'])]] },

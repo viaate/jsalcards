@@ -46,12 +46,22 @@ final class LiveRunTests: XCTestCase {
 
     // The world the run is driven in ------------------------------------------------------------
 
-    // Also the world WholePathTests runs in.
+    // Also the world WholePathTests and RootedRunTests run in. The run is driven as the kit drives
+    // it, through State/RootedRun.swift; here with the live host's root alone, where every read is
+    // one request. RootedRunTests gives it both.
 
     /// What the fake network says to a read: after how long, and with what.
     struct Reply {
         var after: Int64 = 100
+        /// When the host begins its answer, where that is before its end.
+        var begins: Int64?
         var says: Says = .nothing
+
+        init(after: Int64 = 100, begins: Int64? = nil, says: Says = .nothing) {
+            self.after = after
+            self.begins = begins
+            self.says = says
+        }
 
         enum Says {
             case file(Data)
@@ -63,22 +73,64 @@ final class LiveRunTests: XCTestCase {
             case nothing
             /// No answer ever comes.
             case never
+            /// A web page in the file's place: a captive portal's, or a filter's.
+            case page
+            /// A filter's own page, by an error.
+            case blocked
+            /// The live host's own error.
+            case error(Int)
+            /// The file begins to come, and the connection breaks.
+            case half
+            /// The file begins to come, and the rest of it never does.
+            case stalls
+
+            /// What the answer begins with, as the root at `place` sends it; nil for none.
+            func head(at place: RootPlace) -> LiveHead? {
+                let leave = place == .first ? Data("*".utf8) : nil
+                switch self {
+                case .file, .fresh, .half, .stalls:
+                    return LiveHead(status: 200, type: Data("application/json; charset=utf-8".utf8), leave: leave)
+                case .unchanged:
+                    return LiveHead(status: 304, type: nil, leave: leave)
+                case .tooMany:
+                    return LiveHead(status: 429, type: nil, leave: leave)
+                case .page:
+                    return LiveHead(status: 200, type: Data("text/html".utf8), leave: nil)
+                case .blocked:
+                    return LiveHead(status: 403, type: Data("text/html".utf8), leave: nil)
+                case .error(let status):
+                    // The live host sends its page with it, the second root the status alone.
+                    return LiveHead(status: status, type: place == .first ? Data("text/html".utf8) : nil, leave: leave)
+                case .nothing, .never:
+                    return nil
+                }
+            }
         }
     }
 
     /// A run with its clock, its network and a note of every read it asked for.
     final class World {
-        var run = LiveRun()
+        var run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil))
         /// The clock that only moves forward, from 0, and how far the wall clock is from it.
         private(set) var now: Int64 = 0
         var wallFrom = LiveRunTests.start
         /// The network's answers by the read's name (`name(of:)`).
         var replies: [String: Reply] = [:]
-        /// Every read asked for: its name and when.
+        /// The second root's, by the file's name.
+        var second: [String: Reply] = [:]
+        /// Every read asked for: its name and when. One of the second root is "second " and its name.
         private(set) var asked: [(name: String, at: Int64)] = []
-        private(set) var step = LiveStep(asks: [], model: nil, wake: nil)
-        /// The answers on their way.
-        private var coming: [(at: Int64, ask: LiveAsk, end: LiveEnd)] = []
+        /// The requests stopped, by the same names, and when.
+        private(set) var stopped: [(name: String, at: Int64)] = []
+        /// The hosts each live file was asked of, each named once, in order.
+        private(set) var hosts: [String: [String]] = [:]
+        /// The requests that went with the tag of the file held.
+        private(set) var tagged: [(name: String, at: Int64)] = []
+        private(set) var step = RootedStep(requests: [], stops: [], model: nil, wake: nil)
+        /// The answers on their way: how each begins, and how it ends.
+        private var coming: [(at: Int64, request: LiveRequest, head: LiveHead?, end: LiveEnd?)] = []
+        /// The requests with no end yet.
+        private var open: [Int: String] = [:]
         /// What `ended` said of each file's last answer.
         private(set) var stands: [String: Bool] = [:]
         private(set) var steps = 0
@@ -124,10 +176,28 @@ final class LiveRunTests: XCTestCase {
             if case .cantReach = step.model?.lead {
                 cantReach += 1
             }
-            for ask in step.asks {
-                let name = World.name(of: ask)
+            for id in step.stops {
+                XCTAssertNotNil(open[id], "a request stopped was on its way")
+                stopped.append((open.removeValue(forKey: id) ?? "", now))
+                coming.removeAll { $0.request.id == id }
+            }
+            for request in step.requests {
+                let ask = request.ask
+                let file = World.name(of: ask)
+                let name = request.place == .second ? "second " + file : file
                 asked.append((name, now))
-                let reply = replies[name] ?? replies[name.replacingOccurrences(of: " again", with: "")] ?? Reply()
+                XCTAssertNil(open[request.id], "no two requests have the same number")
+                open[request.id] = name
+                if request.sendsTag {
+                    tagged.append((name, now))
+                }
+                if case .live(_, let address) = request.source, let host = address.address.host, hosts[name]?.contains(host) != true {
+                    hosts[name, default: []].append(host)
+                }
+                let reply = (request.place == .second ? second[file] : replies[name] ?? replies[name.replacingOccurrences(of: " again", with: "")]) ?? Reply()
+                if let place = request.place, let head = reply.says.head(at: place) {
+                    coming.append((now + (reply.begins ?? reply.after), request, head, nil))
+                }
                 var end = LiveEnd.failed
                 switch reply.says {
                 case .file(let data):
@@ -140,12 +210,12 @@ final class LiveRunTests: XCTestCase {
                     end = LiveEnd.unchanged
                 case .tooMany:
                     end = LiveEnd.tooMany
-                case .nothing:
+                case .nothing, .page, .blocked, .error, .half:
                     break
-                case .never:
+                case .never, .stalls:
                     continue
                 }
-                coming.append((now + reply.after, ask, end))
+                coming.append((now + reply.after, request, nil, end))
             }
             if let wake = step.wake {
                 XCTAssertGreaterThan(wake, 0)
@@ -163,9 +233,15 @@ final class LiveRunTests: XCTestCase {
                     break
                 }
                 now = max(now, next)
-                for (at, ask, how) in coming.filter({ $0.at <= now }) {
-                    _ = at
-                    stands[World.name(of: ask)] = run.ended(ask, how, at: moment)
+                for (_, request, head, end) in coming.filter({ $0.at <= now }) where open[request.id] != nil {
+                    // As the kit does: the beginning of an answer is a step only where it decides one.
+                    if let begun = head, run.answered(request, begun, at: moment) {
+                        look()
+                    }
+                    if let how = end, open[request.id] != nil {
+                        open[request.id] = nil
+                        stands[World.name(of: request.ask)] = run.ended(request, how, at: moment)
+                    }
                 }
                 coming.removeAll { $0.at <= now }
                 look()
@@ -241,7 +317,7 @@ final class LiveRunTests: XCTestCase {
         world.run.front(true)
         world.look()
         XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions", "season", "list"])
-        XCTAssertEqual(world.step.asks.map { $0.seconds }, [20, 60, 20, 20])
+        XCTAssertEqual(world.step.requests.map { $0.seconds }, [20, 60, 20, 20])
         XCTAssertEqual(world.step.model?.lead, .loading)
         let read = try closedWorld()
         read.run.show(try school("000000000002"))

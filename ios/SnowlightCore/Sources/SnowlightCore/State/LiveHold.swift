@@ -127,9 +127,18 @@ struct LiveHold: Equatable {
     }
 
     /// A season file a read brought, checked: it takes the place of the one held (the site
-    /// reads one season file per panel and keeps it, data/season.ts `readSeason`).
-    mutating func take(season file: SeasonFile) {
+    /// reads one season file per panel and keeps it, data/season.ts `readSeason`). The file does
+    /// not say when it was made, only the last day it counted: one of the same school year and
+    /// directory whose counts end earlier is an older copy, and is not taken (the app's rule: it
+    /// reads from two live roots). True when it was taken.
+    @discardableResult
+    mutating func take(season file: SeasonFile) -> Bool {
+        if let held = season, file.contentSha256 != nil, file.season == held.season, file.directory == held.directory,
+           file.through.utf8.lexicographicallyPrecedes(held.through.utf8) {
+            return false
+        }
         season = file
+        return true
     }
 
     /// Each first read seen run past its timeout at `now`, on either clock, is counted ended

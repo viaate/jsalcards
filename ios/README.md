@@ -60,7 +60,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    who said so).
 3. **A view draws only what its screen model hands it.** No string literal in a view (but
    symbol names in `Shell/Names.swift`, the two names of `Shell/ThisPhone.swift`, rule
-   11, the three addresses and six header words of `Net/LiveFetcher.swift` and the four
+   11, the eight header words of `Net/LiveFetcher.swift` and the four
    header words of `Net/SiteFetcher.swift`, rule 5; the map's names and the site's own six
    addresses in `Map/MapNames.swift`, `map.names` and `map.address`; and the four header words of
    `Map/MapEngine.swift`, `map.engine`);
@@ -107,32 +107,38 @@ Each rule is held by a script, a test or the compiler, named beside it.
    while it is in front, and reads the list of schools only while Pick or Search is open; no
    picture's launch makes one (LR-17; "My School, live (route steps 7 and 11)" and "Pick your
    school, Search and the saved schools" below).
-   The live fetcher reads the three live files the site reads, at the live root the site's build names:
-   `https://viaate.github.io/snowlight-live/v1/` and `live/closings.json`,
-   `predictions/latest.json`, `live/season.json` (the default of `VITE_SNOWLIGHT_LIVE_ROOT`
-   in `.github/workflows/preview.yml`, and `LIVE_PATHS` in `web/src/data/files.ts`, which
-   `net.site` reads beside the tree), each by its whole address written there and by no
-   other (`net.address`, `net.literal`). A change to those site files fails the guard at the
-   next push that runs iOS core, which runs only on a change under `ios/`: a change to the
-   site alone fails at the next iOS push. S1's `files.json` names the root and the fallback
-   (`live`), and the app does not read them: the guard sees neither the repository variable
-   `SNOWLIGHT_LIVE_ROOT`, which moves the site's root, nor the site's fallback root (`VITE_SNOWLIGHT_LIVE_FALLBACK`,
-   `preview.yml:276`, read when the live host does not answer), which the app does not read
-   (N4). Each read is one GET with no body, from one ephemeral session with no cache, cookie
+   The live fetcher reads the three live files the site reads (`live/closings.json`,
+   `predictions/latest.json`, `live/season.json`), at the two live roots the site's build names:
+   `https://viaate.github.io/snowlight-live/v1/` and, for a network that blocks that host,
+   `https://status.snowlightmap.com/api/live/v1/`, which serves the same files on the site's own
+   domain ("A network that blocks the live host" below says when it is asked). SnowlightCore's
+   `Files/LiveAddress.swift` alone writes the two roots and the three paths, each once, and makes
+   an address of them in one form (`core.address`); the fetcher writes none and makes none
+   (`net.address`, `net.literal`). `net.site` holds all five to the site's own files beside the tree
+   (the defaults of `VITE_SNOWLIGHT_LIVE_ROOT` and `VITE_SNOWLIGHT_LIVE_FALLBACK` in
+   `.github/workflows/preview.yml`, and `LIVE_PATHS` in `web/src/data/files.ts`). A change to those
+   site files fails the guard at the next push that runs iOS core, which runs only on a change
+   under `ios/`: a change to the site alone fails at the next iOS push. The one other place a root
+   may come from is S1's `files.json` (`live`), which says where the site's own page was built to
+   read: where it names others, by the repository variables the guard does not see, the app
+   reads those from its next read on. It takes one only where the site's own rule for a root does
+   (`liveRootOf`: https, a folder, no query, fragment or credentials), and only in its plainest
+   form; `core.address` holds that no other text becomes a root.
+   Each read is one GET with no body, from one ephemeral session with no cache, cookie
    store or credential store, no cookie sent or accepted and every redirect refused; with a
    User-Agent (`Snowlight`) and an Accept-Language (`en`) of its own in place of the system's,
    which would name the app's build, the system's version and the phone's languages, and no
    other header of its own but If-None-Match. `net.fetch` reads all of that in the file's own
    code: each setting of the session and of the request is named once, in its one form; the
-   one session is made with that configuration and the delegate that refuses every redirect
-   and does nothing else; the one read is that session's `data(for:)` of the request as it was
-   set; the tag sent as If-None-Match is the caller's own, named only where the read takes it
+   one session is made with that configuration and one listener, whose four methods hear an
+   answer begin, its bytes and its end, and refuse every redirect; the one read is that
+   session's plain data task of the request as it was set; the tag sent as If-None-Match is the caller's own, named only where the read takes it
    (`tag held: Tag?`) and in the one `if let` that sends it; the tag is the fetcher's own
    struct, whole (`struct Tag: Equatable, Sendable { fileprivate let value: String }`): the
    host's text and nothing else, which only this file can make or read, so no other file can
-   hand in bytes of its own as a tag; it is named only in its five places (that struct, the
-   answer's `file(Data, Tag?)`, what a host sent, the read's signature and the one tag made
-   from the ETag), and nothing in the file extends it or takes its name; no other file can make
+   hand in bytes of its own as a tag; it is named only in its six places (that struct, the
+   answer's `file(Data, Tag?)`, what came of a read so far and where the listener keeps it, the
+   read's signature and the one tag made from the ETag), and nothing in the file extends it or takes its name; no other file can make
    one or read its `value` (both are `fileprivate`: the compiler holds that), nor turn one into
    text another way (check-ios: `Mirror` by `words.value`, `String(describing:)` by
    `words.system`, a string with it put in by `words.literal`); the debug tour, which the words
@@ -141,8 +147,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    phone's clocks or its zone (`DeviceClock`); and nothing reads past the session
    (`net.fetch`, `net.literal`). Refusing a redirect is a difference from the site, whose
    fetch follows one: if the live root ever redirected
-   (say, a custom domain set on the owner's Pages site), every read of the app would fail,
-   shown as the can't-reach state, while the site kept reading. **Caching is
+   (say, a custom domain set on the owner's Pages site), the app would read the second root,
+   whose own reader takes a redirect for a failure too (`live-proxy.ts`), and then show the
+   can't-reach state, while the site kept reading. **Caching is
    memory only** (LR-7): the session keeps nothing, on disk or in memory, and every request
    goes past any local copy to the host, as the site's `cache: 'no-cache'` does. The ETag a
    host gives a file comes back to the caller with the file; the caller keeps it with the
@@ -152,12 +159,14 @@ Each rule is held by a script, a test or the compiler, named beside it.
    not taken lends no tag, but for the very file held sent again under another one (the same
    `generated_at`), so a caller that holds no file gets the file, and every tag is
    gone with the app. So no live read carries anything of the phone or the school: what goes is
-   the address, the two headers of its own, the tag the host itself gave, and what the system
+   the address, the two headers of its own, the tag the live host itself gave, which the second
+   root passes on and which goes to no other pair of roots than its file came from, and what the system
    adds to fetch any file (on Linux's Foundation: Host, Accept and Accept-Encoding; on a phone
    only a real read can show it). The site's fetcher is written in the same forms, held by the
    same rules, with no tag, no address of its own and no URL made. What it tells the site is
    which file is read: a school's details shard holds 256 schools, and no request names the
-   school. `Net/PhoneOnline.swift` hears from the system whether the phone is online, through
+   school. The two fetchers share their settings' forms; the site's session has a delegate that
+   refuses every redirect and does nothing else, and its one read is `data(for:)`. `Net/PhoneOnline.swift` hears from the system whether the phone is online, through
    the one monitor Apple gives for it, and makes no request (`net.online`). Nothing in `Net/`
    logs anything (`net.log`), and each file imports only the modules named for it, none that
    draws (`net.import`, an import after a semicolon included).
@@ -177,7 +186,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 353 today: 352 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 379 today: 378 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 18 today, since they run on the `ui` job only). A test asks
@@ -1449,6 +1458,7 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 | `Files/SiteFiles.swift` | `data/files.json`, the plain-named list of the site's hashed files (S1, written by the site's build). It names four files the app reads: the search index, the schools' places, the map's school tiles and the details index. A published name is taken only where it is that file's own, with or without a content hash; anything else is had as none. It makes every address of the site the app reads (`core.address`) |
 | `Files/DetailsFiles.swift` | the details index and a shard of 256 schools, checked row by row as the site checks them (`data/details.ts`, `data/details-format.ts`), and one school's record. S3's `shown` names come from beside the rows; without them the school has no name to show, never the directory's own spelling |
 | `State/LiveRun.swift` | the run of the reads, a pure function of what happened and when: which file to read next, what an answer changes, what the screen shows, when to look again |
+| `State/LiveRoots.swift`, `State/RootedRun.swift`, `Files/LiveAddress.swift` | which of the two live roots a live file is asked of and when the other is asked, the run above over the two, and their addresses ("A network that blocks the live host" below) |
 | `Net/SiteFetcher.swift`, `Net/PhoneOnline.swift`, `Net/LiveSchool.swift` | the kit's part: the reader of the site's files, the system's word on whether the phone is online, and the loop that does what each step of the run says. Bytes are read into checked files off the main thread |
 
 **The rules** (each in `LiveRunTests`, on a fake clock and a fake network):
@@ -1472,6 +1482,9 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 - After a night in the background every file is due at once, by whichever of the two clocks
   counted the night; a read that was on its way is given up. The day shown is the clock's own, so
   yesterday's closing is never said of today. A clock set back holds no read off.
+- A season file whose counts end on an earlier day than those held, of the same school year and
+  directory, is an older copy and is not taken; it is the one live file that does not say when it
+  was made. The site takes each as it comes.
 - Back after more than twenty minutes away (as long as a file counts as live), "No closing or
   delay on file" is not said from what was read before: the shapes of what is coming stand there
   until the first reads since have ended. What was posted for today before is shown meanwhile. With
@@ -1516,8 +1529,7 @@ and its twin is there, as on the site.
 **How it differs from the site.** The site's panel shows a posted status only once the predictions
 file has been read or given up, and shows what it holds from the day before while it reads; the app
 does as the rules above say. The site starts a second try beside a slow one after 2 s; the
-app waits for the first to end or for its 20 s. The page reads the live files through the site's
-second root where a network blocks the first; the app does not (N4). The app reads what was never
+app waits for the first to end or for its 20 s. The app reads what was never
 had at once on coming back to the front, which the page leaves to its next poll.
 
 **How it was proven here.** The kit's `Net/` files were built on Linux against stand-ins for
@@ -1529,6 +1541,76 @@ is 8.7 MB, twice the size step 3 measured: read in 0.2 s in a release build on L
 held in memory while it is shown and as much again while the next one is read. What only the Mac
 proves: that the same files and the root view compile against the iOS
 SDK. What only a phone proves: the path monitor and the return from the background.
+
+## A network that blocks the live host (R36d)
+
+Many a school's and office's Wi-Fi blocks `github.io`, where the live files are. The site then
+reads them through a second address on its own domain, which fetches the same three files from the
+live host (`status/shared/live-proxy.ts`), and the app does the same by the same rules.
+`State/LiveRoots.swift` is `web/src/data/live-roots.ts`, step for step; `State/RootedRun.swift`
+puts it under the run of the reads, which still sees one read, however many requests it takes.
+
+**The rules** (in the golden family `live-roots`: 215 visits run through the site's own
+`rootedFetch` on a made-up clock and network, 72 of them of six reads; `LiveRootsTests`,
+`RootedRunTests`):
+
+- The live host is asked first, and alone while it answers: on a good network every read is the
+  one request it was. The second root is asked at once when the first's connection fails, or
+  something else comes in the file's place, and after 4 seconds without the beginning of an
+  answer. So a large file that only takes long to come asks for nothing more, and a blocked
+  host that hangs holds the page for 4 seconds, not for the 20 or 60 a read may take.
+- What answers is judged as a browser judges it for the site. Every answer of the live host
+  carries its leave for other sites' pages (`Access-Control-Allow-Origin: *`); an error without it
+  is a filter's, and is no answer. A web page in the file's place, a redirect (a captive portal's)
+  and a 200 that is neither JSON nor has that leave are none either. An error with it (a 404, a 429,
+  a 5xx) is the live host's own word, which the second root could only repeat.
+- A second root that answered is read first for ten minutes, and a file is asked of it at most
+  every three minutes, since its answers count against a daily limit the whole site shares: the
+  reads between are over with no request, and what is held stands with its own time. Then the
+  first is tried first again. (As in the site, a read of the second begun just before the ten
+  minutes end and answered just after starts them again, so they may be longer while the app
+  stays in front on one network.) A second root that failed is left alone for ten minutes.
+- The newest file wins, whichever root it came from. The second may be up to a minute behind: a
+  file made earlier than the one held is not taken and lends no tag. A file the second began to send
+  that never came whole is none it gave, and is asked for again when next wanted.
+- What works is remembered in memory, for the run of the app, as the site remembers it for the visit.
+
+**The app's own rules**, for a phone: a change of its network (each word of the system's monitor)
+forgets both memories, so a phone that leaves the school's Wi-Fi reads the live host again with
+its next read; coming back to the app forgets that the second root failed, since the person may
+have signed in to the network; a read the app was put away during says nothing of either
+root, as the system may have cut it off: when it fails no second root is asked, and a file the app
+has not got is asked for anew at once; and the quick tries of such a file (1, 2, 4, 8 and 16 s after
+a read that brought nothing) ask the second root though it failed a moment ago. The site's page has
+the copy its worker kept to show for those ten minutes; the app has nothing, and one request lost on a
+phone just woken would else leave a school's network without its day until the ten minutes ended. So
+where both roots are out of reach a file is asked of the second six times in the first half minute,
+then once in ten minutes.
+
+**What has no backup.** `snowlightmap.com` and `tiles.openfreemap.org` have one address each.
+Where a network blocks the site itself: the Pick screen and Search say "Couldn't load schools.
+Trying again." and try on, so no school can be picked there; with a school kept, its record cannot
+be read either, so My School shows "Snowlight can't reach its data right now." whatever the live
+files say, and the map has no lights, no pill and no school dots. Each comes back by itself on a
+network that lets the site through. What was read before stays while the app runs. Where only the
+tiles are blocked, everything else works: the map of the whole country is as it was, as the app
+carries it, and closer than zoom 7.5 it is plain ground inside the country's border, with the lights,
+the school dots and the chosen school but no streets, water or town names, and says nothing of it. The
+second live root is on the site's own domain, so a network that blocks all of `snowlightmap.com`
+blocks it too.
+
+**How it was proven here** (Dec 22, 2026). Both real addresses sent the same three files, byte for
+byte, with the same tags. The kit's `Net/` files as they are were run on Linux, over the core, in a
+release build: against the two real addresses, passed on by the same machine, where with the first
+closed all three real files came through the second within 1.7 s; and against two made-up roots and
+a site on the same machine: with the first root closing
+the connection, refused, or answering with a page, a filter's 403 or a redirect, the page had its
+day within a second of the start; with one that hangs, at 4.2 s, and the three requests on it
+were let go; with a large file sent over six seconds, no second request; with the second root
+failing once, or its file cut half way, its next try a second later; with that file begun and never
+ended, a second after the read's 20 seconds. Another 4,000 visits of fourteen reads each, made as the
+golden family's are, went as the site's code says. Linux's Foundation is not Apple's: how long an
+iPhone takes to report a blocked connection, and a real school's filter, only a phone shows.
 
 ## The live map (R36)
 
@@ -1605,8 +1687,8 @@ through. Step 11 wired them ("My School, live (route steps 7 and 11)" above).
 
 | File | What it does | Held by |
 |---|---|---|
-| `Net/DeviceClock.swift` | `wall()`: the phone's clock, whole milliseconds since 1970 (`Date().timeIntervalSince1970`); `forward()`: a clock that only moves forward, the milliseconds the phone has been awake (`ProcessInfo.processInfo.systemUptime`). They are the two clocks of the site's `Clocks` (`data/live.ts:268-277`) that `State/LiveSchedule.swift` counts on. `zone()`: the phone's zone name as UTF-8 bytes, read afresh each time (`TimeZone.autoupdatingCurrent`), for SnowlightCore to check against the app's list (`viewerClock`, SnowlightCore's own and not public), which it does at each step of the run of the reads (`LiveRun.step`) | rule 4, `device.clock` |
-| `Net/LiveFetcher.swift` | An actor with one ephemeral session. `read(_:within:tag:)` reads one of the three live files once, with the tag of the file the caller holds as If-None-Match (none when it holds none), gives it up after the seconds the caller gives (`LivePace`'s timeouts) or when the caller's task is cancelled, and answers `file(bytes, tag)` (a 200, with the tag the host gave it, a `Tag` only this file makes or reads (`fileprivate`, and `net.fetch` holds the struct whole), which the caller keeps in memory with the file it takes and hands back with its next read of that file), `unchanged` (a 304: the file held is still the newest), `tooMany` (a 429) or `failed` (anything else, a redirect included): the ends `LiveSchedule`'s `ReadEnd` counts. The fetcher itself keeps nothing between reads | rule 5, `net.*` |
+| `Net/DeviceClock.swift` | `wall()`: the phone's clock, whole milliseconds since 1970 (`Date().timeIntervalSince1970`); `forward()`: a clock that only moves forward, the milliseconds the phone has been awake (`ProcessInfo.processInfo.systemUptime`). They are the two clocks of the site's `Clocks` (`data/live.ts:268-277`) that `State/LiveSchedule.swift` counts on. `zone()`: the phone's zone name as UTF-8 bytes, read afresh each time (`TimeZone.autoupdatingCurrent`), for SnowlightCore to check against the app's list (`viewerClock`, SnowlightCore's own and not public), which it does at each step of the run of the reads (`RootedRun.step`) | rule 4, `device.clock` |
+| `Net/LiveFetcher.swift` | An actor with one ephemeral session. `read(_:within:tag:)` makes one request for one live file, at the one address SnowlightCore made for it (`LiveAddress`), with the tag of the file the caller holds as If-None-Match (none when it holds none), gives it up after the seconds the caller gives (`LivePace`'s timeouts) or when the task that listens is cancelled, and tells what comes, in order: `begun(LiveHead)`, the status and the two headers `State/LiveRoots.swift` judges, as soon as the host begins to answer; then how it ended: `file(bytes, tag)` (a 200, with the tag the host gave it, a `Tag` only this file makes or reads (`fileprivate`, and `net.fetch` holds the struct whole), which the caller keeps in memory with the file it takes and hands back with its next read of that file), `unchanged` (a 304: the file held is still the newest), `tooMany` (a 429) or `failed` (anything else, a redirect included): the ends `LiveSchedule`'s `ReadEnd` counts. The fetcher itself keeps nothing between reads | rule 5, `net.*` |
 
 **The parse's seconds and size** (LR-3). On the Mac's picture tour, the launch
 `-tour.measure parse` (`Tour/TourMeasure.swift`, debug only) builds in memory a predictions
@@ -1649,11 +1731,14 @@ and Swift 6 language modes, and the fetcher was run there against a local stand-
 a 200 with its tag, a 304 for that tag handed back, a 200 again with no tag handed (a caller
 that gave the file up), a 429, a timeout of 1 s, a redirect not followed, a read given up by
 its caller, a cookie the host set not sent back, and no header sent but Host, Accept,
-Accept-Encoding, its own two and If-None-Match. Linux's Foundation is not Apple's.
+Accept-Encoding, its own two and If-None-Match. (That was the fetcher of step 3; the one that hears
+an answer begin was run as "A network that blocks the live host" says.) Linux's Foundation is not
+Apple's.
 
 What only the Mac proves: that both compile against the iOS SDK (the Debug and Release builds
-for the simulator, and the Release build for a generic iPhone); that `NoRedirect`'s method is
-the delegate's own (a near miss would compile with a warning, and a redirect would be followed);
+for the simulator, and the Release build for a generic iPhone); that `NoRedirect`'s method and `Listener`'s four are
+the delegate's own (a near miss would compile with a warning; a redirect would be followed, or a
+read would hear nothing and end by its time);
 that the measure compiles (`task_info` and `task_vm_info`'s fields are Darwin's) and runs, and
 its seconds and memory on the simulator; and the Release check, which looks for the new launch
 key `tour.measure` in the Release app. From R30, also: that `JSONReader` reads every file as
@@ -1669,8 +1754,8 @@ CI's 6.4.3 was probed, and Apple's strtod from its published source, no other), 
 number, plain Swift on its own arrays, gives there what it gives on Linux; and the new read's
 seconds and memory on the simulator (`measure-parse`). Not proven by any job: which iOS 26
 releases' JSONDecoder passes a repeated key's later value over (the Mac's is not the phone's).
-Not proven by any job yet: that Apple's session hands a redirect met by an async `data(for:)` to
-the session's delegate, as Linux's Foundation did; only a read of a stand-in redirect on the
+Not proven by any job yet: that Apple's session hands a redirect met by an async `data(for:)`, the
+site fetcher's read, to the session's delegate, as Linux's Foundation did; only a read of a stand-in redirect on the
 simulator would show it, and none is run. What only a phone proves, from step 11: the headers
 the system adds there, that it keeps the User-Agent and Accept-Language the fetcher sets, and
 everything a real read does.
@@ -1749,16 +1834,16 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,036,649 bytes in 32 files since the two parts of
-R36 were joined (the route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
+both together. The golden folder is 4,104,007 bytes in 33 files since the live roots came (the
+route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
 each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-chance` 40,000,
 `school-states` 60,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `search`
-200,000 and `written-names` 270,000; and `school-view` stays at its 600,000.
+200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (14 today, raised by the join of R36's two parts) and the sha256 over
+the app's rules version (15 today, raised by the live roots) and the sha256 over
 every family's cases. `--check` fails when the sha256 differs; writing keeps the number
 while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -1982,6 +2067,9 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1318-1321`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`:1258-1260`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
 | `State/HomeSchool.swift` (route, 8) | the app's own: a school of the app, an id the site's `parseSchoolId` takes, or none, and with none no read (LR-17) | `MySchoolReadsTests` |
 | `State/LiveRun.swift` (route, 7 and 11) | the school panel's first reads and their quick tries (`readFirst`, `readAgain`, `app/school.ts`), the tries for its record (`app/tries.ts`), and the app's own rules around them: an edition change, a school that is gone, coming back to the front or online ("My School, live" above) | `LiveRunTests` |
+| `State/LiveRoots.swift` (R36d) | `rootedFetch`, with `answered`, `reached` and `NOT_THERE` (`data/live-roots.ts`), less the worker's kept copies, which the app has none of; and the app's own rules for a phone ("A network that blocks the live host" above) | `LiveRootsTests` |
+| `State/RootedRun.swift` (R36d) | the app's own: the run of the reads over the two roots | `RootedRunTests`, and `LiveRunTests` and `WholePathTests` with one root |
+| `Files/LiveAddress.swift` (R36d) | the site's two roots and three paths; `liveRootOf` (`pwa/config.ts`) for a root its list names, in fewer forms | `LiveRootsTests` |
 | `Files/SiteFiles.swift` (route, 7) | the site build's `data/files.json` (`tools/data-files.ts`), a published name by `plainPath` (`data/paths.ts`) | `SiteFilesTests` |
 | `Files/DetailsFiles.swift` (route, 7) | `parseShardIndex`, `parseShard`, the source's `get` (`data/details.ts`); `isDetailRow`, `compareSchoolIds`, `shardOf` (`data/details-format.ts`); S3's `shown` | `DetailsShardsTests` |
 | `Files/SchoolPoints.swift` (R36) | `parsePoints` (`data/directory.ts`) | `MapLiveTests` |
@@ -2005,7 +2093,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 353 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 379 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

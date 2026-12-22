@@ -1,0 +1,162 @@
+import Foundation
+
+// Where the live files are: the two roots the site's build names, the first on the live host,
+// the second serving the same files on the site's own domain, for a network that blocks the
+// live host by name (.github/workflows/preview.yml, the defaults of VITE_SNOWLIGHT_LIVE_ROOT and
+// VITE_SNOWLIGHT_LIVE_FALLBACK; status/shared/live-proxy.ts). Which of the two a read asks, and
+// when, is State/LiveRoots.swift's to say.
+//
+// The site's list of its files (Files/SiteFiles.swift, "live") says which roots the site's own
+// page was built with. Where it names others than the two written here, the app reads those, as
+// the page does: so the site may move its live files and the app follows with no new version. A
+// root from the list is taken only where the site's own rule for one would take it (web/src/pwa/
+// config.ts `liveRootOf`: https, a folder, no query, fragment or credentials), and of those only
+// in its plainest form (`isLiveRoot`), so nothing a server sends can name anything but a folder on
+// a named host; the files asked for there are always the three below.
+//
+// This file and Files/SiteFiles.swift are the two of SnowlightCore that make an address, each in
+// one form (tools/check-ios.mjs, rule core.address, which holds the two roots to the site's
+// build). Nothing is read here: only the kit's Net/ does.
+
+/// The live root the site's build names first.
+private let firstLiveRoot = "https://viaate.github.io/snowlight-live/v1/"
+
+/// The second one it names, on the site's own domain.
+private let secondLiveRoot = "https://status.snowlightmap.com/api/live/v1/"
+
+/// A live root: one of the two above, or one the site's list names that passed `isLiveRoot`.
+struct LiveRoot: Equatable, Sendable {
+    let text: String
+
+    private init(written text: String) {
+        self.text = text
+    }
+
+    /// A root the site's list names; nil for text that is not one.
+    init?(served text: String?) {
+        guard let root = text, isLiveRoot(Array(root.utf8)) else {
+            return nil
+        }
+        self.text = root
+    }
+
+    static let first = LiveRoot(written: firstLiveRoot)
+    static let second = LiveRoot(written: secondLiveRoot)
+}
+
+/// The roots the live files are read from.
+struct LiveRootPair: Equatable, Sendable {
+    let first: LiveRoot
+    /// The root asked when the first does not answer; nil for none, and then every read goes to
+    /// the first alone, as in a build of the site without one.
+    let second: LiveRoot?
+
+    /// The two this app was built with.
+    static let built = LiveRootPair(first: LiveRoot.first, second: LiveRoot.second)
+
+    /// The roots a list of the site's names; nil where it names no first one, and then the two
+    /// this app was built with stand. A second one that is no root, or is the first again, is
+    /// none, as in the site (`builtFetch`, live-roots.ts).
+    init?(root: String?, fallback: String?) {
+        guard let first = LiveRoot(served: root) else {
+            return nil
+        }
+        let second = LiveRoot(served: fallback)
+        self.init(first: first, second: second == first ? nil : second)
+    }
+
+    init(first: LiveRoot, second: LiveRoot?) {
+        self.first = first
+        self.second = second
+    }
+}
+
+/// The whole address of a live file at one of the roots: made only here.
+public struct LiveAddress: Equatable, Hashable, Sendable {
+    public let address: URL
+
+    init?(_ file: LiveFile, at root: LiveRoot) {
+        let path = livePath(file)
+        guard let address = URL(string: root.text + path) else {
+            return nil
+        }
+        self.address = address
+    }
+}
+
+/// A live file's path below a root (web/src/data/files.ts `LIVE_PATHS`).
+private func livePath(_ file: LiveFile) -> String {
+    switch file {
+    case .closings:
+        return "live/closings.json"
+    case .predictions:
+        return "predictions/latest.json"
+    case .season:
+        return "live/season.json"
+    }
+}
+
+/// Whether text is a live root in its plainest form: "https://", a host of small letters,
+/// digits, dots and hyphens whose last part is letters, maybe a port, and a folder of letters,
+/// digits, ".", "_", "~" and "-" ending in "/". The site's `liveRootOf` takes each of these as it
+/// is, and some more (an address in numbers, a percent sign, an empty folder name), which the app
+/// does not (the golden family live-roots holds the two together).
+func isLiveRoot(_ text: [UInt8]) -> Bool {
+    let scheme = Array("https://".utf8)
+    guard text.count <= 200, text.starts(with: scheme), text.last == slash else {
+        return false
+    }
+    let parts = text.dropFirst(scheme.count).dropLast().split(separator: slash, omittingEmptySubsequences: false)
+    guard let place = parts.first, isLiveHost(place) else {
+        return false
+    }
+    return parts.dropFirst().allSatisfy(isLiveFolder)
+}
+
+private let slash: UInt8 = 0x2F
+private let dot: UInt8 = 0x2E
+private let hyphen: UInt8 = 0x2D
+private let colon: UInt8 = 0x3A
+
+private func isSmall(_ byte: UInt8) -> Bool {
+    return byte >= 0x61 && byte <= 0x7A
+}
+
+private func isDigit(_ byte: UInt8) -> Bool {
+    return byte >= 0x30 && byte <= 0x39
+}
+
+/// A host by its name, of at least two parts, with or without a port that is not the usual one.
+private func isLiveHost(_ text: ArraySlice<UInt8>) -> Bool {
+    let split = text.split(separator: colon, omittingEmptySubsequences: false)
+    guard split.count <= 2, let host = split.first, host.count <= 253 else {
+        return false
+    }
+    if split.count == 2 {
+        let digits = split[1]
+        guard !digits.isEmpty, digits.count <= 5, digits.allSatisfy(isDigit), digits.first != 0x30,
+              let port = Int(String(decoding: digits, as: UTF8.self)), port <= 65_535, port != 443 else {
+            return false
+        }
+    }
+    let labels = host.split(separator: dot, omittingEmptySubsequences: false)
+    guard labels.count >= 2, let last = labels.last, last.allSatisfy(isSmall) else {
+        return false
+    }
+    // A label that starts "xn--" is a name in another script, which a browser checks further.
+    let foreign = Array("xn--".utf8)
+    return labels.allSatisfy { label in
+        !label.isEmpty && label.count <= 63 && label.first != hyphen && label.last != hyphen && !label.starts(with: foreign)
+            && label.allSatisfy { isSmall($0) || isDigit($0) || $0 == hyphen }
+    }
+}
+
+/// One folder of a root's path: never empty, "." or "..".
+private func isLiveFolder(_ text: ArraySlice<UInt8>) -> Bool {
+    guard !text.isEmpty, !text.allSatisfy({ $0 == dot }) else {
+        return false
+    }
+    return text.allSatisfy { byte in
+        isSmall(byte) || isDigit(byte) || (byte >= 0x41 && byte <= 0x5A) || byte == dot || byte == hyphen || byte == 0x5F || byte == 0x7E
+    }
+}

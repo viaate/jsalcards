@@ -774,6 +774,144 @@ function lightDay(day, rows) {
   };
 }
 
+/**
+ * The live-roots family's two roots, made up, and the texts it asks `liveRootOf` about: the two
+ * the site is built with, roots like them, and everything a list could name that is none.
+ */
+const VISIT_ROOTS = Object.freeze({ first: 'https://live.snow.test/v1/', second: 'https://status.snow.test/live/v1/' });
+const VISIT_PATHS = Object.freeze({ closings: 'live/closings.json', predictions: 'predictions/latest.json', season: 'live/season.json' });
+const ROOT_TEXTS = [
+  'https://viaate.github.io/snowlight-live/v1/', 'https://status.snowlightmap.com/api/live/v1/',
+  'https://live.snow.test/', 'https://a.b-c.d1.test/x_y/~z/v1.2/', 'https://live.snow.test:8443/v1/', 'https://live.snow.test/V1/A-b/',
+  '', 'live', '/live/', '//live.snow.test/v1/', 'https:', 'https://', 'https:///v1/', 'https://live.snow.test', 'https://live.snow.test/v1',
+  'http://live.snow.test/v1/', 'http://localhost/v1/', 'http://127.0.0.1:8080/', 'ftp://live.snow.test/v1/', 'data:text/html,/', 'javascript:alert(1)/',
+  'file:///v1/', 'HTTPS://live.snow.test/v1/', 'https://LIVE.snow.test/v1/', 'https://live.snow.test:443/v1/', 'https://live.snow.test:/v1/',
+  'https://live.snow.test:0443/v1/', 'https://live.snow.test:65536/v1/', 'https://live.snow.test/v1/?a=1', 'https://live.snow.test/v1/?', 'https://live.snow.test/v1/#a',
+  'https://live.snow.test/v1/?/', 'https://live.snow.test/v1/#/', 'https://a@live.snow.test/v1/', 'https://a:b@live.snow.test/v1/', 'https://live.snow.test/../v1/', 'https://live.snow.test/./v1/',
+  'https://live.snow.test/v1/../', 'https://live.snow.test\\v1/', ' https://live.snow.test/v1/', 'https://live.snow.test/v1/ ', 'https://live.snow.test/v1/\n',
+  'https://live .snow.test/v1/', 'https://live.snow.test/v 1/', 'https://live..snow.test/v1/', 'https://-.test/v1/', 'https://sn\u00f6w.test/v1/', 'https://live.snow.test/sn\u00f6w/',
+  'https://live.snow.test/%2e%2e/v1/', 'https://live.snow.test/a%2Fb/', 'https://live.snow.test//v1/', 'https://10.0.0.1/v1/', 'https://1/v1/', 'https://[::1]/v1/', 'https://localhost/v1/',
+  'https://live.snow.test/v1/(a)/', 'https://live.snow.test/v1/a:b@c/', 'https://live.snow.test./v1/', 'https://xn--a.test/v1/', 'https://live.snow.test/.../', 'https://live.snow.test/v1/<a>/',
+];
+/** What each root answers in a visit of one read: [after how many ms, what]. Never at a wait's own end, 4,000 ms. */
+const FIRST_ANSWERS = [
+  [100, 'file'], [100, 'failed'], [100, 'page'], [100, 'blocked'], [100, '404'], [100, '429'], [100, '500'], [3990, 'file'], [4010, 'file'], [4500, 'failed'], [6000, '500'], [9000, 'file'], [0, 'never'],
+];
+const SECOND_ANSWERS = [
+  [200, 'file'], [200, '404'], [200, '410'], [200, '403'], [200, '429'], [200, '502'], [200, 'failed'], [200, 'page'], [3990, 'file'], [4010, 'file'], [0, 'never'],
+];
+/**
+ * One visit's reads through the site's own `rootedFetch`, on a clock and a network made here. A
+ * read is [when it begins, how far the wall clock is set off from then on, its file, the first
+ * root's answer, the second's]; the caller gives each up 20 s after it begins. The network says to
+ * the page what a browser would: an answer without the host's leave ('blocked', a filter's 403)
+ * is a failed read. Gives, for each read: what was asked of which root and when, when it ended
+ * and with which root's answer, and the visit's memory of the two roots then, all in ms from the
+ * read's own beginning but the memory, which is from the visit's.
+ */
+async function siteVisit(roots, reads) {
+  const { rootedFetch, LIVE_ROOT_KEY, LIVE_ROOT_OFF_KEY } = roots;
+  const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  const start = Date.parse('2027-01-12T11:55:00Z');
+  let now = 0;
+  let wallOff = 0;
+  let made = 0;
+  let timers = [];
+  const later = (call, wait) => {
+    made += 1;
+    timers.push({ at: now + Math.max(0, wait ?? 0), id: made, call });
+    return made;
+  };
+  const kept = new Map();
+  const store = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) };
+  const current = new Map();
+  const network = (input, init) => {
+    const place = input.startsWith(VISIT_ROOTS.second) ? 'second' : 'first';
+    const read = current.get(input.slice(VISIT_ROOTS[place].length));
+    read.asked.push([now - read.at, place]);
+    const [after, what] = read[place];
+    return new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(new DOMException('given up', 'AbortError')), { once: true });
+      if (what === 'never') return;
+      later(() => {
+        if (what === 'failed' || what === 'blocked') reject(new TypeError('Failed to fetch'));
+        else if (what === 'file') resolve(new Response('{}', { headers: { 'content-type': 'application/json; charset=utf-8', 'x-from': place, 'x-what': what } }));
+        else if (what === 'page') resolve(new Response('<p>', { headers: { 'content-type': 'text/html', 'x-from': place, 'x-what': what } }));
+        else resolve(new Response('', { status: Number(what), headers: { 'x-from': place, 'x-what': what } }));
+      }, after);
+    });
+  };
+  const read = rootedFetch({ primary: VISIT_ROOTS.first, fallback: VISIT_ROOTS.second, fetch: network, store, now: () => start + now + wallOff });
+  const since = (key) => (kept.has(key) ? Number(kept.get(key)) - start : null);
+  const told = reads.map(([at, off, file, first, second]) => ({ at, off, file, first, second, asked: [], ended: null, memory: null }));
+  for (const one of told) {
+    timers.push({
+      at: one.at,
+      id: (made += 1),
+      call: () => {
+        wallOff = one.off;
+        current.set(VISIT_PATHS[one.file], one);
+        const caller = new AbortController();
+        later(() => caller.abort(), 20_000);
+        const end = (response) => {
+          one.ended = [now - one.at, response?.headers.get('x-from') ?? null, response?.headers.get('x-what') ?? 'failed'];
+          one.memory = [since(LIVE_ROOT_KEY), since(LIVE_ROOT_OFF_KEY)];
+        };
+        read(`${VISIT_ROOTS.first}${VISIT_PATHS[one.file]}`, { signal: caller.signal }).then(end, () => end(null));
+      },
+    });
+  }
+  try {
+    globalThis.setTimeout = later;
+    globalThis.clearTimeout = (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    };
+    while (timers.length > 0) {
+      timers.sort((a, b) => a.at - b.at || a.id - b.id);
+      const next = timers.shift();
+      now = next.at;
+      next.call();
+      for (let i = 0; i < 4; i += 1) await new Promise((done) => setImmediate(done));
+    }
+  } finally {
+    globalThis.setTimeout = real.set;
+    globalThis.clearTimeout = real.clear;
+  }
+  return told.map((one) => {
+    if (one.ended === null) throw new Error('a read of a visit never ended');
+    return [one.asked, one.ended, one.memory];
+  });
+}
+/** Visits of several reads, made from a fixed sequence: minutes and moments apart, some at once, with the wall clock set off now and then. */
+function visitScripts(count) {
+  const next = sequence(0x51ee7);
+  const pick = (list) => list[Math.floor(next() * list.length)];
+  const gaps = [1_000, 60_000, 61_000, 119_000, 178_000, 181_000, 300_000, 598_000, 602_000, 700_000];
+  const files = Object.keys(VISIT_PATHS);
+  const scripts = [];
+  for (let i = 0; i < count; i += 1) {
+    // Half of the visits are on a network that blocks the first root, a quarter on one that blocks both.
+    const blocks = i % 4;
+    const lastOf = new Map();
+    let at = 0;
+    let off = 0;
+    const reads = [];
+    for (let k = 0; k < 6; k += 1) {
+      if (k > 0) at += pick(gaps) + 13 * k;
+      if (next() < 0.08) off += pick([-3_600_000, 700_000, -30_000]);
+      const file = next() < 0.6 ? 'closings' : pick(files);
+      at = Math.max(at, (lastOf.get(file) ?? -20_100) + 20_100);
+      lastOf.set(file, at);
+      const mostly = next() < 0.75;
+      const first = mostly ? (blocks < 2 ? pick([[100, 'failed'], [0, 'never'], [150, 'blocked'], [120, 'page']]) : blocks === 2 ? [100, 'failed'] : [140, 'file']) : pick(FIRST_ANSWERS);
+      const second = mostly ? (blocks === 2 ? pick([[230, 'failed'], [0, 'never'], [210, '502']]) : [260, 'file']) : pick(SECOND_ANSWERS);
+      reads.push([at, off, file, first, second]);
+    }
+    scripts.push(reads);
+  }
+  return scripts;
+}
+
 const FAMILIES = [
   {
     // The site's fixed words, as they are: one case, {copy, detailsCopy,
@@ -3152,6 +3290,30 @@ const FAMILIES = [
         }
       }
       for (const id of ['420000000101', '4200000', 'A1B2C3D4', '990000000001', '720000000001', '42000000010', '', '12 456789012']) cases.push(['state', id, stateOfId(id)]);
+      return cases;
+    },
+  },
+  {
+    // The two live roots (lane NET, R36d): the site's own `rootedFetch` on a fake clock and a fake
+    // network (`siteVisit`), and `liveRootOf`.
+    // ["root", text, liveRootOf(text)];
+    // ["visit", [read...], [what came of each...]], as `siteVisit` says them.
+    family: 'live-roots',
+    minCases: 250,
+    maxBytes: 110_000,
+    modules: ['data/live-roots.ts', 'pwa/config.ts'],
+    cases: async (site) => {
+      const roots = site['data/live-roots.ts'];
+      const { liveRootOf } = site['pwa/config.ts'];
+      const cases = [['times', roots.LIVE_ROOT_RETRY_MS, roots.LIVE_ROOT_SECOND_EVERY_MS, roots.LIVE_ROOT_WAIT_MS]];
+      for (const text of ROOT_TEXTS) cases.push(['root', text, liveRootOf(text)]);
+      for (const first of FIRST_ANSWERS) {
+        for (const second of SECOND_ANSWERS) {
+          const reads = [[0, 0, 'closings', first, second]];
+          cases.push(['visit', reads, await siteVisit(roots, reads)]);
+        }
+      }
+      for (const reads of visitScripts(72)) cases.push(['visit', reads, await siteVisit(roots, reads)]);
       return cases;
     },
   },
