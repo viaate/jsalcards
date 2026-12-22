@@ -3168,17 +3168,21 @@ const FAMILIES = [
     //   the answer "prev", "next" or null, as the file handed back;
     // ["predictions", prev, next, answer]: newerPredictions the same way (prev: the examples
     //   predictions file, next: the golden one);
-    // ["pace", {closingsEvery, closingsTimeout, chancesEvery, chancesTimeout, seasonEvery}]:
+    // ["pace", {closingsEvery, closingsTimeout, chancesEvery, chancesTimeout, seasonEvery, copyWait, copyAge, chanceAge}]:
     //   the site's LIVE_POLL_MS, LIVE_READ_TIMEOUT_MS, LIVE_SIDE_POLL_MS,
-    //   PREDICTIONS_READ_TIMEOUT_MS and SEASON_READ_MS, in milliseconds;
+    //   PREDICTIONS_READ_TIMEOUT_MS and SEASON_READ_MS, in milliseconds; and what its copies
+    //   go by, for the app's KeptRules (lead ruling R39): its worker's LIVE_TIMEOUT_SECONDS and
+    //   the age it keeps the directory to (CACHE_LIMITS.staticData), and PREDICTIONS_FRESH_MS;
     // ["turn", now, at, wait]: the site's turnTimer set to `at` (an instant, "NaN", or null for
     //   none) at `now`: the wait it asks setTimeout for, in milliseconds, or null for no timer.
     //   The timer is the site's own; setTimeout is a stand-in that only notes the wait.
     family: 'newer',
     minCases: 80,
     maxBytes: 15_000,
-    modules: ['data/live.ts', 'data/season.ts', 'data/closings.ts', 'data/map-day.ts'],
+    modules: ['data/live.ts', 'data/season.ts', 'data/closings.ts', 'data/map-day.ts', 'data/school-day.ts', 'pwa/config.ts'],
     cases: (site) => {
+      const { PREDICTIONS_FRESH_MS } = site['data/school-day.ts'];
+      const { LIVE_TIMEOUT_SECONDS, CACHE_LIMITS } = site['pwa/config.ts'];
       const live = site['data/live.ts'];
       const { newerClosings, newerPredictions, turnTimer } = live;
       const { SEASON_READ_MS } = site['data/season.ts'];
@@ -3214,6 +3218,9 @@ const FAMILIES = [
           chancesEvery: live.LIVE_SIDE_POLL_MS,
           chancesTimeout: live.PREDICTIONS_READ_TIMEOUT_MS,
           seasonEvery: SEASON_READ_MS,
+          copyWait: LIVE_TIMEOUT_SECONDS * 1000,
+          copyAge: CACHE_LIMITS.staticData.maxAgeSeconds * 1000,
+          chanceAge: PREDICTIONS_FRESH_MS,
         },
       ]);
       // The turn timer's wait: the site's own timer, its setTimeout a stand-in that notes the

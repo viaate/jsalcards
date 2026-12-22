@@ -59,12 +59,15 @@ struct KeptHold: Equatable {
         maySpeak = maySpeak || KeptRules.maySpeak(ended: ended, began: began, now: now)
     }
 
-    /// How long until the copies may speak by the clock alone; nil where they may, or there is none.
+    /// How long until one of the copies may say something more by the clock alone; nil for none.
     func untilSpeaks(began: LiveMoment?, at now: LiveMoment) -> Int64? {
-        guard !maySpeak, closings != nil || predictions != nil, let since = began else {
-            return nil
+        var waits = [closings.map { ($0.made, $0.since) }, predictions.map { ($0.made, $0.since) }]
+            .compactMap { $0 }
+            .map { KeptRules.untilNow(held: $0.1.wall, made: $0.0, now: now.wall) }
+        if !maySpeak, !waits.isEmpty, let since = began {
+            waits.append(max(0, KeptRules.wait - (now.monotonic - since.monotonic)))
         }
-        return max(0, KeptRules.wait - (now.monotonic - since.monotonic))
+        return waits.filter { $0 > 0 }.min()
     }
 
     /// The closings file a page of this directory may be told from; nil for none.

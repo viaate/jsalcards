@@ -206,6 +206,8 @@ public struct LiveRun {
     private var hold = LiveHold()
     /// The phone's copies of the live files, each until the network has answered for it.
     private var copies = KeptHold()
+    /// When the copies may next say something else by the clock alone, where they say nothing now.
+    private var copyTurn: Int64?
     /// The read that last brought each file held.
     private var stood: [LiveFile: Int] = [:]
     private var schedule = LiveSchedule()
@@ -935,6 +937,7 @@ public struct LiveRun {
             return nil
         }
         hold.giveUp(at: now)
+        copyTurn = nil
         guard let record = recordHeld else {
             // Nothing can be said of a school whose record is not had.
             return waitingModel(nil, settled: recordTried && hold.settled(at: now))
@@ -954,10 +957,11 @@ public struct LiveRun {
             if case .posted = early.lead {
                 return early
             }
-            return waitingModel(record, settled: false)
+            return waitingModel(record, settled: false, read: early)
         case .nothing:
             // What is held is of before the app was away: it says nothing of the day yet.
-            return heldFromBefore.isEmpty ? model : waitingModel(record, settled: false)
+            let isRead = !heldFromBefore.contains(.closings)
+            return heldFromBefore.isEmpty ? model : waitingModel(record, settled: false, read: isRead ? model : nil)
         case .cantReach:
             // Or the record of the new directory is on its way for the first time.
             return waitingModel(record, settled: !(stale && recordFailures == 0))
@@ -982,6 +986,7 @@ public struct LiveRun {
         )
         input.reads = hold.reads(at: now).asCopy
         let page = mySchoolModel(input)
+        copyTurn = page.nextChange
         guard page.update != nil, KeptRules.mayLead(page.lead, settled: hold.settled(at: now), closings: closings != nil) else {
             return nil
         }
@@ -1027,7 +1032,7 @@ public struct LiveRun {
         if let left = copies.untilSpeaks(began: hold.firstBegan[.closings], at: now) {
             waits.append(left)
         }
-        if let turn = turnWait(nextChange, now: now.wall) {
+        if let turn = turnWait(earlier(nextChange, copyTurn), now: now.wall) {
             waits.append(turn)
         }
         return max(waits.min() ?? 0, 1)

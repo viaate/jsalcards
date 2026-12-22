@@ -5,11 +5,14 @@
 // shapes, or its line, in the place of what would lead.
 //
 // Neither says anything of the school's day: no marker on the map, no card and no season, which are
-// as good as a word that nothing is posted. This file types no word (rule core.screenliteral).
+// as good as a word that nothing is posted. While only the chance is waited for, the closings file read
+// with no row for the day, the page says how new that file is (`read`), and the shape under the name is a
+// number's. This file types no word (rule core.screenliteral).
 
 /// The page that waits, or once `settled` the one that says the data cannot be reached; `record` where the
-/// school's name is had.
-func waitingModel(_ record: SchoolRecord?, settled: Bool) -> MySchoolModel {
+/// school's name is had, and `read` the page as the closings file read this launch alone would have it, where
+/// only the chance is still to come.
+func waitingModel(_ record: SchoolRecord?, settled: Bool, read: MySchoolModel? = nil) -> MySchoolModel {
     return MySchoolModel(
         tabs: [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings],
         callout: nil,
@@ -20,11 +23,17 @@ func waitingModel(_ record: SchoolRecord?, settled: Bool) -> MySchoolModel {
         chanceCard: nil,
         cards: [],
         season: nil,
-        update: nil,
+        update: read?.update,
         rest: MySchoolModel.PanelRest.statusOnly,
         held: [],
-        nextChange: nil
+        nextChange: read?.nextChange
     )
+}
+
+/// The same pages for a My School input, as the picture tour hands one: the school's name over the shapes of
+/// what is coming, or over the line that the data cannot be reached.
+public func waitingModel(_ input: MySchoolInput, settled: Bool) -> MySchoolModel {
+    return waitingModel(input.record, settled: settled)
 }
 
 /// The school's header; nil for a record with no name to show, where the page is D5's own.

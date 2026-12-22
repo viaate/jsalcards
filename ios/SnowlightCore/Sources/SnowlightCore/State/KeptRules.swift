@@ -78,7 +78,12 @@ enum KeptRules {
 
     /// Whether a copy is from later than now (rule 7).
     static func isAhead(held: Int64, made: Int64?, now: Int64) -> Bool {
-        return max(held, made ?? held) > now + ahead
+        return untilNow(held: held, made: made, now: now) > 0
+    }
+
+    /// How long until the phone's clock has come up to a copy from later than now; 0 for any other.
+    static func untilNow(held: Int64, made: Int64?, now: Int64) -> Int64 {
+        return max(0, max(held, made ?? held) - ahead - now)
     }
 
     /// When a copy was first had, on both clocks (rule 8): the clock that only moves forward was another one's

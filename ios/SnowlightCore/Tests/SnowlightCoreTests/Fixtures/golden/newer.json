@@ -91,7 +91,7 @@
 ["predictions","2026-12-31T23:59:59Z","2027-01-12T11:49:59Z","next"],
 ["predictions","2026-12-31T23:59:59Z","2027-01-13T00:00:00Z","next"],
 ["predictions","2026-12-31T23:59:59Z","2026-12-31T23:59:59Z","prev"],
-["pace",{"chancesEvery":300000,"chancesTimeout":60000,"closingsEvery":60000,"closingsTimeout":20000,"seasonEvery":600000}],
+["pace",{"chanceAge":5400000,"chancesEvery":300000,"chancesTimeout":60000,"closingsEvery":60000,"closingsTimeout":20000,"copyAge":604800000,"copyWait":4000,"seasonEvery":600000}],
 ["turn",1799754900000,null,null],
 ["turn",1799754900000,"NaN",null],
 ["turn",1799754900000,1799754840000,250],

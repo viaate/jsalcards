@@ -23,7 +23,8 @@ import SwiftUI
 
 /// My School while it waits (Screens/WaitingModel.swift): D5's own page where nothing of the school is
 /// had, and with its name had, the name in its place on every page, and under it the shape of what is to
-/// lead, or D5R's line.
+/// lead, or D5R's line. Where only the chance is still to come the shape is its number's, and the update line
+/// says how new the closings file is.
 struct WaitingDay: View {
     let model: MySchoolModel
 
@@ -34,6 +35,9 @@ struct WaitingDay: View {
                 Group {
                     if let line = cantReach {
                         CantReachLine(line: line)
+                    } else if let update = model.update {
+                        NumberBones()
+                        UpdateLine(line: update)
                     } else {
                         NextBones()
                     }
@@ -81,6 +85,22 @@ struct LoadingBones: View {
                 .frame(maxWidth: .infinity, minHeight: CGFloat(Bands.length(Band.topRow)), alignment: .leading)
             LoadingBone(share: BandShare.boneName, height: CGFloat(Bands.length(Band.boneNameHeight)))
                 .padding(.top, CGFloat(Bands.length(Band.nameGap)))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MySchoolModel.loading.text)
+    }
+}
+
+/// The shape of the chance under a name: its number's bone in the number's place (ChanceBlock), as wide as the
+/// district line's of D5, and one for the line under it. VoiceOver reads them as "Loading".
+private struct NumberBones: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LoadingBone(share: BandShare.boneShort, height: CGFloat(Bands.length(Band.chanceNumberLine)))
+                .padding(.top, CGFloat(Bands.length(Band.chanceNumberGap)))
+            LoadingBone(share: BandShare.boneName, height: CGFloat(Bands.length(Band.boneShortHeight)))
+                .padding(.top, CGFloat(Bands.length(Band.chanceLineGap)))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)

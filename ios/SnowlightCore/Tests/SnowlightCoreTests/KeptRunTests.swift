@@ -632,6 +632,39 @@ final class KeptRunTests: XCTestCase {
         XCTAssertNotNil(name(old))
     }
 
+    /// Only the chance still to come: the name, how new the closings file is and nothing of the day; the page
+    /// is looked at again when that line stops saying "Live".
+    func testThePageWhileTheChanceIsOnItsWay() throws {
+        let phone = try chancePhone()
+        phone.files[.live(.predictions)] = nil
+        let world = try chanceLaunch(phone, later: 60_000)
+        world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:36:02Z")))
+        world.replies["predictions"] = Reply(after: 30_000, says: .file(fixtures.bytes(try fixtures.tour("tour-chance", "predictions"))))
+        phone.files[.live(.closings)] = nil
+        world.run(until: 100)
+        XCTAssertNil(world.step.model?.update)
+        world.run(until: 1_000)
+        XCTAssertEqual(world.step.model?.lead, .loading)
+        XCTAssertEqual(name(world), "Synthetic Middle School B")
+        XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:36 AM")
+        XCTAssertNil(world.step.model?.callout)
+        XCTAssertNil(world.step.model?.season)
+        // Twenty minutes after 11:36:02 is 11:56:02, 2 s into this launch.
+        world.run(until: 2_500)
+        XCTAssertEqual(world.step.model?.age, "Updated 6:36 AM")
+        world.run(until: 31_000)
+        XCTAssertEqual(world.step.model?.lead, .chance)
+        // With the closings file of another directory there is nothing to say how new it is of.
+        let other = try chanceLaunch(phone, later: 60_000)
+        other.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z", edition: LiveRunTests.nextEdition)))
+        other.replies["predictions"] = Reply(says: .never)
+        other.replies["list"] = Reply(says: .never)
+        phone.files[.live(.predictions)] = nil
+        other.run(until: 2_000)
+        XCTAssertEqual(other.step.model?.lead, .loading)
+        XCTAssertNil(other.step.model?.update)
+    }
+
     /// No chance before the first read of the closings file has ended: a status it is about to bring may stand
     /// against it.
     func testNoChanceBeforeTheClosingsFile() throws {
@@ -642,6 +675,25 @@ final class KeptRunTests: XCTestCase {
         world.run(until: 10_000)
         XCTAssertFalse(pages.models.contains { $0.model?.lead == .chance })
         XCTAssertEqual(pages.firstPosted, 3_010)
+    }
+
+    /// A copy with nothing to say now is asked again the moment the day turns: what it has for the day after tomorrow
+    /// is tomorrow's at midnight on the school's clock, and is on the page then, not at the next read.
+    func testACopySpeaksAsItsDayComes() throws {
+        let phone = try chancePhone()
+        let evening = try chanceLaunch(phone, later: 60_000)
+        evening.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z", [closed("2027-01-14")])))
+        evening.run(until: 1_000)
+        // 11:30:20 PM on the school's clock.
+        let world = try chanceLaunch(phone, later: (parseInstant("2027-01-13T05:30:20Z") ?? 0) - LiveRunTests.start)
+        world.replies = [:]
+        world.run(until: 29 * 60_000)
+        XCTAssertTrue(isCantReach(world.step.model))
+        world.run(until: 29 * 60_000 + 40_300)
+        guard case .other(let other)? = world.step.model?.lead else {
+            return XCTFail("not told by midnight")
+        }
+        XCTAssertEqual(other.day.drawnString, "Thursday, January 14")
     }
 
     /// The school's own clock comes with the copy too: what is posted for tomorrow leads from 3:30 PM there,

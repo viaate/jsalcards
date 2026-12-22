@@ -50,11 +50,14 @@ final class LiveRunTests: XCTestCase {
         /// When the host begins its answer, where that is before its end.
         var begins: Int64?
         var says: Says = .nothing
+        /// The tag the host gives with it.
+        var tag: Data?
 
-        init(after: Int64 = 100, begins: Int64? = nil, says: Says = .nothing) {
+        init(after: Int64 = 100, begins: Int64? = nil, says: Says = .nothing, tag: Data? = nil) {
             self.after = after
             self.begins = begins
             self.says = says
+            self.tag = tag
         }
 
         enum Says {
@@ -106,8 +109,10 @@ final class LiveRunTests: XCTestCase {
     /// them does: each whole or not there at all.
     final class Phone {
         var files: [KeptItem: Data] = [:]
-        /// How long the phone takes to read one.
+        /// How long the phone takes to read one, and to write one: a copy whose app is ended before it is
+        /// written is not there.
         var opens: Int64 = 10
+        var writes: Int64 = 0
 
         func read(_ item: KeptItem) -> KeptBrought? {
             guard let data = files[item] else {
@@ -131,6 +136,15 @@ final class LiveRunTests: XCTestCase {
         var zone = LiveRunTests.newYork
         /// The tag each file's host gives it, by the file's name.
         var tags: [String: Data] = [:]
+        /// A network of its own, in the place of `replies`: what it says to a read, by its name and the tag it
+        /// went with.
+        var network: ((_ name: String, _ tag: Data?) -> Reply)?
+        /// Told of every answer the run is given, right after it, and of every copy written.
+        var heard: ((_ name: String, _ end: LiveEnd) -> Void)?
+        var wrote: ((_ item: KeptItem) -> Void)?
+        /// The tag of each live file held, as the kit keeps it.
+        private var held: [LiveFile: Data] = [:]
+        private var writing: [(at: Int64, copy: KeptCopy)] = []
         /// Told of every step, right after it.
         var watch: ((World) -> Void)?
         var run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil))
@@ -151,7 +165,7 @@ final class LiveRunTests: XCTestCase {
         private(set) var tagged: [(name: String, at: Int64)] = []
         private(set) var step = RootedStep(requests: [], stops: [], model: nil, wake: nil)
         /// The answers on their way: how each begins, and how it ends.
-        private var coming: [(at: Int64, request: LiveRequest, head: LiveHead?, end: LiveEnd?, body: Data?)] = []
+        private var coming: [(at: Int64, request: LiveRequest, head: LiveHead?, end: LiveEnd?, body: Data?, tag: Data?)] = []
         /// The requests with no end yet.
         private var open: [Int: String] = [:]
         /// What `ended` said of each file's last answer.
@@ -231,9 +245,13 @@ final class LiveRunTests: XCTestCase {
                 if case .live(_, let address) = request.source, let host = address.address.host, hosts[name]?.contains(host) != true {
                     hosts[name, default: []].append(host)
                 }
-                let reply = (request.place == .second ? second[file] : replies[name] ?? replies[name.replacingOccurrences(of: " again", with: "")]) ?? Reply()
+                var sent: Data?
+                if request.sendsTag, case .live(let of, _) = request.source {
+                    sent = held[of]
+                }
+                let reply = network.map { $0(name, sent) } ?? (request.place == .second ? second[file] : replies[name] ?? replies[name.replacingOccurrences(of: " again", with: "")]) ?? Reply()
                 if let place = request.place, let head = reply.says.head(at: place) {
-                    coming.append((now + (reply.begins ?? reply.after), request, head, nil, nil))
+                    coming.append((now + (reply.begins ?? reply.after), request, head, nil, nil, nil))
                 }
                 var end = LiveEnd.failed
                 var body: Data?
@@ -255,7 +273,7 @@ final class LiveRunTests: XCTestCase {
                 case .never, .stalls:
                     continue
                 }
-                coming.append((now + reply.after, request, nil, end, body))
+                coming.append((now + reply.after, request, nil, end, body, reply.tag ?? tags[file]))
             }
             if let wake = step.wake {
                 XCTAssertGreaterThan(wake, 0)
@@ -269,25 +287,43 @@ final class LiveRunTests: XCTestCase {
             while true {
                 let answer = coming.map { $0.at }.min()
                 let wake = step.wake.map { now + $0 }
-                guard let next = [answer, wake, opening.map { $0.at }.min()].compactMap({ $0 }).min(), next <= end else {
+                guard let next = [answer, wake, opening.map { $0.at }.min(), writing.map { $0.at }.min()].compactMap({ $0 }).min(), next <= end else {
                     break
                 }
                 now = max(now, next)
+                for (_, copy) in writing.filter({ $0.at <= now }) {
+                    phone?.files[copy.item] = copy.sealed()
+                    wrote?(copy.item)
+                }
+                writing.removeAll { $0.at <= now }
                 for (_, item) in opening.filter({ $0.at <= now }) {
-                    run.opened(item, phone?.read(item), at: moment)
+                    let brought = phone?.read(item)
+                    if run.opened(item, brought, at: moment), case .live(let file) = item {
+                        held[file] = brought?.tag
+                    }
                 }
                 opening.removeAll { $0.at <= now }
-                for (_, request, head, end, body) in coming.filter({ $0.at <= now }) where open[request.id] != nil {
+                for (_, request, head, end, body, tag) in coming.filter({ $0.at <= now }) where open[request.id] != nil {
                     // As the kit does: the beginning of an answer is a step only where it decides one.
                     if let begun = head, run.answered(request, begun, at: moment) {
                         look()
                     }
                     if let how = end, open[request.id] != nil {
                         open[request.id] = nil
-                        stands[World.name(of: request.ask)] = run.ended(request, how, at: moment)
-                        if let phone = phone, let data = body, let copy = run.copy(of: data, tag: tags[World.name(of: request.ask)], from: request, at: moment) {
-                            phone.files[copy.item] = copy.sealed()
+                        let isHeld = run.ended(request, how, at: moment)
+                        stands[World.name(of: request.ask)] = isHeld
+                        if isHeld, case .live(let file, _) = request.source {
+                            held[file] = tag
                         }
+                        if let phone = phone, let data = body, let copy = run.copy(of: data, tag: tag, from: request, at: moment) {
+                            if phone.writes == 0 {
+                                phone.files[copy.item] = copy.sealed()
+                                wrote?(copy.item)
+                            } else {
+                                writing.append((now + phone.writes, copy))
+                            }
+                        }
+                        heard?(World.name(of: request.ask), how)
                     }
                 }
                 coming.removeAll { $0.at <= now }

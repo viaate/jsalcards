@@ -34,7 +34,10 @@
 //                                 loading); unreached, the first reads ended with no file
 //                                 (D5 can't reach: the fixture's live files left out); or
 //                                 live, the first reads ended, the phone online and the
-//                                 closings file just taken (D6, its update line). Without it
+//                                 closings file just taken (D6, its update line); or what the
+//                                 phone keeps (lead ruling R39): named, the first reads on
+//                                 their way with the school's record had, or kept, no network
+//                                 and the page told from the phone's copies. Without it
 //                                 the fixture is handed as it is: settled, no update line
 //     -tour.pick <state>          the Pick screen over the tabs: found, a name typed and the
 //                                 first school found picked, over the made-up list of schools,
@@ -270,6 +273,10 @@ struct TourPlan: Sendable {
                     read = TourRead.unreached
                 case "live":
                     read = TourRead.live
+                case "named":
+                    read = TourRead.named
+                case "kept":
+                    read = TourRead.kept
                 default:
                     Tour.note("there is no tour read named " + readName)
                     return nil
@@ -459,6 +466,10 @@ enum TourRead: Sendable {
     case unreached
     /// The first reads ended, the phone online, the closings file just taken (D6).
     case live
+    /// The first reads on their way, the school's record kept on the phone (R39).
+    case named
+    /// No network, the page told from the phone's copies (R39).
+    case kept
 }
 
 /// A My School fixture a launch names, the viewer's zone the launch gives for it, and where
@@ -489,7 +500,22 @@ struct TourFixture: Sendable {
             return decoded.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
         case .some(.live):
             return decoded.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
+        case .some(.named):
+            return decoded.reading(LiveReads(settled: false, online: true, closingsHeldMs: 0))
+        case .some(.kept):
+            return decoded.reading(LiveReads(settled: true, online: false, closingsHeldMs: 0))
         }
+    }
+
+    /// The screen's model, made of the input as the app makes it.
+    var model: MySchoolModel? {
+        guard let input = self.input else {
+            return nil
+        }
+        if case .some(.named) = read {
+            return waitingModel(input, settled: false)
+        }
+        return mySchoolModel(input)
     }
 
     /// The words of a note that name the viewer's zone the launch gave, or none, and where
@@ -508,6 +534,10 @@ struct TourFixture: Sendable {
             note += ", its first reads ended with no file"
         case .some(.live):
             note += ", its files just read"
+        case .some(.named):
+            note += ", its first reads on their way and its record kept"
+        case .some(.kept):
+            note += ", its files kept and no network"
         }
         return note
     }
@@ -671,9 +701,7 @@ enum Tour {
 
     /// The My School screen's model on a launch that names a fixture, made once from the
     /// fixture as the app makes it from its input; nil on every other launch.
-    static let school: MySchoolModel? = TourPlan.ofThisLaunch?.fixture?.input.map { input in
-        mySchoolModel(input)
-    }
+    static let school: MySchoolModel? = TourPlan.ofThisLaunch?.fixture?.model
 
     /// Writes the room the My School panel was given and the place SnowlightCore gave it
     /// (M1 2.0), in points: the build spec's measured rooms are 874 high with a bottom inset

@@ -273,12 +273,15 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if variant == "loading" || variant == "cant-reach" {
         return mySchoolFirstReadPoints(look: dark, loading: variant == "loading")
     }
+    if variant == "named" {
+        return mySchoolFirstReadPoints(look: dark, loading: false) + mySchoolNamedPoints(look: dark)
+    }
     if let state = StatePicture.all[variant] {
         return mySchoolStatePoints(look: dark, state: state)
     }
     // The update line's picture (route step 8, D6) is the closed screen with one more line at
     // the panel's foot: the closed screen's points, and a run across that line.
-    guard ["closed", "details", "tomorrow", "closed-ax5", "live", "facts"].contains(variant) else {
+    guard ["closed", "details", "tomorrow", "closed-ax5", "live", "kept", "facts"].contains(variant) else {
         return []
     }
     // At the largest text size (closed-ax5, M1 6.4) the panel rests and the marker sits where
@@ -335,7 +338,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         points.append(NamedPoint(x: 13, y: 77, expect: .awayFrom(sheet, 60), what: "the address's second line drawn: ink somewhere across to x 40%", judged: placesMeasuredHere,
                                  runTo: 77, run: .someAwayFrom(sheet, 60), runAcrossTo: 40))
     }
-    if variant == "live" {
+    if variant == "live" || variant == "kept" {
         // D6:74, :96: the update line, 564 to 579 pt, centred (its ink 163.2 to 238.8 in the
         // draft's renderer): across y 65% (568.1 pt), from x 38% to 62% (152.8 to 249.2 pt),
         // some point at least 60 from the panel's sheet, `ink3` on `sheet` (#6f727b on white
@@ -526,6 +529,21 @@ func mySchoolFirstReadPoints(look dark: Bool, loading: Bool) -> [NamedPoint] {
         ]
     }
     return points
+}
+
+/// The shapes under a name already drawn (lead ruling R39, light-myschool-named; MySchool/FirstRead.swift
+/// `NextBones`), beside the points every page of the first reads has: under the top row (282 to 318), the name
+/// (9 below it, 27 high) and 12 more, the long bone 366 to 392 down and 20 to 309.6 across, and 9 below it
+/// the short one, 401 to 419 and 20 to 128.6; right of each the panel's `sheet`. The name's ink is read as an ink line.
+func mySchoolNamedPoints(look dark: Bool) -> [NamedPoint] {
+    let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    let fill = dark ? Wanted.fillDark : Wanted.fillLight
+    return [
+        NamedPoint(x: 37, y: 43, expect: .near(fill, 8), what: "the long bone under the name, fill " + fill.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 15, y: 47, expect: .near(fill, 8), what: "the short bone under it, fill " + fill.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 85, y: 43, expect: .near(sheet, 8), what: "right of the long bone (80% of the column): the panel's sheet " + sheet.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 40, y: 47, expect: .near(sheet, 8), what: "right of the short bone (30% of the column): the panel's sheet " + sheet.hex, judged: placesMeasuredHere),
+    ]
 }
 
 /// The points of the chance's pictures on the iPhone (route step 6, sheet D's D1 and D1b:
@@ -744,6 +762,13 @@ func mySchoolInkLines(variant: String) -> [InkLine] {
             // "Live · 6:50 AM", 75.63 wide: centred on the column (20 to 382, its middle 201).
             InkLine(what: "the update line", top: 564, bottom: 579, left: 15, right: 392, first: 163.20, firstWithin: 1, last: 238.83, lastWithin: 1, judged: false),
         ]
+    case "named":
+        // The school's name over the shapes of the first reads (R39): the closed screen's own district line.
+        return Array(mySchoolInkLines(variant: "closed").prefix(1))
+    case "kept":
+        // The page told from the phone's copies with no network (R39): the closed screen's four lines, as there.
+        // Its update line, "Offline · Updated 6:50 AM", is the sum of parts the draft draws in one style: some ink across it is all that is read.
+        return mySchoolInkLines(variant: "closed")
     case "cant-reach":
         // The line that says the data cannot be reached (route step 8, sheet D's D5,
         // d5-cant-reach-light.html, through the same renderer at 3x, the same in either look
