@@ -20,7 +20,7 @@ import httpx
 import numpy as np
 import numpy.typing as npt
 
-from snowlight.predict import forecast_adjust, forecast_history, forecast_live, ndfd, trial_guard
+from snowlight.predict import forecast_history, forecast_live, ndfd, trial_guard
 from snowlight.predict.alerts_live import ProductLog, UgcIndex
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.forecast_values import DistrictForecast, Forecasts
@@ -48,12 +48,13 @@ from snowlight.schemas.predictions import Forecast, PredictionsFile, without_tri
 
 type ReadForecast = Callable[
     [ServeModel, tuple[date, ...], datetime, Callable[[date, str], datetime] | None,
-     Collection[str] | None],
+     Callable[[date, str], datetime] | None, Collection[str] | None],
     Forecasts,
 ]  # fmt: skip
-"""Reads the forecast for the days at a pass: ``(model, days, now, moment, zones)``, the
-newest run counting at ``moment(day, zone)`` (``None``: at ``now``) for ``zones`` (``None``:
-all)."""
+"""Reads the forecast for the days at a pass: ``(model, days, now, moment, since, zones)``, the
+newest run counting at ``moment(day, zone)`` (``None``: at ``now``), its snow and ice counted
+from ``since(day, zone)`` (``None``: from that same moment, as the history counts a sample), for
+``zones`` (``None``: all)."""
 
 STALE_IDENTITY: Final = "identity"
 STALE_DARK: Final = "dark"
@@ -71,19 +72,22 @@ READ_ATTEMPTS: Final = 2
 ADJUST_SECONDS: Final = 60.0
 """The most a pass's forecast adjustment (advisory-sane L5) spends on forecast reads
 (:func:`settled_reader`). Its reads are each zone's run at the class snapshot, about 5 a night
-(one per zone, fewer where zones share a run), and before a day's snapshot the newest run (one
-for every zone): on the real feed, the first pass to read five runs took 22 to 28 seconds (Oct
-30, 2026), so a pass reads one new run (about 5 s) each time the weather service issues one.
+(one per zone, fewer where zones share a run), and all day before a day's snapshot the newest
+run (one for every zone). The weather service issues about two runs an hour, so most half-hour
+passes read one new run: on the real feed 6 to 10 seconds a pass, listings included (Dec 20 and
+21, 2026). The file holds two days, but only the later one still reads new runs: the earlier one's
+snapshots have all passed by the time the later one joins the file.
 Each run's values are kept in the process's memory until the day they were read for has passed
 or no later read can use them (:func:`prune_reads`), so later passes of the same process read
 nothing new; the cache is per process, and the predict job restarts every 320 minutes
 (``snowlight predict run --until +320m``), so each restart's first pass reads every zone's run
-again (the same 22 to 28 s): at least two full reads a night.
+again: 29 to 31 s by day and 45 s at worst, late in the evening, with today's snapshot runs and
+tomorrow's newest (8 runs).
 Zones are read largest first (by deciding districts), so a pass whose time runs out leaves the
 fewest districts unread. A run read that fails part-way is never kept (T-R3-B1): its zones are
-unread that pass, which serves the same snapshot's lines the last file had (or the class
-levels) and warns, and the next pass reads the run again; so a feed that stalls never holds
-the chances back behind the alerts."""
+unread that pass, which serves the lines the last file had (or the class levels) and warns, and
+the next pass reads the run again; so a feed that stalls never holds the chances back behind the
+alerts."""
 RUNS_KEPT: Final = timedelta(hours=4)
 """How old a run's values the outlook's reader keeps between passes: no run older than 3 hours
 counts at a sample hour, and a sample is taken within 15 minutes after its hour."""
@@ -182,11 +186,12 @@ def forecast_reader(
     built: dict[object, tuple[forecast_history.Schools, dict[str, int]]] = {}
     listed: dict[datetime, forecast_history.Listings] = {}
 
-    def read(
+    def read(  # noqa: PLR0913, PLR0917 - the days, the moments and the zones
         model: ServeModel,
         days: tuple[date, ...],
         now: datetime,
         moment: Callable[[date, str], datetime] | None,
+        since: Callable[[date, str], datetime] | None,
         zones: Collection[str] | None,
     ) -> Forecasts:
         stamp = model.directory.stamp
@@ -219,6 +224,7 @@ def forecast_reader(
             reader,
             share,
             moment=moment if moment is not None else (lambda _day, _zone: now),
+            since=since,
             zones=zones,
         )
 
@@ -231,13 +237,16 @@ def settled_reader(
     """The forecast adjustment's reader (advisory-sane L5) over the outlook's bounded reader
     (:func:`forecast_reader`: short request limits, few tries, each run's values kept while a
     read can use them, the day listings once per pass): ``budget`` starts at each pass (its
-    ``check`` is the fetcher's ``before``), and every zone whose first read of a day has come
-    (:func:`snowlight.predict.forecast_adjust.first_read`: 4 PM the evening before on the
-    school's clock) is read, at the pass before its class snapshot (the newest run with a code
-    for each district) and at the snapshot from then on (9 PM the evening before:
-    :func:`snowlight.predict.forecast_live.snapshot_at`). A no-alert day's chance follows each
-    new run until 9 PM and then holds the snapshot's (a later run would leave out the snow
-    already on the ground); an alert day takes only the snapshot's (turn-on items 8 and 10)."""
+    ``check`` is the fetcher's ``before``), and every school day of the pass is read in every
+    zone, from the first pass whose file holds it (midnight Los Angeles time at the start of the
+    day before: :func:`snowlight.predict.calendar.forecast_days`; no other hour starts it): at
+    the pass before the zone's class snapshot (the newest run with a code for each district) and
+    at the snapshot from then on (9 PM the evening before on the school's clock:
+    :func:`snowlight.predict.forecast_live.snapshot_at`). Every read counts the snow and ice from
+    that snapshot (:func:`snowlight.predict.forecast_live.counted_from`), as the 9 PM one does.
+    So a day's chance, with an alert or without one, follows each new run until 9 PM, is the same
+    at every pass that reads the same run, and then holds the snapshot's (a later run would leave
+    out the snow already on the ground). A day off is not read: it has no chance."""
 
     def adjust_read(model: ServeModel, days: tuple[date, ...], now: datetime) -> Forecasts:
         budget.start()
@@ -250,15 +259,12 @@ def settled_reader(
             return forecast_live.snapshot_at(day, zone, now)
 
         for day in days:
-            reading = [
-                zone
-                for zone in zones
-                if forecast_adjust.first_read(day, zone) <= now
-                and forecast_live.readable(day, moment(day, zone))
-            ]
+            if not is_school_day(day):
+                continue
+            reading = [zone for zone in zones if forecast_live.readable(day, moment(day, zone))]
             if not reading:
                 continue
-            found = read(model, (day,), now, moment, reading)
+            found = read(model, (day,), now, moment, forecast_live.counted_from, reading)
             by_day.update(found.by_day)
             problems.extend(found.problems)
             unread.update(found.unread)
@@ -431,6 +437,7 @@ def _take_sample(  # noqa: PLR0913, PLR0917 - one sample hour of some zones
         (day,),
         now,
         lambda night, zone: sample_moment(night, zone, k),
+        None,
         frozenset(zones),
     )
     failed = forecasts.unread.get(day, {})

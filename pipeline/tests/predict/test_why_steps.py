@@ -9,7 +9,7 @@ import random
 import re
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -21,7 +21,7 @@ import pytest
 from predict import world
 from predict.test_forecast_adjust import DAY, NATION, SETTINGS, forecast
 from snowlight.predict import anchor as an
-from snowlight.predict import cli, labels, serve, standing
+from snowlight.predict import cli, forecast_live, labels, serve, standing
 from snowlight.predict import forecast_adjust as fa
 from snowlight.predict.artifact import SITUATION_KEYS
 from snowlight.predict.config import PredictConfig
@@ -387,30 +387,29 @@ def test_the_forecast_step_says_what_it_read(model: ServeModel) -> None:
     missing = first[3]
     assert isinstance(missing, Forecast)
     assert missing.why.fc == 2
-    # The second day's first read is 4 PM the evening before on each clock: before it, nothing is
-    # read and the why says 0.
-    assert all(fa.first_read(DAYS[1], zone) > AT for zone in model.time_zone)
-    for day in second.values():
+    # A day with no read this pass says none came in (2), whatever the hour: Utah's 9 PM is an
+    # hour later, and the second day's a day later. No day waits for one (0) any more.
+    for day in (*second.values(), first[4]):
         assert isinstance(day, Forecast)
-        assert day.why.fc == 0
-    assert isinstance(first[4], Forecast)
-    assert first[4].why.fc == 0  # Utah's 9 PM is an hour later
-    # From its first read to its 9 PM snapshot an alert day still waits (the lead's rulings of
-    # Dec 19 and 20, 2026), whatever was read: 0, and no line.
-    morning = world.utc("2026-01-14T23:07:00")  # 5:07 PM CST, 4:07 PM MST
-    assert all(
-        fa.first_read(DAYS[1], zone) < morning < fa.snapshot(DAYS[1], zone)
-        for zone in model.time_zone
-    )
-    read_now = Forecasts({DAYS[1]: {i: forecast(6.27) for i in range(len(world.DISTRICTS))}})
-    waiting = forecast_file(
-        model, classes, DAYS, morning, closed_on=lambda _d: None, last=None, forecasts=read_now,
-        adjust=True,
-    )  # fmt: skip
-    for entry in waiting.districts:
-        day = entry.days[1]
-        assert isinstance(day, Forecast)
-        assert (day.why.fc, day.why.reasons) == (0, ())
+        assert day.why.fc == 2
+    # Before its 9 PM snapshot, from the first pass whose file holds the day on, an alert day says
+    # what each pass's read has, as from 9 PM (the lead's ruling of Dec 21, 2026).
+    read_now = Forecasts({DAYS[0]: {i: forecast(6.27) for i in range(len(world.DISTRICTS))}})
+    for when in ("2026-01-13T08:00:00", "2026-01-13T15:07:00", "2026-01-14T02:59:00"):
+        early = world.utc(when)
+        assert all(early < fa.snapshot(DAYS[0], zone) for zone in model.time_zone)
+        days = serve.pass_days(early, CONFIG)
+        assert days[1] == DAYS[0]
+        following = forecast_file(
+            model, classes, days, early, closed_on=lambda _d: None, last=None,
+            forecasts=read_now, adjust=True,
+        )  # fmt: skip
+        for entry in following.districts:
+            day = entry.days[1]
+            assert isinstance(day, Forecast)
+            assert (day.why.fc, day.why.snow) == (None, 6.2)
+            assert day.why.reasons
+            assert day.p_no_school > day.why.base.points / 100
     fitted = forecast_file(
         model, classes, DAYS, AT, closed_on=lambda _d: None, last=None, forecasts=forecasts,
         adjust=True, fit=serve.Fit.NO_REASONS,
@@ -419,10 +418,10 @@ def test_the_forecast_step_says_what_it_read(model: ServeModel) -> None:
         first_day, next_day = entry.days
         assert isinstance(first_day, Forecast)
         assert isinstance(next_day, Forecast)
-        waits = fa.snapshot(DAYS[0], model.time_zone[entry.district]) > AT
-        # 0 comes before 1 by the order: a day before its snapshot says it waits.
-        assert (first_day.why.fc, next_day.why.fc) == (0 if waits else 1, 0)
+        # Left out of every chance to fit the file (1), read or not, before 9 PM or after.
+        assert (first_day.why.fc, next_day.why.fc) == (1, 1)
         assert not first_day.why.reasons
+        assert not next_day.why.reasons
     off = forecast_file(
         model, classes, DAYS, AT, closed_on=lambda _d: None, last=None, forecasts=forecasts,
         adjust=False,
@@ -435,7 +434,7 @@ def test_the_forecast_step_says_what_it_read(model: ServeModel) -> None:
 
 
 def test_the_left_out_order_and_causes(model: ServeModel) -> None:
-    """``fc`` by the order 7, 5, 4, 8, 9, 0: each cause the usual snow's solve records."""
+    """``fc`` by the order 7, 5, 4, 8, 9: each cause the usual snow's solve records."""
     k = SITUATION_POSITION["advisory"]
     situation = Situation.of(WeatherClass.ADVISORY, False)
     for cause in (4, 5, 8, 9):
@@ -444,23 +443,19 @@ def test_the_left_out_order_and_causes(model: ServeModel) -> None:
         causes = model.usual_cause.copy()
         causes[0, k] = cause
         moved = replace(model, usual_snow=usual, usual_cause=causes)
-        early = AT - timedelta(hours=12)  # before the snapshot: the cause still comes first
-        found = serve.left_out(moved, 0, k, DAYS[0], situation, early, adjust=True)
-        assert found == serve.Read(fc=cause)
-    assert serve.left_out(model, 0, k, DAYS[0], situation, AT, adjust=False) == serve.Read(fc=7)
-    late = serve.left_out(model, 0, k, DAYS[1], situation, AT, adjust=True)
-    assert fa.first_read(DAYS[1], model.time_zone[0]) > AT
-    assert late == serve.Read(fc=0)
-    # Past the first read an alert day still waits for its 9 PM snapshot (0), then may move.
-    snapshot = fa.snapshot(DAYS[1], model.time_zone[0])
-    assert fa.first_read(DAYS[1], model.time_zone[0]) < snapshot
-    for at in (fa.first_read(DAYS[1], model.time_zone[0]), snapshot - timedelta(minutes=1)):
-        assert serve.left_out(model, 0, k, DAYS[1], situation, at, adjust=True) == serve.Read(fc=0)
-    assert serve.left_out(model, 0, k, DAYS[1], situation, snapshot, adjust=True) is None
+        assert serve.left_out(moved, 0, k, situation, adjust=True) == serve.Read(fc=cause)
+        # The cause comes before a read that did not come in, and before one that did.
+        for forecasts in (Forecasts({}), Forecasts({DAYS[0]: {0: forecast(6.0)}})):
+            found = serve._adjusted(moved, 0, k, DAYS[0], forecasts, situation, {})
+            assert found == (None, None, serve.Read(fc=cause))
+    assert serve.left_out(model, 0, k, situation, adjust=False) == serve.Read(fc=7)
+    # Any other alert day may move, at any hour: no day waits (0) any more, and with no read it
+    # says none came in (2).
+    assert serve.left_out(model, 0, k, situation, adjust=True) is None
+    unread = serve._adjusted(model, 0, k, DAYS[1], Forecasts({}), situation, {})
+    assert unread == (None, False, serve.Read(fc=2))
     cold = Situation.of(WeatherClass.COLD, False)
-    assert (
-        serve.left_out(model, 0, SITUATION_POSITION["cold"], DAYS[0], cold, AT, adjust=True) is None
-    )
+    assert serve.left_out(model, 0, SITUATION_POSITION["cold"], cold, adjust=True) is None
     # No 9 PM forecasts of a class's days anywhere it looks: cause 8.
     empty = replace(NATION, regions={})
     built = _model(empty)
@@ -783,18 +778,15 @@ HAZARDS_OFF = "Alerts for floods, thunderstorms, tornadoes, high wind and fog do
 CALM_NO_FORECAST = "On these days, the snow forecast does not change the chance."
 """The How page's words on a no-alert day while its situations are served from the chain."""
 CALM_FOLLOW = (
-    "From 4 PM the evening before, the National Weather Service forecast can raise the chance."
-    " Until 9 PM, we use each new forecast when it comes out. At 9 PM, we keep that forecast until"
-    " the morning. A later one would leave out snow that has already fallen. It"
-    " takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an"
-    " inch, 2, 4, 6 and 9"
+    "The National Weather Service forecast can raise the chance. It takes half an inch of snow or"
+    " more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9"
     " inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the"
     " ice in place of the snow. More ice raises it more. Before the test step, a forecast raise"
     " never goes above a winter advisory day\u2019s chance with the same forecast."
 )
 """The How page's words on a no-alert day with the snow-follow switch on."""
 FOLLOW_AMOUNTS = (
-    "From then on, the chance follows how much snow and ice the forecast has. On alert days, more"
+    "The chance follows how much snow and ice the forecast has. On alert days, more"
     " raises it and less than usual lowers it."
 )
 """The How page's words on the snow-follow switch: every day's chance follows the amounts."""
@@ -810,27 +802,41 @@ HAZARD_CODES = ("FF.W", "FA.W", "FL.W", "FA.Y", "FL.Y", "SV.W", "TO.W", "HW.W", 
 """The flood, thunderstorm, tornado, high wind and fog alerts the How page names."""
 
 
-def test_the_how_page_says_when_the_forecast_is_first_read() -> None:
-    """The How page and the panel's wait lines name each day's first read as the adjustment
-    takes it: a day with no alert at 4 PM the evening before (forecast_adjust.FIRST_READ), an
-    alert day at its 9 PM snapshot (forecast_adjust.snapshot), and that 9 PM holds."""
-    from snowlight.predict import forecast_adjust as fa  # noqa: PLC0415
-
-    assert time(16) == fa.FIRST_READ
+def test_the_how_page_says_when_the_forecast_is_read() -> None:
+    """The How page says the reads as the adjustment takes them: every new run from the day's
+    first file on, the last one kept where a read fails (serve._kept), the 9 PM one
+    (forecast_adjust.snapshot) kept until the morning, and each read's snow and ice counted from
+    that 9 PM (forecast_live.counted_from). No hour starts the forecast, so 9 PM is the only hour
+    the page names for it, and no line of the panel promises one."""
+    assert not hasattr(fa, "first_read")
+    assert not hasattr(fa, "FIRST_READ")
     assert fa.snapshot(DAYS[0], "America/Chicago").astimezone(
         ZoneInfo("America/Chicago")
     ).time() == time(21)
     how = (WEB / "copy-how.ts").read_text()
-    assert "From 4 PM the evening before, the National Weather Service forecast can raise" in how
-    assert "At 9 PM, we keep that forecast until the morning." in how
+    said = (
+        "The chance follows the National Weather Service forecast as soon as the page shows a day."
+        " We use each new forecast when it comes out. If one does not come in, we keep the last"
+        " one. An early forecast can change, so the chance can go up and down."
+    )
+    assert said in how
     assert (
-        "On alert days, we look at the National Weather Service forecast at 9 PM the evening"
-        " before. Before that, their chances do not use it."
+        "At 9 PM the evening before, we keep that forecast until the morning. A later one would"
+        " leave out snow that has already fallen."
     ) in how
-    assert "We add it at ${at} ${day}." in (WEB / "copy-chance.ts").read_text()
-    steps = (WEB / "app" / "steps.ts").read_text()
-    assert "row.wait(eveningBefore(input.day, input.zones.school))" in steps  # 9 PM, alert days
-    assert "row.wait(eveningBefore(input.day, input.zones.school), '4 PM')" in steps
+    for zone in ("America/New_York", "America/Chicago", "America/Los_Angeles"):
+        assert forecast_live.counted_from(DAYS[0], zone) == fa.snapshot(DAYS[0], zone)
+    assert "We count the snow and ice from 9 PM the evening before until late morning." in how
+    snow = how[how.index("section('The snow forecast'") : how.index("section('Keeping days off")]
+    calm = how[how.index("section('Days with no storm alert'") : how.index("section('What we do")]
+    assert re.findall(r"\d+(?::\d+)? [AP]M", snow) == ["9 PM", "9 PM", "7 AM"]  # the cold's 7 AM
+    assert re.findall(r"\d+(?::\d+)? [AP]M", calm) == []
+    copy = (WEB / "copy-chance.ts").read_text()
+    assert "wait: 'The National Weather Service forecast is not in this chance yet.'," in copy
+    for path in ("copy-chance.ts", "app/steps.ts", "app/chance.ts"):
+        text = (WEB / path).read_text()
+        assert "We add it at" not in text, path
+        assert "4 PM" not in text, path
 
 
 def test_the_how_page_says_which_hazard_alerts_do_not_count() -> None:

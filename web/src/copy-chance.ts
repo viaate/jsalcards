@@ -1700,7 +1700,7 @@ const headline = {
       ? 'The forecast has more snow than usual here, so the chance goes up.'
       : 'The forecast has less snow than usual here, so the chance goes down.',
   ice: 'The forecast has ice, so the chance goes up.',
-  cold: 'It will be very cold at 7 AM, so the chance goes up.',
+  cold: (day: string) => `It will be very cold at 7 AM${day}, so the chance goes up.`,
   saidOpen: (d: string) => `${d} said school is on, so the chance is low.`,
   start: (alert: string, day: string) =>
     `${anAlert(alertOf(alert))} is out for ${day}. That sets this chance.`,
@@ -1836,7 +1836,8 @@ const row = {
   snowSmall: 'The snow changes it by less than 1%.',
   coldSmall: 'The cold adds less than 1%.',
   iceAdds: 'Ice adds to the chance.',
-  coldLine: (feels: number) => `At 7 AM it will feel like ${degreesSaid(feels)} or colder.`,
+  coldLine: (feels: number, day: string) =>
+    `At 7 AM${day} it will feel like ${degreesSaid(feels)} or colder.`,
   coldAdds: 'That adds a little.',
   lowNoChange: (ice: boolean, cold: boolean) =>
     ice && cold
@@ -1850,10 +1851,9 @@ const row = {
       ? `The forecast shows a little ice by ${end}.`
       : `The forecast shows at least ${i} ${inchWord(i)} of ice by ${end}.`,
   coldRow: 'Very cold mornings raise the chance a little.',
-  /** The forecast step has not read yet: an alert day waits for 9 PM the evening before, a day
-   * with no alert for 4 PM (`forecast_adjust.snapshot`, `forecast_adjust.first_read`). */
-  wait: (day: string, at: '9 PM' | '4 PM' = '9 PM') =>
-    `The National Weather Service forecast is not in this chance yet. We add it at ${at} ${day}.`,
+  /** An older file, made while an alert day waited for its 9 PM read (`fc` 0, until the change of
+   * Dec 21, 2026). No day waits for an hour any more, so none is named. */
+  wait: 'The National Weather Service forecast is not in this chance yet.',
   offAll: 'The National Weather Service forecast is not in any chance right now.',
   unread:
     'The National Weather Service forecast did not come in this time. So it is not in this chance.',
@@ -2078,6 +2078,14 @@ function onDayPlain(at: Date, zones: Zones): string {
   return `${plainClock(at, zones)} ${weekday(dayOf(at, zones.school))}`;
 }
 
+/** The day a time of the forecast names after it while today's same time is still to come (a day
+ * off or more: tomorrow's forecast is in the chance from the morning on), as in "by 1 PM Tuesday"
+ * and "At 7 AM Tuesday"; `short` for a row's title on a phone, "by 1 PM Tue". Else nothing. */
+function ahead(at: Date, now: Date, zones: Zones, short = false): string {
+  if (at.getTime() - now.getTime() < 24 * HOUR_MS) return '';
+  return ` ${format.dateTimeFormat(short ? 'weekdayShort' : 'weekday', zones.school).format(at)}`;
+}
+
 /** What an outlook's times had out, in plain sentences (each a 50% value). */
 function outlookHadSaid(input: OutlookInput): string[] {
   const { c0, like } = input;
@@ -2177,7 +2185,7 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
         ? ' overnight'
         : until === null
           ? ''
-          : ` by ${plainClock(until, zones)}`;
+          : ` by ${plainClock(until, zones)}${ahead(until, now, zones)}`;
       if (low === null || high === null || (input.said === true && most !== null)) {
         // The chart gives the amount (`said`), or the forecast leaves the range: the comparison.
         if (low === null && input.overnight) throw new RangeError('copy: overnight with no amount');
@@ -2233,7 +2241,7 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
         said.push(`The heaviest snow falls ${restSaid(input.start, input.end, input.buses)}.`);
         break;
       }
-      const span = hourSpan(input.start, input.end, zones);
+      const span = `${hourSpan(input.start, input.end, zones)}${ahead(input.end, now, zones)}`;
       said.push(
         input.kind === 'timing'
           ? `The heaviest snow falls from ${span}.`
@@ -2307,7 +2315,7 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
       said.push(
         until === null
           ? 'The forecast has freezing rain.'
-          : `The forecast has freezing rain by ${plainClock(until, zones)}.`,
+          : `The forecast has freezing rain by ${plainClock(until, zones)}${ahead(until, now, zones)}.`,
       );
       if (input.inches !== null) {
         said.push(`It leaves ${inchWords(input.inches, input.inches)} of ice.`);
@@ -2463,7 +2471,7 @@ const build = {
   /** At least this much ice, as today's ice sentence says it. */
   iceTitle: (i: string | null, end: string) =>
     i === null ? `A little ice by ${end}` : `At least ${i} ${inchWord(i)} of ice by ${end}`,
-  coldTitle: 'Cold at 7 AM',
+  coldTitle: (day: string) => `Cold at 7 AM${day}`,
   saidOpenTitle: (d: string) => `${d} said school is on`,
   saidOpenLine: 'So the chance drops this far.',
   lineTitle: (kind: string) => LINE_TITLES[checkKey(LINE_TITLES, kind, 'line')],
@@ -2569,6 +2577,7 @@ const plain = /* @__PURE__ */ deepFreeze({
   rowPoints,
   startLabel,
   clock: plainClock,
+  ahead,
   line: lineSaid,
   outlookHelp: outlookHelpSaid,
   why: (n: number) => `Why ${String(n)}%`,

@@ -626,11 +626,12 @@ def drill_read(share: float, script: Script) -> ReadForecast:
     The drill's tests fail until a change to the live reader is followed here."""
     built: dict[object, tuple[forecast_history.Schools, dict[str, int], ReadRun]] = {}
 
-    def read(
+    def read(  # noqa: PLR0913, PLR0917 - the live reader's signature
         model: ServeModel,
         days: tuple[date, ...],
         now: datetime,
         moment: Callable[[date, str], datetime] | None,
+        since: Callable[[date, str], datetime] | None,
         zones: Collection[str] | None,
     ) -> Forecasts:
         stamp = model.directory.stamp
@@ -649,6 +650,7 @@ def drill_read(share: float, script: Script) -> ReadForecast:
             reader,
             share,
             moment=moment if moment is not None else (lambda _day, _zone: now),
+            since=since,
             zones=zones,
         )
 
@@ -1264,7 +1266,7 @@ def verdicts(
         return count == len(values), count
 
     # A day with no warning: no alert's weather and no class base. With the snow-follow switch
-    # on, a no-alert day with snow still in its 9 PM read rises from 1% by its forecast line
+    # on, a no-alert day with snow still in its forecast rises from 1% by its forecast line
     # (docs/predict.md, "Snow follow"); off, it shows the calm-day number.
     adjust = model.anchor.adjust if model.anchor is not None else None
     follow = adjust is not None and adjust.no_alert_slope > 0
@@ -1328,11 +1330,17 @@ def verdicts(
         if world.stories[i].key != "daytwo" and isinstance(c, Cell) and c.after
     )
     # The story is in Missouri: its day after a closing under a warning, with no alert of its
-    # own, reads Missouri's record of such days (model.day_after), never the calm 1%.
+    # own, starts at Missouri's record of such days (model.day_after), never the calm 1%, and with
+    # the snow-follow switch on only its forecast line raises it from there.
     record = config.model.day_after.get("mo")
-    shown = percent(record.level) if record is not None else 1
+    start = percent(record.level) if record is not None else 1
     on_record = sum(
-        1 for c in sure(two) if c.base == "state_record" and c.p == shown and not c.alert
+        1
+        for c in sure(two)
+        if c.base == "state_record"
+        and c.points == start
+        and (c.p > start if follow and c.forecast else c.p == start)
+        and not c.alert
     )
     after_n = sum(1 for c in sure(two) if c.after)
     shows = on_record == after_n == len(two) and others == 0
@@ -1340,8 +1348,8 @@ def verdicts(
         Verdict(
             "B2",
             shows,
-            f"{on_record} of {len(two)} at {shown}% from Missouri's record for Wed at 4 PM Tue;"
-            f" after {after_n}; other districts after: {others}",
+            f"{on_record} of {len(two)} from Missouri's record, {start}%, for Wed at 4 PM Tue:"
+            f" {_span([c.p for c in sure(two)])}; after {after_n}; other districts after: {others}",
         )
     )
     cold = at("coldadv", "d1_2130") + at("coldadv", "d0_0500")

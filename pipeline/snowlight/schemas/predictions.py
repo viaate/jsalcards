@@ -1063,7 +1063,8 @@ type ForecastLeftOut = Annotated[
         ge=0,
         le=9,
         description=(
-            "Why the forecast is not in a storm-class day's chance: 0 before its 9 PM snapshot, "
+            "Why the forecast is not in a storm-class day's chance: 0 not read yet (older files "
+            "only: until the change of Dec 21, 2026 such a day waited for its 9 PM snapshot), "
             "1 every chance left it out to fit the file, 2 no forecast came in, 3 not for every "
             "deciding school, 4 the district's days would come to more than 6 closings a "
             "winter, 5 the nation's would break a plausibility clause, 6 the bus hour timing "
@@ -1103,8 +1104,8 @@ class Why(CompactModel):
     snow: Inches | None = Field(
         default=None,
         description=(
-            "Read: the snow still to come by the window's end at half the deciding schools, "
-            "floored to tenths."
+            "Read: the snow from 9 PM the evening before to the window's end at half the "
+            "deciding schools, floored to tenths."
         ),
     )
     feels: Annotated[int, Field(ge=-99, le=15)] | None = Field(
@@ -1156,7 +1157,7 @@ class Why(CompactModel):
         lines = [reason for reason in self.reasons if reason.kind != TRIAL_KIND]
         if self.fc is not None and self.fc != 6 and lines:  # noqa: PLR2004
             # The trial's step is not the forecast step: it can move a day whose forecast step
-            # has not read yet (fc 0 before 9 PM), so it never counts here.
+            # has no read (fc 2, or fc 0 in an older file), so it never counts here.
             raise ValueError("why: a forecast left out moves nothing")
         self._check_trial()
         return self

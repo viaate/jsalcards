@@ -153,12 +153,13 @@ serve:
   # morning record's proofs per district of a class morning, shadow only (one counts line per new
   # version and mark; nothing served or frozen reads them). Off: no view, no request.
   live_reads: true
-  # Advisory-sane L5 (docs/predict.md, "The forecast adjustment"): with anchor on, the forecast at
-  # the class snapshot moves each advisory and warning day within its class (live_score
-  # forecast_adjustment), each district's days still averaging its class level. Off: the class
-  # level alone, as L3 served it. Turn-on items 8 and 10 (L5 round 2, the docs' first option): a
-  # day is adjusted only from its class snapshot on (9 PM the evening before on the school's
-  # clock); before it, and for any day after the next school day's, the class level alone.
+  # Advisory-sane L5 (docs/predict.md, "The forecast adjustment"): with anchor on, the forecast
+  # moves each advisory and warning day within its class (live_score forecast_adjustment), each
+  # district's days still averaging its class level over its 9 PM forecasts (an earlier read has no
+  # such balance: nothing was fit before 9 PM). Off: the class level alone, as L3 served it.
+  # Every school day in the pass's file is read ("The forecast from the day's first pass"): the
+  # newest run until its class snapshot (9 PM the evening before on the school's clock), the
+  # snapshot's from then on, each counting its snow and ice from the snapshot.
   forecast_adjust: "on"       # off | on
   # S7-F (docs/predict.md, "The night-before outlook"): with PREDICT_OUTLOOK on, a district whose zone
   # has no forecast run under 3 hours old gets the issued-alerts-only chance (identity, the lead's
@@ -410,10 +411,10 @@ live_score:
     snow_amount_slope_advisory: 1.65  # a on an advisory day with snow_amount on: fit within date (which districts closed given how many) on every season, in [0.8, 3.0]
     snow_amount_slope_warning: 3.0    # a on a warning day with snow_amount on: the same fit, at the range's top (3.0: past it the archive's nearly all-closed dates separate and the fit runs away)
     # Snow follow (docs/predict.md, "Snow follow"; Dec 9, 2026, for rows after it): the one switch.
-    # On, the chance follows the 9 PM forecast's snow and ice amounts. Alert days take one
+    # On, the chance follows the forecast's snow and ice amounts. Alert days take one
     # precipitation measure, a ln((1 + s + 10 i) / (1 + u)) with each class's slope below (the
     # usual u re-solved on it; bounds, bend, floor and order cap as above), so light snow lowers
-    # them and heavy snow raises them; a day with no winter alert on a 9 PM snow or ice code (1-8)
+    # them and heavy snow raises them; a day with no winter alert on a snow or ice code (1-8)
     # rises from the chain's chance along b ln(1 + (s + 10 i) k), s and i the code's amounts and k
     # the zone's window scale, never over the same district's advisory day with the same read.
     # Off: the values above serve and no-alert days take no forecast term, byte for byte as before.

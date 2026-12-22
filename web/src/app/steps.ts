@@ -135,21 +135,6 @@ function windowEnd(day: LocalDate): Date {
   return new Date(`${day}T18:00:00Z`);
 }
 
-/** The weekday of the evening before the day on the school's clock (the 9 PM forecast's, which
- * an alert day waits for: `forecast_adjust.snapshot`; and 4 PM's, which a day with no alert waits
- * for: `forecast_adjust.first_read`). */
-function eveningBefore(day: LocalDate, zone: string): string {
-  const noon = new Date(`${day}T12:00:00Z`);
-  const before = new Date(noon.getTime() - 86_400_000);
-  const local = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(before);
-  return chanceFormat.weekday(local);
-}
-
 /** What the standing file says of one unit and class (unitOf). */
 export interface Unit {
   readonly name: string;
@@ -362,12 +347,11 @@ export interface StepsInput {
   readonly helps?: readonly (string | undefined)[];
   /** Whether `day` is today on the school's clock: the habit box says "today’s" only then. */
   readonly today?: boolean;
-  /**
-   * The file was made before 4 PM the evening before `day` on the school's clock, when a day
-   * with no alert first reads the forecast (`forecast_adjust.first_read`): its quiet line then
-   * says the forecast is not in the chance yet and when it comes.
-   */
-  readonly waits?: boolean;
+  /** The reader's clock: a time of the forecast names its day while it is a day off or more ("by
+   * 1 PM Tue", "At 7 AM Tuesday"). Not given, its time alone. */
+  readonly now?: Date;
+  /** 7 AM on `day` on the school's clock, the hour the cold is read at. */
+  readonly seven?: Date;
   /**
    * The chance shown, where it is not `chance`: a day the test step moved is worded as the
    * chance without the step (`chance`), then the step's row; the habit box names the one shown.
@@ -547,6 +531,10 @@ interface ClassDay {
   readonly school: boolean;
   readonly dayWord: string;
   readonly end: string;
+  /** What its 7 AM names while today's is still to come: " Thursday" in a line, or nothing. */
+  readonly on: string;
+  /** The same in a row's title: " Thu", or nothing. */
+  readonly onShort: string;
 }
 
 function classDayOf(input: StepsInput): ClassDay | null {
@@ -556,12 +544,18 @@ function classDayOf(input: StepsInput): ClassDay | null {
   if (named === null) return null;
   const klass = CLASS_OF[named];
   if (klass === undefined) return null;
+  const { zones } = input;
+  const end = windowEnd(input.day);
+  const now = input.now ?? end;
+  const seven = input.seven ?? now;
   return {
     named,
     klass,
     school: base.of === 'private_schools',
     dayWord: chanceFormat.weekday(input.day),
-    end: plain.clock(windowEnd(input.day), input.zones),
+    end: `${plain.clock(end, zones)}${plain.ahead(end, now, zones, true)}`,
+    on: plain.ahead(seven, now, zones),
+    onShort: plain.ahead(seven, now, zones, true),
   };
 }
 
@@ -680,7 +674,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       reason = headline.ice;
       break;
     case 'cold':
-      reason = headline.cold;
+      reason = headline.cold(day.on);
       break;
     case 'saidOpen':
       reason = headline.saidOpen(d);
@@ -831,7 +825,7 @@ function forecastRows(
     if (reasons.length > 0) return lines();
     switch (read.fc) {
       case 0:
-        return notIn(row.wait(eveningBefore(input.day, input.zones.school)));
+        return notIn(row.wait);
       case 1:
       case 7:
         return notIn(row.offAll);
@@ -904,7 +898,7 @@ function forecastRows(
   if (unit !== null && !unit.school && !unit.one && unit.mixed) snowSaid.push(row.mainOnly);
   if (held === 'low') {
     if (iceJoins) snowSaid.push(row.iceJoined(ice));
-    if (coldJoins) snowSaid.push(row.coldLine(read.feels));
+    if (coldJoins) snowSaid.push(row.coldLine(read.feels, day.on));
     snowSaid.push(iceJoins || coldJoins ? row.lowNoChange(iceJoins, coldJoins) : row.low);
   } else {
     // The snow's own sentences first, then the ice and the cold that joined it, each with its
@@ -913,7 +907,10 @@ function forecastRows(
     if (held === 'high') snowSaid.push(row.high);
     if (iceJoins) snowSaid.push(row.iceJoined(ice), parts.ice === 0 ? row.iceSmall : row.iceAdds);
     if (coldJoins) {
-      snowSaid.push(row.coldLine(read.feels), parts.cold === 0 ? row.coldSmall : row.coldAdds);
+      snowSaid.push(
+        row.coldLine(read.feels, day.on),
+        parts.cold === 0 ? row.coldSmall : row.coldAdds,
+      );
     }
   }
   // At "low" the row shows only its total: no part is said to add (lead ruling 2).
@@ -958,8 +955,8 @@ function forecastRows(
       key: 'cold',
       number: plain.rowPoints(parts.cold),
       points: parts.cold,
-      title: build.coldTitle,
-      text: [row.coldLine(read.feels), ...set('cold'), row.coldRow].join(' '),
+      title: build.coldTitle(day.onShort),
+      text: [row.coldLine(read.feels, day.on), ...set('cold'), row.coldRow].join(' '),
       parts: null,
     });
   }
@@ -1041,7 +1038,7 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
       : pick === 'ice'
         ? headline.ice
         : pick === 'cold'
-          ? headline.cold
+          ? headline.cold(day.on)
           : pick === 'saidOpen'
             ? headline.saidOpen(d)
             : startOrParts(forecast.rows, day.named, day.dayWord);
@@ -1169,18 +1166,11 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const source = input.source;
   const unit =
     source !== null && school === (source.unit.kind === 'school') ? unitOf(source, klass, d) : null;
-  // A district's day with no alert, before its forecast's first read (4 PM the evening before):
-  // the forecast is not in it yet, so the quiet line says when it comes. Never on a private
-  // school's day (the forecast does not change it) or a day with a line of its own.
-  const waits =
-    input.waits === true && named === null && !school && why.reasons.length === 0
-      ? row.wait(eveningBefore(input.day, input.zones.school), '4 PM')
-      : null;
   return finish(
     percent,
     reason,
     habitView(unit, klass, { kind: ending, day: dayNamed(input), percent }, d),
     rows,
-    waits,
+    null,
   );
 }

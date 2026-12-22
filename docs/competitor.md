@@ -532,7 +532,11 @@ version names a zone for, or one our file gives a zone no district can have (out
 day before, 4 PM, 9 PM and 6 AM. A pass publishes a few minutes after its hour, so each row is A as
 it stood just before the pass of that hour. On the count of Dec 20, all 25 closings whose A first
 stood at 50% or more did so 9.8 hours ahead, at the pass just after 9 PM: an observation of that
-count, not a rule, which a change to when a pass reads its forecast would move. **Comparisons**, as
+count, not a rule, which a change to when a pass reads its forecast would move. Two have come
+since: A took a day's forecast from 9 PM the evening before until Dec 20, 2026, then from 4 PM on
+days with no alert, and since the change of Dec 21 from the first file that holds the day
+(docs/predict.md, "The forecast from the day's first pass"), so days on either side of those dates
+are not alike. **Comparisons**, as
 the leaderboard's: `a` (A alone, every row it has a number for at that lead), `ab`, `ac` and `abc`
 (the rows every chance in it has a number for at that lead), so each number beside another is on
 identical rows. **First reached**: for each closing, the first moment within the 31 hours before 7

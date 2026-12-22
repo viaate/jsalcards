@@ -1038,17 +1038,15 @@ def test_a_pass_moves_an_advisory_day_by_its_forecast_and_keeps_the_rest() -> No
         adjust=True,
     )  # fmt: skip
     by = {entry.district: entry.days for entry in made.districts}
-    # Turn-on items 8 and 10: a minute before the snapshot, and for the day after, the class
-    # level alone, whatever was read.
-    early = forecast_file(
-        built, classes, days, at - timedelta(minutes=1), closed_on=lambda _d: None, last=None,
-        forecasts=forecasts, adjust=True,
-    )  # fmt: skip
-    assert all(
-        isinstance(d, Forecast) and (d.p_no_school, d.why.reasons) == (0.1, ())
-        for e in early.districts
-        for d in e.days
-    )
+    # No hour starts the forecast (the lead's ruling of Dec 21, 2026, in place of turn-on items 8
+    # and 10's 9 PM): in the first pass whose file holds the day (midnight Los Angeles time the day
+    # before), at 10 AM and a minute before the snapshot, the same read gives the same chances.
+    for when in ("2026-01-13T08:00:00", "2026-01-13T16:00:00", "2026-01-14T02:59:00"):
+        early = forecast_file(
+            built, classes, days, world.utc(when), closed_on=lambda _d: None, last=None,
+            forecasts=forecasts, adjust=True,
+        )  # fmt: skip
+        assert early.districts == made.districts
     first = by[1][0]
     assert isinstance(first, Forecast)
     assert first.p_no_school > 0.1
@@ -1573,9 +1571,9 @@ def test_a_previous_chance_is_shown_only_between_two_reads_of_the_forecast() -> 
 
     heavy = Forecasts({days[0]: {1: forecast(6.0)}})
     heavier = Forecasts({days[0]: {1: forecast(9.0)}})
-    level = made(before, heavy, None)
-    assert day_one(level).p_no_school == 0.1  # before the snapshot: the class level
-    # The snapshot passed: the forecast arriving is not the storm worsening.
+    level = made(before, NO_FORECASTS, None)
+    assert day_one(level).p_no_school == 0.1  # no read: the class level
+    # The forecast arriving after passes that had none is not the storm worsening.
     on = made(later, heavy, level)
     assert day_one(on).p_no_school > 0.1
     assert day_one(on).previous is None
@@ -1619,7 +1617,46 @@ def test_a_previous_chance_is_shown_only_between_two_reads_of_the_forecast() -> 
     assert day_one(read_now).previous is None
 
 
-def test_a_failed_read_keeps_the_last_lines_only_at_the_same_class_level_and_snapshot() -> None:
+def test_an_alert_day_s_first_read_is_no_change_and_each_later_move_is_said() -> None:
+    # The day's first pass reads it (2:07 AM CST the day before): no file held the day before
+    # that, so nothing is said to have moved. From then on a new run that moves the chance is the
+    # forecast changing, before the 9 PM snapshot and at it, said from the last file's chance.
+    built, _anchor = adjusting_model(NATION)
+    days = (date(2026, 1, 14), date(2026, 1, 15))
+    classes = np.full((len(world.DISTRICTS), 2), int(WeatherClass.ADVISORY), dtype=np.int64)
+    last: PredictionsFile | None = None
+    shown: list[Forecast] = []
+    for when, snow in (
+        ("2026-01-13T08:07:00", 6.0),  # the day's first pass
+        ("2026-01-13T09:07:00", 6.0),  # the next run, the same amount
+        ("2026-01-13T15:07:00", 4.0),  # 9:07 AM CST: less snow
+        ("2026-01-14T02:37:00", 6.0),  # 8:37 PM CST: more
+        ("2026-01-14T03:07:00", 9.0),  # 9:07 PM CST: the snapshot's read, more still
+    ):
+        made = forecast_file(
+            built, classes, days, world.utc(when), closed_on=lambda _d: None, last=last,
+            forecasts=Forecasts({days[0]: {1: forecast(snow)}}), adjust=True,
+            read_last=frozenset({(1, days[0])}) if last is not None else None,
+        )  # fmt: skip
+        item = made.districts[1].days[0]
+        assert isinstance(item, Forecast)
+        before = shown[-1] if shown else None
+        if before is None or before.p_no_school == item.p_no_school:
+            assert item.previous is None
+        else:
+            assert last is not None
+            assert item.previous is not None
+            assert (item.previous.p_no_school, item.previous.at) == (
+                before.p_no_school,
+                last.generated_at,
+            )
+        shown.append(item)
+        last = made
+    first, same, less, more, most = (item.p_no_school for item in shown)
+    assert 0.1 < less < first == same == more < most
+
+
+def test_a_failed_read_keeps_the_last_lines_only_at_the_same_class_level() -> None:
     built, _anchor = adjusting_model(NATION)
     days = (date(2026, 1, 14), date(2026, 1, 15))
     classes = np.full((len(world.DISTRICTS), 2), int(WeatherClass.ADVISORY), dtype=np.int64)
@@ -1640,17 +1677,14 @@ def test_a_failed_read_keeps_the_last_lines_only_at_the_same_class_level_and_sna
     k = SITUATION_POSITION["advisory"]
     advisory = Situation.of(WeatherClass.ADVISORY, False)
     later = at + timedelta(minutes=30)
-    assert serve._adjusted(built, 1, k, days[0], NO_FORECASTS, advisory, later, kept) == (
+    assert serve._adjusted(built, 1, k, days[0], NO_FORECASTS, advisory, kept) == (
         moved,
         True,
-        fa.snapshot(days[0], "America/Chicago"),
         said,
     )
     # The class level moved (a new alert, the live labels): the last lines are not this day's.
     other: serve.Kept = {(1, days[0]): ((12, None, "advisory"), moved, said)}
-    found, read, _snapshot, left = serve._adjusted(
-        built, 1, k, days[0], NO_FORECASTS, advisory, later, other
-    )
+    found, read, left = serve._adjusted(built, 1, k, days[0], NO_FORECASTS, advisory, other)
     assert (found, read, left) == (None, False, serve.Read(fc=2))
     # PHYS-R2-S4: nor another situation's at the same level (a lake effect snow warning's
     # lines are never a winter storm warning's).
@@ -1658,25 +1692,40 @@ def test_a_failed_read_keeps_the_last_lines_only_at_the_same_class_level_and_sna
     warning = Situation.of(WeatherClass.SNOW_WARNING, False)
     points = round(float(built.p[1, snow]) * 100)
     lake: serve.Kept = {(1, days[0]): ((points, None, "lake_snow"), moved, said)}
-    found, read, _snapshot, left = serve._adjusted(
-        built, 1, snow, days[0], NO_FORECASTS, warning, later, lake
-    )
+    found, read, left = serve._adjusted(built, 1, snow, days[0], NO_FORECASTS, warning, lake)
     assert (found, read, left) == (None, False, serve.Read(fc=2))
     same: serve.Kept = {(1, days[0]): ((points, "winter_storm_warning", None), moved, said)}
-    found, read, _snapshot, left = serve._adjusted(
-        built, 1, snow, days[0], NO_FORECASTS, warning, later, same
-    )
+    found, read, left = serve._adjusted(built, 1, snow, days[0], NO_FORECASTS, warning, same)
     assert (found, read, left) == (moved, True, said)
-    # A file made before the snapshot holds no lines of it.
-    early = forecast_file(
-        built, classes, days, at - timedelta(minutes=30), closed_on=lambda _d: None, last=None,
-        forecasts=heavy, adjust=True,
+    # A file made before the snapshot, from the day's first pass on, holds its lines to keep too
+    # (the lead's ruling of Dec 21, 2026): at the next pass, and at the 9 PM one whose read fails.
+    for when in (world.utc("2026-01-13T08:07:00"), at - timedelta(minutes=30)):
+        early = forecast_file(
+            built, classes, days, when, closed_on=lambda _d: None, last=None, forecasts=heavy,
+            adjust=True,
+        )  # fmt: skip
+        assert serve._kept(early, built) == kept
+        for after in (when + timedelta(minutes=30), at):
+            held = forecast_file(
+                built, classes, days, after, closed_on=lambda _d: None, last=early,
+                forecasts=NO_FORECASTS, adjust=True,
+            ).districts[1].days[0]  # fmt: skip
+            assert isinstance(held, Forecast)
+            assert (held.p_no_school, held.p_delay, held.why.reasons, held.previous) == (
+                moved.p_no_school,
+                moved.p_delay,
+                moved.reasons,
+                None,
+            )
+    # And a read that fails as the day's class changed (a winter storm warning's lines are no
+    # advisory day's): the class level, no "Down from".
+    warned = forecast_file(
+        built, np.full_like(classes, int(WeatherClass.SNOW_WARNING)), days, at,
+        closed_on=lambda _d: None, last=None, forecasts=heavy, adjust=True,
     )  # fmt: skip
-    assert serve._kept(early, built) == {}
-    # And a read that fails with the class level moved: the class level, no "Down from".
+    assert set(serve._kept(warned, built)) == {(1, days[0])}
     lost = forecast_file(
-        built, classes, days, later, closed_on=lambda _d: None,
-        last=on.model_copy(update={"generated_at": at - timedelta(hours=2)}),
+        built, classes, days, later, closed_on=lambda _d: None, last=warned,
         forecasts=NO_FORECASTS, adjust=True,
     )  # fmt: skip
     first = lost.districts[1].days[0]
@@ -1764,8 +1813,8 @@ CHICAGO = "America/Chicago"
 DENVER = "America/Denver"
 READ_DAYS = (NIGHT,)
 """The days a 03:07Z pass reads: Chicago's at its 9 PM snapshot and Denver's before it, at the
-pass (the same run). The next day's first read is 4 PM the next afternoon on each clock, so no
-read of it counts yet."""
+pass (the same run). Its file holds Sunday, no school day, and Monday (7:07 PM in Los Angeles);
+Tuesday joins at midnight there."""
 
 
 class Feed:
@@ -1814,9 +1863,11 @@ class Feed:
         days: tuple[date, ...],
         now: datetime,
         moment: object,
+        since: object,
         zones: object,
     ) -> Forecasts:
         assert callable(moment)
+        assert since is forecast_live.counted_from  # every read counts from the 9 PM snapshot
         assert isinstance(zones, list)
         outlook_live.prune_reads(self.cache, now)
         return forecast_live.forecasts(
@@ -1828,6 +1879,7 @@ class Feed:
             forecast_live.run_reader(self.schools, self._open, self.cache),
             0.5,
             moment=moment,
+            since=since,
             zones=zones,
         )
 
@@ -1836,7 +1888,7 @@ class Feed:
         self.budget.seconds = seconds
         self.clock[0] = 0.0
         self.reads = 0
-        return self.reader(built, (NIGHT, NIGHT + timedelta(days=1)), now)
+        return self.reader(built, serve.pass_days(now, CONFIG), now)
 
 
 def test_a_run_read_that_fails_part_way_is_a_failed_read_kept_lines_and_no_previous() -> None:
@@ -1895,8 +1947,13 @@ def test_a_run_read_that_fails_part_way_is_a_failed_read_kept_lines_and_no_previ
     run = SimpleNamespace(adjust_reads={})
     cli._keep_reads(run, failed, short)  # type: ignore[arg-type]
     assert run.adjust_reads == {failed.generated_at: frozenset()}
-    # Where no lines of the same snapshot are kept, the class level with no "Down from".
-    lost = made(later, short, on.model_copy(update={"generated_at": at - timedelta(hours=2)}))
+    # Where no lines of the same class are kept, the class level with no "Down from".
+    warned = forecast_file(
+        built, np.full_like(classes, int(WeatherClass.SNOW_WARNING)), days, at,
+        closed_on=lambda _d: None, last=None, forecasts=whole, adjust=True,
+    )  # fmt: skip
+    assert day_one(warned).why.reasons
+    lost = made(later, short, warned)
     assert (day_one(lost).p_no_school, day_one(lost).previous) == (0.1, None)
     # The next pass has its own time: it reads the run again and serves the adjusted chance.
     again = feed.read(built, later + timedelta(minutes=30))
@@ -1935,9 +1992,16 @@ def test_a_run_with_one_element_that_did_not_read_is_not_kept_for_the_day(
     morning = world.utc("2025-01-06T11:07:00")
     again = feed.read(built, morning)
     assert feed.reads > 0
-    assert again.problems == ()  # the next day's first read is 4 PM: not read yet
     assert again.get(NIGHT, 1) is not None
     assert set(feed.cache) == {(feed.run.time, NIGHT)}
+    # The morning's file (3:07 AM in Los Angeles) holds Tuesday too, which follows the newest run
+    # from then on: this feed's one run is 8 hours old, so Tuesday has no read yet, said once a
+    # zone, while Monday keeps its 9 PM snapshot's.
+    tuesday = NIGHT + timedelta(days=1)
+    assert again.unread == {tuesday: {CHICAGO: "stale", DENVER: "stale"}}
+    assert again.problems == tuple(
+        f"{tuesday} {zone}: no run counts at 2025-01-06 11:07Z" for zone in (CHICAGO, DENVER)
+    )
 
 
 def test_the_reader_reads_the_largest_zones_first() -> None:
@@ -2049,11 +2113,11 @@ def test_the_adjustment_drops_the_runs_no_later_read_can_use() -> None:
     assert not cache
 
 
-def test_the_adjustment_reads_each_day_from_its_first_read_and_holds_the_snapshot() -> None:
-    # Every zone whose first read of a day has come (4 PM the evening before on its clock) is
-    # read, at the pass before the day's 9 PM snapshot (the newest run) and at the snapshot from
-    # then on; none before (the lead's ruling of Dec 20, 2026, in place of turn-on items 8 and
-    # 10's 9 PM for a day with no alert: an alert day still takes only the snapshot's read).
+def test_the_adjustment_reads_each_day_from_its_first_pass_and_holds_the_snapshot() -> None:
+    # Every zone is read for every school day the pass's file holds, from its first pass (midnight
+    # Los Angeles time at the start of the day before) on: at the pass before the day's 9 PM
+    # snapshot (the newest run) and at the snapshot from then on. No other hour starts it (the
+    # lead's ruling of Dec 21, 2026, in place of Dec 20's 4 PM and turn-on items 8 and 10's 9 PM).
     built, _anchor = adjusting_model(NATION)
     calls: list[tuple[tuple[date, ...], datetime, tuple[str, ...]]] = []
     moments: dict[tuple[date, str], datetime] = {}
@@ -2063,13 +2127,16 @@ def test_the_adjustment_reads_each_day_from_its_first_read_and_holds_the_snapsho
         days: tuple[date, ...],
         now: datetime,
         moment: object,
+        since: object,
         zones: object,
     ) -> Forecasts:
         assert callable(moment)
+        assert since is forecast_live.counted_from  # every read counts from the 9 PM snapshot
         assert isinstance(zones, list)
         for day in days:
             for zone in zones:
-                assert fa.first_read(day, zone) <= now
+                assert day in serve.pass_days(now, CONFIG)
+                assert forecast_live.readable(day, moment(day, zone))
                 assert moment(day, zone) == forecast_live.snapshot_at(day, zone, now)
                 moments[(day, zone)] = moment(day, zone)
         calls.append((days, now, tuple(zones)))
@@ -2079,29 +2146,43 @@ def test_the_adjustment_reads_each_day_from_its_first_read_and_holds_the_snapsho
     reader = outlook_live.settled_reader(read, budget)
     monday = date(2026, 1, 19)
     both = ("America/Chicago", "America/Denver")
-    # Saturday 8 PM CST and Sunday 3:59 PM CST: Monday's first read has not come in any zone.
-    for early in (world.utc("2026-01-18T02:00:00"), world.utc("2026-01-18T21:59:00")):
-        reader(built, (monday,), early)
+    # Saturday 11:59 PM in Los Angeles: the file holds Saturday and Sunday, no school day, so
+    # nothing is read, and Monday is in no file yet.
+    first = world.utc("2026-01-18T08:00:00")  # midnight in Los Angeles, 2 AM CST Sunday
+    early = first - timedelta(minutes=1)
+    assert serve.pass_days(early, CONFIG) == (monday - timedelta(days=2), monday - timedelta(1))
+    reader(built, serve.pass_days(early, CONFIG), early)
     assert calls == []
-    central = world.utc("2026-01-18T22:00:00")  # Sunday 4 PM CST, 3 PM MST: Central's alone
-    assert fa.first_read(monday, "America/Chicago") == central
-    reader(built, (monday,), central)
-    assert calls == [((monday,), central, ("America/Chicago",))]
-    mountain = world.utc("2026-01-18T23:00:00")  # Sunday 4 PM MST: both
-    assert fa.first_read(monday, "America/Denver") == mountain
-    reader(built, (monday,), mountain)
-    assert calls[-1] == ((monday,), mountain, both)
-    assert moments == {(monday, "America/Chicago"): mountain, (monday, "America/Denver"): mountain}
+    # From midnight there on, every pass of Sunday reads Monday, in both zones, at the pass.
+    for now in (first, world.utc("2026-01-18T15:37:00"), world.utc("2026-01-18T21:59:00")):
+        assert serve.pass_days(now, CONFIG) == (monday - timedelta(days=1), monday)
+        reader(built, serve.pass_days(now, CONFIG), now)
+        assert calls == [((monday,), now, both)]
+        assert moments == {(monday, "America/Chicago"): now, (monday, "America/Denver"): now}
+        calls.clear()
+        moments.clear()
+    at = world.utc("2026-01-14T03:30:00")  # 9:30 PM CST, 8:30 PM MST
+    days = serve.pass_days(at, CONFIG)
+    assert days == (date(2026, 1, 13), date(2026, 1, 14))
+    reader(built, days, at)
+    # Today keeps last night's snapshot in every zone; tomorrow is at its own in Central alone.
+    assert calls == [((days[0],), at, both), ((days[1],), at, both)]
+    assert moments == {
+        (days[0], "America/Chicago"): fa.snapshot(days[0], "America/Chicago"),
+        (days[0], "America/Denver"): fa.snapshot(days[0], "America/Denver"),
+        (days[1], "America/Chicago"): fa.snapshot(days[1], "America/Chicago"),  # held
+        (days[1], "America/Denver"): at,  # its snapshot is 10 PM CST
+    }
+    # The next morning: yesterday's tomorrow is held at its snapshot, and the new one follows.
     calls.clear()
     moments.clear()
-    at = world.utc("2026-01-14T03:30:00")  # 9:30 PM CST, 8:30 PM MST
-    days = (date(2026, 1, 14), date(2026, 1, 15))
-    reader(built, days, at)
-    # The next day's first read is 4 PM CST the next afternoon: no read of it yet.
-    assert calls == [((days[0],), at, both)]
+    dawn = world.utc("2026-01-14T08:07:00")
+    reader(built, serve.pass_days(dawn, CONFIG), dawn)
     assert moments == {
-        (days[0], "America/Chicago"): fa.snapshot(days[0], "America/Chicago"),  # held
-        (days[0], "America/Denver"): at,  # its snapshot is 10 PM CST
+        (days[1], "America/Chicago"): fa.snapshot(days[1], "America/Chicago"),
+        (days[1], "America/Denver"): fa.snapshot(days[1], "America/Denver"),
+        (date(2026, 1, 15), "America/Chicago"): dawn,
+        (date(2026, 1, 15), "America/Denver"): dawn,
     }
 
 
@@ -2138,10 +2219,12 @@ def _coded_feed(built: ServeModel) -> tuple[list[ndfd.Run], Callable[..., Foreca
     cache: dict[tuple[datetime, date], history.RunValues] = {}
     reader = forecast_live.run_reader(schools, fh_test.opener_of(store), cache)
 
-    def read_at(at: datetime, zone: str = CHICAGO) -> Forecasts:
+    def read_at(
+        at: datetime, zone: str = CHICAGO, since: Callable[[date, str], datetime] | None = None
+    ) -> Forecasts:
         return forecast_live.forecasts(
             schools, index, (NIGHT,), at, lambda _d: runs, reader, 0.5,
-            moment=lambda _d, _z: at, zones=[zone],
+            moment=lambda _d, _z: at, since=since, zones=[zone],
         )  # fmt: skip
 
     return runs, read_at
@@ -2163,6 +2246,14 @@ def test_a_read_before_the_snapshot_comes_from_the_newest_run_with_a_code() -> N
     assert found is not None
     assert found.run_time == runs[0].time
     assert found.code == ndfd.Bucket.SNOW_6
+    # Counted from its own hour (7:30 PM), 2.25 of the 3 inches by 06Z are still to come; a served
+    # read counts them from 9 PM as the 9 PM read does, from the earlier run too: 1.5, so its code
+    # is the one for under 6 inches.
+    assert found.snow == pytest.approx(6.25)
+    served = read_at(evening, since=forecast_live.counted_from).get(NIGHT, 1)
+    assert served is not None
+    assert (served.run_time, served.code) == (runs[0].time, ndfd.Bucket.SNOW_4)
+    assert served.snow == pytest.approx(5.5)
     # Past the older run's 3 hours, before the snapshot: no run with a code, so no read.
     late = world.utc(f"{NIGHT}T01:50:00")
     assert late < fa.snapshot(NIGHT, CHICAGO)

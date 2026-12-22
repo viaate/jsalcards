@@ -386,17 +386,33 @@ def test_a_row_frozen_before_the_bus_hour_snow_was_kept_still_reads(tmp_path: Pa
         assert (was.p, was.terms, was.leaid) == (now.p, now.terms, now.leaid)
 
 
-def test_an_evening_freeze_before_the_snapshot_says_the_forecast_was_not_read_yet(
-    tmp_path: Path,
-) -> None:
+def test_an_evening_freeze_before_the_snapshot_says_what_the_pass_read(tmp_path: Path) -> None:
+    # Before the 9 PM snapshot a pass reads its newest run (the lead's ruling of Dec 21, 2026):
+    # the freeze keeps that read and its terms, as every later one keeps the snapshot's.
     clock = Clock("2026-01-14T02:10:00")  # 20:10 CST Jan 13: before the 9 PM snapshot
     run = adjusting_pass(tmp_path, clock, MemoryHost())
     assert cli.one_pass(run) == 0
-    day = frozen.parse_day(frozen.day_path(tmp_path, fa_test.DAY.isoformat()).read_bytes())
-    missouri = [row for row in day.rows if row.leaid.startswith("29")]
+    path = frozen.day_path(tmp_path, fa_test.DAY.isoformat())
+    data = path.read_bytes()
+    missouri = [row for row in frozen.parse_day(data).rows if row.leaid.startswith("29")]
     assert missouri
-    assert all(row.forecast_read == "before" for row in missouri)
-    assert all(row.terms is None for row in missouri)
+    read = [row for row in missouri if row.forecast_read == "read"]
+    assert read
+    assert all(row.terms is not None and row.forecast is not None for row in read)
+    assert all(row.forecast_read in {"read", "none"} for row in missouri)
+    # A row an older file wrote while its day waited for 9 PM still reads as it was written.
+    lines = []
+    for line in data.splitlines():
+        value = json.loads(line)
+        if value.get("fr") == "read":
+            value["fr"] = "before"
+            del value["f"], value["t"]
+        lines.append(json.dumps(value).encode())
+    old = [row for row in frozen.parse_day(b"\n".join(lines)).rows if row.leaid.startswith("29")]
+    assert [row.forecast_read for row in old] == [
+        "before" if row.forecast_read == "read" else row.forecast_read for row in missouri
+    ]
+    assert all(row.terms is None for row in old)
 
 
 # --- never changes what is served ---------------------------------------------------------
@@ -1012,7 +1028,7 @@ def test_the_shadow_arm_worked_out_at_once_is_arm_chance_s_number_to_the_bit(arm
     # B2 (critic r1): the freeze's rows of the arm not served are worked out over arrays
     # (serve.arm_chances); every one is the served path's number (serve.arm_chance) exactly,
     # over every situation, four zones, snow before and after the bus hour, ice, cold, an
-    # unknown code, no forecast, the class order's cap and a pass before the class snapshot.
+    # unknown code, no forecast and the class order's cap.
     rule = live_switch.rules(world.CONFIG)["bus_timing"]
     settings = live_switch.arm_settings(world.CONFIG, rule, "on" if arm == "on" else "off")
     built, _anchor = fa_test.adjusting_model(fa_test.NATION)
@@ -1022,7 +1038,7 @@ def test_the_shadow_arm_worked_out_at_once_is_arm_chance_s_number_to_the_bit(arm
     rng = np.random.default_rng(5)
     cells = [(i, k) for i in range(count) for k in range(len(serve.SITUATION_POSITION))]
     checked = moved = 0
-    for draw in range(60):
+    for draw in range(120):
         zones = tuple(fa_test.ZONES[(draw + i) % len(fa_test.ZONES)] for i in range(count))
         zoned = replace(model, time_zone=zones)
         found: dict[int, Any] = {}
@@ -1038,14 +1054,11 @@ def test_the_shadow_arm_worked_out_at_once_is_arm_chance_s_number_to_the_bit(arm
                 one = replace(one, code=0, snow=None)
             found[i] = one
         forecasts = Forecasts({fa_test.DAY: found})
-        for at in ("2026-01-14T06:00:00", "2026-01-14T01:30:00"):
-            generated = world.utc(at)
-            batch = serve.arm_chances(zoned, cells, fa_test.DAY, forecasts, generated)
-            for (i, k), value in zip(cells, batch, strict=True):
-                one_by_one = serve.arm_chance(zoned, i, k, fa_test.DAY, forecasts, generated)
-                assert value == one_by_one, (draw, at, i, k)
-                checked += value is not None
-                moved += value is not None and value != float(zoned.p[i, k])
+        batch = serve.arm_chances(zoned, cells, fa_test.DAY, forecasts)
+        for (i, k), value in zip(cells, batch, strict=True):
+            assert value == serve.arm_chance(zoned, i, k, fa_test.DAY, forecasts), (draw, i, k)
+            checked += value is not None
+            moved += value is not None and value != float(zoned.p[i, k])
     assert checked > 1000
     assert moved > 500
 
@@ -1087,7 +1100,7 @@ def test_a_row_keeps_bounded_terms_only_where_one_was_clamped() -> None:
         raw=(0.123456, 0.0, 0.0, 0.0), bounded=(0.123456, 0.0, 0.0, 0.0), snow=1.0,
         weighted=1.0, ice=0.0, low=-0.7, high=2.0,
     )  # fmt: skip
-    detail = AdjustDetail("advisory", 0.3, world.utc("2026-01-14T02:00:00"), parts=parts)
+    detail = AdjustDetail("advisory", 0.3, parts=parts)
     kept = frozen._terms_json(detail)
     assert kept == {"raw": [0.1235, 0.0, 0.0, 0.0], "lo": -0.7, "hi": 2.0}
     read = frozen._terms_read(kept)
@@ -1168,8 +1181,8 @@ def test_noting_the_terms_changes_no_byte_of_the_file_and_they_are_the_ones_work
     }
     k = SITUATION_POSITION["advisory"]
     for index, day in noted:
-        kept = adjust_detail(model, index, k, day, found, now, noted)
-        again = adjust_detail(model, index, k, day, found, now)
+        kept = adjust_detail(model, index, k, day, found, noted)
+        again = adjust_detail(model, index, k, day, found)
         assert kept == again
 
 

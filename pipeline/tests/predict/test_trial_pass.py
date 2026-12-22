@@ -16,9 +16,9 @@ from typing import Any, Final
 import numpy as np
 import pytest
 
+from predict import nine_pm, world
 from predict import test_forecast_adjust as fa_test
 from predict import test_frozen as fz
-from predict import world
 from predict.test_publish import MemoryHost
 from snowlight.predict import (
     cli,
@@ -221,6 +221,14 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+@pytest.fixture
+def read_at_nine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The passes read each day's forecast from its 9 PM snapshot alone, as the stage-1 code did
+    (:mod:`predict.nine_pm`): since Dec 21, 2026 an earlier pass reads it too, on purpose."""
+    nine_pm.put_back(monkeypatch)
+
+
+@pytest.mark.usefixtures("read_at_nine")
 def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> None:
     # Byte for byte what the code before stage 2 published and froze on these passes, while the
     # dry run computes C on every one of them in its phases.
@@ -334,6 +342,7 @@ def test_every_trial_step_that_fails_serves_a_and_freezes(
     assert run.trial.latched is not None
 
 
+@pytest.mark.usefixtures("read_at_nine")
 @pytest.mark.parametrize(
     ("module", "name", "where"),
     [
@@ -989,6 +998,7 @@ def test_a_held_set_that_fails_serves_a_and_its_record_holds_every_row(
     assert record["held"]
 
 
+@pytest.mark.usefixtures("read_at_nine")
 def test_a_switch_saying_c_with_no_live_state_publishes_and_freezes_the_stage_1_bytes(
     tmp_path: Path,
 ) -> None:

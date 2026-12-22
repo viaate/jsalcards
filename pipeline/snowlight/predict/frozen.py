@@ -127,7 +127,8 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "o": "the exposure offset of the district in its class (log odds)",
     "rs": "the reasons shown: [kind, points] each",
     "sa": "1 when the district said school is on",
-    "fr": "the forecast adjustment's read: before (the class snapshot), none, read or kept; "
+    "fr": "the forecast adjustment's read: none, read or kept (or before, in older rows: until "
+    "the change of Dec 21, 2026 a class day waited for its 9 PM snapshot); "
     "absent where the file did not apply the adjustment",
     "f": "the forecast read: sn window snow, cm commute snow, bb snow before the bus hour "
     "(07:00 local; inches, hundredths), pp periods "
@@ -785,7 +786,7 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     kinds: set[str] = {str(reason.kind) for reason in item.why.reasons}
     regular = inputs.maker == "model"
     detail = (
-        adjust_detail(model, i, k, day, inputs.forecasts, made.generated_at, inputs.noted)
+        adjust_detail(model, i, k, day, inputs.forecasts, inputs.noted)
         if regular and inputs.adjusted and "said_open" not in kinds
         else None
     )
@@ -814,7 +815,7 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     if "said_open" in kinds:
         row["sa"] = 1
     if detail is not None:
-        row.update(_read_fields(detail, day, made.generated_at, kinds))
+        row.update(_read_fields(detail, day, kinds))
     span = spans.get(i)
     if span is not None:
         row.update(ab=_iso(span.begin), ae=_iso(span.end), h=int(span.heights))
@@ -860,7 +861,7 @@ def _arm_values(  # noqa: PLR0913, PLR0917 - the pass, the shadow, the row and i
         if arm != shadow.arm and other is not None and i in other:
             found.append(other[i])
         elif arm != shadow.arm or detail is None:
-            found.append(arm_chance(model, i, k, day, inputs.forecasts, inputs.made.generated_at))
+            found.append(arm_chance(model, i, k, day, inputs.forecasts))
         elif detail.forecast is None:
             found.append(None)
         elif detail.raw is not None:
@@ -894,7 +895,7 @@ def _other_arm(  # noqa: PLR0913, PLR0917 - the pass, the shadow and the freeze'
                 continue
             picked.append(i)
             cells.append((i, SITUATION_POSITION[Situation.of(weather, i in after).key]))
-    values = arm_chances(model, cells, day, inputs.forecasts, made.generated_at)
+    values = arm_chances(model, cells, day, inputs.forecasts)
     return dict(zip(picked, values, strict=True))
 
 
@@ -957,12 +958,8 @@ def _of_model(model: ServeModel) -> tuple[npt.NDArray[np.float64], npt.NDArray[n
     return offsets, owner
 
 
-def _read_fields(
-    detail: AdjustDetail, day: date, generated: datetime, kinds: set[str]
-) -> dict[str, object]:
+def _read_fields(detail: AdjustDetail, day: date, kinds: set[str]) -> dict[str, object]:
     """What a row says the forecast adjustment read (``fr``, ``f``, ``t``)."""
-    if generated < detail.snapshot:
-        return {"fr": "before"}
     if detail.forecast is not None:
         return {"fr": "read", "f": _forecast_json(detail, day), "t": _terms_json(detail)}
     return {"fr": "kept" if kinds and kinds <= ADJUST_KINDS else "none"}

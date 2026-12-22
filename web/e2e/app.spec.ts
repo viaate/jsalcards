@@ -1678,7 +1678,7 @@ const STEPS_STAMP = '0123456789ab';
 
 /**
  * SYNTHETIC: classPredictions with the forecast step read on Tuesday (no snow to speak of) and
- * waiting for Tuesday evening's 9 PM on Wednesday, naming the standing file STEPS_STAMP.
+ * without a forecast read yet on Wednesday (fc 0), naming the standing file STEPS_STAMP.
  */
 function stepsPredictions(generatedAt: string): string {
   const found = JSON.parse(classPredictions(generatedAt)) as {
@@ -5795,6 +5795,11 @@ test.describe('with data staged', () => {
           'Districts in its part of the country close more on these days.',
         );
         await expect(section).not.toContainText('But districts');
+        // Read at 7:29 AM the day before: today's noon comes first, so the title names the day, and
+        // the zone, since this viewer's clock is another.
+        await expect(rows.nth(3).locator('.name')).toHaveText(
+          'About 2.4 inches of snow by noon CT Wed',
+        );
         await expect(section.locator('.status')).toBeVisible();
         // A chance for a later day names that day, never "today’s" (WHY-V2 V3).
         await expect(section.locator('.habit-end')).toHaveText(

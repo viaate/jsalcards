@@ -24,11 +24,10 @@ import {
   shortDistrictName,
   standings,
   toldApart,
-  waitsForFirstRead,
   whyView,
 } from '../chance';
 import { Reason } from '../../types/generated';
-import type { ClosingsFile, StandingFile, Status } from '../../types/generated';
+import type { ClosingsFile, LocalDate, StandingFile, Status } from '../../types/generated';
 import type { ChanceInput, DistrictNaming, Names, WhyView } from '../chance';
 import {
   A_CLOSINGS,
@@ -362,53 +361,110 @@ describe('the school’s own clock', () => {
   });
 });
 
-describe('the forecast’s first read on a day with no alert: 4 PM the evening before', () => {
-  it('waits in a file made before 4 PM on the school’s own clock, in each zone and as clocks change', () => {
-    const cases = [
-      ['2026-11-19', 'America/New_York', '2026-11-18T21:00:00Z'],
-      ['2026-11-19', 'America/Chicago', '2026-11-18T22:00:00Z'],
-      ['2026-11-19', 'America/Denver', '2026-11-18T23:00:00Z'],
-      ['2026-11-19', 'America/Phoenix', '2026-11-18T23:00:00Z'],
-      ['2026-11-19', 'America/Los_Angeles', '2026-11-19T00:00:00Z'],
+describe('tomorrow’s forecast, read from the morning before', () => {
+  const raised: WhyDetail = {
+    base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
+    reasons: [
+      {
+        kind: 'snow_total',
+        points: 5,
+        low: 2,
+        high: 4,
+        overnight: false,
+        against: 'none',
+        at: at('2026-11-18T14:16:00Z'),
+      },
+    ],
+  };
+  const view = (now: string, day: LocalDate, zone: string, why = raised): WhyView | null =>
+    whyView({
+      detail: { ...A_DETAIL, why },
+      chance: why.reasons.reduce((sum, reason) => sum + reason.points, why.base.points) / 100,
+      day,
+      district: 'Shawnee Mission',
+      nameOf: NAME_OF,
+      now: at(now),
+      zones: { school: zone, viewer: zone },
+    });
+  const said = (found: WhyView | null): string =>
+    (found?.rows.map((row) => `${row.title} ${row.text}`) ?? []).join(' ').replaceAll(NBSP, ' ');
+
+  it('names the weekday its snow ends on while today’s same hour is still to come, on each clock and as clocks change', () => {
+    for (const [day, zone, end, before, on] of [
+      ['2026-11-19', 'America/New_York', '1 PM', '2026-11-18T13:00:00Z', 'Thursday'],
+      ['2026-11-19', 'America/Chicago', 'noon', '2026-11-18T14:00:00Z', 'Thursday'],
+      ['2026-11-19', 'America/Denver', '11 AM', '2026-11-18T15:00:00Z', 'Thursday'],
+      ['2026-11-19', 'America/Phoenix', '11 AM', '2026-11-18T15:00:00Z', 'Thursday'],
+      ['2026-11-19', 'America/Los_Angeles', '10 AM', '2026-11-18T16:00:00Z', 'Thursday'],
       // Monday after the clocks spring forward (Sunday Mar 8, 2026) and fall back (Nov 1).
-      ['2026-03-09', 'America/New_York', '2026-03-08T20:00:00Z'],
-      ['2026-03-09', 'America/Phoenix', '2026-03-08T23:00:00Z'],
-      ['2026-11-02', 'America/Chicago', '2026-11-01T22:00:00Z'],
-      ['2026-11-02', 'America/Los_Angeles', '2026-11-02T00:00:00Z'],
-    ] as const;
-    for (const [day, zone, four] of cases) {
-      const at = Date.parse(four);
-      expect([day, zone, waitsForFirstRead(day, new Date(at - 60_000), zone)]).toEqual([
-        day,
-        zone,
-        true,
-      ]);
-      expect([day, zone, waitsForFirstRead(day, new Date(at), zone)]).toEqual([day, zone, false]);
+      ['2026-03-09', 'America/New_York', '2 PM', '2026-03-08T12:00:00Z', 'Monday'],
+      ['2026-11-02', 'America/Chicago', 'noon', '2026-11-01T14:00:00Z', 'Monday'],
+    ] as const) {
+      const ahead = said(view(before, day, zone));
+      expect([zone, ahead]).toEqual([zone, expect.stringContaining(`by ${end} ${on}.`)]);
+      // From that hour the day before, and on the day itself, its time alone: no other comes first.
+      const ends = Date.parse(`${day}T18:00:00Z`);
+      for (const now of [ends - 24 * 3_600_000 + 60_000, Date.parse(`${day}T11:00:00Z`)]) {
+        const later = said(view(new Date(now).toISOString(), day, zone));
+        expect([zone, later]).toEqual([zone, expect.stringContaining(`by ${end}.`)]);
+        expect(later).not.toContain(on);
+      }
     }
-    expect(waitsForFirstRead('2026-11-19', null, 'America/Chicago')).toBe(false);
   });
 
-  it('says so in a district’s calm day made at 3:59 PM, and nothing from 4 PM on', () => {
-    const calm: WhyDetail = {
-      base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
-      reasons: [],
-    };
-    const chicago: Zones = { school: 'America/Chicago', viewer: 'America/Chicago' };
-    const view = (made: string): WhyView | null =>
-      whyView({
-        detail: { ...A_DETAIL, why: calm },
-        chance: 0.01,
-        day: '2026-11-19',
-        district: 'Shawnee Mission',
-        nameOf: NAME_OF,
-        now: at('2026-11-18T22:30:00Z'),
-        zones: chicago,
-        made: at(made),
-      });
-    expect(view('2026-11-18T21:59:00Z')?.still).toBe(
-      'The National Weather Service forecast is not in this chance yet. We add it at 4 PM Wednesday.',
-    );
-    expect(view('2026-11-18T22:00:00Z')?.still ?? null).toBeNull();
+  it('names the weekday of its 7 AM cold while today’s 7 AM is still to come, on each school’s clock', () => {
+    // A Sunday, or a morning whose own day is already posted, heads the next school day early.
+    const chilled = {
+      base: {
+        kind: 'class',
+        points: 10,
+        alert: 'winter_weather_advisory',
+        standing: 'usual',
+        of: 'districts',
+        borrowed: false,
+        live: false,
+      },
+      reasons: [
+        { kind: 'snow_total', points: -1, low: null, high: null, against: 'here' },
+        { kind: 'wind_chill', points: 2, feelsLike: 5, at: null },
+      ],
+      read: { fc: null, snow: 0.4, feels: 5, ice: 0.05, held: null },
+    } as unknown as WhyDetail;
+    for (const [day, zone, seven, on] of [
+      ['2026-11-19', 'America/New_York', '2026-11-18T12:00:00Z', 'Thursday'],
+      ['2026-11-19', 'America/Chicago', '2026-11-18T13:00:00Z', 'Thursday'],
+      ['2026-11-19', 'America/Los_Angeles', '2026-11-18T15:00:00Z', 'Thursday'],
+      ['2026-03-09', 'America/Chicago', '2026-03-08T12:00:00Z', 'Monday'],
+      ['2026-11-02', 'America/Chicago', '2026-11-01T13:00:00Z', 'Monday'],
+    ] as const) {
+      const cold = (minutes: number): string => {
+        const now = new Date(Date.parse(seven) + minutes * 60_000).toISOString();
+        const found = view(now, day, zone, chilled);
+        return `${found?.headline ?? ''} | ${said(found)}`.replaceAll(NBSP, ' ');
+      };
+      expect([zone, cold(-90)]).toEqual([
+        zone,
+        expect.stringMatching(
+          new RegExp(
+            `very cold at 7 AM ${on}, so .*Cold at 7 AM ${on.slice(0, 3)} At 7 AM ${on} it`,
+            'u',
+          ),
+        ),
+      ]);
+      expect([zone, cold(60)]).toEqual([
+        zone,
+        expect.stringMatching(/very cold at 7 AM, so .*Cold at 7 AM At 7 AM it will/u),
+      ]);
+    }
+  });
+
+  it('says nothing of an hour to come on a calm day the forecast does not raise', () => {
+    const calm: WhyDetail = { ...raised, reasons: [] };
+    for (const now of ['2026-11-18T14:00:00Z', '2026-11-18T21:59:00Z', '2026-11-19T03:30:00Z']) {
+      const found = view(now, '2026-11-19', 'America/Chicago', calm);
+      expect(found).not.toBeNull();
+      expect(found?.still ?? null).toBeNull();
+    }
   });
 });
 

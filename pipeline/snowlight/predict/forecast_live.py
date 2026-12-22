@@ -8,18 +8,18 @@ counts at ``min(now, 21:00 D-1 local)`` (:func:`snapshot_at`), with the history'
 rules (:func:`~snowlight.predict.forecast_history.run_values`, the district's 50% value and its
 bucket code). So every pass from 9 PM on, the morning's too, reads the one of 9 PM: the forecast
 the base and the terms were counted on. A pass before 9 PM reads the newest run then (same
-window still to come, school cell and 50% value, a longer lead), and only a no-alert day uses
-it, from its first read on (:func:`snowlight.predict.forecast_adjust.first_read`: 4 PM the
-evening before; docs/predict.md, "The no-alert read from 4 PM"): an alert day waits for the 9 PM
-read. Before the snapshot a read comes only from a listed run with a code for the district:
-where the newest run has none (13), the newest earlier run at most 3 hours old that has one, and
-else no read (:func:`_coded`). The chance does not change at any hour after 9 PM for the
-forecast's sake alone: a later run would leave out the snow already on the ground (the window
-counts only snow still to come), and a pass that dropped the forecast after 9 PM would move the
-chance back to its base with nothing in the weather changed, and show that as a change. The
-lines carry the run's time (``at``), and the web words them with it ("The 8:16 PM forecast
-has"): the time, not the day, so a morning panel names last night's run without saying it is
-last night's (also on the turn-on list).
+window, school cell and 50% value, a longer lead), from the first pass whose file holds the day,
+and every day follows it, with an alert or without one (docs/predict.md, "The forecast from the
+day's first pass"). It counts the snow and ice from 9 PM on, as the snapshot's read does, and not
+from the pass (:func:`counted_from`): one run gives one forecast from the day's first file to 9
+PM, and only a new run moves it. Before the snapshot a read comes only from a listed run with a
+code for the district: where the newest run has none (13), the newest earlier run at most 3 hours
+old that has one, and else no read (:func:`_coded`). The chance does not change at any hour after
+9 PM for the forecast's sake alone: a later run would leave out the snow already on the ground
+(the window counts only snow still to come), and a pass that dropped the forecast after 9 PM
+would move the chance back to its base with nothing in the weather changed, and show that as a
+change. The lines carry the run's time (``at``), which the web never says, neither its
+time nor its day ("The forecast has"), so a morning run and last night's read the same.
 
 For the words it also keeps, over the district's deciding schools, the lowest and highest
 window snow, overnight snow (the periods ending 06 and 12 UTC on ``D``: 6 PM to 6 AM Central;
@@ -71,6 +71,7 @@ __all__ = [
     "NO_FORECASTS",
     "DistrictForecast",
     "Forecasts",
+    "counted_from",
     "forecasts",
     "readable",
     "run_reader",
@@ -86,7 +87,17 @@ OVERNIGHT_ENDS = (6, 12)
 def snapshot_at(day: date, zone: str, now: datetime) -> datetime:
     """When a pass at ``now`` reads the forecast for ``day`` in ``zone``: 21:00 the evening
     before, or now if earlier."""
-    return min(now, history.sample_time(day, zone, SNAPSHOT_SAMPLE))
+    return min(now, counted_from(day, zone))
+
+
+def counted_from(day: date, zone: str) -> datetime:
+    """The moment a served read of ``day`` counts its snow and ice from, at every pass: the class
+    snapshot, 21:00 the evening before in ``zone``. The usual snow a day is held against, the
+    slopes and each hour's weight are all of a forecast counted from there
+    (:mod:`snowlight.predict.forecast_adjust`), so an earlier read counted from its own hour
+    would hold more of the same forecast, and lose it hour by hour until 9 PM with nothing in the
+    forecast changed."""
+    return history.sample_time(day, zone, SNAPSHOT_SAMPLE)
 
 
 def readable(day: date, at: datetime) -> bool:
@@ -107,15 +118,16 @@ def zone_forecasts(
     values: history.RunValues,
     group: history.ZoneGroup,
     day: date,
-    at: datetime,
+    since: datetime,
     share: float,
 ) -> dict[int, DistrictForecast]:
     """Every district of ``group`` from one run's values (district index of :class:`Schools`
-    to its forecast)."""
+    to its forecast). ``since``: the moment its amounts, its parts and its code are counted from
+    (each period's part after it), whatever the hour the run was read at."""
     bus = ndfd.bus_time(day, group.zone)
-    codes = history._codes(values, group, day, at, bus, share)
-    snow = ndfd.window_total(values.snow, day, at)
-    ice = ndfd.window_total(values.ice, day, at)
+    codes = history._codes(values, group, day, since, bus, share)
+    snow = ndfd.window_total(values.snow, day, since)
+    ice = ndfd.window_total(values.ice, day, since)
     feels = values.feels.get(bus)
     count = group.groups.ids.shape[0]
     mine = group.schools
@@ -131,10 +143,10 @@ def zone_forecasts(
         snow_half = ndfd.group_half(raw, group.groups, share)
         commute = before_bus = np.zeros_like(raw)
         for end in ndfd.window_ends(day):
-            if end > at and end in values.snow:
+            if end > since and end in values.snow:
                 # Each period's part still to come (SF-R5-1).
-                part = values.snow[end][mine] * ndfd.still_to_come(end, at)
-                start = max(end - ndfd.PERIOD, at)
+                part = values.snow[end][mine] * ndfd.still_to_come(end, since)
+                start = max(end - ndfd.PERIOD, since)
                 parts.append(
                     (start, end, ndfd.group_half(np.nan_to_num(part), group.groups, share))
                 )
@@ -151,9 +163,9 @@ def zone_forecasts(
         ends = ndfd.window_ends(day)
         night = np.zeros_like(school)
         for end in ends:
-            if end.hour in OVERNIGHT_ENDS and end > at and end in values.snow:
+            if end.hour in OVERNIGHT_ENDS and end > since and end in values.snow:
                 # Only the part still to come, as the window counts it (SF-R5-1).
-                part = values.snow[end][mine] * ndfd.still_to_come(end, at)
+                part = values.snow[end][mine] * ndfd.still_to_come(end, since)
                 night = night + np.where(np.isnan(part), 0.0, part)
         # A school whose window total reads as none has none overnight either, so the
         # overnight part is never more than the total it is part of.
@@ -246,6 +258,7 @@ def _coded(  # noqa: PLR0913, PLR0917 - one zone's read and the runs before it
     group: history.ZoneGroup,
     day: date,
     at: datetime,
+    since: datetime,
     read: ReadRun,
     share: float,
 ) -> dict[int, DistrictForecast]:
@@ -253,7 +266,8 @@ def _coded(  # noqa: PLR0913, PLR0917 - one zone's read and the runs before it
     district: where the newest run gives a district no code (13, unknown), the newest earlier
     run at most 3 hours old at ``at`` that gives it one, and where none does, no read (the
     district is left out). A refused run or one that reads only in part gives way to the one
-    before it; a read that fails ends the search (those districts have no read this pass)."""
+    before it; a read that fails ends the search (those districts have no read this pass).
+    ``since``: as :func:`zone_forecasts` counts from, for every run alike."""
     missing = {k for k, item in found.items() if item.code == ndfd.Bucket.UNKNOWN}
     usable = [run for run in runs if run.time < newest.run.time]
     while missing and (run := ndfd.newest_run(usable, at)) is not None:
@@ -264,7 +278,7 @@ def _coded(  # noqa: PLR0913, PLR0917 - one zone's read and the runs before it
             break
         if values.refused is not None or values.errors:
             continue
-        for k, item in zone_forecasts(values, group, day, at, share).items():
+        for k, item in zone_forecasts(values, group, day, since, share).items():
             if k in missing and item.code != ndfd.Bucket.UNKNOWN:
                 found[k] = item
                 missing.discard(k)
@@ -281,6 +295,7 @@ def forecasts(  # noqa: PLR0913, PLR0917 - the schools, the days, the runs and t
     share: float,
     *,
     moment: Callable[[date, str], datetime] | None = None,
+    since: Callable[[date, str], datetime] | None = None,
     zones: Collection[str] | None = None,
 ) -> Forecasts:
     """Every deciding district's forecast on ``days`` (``index_of``: LEAID to its deployed
@@ -289,8 +304,14 @@ def forecasts(  # noqa: PLR0913, PLR0917 - the schools, the days, the runs and t
 
     ``moment(day, zone)``: when each zone's forecast is read (the newest run that counts then,
     at most 3 hours old); by default the class snapshot (:func:`snapshot_at`). The outlook
-    (S7-F) reads the newest run at the pass, and a sample hour's at that hour. ``zones``: only
-    these zones' districts (all by default)."""
+    (S7-F) reads the newest run at the pass, and a sample hour's at that hour. ``since(day,
+    zone)``: the moment each zone's snow and ice are counted from: a served read's is the day's
+    9 PM snapshot whatever the hour of the pass (:func:`counted_from`, the default where
+    ``moment`` is not given), so one run gives one forecast at every hour before it; by default
+    ``moment``'s own, as the history counts a sample. ``zones``: only these zones' districts (all
+    by default)."""
+    if moment is None and since is None:
+        since = counted_from
     groups = [
         group for group in history.zone_groups(schools) if zones is None or group.zone in zones
     ]
@@ -326,9 +347,10 @@ def forecasts(  # noqa: PLR0913, PLR0917 - the schools, the days, the runs and t
                 problems.append(f"{day} {group.zone}: no run counts at {at:%Y-%m-%d %H:%MZ}")
                 unread.setdefault(day, {})[group.zone] = "stale"
                 continue
-            read_now = zone_forecasts(values, group, day, at, share)
-            if at < history.sample_time(day, group.zone, SNAPSHOT_SAMPLE):
-                read_now = _coded(read_now, runs, values, group, day, at, read, share)
+            start = at if since is None else since(day, group.zone)
+            read_now = zone_forecasts(values, group, day, start, share)
+            if at < counted_from(day, group.zone):
+                read_now = _coded(read_now, runs, values, group, day, at, start, read, share)
             for k, item in read_now.items():
                 index = index_of.get(schools.districts[k])
                 if index is not None:

@@ -44,7 +44,8 @@ function forms(): string[] {
     chanceCopy.fold,
     ...Object.values(plain.part),
     headline.ice,
-    headline.cold,
+    headline.cold(''),
+    headline.cold(' Wednesday'),
     ...[true, false].flatMap((up) => [headline.held(up), headline.snow(up)]),
     ...[1, 22, 91].flatMap((n) => [plain.why(n), plain.total(n), plain.totalLabel(n)]),
     ...[0.01, 0.09, 0.5].map((q) => chanceFormat.delayInstead(q)),
@@ -164,7 +165,7 @@ function forms(): string[] {
   for (const text of [row.offAll, row.unread, row.limit, row.noPast, row.coldDay, row.blizzard]) {
     out.push(text);
   }
-  out.push(row.tropical, row.privateDay, row.wait('Wednesday'));
+  out.push(row.tropical, row.privateDay, row.wait);
   for (const d of NAMES) {
     out.push(headline.saidOpen(d), row.saidOpen(d));
     for (const k of CLASSES) {
@@ -213,7 +214,9 @@ function forms(): string[] {
         }
       }
     }
-    // The forecast rows: each school set, snow amount, what joins it and how it ends.
+    // The forecast rows: each school set, snow amount, what joins it and how it ends (the cold
+    // named with its day, the longer form, and in its own row without it too).
+    const day = ' Wednesday';
     for (const set of [[], [row.half(d, 'snow')], [row.half(d, 'snow'), row.mainOnly]]) {
       for (const s of [0, 0.4, 1, 4.7, 12]) {
         const lead = [row.snow(s, END), ...set];
@@ -223,9 +226,9 @@ function forms(): string[] {
               [],
               [row.high],
               [row.low],
-              [row.coldLine(-5), row.lowNoChange(false, true)],
-              [row.floorSnow, row.coldLine(-5), row.coldAdds],
-              [row.floorSnow, row.iceAdds, row.coldLine(4), row.coldSmall],
+              [row.coldLine(-5, day), row.lowNoChange(false, true)],
+              [row.floorSnow, row.coldLine(-5, day), row.coldAdds],
+              [row.floorSnow, row.iceAdds, row.coldLine(4, day), row.coldSmall],
               [row.iceAdds],
               [row.iceSmall],
               [row.snowSmall],
@@ -240,7 +243,7 @@ function forms(): string[] {
               row.iceJoined('0.12'),
               row.usual(5.62, null),
               dir,
-              row.coldLine(12),
+              row.coldLine(12, day),
               row.lowNoChange(true, true),
             ].join(' '),
           );
@@ -258,9 +261,13 @@ function forms(): string[] {
       }
       out.push([row.ice('0.12', END), ...set, row.iceAdds].join(' '));
       out.push([row.ice(null, END), ...set, row.iceAdds].join(' '));
-      out.push([row.coldLine(12), row.half(d, 'cold'), row.coldRow].join(' '));
+      for (const on of ['', day]) {
+        out.push([row.coldLine(12, on), row.half(d, 'cold'), row.coldRow].join(' '));
+      }
       out.push(
-        [row.coldLine(-12), row.half(d, 'cold'), row.mainOnly, row.coldRow, row.capped].join(' '),
+        [row.coldLine(-12, day), row.half(d, 'cold'), row.mainOnly, row.coldRow, row.capped].join(
+          ' ',
+        ),
       );
     }
   }
@@ -284,6 +291,7 @@ function lineForms(): string[] {
   const DAY = '2026-11-24';
   const at = (iso: string): Date => new Date(iso);
   const NOW = at('2026-11-24T04:00:00Z');
+  const MORNING_BEFORE = at('2026-11-23T14:00:00Z');
   const BUSES = at('2026-11-24T13:00:00Z');
   const record = (closed: number, remote: number, days: number) => ({
     closed,
@@ -471,6 +479,8 @@ function lineForms(): string[] {
         // Only the forms today's sentence says: plain.line says every one of them.
         if (says(() => chanceFormat.reason(input, d, NOW, zones))) {
           out.push(plain.line(input, d, NOW, zones));
+          // From the morning before, where the forecast's end names its day.
+          out.push(plain.line(input, d, MORNING_BEFORE, zones));
         }
       }
     }
@@ -504,7 +514,7 @@ function buildForms(): string[] {
       for (const snow of ['usual', 'plain', null] as const) {
         for (const joined of ['ice', 'cold', 'both', null] as const) {
           const said = build.still(k, place, snow, joined);
-          if (said !== null) out.push(said, `${said} ${row.wait('Monday')}`);
+          if (said !== null) out.push(said, `${said} ${row.wait}`);
         }
       }
     }
@@ -571,7 +581,8 @@ function buildLabels(): string[] {
     build.startAfter,
     build.regionTitle,
     build.heldTitle,
-    build.coldTitle,
+    build.coldTitle(''),
+    build.coldTitle(' Wed'),
   ];
   for (const a of ALERTS) out.push(build.startTitle(a));
   for (const kind of ['snow_total', 'record', 'neighbors', 'timing', 'snow_hours', 'wind_chill']) {
@@ -587,7 +598,9 @@ function buildLabels(): string[] {
     for (const d of NAMES) out.push(build.recordTitle(d, k));
   }
   for (const d of NAMES) out.push(build.saidOpenTitle(d));
-  for (const s of [0, 0.4, 1, 4.7, 14.3]) out.push(build.snowTitle(s, `10${NBSP}AM PT`));
+  for (const s of [0, 0.4, 1, 4.7, 14.3]) {
+    out.push(build.snowTitle(s, `10${NBSP}AM PT`), build.snowTitle(s, `10${NBSP}AM Wed`));
+  }
   out.push(build.iceTitle(null, END), build.iceTitle('0.12', END), build.iceTitle('1', END));
   for (const k of CLASSES) out.push(build.placeTitle(k, true, 1.4, 1.4));
   for (const n of [1, 6, 13]) out.push(build.keyClosed(n), build.keyRemote(n), build.keySchool(n));
@@ -817,7 +830,7 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
         ['total', build.total],
         ['region', build.regionTitle],
         ['held', build.heldTitle],
-        ['cold row', build.coldTitle],
+        ['cold row', build.coldTitle('')],
         ['said open', build.saidOpenTitle('Kansas City')],
         ['snow row', build.snowTitle(4.7, END)],
         ['under row', build.snowTitle(0.4, END)],
@@ -855,6 +868,30 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     expect(build.ownLists('Monday', 30)).toBe(
       'Monday’s 30% starts from its days in our past closing lists.',
     );
+  });
+});
+
+describe('a time of tomorrow’s forecast', () => {
+  it('names its day in the hours of a timing line while today’s same hours are still to come', () => {
+    const zones = { school: 'America/New_York', viewer: 'America/New_York' };
+    const said = (now: string): string =>
+      plain
+        .line(
+          {
+            kind: 'timing',
+            points: 3,
+            start: new Date('2026-11-24T12:00:00Z'),
+            end: new Date('2026-11-24T18:00:00Z'),
+            buses: null,
+          },
+          'Riverside',
+          new Date(now),
+          zones,
+        )
+        .replaceAll(NBSP, ' ');
+    expect(said('2026-11-23T13:00:00Z')).toContain('falls from 7 AM to 1 PM Tuesday.');
+    expect(said('2026-11-23T18:01:00Z')).toContain('falls from 7 AM to 1 PM.');
+    expect(said('2026-11-24T11:00:00Z')).toContain('falls from 7 AM to 1 PM.');
   });
 });
 

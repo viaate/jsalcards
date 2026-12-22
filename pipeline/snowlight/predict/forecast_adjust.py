@@ -3,18 +3,19 @@ morning moves a storm-class day's chance within its class.
 
 A storm-class day starts from its class's level for the district (:mod:`snowlight.predict.
 anchor`: the capture-corrected level, the district's exposure, the live labels and the
-plausibility pull), ``p0``. From the class snapshot on (9 PM the evening before on the school's
-clock; never before it, so no earlier run with a longer lead and no day after the next school
-day's is read: turn-on items 8 and 10, and A1's gates, which an earlier read failed on alert
-days), the forecast read then (:mod:`snowlight.predict.forecast_live`, the newest run at most 3
-hours old) moves it on the log-odds scale by a few transparent terms, each with a physical
-reason. A no-alert day follows each pass's newest read from its first read on (4 PM the
-evening before: :func:`first_read`, :func:`no_alert_chance`; docs/predict.md, "The no-alert
-read from 4 PM"):
+plausibility pull), ``p0``. From the first pass whose file holds the day (midnight Los Angeles
+time at the start of the day before: :func:`snowlight.predict.calendar.forecast_days`) to the
+class snapshot (9 PM the evening before on the school's clock: :func:`snapshot`), each pass's
+newest forecast read moves it, and from the snapshot on the snapshot's read, held to the morning
+(:mod:`snowlight.predict.forecast_live`, a run at most 3 hours old). Every read counts its snow and
+ice from the snapshot, as the usual snow below does. No other hour starts the forecast. The read
+moves the chance on the log-odds scale by a few transparent terms, each with a
+physical reason. A no-alert day follows the same reads (:func:`no_alert_chance`; docs/predict.md,
+"The forecast from the day's first pass"):
 
 * **Snow against the district's own climate** (two-sided): ``a ln((s + c) / (u + c))``, ``s``
-  the district's 50% value of the window's snow still to come (the periods ending 06, 12 and
-  18 UTC on the day, never snow already down: SF-R5-1, :func:`snowlight.predict.ndfd.
+  the district's 50% value of the window's snow from the snapshot on (the periods ending 06, 12
+  and 18 UTC on the day, never snow already down by then: SF-R5-1, :func:`snowlight.predict.ndfd.
   window_total`), ``u`` the snow usual for the district on days of the class (below). An inch
   over a usual half inch (Atlanta) moves the chance far more than an inch under a usual 3
   inches (Buffalo): a dusting lowers it, a heavy forecast raises it. Where the district's
@@ -97,9 +98,9 @@ docs/predict.md, "The bus hour timing term", says what the record can and cannot
 the timing is L5's exactly.
 
 No forecast, a forecast that did not read, a code that is unknown, or a stale run (none at
-most 3 hours old at the snapshot): no term, the chance is the class level ``p0`` and no
-forecast line shows (or, once the snapshot has passed, the same snapshot's lines as the last
-file had them: :mod:`snowlight.predict.serve`). Nothing here reads a closure share of any kind;
+most 3 hours old at the read): no term, the chance is the class level ``p0`` and no
+forecast line shows (or the lines of the last read, as the last file had them:
+:mod:`snowlight.predict.serve`). Nothing here reads a closure share of any kind;
 the climate file holds codes and counts only.
 """
 
@@ -233,9 +234,9 @@ class AdjustSettings:
     lowers."""
     no_alert_slope: float = 0.0
     """The snow-follow switch (``snow_follow``, docs/predict.md "Snow follow"): on a day with no
-    winter alert, from its 9 PM snapshot on, log-odds per unit of :func:`no_alert_measure` (its
-    code's ln(1 + (s + 10 i) k)) on top of the chain's chance (:func:`no_alert_chance`), never
-    over the same district's advisory day with the same read. 0 (the switch off): no-alert days
+    winter alert, log-odds per unit of :func:`no_alert_measure` (its read's code's
+    ln(1 + (s + 10 i) k)) on top of the chain's chance (:func:`no_alert_chance`), never over the
+    same district's advisory day with the same read. 0 (the switch off): no-alert days
     take no forecast term, as before."""
 
     def for_class(self, klass: str) -> "AdjustSettings":
@@ -574,26 +575,6 @@ def snapshot(day: date, zone: str) -> datetime:
     """The class snapshot for school day ``day``: 9 PM the evening before on the school's
     clock (the forecast history's sample 13), in UTC."""
     return datetime.combine(day - timedelta(days=1), time(21), tzinfo=ZoneInfo(zone)).astimezone(
-        UTC
-    )
-
-
-FIRST_READ: Final = time(16)
-"""When a no-alert school day's forecast is first read: 4 PM the evening before on the school's
-clock, 15 hours before its 7 AM (docs/predict.md, "The no-alert read from 4 PM"). On the
-archive's no-alert district-days the read ranked the closings above chance (condition 3 of the
-test set before any score) at every lead from 4 PM to 8 PM, and at no lead before 4 PM. The
-day is in the predictions file by then in every US zone (the file holds today and tomorrow in
-Los Angeles time: ``serve.forecast_zone``)."""
-
-
-def first_read(day: date, zone: str) -> datetime:
-    """When the forecast first moves a no-alert school day ``day`` in ``zone``, in UTC: 4 PM the
-    evening before on the school's clock (:data:`FIRST_READ`; the wall clock, so on a day the
-    clocks change it is still 4 PM there). From then to the class snapshot (:func:`snapshot`)
-    each pass reads the newest run, and from the snapshot on the snapshot's; an alert day takes
-    no read before the snapshot."""
-    return datetime.combine(day - timedelta(days=1), FIRST_READ, tzinfo=ZoneInfo(zone)).astimezone(
         UTC
     )
 
@@ -1508,7 +1489,7 @@ def chances(jobs: Sequence[Job], day: date, settings: AdjustSettings) -> list[fl
 
 
 NO_ALERT_CODES: Final = range(1, 9)
-"""The 9 PM codes a no-alert day takes the ramp on: the snow buckets (half an inch or more) and
+"""The codes a no-alert day takes the ramp on: the snow buckets (half an inch or more) and
 the ice codes; a quiet code (0) or a cold code (9-12) does not move it (score_c's C, as
 arch_a.py)."""
 
@@ -1518,10 +1499,11 @@ the slope was fit on: ln(1 + (s + 10 i) k) of the code's amounts)."""
 
 
 def no_alert_measure(code: int, scale: float) -> float | None:
-    """The no-alert ramp's measure x = ln(1 + (s + 10 i) scale) of a 9 PM code: its snow and
+    """The no-alert ramp's measure x = ln(1 + (s + 10 i) scale) of a read's code: its snow and
     ice (:data:`SNOW_CODE`, :data:`ICE_CODE`, as the climate takes them) times the zone's window
-    scale (:meth:`Climate.scale`), the form the slope was fit and scored on; ``None`` for a code
-    outside :data:`NO_ALERT_CODES` (no raise)."""
+    scale (:meth:`Climate.scale`), the form the slope was fit and scored on (on 9 PM reads; an
+    earlier one counts its snow and ice from 9 PM too); ``None`` for a code outside
+    :data:`NO_ALERT_CODES` (no raise)."""
     if code not in NO_ALERT_CODES or not math.isfinite(scale) or scale <= 0:
         return None
     return math.log1p((SNOW_CODE[code] + NO_ALERT_ICE_SNOW * ICE_CODE[code]) * scale)
@@ -1538,11 +1520,11 @@ def no_alert_chance(  # noqa: PLR0913 - the chain's chance, the read, the slope 
     ceiling: float,
 ) -> float | None:
     """A no-alert day's chance with the forecast snow and ice (the snow-follow switch, A-F1c):
-    where the 9 PM read's code is a snow or ice code (:data:`NO_ALERT_CODES`), the chain's
-    chance ``p0`` raised along sigmoid(logit(p0) + b x) (x: :func:`no_alert_measure` with the
-    zone's window ``scale``), rounded to whole percent within ``floor`` and ``ceiling``, and
-    never over ``cap`` (the same district's chance as an advisory day with the same read), so
-    the classes keep their order; ``None`` where it does not rise (the switch off, no read, a
+    where the read's code is a snow or ice code (:data:`NO_ALERT_CODES`), the chain's chance
+    ``p0`` raised along sigmoid(logit(p0) + b x) (x: :func:`no_alert_measure` with the zone's
+    window ``scale``), rounded to whole percent within ``floor`` and ``ceiling``, and never over
+    ``cap`` (the same district's chance as an advisory day with the same read), so the classes
+    keep their order; ``None`` where it does not rise (the switch off, no read, a
     quiet or cold code, or no whole point over ``p0``)."""
     b = settings.no_alert_slope
     if b <= 0 or code is None:

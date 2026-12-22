@@ -52,7 +52,6 @@ import type { ClosingsFile, DirectoryStamp, LocalDate } from '../types/generated
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
 /** At most this many districts next door on the timeline, the first to post first. */
 export const MAX_NEIGHBOR_MOMENTS = 4;
 /**
@@ -1284,7 +1283,7 @@ export const FORECAST_WINDOW_END_UTC_HOUR = 18;
 
 /** The outlook's record (S7-F): 5 AM on the school day, what the district woke up to. */
 const OUTLOOK_RECORD_HOUR = 5;
-/** The hour the outlook's feel is read at: 7 AM on the school day. */
+/** The hour a forecast's feel is read at: 7 AM on the school day. */
 const OUTLOOK_BUS_HOUR = 7;
 
 /** Where the forecast's window ends on a school day: 18:00 UTC that day. */
@@ -1441,9 +1440,6 @@ export function whyView(input: {
   readonly state?: string | null;
   /** The standing file and whose it is (WHY-PLAIN): the habit box and the full rows. */
   readonly steps?: StepsSource | null;
-  /** When the predictions file was made: a day with no alert waits for its forecast's first read
-   * (firstRead) in a file made before it. */
-  readonly made?: Date | null;
 }): WhyView | null {
   const { detail, chance, day, district, nameOf, now, zones } = input;
   const state = input.state ?? null;
@@ -1482,24 +1478,9 @@ export function whyView(input: {
     lines,
     helps,
     today: isToday(day, now, zones.school),
-    waits: waitsForFirstRead(day, input.made ?? null, zones.school),
+    now,
+    seven: atLocalHour(day, OUTLOOK_BUS_HOUR, zones.school),
   });
-}
-
-/** The hour a day with no alert first reads the forecast: 4 PM the evening before on the
- * school's clock (`forecast_adjust.FIRST_READ`). */
-const FIRST_READ_HOUR = 16;
-
-/** Whether a file made at `made` came before 4 PM the evening before `day` on the school's
- * clock, the forecast's first read for a day with no alert; false where either is not known. */
-export function waitsForFirstRead(day: LocalDate, made: Date | null, timeZone: string): boolean {
-  if (made === null) return false;
-  try {
-    const before = new Date(Date.parse(`${day}T12:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
-    return made < atLocalHour(before, FIRST_READ_HOUR, timeZone);
-  } catch {
-    return false;
-  }
 }
 
 // The section -----------------------------------------------------------------------------
@@ -1598,7 +1579,6 @@ export function chanceView(input: ChanceInput): ChanceView | null {
         said,
         state,
         steps: input.steps ?? null,
-        made: outlook.generatedAt ?? null,
       }),
       announces: (clock) => {
         if (announcement?.mark !== 'announces') return null;

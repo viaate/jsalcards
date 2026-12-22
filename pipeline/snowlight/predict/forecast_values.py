@@ -1,4 +1,4 @@
-"""A district's forecast values at the class snapshot, as the reasons read them (piece 3).
+"""A district's forecast values at a pass's read of a day, as the reasons read them (piece 3).
 
 Read by :mod:`snowlight.predict.forecast_live` from the NDFD runs; kept apart so the serving
 pass can name them without importing the reader (which imports the pass).
@@ -41,8 +41,8 @@ def bus_share(start: datetime, end: datetime, day: date, zone: str) -> float:
 
 @dataclass(frozen=True, slots=True)
 class SnowPart:
-    """One window period counted for its part still to come at the snapshot (SF-R5-1): from,
-    to, and the district's 50% value of its snow (inches)."""
+    """One window period counted for its part after the snapshot (SF-R5-1): from, to, and the
+    district's 50% value of its snow (inches)."""
 
     start: datetime
     end: datetime
@@ -85,7 +85,7 @@ class DistrictForecast:
     run_time: datetime | None = None
     """When the weather service issued the run read."""
     snow: float | None = None
-    """The district's 50% value of the window snow still to come (inches, as read): the
+    """The district's 50% value of the window snow from the snapshot on (inches, as read): the
     forecast adjustment's amount (:mod:`snowlight.predict.forecast_adjust`)."""
     snow_parts: tuple[SnowPart, ...] = ()
     """Each window period counted, with the district's 50% value of its snow: only to name the

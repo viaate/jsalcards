@@ -4,6 +4,7 @@ statement, never by leaving the file), the status cap a school-day, chance thres
 own time zone, and the night-before push. Every account and school here is SYNTHETIC."""
 
 from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -257,6 +258,30 @@ class TestChance:
         assert chance_run(80, now=late, zone=LA, settings=custom) == []
         no_quiet = Settings(quiet_from=time(0, 0), quiet_to=time(0, 0))
         assert len(chance_run(80, now=late, settings=no_quiet)) == 1
+
+    def test_a_chance_that_first_comes_in_the_night_wakes_no_one_and_is_said_once_after(
+        self,
+    ) -> None:
+        # Tomorrow joins the predictions file, its forecast in it, at midnight in Los Angeles: 3 AM
+        # in New York, 2 AM in Chicago, midnight there. Every pass until 5 AM on the school's
+        # clock is in the quiet hours; the first one after says it, and the later ones only a
+        # rise of 20 points.
+        first = datetime(2027, 1, 12, 8, 7, tzinfo=UTC)
+        for zone, local in ((NY, 3), ("America/Chicago", 2), ("America/Denver", 1), (LA, 0)):
+            sent: dict[SentKey, str] = {}
+            said: list[tuple[time, str]] = []
+            for half_hours in range(24):
+                now = first + timedelta(minutes=30 * half_hours)
+                here = now.astimezone(ZoneInfo(zone))
+                assert half_hours > 0 or here.hour == local
+                if here.date() != TODAY:
+                    continue
+                # The forecast moves the chance up and down with its runs.
+                percent = (88, 71, 90)[half_hours % 3]
+                for push in chance_run(percent, sent, now=now, zone=zone):
+                    said.append((here.time(), push.kind))
+                    sent[key(push.kind, push.day)] = push.value
+            assert said == [(time(5, 7), "chance")], zone
 
     def test_no_chance_push_for_a_day_that_shows_a_status_or_is_no_school_day(self) -> None:
         assert chance_run(80, with_status=frozenset({(LINCOLN.id, TOMORROW)})) == []

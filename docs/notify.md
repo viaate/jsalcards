@@ -21,8 +21,11 @@ For each saved school, in Settings > Notifications:
 
 Every time is the school's own local time: its today and tomorrow, its evening,
 its quiet hours. A held chance notification is sent after quiet hours if the
-chance is still that high and it is still about tomorrow; an evening check is
-sent only in the three hours after its time. A school-day that already shows a
+chance is still that high and it is still about tomorrow. (Tomorrow's chance, its
+forecast in it, first comes in at midnight Los Angeles time, 3 AM Eastern: inside
+the default quiet hours, so a phone that keeps them hears of it no sooner than 5
+AM. One that turned them off can be told at any hour.) An evening check is sent
+only in the three hours after its time. A school-day that already shows a
 status gets no chance notification.
 
 A status is lifted only where the school has said it is open that day (an open

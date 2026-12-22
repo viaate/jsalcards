@@ -169,13 +169,10 @@ describe('a day under way on the school’s own clock', () => {
       // Why N% explains the day headlined, and no other.
       why: { title: 'Why 12%' },
     });
-    // Thursday has no alert, so it waits for the forecast at 4 PM the evening before on the
-    // school's clock: later this Wednesday. That wait line is the one place the panel may name
-    // Wednesday; the day rolled past leaves no chance, title or weekday anywhere else.
-    const still =
-      'The National Weather Service forecast is not in this chance yet. We add it at 4 PM Wednesday.';
-    expect(view?.chance?.why?.still).toBe(still);
-    expect(JSON.stringify(view).replace(still, '')).not.toMatch(/"93"|93%|Wednesday/);
+    // Thursday already follows the forecast, so no line waits for an hour of this Wednesday, and
+    // the day rolled past leaves no chance, title or weekday anywhere.
+    expect(view?.chance?.why?.still).toBeNull();
+    expect(JSON.stringify(view)).not.toMatch(/"93"|93%|Wednesday/);
   });
 
   it('keeps today’s chance until 07:29 on the school’s clock, and spends it at 07:30', () => {

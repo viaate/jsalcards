@@ -165,13 +165,15 @@ def fake_forecast(
     district quiet; ``stale``: no run counts anywhere; ``error_zones``: those zones do not
     read."""
 
-    def read(
+    def read(  # noqa: PLR0913, PLR0917 - the live reader's signature
         model: ServeModel,
         days: tuple[date, ...],
         now: datetime,
         moment: Callable[[date, str], datetime] | None,
+        since: Callable[[date, str], datetime] | None,
         zones: Collection[str] | None,
     ) -> Forecasts:
+        assert since is None  # the outlook counts a read from its own hour, as the history does
         by_day: dict[date, dict[int, DistrictForecast]] = {}
         unread: dict[date, dict[str, str]] = {}
         for day in days:

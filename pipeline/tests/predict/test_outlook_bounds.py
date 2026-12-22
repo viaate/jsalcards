@@ -263,11 +263,12 @@ def aws_like(age: timedelta, inches: float = 2.4) -> ReadForecast:
     one SYNTHETIC run is ``age`` old at the pass: ``inches`` of snow in each window period at
     every school, no ice, a mild morning."""
 
-    def read(
+    def read(  # noqa: PLR0913, PLR0917 - the live reader's signature
         model: ServeModel,
         days: tuple[date, ...],
         now: datetime,
         moment: Any,
+        since: Any,
         zones: Any,
     ) -> Forecasts:
         schools = forecast_history.deciding_schools(model.directory, model.artifact)
@@ -295,6 +296,7 @@ def aws_like(age: timedelta, inches: float = 2.4) -> ReadForecast:
             values_of,
             0.5,
             moment=moment if moment is not None else (lambda _day, _zone: now),
+            since=since,
             zones=zones,
         )
 

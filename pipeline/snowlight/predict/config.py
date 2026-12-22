@@ -214,8 +214,8 @@ class ServeSettings(_Settings):
     class's level (:mod:`snowlight.predict.anchor`), never from an archive closure share. Off:
     the served chain, as before."""
     forecast_adjust: Literal["off", "on"] = "off"
-    """Advisory-sane L5: with ``anchor`` on, the forecast at the class snapshot moves each
-    advisory and warning day within its class (:mod:`snowlight.predict.forecast_adjust`,
+    """Advisory-sane L5: with ``anchor`` on, the forecast moves each advisory and warning day
+    within its class (:mod:`snowlight.predict.forecast_adjust`,
     ``live_score.forecast_adjustment``). Off: the class level alone."""
     reasons: bool = False
     """Piece 3: the districts' chances carry the reasons' terms (the forecast amounts and the
@@ -431,7 +431,7 @@ storm holds more than its registered share, and tau stays registered until the r
 served value changed: no class row was in use, so it is for every row there will be; revised Dec 9,
 2026 by snow follow: ``snow_follow`` on and its ``snow_follow_*`` values added, so alert days take
 one precipitation measure (offset 1, an inch of ice as 10 of snow, slopes 1.25 and 3.0, the usual
-snow re-solved on it) and a no-alert day rises with its 9 PM forecast snow and ice, capped at its
+snow re-solved on it) and a no-alert day rises with its forecast snow and ice, capped at its
 advisory day's chance, for rows after it).
 A test holds the two equal, so none of them changes without this."""
 

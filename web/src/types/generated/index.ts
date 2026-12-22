@@ -1722,11 +1722,12 @@ export interface Forecast {
 }
 
 /**
- * Why the forecast is not in a storm-class day's chance: 0 before its 9 PM snapshot, 1 every chance
- * left it out to fit the file, 2 no forecast came in, 3 not for every deciding school, 4 the
- * district's days would come to more than 6 closings a winter, 5 the nation's would break a
- * plausibility clause, 6 the bus hour timing served (the lines say the rest), 7 the adjustment is
- * off, 8 no past 9 PM forecasts, 9 no usual snow balances its days.
+ * Why the forecast is not in a storm-class day's chance: 0 not read yet (older files only: until
+ * the change of Dec 21, 2026 such a day waited for its 9 PM snapshot), 1 every chance left it out
+ * to fit the file, 2 no forecast came in, 3 not for every deciding school, 4 the district's days
+ * would come to more than 6 closings a winter, 5 the nation's would break a plausibility clause, 6
+ * the bus hour timing served (the lines say the rest), 7 the adjustment is off, 8 no past 9 PM
+ * forecasts, 9 no usual snow balances its days.
  * @minimum 0
  * @maximum 9
  */
@@ -2244,8 +2245,8 @@ export interface Why {
   readonly ice?: IceHundredths | null;
   readonly reasons?: readonly ReasonPoints[];
   /**
-   * Read: the snow still to come by the window's end at half the deciding schools, floored to
-   * tenths.
+   * Read: the snow from 9 PM the evening before to the window's end at half the deciding schools,
+   * floored to tenths.
    */
   readonly snow?: Inches | null;
 }

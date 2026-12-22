@@ -233,100 +233,129 @@ describe('the why in plain words', () => {
     );
   });
 
-  it('waits for the 9 PM forecast in the quiet line, never a row, and says it on the evening before', () => {
+  it('says the forecast is not in the chance yet in the quiet line, never a row, and names no hour', () => {
+    // An alert day in an older file, made while such a day waited for its 9 PM read (fc 0): true
+    // of that file whenever it is read, and no hour is promised.
     const view = stepsView(input(classDay(30, [], WAIT), 0.3));
     expect(view?.rows.map((row) => row.key)).toEqual(['start', 'place']);
-    expect(view?.still).toBe(
-      'The National Weather Service forecast is not in this chance yet. We add it at 9 PM Wednesday.',
-    );
+    expect(view?.still).toBe('The National Weather Service forecast is not in this chance yet.');
     if (view !== null) readsPlain(view);
   });
 
-  it('waits for the 4 PM forecast on a day with no alert in a file made before it, in the quiet line', () => {
-    const wait =
-      'The National Weather Service forecast is not in this chance yet. We add it at 4 PM Wednesday.';
-    const calm = {
-      base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
-      reasons: [],
-    } as unknown as WhyDetail;
-    const view = stepsView({ ...input(calm, 0.01), waits: true });
-    expect(view?.rows.map((row) => row.key)).toEqual(['start']);
-    expect(view?.still).toBe(wait);
-    if (view !== null) readsPlain(view);
-    // From 4 PM on the forecast is in the chance: nothing waits (a raise says its own line).
-    expect(stepsView(input(calm, 0.01))?.still).toBeNull();
-    expect(stepsView({ ...input(calm, 0.01), waits: false })?.still).toBeNull();
-    // The day after a winter closing starts at its record and waits the same way.
-    const record = {
-      base: { kind: 'state_record', points: 32, state: 'MO', borrowed: false, live: false },
-      reasons: [],
-    } as unknown as WhyDetail;
-    expect(stepsView({ ...input(record, 0.32), waits: true })?.still).toBe(wait);
-    const after = {
-      base: { kind: 'day_after', points: 1, live: false },
-      reasons: [],
-    } as unknown as WhyDetail;
-    expect(stepsView({ ...input(after, 0.01), waits: true })?.still).toBe(wait);
-    // Never a private school's day: the forecast does not change it.
-    const schoolDay = {
-      base: {
-        kind: 'pooled',
-        points: 1,
-        scope: 'state',
-        alert: null,
-        borrowed: false,
-        live: false,
-        of: 'private_schools',
-      },
-      reasons: [],
-    } as unknown as WhyDetail;
-    expect(
+  it('names no hour the forecast starts at on any day, with an alert or without one', () => {
+    const day = (base: object, reasons: readonly object[] = []): WhyDetail =>
+      ({ base, reasons }) as unknown as WhyDetail;
+    const mine = { borrowed: false, live: false };
+    const calm = day({ kind: 'similar_days', points: 1, ...mine });
+    const record = day({ kind: 'state_record', points: 32, state: 'MO', ...mine });
+    const after = day({ kind: 'day_after', points: 1, live: false });
+    // A day with no alert and no line says nothing of the forecast: it had no snow or ice to add.
+    for (const [why, chance] of [
+      [calm, 0.01],
+      [record, 0.32],
+      [after, 0.01],
+    ] as const) {
+      const view = stepsView(input(why, chance));
+      expect(view?.rows.map((row) => row.key)).toEqual(['start']);
+      expect(view?.still).toBeNull();
+      if (view !== null) readsPlain(view);
+    }
+    const pooled = { kind: 'pooled', points: 1, scope: 'state', alert: null, ...mine };
+    const views = [
       stepsView({
-        ...input(schoolDay, 0.01, { unit: { kind: 'school', index: 0 } }),
+        ...input(day({ ...pooled, of: 'private_schools' }), 0.01, {
+          unit: { kind: 'school', index: 0 },
+        }),
         district: 'Lake Tahoe School',
-        waits: true,
-      })?.still ?? null,
-    ).toBeNull();
-    // Never a Missouri advisory day on the state's own list (its alert as the pipeline writes it):
-    // it waits for 9 PM.
-    const alertRecord = {
-      base: {
-        kind: 'state_record',
-        points: 20,
-        state: 'MO',
-        alert: 'advisory',
-        floor: null,
-        borrowed: false,
-        live: false,
-      },
-      reasons: [],
-    } as unknown as WhyDetail;
-    const recordView = stepsView({ ...input(alertRecord, 0.2), waits: true });
-    expect(recordView).not.toBeNull();
-    expect(recordView?.still ?? '').not.toContain('4 PM');
-    // An alert day still waits for 9 PM, whatever the file's time.
-    expect(stepsView({ ...input(classDay(30, [], WAIT), 0.3), waits: true })?.still).toBe(
-      'The National Weather Service forecast is not in this chance yet. We add it at 9 PM Wednesday.',
-    );
+      }),
+      // A Missouri advisory day on the state's own list (its alert as the pipeline writes it).
+      stepsView(
+        input(
+          day({
+            kind: 'state_record',
+            points: 20,
+            state: 'MO',
+            alert: 'advisory',
+            floor: null,
+            ...mine,
+          }),
+          0.2,
+        ),
+      ),
+      stepsView(input(day({ kind: 'similar_days', points: 3, weather: 'cold', ...mine }), 0.03)),
+      stepsView(
+        input(
+          day({ kind: 'similar_days', points: 2, ...mine }, [{ kind: 'said_open', points: -1 }]),
+          0.01,
+        ),
+      ),
+      ...[0, 1, 2, 3, 4, 5, 7, 8, 9].map((fc) =>
+        stepsView(input(classDay(30, [], { ...WAIT, fc }), 0.3)),
+      ),
+    ];
+    for (const view of views) {
+      expect(view).not.toBeNull();
+      expect(view?.still ?? '').not.toMatch(/We add it|\d\s?[AP]M|this evening|tonight/u);
+    }
   });
 
-  it('never waits for the 4 PM forecast on a day of alert weather or with a line of its own', () => {
-    // A day of cold weather (a weather class, which waits for 9 PM as an alert day does).
-    const cold = {
-      base: { kind: 'similar_days', points: 3, borrowed: false, live: false, weather: 'cold' },
-      reasons: [],
-    } as unknown as WhyDetail;
-    const coldView = stepsView({ ...input(cold, 0.03), waits: true });
-    expect(coldView).not.toBeNull();
-    expect(coldView?.still ?? '').not.toContain('4 PM');
-    // A calm day with a line of its own (the district said school is on).
-    const saidOpen = {
-      base: { kind: 'similar_days', points: 2, borrowed: false, live: false },
-      reasons: [{ kind: 'said_open', points: -1 }],
-    } as unknown as WhyDetail;
-    const openView = stepsView({ ...input(saidOpen, 0.01), waits: true });
-    expect(openView).not.toBeNull();
-    expect(openView?.still ?? '').not.toContain('4 PM');
+  it('names the day the forecast’s snow ends on in its title while today’s same hour is still to come', () => {
+    // From 7:30 AM the page heads tomorrow: "by 10 AM" alone would read as this morning's.
+    const read = { fc: null, snow: 4.7, feels: 12, ice: null, held: 'low' } as const;
+    const why = classDay(30, [snow(-9), cold(1, 12)], read);
+    const title = (now?: string): string | undefined =>
+      stepsView({
+        ...input(why, 0.22),
+        ...(now === undefined ? {} : { now: new Date(now) }),
+      })?.rows.find((row) => row.key === 'snow')?.title;
+    const plain = `About 4.7 inches of snow by 10${NBSP}AM`;
+    expect(title()).toBe(plain);
+    expect(title('2026-11-18T16:00:00Z')).toBe(`${plain} Thu`); // 8 AM Wednesday there
+    expect(title('2026-11-18T18:00:00Z')).toBe(`${plain} Thu`); // 10 AM, the hour itself
+    expect(title('2026-11-18T18:01:00Z')).toBe(plain);
+    expect(title('2026-11-19T04:30:00Z')).toBe(plain); // 8:30 PM
+    expect(title('2026-11-19T14:00:00Z')).toBe(plain); // 6 AM Thursday
+  });
+
+  it('names the day of its 7 AM while today’s 7 AM is still to come, in the title, the line and the headline', () => {
+    // A Sunday, or a morning whose own school day is already posted: the panel heads the next
+    // school day before 7 AM, and "Cold at 7 AM" alone would read as this morning's.
+    const day = { alert: 'winter_weather_advisory', standing: 'usual' } as const;
+    const file = {
+      ...FILE,
+      winter: [
+        [4, 1.4, 0.3],
+        [0, 0, 0],
+      ],
+      region: { advisory: [], warning: [], cold: [] },
+    } as unknown as StandingFile;
+    const seven = new Date('2026-11-19T15:00:00Z'); // 7 AM Thursday there
+    const read = { fc: null, snow: 0.4, feels: 5, ice: null, held: null } as const;
+    const said = (now?: string): (string | undefined)[] => {
+      const view = stepsView({
+        ...input(classDay(10, [cold(2, 5)], read, day), 0.12, { file }),
+        ...(now === undefined ? {} : { now: new Date(now), seven }),
+      });
+      if (view !== null) readsPlain(view);
+      const mine = view?.rows.find((one) => one.key === 'cold');
+      return [mine?.title, mine?.text.split('.')[0], view?.headline ?? undefined];
+    };
+    const plain = [
+      'Cold at 7 AM',
+      'At 7 AM it will feel like 5 degrees or colder',
+      'It will be very cold at 7 AM, so the chance goes up.',
+    ];
+    const named = [
+      'Cold at 7 AM Thu',
+      'At 7 AM Thursday it will feel like 5 degrees or colder',
+      'It will be very cold at 7 AM Thursday, so the chance goes up.',
+    ];
+    expect(said()).toEqual(plain);
+    expect(said('2026-11-18T11:30:00Z')).toEqual(named); // 3:30 AM Wednesday there
+    expect(said('2026-11-18T15:00:00Z')).toEqual(named); // 7 AM, the hour itself
+    expect(said('2026-11-18T15:01:00Z')).toEqual(plain);
+    expect(said('2026-11-19T05:00:00Z')).toEqual(plain); // 9 PM
+    expect(said('2026-11-19T14:00:00Z')).toEqual(plain); // 6 AM Thursday
   });
 
   it('says the charter-only district and the private school by their county', () => {
@@ -1141,7 +1170,7 @@ describe('the truth of every row', () => {
         expect(said).toBe(chanceFormat.plain.headline.ice);
         break;
       case 'cold':
-        expect(said).toBe(chanceFormat.plain.headline.cold);
+        expect(said).toBe(chanceFormat.plain.headline.cold(''));
         break;
       default:
         // The start sets it only when it is the whole chance (LR-V2).
@@ -1279,7 +1308,7 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     const read = { fc: null, snow: 0.4, feels: 5, ice: 0.05, held: 'floor' } as const;
     const view = viewOf([cold(2, 5)], read);
     expect(view?.rows.map((one) => one.key)).toEqual(['start', 'cold']);
-    expect(view?.rows[1]?.title).toBe(build.coldTitle);
+    expect(view?.rows[1]?.title).toBe(build.coldTitle(''));
     expect(view?.rows[1]?.parts).toBeNull();
     expect(view?.still).toMatch(
       /No change from the National Weather Service forecast’s snow or ice\./u,

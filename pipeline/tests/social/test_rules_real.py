@@ -710,6 +710,19 @@ def test_the_facts_at_launch_change_only_the_unlock_s_facts() -> None:
     assert "HAIKU_POSTS = off" in LAUNCH.text
 
 
+def test_the_facts_name_no_hour_the_forecast_starts_at() -> None:
+    """Every day follows the forecast from its first chance (docs/predict.md, "The forecast from the
+    day's first pass", Dec 21, 2026): no fact says it moves a day only from the evening before."""
+    for facts in (REAL, LAUNCH):
+        fact = facts.get("model-forecast")
+        assert fact is not None
+        assert fact.status == "LIVE"
+        assert "from the first chance shown for the day" in fact.text
+        for other in facts.facts:
+            if "forecast" in other.text:
+                assert not re.search(r"from the evening before|\b[49] PM\b", other.text), other.id
+
+
 def test_once_the_site_is_open_the_facts_file_is_the_facts_at_launch() -> None:
     """After the unlock (no lock in web/index.html), facts.md holds the facts at launch, so the
     live posts are checked against what the run checks them against."""
