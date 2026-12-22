@@ -217,15 +217,12 @@ enum Wanted {
     /// `fill`, the season card: CSS:15, :69.
     static let fillLight = Shade(red: 0xf2, green: 0xf3, blue: 0xf5)
     static let fillDark = Shade(red: 0x2a, green: 0x2b, blue: 0x31)
-    /// `solid`, Call it's picked tile: CSS:21, :75.
+    /// `solid`, an ink-filled control and Call it's picked tile: CSS:21, :75.
     static let solidLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
     static let solidDark = Shade(red: 0xf4, green: 0xf5, blue: 0xf7)
     /// `grab`, the grabber: CSS:20, :74.
     static let grabLight = Shade(red: 0xd4, green: 0xd5, blue: 0xda)
     static let grabDark = Shade(red: 0x55, green: 0x57, blue: 0x5f)
-    /// `solid`, an ink-filled control: CSS:21, :75.
-    static let solidLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
-    static let solidDark = Shade(red: 0xf4, green: 0xf5, blue: 0xf7)
     /// `closedChip`, the callout's chip, light: CSS:33 (the -ax5 picture is light only).
     static let chipLight = Shade(red: 0x17, green: 0x91, blue: 0xdc)
 
