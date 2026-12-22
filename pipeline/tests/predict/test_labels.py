@@ -8,6 +8,7 @@ import polars as pl
 import pytest
 
 from snowlight.competitor import truth
+from snowlight.predict import calendar
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.labels import (
     WEATHER_REASONS,
@@ -348,26 +349,34 @@ def test_a_planned_day_off_labels_nothing(day: date) -> None:
         assert set(whys(rows).values()) == {"break"}
 
 
-@pytest.mark.parametrize(
-    "day",
-    [
-        date(2026, 11, 17),
-        date(2026, 11, 23),
-        date(2026, 11, 25),
-        date(2026, 12, 18),
-        date(2026, 11, 3),
-    ],
-)
-def test_the_labels_pause_on_exactly_the_days_the_competitor_truth_leaves_out(day: date) -> None:
-    # The competitor board's truth (truth.scored) and the labels leave out the same days: a
-    # school day is labeled, a planned day off is a break.
-    reads = [read("kaaa", f"{day.isoformat()}T13:00:00"), read("kbbb", f"{day}T13:00:00")]
-    weather = {(d, day): WeatherClass.SNOW_WARNING for d in ("d1", "d2", "d3")}
+def test_the_labels_pause_on_exactly_the_days_the_competitor_truth_leaves_out() -> None:
+    # The competitor board's truth (truth.scored) and the labels leave out the same days, held on
+    # every weekday of the school year: a school day is labeled, a planned day off is a break.
+    first, last = date(2026, 8, 17), date(2027, 6, 15)
     closed = {f"s{i}": CLOSED_SNOW for i in range(1, 8)}
-    rows = label_day(day, inputs(reads=reads, weather=weather), closed, SETTINGS)
-    assert rows
-    assert (set(whys(rows).values()) == {"break"}) is (not truth.scored(day))
-    assert ("no_school" in outcomes(rows).values()) is truth.scored(day)
+    paused = []
+    for day in pl.date_range(first, last, eager=True).to_list():
+        if day.weekday() > calendar.FRIDAY:
+            continue
+        reads = [read(source, f"{day}T13:00:00") for source in ("kaaa", "kbbb")]
+        weather = {(d, day): WeatherClass.SNOW_WARNING for d in ("d1", "d2", "d3")}
+        rows = label_day(day, inputs(reads=reads, weather=weather), closed, SETTINGS)
+        pause = set(whys(rows).values()) == {"break"}
+        assert set(outcomes(rows)) == {"d1", "d2", "d3"}, day
+        assert set(outcomes(rows).values()) == {"unknown" if pause else "no_school"}, day
+        assert pause is not truth.scored(day), day
+        if pause:
+            paused.append(day)
+    # Columbus Day, Election Day, Veterans Day, the Monday to Wednesday of Thanksgiving week, the
+    # weekdays from Dec 18 to Jan 3 (Dec 18, then two weeks), Martin Luther King Jr. Day,
+    # Presidents' Day and Good Friday, and no other weekday.
+    winter = [date(2026, 12, d) for d in (18, 21, 22, 23, 24, 25, 28, 29, 30, 31)]
+    assert paused == [
+        *(date(2026, 10, 12), date(2026, 11, 3), date(2026, 11, 11)),
+        *(date(2026, 11, 23), date(2026, 11, 24), date(2026, 11, 25)),
+        *(*winter, date(2027, 1, 1)),
+        *(date(2027, 1, 18), date(2027, 2, 15), date(2027, 3, 26)),
+    ]
 
 
 def test_likely_break_days_are_never_labeled() -> None:
