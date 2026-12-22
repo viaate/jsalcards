@@ -324,7 +324,7 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(model.nextChange, earlier(mySchoolModel(unread(input)).nextChange, madeB + 20 * 60_000 + 1))
     }
 
-    /// Under the chance, the update line is at the panel's foot as on every page (R36), and the
+    /// Under the chance the update line says first that nothing is posted yet (lead R39), and the
     /// season card alone is held; with no viewer's clock it is not told at all.
     func testTheUpdateLineUnderTheChanceAndWithNoViewersClock() throws {
         let chance = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-chance.json"), viewerZone: nil))
@@ -332,7 +332,14 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(read.lead, .chance)
         XCTAssertEqual(read.update?.drawnString, "Live · 6:50\u{00A0}AM")
         XCTAssertEqual(read.held, [.season])
-        XCTAssertEqual(words(read), words(mySchoolModel(chance)) + ["Live · 6:50\u{00A0}AM"], "the fixture's own words, and the update line last")
+        XCTAssertEqual(read.freshness?.drawnString, "Not posted yet · Live · 6:50\u{00A0}AM")
+        XCTAssertEqual(words(read).suffix(2), ["Not posted yet", "Live · 6:50\u{00A0}AM"], "the two parts of that line last")
+        // The words before it are the fixture's own, and on the Why page the day's own call.
+        let call = ["Tuesday’s call", "Synthetic District One", "Not posted yet"]
+        let before = Array(words(read).dropLast(2))
+        let place = try XCTUnwrap(before.firstIndex(of: "Not posted yet"))
+        XCTAssertEqual(Array(before[(place - 2)...place]), call)
+        XCTAssertEqual(Array(before[..<(place - 2)] + before[(place + 1)...]), words(mySchoolModel(chance)))
         let own = try closedInput()
         let noClock = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: own.record, schoolZone: own.schoolZone, viewerZone: nil, now: own.now)
         let model = mySchoolModel(noClock.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))

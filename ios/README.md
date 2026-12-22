@@ -191,7 +191,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 453 today: 452 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 461 today: 460 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 32 today, since they run on the `ui` job only). A test asks
@@ -431,6 +431,7 @@ left and the top:
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
+| `<look>-myschool-chance{,-delay}`, `<look>-myschool-night` | across y 63%, x 5% to 45% (66% on `-delay`, one line lower) | some point at least 60 from `sheet`: the line under the chance drawn ("Not posted yet · Live · 6:50 AM") |
 | `<look>-myschool-why`, `light-myschool-why-calm` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (not on `-calm`) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
 | `<look>-myschool-chance{,-delay}` | the district line; on `-delay` the late start's line; the number, its sign and the chance's line printed only | each line's ink against the draft's own, as M1's ink lines; the three new styles' lines printed until fitted |
 | `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's, the panel's ground at 2%, 75%; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
@@ -1024,7 +1025,7 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (32: the six of S1
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (32: the six of S1
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the seven on Pick,
 Search and the saved schools, the three that tap the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
@@ -1146,14 +1147,25 @@ night-before outlook's line, which the pipeline has switched off, would leave th
 While the night's chart shows, the model changes each minute (`ChanceDetails.nextChange`), and it
 drops the chart at the moment the site would; without it, the model changes where a word of it
 would ("at 5 PM" is "last night" from midnight on), and a test reads every made-up sum over
-fourteen hours to hold that no word changes sooner. "Not posted yet" is said only with a closings
-file of the school's own directory. At the accessibility text sizes a row's value stands under its
+fourteen hours to hold that no word changes sooner. At the accessibility text sizes a row's value stands under its
 words, and "Why 64%" under the line beside it; the chart names the hour the snow starts only where
 it fits. The new app words are in `tools/app-words.txt`.
 The lengths are in `State/ChanceBands.swift`; the four new type styles are not fitted yet.
 Pictures: `<look>-myschool-night`, `<look>-myschool-why` (`tour-night`), `light-myschool-calm`
 and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`). No picture of the Why page on
 the Duo is taken yet (LR-11's budget).
+
+**Not posted yet, and how new that is** (lead R39). Right under the chance, and under its late start
+where it has one, stands "Not posted yet · Live · 5:50 AM": the update line, moved up from the foot of
+this one page so that a small phone shows it at once, and said once. "Not posted yet" is said only where
+it is known: the chance leads, the closings file is of the school's own directory and can say its day,
+and the update line calls that file live (the phone online, the file at most twenty minutes old and held
+no longer). At the moment it stops being live the page is made again and the update line stands alone:
+"Updated 5:50 AM". The Why page says "Not posted yet" in the very same cases; until this step it said it
+from any closings file of the right directory, however old. `MySchoolModel` holds the two parts,
+`posting` and `update`, and `freshness` joins them (`MySchoolPostingTests`, and a sweep over
+`school-chance`'s cases). The pictures of the chance are taken with their files just read (`-tour.read
+live`), so that they show the line.
 
 ### The first read, can't reach and the update line (route step 8)
 
@@ -1200,7 +1212,7 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   element (`copy-format.ts:208-220`), so the two later forms are D6's own line in its other
   two states, in its place and type (LEAD-RULINGS R35 (a), accepted; shown to the owner beside
   D6 in the side by side). It stands at the foot of the panel on every page that draws the
-  school, under the chance too: the site shows it beside every panel, the owner's answer to
+  school, but where the chance leads right under the chance ("Not posted yet" below): the site shows it beside every panel, the owner's answer to
   question 15 (R28) is that this line shows the screen is current, and R36 draws every part
   real data can reach (until route step 9 it was drawn on D6's own page alone, R35 (b)). With
   no reads (a fixture as it is), no closings file or no viewer's clock there is none. Where it is

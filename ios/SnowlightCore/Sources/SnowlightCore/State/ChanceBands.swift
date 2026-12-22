@@ -19,6 +19,8 @@ public enum ChanceBands {
     public static let coldCaptionGap: Double = 2
     /// The least room between the number and the cold beside it.
     public static let coldRoom: Double = 12
+    /// Between the late start's line and the one that says whether the day is posted and how new the file is.
+    public static let freshnessGap: Double = 4
 
     // The line with Why at its end, and the chart.
     /// HC:24 .status { margin-top: 12px }

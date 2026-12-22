@@ -10,6 +10,8 @@
 //   the chance's own sum states it (HC:18-21; the draft's temperature is a fact the site has
 //   not). Where the two do not fit side by side (the largest text sizes) the cold goes under;
 // - the chance's line and, where the site gives one, the chance of a late start (D1B:67);
+// - "Not posted yet · Live · 5:50 AM" (lead R39: D6's update line, moved up from the page's foot to
+//   where a small phone shows it at once), or the update line alone where the first is not known;
 // - the line with "Why 64%" at its end (HC:63): "Snow forecast in 4h 46m" while the night's
 //   snow is ahead, else what the chance was at the run before, else Why alone, leading;
 // - the night's chart (ChanceChart.swift) and the rows (ChanceRow).
@@ -19,7 +21,7 @@
 // Why opens the Why page (WhyPage.swift): My School's screen shows it, over the whole screen or, on
 // the open iPhone Duo, inside the panel that floats over the map.
 //
-// VoiceOver reads the hero as one element, "62%" (the site's own reading of the number and its
+// VoiceOver reads the line under the chance as an element of its own, and the hero as one element, "62%" (the site's own reading of the number and its
 // sign, ui/ChanceSection.svelte:129-133) in place of the two; then the line, Why, the chart in
 // the site's own sentence, and each row as one. Every word is the model's (MySchoolModel.Chance,
 // ChanceDetails), every length a band of SnowlightCore's Bands.swift and ChanceBands.swift.
@@ -29,12 +31,21 @@ import SwiftUI
 
 struct ChanceBlock: View {
     let chance: MySchoolModel.Chance
+    /// "Not posted yet · Live · 5:50 AM", or the update line alone; nil for neither.
+    let freshness: ShownText?
     /// Called when "Why 64%" is tapped.
     let openWhy: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             hero
+            if let line = freshness {
+                ShownLabel(line)
+                    .typeStyle(.panelLine)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, CGFloat(chance.delay == nil ? Bands.length(Band.delayGap) : ChanceBands.freshnessGap))
+            }
             if let details = chance.details {
                 status(details)
                 if let night = details.night {

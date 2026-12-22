@@ -21,8 +21,10 @@ import Foundation
 // Not public: no code outside SnowlightCore can name this table.
 
 enum ChanceDetailLines {
-    /// The details of the headline's day; nil where the file holds no forecast for it.
-    static func details(_ headline: ChanceHeadline, zone: String, input: MySchoolInput) -> ChanceDetails? {
+    /// The details of the headline's day; nil where the file holds no forecast for it. `notPosted`
+    /// is whether the day is known to have no row yet (MySchoolModel's `posting`): the Why page says
+    /// it in the very cases My School does.
+    static func details(_ headline: ChanceHeadline, zone: String, input: MySchoolInput, notPosted: Bool) -> ChanceDetails? {
         guard let file = input.predictions, let detail = forecastDetail(
             district: input.record.district?.index,
             school: input.record.district == nil ? input.record.index : nil,
@@ -37,16 +39,16 @@ enum ChanceDetailLines {
         let who = input.record.district == nil ? named : SchoolLines.districtName(input.record)
         return details(
             headline, detail, school: named, district: who, zones: ChanceZones(school: zone, viewer: input.viewerZone),
-            now: input.now, posted: input.closings?.directory == input.record.directory
+            now: input.now, notPosted: notPosted
         )
     }
 
     /// The same from a forecast already read. `school` is the school's name and `district` its
     /// district's, or its own where it has none; with no `district` to name, there is no why.
-    /// `posted`: a closings file of the school's own directory is had, so the day's call can be
-    /// said not to be posted.
+    /// `notPosted`: a live closings file of the school's own directory has no row for the day, so its
+    /// call can be said not to be posted yet.
     static func details(
-        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, zones: ChanceZones, now: Int64, posted: Bool
+        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, zones: ChanceZones, now: Int64, notPosted: Bool
     ) -> ChanceDetails {
         let night = detail.night.flatMap { nightShows($0, now: now) ? $0 : nil }
         var why: PlainWhy?
@@ -73,7 +75,7 @@ enum ChanceDetailLines {
             night: night.flatMap { try? nightOf($0, now: now, zones) },
             rows: rows(detail, why, night: night, day: headline.day, zones),
             why: why.flatMap { sum in
-                try? whyPage(sum, detail, headline: headline, night: night, cold: cold, school: school, district: district, zones, now: now, posted: posted)
+                try? whyPage(sum, detail, headline: headline, night: night, cold: cold, school: school, district: district, zones, now: now, notPosted: notPosted)
             },
             nextChange: nextChange(detail, why, night: night, day: headline.day, zones, now: now)
         )
@@ -235,7 +237,7 @@ enum ChanceDetailLines {
 
     private static func whyPage(
         _ sum: PlainWhy, _ detail: ForecastDetail, headline: ChanceHeadline, night: NightSnow?, cold: (value: Int, title: String)?,
-        school: ShownText?, district: ShownText?, _ zones: ChanceZones, now: Int64, posted: Bool
+        school: ShownText?, district: ShownText?, _ zones: ChanceZones, now: Int64, notPosted: Bool
     ) throws -> ChanceDetails.Why {
         let weekday = try SiteFormat.weekday(headline.day)
         var alert: ChanceDetails.Alert?
@@ -256,7 +258,7 @@ enum ChanceDetailLines {
             back: ShownText(ChanceWords.back),
             alert: alert,
             sentence: sum.headline.map { ShownText($0) },
-            moments: try moments(headline.day, weekday, night: night, cold: cold, district: district, zones, now: now, posted: posted),
+            moments: try moments(headline.day, weekday, night: night, cold: cold, district: district, zones, now: now, notPosted: notPosted),
             parts: sum.rows.map { row in
                 ChanceDetails.Part(
                     title: ShownText(row.title),
@@ -275,7 +277,7 @@ enum ChanceDetailLines {
 
     private static func moments(
         _ day: String, _ weekday: ShownText, night: NightSnow?, cold: (value: Int, title: String)?,
-        district: ShownText?, _ zones: ChanceZones, now: Int64, posted: Bool
+        district: ShownText?, _ zones: ChanceZones, now: Int64, notPosted: Bool
     ) throws -> [ChanceDetails.Moment] {
         var found: [ChanceDetails.Moment] = []
         func add(_ kind: ChanceDetails.MomentKind, _ title: String, _ line: String?, _ value: String?) {
@@ -298,7 +300,7 @@ enum ChanceDetailLines {
         if let feels = cold, let seven = atWall(day, 7 * 60, zones.school) {
             add(.ahead, feels.title, ChanceWords.degreesSaid(feels.value), try ChanceWords.clock(seven, zones))
         }
-        if posted {
+        if notPosted {
             add(.call, weekday.drawnString + AppWords.possessive.drawnString + AppWords.space.drawnString + AppWords.call.drawnString,
                 district?.drawnString, AppWords.notPostedYet.drawnString)
         }

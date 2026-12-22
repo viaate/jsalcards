@@ -81,26 +81,27 @@ final class MySchoolTextTests: XCTestCase {
 
     // The chance (route step 6, sheet D's D1 and D1b): the callout with the chance's chip, the
     // header, and the chance read as one element, "62%" in place of the number and its sign,
-    // then its line and, under D1b, the late start.
+    // then its line and, under D1b, the late start; then, its files just read, the line that says
+    // nothing is posted yet and how new they are (lead R39), as one more.
 
     @MainActor
     func testLightMySchoolChance() throws {
-        try readScreen(picture: "light-myschool-chance", fixture: "tour-chance-no-delay", look: XCUIDevice.Appearance.light)
+        try readScreen(picture: "light-myschool-chance", fixture: "tour-chance-no-delay", look: XCUIDevice.Appearance.light, read: "live")
     }
 
     @MainActor
     func testDarkMySchoolChance() throws {
-        try readScreen(picture: "dark-myschool-chance", fixture: "tour-chance-no-delay", look: XCUIDevice.Appearance.dark)
+        try readScreen(picture: "dark-myschool-chance", fixture: "tour-chance-no-delay", look: XCUIDevice.Appearance.dark, read: "live")
     }
 
     @MainActor
     func testLightMySchoolChanceDelay() throws {
-        try readScreen(picture: "light-myschool-chance-delay", fixture: "tour-chance", look: XCUIDevice.Appearance.light)
+        try readScreen(picture: "light-myschool-chance-delay", fixture: "tour-chance", look: XCUIDevice.Appearance.light, read: "live")
     }
 
     @MainActor
     func testDarkMySchoolChanceDelay() throws {
-        try readScreen(picture: "dark-myschool-chance-delay", fixture: "tour-chance", look: XCUIDevice.Appearance.dark)
+        try readScreen(picture: "dark-myschool-chance-delay", fixture: "tour-chance", look: XCUIDevice.Appearance.dark, read: "live")
     }
 
     // The first read and the update line (route step 8, sheet D's D5 and D6), each tour-closed

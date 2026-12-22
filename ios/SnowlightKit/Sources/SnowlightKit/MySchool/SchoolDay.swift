@@ -45,13 +45,14 @@ struct SchoolDay: View {
                 } else if let shown = nothing {
                     NothingBlock(nothing: shown)
                 } else if let chance = model.leadingChance {
-                    ChanceBlock(chance: chance, openWhy: openWhy)
+                    ChanceBlock(chance: chance, freshness: model.freshness, openWhy: openWhy)
                 }
                 if hasCards {
                     cards
                         .padding(.top, CGFloat(Bands.length(cardGap)))
                 }
-                if let update = model.update {
+                // Where the chance leads, the line stands under it instead (ChanceBlock).
+                if let update = model.update, model.leadingChance == nil {
                     UpdateLine(line: update)
                 }
             }

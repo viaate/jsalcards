@@ -394,7 +394,7 @@ if [ "$TOUR_SET" = map ]; then
   check_facts light-map-card
   shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
-  shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.room open
+  shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.read live -tour.room open
   for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance; do
     grep -h -o -E 'tour: (room|my school floats|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
     if ! grep -q 'my school floats: the panel at 8.0, 8.0, 400.0 wide, at most 653.0 high' "$LOGS/$name.err" 2>/dev/null; then
@@ -438,24 +438,26 @@ done
 # The chance on My School (route step 6), light and dark, with the status bar at the 8:14 the
 # drafts draw (sheet D's D1 and D1b, from the approved chance page, myschool-chance-light.html):
 # D1, the chance with no late start (tour-chance-no-delay), and D1b, the chance with its late
-# start's line under it (tour-chance); then back at 6:55.
+# start's line under it (tour-chance); then back at 6:55. Each with its files just read
+# (-tour.read live), as the pictures of the chance's details below: only then is it said under the
+# chance, and on the Why page, that nothing is posted yet (lead R39).
 status_bar_at "8:14"
 for mode in light dark; do
-  shoot "$mode" "$mode-myschool-chance" myschool diff -tour.fixture tour-chance-no-delay
+  shoot "$mode" "$mode-myschool-chance" myschool diff -tour.fixture tour-chance-no-delay -tour.read live
 done
 for mode in light dark; do
-  shoot "$mode" "$mode-myschool-chance-delay" myschool diff -tour.fixture tour-chance
+  shoot "$mode" "$mode-myschool-chance-delay" myschool diff -tour.fixture tour-chance -tour.read live
 done
 # The chance's details (R36, lane CHANCE), at the drafts' 8:14: a storm night (tour-night: the
 # badge, the cold, the countdown, the night's bars and the rows) and its Why page (-tour.why
 # open), light and dark; and a calm day (tour-calm: a small chance, no alert, no snow) and its
 # Why page, light.
 for mode in light dark; do
-  shoot "$mode" "$mode-myschool-night" myschool diff -tour.fixture tour-night
-  shoot "$mode" "$mode-myschool-why" myschool diff -tour.fixture tour-night -tour.why open
+  shoot "$mode" "$mode-myschool-night" myschool diff -tour.fixture tour-night -tour.read live
+  shoot "$mode" "$mode-myschool-why" myschool diff -tour.fixture tour-night -tour.read live -tour.why open
 done
-shoot light light-myschool-calm myschool diff -tour.fixture tour-calm
-shoot light light-myschool-why-calm myschool diff -tour.fixture tour-calm -tour.why open
+shoot light light-myschool-calm myschool diff -tour.fixture tour-calm -tour.read live
+shoot light light-myschool-why-calm myschool diff -tour.fixture tour-calm -tour.read live -tour.why open
 status_bar_at "6:55"
 # The first read and the update line (route step 8, sheet D's D5 and D6), light and dark, at
 # the drafts' 6:55, each tour-closed at a point of its reads (-tour.read): the first reads on

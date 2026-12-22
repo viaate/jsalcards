@@ -371,7 +371,8 @@ again() {
 # My School's closed (tour-closed, Beside the map), details (tour-details, Beside the
 # map) and closed-under (tour-closed, Under the controls), M1 5.4; the chance's chance
 # (tour-chance-no-delay, Beside the map), chance-under (the same, Under the controls) and
-# chance-delay (tour-chance, Beside the map), route step 6; the first read's loading,
+# chance-delay (tour-chance, Beside the map), route step 6, each with its files just read
+# (-tour.read live: "Not posted yet" is said only then); the first read's loading,
 # cant-reach and live (tour-closed at a point of its reads, -tour.read, Beside the map),
 # route step 8, of which the tour takes the first two in light only until route step 2 (R35);
 # pick (Pick your school, a name typed and the first school picked).
@@ -387,9 +388,9 @@ closed() {
     closed) set -- -tour.outside beside -tour.fixture tour-closed ;;
     details) set -- -tour.outside beside -tour.fixture tour-details ;;
     closed-under) set -- -tour.outside under -tour.fixture tour-closed ;;
-    chance) set -- -tour.outside beside -tour.fixture tour-chance-no-delay ;;
-    chance-under) set -- -tour.outside under -tour.fixture tour-chance-no-delay ;;
-    chance-delay) set -- -tour.outside beside -tour.fixture tour-chance ;;
+    chance) set -- -tour.outside beside -tour.fixture tour-chance-no-delay -tour.read live ;;
+    chance-under) set -- -tour.outside under -tour.fixture tour-chance-no-delay -tour.read live ;;
+    chance-delay) set -- -tour.outside beside -tour.fixture tour-chance -tour.read live ;;
     loading) set -- -tour.outside beside -tour.fixture tour-closed -tour.read loading ;;
     cant-reach) set -- -tour.outside beside -tour.fixture tour-closed -tour.read unreached ;;
     live) set -- -tour.outside beside -tour.fixture tour-closed -tour.read live ;;

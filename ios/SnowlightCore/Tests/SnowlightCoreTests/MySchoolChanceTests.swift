@@ -528,16 +528,66 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(shownTexts(in: model).map { $0.drawnString }, ownWords.dropLast(3) + ["22", "%", "Chance of no school Wednesday", "22%", "Wednesday", "Chance of no school"] + ownWords.suffix(3))
     }
 
-    /// The tour's chance fixture (D1b's pictures): its zone is the one its predictions file
-    /// gives, the chance leads, drawn with its late start, under its own chip, and the season
-    /// card is held.
+    /// That nothing is posted yet is said exactly where it is known (lead R39): over every case the
+    /// site gives an answer for, its files just read, the closings file made at the case's own moment
+    /// or as the fixture has it. Where it is said the chance leads, the line calls the file live and
+    /// the file has no row for the chance's day; where the chance leads and a file so new can say the
+    /// day, it is said; and the Why page says it in the very same cases.
+    func testNotPostedYetIsSaidExactlyWhereItIsKnown() throws {
+        let read = try family()
+        let differences = Differences()
+        var said = 0
+        var unsaid = 0
+        for entries in read.cases {
+            guard let found = made(entries, read), let closings = found.input.closings else {
+                XCTFail("school-chance: a case this test cannot read: \(entries)")
+                continue
+            }
+            let input = found.input
+            let new = ClosingsFile(generatedAt: ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(input.now) / 1_000)), generatedAtMs: input.now, directory: closings.directory, days: closings.days)
+            for file in [closings, new] {
+                differences.compared()
+                let model = mySchoolModel(MySchoolInput(
+                    closings: file, predictions: input.predictions, season: input.season, school: input.school, record: input.record,
+                    schoolZone: input.schoolZone, viewerZone: input.viewerZone, now: input.now
+                ).reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
+                let calls = model.chance?.details?.why.map { $0.moments.contains { $0.kind == ChanceDetails.MomentKind.call } }
+                if let onTheWhyPage = calls, onTheWhyPage != (model.posting != nil) {
+                    differences.note("\(entries): My School and its Why page do not say the same of the day")
+                }
+                let live = model.update?.drawnString.hasPrefix("Live · ") == true
+                guard model.posting != nil else {
+                    unsaid += 1
+                    if model.lead == MySchoolModel.Lead.chance, live, schoolToday(input.now, input.schoolZone) != nil {
+                        differences.note("\(entries): the chance leads over a live file, and it is not said")
+                    }
+                    continue
+                }
+                said += 1
+                XCTAssertEqual(model.posting, AppWords.notPostedYet)
+                let status = schoolStatus(school: input.school, directory: found.record.directory, closings: file, now: input.now, zone: input.schoolZone)
+                let today = try XCTUnwrap(schoolToday(input.now, input.schoolZone))
+                let row = model.chance?.day == today ? status.today : status.tomorrow
+                if model.lead != MySchoolModel.Lead.chance || !live || row != nil {
+                    differences.note("\(entries): said, with \(model.lead), \(String(describing: model.update)) and the row \(String(describing: row))")
+                }
+            }
+        }
+        differences.report("school-chance, that nothing is posted yet")
+        XCTAssertGreaterThan(said, 30)
+        XCTAssertGreaterThan(unsaid, 40)
+    }
+
+    /// The tour's chance fixture (D1b's pictures), its files just read: its zone is the one its
+    /// predictions file gives, the chance leads, drawn with its late start, under its own chip, with
+    /// the line that says nothing is posted yet, and the season card is held.
     func testTourChance() throws {
         let data = try FixtureFile.data("tour/tour-chance.json")
         let input = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), "tour/tour-chance.json does not decode.")
         XCTAssertNotNil(input.predictions)
         XCTAssertEqual(input.schoolZone, toldSchoolZone(input.predictions, record: input.record))
         XCTAssertEqual(input.schoolZone, "America/Chicago")
-        let model = mySchoolModel(input)
+        let model = mySchoolModel(input.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
         XCTAssertEqual(model.lead, .chance)
         XCTAssertEqual(model.held, [.season])
         XCTAssertNil(model.season, "the season card is held, not handed (R27 Q2 (b))")
@@ -559,10 +609,17 @@ final class MySchoolChanceTests: XCTestCase {
              "Heaviest snow", "The heaviest snow falls from 2 to 5 AM CT. That is just before the buses go out. So the chance goes up.", "+7",
              "Wind chill at the bus stop", "It will feel like 4 degrees below zero at the bus stop. So the chance goes up.", "+5",
              "When the snow ends", "The snow ends at 7 AM CT, as the buses go out. So the chance goes down.", "−3",
-             "All together", "62%"]
+             "All together", "62%", "Not posted yet", "Live · 6:50 AM"]
         )
-        // The buses run at 7:00 AM in Chicago: the panel shows again then.
-        XCTAssertEqual(model.nextChange, parseInstant("2027-01-12T13:00:00Z"))
+        XCTAssertEqual(model.freshness?.drawnString, "Not posted yet · Live · 6:50\u{00A0}AM")
+        // The file is no longer called live twenty minutes after it was made, and then nothing is
+        // said of the day: the panel shows again at that moment.
+        XCTAssertEqual(model.nextChange, (parseInstant("2027-01-12T12:10:00Z") ?? 0) + 1)
+        // As the fixture is, with no reads: the buses run at 7:00 AM in Chicago.
+        let plain = mySchoolModel(input)
+        XCTAssertEqual(plain.nextChange, parseInstant("2027-01-12T13:00:00Z"))
+        XCTAssertNil(plain.freshness)
+        XCTAssertFalse(shownTexts(in: plain).contains(AppWords.notPostedYet))
     }
 
     /// The tour's chance fixture with no late start (D1's pictures): tour-chance with the
@@ -572,8 +629,9 @@ final class MySchoolChanceTests: XCTestCase {
     func testTourChanceNoDelay() throws {
         let data = try FixtureFile.data("tour/tour-chance-no-delay.json")
         let input = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), "tour/tour-chance-no-delay.json does not decode.")
-        let model = mySchoolModel(input)
-        let withDelay = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-chance.json"), viewerZone: nil)))
+        let justRead = LiveReads(settled: true, online: true, closingsHeldMs: 0)
+        let model = mySchoolModel(input.reading(justRead))
+        let withDelay = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-chance.json"), viewerZone: nil)).reading(justRead))
         XCTAssertEqual(input.schoolZone, "America/Chicago")
         XCTAssertEqual(model.lead, .chance)
         XCTAssertEqual(model.held, [.season])

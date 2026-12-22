@@ -198,6 +198,10 @@ final class BandsTests: XCTestCase {
             XCTAssertEqual(line + Bands.length(.chanceLine), 531 - shift, "the line's bottom, rest \(rest)")
             XCTAssertEqual(delay, 543 - shift, "the late start's top, rest \(rest)")
             XCTAssertEqual(delay + Bands.length(.delayLine), 563 - shift, "the late start's bottom, rest \(rest)")
+            // The line that says nothing is posted yet and how new that is (lead R39) stands in the late
+            // start's place, or right under it, in the same type: where pixels.swift looks for it.
+            let fresh = delay + Bands.length(.delayLine) + ChanceBands.freshnessGap
+            XCTAssertEqual(fresh, 567 - shift, "the line under the late start, rest \(rest)")
         }
     }
 

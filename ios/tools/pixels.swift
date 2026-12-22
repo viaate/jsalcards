@@ -259,7 +259,10 @@ let tabBarY = 94
 /// (M1 5.4), in its look; empty for a variant whose places are not written here.
 func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if ["chance", "chance-delay", "night", "calm"].contains(variant) {
-        return mySchoolChancePoints(look: dark, calm: variant == "calm")
+        // The line under the chance: 543 to 563, or 567 to 587 under the late start's; on the calm
+        // day, whose number stands higher with no badge over it, it has no point.
+        let line: Int? = variant == "calm" ? nil : (variant == "chance-delay" ? 66 : 63)
+        return mySchoolChancePoints(look: dark, calm: variant == "calm", line: line)
     }
     if variant == "why" || variant == "why-calm" {
         return whyPagePoints(look: dark, alert: variant == "why")
@@ -515,7 +518,11 @@ func mySchoolFirstReadPoints(look dark: Bool, loading: Bool) -> [NamedPoint] {
 /// ground is read in its margin, at 3% (12.1 pt: the content starts at 20). The night's picture
 /// (tour-night, 64%) has the same places; the calm day's (tour-calm, 2%) has an arc of 7 degrees,
 /// so its ring shows the track where the others show the arc.
-func mySchoolChancePoints(look dark: Bool, calm: Bool = false) -> [NamedPoint] {
+/// And the line under the chance, "Not posted yet · Live · 6:50 AM" (lead R39), its files just read:
+/// across `line` percent down, from x 5% to 45% (20.1 to 180.9 pt), some point at least 60 from the
+/// panel's sheet, `ink2` on `sheet`. Its place is worked out from the lengths (BandsTests), not
+/// measured on a picture.
+func mySchoolChancePoints(look dark: Bool, calm: Bool = false, line: Int? = nil) -> [NamedPoint] {
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
@@ -544,6 +551,13 @@ func mySchoolChancePoints(look dark: Bool, calm: Bool = false) -> [NamedPoint] {
         NamedPoint(x: 40, y: 17, expect: .near(track, 12), what: "the chance ring's track " + track.hex, judged: placesMeasuredHere),
         NamedPoint(x: 50, y: 34, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
     ]
+    if let down = line {
+        points.append(NamedPoint(
+            x: 5, y: down, expect: .awayFrom(sheet, 60),
+            what: "the line under the chance drawn: ink somewhere across to x 45%", judged: placesMeasuredHere,
+            runTo: down, run: .someAwayFrom(sheet, 60), runAcrossTo: 45
+        ))
+    }
     return points
 }
 

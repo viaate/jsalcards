@@ -52,8 +52,14 @@
 // "Updated 6:42 AM", "Offline · Updated 6:42 AM") stands at the foot of the panel, in D6's
 // place, on every page that draws the school, as the site shows it beside every panel: the
 // owner's answer to question 15 is that this line shows the screen is current, and R36 draws
-// every part real data can reach. A fixture handed as it is (no reads) is had whole, settled,
-// and tells no update line.
+// every part real data can reach. Where the chance leads it stands right under the chance instead
+// (lead R39), after "Not posted yet" (`posting`), so that both are seen at once on a small phone. A
+// fixture handed as it is (no reads) is had whole, settled, and tells no update line.
+//
+// "Not posted yet" is said, there and on the Why page, only where it is known to be so: the chance
+// leads, the closings file is of the school's own directory and can say its day, and the update
+// line calls that file live. An old file, one held since the phone went offline or one of another
+// directory says nothing of what is posted by now, and then the update line stands alone.
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes and
 // makes no ShownText: every word comes from Words/ (the site's words and lines, and the app
@@ -96,11 +102,14 @@ public struct MySchoolModel: Equatable, Sendable {
     /// The season card; nil where the site's panel has no season line, and where the chance
     /// leads, since the approved chance page draws none (held: `HeldPart.season`).
     public let season: Season?
+    /// "Not posted yet": where the chance leads and a live closings file of the school's own
+    /// directory has no row for its day. Nil wherever that is not known.
+    public internal(set) var posting: ShownText? = nil
     /// The update line of the closings file shown (the site's `updateState`, state/
     /// freshness.ts:70-86: "Live · 6:55 AM", "Updated 6:42 AM", "Offline · Updated 6:42 AM"),
     /// drawn at the foot of the panel, where sheet D's D6 draws it, on every page that draws the
-    /// school. Nil with no reads (a fixture as it is), no closings file, no viewer's clock or a
-    /// stamp the site's line refuses.
+    /// school, but under the chance where that leads (`freshness`). Nil with no reads (a fixture as
+    /// it is), no closings file, no viewer's clock or a stamp the site's line refuses.
     public let update: ShownText?
     /// Which of the draft's rests the panel takes.
     public let rest: PanelRest
@@ -325,6 +334,12 @@ public struct MySchoolModel: Equatable, Sendable {
 }
 
 extension MySchoolModel {
+    /// The line under a leading chance: "Not posted yet · Live · 5:50 AM", or the update line
+    /// alone. It is no field of the model: its two parts are.
+    public var freshness: ShownText? {
+        return AppFormat.oneLine([posting, update].compactMap { $0 })
+    }
+
     /// What VoiceOver says for the shapes of `Lead.loading`, which are drawn without a word (lead
     /// ruling R36d). It is no field of the model: nothing draws it.
     public static var loading: ShownText {
@@ -499,13 +514,14 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     var lead = MySchoolModel.Lead.cantReach(AppWords.cantReach)
     // The site's lines that what leads does not say: the other posted days, in its order.
     var others: [SchoolStatusLine] = lines
+    // Whether the closings file can say the school's day: it is for the school's directory, the
+    // school has a today, and the site's formatters refuse none of its lines.
+    var saysTheDay = false
     if let closings = input.closings {
         let days = mySchoolDays(closings: closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
         lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.unsaid)
         let anyRow = status.today != nil || status.tomorrow != nil || !status.later.isEmpty
-        // Whether the file can say the school's day: it is for the school's directory, the
-        // school has a today, and the site's formatters refuse none of its lines.
-        let told = sameStamp(closings.directory, record.directory) && schoolToday(input.now, zone) != nil && anyRow != lines.isEmpty
+        saysTheDay = sameStamp(closings.directory, record.directory) && schoolToday(input.now, zone) != nil && anyRow != lines.isEmpty
         if let statusDay = days.statusDay, days.hero != nil,
            let at = lines.firstIndex(where: { $0.dated == false && $0.day == statusDay }),
            let line = element(lines, at), let posted = try? postedOf(line, day: statusDay) {
@@ -519,7 +535,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
                   let other = try? otherOf(line) {
             lead = MySchoolModel.Lead.other(other)
             others.remove(at: at)
-        } else if told, let statusDay = days.statusDay, let day = try? AppFormat.dayLine(statusDay) {
+        } else if saysTheDay, let statusDay = days.statusDay, let day = try? AppFormat.dayLine(statusDay) {
             // The site's line for when the next chance shows, in the chance's place (schoolView's
             // `waits`): no chance, no row for any day, and the file holding no school day ahead.
             let waits = !anyRow
@@ -542,9 +558,11 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     // reads; a fixture as it is tells none, nor does a phone whose zone has no clock here.
     var update: ShownText?
     var updateTurn: Int64?
+    var isLive = false
     if let reads = input.reads, let closings = input.closings, let viewer = input.viewerZone {
         let state = try? updateState(generatedAt: closings.generatedAt, online: reads.online, zone: viewer, now: input.now, heldMs: reads.closingsHeldMs)
         update = state?.text
+        isLive = state?.live == true
         updateTurn = liveTurn(state, generatedAt: closings.generatedAtMs, heldMs: reads.closingsHeldMs, now: input.now)
     }
 
@@ -577,6 +595,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         cards = others.compactMap { try? cardOf($0) }
     }
     var chanceCard: MySchoolModel.ChanceCard?
+    var posting: ShownText?
     if let shown = chance {
         if lead == MySchoolModel.Lead.chance {
             // Drawn as D1 and D1b: under the chance's own chip and marker over the map, with no
@@ -585,9 +604,11 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // whose line the site's formatters refuse), no drawing has a status's chip over
             // the chance, and no callout is drawn.
             rest = MySchoolModel.PanelRest.chance
+            // Its day has no row (a chance stands beside none), in a file that is known to be new.
+            posting = saysTheDay && isLive ? AppWords.notPostedYet : nil
             // Its night, its rows and its why, on its own page alone (ChanceDetails).
             if let headline = told, let clock = outlook?.timeZone {
-                chance?.details = ChanceDetailLines.details(headline, zone: clock, input: input)
+                chance?.details = ChanceDetailLines.details(headline, zone: clock, input: input, notPosted: posting != nil)
             }
             callout = nil
             if let name = named?.name, lit == nil {
@@ -613,6 +634,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         chanceCard: chanceCard,
         cards: cards,
         season: season,
+        posting: posting,
         update: update,
         rest: rest,
         held: held,

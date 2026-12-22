@@ -34,7 +34,7 @@
 // step 8 it also draws the first read on its way and the line that says the data cannot be
 // reached (sheet D's D5: MySchool/FirstRead.swift; no name, no marker, no callout, at the
 // status page's rest), and the update line at the foot of the panel, where D6 draws it, on
-// every page that draws the school. A held lead (a day nothing can be said of) is D3's page
+// every page that draws the school but the chance's, where it stands under the chance (ChanceBlock). A held lead (a day nothing can be said of) is D3's page
 // without its line and its day: the school's name, its season card and the update line, so the
 // tab is never empty.
 

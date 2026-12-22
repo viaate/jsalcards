@@ -72,6 +72,12 @@ enum AppFormat {
         return joined([SiteWords.navLive, AppWords.space, time])
     }
 
+    /// Parts said on one line, the site's dot between them: "Not posted yet · Live · 5:50 AM"; nil for
+    /// no part.
+    static func oneLine(_ parts: [ShownText]) -> ShownText? {
+        return SiteFormat.dotted(parts)
+    }
+
     /// Words set after others on one line, with the site's dot before them: " · Live 6:55 AM".
     static func afterDot(_ words: ShownText) -> ShownText {
         return joined([AppWords.dot, words])

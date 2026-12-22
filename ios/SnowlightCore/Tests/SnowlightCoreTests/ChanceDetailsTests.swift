@@ -143,7 +143,7 @@ final class ChanceDetailsTests: XCTestCase {
             guard let one = try read(entries, family) else {
                 continue
             }
-            let model = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, posted: true)
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: true)
             XCTAssertEqual(model.badge?.drawnString, one.headline.noSchool >= 0.5 ? "High chance" : nil, "\(entries)")
             if let why = model.why {
                 whys += 1
@@ -229,7 +229,7 @@ final class ChanceDetailsTests: XCTestCase {
                 return try XCTUnwrap(forecastDetail(district: 0, school: nil, day: one.headline.day, zone: one.zones.school, file: flagged(key, value)))
             }
             func model(_ detail: ForecastDetail) -> ChanceDetails {
-                return ChanceDetailLines.details(one.headline, detail, school: nil, district: ShownText(one.district), zones: one.zones, now: one.now, posted: true)
+                return ChanceDetailLines.details(one.headline, detail, school: nil, district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: true)
             }
             XCTAssertFalse(why.alertOver, key)
             XCTAssertEqual(try detail(.bool(false)), one.detail, key)
@@ -328,7 +328,7 @@ final class ChanceDetailsTests: XCTestCase {
             }
             seen.insert(key)
             func made(_ now: Int64) -> (words: [ShownText], turn: Int64) {
-                let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), zones: one.zones, now: now, posted: true)
+                let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), zones: one.zones, now: now, notPosted: true)
                 return (shownTexts(in: model), model.nextChange ?? Int64.max)
             }
             let end = one.now + 14 * hourMs
@@ -356,9 +356,9 @@ final class ChanceDetailsTests: XCTestCase {
         let family = try family()
         let entries = try XCTUnwrap(family.cases.first(where: { $0[1].text == "night 0" }))
         let one = try XCTUnwrap(read(entries, family))
-        let bare = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, posted: false)
+        let bare = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: false)
         XCTAssertFalse(try XCTUnwrap(bare.why).moments.contains { $0.kind == ChanceDetails.MomentKind.call })
-        let unnamed = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: nil, zones: one.zones, now: one.now, posted: true)
+        let unnamed = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: nil, zones: one.zones, now: one.now, notPosted: true)
         XCTAssertNil(unnamed.why)
         XCTAssertNotNil(unnamed.night)
 
@@ -370,7 +370,7 @@ final class ChanceDetailsTests: XCTestCase {
             let model = mySchoolModel(MySchoolInput(
                 closings: file, predictions: input.predictions, season: nil, school: input.school, record: input.record,
                 schoolZone: input.schoolZone, viewerZone: input.viewerZone, now: input.now
-            ))
+            ).reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
             return model.chance?.details?.why?.moments.filter { $0.kind == ChanceDetails.MomentKind.call }.count
         }
         let stamp = DirectoryStamp(generatedOn: closings.directory.generatedOn, schools: closings.directory.schools + 1, districts: closings.directory.districts)
@@ -384,6 +384,6 @@ final class ChanceDetailsTests: XCTestCase {
         let cases = family.cases.filter { $0[1].text == key }
         let entries = try XCTUnwrap(element(cases, key.hasPrefix("night") ? 1 : 0), "no case of \(key)")
         let one = try XCTUnwrap(read(entries, family))
-        return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, posted: true)
+        return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: true)
     }
 }
