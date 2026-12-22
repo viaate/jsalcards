@@ -309,6 +309,16 @@ func viewPlacing(_ place: MapPlace, dx: Double, dy: Double, zoom: Double) -> Map
     )
 }
 
+/// Where a place is in a window that shows a view, in points from the window's top leading corner:
+/// `viewPlacing` the other way round.
+func pointOf(_ place: MapPlace, in view: MapView, width: Double, height: Double) -> (x: Double, y: Double) {
+    let scale = tileSize * pow(2, view.zoom)
+    return (
+        x: width / 2 + (mercatorXFromLng(place.lon) - mercatorXFromLng(view.lon)) * scale,
+        y: height / 2 + (mercatorYFromLat(place.lat) - mercatorYFromLat(view.lat)) * scale
+    )
+}
+
 /// The home view with a place near (the site's `viewLimits` with `near`): the area around it,
 /// centered in the frame, when it is on the continental US, else the national view.
 func homeNear(_ limits: ViewLimits, _ place: MapPlace) -> MapView {

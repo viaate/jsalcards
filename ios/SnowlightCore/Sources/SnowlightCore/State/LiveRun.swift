@@ -10,7 +10,10 @@ import Foundation
 //
 // What it holds to:
 //
-//   - with no school, nothing is read (LR-17); with one, only while the app is in front;
+//   - with no school, nothing is read (LR-17); with one, only while the app is in front. The one
+//     exception is a map of the whole country seen with no school picked, behind Pick on the open
+//     iPhone Duo (R36f): the two live files it draws are then read, at their own pace, and nothing
+//     else is: not the season file, not the site's list, not a record;
 //   - the live files at the site's pace (State/LiveSchedule.swift), the first reads and what the
 //     screen says until then as the site's `settled` (State/LiveHold.swift);
 //   - a live file still not had, because its read brought nothing, is read again 1, 2, 4, 8 and
@@ -209,6 +212,8 @@ public struct LiveRun {
     private var quickMade: [LiveFile: Int] = [:]
 
     private var school: HomeSchool?
+    /// Whether the whole country's map is seen (`country`).
+    private var seesCountry = false
     private var list: SiteFiles?
     private var index: DetailsIndex?
     private var recordHeld: SchoolRecord?
@@ -281,6 +286,19 @@ public struct LiveRun {
         if case .shard = recordOnWay?.ask.part {
             recordOnWay = nil
         }
+    }
+
+    /// Whether a map of the whole country is seen, which has its lights with no school picked.
+    public mutating func country(_ now: Bool) {
+        seesCountry = now
+    }
+
+    /// The live files to keep reading: all of them for a school, the country's two for its map alone.
+    private var kept: [LiveFile] {
+        if school != nil {
+            return LiveFile.allCases
+        }
+        return seesCountry ? LiveHold.settling : []
     }
 
     /// Whether the app is in front. Coming back, what was never had is read at once.
@@ -639,11 +657,8 @@ public struct LiveRun {
         lastInFront = now
         let isBack = returned
         returned = false
-        guard let wanted = school else {
-            return []
-        }
         var asks: [LiveAsk] = []
-        for file in LiveFile.allCases where onWay[file] == nil && untilRead(file, at: now) == 0 {
+        for file in kept where onWay[file] == nil && untilRead(file, at: now) == 0 {
             if isBack, has(file) {
                 unanswered.insert(file)
                 quick[file] = nil
@@ -663,7 +678,7 @@ public struct LiveRun {
         // Only a read on its way, or about to be tried again, is waited for (a host that said "too
         // many" may be left alone for longer).
         heldFromBefore = heldFromBefore.filter { onWay[$0] != nil || quick[$0] != nil }
-        if recordOnWay == nil, (recordNext?.left(at: now) ?? 0) == 0, let next = recordPart(wanted) {
+        if let wanted = school, recordOnWay == nil, (recordNext?.left(at: now) ?? 0) == 0, let next = recordPart(wanted) {
             recordNext = nil
             let ask = made(next.source, LivePace.closingsTimeout, next.part)
             recordOnWay = OnWay(ask: ask, began: now)
@@ -724,12 +739,15 @@ public struct LiveRun {
     /// How long until the next step: the first of the next read, a read's timeout, the first
     /// reads' end and the model's own next change; nil with nothing to wait for.
     private func wake(at now: LiveMoment, nextChange: Int64?) -> Int64? {
-        guard inFront, let wanted = school else {
+        guard inFront, !kept.isEmpty else {
             return nil
         }
         var waits: [Int64] = []
-        for file in LiveFile.allCases {
+        for file in kept {
             waits.append(onWay[file].map { left(of: $0, at: now) } ?? untilRead(file, at: now))
+        }
+        guard let wanted = school else {
+            return max(waits.min() ?? 0, 1)
         }
         if let read = recordOnWay {
             waits.append(left(of: read, at: now))

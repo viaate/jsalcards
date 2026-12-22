@@ -440,4 +440,30 @@ final class RootedRunTests: XCTestCase {
         world.run(until: 35_000)
         XCTAssertTrue(isClosed(world))
     }
+
+    /// The country's map behind Pick on the open Duo (R36f) has its two files through the second root
+    /// too, with no school picked; and once it is not seen, a read that waits turns to neither.
+    func testTheCountrysMapIsReadThroughTheSecondRoot() throws {
+        let world = try self.world(front: false)
+        world.run.show(nil)
+        world.run.front(true)
+        block(world, Reply(says: .nothing))
+        world.run.country(true)
+        world.run(until: 1_000)
+        XCTAssertEqual(Set(seconds(world)), ["second closings", "second predictions"])
+        XCTAssertEqual(Set(world.asked.map { $0.name }), ["closings", "predictions", "second closings", "second predictions"])
+        XCTAssertNotNil(world.run.closings)
+        XCTAssertNotNil(world.run.predictions)
+        XCTAssertNil(world.step.model)
+        let folded = try self.world(front: false)
+        folded.run.show(nil)
+        folded.run.front(true)
+        block(folded, Reply(says: .never))
+        folded.run.country(true)
+        folded.run(until: 1_000)
+        folded.run.country(false)
+        folded.run(until: 60_000)
+        XCTAssertEqual(seconds(folded), [])
+        XCTAssertNil(folded.step.wake)
+    }
 }

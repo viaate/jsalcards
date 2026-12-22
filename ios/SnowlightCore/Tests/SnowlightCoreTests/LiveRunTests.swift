@@ -302,6 +302,55 @@ final class LiveRunTests: XCTestCase {
         XCTAssertNil(world.step.wake)
     }
 
+    /// The whole country's map behind Pick on the open Duo (R36f): the two files it draws, at their
+    /// pace, and nothing of a school; none in the background, and none once it is not seen.
+    func testTheCountrysMapHasItsTwoFilesWithNoSchool() throws {
+        let world = try closedWorld()
+        world.replies["closings"] = Reply(says: .nothing)
+        world.run.country(true)
+        world.run(until: 1_000)
+        XCTAssertEqual(world.asked.count, 0, "the app is not in front")
+        XCTAssertNil(world.step.wake)
+        world.run.front(true)
+        world.run(until: 1_099)
+        XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions"])
+        // One not had is read again soon, as for a school.
+        world.replies["closings"] = try closedWorld().replies["closings"]
+        world.run(until: 601_000)
+        XCTAssertEqual(world.times("closings").prefix(2), [1_000, 2_100])
+        XCTAssertEqual(world.times("closings").count, 11)
+        XCTAssertEqual(world.times("predictions"), [1_000, 301_000, 601_000])
+        XCTAssertEqual(Set(world.asked.map { $0.name }), ["closings", "predictions"])
+        XCTAssertNotNil(world.run.closings)
+        XCTAssertNotNil(world.run.predictions)
+        XCTAssertNil(world.step.model)
+        // Folded, Pick has no map behind it: nothing more is read.
+        let before = world.asked.count
+        world.run.country(false)
+        world.run(until: 7_200_000)
+        XCTAssertEqual(world.asked.count, before)
+        XCTAssertNil(world.step.wake)
+    }
+
+    /// A school picked over that map: what the map had is not read again, and the day shows as soon as
+    /// the school's record is there.
+    func testASchoolPickedOverTheCountrysMap() throws {
+        let world = try closedWorld()
+        world.run.front(true)
+        world.run.country(true)
+        world.run(until: 30_000)
+        XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions"])
+        world.run.show(try school("000000000002"))
+        world.look()
+        XCTAssertEqual(world.step.model?.lead, .loading)
+        world.run.country(false)
+        world.run(until: 30_300)
+        XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions", "season", "list", "index", "shard 000000000002"])
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        world.run(until: 60_000)
+        XCTAssertEqual(world.times("closings"), [0, 60_000])
+    }
+
     func testNothingIsReadUntilTheAppIsInFront() throws {
         let world = try closedWorld()
         world.run.show(try school("000000000002"))

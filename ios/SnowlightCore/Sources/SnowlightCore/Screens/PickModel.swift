@@ -28,6 +28,15 @@ public struct PickRow: Equatable, Sendable {
     public let name: [NameRun]
     /// Where it is, "Wrenwood, PA"; nil where the index does not say.
     public let place: ShownText?
+    /// The same on the map, as the index has it, for a map behind the rows (Screens/PickMap.swift).
+    public let spot: MapPlace?
+
+    init(school: HomeSchool, name: [NameRun], place: ShownText?, spot: MapPlace? = nil) {
+        self.school = school
+        self.name = name
+        self.place = place
+        self.spot = spot
+    }
 
     /// The whole name, for VoiceOver.
     public var whole: ShownText {
@@ -110,7 +119,12 @@ extension SearchEngine {
             guard let id = parseSchoolId(hit.record.id), id == hit.record.id else {
                 continue
             }
-            let row = PickRow(school: HomeSchool(id: id), name: PickLines.name(hit), place: PickLines.place(hit.record))
+            let row = PickRow(
+                school: HomeSchool(id: id),
+                name: PickLines.name(hit),
+                place: PickLines.place(hit.record),
+                spot: MapPlace(lat: hit.record.latitude, lon: hit.record.longitude)
+            )
             let repeated = out.contains { one in
                 one.row.school == row.school
                     || (one.row.whole == row.whole && one.row.place == row.place
@@ -217,6 +231,14 @@ enum PickFound: Equatable {
     /// No school matches.
     case none
     case rows([PickRow])
+
+    /// The schools found; none in any other state.
+    var rows: [PickRow] {
+        if case .rows(let rows) = self {
+            return rows
+        }
+        return []
+    }
 }
 
 /// What the screens draw under the field: nothing, one line, or the schools found.

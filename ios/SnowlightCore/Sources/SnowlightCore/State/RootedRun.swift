@@ -80,6 +80,8 @@ public struct RootedRun {
     private var inFront = false
     /// Whether a school is shown: with none, nothing is asked for (LR-17).
     private var hasSchool = false
+    /// Whether the whole country's map is seen, which has its two files with no school (LiveRun).
+    private var seesCountry = false
     private var made = 0
     /// The reads on their way, by the run's own number for each.
     private var reads: [Int: Rooted] = [:]
@@ -128,6 +130,12 @@ public struct RootedRun {
     public mutating func show(_ next: HomeSchool?) {
         run.show(next)
         hasSchool = next != nil
+    }
+
+    /// Whether a map of the whole country is seen, which has its lights with no school picked.
+    public mutating func country(_ now: Bool) {
+        run.country(now)
+        seesCountry = now
     }
 
     /// Whether the app is in front.
@@ -322,9 +330,10 @@ public struct RootedRun {
         return allOnWay
     }
 
-    /// Whether anything is to be asked for: a school is shown and the app is in front.
+    /// Whether anything is to be asked for: a school is shown, or the country's map, and the app is
+    /// in front.
     private var isReading: Bool {
-        return inFront && hasSchool
+        return inFront && (hasSchool || seesCountry)
     }
 
     /// The requests the roots ask for now.
