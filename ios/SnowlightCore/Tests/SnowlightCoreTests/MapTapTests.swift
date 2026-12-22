@@ -603,7 +603,7 @@ final class MapTapTests: XCTestCase {
         schools.choose(HomeSchool(id: "999999000001"))
         XCTAssertEqual(try offered(0, schools), ["My School"])
         XCTAssertEqual(try offered(1, schools), ["Home school, opens first", "Save this school"])
-        XCTAssertEqual(SearchModel.asSaved, ShownText("Add a school"), "Search's own offer keeps its word")
+        XCTAssertEqual(ShellModel(appearance: .system, schools: schools).settings.savedSchools?.add, ShownText("Add a school"), "the list keeps its own word")
         schools.add(HomeSchool(id: "999999000002"))
         XCTAssertEqual(try offered(1, schools), ["Home school, opens first"])
         for number in 3...5 {

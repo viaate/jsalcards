@@ -1,0 +1,298 @@
+import Foundation
+import XCTest
+@testable import SnowlightCore
+
+/// Every saved school's day at a glance (Screens/SavedDays.swift), what may be said while the files held
+/// are of before the app was away (State/FilesFromBefore.swift), and the whole page of any school
+/// (Screens/SchoolPage.swift), over the tour's made-up fixtures.
+final class SavedDaysTests: XCTestCase {
+    private let somewhere = MapPlace(lat: 41, lon: -84)
+    private static let newYork = Data("America/New_York".utf8)
+
+    /// The tour's My School fixtures, each with the school it is of.
+    private func fixtures() throws -> [(path: String, input: MySchoolInput)] {
+        return try FixtureFiles.paths(under: "tour").filter { !$0.hasPrefix("tour/tour-map-") && $0.hasSuffix(".json") }.map { path in
+            (path: path, input: try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data(path), viewerZone: nil), path))
+        }
+    }
+
+    private func files(_ input: MySchoolInput, settled: Bool = true, saysNothing: Bool = true, now: Int64? = nil) -> MapCardInput {
+        return MapCardInput(closings: input.closings, predictions: input.predictions, viewerZone: input.viewerZone, now: now ?? input.now,
+                            settled: settled, saysNothing: saysNothing)
+    }
+
+    private func school(_ record: SchoolRecord) -> HomeSchool {
+        return HomeSchool(id: record.id)
+    }
+
+    /// A list of schools with the names and towns the search showed.
+    private func saved(_ schools: [(HomeSchool, String)]) -> ChosenSchools {
+        var all = ChosenSchools()
+        for (school, name) in schools {
+            all.add(school)
+            all.learn(PickRow(school: school, name: [NameRun(text: ShownText(name), strong: false)], place: ShownText("Wrenwood, PA")))
+        }
+        return all
+    }
+
+    /// What a row draws, in order.
+    private func words(_ row: SavedDayRow?) -> [String] {
+        return row.map { shownTexts(in: $0).map { $0.drawnString } } ?? []
+    }
+
+    private func row(_ input: MySchoolInput, _ files: MapCardInput) throws -> SavedDayRow {
+        let days = savedDays(saved([(school(input.record), "Synthetic School")]), records: [school(input.record): input.record], isOut: { _ in false }, files)
+        return try XCTUnwrap(days?.rows.first)
+    }
+
+    // The rows --------------------------------------------------------------------------------
+
+    /// A row says what the card of the same school says and what its page leads with, for every fixture:
+    /// every status, a late start, the chance, the evening before, a day the school is posted ahead.
+    func testARowSaysWhatTheCardAndThePageDo() throws {
+        var kinds: Set<String> = []
+        for (path, input) in try fixtures() {
+            let shown = try row(input, files(input))
+            let card = mapCard(input.record, at: somewhere, files(input))
+            switch (shown.day, card.says) {
+            case (.posted(let status, let line, let rest), .posted(let cardStatus, let cardLine, let fact, let day)):
+                XCTAssertEqual(status, cardStatus, path)
+                XCTAssertEqual(line, cardLine, path)
+                let said = rest?.drawnString ?? ""
+                if let fact = fact {
+                    XCTAssertTrue(said.contains(fact.drawnString), path)
+                }
+                let at = day.drawnString.components(separatedBy: " \u{00B7} ").dropFirst().joined()
+                XCTAssertTrue(said.hasSuffix(at), path)
+                kinds.insert(String(describing: status))
+            case (.chance(let fraction, let line, let rest), .chance(let chance, _)):
+                XCTAssertEqual(fraction, chance.fraction, path)
+                XCTAssertEqual(line, chance.spoken, path)
+                XCTAssertEqual(rest?.drawnString, " \u{00B7} " + chance.meaning.drawnString, path)
+                kinds.insert("chance")
+            case (.line(let line), .nothing(let cardLine, _)):
+                XCTAssertEqual(line, cardLine, path)
+                kinds.insert("nothing")
+            default:
+                XCTFail("\(path): the row says \(shown.day), the card \(card.says)")
+            }
+            XCTAssertEqual(savedDays(saved([(school(input.record), "S")]), records: [school(input.record): input.record], isOut: { _ in false }, files(input))?.nextChange, card.nextChange, path)
+        }
+        XCTAssertTrue(kinds.isSuperset(of: ["closed", "delayed", "remote", "earlyDismissal", "chance", "nothing"]), "\(kinds)")
+    }
+
+    func testTheWordsOfARow() throws {
+        func said(_ name: String) throws -> [String] {
+            let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: SavedDaysTests.newYork))
+            return Array(words(try row(input, files(input))).dropFirst())
+        }
+        XCTAssertEqual(try said("tour-closed"), ["Closed today", " \u{00B7} Posted 5:42\u{00A0}AM"])
+        XCTAssertEqual(try said("tour-nothing"), ["No closing or delay on file"])
+        XCTAssertEqual(try said("tour-chance").count, 2)
+        XCTAssertTrue(try said("tour-delayed").joined().contains("2-hour delay"))
+        XCTAssertEqual(try said("tour-tomorrow").first, "Closed tomorrow", "after 3:30 PM the day is tomorrow")
+    }
+
+    /// The storm's schools, two of them and one that is no longer listed, as the tour's picture has them.
+    func testAListOfSchools() throws {
+        let map = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        let shard = try XCTUnwrap(parseShard(JSONValue.read(try FixtureFile.data("tour/tour-map-shard.json"))))
+        let first = try XCTUnwrap(shard.record(at: 0))
+        let second = try XCTUnwrap(shard.record(at: 49))
+        let lost = HomeSchool(id: "999999000999")
+        var schools = saved([(school(first), "Synthetic Middle School B"), (school(second), "An older name"), (lost, "Synthetic School Z")])
+        schools.hear(DirectoryWord(lost: lost))
+        let days = try XCTUnwrap(savedDays(schools, records: [school(first): first, school(second): second], isOut: { _ in false }, map.forCard))
+        XCTAssertEqual(days.heading.drawnString, "Saved schools")
+        XCTAssertEqual(days.aside.drawnString, "3 of 5")
+        XCTAssertEqual(days.left?.drawnString, "2 left")
+        XCTAssertTrue(days.hasSheet)
+        XCTAssertEqual(days.rows.map { words($0) }, [
+            ["Synthetic Middle School B", "Closed today"],
+            ["Synthetic Middle School 49", "Delayed start today", " \u{00B7} 2-hour delay"],
+            ["Synthetic School Z", "No longer listed"],
+        ])
+        XCTAssertEqual(days.rows.map { $0.isHome }, [true, false, false])
+        XCTAssertEqual(days.others.map { $0.school }, [school(second)], "My School's foot has neither its own school nor a lost one")
+        XCTAssertNil(savedDays(ChosenSchools(), records: [:], isOut: { _ in false }, map.forCard))
+        XCTAssertEqual(savedDays(saved([(school(first), "A")]), records: [:], isOut: { _ in false }, map.forCard)?.hasSheet, false)
+    }
+
+    /// With no record yet, or before the first reads have ended: the name and the town, never that nothing
+    /// is on file; and where the record cannot be reached, that.
+    func testWhatIsNotKnownIsNotSaid() throws {
+        for (path, input) in try fixtures() {
+            let schools = saved([(school(input.record), "Synthetic School")])
+            func day(_ records: [HomeSchool: SchoolRecord], isOut: Bool, _ files: MapCardInput) -> SavedDayRow.Day? {
+                return savedDays(schools, records: records, isOut: { _ in isOut }, files)?.rows.first?.day
+            }
+            let town = SavedDayRow.Day.line(ShownText("Wrenwood, PA"))
+            XCTAssertEqual(day([:], isOut: false, files(input)), town, path)
+            XCTAssertEqual(day([:], isOut: true, files(input)), .line(AppWords.cantReach), path)
+            let records = [school(input.record): input.record]
+            let early = day(records, isOut: false, files(input, settled: false))
+            let lead = files(input).model(of: input.record).lead
+            if case .posted = lead {
+                XCTAssertEqual(early, day(records, isOut: false, files(input)), path)
+            } else {
+                XCTAssertEqual(early, town, path)
+            }
+            // The files are of last night: what is posted is said, and that nothing is on file is not.
+            let old = day(records, isOut: false, files(input, saysNothing: false))
+            if case .nothing = lead {
+                XCTAssertEqual(old, town, path)
+                XCTAssertEqual(mapCard(input.record, at: somewhere, files(input, saysNothing: false)).says, .loading, path)
+            } else {
+                XCTAssertEqual(old, day(records, isOut: false, files(input)), path)
+            }
+        }
+    }
+
+    /// Closings of another edition of the directory say nothing of the school, not even by its place.
+    func testClosingsOfAnotherDirectory() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))
+        let map = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        let other = MapCardInput(closings: map.closings, predictions: nil, viewerZone: input.viewerZone, now: map.now, settled: true)
+        XCTAssertEqual(try row(input, other).day, .line(ShownText("Wrenwood, PA")))
+        let none = MapCardInput(closings: nil, predictions: nil, viewerZone: input.viewerZone, now: map.now, settled: true)
+        XCTAssertEqual(try row(input, none).day, .line(AppWords.cantReach))
+    }
+
+    // Files from before the app was away -------------------------------------------------------
+
+    func testANightAway() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-chance.json"), viewerZone: nil))
+        let closings = try XCTUnwrap(input.closings)
+        let predictions = try XCTUnwrap(input.predictions)
+        var held = FilesFromBefore()
+        func at(_ ms: Int64) -> LiveMoment {
+            return LiveMoment(wall: 1_000_000 + ms, monotonic: ms)
+        }
+        held.front(true, at: at(0))
+        XCTAssertEqual(held.untilSaid(at: at(0)), FilesFromBefore.longest, "opened, both files are waited for")
+        held.hold(closings: closings, predictions: nil)
+        XCTAssertEqual(held.untilSaid(at: at(1_000)), FilesFromBefore.longest - 1_000, "the chance may still be on its way")
+        held.hold(closings: closings, predictions: predictions)
+        XCTAssertEqual(held.untilSaid(at: at(1_000)), 0)
+        // Nineteen minutes away: the file still counts as live.
+        held.front(false, at: at(1_000))
+        held.front(true, at: at(1_000 + 19 * minuteMs))
+        XCTAssertEqual(held.untilSaid(at: at(1_000 + 19 * minuteMs)), 0)
+        // A night: not until both files are newer, or both reads have had their time.
+        let morning = 9 * hourMs
+        held.front(false, at: at(19 * minuteMs + 2_000))
+        held.front(true, at: at(morning))
+        XCTAssertEqual(held.untilSaid(at: at(morning)), FilesFromBefore.longest)
+        XCTAssertEqual(held.untilSaid(at: at(morning + 10_000)), FilesFromBefore.longest - 10_000)
+        XCTAssertEqual(held.untilSaid(at: at(morning + FilesFromBefore.longest)), 0)
+        // Put away for a moment meanwhile: the reads start over, and so does this.
+        held.front(false, at: at(morning + 10_000))
+        held.front(true, at: at(morning + 12_000))
+        XCTAssertEqual(held.untilSaid(at: at(morning + 12_000)), FilesFromBefore.longest)
+        let newer = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json"))?.closings)
+        XCTAssertNotEqual(newer.generatedAtMs, closings.generatedAtMs)
+        held.hold(closings: newer, predictions: predictions)
+        XCTAssertGreaterThan(held.untilSaid(at: at(morning + 13_000)), 0, "the chance may still be on its way")
+        held.hold(closings: newer, predictions: nil)
+        XCTAssertEqual(held.untilSaid(at: at(morning + 13_000)), 0)
+    }
+
+    // The page ----------------------------------------------------------------------------------
+
+    /// The page of a school is My School's model of it: for every fixture, with the season and how fresh
+    /// the file is; and it moves no school.
+    func testThePageIsMySchools() throws {
+        for (path, input) in try fixtures() {
+            let id = school(input.record)
+            let home = HomeSchool(id: "999999000777")
+            let schools = saved([(home, "Synthetic School H"), (id, "Synthetic School")])
+            func page(_ files: MapCardInput, record: SchoolRecord?, isOut: Bool = false) -> SchoolPage {
+                return schoolPage(id, row: nil, record: record, isMissing: false, isOut: isOut, in: schools,
+                                  SchoolPageInput(files: files, season: input.season, online: true, heldMs: 5_000))
+            }
+            let shown = page(files(input), record: input.record)
+            let expected = mySchoolModel(MySchoolInput(
+                closings: input.closings, predictions: input.predictions, season: input.season, school: input.record.index, record: input.record,
+                schoolZone: toldSchoolZone(input.predictions, record: input.record), viewerZone: input.viewerZone, now: input.now
+            ).reading(LiveReads(settled: true, online: true, closingsHeldMs: 5_000)))
+            XCTAssertEqual(shown.model, expected, path)
+            XCTAssertEqual(shown.nextChange, expected.nextChange, path)
+            XCTAssertNotNil(shown.model?.update, path)
+            XCTAssertTrue(shown.lost.isEmpty, path)
+            XCTAssertEqual(shown.offers.asHome?.drawnString, "Home school, opens first", path)
+            XCTAssertNil(shown.offers.asSaved, "it is saved already")
+            XCTAssertNil(shown.offers.opens)
+            XCTAssertEqual(schools.home, home)
+            // Until the first reads have ended, only a posted status; and never that nothing is on file
+            // from files of before the app was away.
+            let early = page(files(input, settled: false), record: input.record)
+            let old = page(files(input, saysNothing: false), record: input.record)
+            if case .posted = expected.lead {
+                XCTAssertEqual(early.model?.lead, expected.lead, path)
+            } else {
+                XCTAssertEqual(early.model?.lead, .loading, path)
+            }
+            if case .nothing = expected.lead {
+                XCTAssertEqual(old.model?.lead, .loading, path)
+            } else {
+                XCTAssertEqual(old.model, expected, path)
+            }
+            // With no record: its shapes, then that it cannot be reached.
+            XCTAssertEqual(page(files(input), record: nil).model?.lead, .loading, path)
+            XCTAssertEqual(page(files(input), record: nil, isOut: true).model?.lead, .cantReach(AppWords.cantReach), path)
+        }
+    }
+
+    /// A school found by a name typed can be made home or saved before its record is read; five saved, it
+    /// can only be made home; as the home school neither.
+    func testWhatThePageOffers() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))
+        let found = PickRow(school: school(input.record), name: [NameRun(text: ShownText("Synthetic School"), strong: true)], place: nil, spot: somewhere)
+        func offers(_ schools: ChosenSchools, record: SchoolRecord? = nil) -> [String?] {
+            let page = schoolPage(found.school, row: found, record: record, isMissing: false, isOut: false, in: schools,
+                                  SchoolPageInput(files: files(input), season: nil, online: true, heldMs: 0))
+            XCTAssertEqual(page.row?.school, found.school)
+            XCTAssertEqual(page.row?.spot, somewhere, "its place on the map goes with it")
+            return [page.offers.opens, page.offers.asHome, page.offers.asSaved].map { $0?.drawnString }
+        }
+        let others = (1...5).map { (HomeSchool(id: "99999900070\($0)"), "Synthetic School \($0)") }
+        XCTAssertEqual(offers(saved(Array(others.prefix(1)))), [nil, "Home school, opens first", "Save this school"])
+        XCTAssertEqual(offers(saved(Array(others.prefix(1))), record: input.record), [nil, "Home school, opens first", "Save this school"])
+        XCTAssertEqual(offers(saved(others)), [nil, "Home school, opens first", nil])
+        XCTAssertEqual(offers(saved([(found.school, "Synthetic School")])), ["My School", nil, nil])
+        // A saved school opened from the list, before its record is read: by what was kept of it.
+        let two = saved([others[0], (found.school, "Synthetic School")])
+        let page = schoolPage(found.school, row: nil, record: nil, isMissing: false, isOut: false, in: two,
+                              SchoolPageInput(files: files(input), season: nil, online: true, heldMs: 0))
+        XCTAssertEqual(page.row?.whole.drawnString, "Synthetic School")
+        XCTAssertEqual(page.offers.asHome?.drawnString, "Home school, opens first")
+    }
+
+    /// One the directory does not have: one line with its name, and nothing to do with it.
+    func testAPageOfASchoolThatIsNoLongerListed() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))
+        let id = school(input.record)
+        let page = schoolPage(id, row: nil, record: nil, isMissing: true, isOut: false, in: saved([(id, "Synthetic School")]),
+                              SchoolPageInput(files: files(input), season: nil, online: true, heldMs: 0))
+        XCTAssertNil(page.model)
+        XCTAssertEqual(page.lost.map { $0.drawnString }, ["Synthetic School is no longer listed."])
+        XCTAssertNil(page.offers.asHome)
+        XCTAssertNil(page.offers.asSaved)
+        XCTAssertEqual(SchoolPage.close.drawnString, "Close")
+        XCTAssertEqual(SchoolPage.back.drawnString, "Back")
+    }
+
+    /// Closings of a newer directory: the record is on its way, and until it is here nothing is said.
+    func testAPageBetweenTwoEditions() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))
+        let map = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        let other = MapCardInput(closings: map.closings, predictions: nil, viewerZone: input.viewerZone, now: map.now, settled: true)
+        let id = school(input.record)
+        func lead(isOut: Bool) -> MySchoolModel.Lead? {
+            return schoolPage(id, row: nil, record: input.record, isMissing: false, isOut: isOut, in: saved([(id, "S")]),
+                              SchoolPageInput(files: other, season: nil, online: true, heldMs: 0)).model?.lead
+        }
+        XCTAssertEqual(lead(isOut: false), .loading)
+        XCTAssertEqual(lead(isOut: true), .cantReach(AppWords.cantReach))
+    }
+}

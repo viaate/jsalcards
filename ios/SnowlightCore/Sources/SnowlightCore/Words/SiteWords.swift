@@ -31,6 +31,8 @@ enum SiteWords {
     static let mapAttribution = ShownText("Map attribution")
     /// `copy.map.closePopup`
     static let mapClosePopup = ShownText("Close")
+    /// `flightsCopy.back`, as the chance's Why page has it.
+    static let back = ShownText(ChanceWords.back)
     /// `copy.legend.label`
     static let legendLabel = ShownText("Legend")
 

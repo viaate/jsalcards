@@ -17,25 +17,58 @@ public struct MapCardInput: Sendable {
     let closings: ClosingsFile?
     let predictions: PredictionsFile?
     let viewerZone: String?
-    let now: Int64
+    /// The moment it is made for, on the wall clock.
+    public let now: Int64
     let settled: Bool
+    let saysNothing: Bool
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock); `settled`
-    /// whether the first reads of the live files have ended.
-    public init(closings: ClosingsFile?, predictions: PredictionsFile?, zone: Data, now: Int64, settled: Bool) {
+    /// whether the first reads of the live files have ended; `saysNothing` whether what is held may say
+    /// that nothing is on file (State/FilesFromBefore.swift).
+    public init(closings: ClosingsFile?, predictions: PredictionsFile?, zone: Data, now: Int64, settled: Bool, saysNothing: Bool = true) {
         self.closings = closings
         self.predictions = predictions
         self.viewerZone = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
         self.now = now
         self.settled = settled
+        self.saysNothing = saysNothing
     }
 
-    init(closings: ClosingsFile?, predictions: PredictionsFile?, viewerZone: String?, now: Int64, settled: Bool) {
+    init(closings: ClosingsFile?, predictions: PredictionsFile?, viewerZone: String?, now: Int64, settled: Bool, saysNothing: Bool = true) {
         self.closings = closings
         self.predictions = predictions
         self.viewerZone = viewerZone
         self.now = now
         self.settled = settled
+        self.saysNothing = saysNothing
+    }
+
+    /// My School's model of any school, from these files alone.
+    func model(of record: SchoolRecord) -> MySchoolModel {
+        return mySchoolModel(MySchoolInput(
+            closings: closings,
+            predictions: predictions,
+            season: nil,
+            school: record.index,
+            record: record,
+            schoolZone: toldSchoolZone(predictions, record: record),
+            viewerZone: viewerZone,
+            now: now
+        ))
+    }
+
+    /// What My School leads with, as far as it may be said yet: until the first reads have ended only a
+    /// posted status is, as there (State/LiveRun.swift), and not that nothing is on file while what is
+    /// held is of before the app was away.
+    func lead(of model: MySchoolModel) -> MySchoolModel.Lead {
+        switch model.lead {
+        case .posted:
+            return model.lead
+        case .nothing:
+            return settled && saysNothing ? model.lead : MySchoolModel.Lead.loading
+        case .other, .chance, .cantReach, .loading, .held:
+            return settled ? model.lead : MySchoolModel.Lead.loading
+        }
     }
 }
 
@@ -133,7 +166,12 @@ public struct MapCardOffers: Equatable, Sendable {
     public let asSaved: ShownText?
 
     public init(_ card: MapCard, in schools: ChosenSchools) {
-        guard let school = card.row?.school else {
+        self.init(card.row?.school, in: schools)
+    }
+
+    /// The same, for the school whose page is open (Screens/SchoolPage.swift).
+    init(_ school: HomeSchool?, in schools: ChosenSchools) {
+        guard let school = school else {
             opens = nil
             asHome = nil
             asSaved = nil
@@ -150,36 +188,20 @@ public struct MapCardOffers: Equatable, Sendable {
 /// The card of a school whose record is had.
 public func mapCard(_ record: SchoolRecord, at place: MapPlace, _ input: MapCardInput) -> MapCard {
     let named = SchoolLines.schoolName(record)
-    let model = mySchoolModel(MySchoolInput(
-        closings: input.closings,
-        predictions: input.predictions,
-        season: nil,
-        school: record.index,
-        record: record,
-        schoolZone: toldSchoolZone(input.predictions, record: record),
-        viewerZone: input.viewerZone,
-        now: input.now
-    ))
+    let model = input.model(of: record)
     return MapCard(
         name: named?.name,
         campus: named?.campus,
         place: SchoolLines.townAndDistrict(record),
-        says: says(model, settled: input.settled),
+        says: says(model, input.lead(of: model)),
         row: PickLines.row(record, at: place),
         nextChange: model.nextChange
     )
 }
 
-/// What My School leads with, as the card says it. Until the first reads have ended only a posted
-/// status is said, as there (State/LiveRun.swift).
-private func says(_ model: MySchoolModel, settled: Bool) -> MapCard.Says {
-    if case .posted(let shown) = model.lead {
-        return posted(shown.status, shown.spoken, shown.fact, shown.day, shown.posted)
-    }
-    guard settled else {
-        return MapCard.Says.loading
-    }
-    switch model.lead {
+/// What My School leads with, as the card says it.
+private func says(_ model: MySchoolModel, _ lead: MySchoolModel.Lead) -> MapCard.Says {
+    switch lead {
     case .posted(let shown):
         return posted(shown.status, shown.spoken, shown.fact, shown.day, shown.posted)
     case .other(let shown):

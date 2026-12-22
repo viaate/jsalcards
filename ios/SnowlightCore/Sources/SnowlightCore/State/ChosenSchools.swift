@@ -209,6 +209,14 @@ public struct ChosenSchools: Equatable, Sendable {
         said[row.school.id] = Said(name: name, place: place)
     }
 
+    /// A saved school as the row it was picked by, without its place on the map; nil where nothing was kept.
+    func row(of school: HomeSchool) -> PickRow? {
+        guard let kept = said[school.id], let name = PickLines.kept(kept.name) else {
+            return nil
+        }
+        return PickRow(school: school, name: [NameRun(text: name, strong: false)], place: PickLines.kept(kept.place))
+    }
+
     /// A saved school's name and place as they were shown when it was picked, or nil.
     func said(of school: HomeSchool) -> Said? {
         return said[school.id]

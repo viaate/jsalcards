@@ -59,7 +59,7 @@ enum PickLines {
 
     /// A school as a row the search would have found, from its record: for one tapped on the map
     /// (Screens/MapCard.swift). Nil where the record has no shown name, or no id the app keeps.
-    static func row(_ record: SchoolRecord, at spot: MapPlace) -> PickRow? {
+    static func row(_ record: SchoolRecord, at spot: MapPlace?) -> PickRow? {
         guard let shown = record.shown, let id = parseSchoolId(record.id), id == record.id else {
             return nil
         }

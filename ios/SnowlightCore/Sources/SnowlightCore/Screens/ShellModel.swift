@@ -44,9 +44,9 @@ public struct PlainScreenModel: Equatable, Sendable {
     public let title: ShownText
 }
 
-/// The search screen: the prompt in its empty field, and the words of what a tap on a school
-/// offers there (Settings' own words for the same: the drawing has no other). What is found is its own
-/// value (PickResults), since it changes as one types.
+/// The search screen: the prompt in its empty field, and the words of what makes a school the home
+/// school, on its page and on its card (Settings' own words for the same: the drawing has no other). What
+/// is found is its own value (PickResults), since it changes as one types.
 public struct SearchModel: Equatable, Sendable {
     public let prompt: ShownText
 }
@@ -55,11 +55,6 @@ extension SearchModel {
     /// Offered for a school that is not the home school: it becomes the home school.
     public static var asHome: ShownText {
         return AppWords.homeSchoolOpensFirst
-    }
-
-    /// Offered for a school that is not saved, while there is room: it is saved.
-    public static var asSaved: ShownText {
-        return AppWords.addASchool
     }
 }
 

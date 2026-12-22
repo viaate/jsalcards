@@ -1,0 +1,272 @@
+import Foundation
+import XCTest
+@testable import SnowlightCore
+
+/// Which record of a school besides the home school is read next (State/RecordRun.swift), on a fake clock
+/// and with made-up files.
+final class RecordRunTests: XCTestCase {
+    typealias Object = [String: Any]
+
+    private static let edition: Object = ["generated_on": "2026-09-24", "schools": 600, "districts": 2]
+    private static let nextEdition: Object = ["generated_on": "2026-12-01", "schools": 600, "districts": 2]
+    private let a = HomeSchool(id: "010000000001")
+    private let b = HomeSchool(id: "010000000002")
+    /// In the second shard.
+    private let c = HomeSchool(id: "020000000001")
+    private let absent = HomeSchool(id: "010000000009")
+
+    private var run = RecordRun()
+    private var clock: Int64 = 0
+    /// The addresses asked for, in order, by their last part; "list" and "list anew" for the site's list.
+    private var asked: [String] = []
+
+    override func setUp() {
+        super.setUp()
+        run = RecordRun()
+        clock = 0
+        asked = []
+    }
+
+    private var now: LiveMoment {
+        return LiveMoment(wall: LiveRunTests.start + clock, monotonic: clock)
+    }
+
+    private func stamp(_ edition: Object) -> DirectoryStamp {
+        return DirectoryStamp(generatedOn: edition["generated_on"] as? String ?? "", schools: 600, districts: 2)
+    }
+
+    private func bytes(_ file: Object) -> Data {
+        return (try? JSONSerialization.data(withJSONObject: file)) ?? Data()
+    }
+
+    /// What the site sends for an ask, in an edition of its directory.
+    private func sent(_ ask: RecordAsk, _ edition: Object) -> Data {
+        guard case .site(let file) = ask.source else {
+            return bytes(["schema_version": 1, "directory": edition, "files": ["schools/details/index.json": "schools/details/index.0123456789.json"]])
+        }
+        let name = file.address.lastPathComponent
+        if name.hasPrefix("index") {
+            return bytes(["schema_version": 1, "directory": edition, "shards": 2, "first_ids": ["010000000001", "020000000001"],
+                          "files": ["0.0123456789.json", "1.0123456789.json"]])
+        }
+        let isFirst = name.hasPrefix("0")
+        let ids = isFirst ? [a.id, b.id] : [c.id]
+        let rows: [[Any]] = ids.map { id in
+            [id, "Synthetic Middle School", 0, 0, "0000001", "Synthetic District One", NSNull(), NSNull(), "GA", NSNull(), NSNull(), "06", "08", NSNull(), NSNull(), [Any]()]
+        }
+        return bytes(["schema_version": 1, "directory": edition, "first": isFirst ? 0 : 256, "rows": rows,
+                      "shown": ids.map { _ in ["Synthetic Middle School", "Synthetic District One"] }])
+    }
+
+    /// Steps and answers until there is nothing to start now; gives the wait it then says. `answers` false
+    /// is a phone that reaches nothing.
+    @discardableResult
+    private func drive(_ edition: Object = edition, answers: Bool = true) -> Int64? {
+        for _ in 0..<40 {
+            let step = run.step(at: now)
+            guard let ask = step.ask else {
+                return step.wake
+            }
+            XCTAssertNil(step.wake)
+            XCTAssertNil(run.step(at: now).ask, "one read at a time")
+            switch ask.source {
+            case .files(let again):
+                asked.append(again ? "list anew" : "list")
+            case .site(let file):
+                asked.append(file.address.lastPathComponent)
+            case .live:
+                XCTFail("a live file is the home school's run's to read")
+            }
+            clock += 100
+            run.ended(ask, answers ? ask.decode(sent(ask, edition)) : nil, at: now)
+        }
+        XCTFail("the reads never end")
+        return nil
+    }
+
+    private static let whole = ["list", "index.0123456789.json"]
+
+    // -------------------------------------------------------------------------------------------
+
+    /// The list, the index, and one read for the schools of one shard; then nothing more is read.
+    func testOneReadServesTheSchoolsOfOneShard() throws {
+        run.want([a, b, c])
+        XCTAssertNil(drive(), "nothing is read behind another app")
+        XCTAssertEqual(asked, [])
+        run.front(true)
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, RecordRunTests.whole + ["0.0123456789.json", "1.0123456789.json"])
+        XCTAssertEqual(Set(run.records.keys), [a, b, c])
+        XCTAssertEqual(try XCTUnwrap(run.record(of: c)).index, 256)
+        XCTAssertEqual(run.record(of: TappedSchool(index: 1, directory: stamp(RecordRunTests.edition), place: MapPlace(lat: 0, lon: 0)))?.id, b.id)
+        XCTAssertNil(run.record(of: TappedSchool(index: 1, directory: stamp(RecordRunTests.nextEdition), place: MapPlace(lat: 0, lon: 0))))
+        run.want([a])
+        run.front(false)
+        run.front(true)
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked.count, 4, "a record had is read no more")
+    }
+
+    /// No school, no read; and none for one whose record another reader has brought.
+    func testNothingIsReadThatIsNotAskedFor() throws {
+        run.front(true)
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, [])
+        var other = RecordRun()
+        other.want([a])
+        other.front(true)
+        swap(&run, &other)
+        drive()
+        let record = try XCTUnwrap(run.record(of: a))
+        asked = []
+        swap(&run, &other)
+        run.took(record)
+        run.want([a])
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(run.record(of: a), record)
+    }
+
+    /// With no network: from the list anew at once, then 1, 2, 4 seconds and so on, at most 30.
+    func testTriesGrowApart() {
+        run.want([a])
+        run.front(true)
+        var waits: [Int64?] = [drive(answers: false)]
+        XCTAssertEqual(asked, ["list", "list anew"])
+        XCTAssertTrue(run.isOut(a))
+        XCTAssertFalse(run.isMissing(a))
+        for _ in 0..<6 {
+            clock += waits.last.flatMap { $0 } ?? 0
+            waits.append(drive(answers: false))
+        }
+        XCTAssertEqual(waits, [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000])
+        XCTAssertEqual(asked.filter { $0 == "list anew" }.count, 7)
+        // Back in front, or online, at once; and what it brings ends the waits.
+        run.front(false)
+        run.front(true)
+        XCTAssertEqual(drive(answers: false), 1_000)
+        run.online()
+        XCTAssertNil(drive())
+        XCTAssertNotNil(run.record(of: a))
+        XCTAssertFalse(run.isOut(a))
+    }
+
+    /// An index kept since another school was asked for may name files a newer deploy has replaced.
+    func testAKeptIndexThatFailsIsReadAnewAtOnce() {
+        run.want([a])
+        run.front(true)
+        drive()
+        asked = []
+        run.want([a, c])
+        let step = run.step(at: now)
+        guard let ask = step.ask else {
+            return XCTFail("the shard is asked for")
+        }
+        run.ended(ask, nil, at: now)
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, ["list anew", "index.0123456789.json", "1.0123456789.json"])
+        XCTAssertNotNil(run.record(of: c))
+    }
+
+    /// A school the kept list does not have is missing only by a list read anew, and is then left alone
+    /// until a live file is of another directory, or a person asks.
+    func testAMissingSchool() {
+        run.want([absent])
+        run.front(true)
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, RecordRunTests.whole + ["0.0123456789.json", "list anew", "index.0123456789.json", "0.0123456789.json"])
+        XCTAssertTrue(run.isMissing(absent))
+        XCTAssertFalse(run.isOut(absent))
+        run.live(of: [stamp(RecordRunTests.edition)])
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked.count, 6)
+        run.lookAgain(for: absent)
+        XCTAssertFalse(run.isMissing(absent))
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked.count, 9)
+        XCTAssertTrue(run.isMissing(absent))
+        run.live(of: [stamp(RecordRunTests.nextEdition)])
+        XCTAssertNil(drive(RecordRunTests.nextEdition))
+        XCTAssertEqual(asked.count, 12)
+        XCTAssertTrue(run.isMissing(absent))
+        // One that is had, and that the home school's run says is lost, is looked for all the same; found, that
+        // is said until it is asked for once more.
+        XCTAssertFalse(run.isFound(a))
+        run.want([a])
+        drive(RecordRunTests.nextEdition)
+        XCTAssertFalse(run.isFound(a), "nobody asked for it again")
+        run.lookAgain(for: a)
+        XCTAssertNil(run.record(of: a))
+        XCTAssertNil(drive(RecordRunTests.nextEdition))
+        XCTAssertTrue(run.isFound(a))
+        XCTAssertNotNil(run.record(of: a))
+        // An id before every shard's first is in none, and costs no shard.
+        let before = HomeSchool(id: "000000000001")
+        asked = []
+        run.want([before])
+        XCTAssertNil(drive(RecordRunTests.nextEdition))
+        XCTAssertEqual(asked, ["list anew", "index.0123456789.json"])
+        XCTAssertTrue(run.isMissing(before))
+    }
+
+    /// A live file of another edition: the record is read again at once, and stands until then; while the
+    /// site still serves the edition before, a minute later and twice as long each time.
+    func testANewEdition() throws {
+        run.want([a])
+        run.front(true)
+        drive()
+        run.live(of: [stamp(RecordRunTests.edition), stamp(RecordRunTests.edition)])
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked.count, 3)
+        asked = []
+        run.live(of: [stamp(RecordRunTests.nextEdition), stamp(RecordRunTests.edition)])
+        var waits: [Int64?] = [drive()]
+        XCTAssertEqual(asked, ["list anew"], "the list says it is still the edition before")
+        XCTAssertNotNil(run.record(of: a), "the record had stands")
+        for _ in 0..<5 {
+            clock += waits.last.flatMap { $0 } ?? 0
+            waits.append(drive())
+        }
+        XCTAssertEqual(waits, [60_000, 120_000, 240_000, 480_000, 600_000, 600_000])
+        clock += 600_000
+        asked = []
+        run.live(of: [stamp(RecordRunTests.nextEdition)])
+        XCTAssertNil(drive(RecordRunTests.nextEdition))
+        XCTAssertEqual(asked, ["list anew", "index.0123456789.json", "0.0123456789.json"])
+        XCTAssertEqual(try XCTUnwrap(run.record(of: a)).directory, stamp(RecordRunTests.nextEdition))
+    }
+
+    /// A school asked for while the site serves an older edition than the live files: its record is had in
+    /// that one, and looked for again as the others are.
+    func testASchoolAskedForBetweenTwoEditions() {
+        run.live(of: [stamp(RecordRunTests.nextEdition)])
+        run.want([a])
+        run.front(true)
+        XCTAssertEqual(drive(), 60_000)
+        XCTAssertNotNil(run.record(of: a))
+        run.want([a, c])
+        XCTAssertNotNil(drive(), "another school does not wait for the newer edition")
+        XCTAssertNotNil(run.record(of: c))
+    }
+
+    /// An answer that comes after the app was put away, or to another question, changes nothing; and a
+    /// file that is not what was asked for brings nothing.
+    func testLateAndWrongAnswers() throws {
+        run.want([a])
+        run.front(true)
+        let first = try XCTUnwrap(run.step(at: now).ask)
+        run.front(false)
+        run.ended(first, first.decode(sent(first, RecordRunTests.edition)), at: now)
+        XCTAssertNil(run.step(at: now).ask)
+        run.front(true)
+        let second = try XCTUnwrap(run.step(at: now).ask)
+        XCTAssertEqual(second.source, .files(again: false), "one cut off is no try")
+        XCTAssertNil(second.decode(Data("[]".utf8)))
+        XCTAssertNil(second.decode(Data("<html>".utf8)))
+        run.ended(second, second.decode(sent(second, RecordRunTests.edition)), at: now)
+        let index = try XCTUnwrap(run.step(at: now).ask)
+        run.ended(index, index.decode(sent(index, RecordRunTests.nextEdition)), at: now)
+        XCTAssertNil(drive(), "an index of another directory than the list's is read anew")
+        XCTAssertEqual(asked, ["list anew", "index.0123456789.json", "0.0123456789.json"])
+    }
+}
