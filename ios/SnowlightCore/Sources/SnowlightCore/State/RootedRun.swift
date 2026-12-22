@@ -122,6 +122,12 @@ public struct RootedRun {
         return run.record
     }
 
+    /// Whether this launch's own first reads have ended, whatever the phone's copies say meanwhile
+    /// (`LiveRun.settled`).
+    public var settled: Bool {
+        return run.settled
+    }
+
     /// Whether the site's directory, read whole, has no school with the id shown.
     public var schoolGone: Bool {
         return run.schoolGone

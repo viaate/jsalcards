@@ -424,6 +424,14 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(ahead.read(.live(.closings))?.copy.made, parseInstant("2027-01-12T11:55:30Z"))
     }
 
+    /// The made-up district's predictions file, made at this moment, of this directory.
+    private func chances(_ at: String, edition: LiveRunTests.Object = LiveRunTests.edition) throws -> Data {
+        var file = try fixtures.tour("tour-chance", "predictions")
+        file["generated_at"] = at
+        file["directory"] = edition
+        return fixtures.bytes(file)
+    }
+
     /// A closings file kept from another directory than the record's says nothing of the school, and does not have
     /// the record read again: only a file read this launch does.
     func testACopyOfAnotherDirectorySaysNothing() throws {
@@ -634,6 +642,66 @@ final class KeptRunTests: XCTestCase {
         old.run(until: 5_000)
         XCTAssertEqual(old.step.model?.lead, .loading)
         XCTAssertNotNil(name(old))
+    }
+
+    /// What the game is told, as the root view tells it: whether this launch's own first reads have ended, whatever
+    /// leads My School meanwhile.
+    private func game(_ world: World) throws -> CallItModel {
+        let reads = CallItReads(
+            closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record, settled: world.run.settled
+        )
+        return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall)))
+    }
+
+    /// While My School is told from a copy and a read of this launch is still on its way, the rest of the app is
+    /// not told that the first reads have ended: the game asks nothing and says nothing, as with no copies at all.
+    func testTheGameWaitsForThisLaunchsOwnReads() throws {
+        for hasCopies in [true, false] {
+            for isClosingsSlow in [false, true] {
+                let phone = try chancePhone()
+                if !hasCopies {
+                    phone.files[.live(.closings)] = nil
+                    phone.files[.live(.predictions)] = nil
+                }
+                let world = try chanceLaunch(phone, later: 60_000)
+                world.replies["predictions"] = Reply(after: 30_000, says: .file(try chances("2027-01-12T11:55:30Z")))
+                if isClosingsSlow {
+                    world.replies["closings"] = Reply(after: 15_000, says: .file(closings("2027-01-12T11:55:30Z")))
+                }
+                world.watch = { world in
+                    XCTAssertEqual(world.run.settled, world.run.closings != nil && world.run.predictions != nil, "\(world.now)")
+                }
+                world.run(until: 5_000)
+                XCTAssertEqual(world.step.model?.lead == .chance, hasCopies)
+                XCTAssertFalse(world.run.settled)
+                XCTAssertNil(try game(world).question)
+                XCTAssertNil(try game(world).line)
+                world.run(until: 31_000)
+                XCTAssertTrue(world.run.settled)
+                XCTAssertNotNil(try game(world).line)
+            }
+        }
+        // With both reads failed they have ended, though the page still has the copy's chance.
+        let none = try chanceLaunch(try chancePhone(), later: 60_000)
+        none.replies = [:]
+        none.run(until: 5_000)
+        XCTAssertEqual(none.step.model?.lead, .chance)
+        XCTAssertTrue(none.run.settled)
+        XCTAssertEqual(try game(none).line, AppWords.cantReach)
+        // A status posted for the day waits for nothing of the chance, here as on the page.
+        let posted = try chanceLaunch(try chancePhone(), later: 60_000)
+        posted.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z", [closed("2027-01-12")])))
+        posted.replies["predictions"] = Reply(says: .never)
+        posted.run(until: 5_000)
+        XCTAssertTrue(posted.run.settled)
+        // With no record yet, or no school, no first reads have ended.
+        let empty = try chanceLaunch(LiveRunTests.Phone())
+        empty.replies["list"] = Reply(says: .never)
+        empty.run(until: 5_000)
+        XCTAssertFalse(empty.run.settled)
+        posted.show(nil)
+        posted.look()
+        XCTAssertFalse(posted.run.settled)
     }
 
     /// Only the chance still to come: the name, how new the closings file is and nothing of the day; the page

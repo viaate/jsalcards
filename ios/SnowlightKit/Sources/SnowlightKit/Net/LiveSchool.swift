@@ -36,6 +36,10 @@ final class LiveSchool: ObservableObject {
     /// (Shell/SchoolStore.swift).
     @Published private(set) var directory = DirectoryWord()
 
+    /// Whether this launch's own first reads have ended: what the map, the game and the other schools go by.
+    /// What leads `model` does not say so, since a page may be told from the phone's copies before they have.
+    @Published private(set) var settled: Bool = false
+
     /// Whether the phone is online, for the map's own update line.
     @Published private(set) var online: Bool = true
 
@@ -162,6 +166,9 @@ final class LiveSchool: ObservableObject {
         }
         if record != run.record {
             record = run.record
+        }
+        if settled != run.settled {
+            settled = run.settled
         }
         if directory != run.directory {
             directory = run.directory

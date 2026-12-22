@@ -136,8 +136,8 @@ public struct CallItReads: Equatable, Sendable {
     let record: SchoolRecord?
     let settled: Bool
 
-    /// `settled` is whether the screen's first reads have ended (My School no longer leads with
-    /// `loading`).
+    /// `settled` is whether this launch's own first reads have ended (`RootedRun.settled`), which a page told
+    /// from the phone's copies does not say.
     public init(closings: ClosingsFile?, predictions: PredictionsFile?, season: SeasonFile?, record: SchoolRecord?, settled: Bool) {
         self.closings = closings
         self.predictions = predictions

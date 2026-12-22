@@ -202,7 +202,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 537 today: 536 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 538 today: 537 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1932,7 +1932,9 @@ could do, so:
   where it is still the newest, from the moment the phone first had it, and only then may its line say
   "Live". Else it is gone, from the phone too: a newer file with nothing in it clears everything.
 - A copy speaks on My School alone. The map, the game, the other saved schools' rows and the look for a new
-  directory are handed only what this launch read.
+  directory are handed only what this launch read, and whether its own first reads have ended (`settled`, in
+  `State/LiveRun.swift` and `Net/LiveSchool.swift`). What leads My School does not tell them that: a chance from a copy may
+  stand there while both reads are on their way.
 - A copy that cannot be written takes the old one with it.
 
 **While the chance is on its way.** With the closings file read and no row in it for the day, a page that waits only for the

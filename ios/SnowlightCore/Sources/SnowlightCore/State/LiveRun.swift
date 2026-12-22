@@ -290,6 +290,11 @@ public struct LiveRun {
         return recordHeld
     }
 
+    /// Whether this launch's own first reads have ended, as at the last step: the page they alone give no longer
+    /// waits. The map, the game and the other schools go by this and not by what leads My School, which may
+    /// be told from the phone's copies while the reads are still on their way. False with no school.
+    public private(set) var settled: Bool = false
+
     /// Whether the site's directory, read whole, has no school with the id shown.
     public var schoolGone: Bool {
         return gone
@@ -933,6 +938,7 @@ public struct LiveRun {
 
     /// What My School shows at `now`.
     private mutating func shown(at now: LiveMoment, zone: Data) -> MySchoolModel? {
+        settled = false
         guard school != nil else {
             return nil
         }
@@ -940,13 +946,18 @@ public struct LiveRun {
         copyTurn = nil
         guard let record = recordHeld else {
             // Nothing can be said of a school whose record is not had.
-            return waitingModel(nil, settled: recordTried && hold.settled(at: now))
+            settled = recordTried && hold.settled(at: now)
+            return waitingModel(nil, settled: settled)
         }
         let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
+        let own = ownPage(record, viewerZone: viewer, at: now)
+        settled = own.lead != MySchoolModel.Lead.loading
         copies.listen(ended: hold.firstEnded.contains(.closings), began: hold.firstBegan[.closings], at: now)
-        if let page = copyPage(record, viewerZone: viewer, at: now) {
-            return page
-        }
+        return copyPage(record, viewerZone: viewer, at: now) ?? own
+    }
+
+    /// The page this launch's own reads give, the phone's copies aside.
+    private mutating func ownPage(_ record: SchoolRecord, viewerZone viewer: String?, at now: LiveMoment) -> MySchoolModel {
         let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: copies.predictions?.file)
         let model = mySchoolModel(input)
         switch model.lead {
