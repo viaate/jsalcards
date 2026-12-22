@@ -4,7 +4,8 @@
 // my location", the schools found and Continue, which makes the picked one the home school.
 //
 // Left out of the drawing, each as the lead ruled it (R36): the map picture and its pins (the
-// ground is M1's plain one; the map engine is the Map tab's), the school logos and the grades. On
+// ground is M1's plain one; the map engine is the Map tab's), the school logos and the grades; and
+// the app's icon beside the wordmark, which no asset of the kit holds. On
 // the closed Duo, Continue stays at the sheet's foot: the drawing puts it among the system's own
 // side controls, which the app does not draw.
 //
@@ -49,7 +50,9 @@ struct PickScreen: View {
                         .typeStyle(.wordmark)
                         .foregroundStyle(Color.token(.mapInk))
                         .padding(.leading, margin)
-                        .padding(.top, 12)
+                        // The draft's wordmark is centred 75 down the window, and on the closed
+                        // Duo 21 below the top inset.
+                        .padding(.top, isOutside ? 10 : 2)
                 }
                 sheet(model)
                     .padding(.top, CGFloat(rest) - top)

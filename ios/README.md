@@ -1108,19 +1108,21 @@ file out of form is refused whole and asked for again.
   no connection (`State/ChosenSchools.swift`). No status or chance is ever kept.
 
 **How it differs from the drawings**: no map picture and no pins behind the sheet, no school
-logos, no grades beside the town (the index holds none), and Settings' Alerts and the last row
-are not there yet. The drawing shows no keyboard: while one is up the sheet rises to the top and
-Continue steps aside. Continue waits, paler, until a school is tapped. On the closed Duo, Continue
-stays in the sheet, not among the system's side controls. The glass, lock, arrow, plus and grip
+logos, no app icon beside the wordmark, no grades beside the town (the index holds none), and
+Settings' Alerts and the last row are not there yet. The drawing shows no keyboard: while one is
+up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
+tapped. On the closed Duo, Continue stays in the sheet, not among the system's side controls. The glass, lock, arrow, plus and grip
 are the system's symbols. In Settings a school is held and dragged to change its place, swiped to
 delete it (the system's own word), or tapped to become the home school. In Search a tap offers the
 same two things in Settings' own words; a school's page comes later. A name the directory cut off
 in the middle of its last word is shown as written, where the site, which knows the fix from its
 build, drops the cut word.
 
-**Measured** on the site's real index (198,726 records) on a Linux server, Release: read and taken
-apart in about half a second, a search 0.5 ms at the median and 10 ms at most over 2,695 texts,
-every answer the same as the site's; 141,079 real names, each as the site shows it.
+**Measured** on the site's real index (198,726 records) on a busy Linux server, Release: read and
+taken apart in a third to half a second; the rows for a key pressed in 1.4 ms at the median and 15
+ms at most over 2,828 texts; the schools nearest a point in 1 ms; and on the main thread at most
+0.04 ms a key. The engine gave the site's own answer to all 2,695 texts asked of both, and each of
+141,079 real names read as the site shows it.
 
 The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
 the first school picked, over the golden family's made-up index); no other tour launch shows the
