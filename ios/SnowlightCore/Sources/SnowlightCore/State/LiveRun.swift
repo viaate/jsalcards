@@ -206,6 +206,9 @@ public struct LiveRun {
     private var hold = LiveHold()
     /// The phone's copies of the live files, each until the network has answered for it.
     private var copies = KeptHold()
+    /// Whether a read of the closings file has ended by itself, with an answer or a failure. One only given up says
+    /// nothing here: the wall clock alone may have run it past its time (`KeptRules`, rule 3).
+    private var closingsAnswered = false
     /// When the copies may next say something else by the clock alone, where they say nothing now.
     private var copyTurn: Int64?
     /// The read that last brought each file held.
@@ -434,11 +437,12 @@ public struct LiveRun {
 
     /// The network has answered for a file, with one or with the word that the one it was told of has not
     /// changed: the phone's copy is held as any file read before would be (`KeptRules`, rule 8), so that
-    /// one brought is taken only where it is newer. True where there was one.
+    /// one brought is taken only where it is newer. Beside a file, a copy made later than now is as none; one only
+    /// first had later than now, by a clock since set back, is still the newer of the two. True where there was one.
     private mutating func holdCopy(of file: LiveFile, unchanged: Bool, at now: LiveMoment) -> Bool {
         switch file {
         case .closings:
-            guard let copy = copies.takeClosings(), unchanged || !KeptRules.isAhead(held: copy.since.wall, made: copy.made, now: now.wall) else {
+            guard let copy = copies.takeClosings(), unchanged || !KeptRules.isAhead(held: copy.made ?? copy.since.wall, made: nil, now: now.wall) else {
                 return false
             }
             hold.hold(copy)
@@ -448,7 +452,7 @@ public struct LiveRun {
             }
             hold.hold(copy)
         case .predictions:
-            guard let copy = copies.takePredictions(), unchanged || !KeptRules.isAhead(held: copy.since.wall, made: copy.made, now: now.wall) else {
+            guard let copy = copies.takePredictions(), unchanged || !KeptRules.isAhead(held: copy.made ?? copy.since.wall, made: nil, now: now.wall) else {
                 return false
             }
             hold.hold(copy)
@@ -600,6 +604,7 @@ public struct LiveRun {
             return false
         }
         if asked || has(file) {
+            closingsAnswered = closingsAnswered || file == .closings
             close(file, how, asked: asked, at: now)
         }
         return stands || how == ReadEnd.newer
@@ -991,7 +996,7 @@ public struct LiveRun {
         let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
         let own = ownPage(record, viewerZone: viewer, at: now)
         settled = own.lead != MySchoolModel.Lead.loading
-        copies.listen(ended: hold.firstEnded.contains(.closings), began: hold.firstBegan[.closings], at: now)
+        copies.listen(ended: closingsAnswered, began: hold.firstBegan[.closings], at: now)
         return copyPage(record, viewerZone: viewer, at: now) ?? own
     }
 

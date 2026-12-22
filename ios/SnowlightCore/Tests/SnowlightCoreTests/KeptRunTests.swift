@@ -510,6 +510,29 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(ahead.read(.live(.closings))?.copy.made, parseInstant("2027-01-12T11:55:30Z"))
     }
 
+    /// The clock set back since a file was had, the file itself made before now, and a host that lags one file
+    /// behind: the phone's newer file stands, on the page and on the phone, and what it took back is not told as
+    /// live.
+    func testAClockSetBackAndAHostThatLags() throws {
+        let phone = LiveRunTests.Phone()
+        let first = try launch(phone, later: 3_600_000)
+        first.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:52:00Z")))
+        first.replies["predictions"] = Reply(says: .file(try chances("2027-01-12T11:52:00Z")))
+        first.run(until: 1_000)
+        XCTAssertEqual(first.run.predictions?.generatedAt, "2027-01-12T11:52:00Z")
+        let kept = phone.files
+        let world = try launch(phone)
+        world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:50:00Z", [closed("2027-01-12")])))
+        world.replies["predictions"] = Reply(says: .file(try chances("2027-01-12T11:50:00Z")))
+        let pages = Pages(world)
+        world.run(until: 50_000)
+        XCTAssertNil(pages.firstPosted)
+        XCTAssertEqual(world.run.closings?.generatedAt, "2027-01-12T11:52:00Z")
+        XCTAssertEqual(world.run.predictions?.generatedAt, "2027-01-12T11:52:00Z")
+        XCTAssertEqual(phone.files[.live(.closings)], kept[.live(.closings)])
+        XCTAssertEqual(phone.files[.live(.predictions)], kept[.live(.predictions)])
+    }
+
     /// The made-up district's predictions file, made at this moment, of this directory.
     private func chances(_ at: String, edition: LiveRunTests.Object = LiveRunTests.edition) throws -> Data {
         var file = try fixtures.tour("tour-chance", "predictions")
@@ -556,9 +579,29 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(world.run.closings?.generatedAt, "2027-01-12T11:55:30Z")
     }
 
-    /// A clock set ahead opens nothing: the 4 s are the phone's own. Put away and back before they are over,
-    /// they start again with the read.
+    /// A clock set ahead opens nothing: the 4 s are the phone's own.
     func testTheFourSecondsAreTheReadsOwn() throws {
+        let world = try launch(try usedPhone(), later: 60_000)
+        for name in ["closings", "predictions", "season"] {
+            world.replies[name] = Reply(says: .never)
+        }
+        world.run(until: 1_000)
+        world.wallFrom += 10_000
+        world.look()
+        XCTAssertNil(world.step.model?.posted)
+        // Nor does one set so far ahead that the read is given up for its time, and another begun.
+        world.wallFrom += 21_000
+        world.look()
+        XCTAssertEqual(world.times("closings").count, 1)
+        world.run(until: 3_900)
+        XCTAssertGreaterThan(world.times("closings").count, 1)
+        XCTAssertNil(world.step.model?.posted)
+        world.run(until: 4_010)
+        XCTAssertNotNil(world.step.model?.posted)
+    }
+
+    /// Put away and back before the 4 s are over, they start again with the read.
+    func testTheFourSecondsStartAgainWithTheRead() throws {
         let world = try launch(try usedPhone(), later: 60_000)
         for name in ["closings", "predictions", "season"] {
             world.replies[name] = Reply(says: .never)

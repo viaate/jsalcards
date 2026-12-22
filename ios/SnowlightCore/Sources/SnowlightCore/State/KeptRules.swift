@@ -12,7 +12,8 @@ import Foundation
 //      or a failure, or has gone on for 4 s (`maySpeak`), as the site's worker gives its copy of that file only
 //      when the network has not answered in that time (config.ts `LIVE_TIMEOUT_SECONDS`). A status that was
 //      taken back is then not shown on every launch until the read lands. The 4 s are counted on the
-//      clock that only moves forward, so a wall clock set ahead opens nothing.
+//      clock that only moves forward, and a read given up for its time says nothing here, so a wall clock set
+//      ahead opens nothing.
 //   4. A copy is never "Live" (`heldMs`): the page tells it with its age, "Updated 6:50 AM" or "Offline ·
 //      Updated 6:50 AM", in the same frame, and where no age can be told nothing is.
 //   5. A copy never says that nothing is posted (`mayLead`), which is stricter than the site: something may
@@ -23,7 +24,9 @@ import Foundation
 //      its day is not to be trusted.
 //   8. Once the network answers for a file, its copy is the file held where it is still the newest, by the
 //      rule of any file read, with the moment it was first had (`since`); else it is gone. So a newer closings
-//      file with nothing in it clears everything, on the page and on the phone.
+//      file with nothing in it clears everything, on the page and on the phone. Beside a file, only a copy made
+//      later than now is as none (rule 7): one first had later than now, by a clock since set back, is
+//      still the newer of the two, and an older file from a host that lags does not take its place.
 //   9. No chance is told before rule 3 lets a copy speak, and none 90 minutes after its file was made (`isOver`,
 //      the site's `PREDICTIONS_FRESH_MS`), by the wall clock and by the one that only moves forward: a clock set
 //      back while the app runs makes no chance young again.
@@ -49,7 +52,7 @@ enum KeptRules {
         return now - held >= recordAge || held > now
     }
 
-    /// Whether copies may speak: the first read of the closings file has `ended`, or began 4 s ago (rule 3).
+    /// Whether copies may speak: the first read of the closings file has `ended` by itself, or began 4 s ago (rule 3).
     static func maySpeak(ended: Bool, began: LiveMoment?, now: LiveMoment) -> Bool {
         return ended || began.map { now.monotonic - $0.monotonic >= wait } ?? false
     }

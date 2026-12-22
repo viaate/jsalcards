@@ -54,7 +54,8 @@ struct KeptHold: Equatable {
         return predictions
     }
 
-    /// Where the first read of the closings file stands: `began` for one on its way.
+    /// Where the first read of the closings file stands: whether it has `ended` with an answer or a failure of its
+    /// own, and when it `began`.
     mutating func listen(ended: Bool, began: LiveMoment?, at now: LiveMoment) {
         maySpeak = maySpeak || KeptRules.maySpeak(ended: ended, began: began, now: now)
     }

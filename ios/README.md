@@ -202,7 +202,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 541 today: 540 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 543 today: 542 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1918,8 +1918,8 @@ so stands under the school's name.
 Updated 6:50 AM". A status told from a copy that is wrong on a school morning is the worst this app
 could do, so:
 
-- No status comes from a copy until this launch's first read of the closings file has ended, or has gone on for
-  4 s on the clock that only moves forward. The site's worker does the same with its copy (`LIVE_TIMEOUT_SECONDS`).
+- No status comes from a copy until this launch's first read of the closings file has ended, with an answer or a failure, or has gone on for
+  4 s on the clock that only moves forward. A read given up because the wall clock was set ahead does not count as ended. The site's worker does the same with its copy (`LIVE_TIMEOUT_SECONDS`).
   Until then the page waits, under the school's name.
 - The age is on the screen in the same frame and is never "Live"; where no age can be told (the phone's zone
   has no clock here), nothing is.
@@ -1931,7 +1931,9 @@ could do, so:
   was set back, or was ahead then.
 - When the network answers for the file, by the word that nothing changed or by a file, the copy is the file held
   where it is still the newest, from the moment the phone first had it, and only then may its line say
-  "Live". Else it is gone, from the phone too: a newer file with nothing in it clears everything.
+  "Live". Else it is gone, from the phone too: a newer file with nothing in it clears everything. Which of the two is
+  newer goes by when each was made, so a copy first had by a clock since set back still stands against an older file from a
+  host that lags.
 - A copy speaks on My School alone. The map, the game, the other saved schools' rows and the look for a new
   directory are handed only what this launch read, and whether its own first reads have ended (`settled`, in
   `State/LiveRun.swift` and `Net/LiveSchool.swift`). What leads My School does not tell them that: a chance from a copy may
