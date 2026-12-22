@@ -122,6 +122,13 @@ const THIS_MACHINE = 'ThisMachineTests.swift';
  */
 const JUDGE_STOPS = 'ios/SnowlightCore/Tests/SnowlightCoreTests/JSONReadTestsAppleStops.swift';
 const JUDGE_PLATFORM = '#if canImport(Darwin)\nlet judgeReadsNumbersWithApplesStrtod = true\n#else\nlet judgeReadsNumbersWithApplesStrtod = false\n#endif\n';
+/**
+ * The Bool of that form, which would let any test leave itself out on the Mac: named in JUDGE_STOPS
+ * and, to pick between two values alone (`? :`), in the file of the judge's own tests, nowhere else.
+ */
+const JUDGE_TESTS = 'ios/SnowlightCore/Tests/SnowlightCoreTests/JSONReadTests.swift';
+const JUDGE_ASKED = /(?<![A-Za-z0-9_])judgeReadsNumbersWithApplesStrtod(?![A-Za-z0-9_])/;
+const JUDGE_ASKED_BUT_TO_PICK = /(?<![A-Za-z0-9_])judgeReadsNumbersWithApplesStrtod(?! \? )/;
 const WORKFLOWS = '.github/workflows/';
 
 /** (g) The map engine (M3 2.1): imported and named only in these two kit folders. */
@@ -1308,6 +1315,11 @@ function checkTree(files, banned) {
       const asked = path === JUDGE_STOPS ? swift.code.replace(JUDGE_PLATFORM, '\n'.repeat(5)) : swift.code;
       for (const found of matches(asked, /^[ \t]*#(?:if|elseif)(?![A-Za-z0-9_])/m)) {
         hit('tests.skip', path, found.line, 'a test file with #if: the same tests must run on Linux and on macOS');
+      }
+      if (path !== JUDGE_STOPS) {
+        for (const found of matches(swift.code, path === JUDGE_TESTS ? JUDGE_ASKED_BUT_TO_PICK : JUDGE_ASKED)) {
+          hit('tests.skip', path, found.line, `${found.text}: a test that asks which platform it runs on, and so may leave itself out there`);
+        }
       }
     }
   }
@@ -2526,6 +2538,9 @@ const SAMPLES = [
   // else of the platform asked, and no test left out or uncounted.
   { name: 'an exit test in another test file', rules: ['tests.device', 'tests.import'], files: [['ios/SnowlightCore/Tests/SnowlightCoreTests/OtherStopsTests.swift', judgeStops()]] },
   { name: 'the platform asked in another test file', rules: ['tests.skip'], files: [[TEST_FILE, `${JUDGE_PLATFORM}${test('_ = 1')}`]] },
+  { name: "the exit tests' Bool asked in another test file", rules: ['tests.skip'], files: [[TEST_FILE, test('if judgeReadsNumbersWithApplesStrtod { return }')]] },
+  { name: "the exit tests' Bool used to end a test of the judge early", rules: ['tests.skip', 'tests.count'], files: [[JUDGE_TESTS, test('if judgeReadsNumbersWithApplesStrtod { return }')]] },
+  { name: "the exit tests' Bool held under another name in the judge's tests", rules: ['tests.skip', 'tests.count'], files: [[JUDGE_TESTS, test('let onApple = judgeReadsNumbersWithApplesStrtod\n        if onApple { return }')]] },
   { name: 'a process started by hand in the file of the exit tests', rules: ['tests.device'], files: [[JUDGE_STOPS, judgeStops('Process().launch()')]] },
   { name: 'a path of the machine in the file of the exit tests', rules: ['tests.device'], files: [[JUDGE_STOPS, judgeStops('let zone = "/etc/localtime"')]] },
   { name: 'a test kept from one platform in the file of the exit tests', rules: ['tests.skip'], files: [[JUDGE_STOPS, `${judgeStops()}#if canImport(Darwin)\nstruct More {\n    @Test func testMore() {}\n}\n#endif\n`]] },

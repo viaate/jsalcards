@@ -157,8 +157,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
-   Apple's, and so in which process it is handed those seven numbers. The same rows are judged
-   on every machine.
+   Apple's, and so in which process it is handed those seven numbers. No other test file may
+   name that Bool but `JSONReadTests.swift`, and that one only to pick between two values, so no
+   test can leave itself out on the Mac by it. The same rows are judged on every machine.
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
 8. **The picture tour is debug code.** Everything under `Tour/` is inside one `#if DEBUG`
@@ -1405,7 +1406,11 @@ the second of these bugs too (below). So the same was asked of Apple's, built on
 published source with its assertions on: 1,500,003 more such numbers, 1,458,123 of them of 16 to 19
 significant digits, in all 2,044 binades from 1e-307's to the largest Double's, of both signs,
 written as the reader hands them, against answers worked out exactly in Python: none wrong, none
-stopped. So no phone's runtime is handed a number its parser is not right on.
+stopped. Nor was any of 1,208,860 others, of 1 to 19 digits at random, as a Double's shortest form
+has them, or next to either end of that range, against Python's own `float`. That source file is
+the same, byte for byte, in all six releases of Libc Apple has published from 1698.100.8 to
+1752.120.2, and the Mac jobs' macOS 26.7.3 and 27.0.1 both stop at the same line of it (below). So
+no number is known that the reader hands a phone's runtime and its parser is not right on.
 Every other number, of more than 19 significant digits or below 1e-307, the reader works out
 itself, exactly, with no raw memory and no C library (`LongDecimal`, the way Go's strconv reads the
 numbers its fast paths cannot, in the reader's own words and code): it keeps the first 800
