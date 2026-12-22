@@ -50,8 +50,8 @@ time itself: at the foot of its Settings, and at the top of My School in its las
 
 To renew it, plug the phone in, unlock it and ask the lead to run the script again, before that day
 or after it. Each time, Xcode makes a new profile, good for 7 more days, and the script says the new
-day. (To get one, it moves the old profile of this app, and of no other, into a folder beside it on
-the Mac. It deletes nothing.) Your schools and the choices you made in the app stay.
+day. (To get one, it moves the old profiles of this app and its test widget, and of no other app, into a
+folder beside them on the Mac. It deletes nothing.) Your schools and the choices you made in the app stay.
 
 If the script ends with "Xcode got no new profile", the app is on the phone but the day has not
 moved. The same line says why and what to do. Most often you sign in to Xcode again (step 2 above).

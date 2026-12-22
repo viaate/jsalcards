@@ -1749,7 +1749,9 @@ bash ios/tools/phone.sh --no-widget  # the app alone, the widget's proof not tri
    holds (`~/Library/Developer/Xcode/UserData/Provisioning Profiles`, and the place before Xcode 16,
    `~/Library/MobileDevice/Provisioning Profiles`) and moves those of this app's own identifier, the
    team and the separate identifier letter for letter, into a dated folder beside it
-   (`Provisioning Profiles moved by Snowlight/<day and time>`), which it says. It deletes none and
+   (`Provisioning Profiles moved by Snowlight/<day and time>`), which it says. Where the widget's proof is
+   tried it moves the proof's own profile too, the same identifier with `.widget` after it, letter for
+   letter (lead ruling R40): made on an earlier day it would end before the app's. It deletes none and
    touches no other app's. Where the app does not reach the phone, they go back. Where Xcode gets no
    new one (Apple not reached, the account's session over), the one moved aside goes back and the app
    is built with it (its log is `build-old-profile.log`; `build.log` keeps the reason). The script
@@ -1757,9 +1759,8 @@ bash ios/tools/phone.sh --no-widget  # the app alone, the widget's proof not tri
    over the sentence that has the owner sign in again in Xcode, since no further run could move the
    day until then; for a Mac that did not get through, to run it again once it is online. Whether
    Apple gives a free account a whole new 7 days each time is for the Mac to show: the script reads
-   the end from the built app and says so where it is less than 6 days off. The widget's proof has a
-   profile of its own, which stays where it is (R39 names this app's own alone): where that one ends
-   before the app's, the script says its day too.
+   the end from the built app and says so where it is less than 6 days off. Where the
+   widget's profile ends before the app's all the same, the script says its day too.
 7. **The form with the widget's proof, tried first** ("The widget's proof" below).
 8. **The build:** `xcodebuild build` for the phone (`platform=iOS,id=...`) with
    `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`: automatic signing with

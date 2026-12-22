@@ -23,8 +23,8 @@
 # checks that twice before anything reaches the phone. A free Apple Account's install stops
 # opening when its profile ends, 7 days after Xcode made it; the script says the day. Xcode keeps
 # the profile on the Mac and would sign with it again, and the day would stay where it was: so an
-# install first moves this app's own cached profile, and no other, into a dated folder beside
-# Xcode's (it deletes nothing, and puts it back where the app does not reach the phone).
+# install first moves this app's own cached profile and its widget's, and no other, into a dated folder
+# beside Xcode's (it deletes nothing, and puts them back where the app does not reach the phone).
 #
 # The app goes on the phone in one of two forms: with the proof of a widget in it, an extension that
 # shows the app's name and an app group (project-widget.yml, Widget/), or alone (project.yml). The one
@@ -102,6 +102,9 @@ DEVICE_NAME=""
 # This app's own profiles moved out of Xcode's folder by this run, "from<tab>to" a line; and
 # whether the app has reached the phone since, after which they stay where they were moved.
 MOVED=""
+# Whether one of them is the app's own, not only its widget's: only that one can be of use where
+# Xcode gets no new one for the app.
+MOVED_APP=0
 INSTALLED=0
 TAB=$(printf '\t')
 # The derived data: CI's own folder when there is one (the app job's packages are resolved there).
@@ -135,6 +138,7 @@ put_back() {
 $MOVED
 EOF
   MOVED=""
+  MOVED_APP=0
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
@@ -750,36 +754,49 @@ profile_app() {
 }
 
 # fresh_profile: moves this app's own cached profiles into a dated folder beside Xcode's, so that
-# Xcode makes a new one, good for a whole 7 days. This app's own are those whose identifier is the
-# team and the separate identifier, letter for letter; every other profile stays where it is, one for
-# any app (*) too. The two places are Xcode 16's and later, and the one before it.
+# Xcode makes a new one, good for a whole 7 days; and, where the widget's proof is tried, the widget's
+# own, which would else end days before the app's. This app's own are those whose identifier is the
+# team and the separate identifier, letter for letter, and the widget's the same with .widget after it;
+# every other profile stays where it is, one for any app (*) too. The two places are Xcode 16's and
+# later, and the one before it.
 fresh_profile() {
-  local place="" file="" app="" stamp="" aside="" to="" count=0
+  local place="" file="" app="" stamp="" aside="" to="" count=0 of_widget=0 also="" widget="" what=""
+  if [ "$WIDGET" = 1 ]; then widget="$PHONE_ID.widget"; also=" or <team>.$widget"; fi
   stamp=$(date '+%Y-%m-%d %H.%M.%S')
   private
   for place in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
     aside="$place moved by Snowlight/$stamp"
-    note "in '$place', move each profile that is for <team>.$PHONE_ID (security cms -D, then plutil, say so), and no other, into '$aside'"
+    note "in '$place', move each profile that is for <team>.$PHONE_ID$also (security cms -D, then plutil, say so), and no other, into '$aside'"
     if [ "$DRY" = 1 ] || [ ! -d "$place" ]; then continue; fi
     count=0
+    of_widget=0
     for file in "$place"/*.mobileprovision; do
       if [ ! -f "$file" ] || [ -L "$file" ]; then continue; fi
       app=$(profile_app "$file")
-      if [ "$app" != "$TEAM.$PHONE_ID" ]; then continue; fi
+      if [ "$app" = "$TEAM.$PHONE_ID" ]; then what="this app's"
+      elif [ -n "$widget" ] && [ "$app" = "$TEAM.$widget" ]; then what="the widget's"
+      else continue; fi
       to="$aside/${file##*/}"
       if ! mkdir -p "$aside" || [ -e "$to" ] || ! mv "$file" "$to"; then
-        say "note: this app's cached profile could not be moved aside, so the day this install stops opening may stay as it was."
+        if [ "$what" = "this app's" ]; then
+          say "note: this app's cached profile could not be moved aside, so the day this install stops opening may stay as it was."
+        else
+          say "note: the widget's cached profile could not be moved aside, so the widget may stop before the app."
+        fi
         continue
       fi
       MOVED="$MOVED$file$TAB$to
 "
-      count=$((count + 1))
+      if [ "$what" = "this app's" ]; then MOVED_APP=1; count=$((count + 1)); else of_widget=$((of_widget + 1)); fi
     done
     if [ "$count" -gt 0 ]; then
       say "moved this app's own cached profile ($count) aside, so Xcode makes a new one for 7 days: $(hide "$aside")"
     fi
+    if [ "$of_widget" -gt 0 ]; then
+      say "moved the widget's own cached profile ($of_widget) aside, so the widget does not stop before the app: $(hide "$aside")"
+    fi
   done
-  if [ "$DRY" = 0 ] && [ -z "$MOVED" ]; then say "Xcode holds no cached profile of this app: it makes one."; fi
+  if [ "$DRY" = 0 ] && [ "$MOVED_APP" = 0 ]; then say "Xcode holds no cached profile of this app: it makes one."; fi
 }
 
 # --- Build, install, start -------------------------------------------------------------------
@@ -806,7 +823,7 @@ day_said() { date -r "$1" '+%A %B %e at %H:%M' 2>/dev/null | tr -s ' ' || true; 
 # The day the install stops opening: the end of the profile Xcode put in the app, in the
 # Mac's own time, or empty when it cannot be read; and whether that is a new profile's, 6 days off
 # or more (a new one has 7). The widget's proof has a profile of its own, which Xcode may have had
-# before: WIDGET_EXPIRES is its end where that is over an hour before the app's, else empty.
+# before where it could not be moved aside: WIDGET_EXPIRES is its end where that is over an hour before the app's, else empty.
 EXPIRES=""
 FRESH=1
 WIDGET_EXPIRES=""
@@ -923,7 +940,7 @@ why_old() {
   fi
 }
 
-# build_install: this app's cached profile moved aside; the app with the widget's proof tried; and
+# build_install: this app's cached profile moved aside, and its widget's; the app with the widget's proof tried; and
 # where that did not come to the phone, the app alone: the build for the phone, the pin, the
 # identifier and the profile's end read from the built app, then the install.
 APP=""
@@ -957,7 +974,7 @@ build_install() {
     # moved aside may have days left: the new version of the app goes on the phone with it. The log of
     # the first build says why, so the second has a log of its own. (A log of codesign names the profile
     # it signs with: a key it could not use is no missing profile.)
-    if [ -z "$MOVED" ] || grep -qiE "$KEYCHAIN_WORDS" "$WORK/build.log" || ! grep -qiE "$PROFILE_WORDS" "$WORK/build.log"; then explain "$WORK/build.log"; fi
+    if [ "$MOVED_APP" = 0 ] || grep -qiE "$KEYCHAIN_WORDS" "$WORK/build.log" || ! grep -qiE "$PROFILE_WORDS" "$WORK/build.log"; then explain "$WORK/build.log"; fi
     why_old "$WORK/build.log"
     case "$WHY" in "Xcode did not build"*) FORM="$FORM The app alone got no new profile either, so this is no answer on the widget." ;; esac
     grep -iE 'error:' "$WORK/build.log" | sort -u | head -4 | redact || true
