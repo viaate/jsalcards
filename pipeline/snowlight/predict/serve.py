@@ -24,6 +24,7 @@ Nothing here touches the network: the caller hands every input in.
 
 import functools
 import math
+from collections import defaultdict
 from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
@@ -2113,8 +2114,25 @@ NO_ALERTS_OVER: Final = AlertsOver()
 def standing_at(events: Sequence[LiveEvent], now: datetime) -> list[LiveEvent]:
     """The events not over at ``now``: in the feed and not ended (no end: not ended), one sent
     and not begun with them. An alert the memory keeps after it left the feed ends when it was
-    last seen (:meth:`~snowlight.predict.alerts_live.Memory.update`), so it is over here."""
-    return [item for item in events if item.event.end is None or item.event.end > now]
+    last seen (:meth:`~snowlight.predict.alerts_live.Memory.update`), so it is over here.
+
+    An alert in force is taken from its first known start. Each update of one that has begun
+    gives its own time as the start, so by the afternoon a warning on since the night before reads
+    as one that began after the morning; the memory's earlier forms of the same event say when it
+    began, for the zones they share."""
+    found = [item for item in events if item.event.end is None or item.event.end > now]
+    earlier: dict[str, list[LiveEvent]] = defaultdict(list)
+    for item in events:
+        earlier[item.key].append(item)
+    for item in list(found):
+        if item.event.start > now:
+            continue  # still to come: a start moved later is the start
+        for form in earlier[item.key]:
+            shared = item.ugcs & form.ugcs
+            if form.event.start < item.event.start and shared:
+                event = replace(item.event, start=form.event.start)
+                found.append(replace(item, ugcs=shared, event=event))
+    return found
 
 
 def alerts_over(  # noqa: PLR0913, PLR0917 - as unit_classes, and the classes it gave
@@ -2135,9 +2153,9 @@ def alerts_over(  # noqa: PLR0913, PLR0917 - as unit_classes, and the classes it
     nothing that would give the day its class, or a stronger one, is in force or to come. It
     changes no class: a day keeps the one its ended or called-off alert gave it (the alert
     memory), and only its words say the alert is over (``why.alert_over``)."""
-    standing = standing_at(events, now)
-    if len(standing) == len(events):
+    if all(item.event.end is None or item.event.end > now for item in events):
         return NO_ALERTS_OVER
+    standing = standing_at(events, now)
     districts, private = unit_classes(
         model, standing, ugcs, days, now, window, share, heights, margin
     )

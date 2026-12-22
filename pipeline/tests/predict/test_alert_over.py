@@ -183,6 +183,34 @@ def test_a_class_two_zones_give_together_is_over_with_the_half_that_matters(
     assert found
 
 
+def test_an_alert_still_running_is_not_over_for_the_day_it_began_in(model: ServeModel) -> None:
+    """The warning is on from 6 PM Tuesday to 6 PM Wednesday. At 10 AM an update names the Missouri
+    zone alone and, as every update of an alert that has begun, gives its own time as the start,
+    which is past the morning's hours: Wednesday's class comes from the warning's first form, and
+    it is still out there. Where the update dropped the zone, it is over."""
+    late: Final = "2026-01-08T00:00:00+00:00"
+    memory = Memory(30)
+    memory.update(events_of(warning(ugcs=("MOZ028", "KSZ104"), ends=late)), MORNING)
+    noon = world.utc("2026-01-07T18:00:00")
+    update = warning(sent="2026-01-07T16:00:00+00:00", onset="2026-01-07T16:00:00+00:00", ends=late)
+    counted = memory.update(events_of(update), noon)
+    assert [item.event.start.hour for item in counted] == [16, 0]
+    classes, _private = unit_classes(model, counted, index(), DAYS, noon, WINDOW, SHARE)
+    alone, _private = unit_classes(model, counted[:1], index(), DAYS, noon, WINDOW, SHARE)
+    assert not alone[:, 0].any()  # the update's own hours miss the morning
+    first, _private = unit_classes(
+        model, events_of(warning(ends=late)), index(), DAYS, noon, WINDOW, SHARE
+    )
+    over = over_of(model, counted, noon).districts
+    assert over == {(i, 0) for i in range(5) if first[i, 0] < classes[i, 0]}
+    assert over
+    assert not over & HIT
+    # Moved to start later, with other zones, and still to come: it no longer reaches the day.
+    moved = warning(ugcs=("MOZ028", "UTZ105"), onset="2026-01-07T20:00:00+00:00", ends=late)
+    counted = memory.update(events_of(moved), noon)
+    assert over_of(model, counted, noon).districts >= HIT
+
+
 def test_a_second_alert_for_the_next_day_keeps_the_days_apart(model: ServeModel) -> None:
     ran_out = ended(events_of(warning())[0], world.utc("2026-01-07T08:00:00"))
     tomorrow = events_of(

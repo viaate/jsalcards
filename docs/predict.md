@@ -4777,7 +4777,7 @@ without a registered test: each moves chances.
 
 **What changed: the words.** The page and the app said "A winter storm warning is out for
 Tuesday" whenever the day had the class, over or not: on those nine nights' morning files that
-was false on 820 district-days (246 ran out, 574 were called off). A day now says so in the
+was false on 793 district-days (219 ran out, 574 were called off). A day now says so in the
 file: `why.alert_over: true` (left out where it is not so), on a district's or private school's
 day whose base names its alert or weather. `serve.alerts_over` works the day's class out again
 from only the alerts still in the feed and not ended at the pass's time (`serve.standing_at`),
@@ -4788,14 +4788,25 @@ class the day is served, the flag is set. So:
   is not over; an alert sent and not begun is out;
 - where a weaker alert still runs, the flag is set, and the words speak of the class's alert
   alone;
+- an alert in force counts from its first known start. Each update of one that has begun gives
+  its own time as the start, so a warning on since the evening would read by the afternoon as one
+  that began after 9 AM; the memory's earlier forms of it say when it began;
 - it never comes with `why.alert_out`, which stays a day with no class while an alert is out;
 - it is as of the pass: an alert that runs out between two passes is said to be out until the
   next one.
 
 Nothing else reads it: no chance, late start, class, memory, record, push or pass time moves,
 and the file differs from one made without it in the flag alone (and in the private schools'
-table, where two outlooks part by it). The pass prints `predict: alert over: 574 district-days
-and 210 private school days keep the class of an alert that is over`; none, no line.
+table, where two outlooks part by it). The pass prints `predict: alert over: 659 district-days
+and 620 private school days keep the class of an alert that is over`; none, no line.
+
+**The proof (Dec 22, 2026).** The evening and morning passes of those nine nights, made again from
+the alert messages with the flag and without it: 18 pairs of files, equal in every chance and
+every other field. Of 8,434 district-days and 6,523 private school days whose base names an
+alert, 1,907 and 1,511 say it is over. A second reading, from the weather service's own bulletins
+with none of the pass's alert code (its own zones, times, heights and halves), agrees on every
+one: none is flagged while an alert that gives the class is in force or to come, and none is left
+out where there is none. It adds at most a tenth of a second to a pass.
 
 **The words** (`copy-chance.ts` `alertSaid`, the app's `ChanceWords.alertSaid`, held to each other
 by the golden family `chance-details`): "A winter storm warning was out for Tuesday. It is over
