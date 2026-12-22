@@ -1,0 +1,316 @@
+import Foundation
+import XCTest
+@testable import SnowlightCore
+
+/// The chance's details (Files/ChanceDetailFile.swift, Words/ChanceDetail*.swift) are the site's
+/// (web/src/app/chance.ts `movedView`, `chartView`'s night, `whyView`; web/src/app/steps.ts),
+/// string for string, for every case of chance-details.json; and the screen's model
+/// (Screens/ChanceDetails.swift) says only what they hold.
+final class ChanceDetailsTests: XCTestCase {
+    private struct Family {
+        var directory: DirectoryStamp?
+        var files: [String: PredictionsFile] = [:]
+        var answers: [Int: GoldenValue] = [:]
+        var cases: [[GoldenValue]] = []
+    }
+
+    private func family() throws -> Family {
+        let golden = try GoldenFile.family("chance-details")
+        var read = Family()
+        var raw: [String: JSONValue] = [:]
+        for value in golden.cases {
+            guard let found = kindOf(value) else {
+                XCTFail("chance-details: a case this test cannot read: \(value)")
+                continue
+            }
+            let entries = found.entries
+            switch found.kind {
+            case "directory":
+                read.directory = parseStamp(element(entries, 1)?.json)
+            case "file":
+                let key = try XCTUnwrap(entries[1].text)
+                var json: JSONValue?
+                if let path = entries[2].text {
+                    json = try SiteFixture.json(path)
+                } else if let base = entries[3].text, let from = raw[base] {
+                    json = withChanges(from, entries[4])
+                }
+                let file = try XCTUnwrap(json, "chance-details: a file this test cannot make: \(key)")
+                raw[key] = file
+                read.files[key] = try XCTUnwrap(parsePredictions(file), "chance-details: the app refuses \(key)")
+            case "answer":
+                let index = try XCTUnwrap(entries[1].numeric.flatMap { Int(exactly: $0) })
+                read.answers[index] = entries[2]
+            case "case":
+                read.cases.append(entries)
+            default:
+                XCTFail("chance-details: a case of a kind this test does not know: \(found.kind)")
+            }
+        }
+        return read
+    }
+
+    /// One case, read: its headline, its detail, its zones and its moment.
+    private struct Case {
+        let headline: ChanceHeadline
+        let detail: ForecastDetail
+        let district: String
+        let zones: ChanceZones
+        let now: Int64
+    }
+
+    private func read(_ entries: [GoldenValue], _ family: Family) throws -> Case? {
+        let key = try XCTUnwrap(entries[1].text)
+        let file = try XCTUnwrap(family.files[key])
+        let district = entries[2].numeric.flatMap { Int(exactly: $0) }
+        let school = entries[3].numeric.flatMap { Int(exactly: $0) }
+        let now = try XCTUnwrap(inputInstant(entries[4]))
+        let decided = try XCTUnwrap(entries[5].flag)
+        let viewer = try XCTUnwrap(entries[6].text)
+        let directory = try XCTUnwrap(family.directory)
+        guard let outlook = schoolOutlook(district: district, school: school, directory: directory, shipped: true, predictions: file, now: now),
+              let headline = ChanceLines.headline(outlook, decidedToday: decided, decidedTomorrow: false, now: now) else {
+            return nil
+        }
+        let detail = try XCTUnwrap(forecastDetail(district: district, school: school, day: headline.day, zone: outlook.timeZone, file: file))
+        let names = ["Synthetic District One", "Synthetic District Two"]
+        return Case(
+            headline: headline, detail: detail, district: district.flatMap { element(names, $0) } ?? "Synthetic Private School",
+            zones: ChanceZones(school: outlook.timeZone, viewer: viewer), now: now
+        )
+    }
+
+    /// The app's answer in the family's encoding.
+    private func encoded(_ one: Case) throws -> GoldenValue {
+        let moved = try one.detail.previous.flatMap { try ChanceWords.moved($0, current: one.headline.noSchool, now: one.now, one.zones) }
+        let night = one.detail.night.flatMap { nightShows($0, now: one.now) ? $0 : nil }
+        var chart = GoldenValue.null
+        if let shown = night {
+            var keys: [GoldenValue] = []
+            if let first = shown.heavyFirst, let last = shown.heavyLast {
+                keys.append(.string(try ChanceWords.heaviestKey(shown.start + Int64(first) * hourMs, shown.start + Int64(last) * hourMs, one.zones)))
+            }
+            keys.append(.string(try ChanceWords.endKey(shown.low, shown.high, shown.end, one.zones)))
+            chart = .array([
+                .number(Double(shown.start)), .number(Double(shown.end)), .array(shown.least.map { .number($0) }),
+                .number(shown.low), .number(shown.high),
+                shown.heavyFirst.map { .number(Double($0)) } ?? .null, shown.heavyLast.map { .number(Double($0)) } ?? .null,
+                .string(try ChanceWords.nightSummary(shown, one.zones)), .array(keys), .number(Double(nightUntil(shown))),
+                golden(try ChanceWords.countdown(shown.end, now: one.now, one.zones)),
+            ])
+        }
+        let why = ChanceSum.why(chance: one.headline.noSchool, ChanceWords.LineContext(
+            detail: one.detail, day: one.headline.day, district: one.district, now: one.now, zones: one.zones, night: night != nil
+        ))
+        let sum: GoldenValue = why.map { found in
+            .array([
+                .string(found.title), golden(found.headline),
+                .array(found.rows.map { row in
+                    .array([
+                        .string(row.key), .string(row.number), .number(Double(row.points)), .string(row.title), .string(row.text),
+                        .array(row.parts.map { .array([.string($0.label), .string(ChanceWords.points($0.points))]) }), .bool(row.holds),
+                    ])
+                }),
+                golden(found.still), .string(found.totalLabel), .string(found.totalNumber),
+            ])
+        } ?? .null
+        return .array([golden(moved), chart, sum])
+    }
+
+    func testEveryCaseAsTheSite() throws {
+        let family = try family()
+        let differences = Differences()
+        for entries in family.cases {
+            differences.compared()
+            let index = try XCTUnwrap(entries[7].numeric.flatMap { Int(exactly: $0) })
+            let want = try XCTUnwrap(family.answers[index])
+            let mine = try read(entries, family).map { try encoded($0) } ?? .null
+            if mine != want {
+                differences.note("\(entries): the site \(want), the app \(mine)")
+            }
+        }
+        differences.report("chance-details")
+    }
+
+    /// The model of every case: its parts add up to its number, its badge is there from 50%, its
+    /// bars and marks lie on the chart, and it changes by itself no later than the site's chart
+    /// stops showing.
+    func testTheModelOfEveryCase() throws {
+        let family = try family()
+        var nights = 0
+        var whys = 0
+        for entries in family.cases {
+            guard let one = try read(entries, family) else {
+                continue
+            }
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, posted: true)
+            XCTAssertEqual(model.badge?.drawnString, one.headline.noSchool >= 0.5 ? "High chance" : nil, "\(entries)")
+            if let why = model.why {
+                whys += 1
+                XCTAssertEqual(why.total.value, one.headline.spoken, "\(entries)")
+                XCTAssertEqual(why.title.drawnString, why.link.drawnString + "?", "\(entries)")
+                XCTAssertEqual(why.moments.last?.kind, ChanceDetails.MomentKind.call, "\(entries)")
+                // Counted over other days than its own, a day claims no alert, and so has no row.
+                XCTAssertTrue(!model.rows.isEmpty || one.detail.why?.base.borrowed == true, "\(entries)")
+                XCTAssertFalse(why.parts.isEmpty, "\(entries)")
+            }
+            if let night = model.night {
+                nights += 1
+                let shown = try XCTUnwrap(one.detail.night)
+                XCTAssertFalse(night.bars.isEmpty, "\(entries)")
+                XCTAssertEqual(night.bars.map { $0.height }.max(), 1, "\(entries)")
+                for bar in night.bars {
+                    XCTAssertTrue(bar.from >= 0 && bar.from < bar.to && bar.to <= 1 && bar.height > 0, "\(entries)")
+                }
+                let turn = try XCTUnwrap(model.nextChange)
+                XCTAssertTrue(turn > one.now && turn <= nightUntil(shown) && turn - one.now <= minuteMs, "\(entries)")
+            } else {
+                XCTAssertNil(model.countdown, "\(entries)")
+                XCTAssertFalse(model.why?.moments.contains { $0.kind == ChanceDetails.MomentKind.present } ?? false, "\(entries)")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(nights, 20)
+        XCTAssertGreaterThanOrEqual(whys, 300)
+    }
+
+    /// The approved drawing's storm night in the app's words, from the family's own file: the
+    /// countdown, the rows, the page and its timeline.
+    func testAStormNight() throws {
+        let family = try family()
+        let model = try model("night 0", family)
+        XCTAssertEqual(shownTexts(in: model).map { $0.drawnString.replacingOccurrences(of: "\u{00A0}", with: " ") }, [
+            "High chance", "Snow forecast in ", "46m", "Up from 41% at 5 PM",
+            "8:14 PM", "9 PM", "7 AM", "From 8 PM to 7 AM, the forecast has 4 to 6 inches of new snow at the district’s public schools.",
+            "Snow", "Heaviest snow 10 PM to 2 AM", "4 to 6 in by 7 AM",
+            "Winter storm warning", "National Weather Service", "Active",
+            "Why 57%", "Why 57%?", "Synthetic Middle School B", "Tuesday", "Back",
+            "Winter storm warning", "National Weather Service", "Counts toward Tuesday’s 57%",
+            "The forecast has more snow than usual here, so the chance goes up.",
+            "Now, 8:14 PM", "Snow forecast to start", "In 46m", "9 PM", "Heaviest snow", "4 to 6 in by 7 AM", "10 PM to 2 AM",
+            "Tuesday’s call", "Synthetic District One", "Not posted yet",
+            "Winter storm warning",
+            "A winter storm warning is out for Tuesday. For Synthetic District One, days like that start at 45%. That number already counts how often these alerts come here.",
+            "45%",
+            "About 5.6 inches of snow by noon", "The forecast has more snow than usual here, so the chance goes up.", "+12",
+            "All together", "57%",
+        ])
+        XCTAssertEqual(model.night?.bars.count, 9)
+    }
+
+    /// Most days: a small chance, no alert and no snow. One row, one plain reason, one part.
+    func testACalmDay() throws {
+        let family = try family()
+        let key = try XCTUnwrap(family.files.keys.first(where: { key in
+            guard let made = try? model(key, family) else {
+                return false
+            }
+            return made.rows.map { $0.title.drawnString } == ["No winter alert"] && made.why?.parts.count == 1
+        }))
+        let calm = try model(key, family)
+        XCTAssertNil(calm.badge)
+        XCTAssertNil(calm.night)
+        XCTAssertNil(calm.cold)
+        XCTAssertNil(calm.countdown)
+        XCTAssertNil(calm.why?.alert)
+        XCTAssertEqual(calm.why?.moments.count, 1)
+        XCTAssertEqual(calm.why?.parts.first?.title.drawnString, "No winter alert")
+    }
+
+    /// The two tour fixtures of the pictures (tour-night, tour-calm): the chance leads, and the
+    /// screen's model carries the details, the storm's with its night and a wake each minute,
+    /// the calm day's with neither.
+    func testTheTourFixtures() throws {
+        func model(_ name: String) throws -> MySchoolModel {
+            return mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), name))
+        }
+        let night = try model("tour-night")
+        XCTAssertEqual(night.lead, MySchoolModel.Lead.chance)
+        XCTAssertEqual(night.chance?.number.drawnString, "64")
+        XCTAssertEqual(night.nextChange, parseInstant("2027-01-12T02:15:00Z"))
+        let details = try XCTUnwrap(night.chance?.details)
+        XCTAssertEqual(details.countdown?.time.drawnString, "4h\u{00A0}46m")
+        XCTAssertEqual(details.rows.map { $0.icon }, [ChanceDetails.Icon.snow, ChanceDetails.Icon.alert])
+        XCTAssertEqual(details.night?.bars.count, 6)
+        XCTAssertEqual(details.why?.link.drawnString, "Why 64%")
+        let calm = try model("tour-calm")
+        XCTAssertEqual(calm.lead, MySchoolModel.Lead.chance)
+        XCTAssertEqual(calm.chance?.details?.rows.map { $0.icon }, [ChanceDetails.Icon.calm])
+        XCTAssertNil(calm.chance?.details?.night)
+        XCTAssertNil(calm.chance?.details?.badge)
+        XCTAssertEqual(calm.chance?.details?.why?.sentence?.drawnString, "No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.")
+    }
+
+    /// The model says the same, word for word, until its next change, and the screen is made again
+    /// at it: read every ten minutes over fourteen hours, and a moment before each change, for
+    /// every file of the family, each line of the why the contract has among them (the snow that
+    /// has stopped since, the sun, "at 5 PM" that is "last night" from midnight on).
+    func testNoWordChangesBeforeItsTurn() throws {
+        let family = try family()
+        var seen: Set<String> = []
+        var turns = 0
+        for entries in family.cases {
+            let key = try XCTUnwrap(entries[1].text)
+            guard !seen.contains(key), let one = try read(entries, family) else {
+                continue
+            }
+            seen.insert(key)
+            func made(_ now: Int64) -> (words: [ShownText], turn: Int64) {
+                let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), zones: one.zones, now: now, posted: true)
+                return (shownTexts(in: model), model.nextChange ?? Int64.max)
+            }
+            let end = one.now + 14 * hourMs
+            var from = one.now
+            while from < end {
+                let said = made(from)
+                XCTAssertGreaterThan(said.turn, from, key)
+                let until = min(said.turn, end)
+                let probes = stride(from: from, to: until, by: Int(10 * minuteMs)).dropFirst() + [until - 1]
+                if let late = probes.first(where: { made($0).words != said.words }) {
+                    XCTFail("\(key): what is said at \(from) is not said at \(late), before its change at \(said.turn)")
+                    break
+                }
+                turns += 1
+                from = until
+            }
+        }
+        XCTAssertGreaterThan(seen.count, 150)
+        XCTAssertGreaterThan(turns, 600)
+    }
+
+    /// With no closings file had, or one of another directory, the day's call is not said to be unposted; with no name for the
+    /// district, no sentence is made without it.
+    func testWhatIsNotKnownIsNotSaid() throws {
+        let family = try family()
+        let entries = try XCTUnwrap(family.cases.first(where: { $0[1].text == "night 0" }))
+        let one = try XCTUnwrap(read(entries, family))
+        let bare = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, posted: false)
+        XCTAssertFalse(try XCTUnwrap(bare.why).moments.contains { $0.kind == ChanceDetails.MomentKind.call })
+        let unnamed = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: nil, zones: one.zones, now: one.now, posted: true)
+        XCTAssertNil(unnamed.why)
+        XCTAssertNotNil(unnamed.night)
+
+        // The closings file of another directory says nothing of the school, so nor is its day's
+        // call said not to be posted.
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-calm.json"), viewerZone: nil))
+        let closings = try XCTUnwrap(input.closings)
+        let calls: (ClosingsFile?) -> Int? = { file in
+            let model = mySchoolModel(MySchoolInput(
+                closings: file, predictions: input.predictions, season: nil, school: input.school, record: input.record,
+                schoolZone: input.schoolZone, viewerZone: input.viewerZone, now: input.now
+            ))
+            return model.chance?.details?.why?.moments.filter { $0.kind == ChanceDetails.MomentKind.call }.count
+        }
+        let stamp = DirectoryStamp(generatedOn: closings.directory.generatedOn, schools: closings.directory.schools + 1, districts: closings.directory.districts)
+        XCTAssertEqual(calls(closings), 1)
+        XCTAssertEqual(calls(ClosingsFile(generatedAt: closings.generatedAt, generatedAtMs: closings.generatedAtMs, directory: stamp, days: closings.days)), 0)
+        XCTAssertEqual(calls(nil), 0)
+    }
+
+    /// The model of a family file's second case (the first where it has one), its call unposted.
+    private func model(_ key: String, _ family: Family) throws -> ChanceDetails {
+        let cases = family.cases.filter { $0[1].text == key }
+        let entries = try XCTUnwrap(element(cases, key.hasPrefix("night") ? 1 : 0), "no case of \(key)")
+        let one = try XCTUnwrap(read(entries, family))
+        return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, posted: true)
+    }
+}

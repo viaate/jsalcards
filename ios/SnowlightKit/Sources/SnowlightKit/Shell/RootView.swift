@@ -3,7 +3,8 @@
 // The system draws the bar, its glass and the search button; none of that is drawn here.
 // Only the four tab icons are ours: approved draft 3's glyphs (Shell/Names.swift). The My
 // School tab shows the school's panel over the map (MySchool/MySchoolScreen.swift) when it
-// is handed a model, and the plain tab otherwise.
+// is handed a model, and the plain tab otherwise; so does the Call it tab with the game
+// (CallIt/CallItPage.swift).
 //
 // The school is the home school the phone keeps (Shell/SchoolStore.swift), and its model the
 // live one (Net/LiveSchool.swift), made once here with the one reader of the site's files
@@ -12,13 +13,14 @@
 // shows the live school none, so such a launch makes no request and its pictures are its own
 // fixtures' (`readsLive`, rule net.caller).
 //
-// The one map view (M3 2.4, lead ruling MV-1) is made once by the MapHost held here
-// (Map/MapHost.swift), so a tab switch never makes it again, and it is shown inside the Map
-// tab's page (Map/MapScreen.swift, which places it under the tab bar and measures the tab's
-// window and insets for it); every other tab's page is as it was. In M3 the app has no data,
-// so only a launch of the debug tour that asks for a map makes the host (-tour.camera, or
-// -tour.thenTab map); on every other launch, and always in a release build, there is no map
-// view and the Map tab is the plain one (rule map.host).
+// The map (R36) is two map views, each made once and kept, so a tab switch never makes one
+// again: the Map tab's (Map/MapScreen.swift, which places it under the tab bar and measures the
+// tab's window and insets for it) and the one behind My School's panel and Call it's, handed
+// down through the environment (Map/SchoolMap.swift). The map feed held here
+// (Map/MapFeed.swift) makes both and gives them what the live school's files put on them. It is
+// started once a school is chosen, and never on a launch of the picture tour, whose own
+// launches make a map of their own only when they ask for one (-tour.camera, or -tour.thenTab
+// map; rule map.host).
 //
 // Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
@@ -38,10 +40,13 @@ import SwiftUI
 public struct RootView: View {
     @StateObject private var appearance: AppearanceStore
     @StateObject private var outside: OutsideScreenStore
+    @StateObject private var callIt: CallItStore
     /// The schools picked on this phone.
     @StateObject private var schools: SchoolStore
     /// The home school's day, live (Net/LiveSchool.swift).
     @StateObject private var live: LiveSchool
+    /// The Map tab's map and the one behind My School, and what the live files put on them.
+    @StateObject private var maps: MapFeed
     /// The one reader of the site's own files, for every screen that reads one.
     @State private var site: SiteFetcher
     /// The Pick screen's search and the Search tab's, over the one list of schools.
@@ -50,8 +55,7 @@ public struct RootView: View {
     @State private var selection: ScreenID
     @Environment(\.scenePhase) private var scenePhase
     #if DEBUG
-    /// The one map view's host, on a launch of the debug tour that asks for a map; nil on
-    /// every other launch.
+    /// The debug tour's own map, on a launch of it that asks for one; nil on every other launch.
     @State private var mapHost: MapHost?
     #endif
 
@@ -63,11 +67,13 @@ public struct RootView: View {
         #endif
         _appearance = StateObject(wrappedValue: AppearanceStore())
         _outside = StateObject(wrappedValue: OutsideScreenStore())
+        _callIt = StateObject(wrappedValue: RootView.game())
         let reader = SiteFetcher()
         let list = SchoolList(site: reader)
         _site = State(initialValue: reader)
         _schools = StateObject(wrappedValue: SchoolStore())
         _live = StateObject(wrappedValue: LiveSchool(site: reader))
+        _maps = StateObject(wrappedValue: MapFeed())
         #if DEBUG
         // A launch of the picture tour, or of a UI test, searches nothing and reads nothing.
         if TourPlan.ofThisLaunch != nil {
@@ -83,7 +89,11 @@ public struct RootView: View {
         #endif
         _selection = State(initialValue: RootView.firstScreen())
         #if DEBUG
-        _mapHost = State(initialValue: Tour.makesMap ? MapHost(sources: Tour.mapSources) : nil)
+        let host: MapHost? = Tour.makesMap ? MapHost(sources: Tour.mapSources) : nil
+        if let lights = Tour.mapLights {
+            host?.show(lights)
+        }
+        _mapHost = State(initialValue: host)
         #endif
     }
 
@@ -139,6 +149,30 @@ public struct RootView: View {
         #endif
     }
 
+    /// What the live school's reads have brought, as the game is told it; nil with no school.
+    private var gameReads: CallItReads? {
+        guard let shown = live.model else {
+            return nil
+        }
+        return CallItReads(
+            closings: live.closings,
+            predictions: live.predictions,
+            season: live.season,
+            record: live.record,
+            settled: shown.lead != MySchoolModel.Lead.loading
+        )
+    }
+
+    /// The Call it game kept on the phone, or the one a tour launch asks for.
+    private static func game() -> CallItStore {
+        #if DEBUG
+        if let game = TourCallIt.game {
+            return game
+        }
+        #endif
+        return CallItStore()
+    }
+
     /// The screen the app opens to: My School, or the screen a tour launch names.
     private static func firstScreen() -> ScreenID {
         #if DEBUG
@@ -174,11 +208,15 @@ public struct RootView: View {
     /// Tells the live school which school to show.
     private func showSchool() {
         live.show(RootView.readsLive ? schools.chosen.home : nil)
+        if RootView.readsLive, schools.chosen.home != nil {
+            maps.start(site: site, school: live)
+        }
     }
 
     /// Tells it whether the app is in front.
     private func noteFront() {
         live.front(scenePhase == ScenePhase.active)
+        maps.front(scenePhase == ScenePhase.active)
     }
 
     /// What the shell shows, for the appearance now chosen and, on an iPhone Duo, the
@@ -232,7 +270,7 @@ public struct RootView: View {
                 tabLabel(model.tabs.map, ScreenID.map, GlyphName.mapFill, GlyphName.mapLine)
             }
             Tab(value: ScreenID.callIt) {
-                EmptyTab(model: model.callIt)
+                CallItPage(game: callIt, plain: model.callIt)
             } label: {
                 tabLabel(model.tabs.callIt, ScreenID.callIt, GlyphName.pickFill, GlyphName.pickLine)
             }
@@ -290,12 +328,18 @@ public struct RootView: View {
         .tint(Color.token(.ink))
         // Every screen reads the Outside screen layout from here (Layout/SideControls.swift).
         .environment(\.outsideScreen, outsideScreen)
+        // The map behind My School's panel and Call it's, once the school's place on it is known.
+        .environment(\.mapBehind, maps.live.school == nil ? nil : maps.panel)
         // The live school: which school, and whether the app is in front (it reads only then).
         .onChange(of: schools.chosen, initial: true) {
             showSchool()
         }
         .onChange(of: scenePhase, initial: true) {
             noteFront()
+        }
+        // The game hears every read, whichever tab is shown, so a pick settles.
+        .onChange(of: gameReads, initial: true) {
+            callIt.see(gameReads)
         }
         .background {
             WindowStyle(choice: appearance.choice)
@@ -310,18 +354,31 @@ public struct RootView: View {
         #endif
     }
 
-    /// The Map tab's page: the map, shown through the host, on a launch that makes it
-    /// (Map/MapScreen.swift); the plain tab otherwise, and always in a release build.
+    /// The Map tab's page: the live map (Map/MapScreen.swift), or its plain ground for the
+    /// moment before its first style can be made; the plain tab with no school chosen. On a
+    /// launch of the picture tour that makes a map, the tour's own, with its own lights or bare;
+    /// on its other launches, the plain tab.
     @ViewBuilder private var mapPage: some View {
         #if DEBUG
         if let host = mapHost {
-            MapScreen(host: host)
+            MapScreen(host: host, live: Tour.mapLights)
+        } else {
+            liveMap
+        }
+        #else
+        liveMap
+        #endif
+    }
+
+    @ViewBuilder private var liveMap: some View {
+        if let host = maps.tab {
+            MapScreen(host: host, live: maps.live)
+        } else if RootView.readsLive && schools.chosen.home != nil {
+            Color.token(.mapBg)
+                .ignoresSafeArea()
         } else {
             EmptyTab(model: model.map)
         }
-        #else
-        EmptyTab(model: model.map)
-        #endif
     }
 
     /// A tab's label: its name from the model, and its glyph: the filled one while the

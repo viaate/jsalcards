@@ -25,6 +25,12 @@ enum SiteWords {
 
     /// `copy.map.label`: the map view's VoiceOver label (M3 SPEC r6 4.2).
     static let mapLabel = ShownText("Map of weather school closings")
+    /// `copy.map.locate`
+    static let mapLocate = ShownText("Show my area")
+    /// `copy.map.attribution`
+    static let mapAttribution = ShownText("Map attribution")
+    /// `copy.legend.label`
+    static let legendLabel = ShownText("Legend")
 
     // Status names: `copy.status.*`.
 

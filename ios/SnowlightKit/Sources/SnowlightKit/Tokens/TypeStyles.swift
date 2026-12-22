@@ -139,6 +139,18 @@ enum TypeStyle {
     /// The wordmark over the map: 19 points, bold, CSS tracking -0.3 (P:13).
     case wordmark
 
+    // The chance's details and its Why page (R36, lane CHANCE): draft 3's, not fitted yet.
+
+    /// The badge, shown in capitals: 12.5 points, bold, CSS tracking 0.5 (CSS:298); its line box
+    /// is the badge's.
+    case badge
+    /// How cold it feels, beside the number: 34 points, bold, CSS tracking -0.8, line box 36 (HC:19).
+    case coldValue
+    /// The chart's times: 13 points, medium, CSS tracking -0.05, line box 18 (HC:29).
+    case tick
+    /// The alert's title in its card: 18 points, bold, CSS tracking -0.4, line box 23 (WHY:37).
+    case alertTitle
+
     var size: CGFloat {
         switch self {
         case .titlePage:
@@ -189,6 +201,14 @@ enum TypeStyle {
             return 17 // P:18, :26 font: 400 or 600 17px/22px
         case .wordmark:
             return 19 // P:13 font: 700 19px/1
+        case .badge:
+            return 12.5 // CSS:298 font: 700 12.5px/1
+        case .coldValue:
+            return 34 // HC:19 font: 700 34px/36px
+        case .tick:
+            return 13 // HC:29 font: 500 13px/18px
+        case .alertTitle:
+            return 18 // WHY:37 font: 700 18px/23px
         }
     }
 
@@ -200,7 +220,7 @@ enum TypeStyle {
             return .regular
         case .subStrong:
             return .semibold
-        case .statusWord, .schoolName, .chip, .chancePercent, .cantReach:
+        case .statusWord, .schoolName, .chip, .chancePercent, .cantReach, .badge, .coldValue, .alertTitle:
             return .bold
         case .day, .cardKey, .counts, .calloutName, .chanceLine:
             return .semibold
@@ -208,8 +228,8 @@ enum TypeStyle {
             return .regular
         case .chanceNumber:
             return .heavy // HC:16 font-weight 800
-        case .updateLine:
-            return .medium // D6:74 font-weight 500
+        case .updateLine, .tick:
+            return .medium // D6:74, HC:29 font-weight 500
         case .dayBand:
             return .semibold // D4C:53 font: 600 14px/18px
         case .cardLine:
@@ -281,6 +301,14 @@ enum TypeStyle {
             return 0.04 // estimated, not fitted (the season card's line, the measured style of its size); CSS -0.41 (P:18, :26)
         case .wordmark:
             return 0.15 // estimated, not fitted (the system's own -0.45 at 19 taken off); CSS -0.3 (P:13)
+        case .badge:
+            return 0.51 // estimated, not fitted (the card key's move, +0.01); CSS 0.5 (CSS:298)
+        case .coldValue:
+            return -1.06 // estimated, not fitted (the page title's move, -0.26); CSS -0.8 (HC:19)
+        case .tick:
+            return 0 // estimated, not fitted (the update line's move, +0.01); CSS -0.05 (HC:29)
+        case .alertTitle:
+            return 0 // estimated, not fitted (the counts' move, +0.45, one point under it); CSS -0.4 (WHY:37)
         }
     }
 
@@ -295,7 +323,7 @@ enum TypeStyle {
             return .subheadline
         case .sub, .subStrong:
             return .footnote
-        case .statusWord, .chanceNumber, .chancePercent, .cantReach:
+        case .statusWord, .chanceNumber, .chancePercent, .cantReach, .coldValue:
             return .largeTitle
         case .schoolName:
             return .title2
@@ -305,7 +333,9 @@ enum TypeStyle {
             return .subheadline
         case .cardKey, .updateLine:
             return .caption
-        case .counts:
+        case .badge, .tick:
+            return .footnote
+        case .counts, .alertTitle:
             return .headline
         case .chip:
             return .footnote
@@ -328,7 +358,7 @@ enum TypeStyle {
     /// own (the shell's styles, and the callout's two, whose capsule sets the height).
     var lineBox: CGFloat? {
         switch self {
-        case .titlePage, .titleSection, .meta, .sub, .subStrong, .calloutName, .chip, .wordmark:
+        case .titlePage, .titleSection, .meta, .sub, .subStrong, .calloutName, .chip, .wordmark, .badge:
             return nil
         case .statusWord:
             return 66 // H:22
@@ -364,6 +394,12 @@ enum TypeStyle {
             return 22 // H:45 font: 700 22px/22px
         case .text, .textStrong:
             return 22 // P:18, :26
+        case .coldValue:
+            return 36 // HC:19
+        case .tick:
+            return 18 // HC:29
+        case .alertTitle:
+            return 23 // WHY:37
         }
     }
 

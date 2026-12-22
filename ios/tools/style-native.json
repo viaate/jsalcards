@@ -1,7 +1,7 @@
 {
   "about": [
     "The corrections file of ios/tools/export-style.mjs (M3 part 1, SPEC r6 2.2): every piece of the site's map style the native engine cannot take as it is, and its replacement, and the pieces the style spec's support table has no iOS entry for, each with its proof.",
-    "replacements: the rows of SPEC r6 2.2's table. export-style.mjs applies rows 1, 3, 4a, 4b, 5, 10 (its export half), 14 and 15, each by its own function, to exactly the layers and sources a row names here; every layer a row names must be in the site's style. Rows 2 (step 3b2), 6, 7, 8, 10's run-time half and 13 are part 2's, and 9, 11 and 12 are not style; they are listed so the table is whole.",
+    "replacements: the rows of SPEC r6 2.2's table. export-style.mjs applies rows 1, 2, 3, 4a, 4b, 5, 6, 10 (its export half), 14, 15 and 16, each by its own function, to exactly the layers and sources a row names here; every layer a row names must be in the site's style. Rows 7, 8, 10's run-time half and 13 are part 2's, and 9, 11 and 12 are not style; they are listed so the table is whole.",
     "unlisted: a piece with no iOS entry fails the check unless it is named here. runtime: the pieces the kit builds at run time, each checked against the table too (none in part 1). interpolations: the interpolation types read under interpolate's own entry.",
     "watched: the site's lines export-style.mjs restates, by sha256; a change fails the check (a warning on the words watch) until they are restated again."
   ],
@@ -85,10 +85,12 @@
       "row": "6",
       "piece": "the lights, a GL JS custom WebGL2 layer at glow-slot (dark) or glow-slot-flat (light)",
       "why": "the engine's custom layer is drawn by the app's own Metal code (MLNCustomStyleLayer.h:39); the site's is WebGL2 (L4b)",
-      "replacement": "part 2; in part 1 the export writes no lights source, and the site's two slot layers stay as they are and draw nothing",
-      "proof": "part 2",
+      "replacement": "two circle layers in the approved drawing's look (LEAD-RULINGS R36: the simplest layers that look like it), a halo and a dot, at the site's own slot for each look, over the source lights, which the app fills with one point collection a status; and the same two for the chosen school, over everything",
+      "proof": "the check (every piece read); the pictures light-map-lights and dark-map-lights",
       "part": 2,
-      "layers": ["glow-slot", "glow-slot-flat"]
+      "layers": ["glow-slot", "glow-slot-flat"],
+      "newSources": ["lights", "chosen-school"],
+      "newLayers": ["lights-halo", "lights-dot", "chosen-school-halo", "chosen-school-dot"]
     },
     {
       "row": "7",
@@ -169,6 +171,14 @@
       "part": 1,
       "sources": ["us-lines", "us-cities"],
       "files": { "us-lines": "us-lines.json", "us-cities": "us-names.json" }
+    },
+    {
+      "row": "16",
+      "piece": "colors in CSS Color 4's space form, rgb(238 240 242 / 0.6): the Daylight theme's street label halo (themes.ts labelHalo)",
+      "why": "the engine's color parser splits a function's parts on commas alone (csscolorparser.cpp), and drops the layer: every street, town and water name of the light map",
+      "replacement": "the same numbers with commas, rgba(238,240,242,0.6)",
+      "proof": "the check (no color the engine does not read is left in either style)",
+      "part": 2
     }
   ],
   "watched": [

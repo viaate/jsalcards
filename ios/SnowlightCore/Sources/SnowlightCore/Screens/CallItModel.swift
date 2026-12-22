@@ -1,0 +1,250 @@
+// The model of the Call it screen (R36, lane CALLIT): the owner-approved draft 3's "Call it"
+// (premium/d3t/callit-light.html) for one person, without its Friends and the other players on
+// the map. Top to bottom: the map's callout as My School has it, the title with the flakes and
+// the streak, the question for the day picks are open for with its chance and its two tiles,
+// and the school's last picks in the place of the Friends rows.
+//
+// The question is for the day a pick can be made for (`callItOffer`); else for the school's
+// waiting pick until its day is over, its tiles closed; else there is none, and one line says
+// when the next shows.
+// The chance and its bar are the site's own for that day, left out where the site gives none
+// (the day posted, the file too old); a tile then keeps what it paid when picked. A tile
+// picked keeps the payout it was picked at; the other shows the chance's now.
+//
+// The rows are this school's picks alone: a pick belongs to the school it was made for. The
+// flakes and the streak are the person's, whatever the school.
+//
+// A screen model arranges words; it cannot type one. This file holds no text in quotes.
+
+import Foundation
+
+/// What the Call it screen shows.
+public struct CallItModel: Equatable, Sendable {
+    /// The four tab titles, first to last.
+    public let tabs: [ShownText]
+    /// The callout over the school's marker, as My School's map draws it, or nil; its form is the
+    /// marker's too.
+    public let callout: MySchoolModel.Callout?
+    public let title: ShownText
+    public let flakes: Count?
+    public let streak: Count?
+    /// "Synthetic Middle School B · Wednesday"; with no question, the name alone.
+    public let school: ShownText?
+    public let question: Question?
+    /// In the question's place: when the next pick shows, or that the data cannot be reached.
+    /// Nil while the first reads are on their way.
+    public let line: ShownText?
+    /// Over the rows; nil with none.
+    public let listTitle: ShownText?
+    public let rows: [Row]
+    /// How long from the moment told until the screen may change by the clock alone (picks
+    /// close, or the site's own turns), in milliseconds; nil for never.
+    public let nextLook: Int64?
+
+    /// A number in a chip, and what VoiceOver reads for it.
+    public struct Count: Equatable, Sendable {
+        public let number: ShownText
+        public let spoken: ShownText
+    }
+
+    public struct Question: Equatable, Sendable {
+        /// "Closed or open Wednesday?"
+        public let asks: ShownText
+        public let split: Split?
+        /// Closed, then Open.
+        public let tiles: [Tile]
+        /// Whether a tile can be tapped now.
+        public let canPick: Bool
+        public let fine: ShownText
+    }
+
+    /// The chance as a bar cut in two.
+    public struct Split: Equatable, Sendable {
+        /// The chance of no school, 0 to 1: how much of the bar is filled.
+        public let fraction: Double
+        public let closed: ShownText
+        public let open: ShownText
+    }
+
+    public struct Tile: Equatable, Sendable {
+        public let side: CallSide
+        public let word: ShownText
+        /// "Win 156 flakes"
+        public let pays: ShownText
+        public let isPicked: Bool
+    }
+
+    /// One pick of the list: its day, "Picked Closed", and what it brought.
+    public struct Row: Equatable, Sendable {
+        public let side: CallSide
+        /// "Wed, Jan 13"
+        public let day: ShownText
+        /// "Picked ", with its space: drawn as one line with the side's word.
+        public let picked: ShownText
+        public let word: ShownText
+        /// "Won 156", "Lost 100" or "100 back"; nil while the pick waits.
+        public let end: ShownText?
+        public let isWon: Bool
+    }
+
+    /// The most rows shown.
+    static let rowsMost = 5
+}
+
+/// The two tiles: each at what it pays, the picked one at the percent it was picked at.
+private func tiles(_ percent: Int, pick: CallItPick?) throws -> [CallItModel.Tile] {
+    return try CallSide.allCases.map { side in
+        let isPicked = pick?.side == side
+        let at = isPicked ? pick?.percent ?? percent : percent
+        return CallItModel.Tile(
+            side: side,
+            word: CallItLines.side(side),
+            pays: try CallItLines.win(CallIt.pays(side, percent: at)),
+            isPicked: isPicked
+        )
+    }
+}
+
+private func split(_ chance: Double, percent: Int) throws -> CallItModel.Split {
+    return CallItModel.Split(fraction: chance, closed: try CallItLines.chance(percent), open: try CallItLines.rest(percent))
+}
+
+private func row(_ side: CallSide, day: String, end: CallItPast?) -> CallItModel.Row? {
+    guard let said = try? SiteFormat.day(day) else {
+        return nil
+    }
+    return CallItModel.Row(
+        side: side,
+        day: said,
+        picked: CallItLines.picked(),
+        word: CallItLines.side(side),
+        end: end.flatMap { try? CallItLines.end($0) },
+        isWon: end?.end == CallItEnd.won
+    )
+}
+
+private func count(_ number: Int, _ spoken: (Int) throws -> ShownText) -> CallItModel.Count? {
+    return try? CallItModel.Count(number: CallItLines.number(number), spoken: spoken(number))
+}
+
+/// What the game is told of the live school's reads: the newest files taken, and the record of
+/// the school shown. The kit makes one from what Net/LiveSchool.swift publishes.
+public struct CallItReads: Equatable, Sendable {
+    let closings: ClosingsFile?
+    let predictions: PredictionsFile?
+    let season: SeasonFile?
+    let record: SchoolRecord?
+    let settled: Bool
+
+    /// `settled` is whether the screen's first reads have ended (My School no longer leads with
+    /// `loading`).
+    public init(closings: ClosingsFile?, predictions: PredictionsFile?, season: SeasonFile?, record: SchoolRecord?, settled: Bool) {
+        self.closings = closings
+        self.predictions = predictions
+        self.season = season
+        self.record = record
+        self.settled = settled
+    }
+
+    /// The screen's input at a moment, for a phone whose zone has this name (its UTF-8 bytes);
+    /// nil until the school's record is read.
+    public func input(phoneZone: Data, now: Int64) -> MySchoolInput? {
+        guard let school = record else {
+            return nil
+        }
+        var input = MySchoolInput(
+            closings: closings,
+            predictions: predictions,
+            season: season,
+            school: school.index,
+            record: school,
+            schoolZone: toldSchoolZone(predictions, record: school),
+            viewerZone: String(data: phoneZone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) },
+            now: now
+        )
+        input.reads = LiveReads(settled: settled, online: true, closingsHeldMs: 0)
+        return input
+    }
+}
+
+/// The Call it model before the school's record is read: the flakes and the streak, and, once
+/// the first reads have ended without it, that the data cannot be reached.
+public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel {
+    return CallItModel(
+        tabs: mySchoolModel(settled: reads.settled).tabs,
+        callout: nil,
+        title: AppWords.callIt,
+        flakes: count(book.flakes, CallItLines.flakes),
+        streak: count(book.streak, CallItLines.streak),
+        school: nil,
+        question: nil,
+        line: reads.settled ? AppWords.cantReach : nil,
+        listTitle: nil,
+        rows: [],
+        nextLook: nil
+    )
+}
+
+/// The Call it model for the game kept and a screen's input, at its moment.
+public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItModel {
+    let mySchool = mySchoolModel(input)
+    let id = input.record.id
+    let name = SchoolLines.schoolName(input.record)?.name
+    let offer = callItOffer(input)
+    // My School draws no marker and no callout on a day with a delay, remote learning or an early
+    // dismissal (sheet D's D2): the one status marker drawn is the closed one.
+    let lit = litStatus(input.closings, directory: input.record.directory, school: input.school, zone: input.schoolZone, now: input.now)
+    let callout = lit == nil || lit == ClosingStatus.closed ? mySchool.callout : nil
+
+    var question: CallItModel.Question?
+    var asked: String?
+    if let open = offer {
+        let pick = book.pick(for: id, day: open.day)
+        question = try? CallItModel.Question(
+            asks: CallItLines.question(open.day),
+            split: split(open.chance, percent: open.percent),
+            tiles: tiles(open.percent, pick: pick),
+            canPick: pick != nil || book.canPay,
+            fine: CallItLines.fine(open.percent, closes: open.closesAt, zone: input.viewerZone)
+        )
+        asked = open.day
+    } else if let pick = book.open.last(where: { $0.school == id }), localDay(input.now, pick.zone).map({ $0 <= pick.day }) ?? false {
+        // The site's chance for the waiting pick's day, while it still gives one.
+        var bar: CallItModel.Split?
+        if let shown = callItChance(input)?.headline, shown.day == pick.day {
+            bar = try? split(shown.noSchool, percent: CallIt.percent(of: shown.noSchool))
+        }
+        question = try? CallItModel.Question(
+            asks: CallItLines.question(pick.day),
+            split: bar,
+            tiles: tiles(pick.percent, pick: pick),
+            canPick: false,
+            fine: CallItLines.fine(pick.percent, closes: nil, zone: nil)
+        )
+        asked = pick.day
+    }
+
+    var line: ShownText?
+    if question == nil, input.reads?.settled ?? true {
+        line = input.closings == nil ? AppWords.cantReach : AppWords.callItWaits
+    }
+
+    // The picks still waiting for another day first, then the settled ones, latest first.
+    let waiting = book.open.reversed().filter { $0.school == id && $0.day != asked }.compactMap { row($0.side, day: $0.day, end: nil) }
+    let settled = book.past.filter { $0.school == id }.compactMap { row($0.side, day: $0.day, end: $0) }
+    let rows = Array((waiting + settled).prefix(CallItModel.rowsMost))
+
+    return CallItModel(
+        tabs: mySchool.tabs,
+        callout: callout,
+        title: AppWords.callIt,
+        flakes: count(book.flakes, CallItLines.flakes),
+        streak: count(book.streak, CallItLines.streak),
+        school: CallItLines.school(name, day: question == nil ? nil : asked),
+        question: question,
+        line: line,
+        listTitle: rows.isEmpty ? nil : AppWords.callItList,
+        rows: rows,
+        nextLook: turnWait(earlier(offer?.closesAt, mySchool.nextChange), now: input.now)
+    )
+}

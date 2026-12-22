@@ -1,0 +1,266 @@
+// What the app's two maps are given: the Map tab's map view and the one behind My School and
+// Call it, and what the live files put on both (SnowlightCore's MapLive). The root view makes
+// the one feed (Shell/RootView.swift), beside the live school whose files it reads
+// (Net/LiveSchool.swift).
+//
+// The live files are the live school's own reads: the feed asks for none of its own. What it
+// reads itself is the site's: its list of files, and from it the schools' places (points.bin,
+// 13 bytes a school), once a run and again when the live files come of another edition of the
+// directory; the school archive the map engine reads by that list's name. Neither is asked for
+// before a school is shown, and a read that fails is tried again while the app is in front,
+// each wait twice the last, from 5 seconds to 4 minutes.
+//
+// The work of 100,000 schools (reading their places, sorting out whose day it is, counting) is
+// done off the main thread; the main thread is handed the finished model. It is made again
+// when a file, the school or the phone's connection changes, and when the model itself says it
+// is no longer true (a clock's 3:30 PM or midnight, the end of "Live").
+//
+// The two map views are made once the list says where the school archive is, so that the map
+// loads its style once; after two seconds without it they are made with no school dots, and
+// the style is loaded again when it comes.
+
+import Combine
+import Foundation
+import SnowlightCore
+
+@MainActor
+final class MapFeed: ObservableObject {
+    /// What the live files put on the map now.
+    @Published private(set) var live: MapLive = MapLive.empty
+    /// The Map tab's map, and the one behind My School and Call it; nil until they can be made.
+    @Published private(set) var tab: MapHost?
+    @Published private(set) var panel: MapHost?
+
+    private var site: SiteFetcher?
+    private var school: LiveSchool?
+    private var hears: AnyCancellable?
+    private var reading: Task<Void, Never>?
+    private var making: Task<Void, Never>?
+    private var waking: Task<Void, Never>?
+
+    private var points: SchoolPoints?
+    private var closings: ClosingsFile?
+    private var predictions: PredictionsFile?
+    private var record: SchoolRecord?
+    private var online = true
+    private var inFront = false
+    /// When the app took the closings file it holds, on the clock that only moves forward.
+    private var heldSince: Int64 = 0
+
+    /// The app has a school to show: from here on the maps are kept. The root view calls it on
+    /// every launch but the picture tour's, and only then is anything read (rule map.host).
+    func start(site: SiteFetcher, school: LiveSchool) {
+        guard hears == nil else {
+            return
+        }
+        self.site = site
+        self.school = school
+        hears = school.objectWillChange.sink { [weak self] _ in
+            // It is about to change: what it then holds is read once it has.
+            Task { @MainActor [weak self] in
+                self?.hear()
+            }
+        }
+        hear()
+        read()
+    }
+
+    /// The scene is active or not.
+    func front(_ now: Bool) {
+        guard now != inFront else {
+            return
+        }
+        inFront = now
+        guard hears != nil else {
+            return
+        }
+        if now {
+            // The clocks may have moved a day while the app was behind.
+            make()
+            read()
+        } else {
+            reading?.cancel()
+            reading = nil
+            waking?.cancel()
+            waking = nil
+        }
+    }
+
+    // What is heard -----------------------------------------------------------------------
+
+    private func hear() {
+        guard let school = school else {
+            return
+        }
+        var changed = false
+        if closings != school.closings {
+            closings = school.closings
+            heldSince = DeviceClock.forward()
+            changed = true
+        }
+        if predictions != school.predictions {
+            predictions = school.predictions
+            changed = true
+        }
+        if record != school.record {
+            record = school.record
+            changed = true
+        }
+        if online != school.online {
+            online = school.online
+            changed = true
+            if online {
+                // Back online: what was not had is read now, not at the next try.
+                reading?.cancel()
+                reading = nil
+                read()
+            }
+        }
+        guard changed else {
+            return
+        }
+        make()
+        if points != nil && wantsPlaces {
+            // The live files are of another edition of the directory: its places are read. Those
+            // held light nothing for these files (mapLive) until then.
+            read(again: true)
+        }
+    }
+
+    /// Whether the schools' places are still to be read: none are had, or the live files are of
+    /// another edition of the directory than theirs.
+    private var wantsPlaces: Bool {
+        guard let held = points else {
+            return true
+        }
+        guard let file = closings else {
+            return false
+        }
+        return !held.areFor(file)
+    }
+
+    // The site's files --------------------------------------------------------------------
+
+    /// Reads what is not had yet, in tries that grow apart, while the app is in front; `again`
+    /// for the list as the site serves it now, whatever list is kept.
+    private func read(again: Bool = false) {
+        guard site != nil, inFront, wantsPlaces || tab == nil, reading == nil else {
+            return
+        }
+        reading = Task { [weak self] in
+            await self?.readOn(again: again)
+            if !Task.isCancelled {
+                self?.reading = nil
+            }
+        }
+        if tab == nil {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                self?.makeMaps(nil)
+            }
+        }
+    }
+
+    private func readOn(again first: Bool) async {
+        var wait: Double = 5
+        var again = first
+        while !Task.isCancelled {
+            if await readOnce(again: again) || Task.isCancelled {
+                return
+            }
+            again = true
+            try? await Task.sleep(for: .seconds(wait))
+            wait = min(wait * 2, 240)
+        }
+    }
+
+    /// One try: true when the places are had, and are the live files' own. While the list still
+    /// names those held, only the list is read again, not the places.
+    private func readOnce(again: Bool) async -> Bool {
+        guard let site = site, let files = await site.files(again: again) else {
+            return false
+        }
+        makeMaps(files)
+        if let held = points, held.areFor(files) {
+            return !wantsPlaces
+        }
+        guard let name = files.points, let data = await site.read(name) else {
+            return false
+        }
+        let task = Task<SchoolPoints?, Never>.detached(priority: .userInitiated) {
+            SchoolPoints.decode(data, of: files)
+        }
+        guard let read = await task.value else {
+            return false
+        }
+        points = read
+        make()
+        return !wantsPlaces
+    }
+
+    /// Makes the two map views, the first time; after that, gives them the archive's address.
+    private func makeMaps(_ files: SiteFiles?) {
+        let sources = MapSources(schools: files?.schoolTiles?.address.absoluteString, tiles: nil)
+        if let tab = tab, let panel = panel {
+            if files != nil {
+                tab.use(sources)
+                panel.use(sources)
+            }
+            return
+        }
+        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)
+        let behind = MapHost(sources: sources, place: MapHost.Place.panel)
+        forTab.show(live)
+        behind.show(live)
+        tab = forTab
+        panel = behind
+    }
+
+    // The model ---------------------------------------------------------------------------
+
+    /// Makes the model again, off the main thread; a newer asking takes the older one's place.
+    private func make() {
+        let input = MapLiveInput(
+            closings: closings,
+            predictions: predictions,
+            points: points,
+            record: record,
+            zone: DeviceClock.zone(),
+            now: DeviceClock.wall(),
+            online: online,
+            heldMs: closings == nil ? 0 : DeviceClock.forward() - heldSince
+        )
+        making?.cancel()
+        making = Task { [weak self] in
+            let task = Task<MapLive, Never>.detached(priority: .userInitiated) {
+                mapLive(input)
+            }
+            let made = await task.value
+            if !Task.isCancelled {
+                self?.take(made)
+            }
+        }
+    }
+
+    private func take(_ made: MapLive) {
+        if made != live {
+            live = made
+            tab?.show(made)
+            panel?.show(made)
+        }
+        waking?.cancel()
+        waking = nil
+        guard inFront, let next = made.nextChange else {
+            return
+        }
+        let wait = max(next - DeviceClock.wall(), 1)
+        waking = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(wait))
+            } catch {
+                return
+            }
+            self?.make()
+        }
+    }
+}

@@ -31,6 +31,9 @@ final class LiveSchool: ObservableObject {
     /// older one): the Pick screen then comes back (Shell/RootView.swift).
     @Published private(set) var schoolGone: Bool = false
 
+    /// Whether the phone is online, for the map's own update line.
+    @Published private(set) var online: Bool = true
+
     private let site: SiteFetcher
     private let live = LiveFetcher()
     private var run = LiveRun()
@@ -140,6 +143,9 @@ final class LiveSchool: ObservableObject {
 
     private func heard(online: Bool) {
         run.online(online)
+        if self.online != online {
+            self.online = online
+        }
         look()
     }
 

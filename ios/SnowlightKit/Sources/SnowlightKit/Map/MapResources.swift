@@ -1,6 +1,7 @@
-// The map's bundled files (M3 2.2 row 15, 2.4): the one kit file that may name Bundle and URL,
-// and the one that may turn a file into text, in exactly one form (ios/tools/check-ios.mjs,
-// rule map.resources). No other way to the file system, the network or text is open to it.
+// The map's bundled files (M3 2.2 row 15, 2.4) and its credit's links: the one kit file that
+// may name Bundle and URL, and the one that may turn a file into text, in exactly one form
+// (ios/tools/check-ios.mjs, rule map.resources). No other way to the file system, the network
+// or text is open to it.
 //
 // The styles name each bundled file by a placeholder, snowlight-resource:/Styles/<file>,
 // because MapLibre's asset:// reads the app's main bundle and the kit's files live in the
@@ -12,19 +13,36 @@
 import Foundation
 
 enum MapResources {
+    /// The bundle's resource folder, as a folder's URL, so its text ends with a slash before a
+    /// file's path; nil when the bundle has none.
+    private static func folder() -> URL? {
+        guard let resources = Bundle.module.resourceURL else {
+            return nil
+        }
+        return URL(fileURLWithPath: resources.path, isDirectory: true)
+    }
+
     /// The text of a style of the kit's bundle, by its path below Map/ (MapNames), with every
     /// snowlight-resource:/ placeholder replaced by the bundle's resource folder as a file://
     /// URL. Nil when the bundle has no resource folder or the file does not read.
     static func styleText(at path: String) -> String? {
-        guard let resources = Bundle.module.resourceURL else {
+        guard let folder = MapResources.folder() else {
             return nil
         }
-        // The folder as a folder's URL, so its text ends with a slash before the file's path.
-        let folder = URL(fileURLWithPath: resources.path, isDirectory: true)
         let file = folder.appendingPathComponent(path, isDirectory: false)
         guard let text = try? String(contentsOf: file, encoding: .utf8) else {
             return nil
         }
         return text.replacingOccurrences(of: MapNames.resource, with: folder.absoluteString)
+    }
+
+    /// A bundled file's file:// address, by its path below Map/.
+    static func address(of path: String) -> String? {
+        MapResources.folder()?.appendingPathComponent(path, isDirectory: false).absoluteString
+    }
+
+    /// One of the credit's links (MapNames), as an address a person can open.
+    static func link(_ address: String) -> URL? {
+        URL(string: address)
     }
 }

@@ -275,6 +275,50 @@ func viewLimits(_ layout: MapLayout) -> ViewLimits {
     )
 }
 
+/// The zoom the map opens at over a person's own area: a metro (`NEARBY_ZOOM`).
+private let nearbyZoom = 10.0
+/// Degrees off the land map a place can be and still have its area shown (`NEARBY_SLACK`).
+private let nearbySlack = 0.25
+
+/// Whether a place is on the continental US as the land map has it, or within a quarter degree
+/// of it (the site's `nearUs`).
+func nearUs(_ place: MapPlace) -> Bool {
+    guard place.lat.isFinite, place.lon.isFinite else {
+        return false
+    }
+    for run in MapGeography.usLandRuns {
+        var i = 0
+        while i + 3 < run.count {
+            if place.lon >= run[i] - nearbySlack && place.lon <= run[i + 1] + nearbySlack
+                && place.lat >= run[i + 2] - nearbySlack && place.lat <= run[i + 3] + nearbySlack {
+                return true
+            }
+            i += 4
+        }
+    }
+    return false
+}
+
+/// The view with a place at a point of the window (from its center, in points), at a zoom.
+func viewPlacing(_ place: MapPlace, dx: Double, dy: Double, zoom: Double) -> MapView {
+    let scale = tileSize * pow(2, zoom)
+    return MapView(
+        lat: latFromMercatorY(mercatorYFromLat(place.lat) - dy / scale),
+        lon: lngFromMercatorX(mercatorXFromLng(place.lon) - dx / scale),
+        zoom: zoom
+    )
+}
+
+/// The home view with a place near (the site's `viewLimits` with `near`): the area around it,
+/// centered in the frame, when it is on the continental US, else the national view.
+func homeNear(_ limits: ViewLimits, _ place: MapPlace) -> MapView {
+    guard nearUs(place) else {
+        return limits.home
+    }
+    let view = viewPlacing(place, dx: limits.frame.dx, dy: limits.frame.dy, zoom: nearbyZoom)
+    return constrainView(limits, view)
+}
+
 /// The allowed view nearest `view` under `limits` (the site's `constrainView`). A view
 /// already allowed comes back exactly as given; anything else comes back at the nearest zoom
 /// the limits allow and, at that zoom, the nearest allowed center.

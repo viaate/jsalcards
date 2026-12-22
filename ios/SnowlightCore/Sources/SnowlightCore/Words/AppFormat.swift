@@ -65,6 +65,18 @@ enum AppFormat {
         return joined([AppWords.dot, said])
     }
 
+    /// The live update time as the map's drawing writes it beside the day: "Live 6:55 AM"
+    /// (map-full-light.html:52). It throws for a zone with no clock.
+    static func liveTime(_ instant: Int64, zone: String) throws -> ShownText {
+        let time = try SiteFormat.time(instant, zone: zone)
+        return joined([SiteWords.navLive, AppWords.space, time])
+    }
+
+    /// Words set after others on one line, with the site's dot before them: " · Live 6:55 AM".
+    static func afterDot(_ words: ShownText) -> ShownText {
+        return joined([AppWords.dot, words])
+    }
+
     /// Pieces of words, one after the other.
     private static func joined(_ pieces: [ShownText]) -> ShownText {
         var characters = String()

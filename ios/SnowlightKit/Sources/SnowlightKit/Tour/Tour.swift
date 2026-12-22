@@ -20,9 +20,10 @@
 //                                 the page color, so a picture shows where it stops
 //     -tour.fixture <fixture>     with -tour.screen myschool only: the My School fixture to
 //                                 read (TourFixtures.swift: tour-closed, tour-details,
-//                                 tour-tomorrow, tour-chance, tour-chance-no-delay or one of
-//                                 the other states', which tools/tour.sh names), read as the
-//                                 app reads its input (MySchoolInput.decode)
+//                                 tour-tomorrow, tour-chance, tour-chance-no-delay,
+//                                 tour-night, tour-calm or one of the other states', which
+//                                 tools/tour.sh names), read as the app reads its input
+//                                 (MySchoolInput.decode)
 //     -tour.zone <zone>           with -tour.fixture only: the viewer's time zone for the
 //                                 picture, an IANA name, in place of the fixture's own; its
 //                                 UTF-8 bytes go to the decoder, which refuses a name off the
@@ -38,9 +39,13 @@
 //     -tour.pick found            the Pick screen over the tabs, a name typed and the first
 //                                 school found picked, over the made-up list of schools
 //                                 (TourPick.swift); no other tour launch shows it
+//     -tour.why open              with -tour.fixture only: open the chance's Why page
+//                                 (Tour/TourChance.swift)
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
+//     -tour.lights storm          with -tour.camera: the lights of a made-up storm on it, with
+//                                 the key, the pill and the buttons (Tour/TourMap.swift)
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
 //                                 own state-name point at the middle of the area between
 //                                 the Map tab's insets (M3 2.3: the picture that proves the
@@ -49,6 +54,8 @@
 //                                 Map tab in code after the first frame, through the tab
 //                                 bar's own selection: the one view the host makes is shown
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
+//     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
+//                                 book and fixture (TourCallIt.swift): picked or waits
 //     -tour.measure parse         with -tour.screen myschool only, and no fixture, camera,
 //                                 tab or switch: build a predictions file of today's size in
 //                                 memory, read it as the app will, off the main thread, and
@@ -685,6 +692,11 @@ enum Tour {
             Tour.write(shownTexts(in: school).map { $0.drawnString }, for: plan)
             return
         }
+        // The Call it screen on a launch that asks for the game.
+        if screen == ScreenID.callIt, let game = TourCallIt.game?.model {
+            Tour.write(shownTexts(in: game).map { $0.drawnString }, for: plan)
+            return
+        }
         // The same model the root view draws: with the Outside screen row only on a phone
         // that has an outside screen.
         let outsideScreen: OutsideScreenChoice? = Tour.showsOutsideScreenRow ? layout.choice : nil
@@ -990,6 +1002,10 @@ enum Tour {
             let outsideScreen: OutsideScreenChoice? = Tour.showsOutsideScreenRow ? mapLayoutStore?.choice : nil
             let shell = ShellModel(appearance: store.choice, outsideScreen: outsideScreen)
             lines += shownTexts(in: shell.tabs).map { $0.drawnString }
+        }
+        // What the live map says, before the map's label, which stays the last line.
+        if let live = Tour.mapLights {
+            lines += shownTexts(in: live).map { $0.drawnString }
         }
         if let model = mapModel {
             lines += shownTexts(in: model).map { $0.drawnString }

@@ -690,6 +690,18 @@ const MAP_VIEW_ODD = [
   { zoom: 7, lon: -98.5, lat: NaN },
   { zoom: 7, lon: Infinity, lat: 39.5 },
 ];
+/** Its places a map opens near: six on land or within a quarter degree of it, three farther off (NEARBY_SLACK). */
+const MAP_VIEW_NEAR = [
+  [-98.5, 39.5],
+  [-74, 40.7],
+  [-124.9, 48.2],
+  [-80.2, 25.8],
+  [-81.8, 24.6],
+  [-69.9, 41.3],
+  [-150, 61.25],
+  [-157.9, 21.3],
+  [-66.1, 18.4],
+];
 /** The windows the app lays a map out in (ios/tools/map-windows.json, M3 SPEC r6 2.2), in its order. */
 const MAP_WINDOWS = join(REPO, 'ios', 'tools', 'map-windows.json');
 function mapWindows() {
@@ -699,6 +711,67 @@ function mapWindows() {
     throw new Stop(EXIT_USAGE, `${repoPath(MAP_WINDOWS)} is not a list of windows, each with a width, height, top, leading, bottom and trailing in points`);
   }
   return rows;
+}
+
+/**
+ * The map-lights family's made-up directory: eleven schools, [longitude, latitude, district (-1
+ * for none), kind], in millionths of a degree, at round places in each of the clocks the
+ * country keeps: the East twice, Central twice, Mountain, Arizona, the West, Alaska and Hawaii
+ * in one district each, then a private school with a zone of its own and one with none.
+ */
+const LIGHT_PLACES = [
+  [-74000000, 41000000, 0, 0],
+  [-84250000, 42500000, 0, 2],
+  [-87500000, 41900000, 1, 0],
+  [-96000000, 36000000, 1, 0],
+  [-105000000, 40000000, 2, 0],
+  [-112000000, 33500000, 3, 0],
+  [-118000000, 34000000, 4, 0],
+  [-150000000, 61250000, 5, 0],
+  [-157900000, 21300000, 6, 0],
+  [-71000000, 42300000, -1, 1],
+  [-90000000, 32000000, -1, 1],
+];
+const LIGHT_ZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'];
+const LIGHT_STAMP = Object.freeze({ generated_on: '2027-01-10', schools: LIGHT_PLACES.length, districts: LIGHT_ZONES.length });
+const LIGHT_META = Object.freeze({
+  schema_version: 1,
+  generated_on: LIGHT_STAMP.generated_on,
+  count: LIGHT_STAMP.schools,
+  ids: LIGHT_PLACES.map((_, i) => `99999900000${i}`.slice(-12)),
+  names: LIGHT_PLACES.map((_, i) => `Synthetic School ${i + 1}`),
+  districts: { ids: LIGHT_ZONES.map((_, i) => `999990${i}`), names: LIGHT_ZONES.map((_, i) => `Synthetic District ${i + 1}`) },
+  school_years: { public: '2025-2026', private: '2023-2024' },
+});
+/** points.bin for these places, as pipeline/snowlight/directory/points.py writes it. */
+function pointsBytes(places, districts, change = () => undefined) {
+  const bytes = Buffer.alloc(16 + 13 * places.length);
+  bytes.write('SLPT', 0, 'latin1');
+  bytes.writeUInt16LE(1, 4);
+  bytes.writeUInt16LE(13, 6);
+  bytes.writeUInt32LE(places.length, 8);
+  bytes.writeUInt32LE(districts, 12);
+  places.forEach(([x, y, district, kind], i) => {
+    const at = 16 + 13 * i;
+    bytes.writeInt32LE(x, at);
+    bytes.writeInt32LE(y, at + 4);
+    bytes.writeUInt32LE(district < 0 ? 0xffffffff : district, at + 8);
+    bytes.writeUInt8(kind, at + 12);
+  });
+  return change(bytes) ?? bytes;
+}
+/** One day of a closings file for the lights: [school, status code] rows, in school order. */
+function lightDay(day, rows) {
+  const shifted = rows.filter(([, status]) => status === 1 || status === 3).length;
+  return {
+    day,
+    gaps: rows.map(([school], i) => school - (i === 0 ? -1 : rows[i - 1][0]) - 1),
+    statuses: rows.map(([, status]) => status),
+    announced: rows.map(() => null),
+    reasons: rows.map(() => null),
+    shifts: Array.from({ length: shifted }, () => 120),
+    clocks: Array.from({ length: shifted }, () => null),
+  };
 }
 
 const FAMILIES = [
@@ -1887,6 +1960,8 @@ const FAMILIES = [
     // ["view", window, zoom, lon, lat, [zoom, lon, lat]]: constrainView(that window's limits,
     //   the view), the window by its place among the "window" cases. MAP_VIEW_ZOOMS by
     //   MAP_VIEW_CENTERS for each window, then three views no camera can be (MAP_VIEW_ODD).
+    // ["near", window, lon, lat, home]: viewLimits' home view for the window with a place near
+    //   it: the area around the place, or the national view for one off the US (nearUs).
     // Every degree and zoom an answer holds is rounded to MAP_VIEW_DEGREES and every world
     // unit to MAP_VIEW_WORLD, by Math.round, as the tests round the app's own: a hundredth of
     // a point at the deepest zoom (16) or finer. The two machines' math libraries (V8's here,
@@ -1928,6 +2003,118 @@ const FAMILIES = [
           cases.push(['view', index, num(one.zoom), num(one.lon), num(one.lat), view(constrainView(limits, { lat: one.lat, lon: one.lon, zoom: one.zoom }))]);
         }
       });
+      windows.forEach((w, index) => {
+        for (const [lon, lat] of MAP_VIEW_NEAR) {
+          const { home } = viewLimits({ width: w.width, height: w.height }, { top: w.top, right: w.trailing, bottom: w.bottom, left: w.leading }, { lat, lon });
+          cases.push(['near', index, lon, lat, view(home)]);
+        }
+      });
+      return cases;
+    },
+  },
+  {
+    // The map's lights, the days it names and its credit, over the made-up directory
+    // LIGHT_PLACES. The kinds of case:
+    // ["points", base64, read]: parsePoints (data/directory.ts) of these bytes for LIGHT_META:
+    //   [each longitude and latitude in millionths, each district], or null;
+    // ["stamp", stamp]: the directory every case is of;
+    // ["file", key, file]: a closings file, whole;
+    // ["zones", key, file]: a predictions file, whole, of which the zones are read; or null for
+    //   none had (the site's `unread`);
+    // ["lights", file, zones, now, [schools, statuses], counts, days, words]: what
+    //   lightAndSee (data/closings.ts) lights, countStatuses of it, the days shown (map-day.ts
+    //   shownDays) for the zones data/live.ts planFor names, each [day, zones, today], and
+    //   the site's day line for them for a visitor with no clock (copy-format.ts mapDays);
+    // ["credit", html, html]: the street tiles' credit and the school heights'.
+    family: 'map-lights',
+    minCases: 150,
+    maxBytes: 60_000,
+    modules: ['data/closings.ts', 'data/map-day.ts', 'data/directory.ts', 'copy-format.ts', 'map/basemap/attribution.ts', 'map/basemap/openfreemap.ts'],
+    cases: (site) => {
+      const { parseClosings, lightAndSee, countStatuses, decodeDay } = site['data/closings.ts'];
+      const { parsePredictions, zonesOf, zonesFor, zoneOf, shownDays, regionOf, UNREAD_ZONE } = site['data/map-day.ts'];
+      const { parsePoints, createDirectory, sameDirectory } = site['data/directory.ts'];
+      const { format } = site['copy-format.ts'];
+      const cases = [];
+      const good = pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length);
+      const whole = (bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const variants = [
+        good,
+        Buffer.alloc(0),
+        good.subarray(0, 15),
+        good.subarray(0, good.length - 1),
+        Buffer.concat([good, Buffer.from([0])]),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length, (b) => void b.write('SLPX', 0, 'latin1')),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length, (b) => void b.writeUInt16LE(2, 4)),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length, (b) => void b.writeUInt16LE(14, 6)),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length + 1),
+        pointsBytes(LIGHT_PLACES.slice(1), LIGHT_ZONES.length),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length, (b) => void b.writeUInt32LE(LIGHT_ZONES.length, 16 + 8)),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length, (b) => void b.writeInt32LE(180000001, 16)),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length, (b) => void b.writeInt32LE(-180000000, 16)),
+        pointsBytes(LIGHT_PLACES, LIGHT_ZONES.length, (b) => void b.writeInt32LE(90000001, 20)),
+      ];
+      for (const bytes of variants) {
+        const read = parsePoints(whole(bytes), LIGHT_META);
+        cases.push(['points', bytes.toString('base64'), read === null ? null : [[...read.e6], [...read.district]]]);
+      }
+      cases.push(['stamp', LIGHT_STAMP]);
+      const directory = createDirectory(LIGHT_META, parsePoints(whole(good), LIGHT_META));
+      const every = LIGHT_PLACES.map((_, i) => [i, i % 4]);
+      const file = (days, directoryStamp = LIGHT_STAMP) => ({ schema_version: 1, generated_at: '2027-01-12T11:55:00Z', directory: directoryStamp, days });
+      const files = {
+        storm: file([lightDay('2027-01-12', every), lightDay('2027-01-13', [[0, 1], [3, 0], [6, 2], [8, 3]]), lightDay('2027-01-14', [[1, 0]])]),
+        one: file([lightDay('2027-01-12', [[2, 0]])]),
+        quiet: file([]),
+        later: file([lightDay('2027-01-19', [[2, 0]])]),
+        broken: file([lightDay('2027-01-12', [[2, 0], [LIGHT_PLACES.length, 0]])]),
+        other: file([lightDay('2027-01-12', every)], { ...LIGHT_STAMP, generated_on: '2027-01-11' }),
+      };
+      for (const [key, value] of Object.entries(files)) cases.push(['file', key, value]);
+      const calm = { state: 'no_threat' };
+      const zonesFile = (directoryStamp = LIGHT_STAMP) => ({
+        schema_version: 1,
+        generated_at: '2027-01-12T11:50:00Z',
+        directory: directoryStamp,
+        days: ['2027-01-12'],
+        districts: LIGHT_ZONES.map((zone, district) => ({ district, time_zone: zone, days: [calm] })),
+        schools: [{ school: 9, zone: 0, days: [0] }],
+        outlooks: [calm],
+        zones: ['America/New_York'],
+      });
+      const mainland = zonesFile();
+      mainland.districts = mainland.districts.slice(0, 5);
+      const zones = { all: zonesFile(), mainland, other: zonesFile({ ...LIGHT_STAMP, schools: 12 }), unread: null };
+      for (const [key, value] of Object.entries(zones)) cases.push(['zones', key, value]);
+      const instants = new Set();
+      for (let at = Date.parse('2027-01-12T00:00:00Z'); at < Date.parse('2027-01-14T00:00:00Z'); at += 3 * HOUR_MS) instants.add(at);
+      for (const zone of LIGHT_ZONES) for (const minute of [-1, 0]) instants.add(atLocal('2027-01-12', 15 * 60 + 30 + minute, zone));
+      const storm = [...instants].sort((a, b) => a - b);
+      const few = ['2027-01-12T11:55:00Z', '2027-01-12T21:00:00Z', '2027-01-13T05:30:00Z'].map((text) => Date.parse(text));
+      const one = (fileKey, zonesKey, at) => {
+        const closings = parseClosings(copyOf(files[fileKey]));
+        if (closings === null) throw new Stop(EXIT_CANNOT_LOAD, `map-lights: the site does not read the closings file '${fileKey}'`);
+        const predictions = zones[zonesKey] === null ? null : parsePredictions(copyOf(zones[zonesKey]));
+        if (zones[zonesKey] !== null && predictions === null) throw new Stop(EXIT_CANNOT_LOAD, `map-lights: the site does not read the predictions file '${zonesKey}'`);
+        const told = predictions === null ? undefined : zonesOf(predictions);
+        const now = new Date(at);
+        const lit = lightAndSee(closings, directory, { now, previous: null, bornMs: 0, zones: told ?? null, unread: told === undefined }).lit;
+        // planFor's own list (data/live.ts), whose parts are inputs here. It reads the zones of
+        // the listed schools only where the file, the zones and the directory are one another's.
+        const ours = sameDirectory(directory, closings.directory) && (told === undefined || zonesFor(told, closings.directory));
+        const listed = ours ? closings.days.flatMap((group) => [...decodeDay(group).schools]) : [];
+        const unzoned = told !== undefined && listed.some((school) => school < directory.count && zoneOf(told, school, directory.district[school]) === null);
+        const named = told === undefined ? [UNREAD_ZONE] : unzoned || told.names.length === 0 ? [...told.names, null] : told.names;
+        const days = shownDays(now, named);
+        const words = format.mapDays(days.map((shown) => ({ day: shown.day, regions: shown.zones.map(regionOf), today: shown.today })), null);
+        cases.push(['lights', fileKey, zonesKey, at, [[...lit.schools], [...lit.status]], countStatuses(lit), days.map((shown) => [shown.day, [...shown.zones], shown.today]), words]);
+      };
+      for (const at of storm) for (const key of ['all', 'mainland', 'unread']) one('storm', key, at);
+      for (const at of few) {
+        one('storm', 'other', at);
+        for (const fileKey of ['one', 'quiet', 'later', 'broken', 'other']) for (const key of ['all', 'mainland', 'unread']) one(fileKey, key, at);
+      }
+      cases.push(['credit', site['map/basemap/openfreemap.ts'].OPENFREEMAP_ATTRIBUTION, site['map/basemap/attribution.ts'].TERRAIN_ATTRIBUTION]);
       return cases;
     },
   },
@@ -2051,6 +2238,272 @@ const FAMILIES = [
       }
       if (said < 300) throw new Stop(EXIT_DIFFERS, `chance-view: ${said} cases give a chance, fewer than 300`);
       say(`chance-view: ${caseLines.length} cases, ${said} giving a chance, ${answers.size} distinct answers, ${files.size} files`);
+      return [
+        ['directory', TOUR_DIRECTORY],
+        ...[...files].map(([key, { line }]) => ['file', key, ...line]),
+        ...answers.lines(),
+        ...caseLines,
+      ];
+    },
+  },
+  {
+    // The chance's details (R36, lane CHANCE): what the site's chance section says beyond its
+    // headline, as far as the app draws it: what moved the chance (web/src/app/chance.ts
+    // `movedView`), the night's chart (web/src/data/night.ts through `chanceView`'s `chart`) and
+    // the why in plain words (`whyView`), with no directory read (names: null, LR-18) and no
+    // standing file (steps: null), the district named whole. While the night's chart shows, the
+    // snow's reason leaves its amount to it, as chanceView's `partsWith` says it; the rest of
+    // what the site's own timeline and hourly chart already say is said by the why here, since
+    // the app draws neither. The files are the pipeline's examples file with one day's parts
+    // replaced: every kind of base, reason and forecast step the contract has, in made-up sums,
+    // and the ways each is refused. The kinds of case:
+    // ["directory", stamp]; ["file", key, path, base, changes]; ["answer", index, answer], as in
+    //   chance-view;
+    // ["case", file, district, school, now, decidedToday, viewer, answer]: null where the site
+    //   gives no chance, else [moved, night, why]: moved a text or null; night null, or [start,
+    //   end, least, low, high, first, last, the chart's summary, its key's texts, until, the
+    //   countdown to its end]; why null, or [title, headline, rows, still, total's label,
+    //   total's number], a row [key, number, points, title, text, parts, holds], a part [label,
+    //   number].
+    family: 'chance-details',
+    minCases: 350,
+    maxBytes: 250_000,
+    modules: ['app/chance.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/night.ts', 'copy-chance.ts'],
+    cases: (site) => {
+      const { chanceView, headlineDay, movedView, whyView, NOTHING_SAID } = site['app/chance.ts'];
+      const { schoolOutlook } = site['data/school-day.ts'];
+      const { parsePredictions } = site['data/map-day.ts'];
+      const { nightShows } = site['data/night.ts'];
+      const { chanceFormat } = site['copy-chance.ts'];
+      const EXAMPLES = 'schemas/examples/synthetic-predictions.json';
+      const examples = fixture(EXAMPLES);
+      const files = new Map([['examples', { line: [EXAMPLES, null, []], raw: examples }]]);
+      const TODAY = ['districts', 0, 'days', 0];
+      const TOMORROW = ['districts', 0, 'days', 1];
+      const plus = (key, changes) => files.set(key, { line: [null, 'examples', changes], raw: withChanges(examples, changes) });
+      /** A day whose chance is its sum's. */
+      const dayOf = (why, more = {}) => {
+        const sum = why.base.points + (why.reasons ?? []).reduce((all, one) => all + one.points, 0);
+        return JSON.parse(JSON.stringify({ state: 'forecast', p_no_school: Math.min(99, Math.max(1, sum)) / 100, p_delay: 0, reasons: [], why, ...more }));
+      };
+
+      // Every base, bare and with a reason after it.
+      const base = (kind, points, more = {}) => ({ kind, points, ...more });
+      const snow = (points, more = {}) => ({ kind: 'snow_total', points, low: 3, high: 5, overnight: false, at: '2027-01-12T06:00:00Z', ...more });
+      const chill = (points, feels_like = -4) => ({ kind: 'wind_chill', points, feels_like });
+      const ice = (points, inches = 0.2) => ({ kind: 'ice', points, inches, at: '2027-01-12T06:00:00Z' });
+      const ALERTS = ['winter_storm_warning', 'winter_weather_advisory', 'ice_storm_warning', 'blizzard_warning', 'extreme_cold_warning'];
+      const WEATHERS = ['advisory', 'cold', 'lake_snow', 'tropical'];
+      const sums = [];
+      for (const alert of ALERTS) sums.push({ base: base('alert', 41, { alert }) }, { base: base('class', 45, { alert }) });
+      for (const weather of WEATHERS) sums.push({ base: base('similar_days', 12, { weather }) }, { base: base('class', 30, { weather }) });
+      for (const scope of ['nearby', 'county', 'state', 'region', 'nation']) {
+        sums.push({ base: base('pooled', 2, { scope }) }, { base: base('pooled', 7, { scope, of: 'private_schools' }) });
+      }
+      for (const points of [1, 5, 6, 14, 20, 32, 33, 40, 50, 60, 66, 98, 99]) {
+        sums.push({ base: base('pooled', points, { scope: 'state', alert: 'winter_storm_warning' }) });
+      }
+      sums.push(
+        { base: base('alert', 41, { alert: 'winter_storm_warning', borrowed: true }) },
+        { base: base('similar_days', 3) },
+        { base: base('similar_days', 9, { borrowed: true, live: true }) },
+        { base: base('day_after', 4) },
+        { base: base('day_after', 25, { live: true }), reasons: [snow(6)] },
+        { base: base('day_after', 25), alert_out: true },
+        { base: base('day_after', 25), alert_out: true, reasons: [ice(3)] },
+        { base: base('pooled', 2, { scope: 'state' }), alert_out: true },
+        { base: base('pooled', 2, { scope: 'state' }), alert_out: true, reasons: [snow(4, { against: 'none' })] },
+        { base: base('pooled', 2, { scope: 'state' }), reasons: [snow(4, { against: 'none' })] },
+        { base: base('pooled', 2, { scope: 'state' }), reasons: [ice(4, null)] },
+        { base: base('pooled', 12, { scope: 'state' }) },
+        { base: base('state_record', 32, { state: 'MO' }) },
+        { base: base('state_record', 32, { state: 'MO', borrowed: true }) },
+        { base: base('state_record', 39, { state: 'MO', alert: 'winter_storm_warning', after: true }) },
+        { base: base('state_record', 61, { state: 'MO', weather: 'advisory' }), reasons: [{ kind: 'trial', points: 5, state: 'MO', days: 3 }] },
+        { base: base('state_record', 20, { state: 'MO', weather: 'cold', after: true }) },
+        { base: base('state_record', 61, { state: 'MO', alert: 'ice_storm_warning', floor: 'advisory' }) },
+        { base: base('state_record', 61, { state: 'MO', alert: 'blizzard_warning', floor: 'advisory', after: true }) },
+        { base: base('state_record', 32, { state: 'MO', alert: 'blizzard_warning', floor: 'day_after' }) },
+        { base: base('state_record', 32, { state: 'MO', weather: 'lake_snow', floor: 'day_after', borrowed: true }) },
+        { base: base('class', 30, { alert: 'winter_storm_warning', of: 'private_schools' }) },
+        { base: base('class', 30, { alert: 'winter_storm_warning', of: 'private_schools' }), reasons: [snow(5)] },
+        { base: base('class', 14, { weather: 'advisory', standing: 'more', usual: 22 }), reasons: [snow(-3, { against: 'here' })], snow: 0 },
+        { base: base('class', 52, { alert: 'extreme_cold_warning', standing: 'fewer', usual: 30, tropical: true }) },
+      );
+      // The storm-class day's forecast step: each way the total was held, with the ice and the
+      // cold joined and not, and each reason it is not in the chance.
+      const storm = base('class', 45, { alert: 'winter_storm_warning' });
+      for (const held of [undefined, 'low', 'high', 'cap', 'floor']) {
+        sums.push(
+          { base: storm, reasons: [snow(12, { against: 'here' })], snow: 5.63, held },
+          { base: storm, reasons: [snow(-8, { against: 'here' })], snow: 0.44, feels: -3, held },
+          { base: storm, reasons: [snow(6, { against: 'here' }), ice(4), chill(3)], snow: 7, ice: 0.155, feels: 4, held },
+          { base: storm, reasons: [snow(6, { against: 'here' }), ice(4)], snow: 1, ice: 1, held },
+          { base: storm, reasons: [ice(4), chill(2, 9)], snow: 0, ice: 0.02, feels: 9, held },
+          { base: storm, reasons: [chill(3)], snow: 2.2, ice: 0, feels: 15, held },
+          { base: storm, reasons: [], snow: 2.2, ice: 0.1, feels: -1, held },
+          { base: storm, reasons: [snow(4, { against: 'here' }), chill(4)], snow: 3, feels: 2, held },
+          { base: storm, reasons: [snow(-4, { against: 'here' }), chill(4)], snow: 3, feels: 2, held },
+        );
+      }
+      for (let fc = 0; fc <= 9; fc += 1) sums.push({ base: storm, fc });
+      sums.push(
+        { base: storm, fc: 6, reasons: [{ kind: 'timing', points: 5, start: '2027-01-12T09:00:00Z', end: '2027-01-12T13:00:00Z' }] },
+        { base: storm, fc: 1, snow: 2 },
+        { base: storm, held: 'low' },
+        { base: storm, snow: 3, feels: 40 },
+        { base: storm, reasons: [ice(4)], snow: 3 },
+        { base: storm, reasons: [snow(3, { against: 'here' }), { kind: 'said_open', points: -47 }], snow: 4 },
+        { base: storm, reasons: [snow(3, { against: 'here' }), { kind: 'trial', points: 9, state: 'GA', days: 1 }], snow: 4 },
+        { base: storm, reasons: [snow(13, { against: 'here' }), { kind: 'trial', points: -9, state: 'DC', days: 0, delay_before: 0.12 }], snow: 4 },
+        { base: storm, reasons: [{ kind: 'trial', points: 9, state: 'ZZ', days: 12 }, snow(3)], snow: 4 },
+        { base: base('class', 30, { weather: 'advisory' }), reasons: [{ kind: 'trial', points: 9, state: 'ZZ', days: 12 }] },
+      );
+      // Each line said one by one, on an ordinary day.
+      const own = base('similar_days', 40);
+      const line = (one) => sums.push({ base: own, reasons: [one] });
+      for (const points of [7, -7]) {
+        for (const against of ['storms', 'advisory', 'here', 'none']) {
+          line(snow(points, { against }));
+          line(snow(points, { against, low: null, high: null }));
+        }
+      }
+      line(snow(7, { overnight: true, low: 1, high: 1 }));
+      line(snow(-7, { low: 0, high: 0 }));
+      line(snow(-7, { low: 0, high: 0, against: 'none' }));
+      line(snow(7, { low: 0.5, high: 1, at: null }));
+      line(snow(7, { low: 6, high: 5 }));
+      line(chill(7, null));
+      line(chill(-7));
+      line(ice(7, null));
+      line({ kind: 'ice', points: 7, inches: 1 });
+      line({ kind: 'cold', points: 7, feels_like: 12 });
+      line({ kind: 'sun', points: -7 });
+      line({ kind: 'icy_roads', points: 7, inches: 8 });
+      for (const at of ['2027-01-11T22:00:00Z', '2027-01-12T10:00:00Z', '2027-01-12T12:00:00Z', '2027-01-12T13:00:00Z', '2027-01-12T18:00:00Z']) {
+        line({ kind: 'snow_stops', points: 7, at });
+        line({ kind: 'snow_stops', points: -7, at });
+      }
+      for (const [start, end] of [['06', '09'], ['09', '12'], ['11', '14'], ['14', '16'], ['06', '18']]) {
+        for (const kind of ['timing', 'snow_hours']) line({ kind, points: 7, start: `2027-01-12T${start}:00:00Z`, end: `2027-01-12T${end}:00:00Z` });
+      }
+      for (const status of [0, 1, 2, 3]) line({ kind: 'neighbors', points: 7, districts: [1], status });
+      line({ kind: 'neighbors', points: -7, districts: [1], status: 0 });
+      line({ kind: 'neighbors', points: 7, districts: [0], status: 0 });
+      line({ kind: 'unknown', points: 7 });
+
+      const day0 = examples.districts[0].days[0];
+      // Today: a file made at 5 AM in Chicago, its buses at 7 AM.
+      sums.forEach((why, at) => plus(`today ${at}`, [[TODAY, dayOf(why, { buses_at: day0.buses_at })]]));
+      // The same, no buses, and a record to cite.
+      const record = (statuses, more = {}) => ({
+        proves: 'snow_total', inches: 6, days: statuses.map((status, at) => ({ day: `2025-01-0${at + 1}`, inches: 7, ...(status === null ? {} : { status }) })), ...more,
+      });
+      const cited = [[0], [null], [2], [0, 0], [null, 1], [2, 2, 2], [0, 2, null], [0, null, null]];
+      cited.forEach((statuses, at) => {
+        plus(`record ${at}`, [[TODAY, dayOf({ base: own, reasons: [snow(7)] }, { record: record(statuses) })]]);
+        plus(`own record ${at}`, [[TODAY, dayOf({ base: own, reasons: [{ kind: 'record', points: 7 }] }, { record: record(statuses, { proves: 'record' }) })]]);
+      });
+      plus('no record', [[TODAY, dayOf({ base: own, reasons: [{ kind: 'record', points: 7 }] })]]);
+      // A sum that does not make the chance is no why.
+      plus('no sum', [[TODAY, { ...dayOf({ base: own }), p_no_school: 0.41 }]]);
+
+      // The evening before: made at 7:37 PM in Chicago for the next day, with its night.
+      const evening = (night, why, more = []) => [
+        [['generated_at'], '2027-01-12T01:37:00Z'], [['days'], ['2027-01-11', '2027-01-12']], [['night_at'], '2027-01-12T00:00:00Z'],
+        [TOMORROW, dayOf(why, { night, previous: { p_no_school: 0.41, at: '2027-01-11T23:00:00Z' } })], ...more,
+      ];
+      const LEAST = [0, 0.1, 0.4, 1.2, 2.4, 3.6, 4.1, 4.4, 4.5, 4.5, 4.6];
+      const NIGHT = { least: LEAST, low: 4, high: 6, heavy: [2, 6] };
+      const stormy = { base: storm, reasons: [snow(12, { against: 'here' })], snow: 5.6 };
+      const nights = [
+        NIGHT, { ...NIGHT, heavy: null }, { least: LEAST.map((n) => n / 4).map((n) => Math.round(n * 10) / 10), low: 0.9, high: 1.6, heavy: [2, 5] },
+        { ...NIGHT, heavy: [2, 4] }, { ...NIGHT, low: 5 }, { ...NIGHT, high: 6.5 }, { ...NIGHT, least: LEAST.slice(1) }, { ...NIGHT, least: [...LEAST].reverse() },
+        { ...NIGHT, low: 0, high: 0.8, least: LEAST.map(() => 0.1) },
+      ];
+      nights.forEach((night, at) => plus(`night ${at}`, evening(night, stormy)));
+      plus('night, a calm day', evening(NIGHT, { base: base('pooled', 2, { scope: 'state' }), reasons: [snow(4, { against: 'here' })] }));
+      plus('night, no comparison', evening(NIGHT, { base: base('pooled', 2, { scope: 'state' }), reasons: [snow(4, { against: 'none' })] }));
+      plus('night, too old', evening(NIGHT, stormy, [[['night_at'], '2027-01-11T23:00:00Z']]));
+      plus('no night time', evening(NIGHT, stormy, [[['night_at'], null]]));
+
+      // What moved it: the run before at every distance the words know.
+      const moves = ['2027-01-12T10:00:00Z', '2027-01-12T05:59:00Z', '2027-01-11T23:00:00Z', '2027-01-11T22:59:00Z', '2027-01-09T18:00:00Z', '2027-01-06T18:00:00Z', '2027-01-05T18:00:00Z', '2027-01-12T11:00:00Z'];
+      moves.forEach((at, i) => plus(`moved ${i}`, [[[...TODAY, 'previous'], { at, p_no_school: [0.41, 0.62, 0.624, 0.99, 0.01][i % 5] }]]));
+
+      // Days ahead: made at 5 AM the day before, with that day decided, so its times name it.
+      const AHEAD = [[['generated_at'], '2027-01-11T11:00:00Z'], [['days'], ['2027-01-11', '2027-01-12']]];
+      const aheadSums = [
+        stormy, { base: storm, reasons: [ice(4), chill(5)], snow: 1, ice: 0.1, feels: -2 }, { base: own, reasons: [snow(7), { kind: 'timing', points: 5, start: '2027-01-12T12:00:00Z', end: '2027-01-12T15:00:00Z' }] },
+        { base: own, reasons: [ice(6), { kind: 'sun', points: -3 }, { kind: 'cold', points: 4, feels_like: -8 }] },
+      ];
+      aheadSums.forEach((why, at) => plus(`ahead ${at}`, [...AHEAD, [TOMORROW, dayOf(why)]]));
+
+      const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
+      const answers = answerTable();
+      const caseLines = [];
+      const seen = { why: 0, night: 0, moved: 0, none: 0 };
+      const NAMES = ['Synthetic District One', 'Synthetic District Two'];
+      const one = (key, [district, school], now, decidedToday, viewer) => {
+        const file = parsed.get(key);
+        if (file === null) throw new Stop(EXIT_CANNOT_LOAD, `chance-details: the site refuses the ${key} file`);
+        const at = new Date(now);
+        const outlook = schoolOutlook({ district, school, directory: TOUR_DIRECTORY, shipped: true, predictions: file, now: at });
+        const decided = { today: decidedToday, tomorrow: false };
+        const forecast = headlineDay(outlook, decided, at);
+        let shown = null;
+        if (forecast !== null) {
+          const name = district === null ? 'Synthetic Private School' : NAMES[district];
+          const zones = { school: outlook.timeZone, viewer };
+          const { detail, noSchool: chance, day } = forecast;
+          const view = chanceView({ outlook, decided, status: [], district: name, state: null, closings: null, names: null, now: at, timeZone: viewer, steps: null });
+          const night = detail.night !== null && nightShows(detail.night, at) ? detail.night : null;
+          const chart = view.chart?.night === true ? view.chart : null;
+          if ((night === null) !== (chart === null)) throw new Stop(EXIT_DIFFERS, `chance-details: ${key}: the night shows and its chart does not`);
+          const why = whyView({
+            detail, chance, day, district: name, nameOf: () => null, now: at, zones, state: null, steps: null,
+            said: night === null ? NOTHING_SAID : { ...NOTHING_SAID, snow: { low: night.range.low, high: night.range.high }, night: true },
+          });
+          shown = [
+            movedView(chance, detail.previous, at, zones)?.text ?? null,
+            night === null
+              ? null
+              : [night.start.getTime(), night.end.getTime(), night.least, night.range.low, night.range.high, night.heavy?.first ?? null, night.heavy?.last ?? null,
+                chart.summary, chart.key.filter((row) => row.mark !== 'announces').map((row) => (row.mark === 'end' ? `${row.value}${row.rest}` : row.text)), chart.until.getTime(),
+                chanceFormat.countdown(night.end, at, outlook.timeZone)],
+            why === null
+              ? null
+              : [why.title, why.headline, why.rows.map((row) => [row.key, row.number, row.points, row.title, row.text, row.parts?.map((part) => [part.label, part.number]) ?? [], row.holds === true]),
+                why.still, why.total.label, why.total.number],
+          ];
+          seen.moved += shown[0] === null ? 0 : 1;
+          seen.night += shown[1] === null ? 0 : 1;
+          seen.why += shown[2] === null ? 0 : 1;
+        } else seen.none += 1;
+        caseLines.push(['case', key, district, school, now, decidedToday, viewer, answers.index(shown)]);
+      };
+      const at = (text) => Date.parse(text);
+      const VIEWERS = ['America/Chicago', 'America/New_York'];
+      const MORNING = at('2027-01-12T11:05:00Z');
+      const EVENING = [at('2027-01-12T01:40:00Z'), at('2027-01-12T02:14:30Z'), at('2027-01-12T02:59:59.999Z'), at('2027-01-12T03:00:00Z')];
+      for (const key of files.keys()) {
+        const units = key === 'examples' ? [[0, null], [1, null], [null, 4], [null, 5]] : [[0, null]];
+        for (const unit of units) {
+          if (key.startsWith('night') || key === 'no night time') {
+            for (const now of EVENING) one(key, unit, now, false, VIEWERS[0]);
+            one(key, unit, EVENING[1], false, VIEWERS[1]);
+          } else if (key.startsWith('ahead')) {
+            for (const now of [at('2027-01-11T11:05:00Z'), at('2027-01-11T12:20:00Z')]) for (const viewer of VIEWERS) one(key, unit, now, true, viewer);
+          } else {
+            // The zone's name after a time is the same rule for every sentence: a third of them hold it.
+            const sum = /^today (\d+)$/.exec(key);
+            for (const viewer of sum !== null && Number(sum[1]) % 3 !== 0 ? VIEWERS.slice(0, 1) : VIEWERS) one(key, unit, MORNING, false, viewer);
+            if (key === 'examples') for (const viewer of VIEWERS) one(key, unit, MORNING, true, viewer);
+          }
+        }
+      }
+      if (seen.why < 300 || seen.night < 20 || seen.moved < 20) throw new Stop(EXIT_DIFFERS, `chance-details: too few answers: ${JSON.stringify(seen)}`);
+      say(`chance-details: ${caseLines.length} cases, ${JSON.stringify(seen)}, ${answers.size} distinct answers, ${files.size} files`);
       return [
         ['directory', TOUR_DIRECTORY],
         ...[...files].map(([key, { line }]) => ['file', key, ...line]),

@@ -45,6 +45,52 @@ enum AppWords {
     /// Approved: owner, Nov 12 2026, on the drawn Settings row (layout B, the owner's own phrase).
     static let underTheControls = ShownText("Under the controls")
 
+    // Call it (R36, lane CALLIT), joined by Words/CallItLines.swift.
+
+    /// Approved: the drawing (callit-light.html, "Closed or open Wednesday?"), before the weekday.
+    static let callItQuestion = ShownText("Closed or open")
+    /// Approved: the drawing, after the weekday.
+    static let callItAsks = ShownText("?")
+    /// Approved: the drawing ("64% chance of no school").
+    static let callItChance = ShownText("chance of no school")
+    /// Approved: the drawing ("36% open").
+    static let callItRest = ShownText("open")
+    /// Approved: the drawing, the second tile; the first is the site's "Closed".
+    static let callItOpen = ShownText("Open")
+    /// Approved: the drawing ("Win 156 flakes").
+    static let callItWin = ShownText("Win")
+    /// Approved: the drawing.
+    static let callItFlakes = ShownText("flakes")
+    /// Approved: the drawing.
+    static let callItEach = ShownText("Each pick is 100 flakes.")
+    /// Approved: the drawing ("Payouts follow the 64% forecast, not other players."), its first
+    /// half: there are no other players here.
+    static let callItPayouts = ShownText("Payouts follow the")
+    /// Approved: the drawing, after the percent.
+    static let callItForecast = ShownText("forecast.")
+    /// Approved: the drawing.
+    static let callItNoCash = ShownText("Flakes have no cash value.")
+    /// Approved: the drawing ("Picked Closed").
+    static let callItPicked = ShownText("Picked")
+    /// Approved: the drawing: read by VoiceOver before the flame's number.
+    static let callItStreak = ShownText("Streak")
+    /// Approved: lead R36, before the time picks close, "9:00 PM" on the reader's clock.
+    static let callItCloses = ShownText("Picks close at")
+    /// Approved: the drawing's own full stop, after that time.
+    static let callItStop = ShownText(".")
+    /// Approved: lead R36, what a pick is settled by: a posting, never what a school did.
+    static let callItSettles = ShownText("Settled by what your school posts.")
+    /// Approved: lead R36, where no pick can be made: the site's wait line said of the pick.
+    static let callItWaits = ShownText("Your next pick shows up here the day before.")
+    /// Approved: lead R36, over the last picks, where the drawing has "Friends".
+    static let callItList = ShownText("Your picks")
+    /// Approved: lead R36, before the flakes a right pick brought.
+    static let callItWon = ShownText("Won")
+    /// Approved: lead R36, before the flakes a wrong pick cost.
+    static let callItLost = ShownText("Lost")
+    /// Approved: lead R36, after the flakes given back for a day that could not be told.
+    static let callItBack = ShownText("back")
+
     // My School: the pieces of its day line, district line and season card (M1 4.2a). Each
     // is in the owner-approved draft-3 picture, or is the punctuation between its words, and
     // is joined to the site's own words only by Words/AppFormat.swift.
@@ -134,4 +180,32 @@ enum AppWords {
     static let addASchool = ShownText("Add a school")
     /// Approved: the drawing ("3 left"), after how many more can be saved.
     static let left = ShownText("left")
+
+    // The map's key.
+    /// Approved: the approved draft-3 drawing (map-full-light.html:59): the site's "Early
+    /// dismissal", as the key has room for it.
+    static let early = ShownText("Early")
+    // The chance's details and its Why page (R36, lane CHANCE), each as approved draft 3 draws it
+    // (myschool-chance-light.html "HC", why-chance-light.html "WHY"), and joined to the site's
+    // own words only by Words/ChanceDetailLines.swift.
+    /// Approved: lead R36, as drawn (HC:53, WHY:75): the badge of a chance from 50%, drawn in capitals.
+    static let highChance = ShownText("High chance")
+    /// Approved: lead R36, as drawn (HC:57): after how cold it feels.
+    static let degree = ShownText("°")
+    /// Approved: lead R36, as drawn (HC:63), before how long.
+    static let snowForecastIn = ShownText("Snow forecast in")
+    /// Approved: lead R36, as drawn (WHY:81).
+    static let snowForecastToStart = ShownText("Snow forecast to start")
+    /// Approved: lead R36, as drawn (HC:69): the day's alert is out.
+    static let active = ShownText("Active")
+    /// Approved: lead R36, as drawn (WHY:67), before "Wednesday’s 64%".
+    static let countsToward = ShownText("Counts toward")
+    /// Approved: lead R36, as drawn (WHY:67, WHY:84), after a weekday, with the site's apostrophe.
+    static let possessive = ShownText("’s")
+    /// Approved: lead R36, as drawn (WHY:72), after the site's "Why 64%".
+    static let question = ShownText("?")
+    /// Approved: lead R36, as drawn (WHY:84): "Wednesday’s call".
+    static let call = ShownText("call")
+    /// Approved: lead R36, as drawn (WHY:84): no status is posted for the day the chance is for.
+    static let notPostedYet = ShownText("Not posted yet")
 }

@@ -7,7 +7,8 @@ import Foundation
 //
 // Of a forecast, M0 reads its state, `p_no_school`, `p_delay` and `reasons` (checked as
 // the site checks them) and keeps `buses_at` as the file holds it, to be read with the
-// day rules. Every other part is kept as the raw value and not read until M2.
+// day rules. Every other part is kept as the raw value, and read for the one school shown
+// (Files/ChanceDetailFile.swift).
 
 /// How many reason codes a forecast may name (`REASON_COUNT`).
 private let reasonCount: Double = 8

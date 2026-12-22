@@ -59,7 +59,15 @@ final class JSONReadTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(predictions, 2)
         XCTAssertGreaterThanOrEqual(closings, 3)
-        for path in tour {
+        for path in tour where path == "tour/tour-map-lights.json" {
+            // The map's fixture is read into the map's input, not My School's.
+            let data = try FixtureFile.data(path)
+            let made = try XCTUnwrap(MapLiveInput.decode(data), path)
+            let judged = try XCTUnwrap(MapLiveInput.decode(read: JSONDecoderRead.read(data)), path)
+            XCTAssertEqual(mapLive(made), mapLive(judged), path)
+            XCTAssertFalse(mapLive(made).lights.isEmpty, path)
+        }
+        for path in tour where path != "tour/tour-map-lights.json" {
             let data = try FixtureFile.data(path)
             let made = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), path)
             let judged = try XCTUnwrap(MySchoolInput.decode(read: JSONDecoderRead.read(data), viewerZone: nil), path)

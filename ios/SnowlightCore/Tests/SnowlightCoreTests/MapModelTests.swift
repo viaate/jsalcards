@@ -34,6 +34,22 @@ final class MapModelTests: XCTestCase {
         differences.report("the model's nearest allowed camera")
     }
 
+    func testTheMapOpensAroundTheChosenSchool() throws {
+        for (index, window) in try MapViewFamily.read().windows.enumerated() {
+            let shown = model(window.layout)
+            let place = MapPlace(lat: 41.9, lon: -87.6)
+            XCTAssertEqual(shown.home(near: place), homeNear(viewLimits(window.layout), place), "window \(index)")
+            XCTAssertEqual(shown.home(near: place).zoom, 10)
+            // Off the continental US the map opens on the whole of it.
+            XCTAssertEqual(shown.home(near: MapPlace(lat: 61.25, lon: -150)), shown.home)
+            // Behind My School's panel the school stands where the marker does.
+            let behind = shown.placing(place, x: 175, y: 147)
+            let scale = 512 * pow(2, behind.zoom)
+            XCTAssertEqual((mercatorXFromLng(place.lon) - mercatorXFromLng(behind.lon)) * scale + window.layout.width / 2, 175, accuracy: 1e-6)
+            XCTAssertEqual((mercatorYFromLat(place.lat) - mercatorYFromLat(behind.lat)) * scale + window.layout.height / 2, 147, accuracy: 1e-6)
+        }
+    }
+
     func testTheLookIsMapLooksForEachAppearanceAndPairing() throws {
         let window = try XCTUnwrap(MapViewFamily.read().windows.first, "map-view holds no window.")
         for appearance in ResolvedAppearance.allCases {

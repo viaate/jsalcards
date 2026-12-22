@@ -106,6 +106,13 @@ const RESOURCE = 'snowlight-resource:/';
 const TILES = 'snowlight-tiles:/';
 /** The placeholder for the school archive's address (MapStyles.swift replaces it). */
 const SCHOOLS = 'snowlight-schools:/';
+/** The street tiles' source as the style holds it, which a release build replaces with the site's address (Map/MapStyles.swift). */
+const STREET_TILES = `"tiles":["${TILES}{z}/{x}/{y}"]`;
+/** The app's color tokens: the lights take the drawing's status colors from there, so the map and the panel agree. */
+const TOKENS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'Tokens.swift');
+/** The archive of no school the style names until the site's list of files gives the real one: the tour's own. */
+const NO_SCHOOLS = 'no-schools.pmtiles';
+const TOUR_NO_SCHOOLS = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour', 'tiles', 'tour-map-schools.pmtiles');
 /** The style files' URLs, below the kit's resource folder (.copy("Map/Styles") keeps the name). */
 const STYLE_URL = (file) => `${RESOURCE}Styles/${file}`;
 /** The fonts' URLs, below the kit's resource folder (.copy("Map/Fonts") keeps the name). */
@@ -387,6 +394,43 @@ function addSourceAfter(style, after, id, source) {
   style.sources = Object.fromEntries(entries);
 }
 
+/** A token's light or dark value in Tokens.swift, as the engine reads a color: "#1d9be6". */
+function tokenColor(name, appearance) {
+  const found = new RegExp(`case \\.${name}:\\s*return TokenPair\\(light: 0x([0-9A-F]{6}), dark: 0x([0-9A-F]{6})\\)`).exec(readFileSync(TOKENS_SWIFT, 'utf8'));
+  if (found === null) throw new Stop(EXIT_DIFFERS, `row 6: ${repoPath(TOKENS_SWIFT)} has no plain pair for the token '${name}'`);
+  return `#${found[appearance === 'dark' ? 2 : 1].toLowerCase()}`;
+}
+
+/**
+ * Row 6's sizes, in points by zoom, from the approved draft-3 map (map-full-light.html, at zoom
+ * 12 or so; app.css): a school's light is a 12 point dot of its status's color in a 2.2 point
+ * white ring, in a halo of the same color 7 points wider at 0.2 (`.sdot.closed`, :254), and
+ * at night a glow with no ring; the chosen school's a 16 point one in a 3 point ring and a halo
+ * 10 points wider (`.mk.closed .core`, :230-237), or in ink where nothing lights it. The draft
+ * draws one town; farther out each is smaller, so that a storm over many states is a field of
+ * lights and not one blot. circle-radius holds the fill alone: the ring is drawn outside it.
+ */
+const byZoom = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
+const LIGHT_SIZES = {
+  light: { core: byZoom(2, 0.9, 4, 1.5, 6, 2.6, 9, 4.4, 12, 6, 16, 8), dotOpacity: byZoom(2, 0.5, 5, 0.85, 7, 1), ring: byZoom(6, 0, 8, 0.9, 12, 2.2), halo: byZoom(2, 2.6, 4, 4, 6, 6.2, 9, 10, 12, 13, 16, 17), haloOpacity: byZoom(2, 0.04, 5, 0.12, 8, 0.2), haloBlur: 0 },
+  dark: { core: byZoom(2, 0.9, 4, 1.4, 6, 2.5, 9, 4.2, 12, 6, 16, 8), dotOpacity: byZoom(2, 0.5, 5, 0.85, 7, 1), ring: 0, halo: byZoom(2, 4, 4, 6.5, 6, 10, 9, 16, 12, 22, 16, 28), haloOpacity: byZoom(2, 0.08, 5, 0.3, 8, 0.55), haloBlur: 1 },
+};
+const CHOSEN_SIZES = {
+  light: { core: byZoom(2, 4, 6, 5, 12, 8), dotOpacity: 1, ring: byZoom(2, 2, 12, 3), halo: byZoom(2, 11, 6, 13, 12, 18), haloOpacity: 0.2, haloBlur: 0 },
+  dark: { core: byZoom(2, 4, 6, 5, 12, 8), dotOpacity: 1, ring: byZoom(2, 1.8, 12, 2.5), halo: byZoom(2, 18, 6, 22, 12, 30), haloOpacity: 0.55, haloBlur: 1 },
+};
+/** The statuses' colors by the closings file's codes 0 to 3, then the color of no light. */
+const byLight = (appearance, none) => ['match', ['get', 'light'], ...['closed', 'delayed', 'remote', 'early'].flatMap((name, code) => [code, tokenColor(name, appearance)]), none];
+
+/** Two circle layers, the halo under the dot, over one source of points that each say their light. */
+function lightLayers(ids, source, sizes, appearance, none, ring) {
+  const color = byLight(appearance, none);
+  return [
+    { id: ids[0], type: 'circle', source, paint: { 'circle-radius': sizes.halo, 'circle-color': color, 'circle-opacity': sizes.haloOpacity, 'circle-blur': sizes.haloBlur, 'circle-pitch-alignment': 'map' } },
+    { id: ids[1], type: 'circle', source, paint: { 'circle-radius': sizes.core, 'circle-color': color, 'circle-opacity': sizes.dotOpacity, 'circle-stroke-color': ring, 'circle-stroke-width': sizes.ring, 'circle-pitch-alignment': 'map' } },
+  ];
+}
+
 const REPLACE = {
   /** Row 1: no feature state (marked on iOS with issue #1698). */
   1(style, row) {
@@ -516,6 +560,42 @@ const REPLACE = {
       if (JSON.stringify(layer).includes('"name"]')) throw new Stop(EXIT_DIFFERS, `row 10: '${id}' still reads a name`);
     }
   },
+  /**
+   * Row 6: the lights, two circle layers over a source the app fills (Map/MapHost.swift), put
+   * where the site's own layer for this look is (glow-slot in the dark, over the names of the
+   * national view; glow-slot-flat in the light, under them); and the chosen school's, over all.
+   */
+  6(style, row, site, geo, appearance) {
+    const [dark, light] = row.layers;
+    const slot = appearance === 'dark' ? dark : light;
+    layerOf(style, slot, row.row);
+    const last = Object.keys(style.sources).at(-1);
+    addSourceAfter(style, last, row.newSources[0], { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 12 });
+    addSourceAfter(style, row.newSources[0], row.newSources[1], { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 12 });
+    const [halo, dot, chosenHalo, chosenDot] = row.newLayers;
+    const ring = '#ffffff';
+    const at = style.layers.findIndex((layer) => layer.id === slot);
+    style.layers.splice(at + 1, 0, ...lightLayers([halo, dot], row.newSources[0], LIGHT_SIZES[appearance], appearance, tokenColor('closed', appearance), ring));
+    const ink = tokenColor('ink', appearance);
+    style.layers.push(...lightLayers([chosenHalo, chosenDot], row.newSources[1], CHOSEN_SIZES[appearance], appearance, ink, appearance === 'dark' ? ['match', ['get', 'light'], [0, 1, 2, 3], ring, '#000000'] : ring));
+  },
+  /**
+   * Row 16: every color as the engine's parser reads it. The site's Daylight theme writes its
+   * street labels' halo as `rgb(r g b / a)`; the engine's parser splits a function's parts on
+   * commas alone, and drops a layer whose color it cannot read.
+   */
+  16(style) {
+    const native = (value) => {
+      if (typeof value === 'string') {
+        const found = /^rgb\((\d+) (\d+) (\d+)(?: \/ ([0-9.]+))?\)$/.exec(value);
+        if (found === null) return value;
+        return found[4] === undefined ? `rgb(${found.slice(1, 4).join(',')})` : `rgba(${found.slice(1, 5).join(',')})`;
+      }
+      if (Array.isArray(value)) return value.map(native);
+      return value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, native(item)])) : value;
+    };
+    for (const layer of style.layers) if (layer.paint !== undefined) layer.paint = native(layer.paint);
+  },
   /** Row 14: the GeoJSON sources' `filter` key dropped; the files are split beforehand. */
   14(style, row) {
     for (const id of row.sources) {
@@ -538,7 +618,7 @@ const REPLACE = {
 };
 
 /** The rows the export applies, in the order it applies them. */
-const APPLIED = ['1', '2', '3', '4a', '4b', '5', '10', '14', '15'];
+const APPLIED = ['1', '2', '3', '4a', '4b', '5', '6', '10', '14', '15', '16'];
 
 // The bundled geography ------------------------------------------------------------------
 
@@ -1014,10 +1094,17 @@ async function makeAll(specTarball) {
     for (const name of APPLIED) {
       const row = corrections.replacements.find((one) => one.row === name);
       if (row === undefined) throw new Stop(EXIT_DIFFERS, `style-native.json has no replacement row ${name}`);
-      REPLACE[name](native, row, site, geo);
+      REPLACE[name](native, row, site, geo, appearance.file === 'dark.json' ? 'dark' : 'light');
     }
     const text = JSON.stringify(native);
     if (text.includes(STAND_IN)) problems.push(`${appearance.file}: a stand-in of style-hooks.mjs reached the style`);
+    // The engine splits a color function's parts on commas alone, and drops a layer whose color
+    // it cannot read (row 16).
+    for (const color of text.matchAll(/"((?:rgb|hsl)a?\([^"]*\))"/g)) {
+      if (!/^(?:rgb|hsl)a?\([0-9.%]+(?:,[0-9.%]+){2,3}\)$/.test(color[1])) problems.push(`${appearance.file}: the engine does not read the color ${color[1]} (row 16)`);
+    }
+    // The one text Map/MapStyles.swift puts the street tiles' real address in place of.
+    if (text.split(STREET_TILES).length !== 2) problems.push(`${appearance.file}: ${STREET_TILES} is not there once`);
     if (text.includes('"feature-state"')) problems.push(`${appearance.file}: feature state is left (row 1)`);
     for (const scheme of ['asset://', `${site['map/basemap/openfreemap.ts'].OPENFREEMAP_PROTOCOL}://`, `${ids.SCHOOL_TILES_PROTOCOL}://`]) {
       if (text.includes(scheme)) problems.push(`${appearance.file}: the site's ${scheme} is left`);
@@ -1078,6 +1165,8 @@ async function main(argv) {
   const started = Date.now();
   const { files, problems, resources } = await makeAll(spec);
   if (checking) {
+    const empty = join(STYLES, NO_SCHOOLS);
+    if (!existsSync(empty) || !readFileSync(empty).equals(readFileSync(TOUR_NO_SCHOOLS))) problems.push(`${repoPath(empty)} is not the tour's archive of no school (${repoPath(TOUR_NO_SCHOOLS)})`);
     problems.push(...resources.problems);
     if (resources.problems.length === 0) say(`resources: every ${RESOURCE} URL in both styles names a committed file under Map/: ${resources.named.join(', ')}`);
   }

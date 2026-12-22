@@ -55,10 +55,16 @@
 //       style loaded by address (styleURL, reloadStyle); the network named in tour code
 //       outside the tour's network guard; and, from M3 step 3a2: a literal of the map's
 //       names file (Map/MapNames.swift) that is not a source, layer or image of the
-//       committed styles, a placeholder export-style.mjs writes, or the path of a file
-//       committed under Map/Styles/ or Map/Fonts/ (map.names); the bundle, a URL or a file
-//       read as text in any kit file but Map/MapResources.swift, and there in one form only
-//       (map.resources); the map host or the map view made outside #if DEBUG (map.host);
+//       committed styles or a property one of their layers reads, a placeholder
+//       export-style.mjs writes, or the path of a file committed under Map/Styles/ or
+//       Map/Fonts/ (map.names), or one of the site's own six addresses, each written once and
+//       read beside the site's files (map.address); the bundle, a URL or a file read as text in
+//       any kit file but Map/MapResources.swift, and there in one form only (map.resources);
+//       the engine's network settings named in any kit file but Map/MapEngine.swift, and there
+//       in other than its own lines (map.engine); from R36, which gives a release build its map:
+//       a map host made anywhere but in Map/MapFeed.swift, twice, a map view but in
+//       Map/MapHost.swift, once (each also in debug code), or the feed started on a launch of
+//       the picture tour (map.host);
 //       and where the phone is asked for anywhere but in Pick/PhoneLocation.swift, and there
 //       other than as one reading after a tap, with the app's one sentence (map.location).
 //
@@ -177,8 +183,55 @@ const PLACEHOLDER_CONST = /^const [A-Z_]+ = '(snowlight-[a-z-]+:\/)';/gm;
  */
 const MAP_RESOURCES = `${MAP_DIR}MapResources.swift`;
 const RESOURCE_TEXT_FORM = /^String\s*\(\s*contentsOf\s*:\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*encoding\s*:\s*\.\s*utf8\s*\)/;
-/** (g) The map host and the map view, made only inside #if DEBUG in every kit file (rule map.host, V-S3). */
+/**
+ * (g) Where a map is made in a build a person installs (rule map.host, R36): the feed makes the
+ * app's two hosts, the Map tab's and the one behind My School, and a host its one view. Anywhere
+ * else only debug code makes one (the picture tour's host, in the root view). The root view
+ * starts the feed, which is what reads the site's files and makes the hosts, in one form: with
+ * a school chosen, and never on a launch of the picture tour or of a UI test.
+ */
+const MAP_FEED = `${MAP_DIR}MapFeed.swift`;
+const MAP_HOST = `${MAP_DIR}MapHost.swift`;
+const MAP_FEED_START = /(?<![A-Za-z0-9_])maps\s*\.\s*start\s*\(/;
+const MAP_FEED_START_FORM = /if RootView\.readsLive, schools\.chosen\.home != nil \{\s*maps\.start\(site: site, school: live\)\s*\}/;
 const MAP_HOST_CALL = /(?<![A-Za-z0-9_])(?:MapHost|SnowlightMapView)\s*(?:\.\s*init\s*)?\(/;
+/**
+ * (g) The addresses Map/MapNames.swift may hold (rule map.address), each as it is written there
+ * and with the site's file that holds the same: the street tiles', in the one line of the styles
+ * that names them, and the credit's four links. The app's map asks no other host for a tile, and
+ * its credit opens no other page.
+ */
+const MAP_ADDRESSES = [
+  { literal: '\\"tiles\\":[\\"snowlight-tiles:/{z}/{x}/{y}\\"]', site: null },
+  { literal: '\\"url\\":\\"https://tiles.openfreemap.org/planet\\"', site: ['web/src/map/basemap/openfreemap.ts', "const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';"] },
+  { literal: 'https://openfreemap.org', site: ['web/src/map/basemap/openfreemap.ts', '<a href="https://openfreemap.org" '] },
+  { literal: 'https://www.openmaptiles.org/', site: ['web/src/map/basemap/openfreemap.ts', '<a href="https://www.openmaptiles.org/" '] },
+  { literal: 'https://www.openstreetmap.org/copyright', site: ['web/src/map/basemap/openfreemap.ts', '<a href="https://www.openstreetmap.org/copyright" '] },
+  { literal: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md', site: ['web/src/map/basemap/attribution.ts', '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" '] },
+];
+/** (g) The one form in which Map/MapResources.swift makes a link of one of them. */
+const MAP_LINK = /(?<![A-Za-z0-9_])URL\s*\(\s*string\s*:/;
+const MAP_LINK_FORM = /^URL\(string: address\)$/;
+/**
+ * (g) How the map engine reaches the network (rule map.engine): Map/MapEngine.swift's own lines,
+ * each there once, and no other line of it that names the session, its settings or a text. The
+ * same settings as the app's readers in Net/ (nothing kept, no cookie, no credential), and a
+ * User-Agent and an Accept-Language of the app's own.
+ */
+const MAP_ENGINE = `${MAP_DIR}MapEngine.swift`;
+const MAP_ENGINE_LINES = [
+  'let configuration = URLSessionConfiguration.ephemeral',
+  'configuration.urlCache = nil',
+  'configuration.requestCachePolicy = .reloadIgnoringLocalCacheData',
+  'configuration.httpCookieStorage = nil',
+  'configuration.httpCookieAcceptPolicy = .never',
+  'configuration.httpShouldSetCookies = false',
+  'configuration.urlCredentialStorage = nil',
+  'configuration.httpMaximumConnectionsPerHost = 8',
+  'configuration.httpAdditionalHeaders = ["User-Agent": "Snowlight", "Accept-Language": "en"]',
+  'MLNNetworkConfiguration.sharedManager.sessionConfiguration = configuration',
+];
+const MAP_ENGINE_NAMES = /URL|[cC]onfiguration|MLN|"/;
 /**
  * (g) Where the phone is (rule map.location; lane PICK, R36). One file asks for it, once, after
  * a tap on "Use my location": Pick/PhoneLocation.swift. No other file of the kit or the app, the
@@ -1170,12 +1223,7 @@ function checkTree(files, banned) {
     if (path === KIT_PACKAGE) checkMapPackage(path, swift, hit);
     if (path.startsWith(KIT) || path.startsWith(APP)) {
       checkMapView(path, swift, hit);
-      // (g) The map host and the map view are made only inside #if DEBUG (rule map.host):
-      // in M3 no release build makes a map (M5 lifts it, with its guard).
-      const debug = debugLines(swift.code);
-      for (const found of matches(swift.code, MAP_HOST_CALL)) {
-        if (!debug[found.line]) hit('map.host', path, found.line, `${found.text.replace(/\s+/g, '')}...) outside #if DEBUG: no release build makes a map in M3`);
-      }
+      checkMapHost(path, swift, hit);
       // (g) Where the phone is: one file asks, once, after a tap (rule map.location).
       checkLocation(path, swift, hit);
     }
@@ -1212,6 +1260,11 @@ function checkTree(files, banned) {
         // (g) The map's names file: names of the committed styles, the export's
         // placeholders and the paths of the map's committed files, and nothing put in.
         if (path === MAP_NAMES) {
+          if (MAP_ADDRESSES.some((one) => one.literal === literal.value)) continue;
+          if (ADDRESS_LITERAL.test(literal.value)) {
+            if (!mapAllowed.has(literal.value)) hit('map.address', path, literal.line, `"${literal.value}" is not one of the site's own addresses the map may hold`);
+            continue;
+          }
           if (literal.interpolated) {
             hit('map.names', path, literal.line, `"${literal.value}" puts a value in: the map's names are written whole`);
           } else if (!mapAllowed.has(literal.value)) {
@@ -1219,6 +1272,8 @@ function checkTree(files, banned) {
           }
           continue;
         }
+        // (g) The map engine's settings: its own lines, each held by the rule below.
+        if (path === MAP_ENGINE) continue;
         if (path !== NAMES) {
           hit('words.literal', path, literal.line, `a string literal in a view: "${literal.value}"`);
         } else if (literal.interpolated || !NAME_LITERAL.test(literal.value)) {
@@ -1302,6 +1357,8 @@ function checkTree(files, banned) {
       if (path === LIVE_FETCHER) checkLiveFetcher(path, swift, hit);
       else if (path === SITE_FETCHER) checkSiteFetcher(path, swift, hit);
       else if (path === PHONE_ONLINE) checkPhoneOnline(path, swift, hit);
+      else if (path === MAP_ENGINE) checkMapEngine(path, swift, hit);
+      else if (path === MAP_NAMES || path === MAP_RESOURCES) checkMapLinks(path, swift, hit);
       else checkNetwork(path, swift, 'view.network', hit);
       if (path.startsWith(NET_DIR)) {
         for (const [pattern, what] of NET_LOG) {
@@ -1433,6 +1490,7 @@ function checkTree(files, banned) {
   checkAppWords(files, banned, hit);
   checkFamilies(files, hit);
   checkLiveSite(files, hit);
+  checkMapAddresses(files, hit);
   checkTestCount(files, hit, TEST_FILES, TEST_COUNT);
   checkTestCount(files, hit, UI_TESTS, UI_TEST_COUNT);
   return hits;
@@ -1730,6 +1788,70 @@ function debugLines(code) {
   return inDebug;
 }
 
+/** (g) Where map views, their hosts and the feed's start are (rule map.host). */
+function checkMapHost(path, swift, hit) {
+  const debug = debugLines(swift.code);
+  let made = 0;
+  for (const found of matches(swift.code, MAP_HOST_CALL)) {
+    if (debug[found.line]) continue;
+    const call = found.text.replace(/\s+/g, '');
+    const host = call.startsWith('MapHost');
+    if (path !== (host ? MAP_FEED : MAP_HOST)) {
+      hit('map.host', path, found.line, `${call}...) outside ${host ? 'Map/MapFeed.swift, which makes the two hosts' : 'Map/MapHost.swift, which makes the one view of a host'}, and outside #if DEBUG`);
+      continue;
+    }
+    made += 1;
+    if (made > (host ? 2 : 1)) hit('map.host', path, found.line, `${call}...) a ${host ? 'third' : 'second'} time: the app has ${host ? 'two hosts' : 'one view a host'}`);
+  }
+  const starts = matches(swift.code, MAP_FEED_START);
+  if (starts.length === 0) return;
+  const spans = formSpans(swift.uncommented, [MAP_FEED_START_FORM]);
+  starts.forEach((found, index) => {
+    const at = found.match.index;
+    if (index > 0 || path !== ROOT_VIEW || !spans.some(([from, to]) => at >= from && at < to)) {
+      hit('map.host', path, found.line, 'the map feed started other than once, in the root view, with a school chosen and never on a launch of the picture tour');
+    }
+  });
+}
+
+/** (g) Map/MapEngine.swift: its own lines and no other (rule map.engine). */
+function checkMapEngine(path, swift, hit) {
+  const seen = new Map(MAP_ENGINE_LINES.map((line) => [line, 0]));
+  swift.uncommented.split('\n').forEach((raw, index) => {
+    const line = raw.trim();
+    if (seen.has(line)) seen.set(line, seen.get(line) + 1);
+    else if (line !== 'import MapLibre' && MAP_ENGINE_NAMES.test(line)) hit('map.engine', path, index + 1, `'${line}' is not one of the file's own lines`);
+  });
+  for (const [line, times] of seen) if (times !== 1) hit('map.engine', path, 0, `'${line}' is there ${times} times, not once`);
+}
+
+/** (g) The two files of Map/ that hold an address or make a link of one (rules map.address, map.resources). */
+function checkMapLinks(path, swift, hit) {
+  const links = matches(swift.code, MAP_LINK);
+  links.forEach((found, index) => {
+    const at = found.match.index;
+    const whole = swift.code.slice(at, at + 'URL(string: address)'.length);
+    if (path !== MAP_RESOURCES || index > 0 || !MAP_LINK_FORM.test(whole)) hit('map.resources', path, found.line, 'a URL made from text other than once, in Map/MapResources.swift, as URL(string: address)');
+  });
+  for (const [pattern, what] of NETWORK) {
+    if (what === 'a URL made from text') continue;
+    for (const found of matches(swift.code, pattern)) hit('view.network', path, found.line, `the network: ${what}`);
+  }
+  if (path === MAP_RESOURCES) {
+    for (const literal of swift.literals) if (ADDRESS_LITERAL.test(literal.value)) hit('view.network', path, literal.line, `the network: an address in a string, "${literal.value}"`);
+  }
+}
+
+/** (g) The site still holds the addresses the map does (rule map.address), read beside the tree. */
+function checkMapAddresses(files, hit) {
+  if (typeof files.get(MAP_NAMES) !== 'string') return;
+  for (const { literal, site } of MAP_ADDRESSES) {
+    if (site === null) continue;
+    const text = files.get(site[0]);
+    if (typeof text !== 'string' || !text.includes(site[1])) hit('map.address', site[0], 0, `the site does not hold ${site[1].trim()}, which Map/MapNames.swift holds as ${literal}`);
+  }
+}
+
 /**
  * (g) What a literal of Map/MapNames.swift may be (rule map.names, M3 2.4): a source id, a
  * layer id or an image name of the committed dark.json or light.json; a placeholder that
@@ -1751,6 +1873,7 @@ function mapNamesAllowed(files) {
     }
     if (parsed === null || typeof parsed !== 'object') continue;
     for (const id of Object.keys(parsed.sources ?? {})) allowed.add(id);
+    for (const found of JSON.stringify(parsed.layers ?? []).matchAll(/\["get","([a-z_]+)"\]/g)) allowed.add(found[1]);
     for (const layer of Array.isArray(parsed.layers) ? parsed.layers : []) {
       if (typeof layer?.id === 'string') allowed.add(layer.id);
       const image = layer?.layout?.['icon-image'];
@@ -2575,6 +2698,10 @@ const LOCATION_CLEAN = [
   '}',
   '',
 ].join('\n');
+/** (g) The map engine's settings, a feed that makes the two hosts, and a host that makes its view. */
+const MAP_ENGINE_CLEAN = `import Foundation\nimport MapLibre\nenum MapEngine {\n    static let prepared: Bool = {\n${MAP_ENGINE_LINES.map((line) => `        ${line}`).join('\n')}\n        return true\n    }()\n}\n`;
+const MAP_FEED_CLEAN = 'final class MapFeed {\n    func make() {\n        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)\n        let behind = MapHost(sources: sources, place: MapHost.Place.panel)\n    }\n    func start() {\n    }\n}\n';
+const MAP_HOST_CLEAN = 'import MapLibre\nfinal class MapHost {\n    func view(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n';
 
 /** A tree that every rule must pass: the allowed forms, side by side. */
 const CLEAN = new Map([
@@ -2642,8 +2769,8 @@ const CLEAN = new Map([
   // committed style's path), the committed styles and the export they are checked against;
   // the one file that names the bundle and a URL and reads a style as text, in its one form;
   // the map host made inside #if DEBUG only, in the root view and in its own file.
-  [MAP_NAMES, 'enum MapNames {\n    static let resource = "snowlight-resource:/"\n    static let schools = "schools"\n    static let ground = "background"\n    static let space = "snowlight-school-space"\n    static let darkStyle = "Styles/dark.json"\n}\n'],
-  [`${MAP_DIR}Styles/dark.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background"},{"id":"school-space","type":"symbol","source":"schools","layout":{"icon-image":"snowlight-school-space"}}]}\n'],
+  [MAP_NAMES, `enum MapNames {\n    static let resource = "snowlight-resource:/"\n    static let schools = "schools"\n    static let ground = "background"\n    static let space = "snowlight-school-space"\n    static let darkStyle = "Styles/dark.json"\n    static let kind = "kind"\n${MAP_ADDRESSES.map((one, at) => `    static let address${at} = "${one.literal}"`).join('\n')}\n}\n`],
+  [`${MAP_DIR}Styles/dark.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background","filter":["==",["get","kind"],"x"]},{"id":"school-space","type":"symbol","source":"schools","layout":{"icon-image":"snowlight-school-space"}}]}\n'],
   [`${MAP_DIR}Styles/light.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background"}]}\n'],
   [EXPORT_STYLE, "const RESOURCE = 'snowlight-resource:/';\nconst TILES = 'snowlight-tiles:/';\n"],
   [MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static func styleText(at path: String) -> String? {\n        guard let resources = Bundle.module.resourceURL else {\n            return nil\n        }\n        let folder = URL(fileURLWithPath: resources.path, isDirectory: true)\n        let file = folder.appendingPathComponent(path, isDirectory: false)\n        return try? String(contentsOf: file, encoding: .utf8)\n    }\n}\n'],
@@ -2661,6 +2788,13 @@ const CLEAN = new Map([
   [PHONE_ONLINE, PHONE_ONLINE_CLEAN],
   [LIVE_SCHOOL, LIVE_SCHOOL_CLEAN],
   [SITE_FILES, SITE_FILES_CLEAN],
+  // (g) The map a build a person installs has: its addresses beside the site's, the one link,
+  // the engine's settings, the two hosts and a host's one view.
+  ['web/src/map/basemap/openfreemap.ts', MAP_ADDRESSES.filter((one) => one.site !== null && one.site[0].endsWith('openfreemap.ts')).map((one) => one.site[1]).join('\n')],
+  ['web/src/map/basemap/attribution.ts', MAP_ADDRESSES.filter((one) => one.site !== null && one.site[0].endsWith('attribution.ts')).map((one) => one.site[1]).join('\n')],
+  [MAP_ENGINE, MAP_ENGINE_CLEAN],
+  [MAP_FEED, MAP_FEED_CLEAN],
+  [MAP_HOST, MAP_HOST_CLEAN],
   [SITE_LIVE.preview, PREVIEW_CLEAN],
   [SITE_LIVE.files, FILES_TS_CLEAN],
   [SITE_LIVE.config, CONFIG_TS_CLEAN],
@@ -3108,7 +3242,19 @@ SAMPLES.push(
   { name: 'MapHost( in Shell/RootView.swift outside #if DEBUG', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            MapHost(sources: sources)\n        }\n    }\n}\n']] },
   { name: 'MapHost( in the #else of an #if DEBUG in Shell/RootView.swift', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            Color.clear\n            #else\n            MapHost(sources: sources)\n            #endif\n        }\n    }\n}\n']] },
   { name: 'MapHost( in Map/MapScreen.swift outside #if DEBUG', rules: ['map.host'], files: [[MAP_SCREEN, 'import SwiftUI\nstruct MapScreen: View {\n    var body: some View {\n        MapHost(sources: sources)\n    }\n}\n']] },
-  { name: 'SnowlightMapView( in Map/MapHost.swift outside #if DEBUG', rules: ['map.host'], files: [[MAP_HOST_FILE, 'import MapLibre\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n}\n']] },
+  { name: 'a second map view in Map/MapHost.swift', rules: ['map.host'], files: [[MAP_HOST, MAP_HOST_CLEAN.replace('    }\n}\n', '    }\n    func other(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n')]] },
+  { name: 'SnowlightMapView( in Map/MapScreen.swift', rules: ['map.host'], files: [[MAP_SCREEN, 'import SwiftUI\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n}\n']] },
+  { name: 'a third map host in Map/MapFeed.swift', rules: ['map.host'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let third = MapHost(sources: sources)\n    func start')]] },
+  { name: 'the map feed started on every launch', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    func show() {\n        maps.start(site: site, school: live)\n    }\n}\n']] },
+  { name: 'the map feed started in another view', rules: ['map.host'], files: [[VIEW, view('if RootView.readsLive, schools.chosen.home != nil {\n        maps.start(site: site, school: live)\n    }')]] },
+  { name: 'another host for the street tiles in Map/MapNames.swift', rules: ['map.address'], files: [[MAP_NAMES, mapNames('static let streets = "https://tiles.example.com/planet"')]] },
+  { name: 'the tiles address moved on the site', rules: ['map.address'], files: [['web/src/map/basemap/openfreemap.ts', "const TILEJSON_URL = 'https://tiles.example.com/planet';\n"]] },
+  { name: 'an address in Map/MapStyles.swift', rules: ['words.literal', 'view.network'], files: [[MAP_STYLES_FILE, 'enum MapStyles {\n    static let streets = "https://tiles.openfreemap.org/planet"\n}\n']] },
+  { name: 'a URL made of other text in Map/MapResources.swift', rules: ['map.resources'], files: [[MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static func link(_ address: String) -> URL? {\n        URL(string: address + path)\n    }\n}\n']] },
+  { name: 'a cookie store given to the map engine', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('configuration.httpCookieStorage = nil', 'configuration.httpCookieStorage = HTTPCookieStorage.shared')]] },
+  { name: "the phone's name sent by the map engine", rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('"User-Agent": "Snowlight"', '"User-Agent": phone')]] },
+  { name: 'another session made in Map/MapEngine.swift', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('        return true', '        let other = URLSession(configuration: configuration)\n        return true')]] },
+  { name: "the engine's settings in Map/MapFeed.swift", rules: ['view.network'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let settings = URLSessionConfiguration.default\n    func start')]] },
   { name: 'drawnString in Map/SnowlightMapView.swift', rules: ['words.drawn'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func name(_ text: ShownText) {\n        accessibilityLabel = text.drawnString\n    }\n}\n']] },
   { name: 'map.showsUserLocation = true in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.showsUserLocation = true\n}\n#endif\n']] },
   { name: 'map.locationManager = nil in Map/SnowlightMapView.swift', rules: ['map.location'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func set(_ map: SnowlightMapView) {\n        map.locationManager = nil\n    }\n}\n']] },
@@ -3288,7 +3434,7 @@ const RULES = [
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.resources', 'map.host', 'map.location',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online',
 ];
 
@@ -3408,7 +3554,7 @@ function readTree() {
     files.set(path, text);
   }
   // The site's files rule net.site reads, beside the tree: never checked as the tree's own.
-  for (const path of Object.values(SITE_LIVE)) {
+  for (const path of new Set([...Object.values(SITE_LIVE), ...MAP_ADDRESSES.filter((one) => one.site !== null).map((one) => one.site[0])])) {
     const absolute = join(REPO, ...path.split('/'));
     if (existsSync(absolute)) files.set(path, readFileSync(absolute, 'utf8'));
   }

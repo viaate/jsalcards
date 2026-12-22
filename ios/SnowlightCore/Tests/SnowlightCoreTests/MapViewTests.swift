@@ -44,10 +44,41 @@ final class MapViewTests: XCTestCase {
         differences.report("map-view views")
         XCTAssertEqual(perWindow, Array(repeating: 83, count: limits.count), "map-view: 4 zooms by 20 centers and 3 odd views for each window.")
     }
+
+    func testTheHomeViewNearAPlaceIsTheSites() throws {
+        let family = try MapViewFamily.read()
+        let differences = Differences()
+        for one in family.near {
+            let window = try XCTUnwrap(family.windows.indices.contains(one.window) ? family.windows[one.window] : nil)
+            let answer = MapViewFamily.golden(homeNear(viewLimits(window.layout), one.place))
+            if answer != one.home {
+                differences.note("window \(one.window), \(one.place): the site opens at \(one.home), the app \(answer)")
+            }
+            differences.compared()
+        }
+        differences.report("map-view near")
+        XCTAssertEqual(family.near.count, 36, "map-view: nine places for each window.")
+    }
+
+    func testAPlaceIsPutWhereItIsAsked() {
+        let place = MapPlace(lat: 42, lon: -84)
+        let view = viewPlacing(place, dx: -26, dy: -200, zoom: 12)
+        let scale = 512 * pow(2.0, 12.0)
+        XCTAssertEqual((mercatorXFromLng(place.lon) - mercatorXFromLng(view.lon)) * scale, -26, accuracy: 1e-6)
+        XCTAssertEqual((mercatorYFromLat(place.lat) - mercatorYFromLat(view.lat)) * scale, -200, accuracy: 1e-6)
+        XCTAssertEqual(view.zoom, 12)
+    }
 }
 
 /// The family map-view, read: its windows in order, then its views.
 struct MapViewFamily {
+    /// A "near" case: the window by its place, a place near it, and the site's home view.
+    struct Near {
+        let window: Int
+        let place: MapPlace
+        let home: GoldenValue
+    }
+
     /// A "window" case: the window and its insets, and the site's limits for it.
     struct Window {
         let layout: MapLayout
@@ -67,6 +98,7 @@ struct MapViewFamily {
 
     var windows: [Window] = []
     var views: [View] = []
+    var near: [Near] = []
 
     static func read() throws -> MapViewFamily {
         let golden = try GoldenFile.family("map-view")
@@ -97,6 +129,16 @@ struct MapViewFamily {
                     continue
                 }
                 read.views.append(View(window: index, view: MapView(lat: lat, lon: lon, zoom: zoom), answer: entries[5]))
+            case "near":
+                guard entries.count == 5,
+                      let index = entries[1].numeric.flatMap({ Int(exactly: $0) }),
+                      let lon = entries[2].numeric,
+                      let lat = entries[3].numeric
+                else {
+                    XCTFail("map-view: a near case this test cannot read: \(value)")
+                    continue
+                }
+                read.near.append(Near(window: index, place: MapPlace(lat: lat, lon: lon), home: entries[4]))
             default:
                 XCTFail("map-view: a case of a kind this test does not know: \(found.kind)")
             }

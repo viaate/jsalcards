@@ -1,17 +1,16 @@
-// The one shared map view (M3 2.4, lead ruling MV-1). The root view holds one MapHost
-// (Shell/RootView.swift), and the host makes the one map view, once, with
-// init(frame:styleJSON:) and the style text of Map/MapStyles.swift. The map is shown inside
-// the Map tab's page: MapSlot below is a small container that adds that same view as its
-// subview, filling the slot, and the Map tab's page (Map/MapScreen.swift) places the slot
-// under .ignoresSafeArea(), so the map fills the window under the system's tab bar. The
-// view is never made again: not on a tab switch, a look switch or a fold. A slot made later
-// takes the same view (M3 part 2's map window on My School is a second slot).
+// A map view and what it shows (M3 2.4). A host makes its one map view, once, with
+// init(frame:styleJSON:) and the style text of Map/MapStyles.swift, and hands it to the slot
+// that shows it: MapSlot below is a small container that adds that same view as its subview,
+// filling the slot. The view is never made again: not on a tab switch, a look switch or a
+// fold.
 //
-// Debug builds only, all of it (rule map.host: MapHost( and SnowlightMapView( are refused
-// outside #if DEBUG in every kit file). In M3 the app has no data, so only a launch of the
-// debug tour that asks for a map makes it (-tour.camera, or -tour.thenTab map), and a
-// release build holds none of it: it makes no map view and sends no request. The step that
-// lets a release build make the map, with the guard that goes with it, is M5's.
+// The app holds two (Map/MapFeed.swift): the Map tab's, which a person moves, and the one
+// behind My School's panel and Call it's (MySchool/MapWindow.swift), which takes no touch and
+// stands where the school's marker is drawn. Those two pages each have a slot for it, and the
+// slot of the page shown last holds it, and alone says its look and where it stands
+// (MapSlotView). The debug tour makes only the first, and only on a launch that asks for a map
+// (-tour.camera, or -tour.thenTab map). A tour launch that asks for none, and every launch with
+// no school chosen, makes no map view.
 //
 // What the host sets on the view, before the view's first layout:
 //
@@ -19,7 +18,8 @@
 //     sits at the window's middle, where SnowlightCore's home view puts it (2.4, "Where the
 //     camera sits"); the site's viewLimits takes the insets into the home view itself;
 //   - no rotation and no pitch, as the site's map options (2.2 row 11);
-//   - the compass, the logo and the attribution button off (2.1);
+//   - the compass, the logo and the attribution button off (2.1): the credit is the app's own
+//     button (Map/MapControls.swift);
 //   - the delegate below.
 //
 // What VoiceOver finds (M3 2.6 U7's fallback, lead ruling MV-2): the map view and everything
@@ -27,18 +27,28 @@
 // with the same frame, that takes no touches, so gestures reach the map
 // (Map/SnowlightMapView.swift).
 //
-// Once the Map tab has measured its window and insets and the view has its size: the screen
-// model for them (SnowlightCore's mapModel(_:)), and from it the zoom limits, the area the
-// screen stays inside (maximumScreenBounds, which sets the engine's bounds and its screen
-// constrain mode) and the camera: the home view the first time, the nearest allowed camera
-// after a change of window. The one element's VoiceOver label is the model's mapLabel, set
-// through Shell/Shown.swift. When a gesture ends the camera is set to the model's nearest
-// allowed one if it differs (the site applies constrainView on every frame; RD-M16, ruled).
+// The camera. On the Map tab, once it has measured its window and insets and the view has its
+// size: the screen model for them (SnowlightCore's mapModel(_:)), and from it the zoom limits,
+// the area the screen stays inside (maximumScreenBounds, which sets the engine's bounds and its
+// screen constrain mode) and the camera: the first time the home view, which is the area around
+// the chosen school (as the site opens around a visitor who said where they are) or the whole
+// country; after a change of window (a fold or an unfold of the Duo) the home view for the new
+// one, or, where a person has moved the map, the nearest allowed camera. A place found later moves the
+// map there unless a person has moved it, and another school chosen moves it wherever it is;
+// the same school's place read again moves nothing. Only a gesture is a person's move: the engine
+// tells of a view given another size in the same words, with no reason. When a gesture ends the camera is
+// set to the model's nearest allowed one if it differs (the site applies constrainView on every
+// frame; RD-M16, ruled). Behind My School, the school at the marker's point.
+//
+// What the live files put on it (SnowlightCore's MapLive) goes into two sources the style
+// holds empty: one point collection a status, so that a storm's tens of thousands of schools
+// are four shapes and not as many objects, and the chosen school's point. They are filled as
+// soon as the view is made, since the engine loads the style it is made with before it returns,
+// when it has no delegate to tell; and again whenever another style has loaded, with two empty
+// sources: a look switch, or the school archive's address.
 //
 // What the picture tour needs from the map goes to it (Tour/Tour.swift): when the view is
 // made, when the camera is set, when the map has rendered and when it has gone idle.
-
-#if DEBUG
 
 import CoreLocation
 import MapLibre
@@ -46,21 +56,32 @@ import SnowlightCore
 import SwiftUI
 import UIKit
 
-/// The one map view, made once, and what it is set to.
+/// The one map view of a place, made once, and what it is set to.
 final class MapHost {
+    /// Where the map is shown.
+    enum Place {
+        /// The Map tab.
+        case tab
+        /// Behind My School's panel.
+        case panel
+    }
+
+    private let place: Place
     /// The addresses of the school archive and the street tiles.
-    private let sources: MapSources
-    private let watch = MapHostWatch()
+    private var sources: MapSources
+    private let watch: MapHostWatch
     /// The view every slot shows: the map view and the one element over it, filling it.
     private var holder: UIView?
 
-    init(sources: MapSources) {
+    init(sources: MapSources, place: Place = Place.tab) {
         self.sources = sources
+        self.place = place
+        self.watch = MapHostWatch(place: place)
     }
 
     /// The view a slot shows: made the first time, for the look then resolved, and the same
-    /// view every time after. If the style text does not read, it is an empty view. On the
-    /// main actor, as the views are.
+    /// view every time after. If the style text does not read, it is an empty view. On the main
+    /// actor, as the views are.
     @MainActor
     func view(appearance: ResolvedAppearance) -> UIView {
         if let holder = holder {
@@ -69,11 +90,21 @@ final class MapHost {
         let holder = UIView(frame: CGRect.zero)
         self.holder = holder
         watch.appearance = appearance
-        // The engine's log level and handler, and the network guard, before the first view.
-        Tour.prepareMapEngine()
-        let look = mapLook(for: appearance, pairing: Pairing.standard)
-        guard let text = MapStyles.text(for: look, sources: sources) else {
-            Tour.noteMapStyleUnread(look)
+        // The engine's session, before the first view; on a tour launch its log level and
+        // handler, and the guard that refuses every request.
+        #if DEBUG
+        if Tour.makesMap {
+            Tour.prepareMapEngine()
+        } else {
+            MapEngine.prepare()
+        }
+        #else
+        MapEngine.prepare()
+        #endif
+        guard let text = styleText() else {
+            #if DEBUG
+            Tour.noteMapStyleUnread(mapLook(for: appearance, pairing: Pairing.standard))
+            #endif
             return holder
         }
         let fill: UIView.AutoresizingMask = [UIView.AutoresizingMask.flexibleWidth, UIView.AutoresizingMask.flexibleHeight]
@@ -90,17 +121,63 @@ final class MapHost {
         map.laidOut = { [weak watch] in
             watch?.apply()
         }
+        watch.map = map
+        // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
+        // before there was a delegate to hear it.
+        watch.fill()
+        holder.addSubview(map)
+        guard place == Place.tab else {
+            // A picture behind the panel: the marker and the panel over it say what it shows.
+            holder.isUserInteractionEnabled = false
+            return holder
+        }
         // The one element VoiceOver finds, over the map with the same frame; it takes no
         // touches, so they reach the map.
         let element = MapElement(frame: holder.bounds)
         element.autoresizingMask = fill
         element.isUserInteractionEnabled = false
-        watch.map = map
         watch.element = element
-        holder.addSubview(map)
         holder.addSubview(element)
+        #if DEBUG
         Tour.noteMapMade(map, element: element)
+        #endif
         return holder
+    }
+
+    /// The look of the page that shows the map: the other style is loaded when it has changed.
+    /// Only the slot that holds the view says it (MapSlotView): a page behind the tabs may not
+    /// have heard of a new look yet.
+    @MainActor
+    func look(_ appearance: ResolvedAppearance) {
+        guard holder != nil, watch.appearance != appearance else {
+            return
+        }
+        watch.appearance = appearance
+        loadStyle()
+    }
+
+    /// The style's text for the look now shown.
+    private func styleText() -> String? {
+        MapStyles.text(for: mapLook(for: watch.appearance, pairing: Pairing.standard), sources: sources)
+    }
+
+    /// Loads the style again on the same view: another look, or the real school archive in the
+    /// place of the empty one.
+    @MainActor
+    private func loadStyle() {
+        guard let map = watch.map, let text = styleText() else {
+            return
+        }
+        map.styleJSON = text
+    }
+
+    /// The addresses to read from now on.
+    @MainActor
+    func use(_ sources: MapSources) {
+        if sources != self.sources {
+            self.sources = sources
+            loadStyle()
+        }
     }
 
     /// The Map tab's window and insets, measured (Map/MapScreen.swift).
@@ -109,20 +186,64 @@ final class MapHost {
         watch.wanted = layout
         watch.apply()
     }
+
+    /// The window behind the panel of the page that shows the map, and the point its marker
+    /// stands at, from the window's top leading corner (MySchool/MapWindow.swift).
+    @MainActor
+    func measured(_ layout: MapLayout, marker: CGPoint) {
+        watch.marker = marker
+        watch.wanted = layout
+        watch.apply()
+    }
+
+    /// What the live files put on the map.
+    @MainActor
+    func show(_ live: MapLive) {
+        watch.show(live)
+    }
+
+    /// Back to where the map opens: the area around the chosen school.
+    @MainActor
+    func goHome(animated: Bool) {
+        watch.goHome(animated: animated)
+    }
+}
+
+/// The window behind a panel, and the point the school's marker stands at in it, as the page
+/// that shows the map measures them (Map/SchoolMap.swift).
+struct MapStand: Equatable {
+    let layout: MapLayout
+    let marker: CGPoint
 }
 
 /// A place the one map view is shown: it adds the host's view as its subview, filling it.
 struct MapSlot: UIViewRepresentable {
     let host: MapHost
+    /// Where the map stands behind this page's panel; nil on the Map tab, which measures its
+    /// own window, and until the page has its size.
+    let stand: MapStand?
+    /// How many times this page has been shown.
+    let shows: Int
+
+    init(host: MapHost, stand: MapStand? = nil, shows: Int = 0) {
+        self.host = host
+        self.stand = stand
+        self.shows = shows
+    }
 
     func makeUIView(context: Context) -> MapSlotView {
         let slot = MapSlotView(frame: CGRect.zero)
-        slot.take(host.view(appearance: MapSlot.appearance(context)))
+        update(slot, look: MapSlot.appearance(context))
         return slot
     }
 
     func updateUIView(_ slot: MapSlotView, context: Context) {
-        slot.take(host.view(appearance: MapSlot.appearance(context)))
+        update(slot, look: MapSlot.appearance(context))
+    }
+
+    @MainActor
+    private func update(_ slot: MapSlotView, look: ResolvedAppearance) {
+        slot.show(host.view(appearance: look), of: host, look: look, stand: stand, shows: shows)
     }
 
     /// The look the app resolves to here.
@@ -132,12 +253,66 @@ struct MapSlot: UIViewRepresentable {
 }
 
 /// The slot's own view: what it holds fills it.
+///
+/// Two pages have a slot of the same host (My School and Call it), and one view cannot be in
+/// both. So the slot whose page came into the window last holds it, and only the slot that holds
+/// it says the map's look and where it stands: news for a page behind the tabs changes nothing on
+/// the page shown.
 final class MapSlotView: UIView {
-    /// Holds the host's view, if it is not already here.
-    func take(_ view: UIView) {
+    /// The host's view, which another slot of the same host may hold.
+    private weak var shown: UIView?
+    private weak var host: MapHost?
+    private var look = ResolvedAppearance.dark
+    private var stand: MapStand?
+    private var shows = 0
+
+    /// What the slot is to show from now on. A page shown once more takes the view, also where
+    /// the system had kept it in the window behind the page before it.
+    func show(_ view: UIView, of host: MapHost, look: ResolvedAppearance, stand: MapStand?, shows: Int) {
+        let again = shows != self.shows
+        shown = view
+        self.host = host
+        self.look = look
+        self.stand = stand
+        self.shows = shows
+        hold(arriving: again)
+    }
+
+    /// The slot's page is shown, for the first time or again, or it is not shown any more.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard let window = window else {
+            return
+        }
+        // The look may have changed while the page was behind the tabs, and the page tells the
+        // slot of it only after this: the window's own is the one it is about to be drawn in.
+        let dark = window.traitCollection.userInterfaceStyle == UIUserInterfaceStyle.dark
+        look = dark ? ResolvedAppearance.dark : ResolvedAppearance.light
+        hold(arriving: true)
+    }
+
+    /// Holds the host's view where it is this slot's turn: no slot holds it; or this one is
+    /// shown and has just arrived, or the slot that holds it is not shown.
+    private func hold(arriving: Bool) {
+        guard let view = shown else {
+            return
+        }
+        if let holder = view.superview, holder !== self {
+            let turn = window != nil && (arriving || holder.window == nil)
+            guard turn else {
+                return
+            }
+        }
         if view.superview !== self {
             view.frame = bounds
             addSubview(view)
+        }
+        guard let host = host else {
+            return
+        }
+        host.look(look)
+        if let stand = stand {
+            host.measured(stand.layout, marker: stand.marker)
         }
     }
 
@@ -151,40 +326,96 @@ final class MapSlotView: UIView {
 
 /// The map view's delegate, and what the map has been set to.
 final class MapHostWatch: NSObject, MLNMapViewDelegate {
+    private let place: MapHost.Place
     /// The map view, once made.
     weak var map: SnowlightMapView?
     /// The one element over it, which VoiceOver finds.
     weak var element: UIView?
-    /// The app's look, resolved, when the view was made.
+    /// The app's look, resolved, whose style is loaded.
     var appearance = ResolvedAppearance.dark
-    /// The window and insets the Map tab last measured.
+    /// The window and insets last measured.
     var wanted: MapLayout?
-    /// The window and insets the map was last set for, and the model made for them.
+    /// Behind My School, the point its marker stands at.
+    var marker = CGPoint.zero
+    /// What the live files put on the map.
+    private var live = MapLive.empty
+    /// The window and insets the map was last set for, the point and the view's own size too, and
+    /// the model made for them.
     private var applied: MapLayout?
+    private var appliedMarker = CGPoint.zero
+    private var appliedSize = CGSize.zero
     private var model: MapModel?
+    /// Whether a person has moved the map since it last stood at its home view.
+    private var moved = false
+    /// The chosen school's place the map last went to.
+    private var stood: MapPlace?
 
-    /// Sets the map for the measured window, once the view has its size: the model, the zoom
-    /// limits, the area and the camera; the home view the first time.
+    init(place: MapHost.Place) {
+        self.place = place
+        super.init()
+    }
+
+    /// Sets the map for the measured window, once the view has its size, and again when either
+    /// changes, in whatever order the two come: the model, the zoom limits, the area and the
+    /// camera; the home view, but where a person has moved the map.
     func apply() {
-        guard let map = map, let layout = wanted, layout != applied, map.bounds.width > 0, map.bounds.height > 0 else {
+        guard let map = map, let layout = wanted, map.bounds.width > 0, map.bounds.height > 0 else {
+            return
+        }
+        let size: CGSize = map.bounds.size
+        if layout == applied && marker == appliedMarker && size == appliedSize {
             return
         }
         let made = mapModel(MapInput(appearance: appearance, pairing: Pairing.standard, layout: layout))
-        let first = applied == nil
         applied = layout
+        appliedMarker = marker
+        appliedSize = size
         model = made
+        guard place == MapHost.Place.tab else {
+            standAtMarker()
+            return
+        }
         map.minimumZoomLevel = made.limits.minZoom
         map.maximumZoomLevel = made.limits.maxZoom
         map.maximumScreenBounds = MLNCoordinateBounds(
             sw: CLLocationCoordinate2D(latitude: made.area.south, longitude: made.area.west),
             ne: CLLocationCoordinate2D(latitude: made.area.north, longitude: made.area.east)
         )
-        let camera = first ? made.home : made.constrained(MapHostWatch.camera(of: map))
-        map.setCenter(CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon), zoomLevel: camera.zoom, animated: false)
+        let camera = moved ? made.constrained(MapHostWatch.camera(of: map)) : home(of: made)
+        move(map, to: camera, animated: false)
         if let element = element {
             giveVoiceOverLabel(to: element, from: made.mapLabel)
         }
+        #if DEBUG
         Tour.noteMapCamera(map, model: made)
+        #endif
+    }
+
+    /// Where the Map tab's map opens: around the chosen school, or the whole country.
+    private func home(of model: MapModel) -> MapView {
+        #if DEBUG
+        if Tour.makesMap {
+            // The tour's pictures are of the whole country, or of the tour's own camera.
+            return model.home
+        }
+        #endif
+        guard let school = live.school else {
+            return model.home
+        }
+        return model.home(near: school.place)
+    }
+
+    /// Behind My School: the school at its marker's point.
+    private func standAtMarker() {
+        guard let map = map, let model = model, let school = live.school else {
+            return
+        }
+        move(map, to: model.placing(school.place, x: Double(marker.x), y: Double(marker.y)), animated: false)
+    }
+
+    /// Sets the camera.
+    private func move(_ map: MLNMapView, to camera: MapView, animated: Bool) {
+        map.setCenter(CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon), zoomLevel: camera.zoom, animated: animated)
     }
 
     /// The camera the map shows.
@@ -192,32 +423,160 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         MapView(lat: map.centerCoordinate.latitude, lon: map.centerCoordinate.longitude, zoom: map.zoomLevel)
     }
 
+    /// Back to the home view.
+    func goHome(animated: Bool) {
+        guard let map = map, let model = model else {
+            return
+        }
+        moved = false
+        move(map, to: home(of: model), animated: animated)
+    }
+
+    /// What the live files put on the map, from now on.
+    func show(_ next: MapLive) {
+        let lights = next.lights != live.lights
+        let school = next.school != live.school
+        live = next
+        if lights {
+            fillLights()
+        }
+        if school {
+            fillSchool()
+        }
+        if place == MapHost.Place.panel {
+            if school {
+                standAtMarker()
+            }
+            return
+        }
+        // No place is no news: the same school's is not had for a moment while a new edition of
+        // the directory is read, and the map stays where it is.
+        guard let found = next.school?.place, found != stood else {
+            return
+        }
+        if stood != nil {
+            // Another school is chosen: the map goes to it, wherever a person had moved it.
+            moved = false
+        }
+        stood = found
+        if !moved, let map = map, let model = model {
+            move(map, to: home(of: model), animated: false)
+        }
+    }
+
+    // The live sources --------------------------------------------------------------------
+
+    /// Another style has loaded, its two live sources empty.
+    func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+        fill()
+    }
+
+    /// Fills both live sources of the style now loaded.
+    func fill() {
+        fillLights()
+        fillSchool()
+    }
+
+    /// The closings file's code of a status (the style's colors are written by it).
+    private static func code(_ status: StatusKey?) -> Int {
+        switch status {
+        case .some(.closed):
+            return 0
+        case .some(.delayed):
+            return 1
+        case .some(.remote):
+            return 2
+        case .some(.earlyDismissal):
+            return 3
+        case .none:
+            return -1
+        }
+    }
+
+    /// The source of a name in the style now loaded.
+    private func liveSource(_ name: String) -> MLNShapeSource? {
+        map?.style?.source(withIdentifier: name) as? MLNShapeSource
+    }
+
+    /// The lights: one point collection a status, in the order they are drawn.
+    private func fillLights() {
+        guard let source = liveSource(MapNames.lights) else {
+            return
+        }
+        var shapes: [MLNShape & MLNFeature] = []
+        for group in live.lights {
+            let places: [CLLocationCoordinate2D] = group.places.map { place in
+                CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
+            }
+            let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: places, count: UInt(places.count))
+            shape.attributes = [MapNames.light: NSNumber(value: MapHostWatch.code(group.status))]
+            shapes.append(shape)
+        }
+        source.shape = MLNShapeCollectionFeature(shapes: shapes)
+    }
+
+    /// The chosen school's point. Behind My School its marker is drawn over the map instead
+    /// (MySchool/MapWindow.swift).
+    private func fillSchool() {
+        guard place == MapHost.Place.tab, let source = liveSource(MapNames.chosenSchool) else {
+            return
+        }
+        var shapes: [MLNShape & MLNFeature] = []
+        if let school = live.school {
+            let point = MLNPointFeature()
+            point.coordinate = CLLocationCoordinate2D(latitude: school.place.lat, longitude: school.place.lon)
+            point.attributes = [MapNames.light: NSNumber(value: MapHostWatch.code(school.status))]
+            shapes.append(point)
+        }
+        source.shape = MLNShapeCollectionFeature(shapes: shapes)
+    }
+
+    // The map's own news ------------------------------------------------------------------
+
+    /// Whether a person's gesture is among the engine's reasons for a new camera. A view given
+    /// another size has none of them, and the app's own word may be left over beside a gesture's
+    /// (setCenter to the camera the map is already at says it and changes nothing).
+    private static func byHand(_ reason: MLNCameraChangeReason) -> Bool {
+        let gestures: [MLNCameraChangeReason] = [
+            MLNCameraChangeReason.gesturePan,
+            MLNCameraChangeReason.gesturePinch,
+            MLNCameraChangeReason.gestureZoomIn,
+            MLNCameraChangeReason.gestureZoomOut,
+            MLNCameraChangeReason.gestureOneFingerZoom,
+        ]
+        return gestures.contains { gesture in reason.contains(gesture) }
+    }
+
     /// When a gesture ends: the nearest allowed camera, if the map is not at it.
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
-        if reason.contains(MLNCameraChangeReason.programmatic) {
+        guard MapHostWatch.byHand(reason), place == MapHost.Place.tab, let model = model else {
             return
         }
-        guard let model = model else {
-            return
-        }
+        moved = true
         let seen = MapHostWatch.camera(of: mapView)
         let allowed = model.constrained(seen)
         if allowed != seen {
-            mapView.setCenter(CLLocationCoordinate2D(latitude: allowed.lat, longitude: allowed.lon), zoomLevel: allowed.zoom, animated: true)
+            move(mapView, to: allowed, animated: true)
         }
     }
 
+    #if DEBUG
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
-        Tour.noteMapRendered(fully: fullyRendered)
+        if place == MapHost.Place.tab {
+            Tour.noteMapRendered(fully: fullyRendered)
+        }
     }
 
     func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
-        Tour.noteMapIdle()
+        if place == MapHost.Place.tab {
+            Tour.noteMapIdle()
+        }
     }
 
     func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: Error) {
-        Tour.noteMapFailed(error)
+        if place == MapHost.Place.tab {
+            Tour.noteMapFailed(error)
+        }
     }
+    #endif
 }
-
-#endif

@@ -213,7 +213,7 @@ final class MySchoolStatesTests: XCTestCase {
         let closed = tabs + [school, "Closed", district, school, "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today"]
         XCTAssertEqual(try words("tour-beside"), closed + ["41", "%", "Chance of no school Wednesday", "23% chance of a late start instead", "41%", "Wednesday", "Chance of no school"] + season)
         XCTAssertEqual(try words("tour-days"), closed + ["Wednesday", "Closed tomorrow", "Posted 6:02\u{00A0}AM", "Thursday", "Delayed start Thu, Jan 14", "2-hour delay · Starts at 10:00\u{00A0}AM", "Winter storm · Posted 6:02\u{00A0}AM"] + season)
-        XCTAssertEqual(try words("tour-evening"), tabs + [school, "64%", district, school, "Closed today", " · Posted 5:42\u{00A0}AM", "64", "%", "Chance of no school Wednesday", "64%"])
+        XCTAssertEqual(try words("tour-evening"), tabs + [school, "64%", district, school, "Closed today", " · Posted 5:42\u{00A0}AM", "64", "%", "Chance of no school Wednesday", "64%", "High chance", "−8°", "Cold at the bus stop", "8 degrees below zero", "Up from 30% last night"])
         XCTAssertEqual(try words("tour-early-posted"), tabs + [school, district, school, "Closed tomorrow", "Wednesday, January 13", "Posted 12:58\u{00A0}PM"] + season)
     }
 

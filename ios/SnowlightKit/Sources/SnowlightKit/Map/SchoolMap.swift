@@ -1,0 +1,70 @@
+// The map behind My School's panel and Call it's, which draws the same window
+// (CallIt/CallItPage.swift): the app's second map view (Map/MapHost.swift), the same styles and
+// the same lights as the Map tab's, standing with the chosen school where the panel's drawing
+// puts its marker (SnowlightCore's PanelPlace). The one view is handed from page to page: the
+// page shown holds it and says where it stands (MapSlotView). It is a picture there: it takes
+// no touch and VoiceOver passes over it. It reaches a little below the panel's top edge, so the
+// panel's round corners have map behind them, and no farther: what the panel covers is never
+// drawn. On the closed iPhone Duo Beside the map, where the panel stops at the system's side
+// controls, it runs on under them to the window's foot, as the Duo's drawings have it.
+//
+// The root view hands it down through the environment once the school's place is known; until
+// then, and on every launch of the picture tour, both pages keep the map's plain ground
+// (MySchool/MapWindow.swift).
+
+import SnowlightCore
+import SwiftUI
+
+struct SchoolMap: View {
+    let host: MapHost
+    let place: PanelPlace
+
+    @Environment(\.outsideScreen) private var outsideScreen
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// How many times the page has been shown: each time, it takes the one view (MapSlotView).
+    @State private var shows = 0
+
+    var body: some View {
+        GeometryReader { room in
+            MapSlot(host: host, stand: stand(in: room.size), shows: shows)
+        }
+        .frame(height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            shows += 1
+        }
+    }
+
+    /// How far down the map reaches; nil for the whole window.
+    private var height: CGFloat? {
+        let widthClass: WidthClass = sizeClass == .regular ? WidthClass.regular : WidthClass.compact
+        if panelShape(outsideScreen: outsideScreen, widthClass: widthClass) == PanelShape.outsideBeside {
+            return nil
+        }
+        return CGFloat(place.rest + 2 * Bands.length(Band.panelCorner))
+    }
+
+    /// Where the map stands here, once the room has its size.
+    private func stand(in size: CGSize) -> MapStand? {
+        if size.width <= 0 || size.height <= 0 {
+            return nil
+        }
+        return MapStand(
+            layout: MapLayout(width: Double(size.width), height: Double(size.height), top: 0, leading: 0, bottom: 0, trailing: 0),
+            marker: CGPoint(x: place.markerX, y: place.markerY)
+        )
+    }
+}
+
+private struct MapBehindKey: EnvironmentKey {
+    static let defaultValue: MapHost? = nil
+}
+
+extension EnvironmentValues {
+    /// The map behind My School's panel and Call it's; nil while there is none to show.
+    var mapBehind: MapHost? {
+        get { self[MapBehindKey.self] }
+        set { self[MapBehindKey.self] = newValue }
+    }
+}

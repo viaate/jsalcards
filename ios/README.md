@@ -13,7 +13,7 @@ below).
 | Folder | What it is |
 |---|---|
 | `SnowlightCore/` | A pure Swift package: the data shapes, the day rules, the words, the screen models. Foundation only, so it builds and tests on Linux too. |
-| `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. Its `Net/` folder holds the one file that reads the phone's clocks and zone (rule 4), the two that read the network, the one that hears whether the phone is online, and the loop that keeps My School live (rule 5). |
+| `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. Its `Net/` folder holds the one file that reads the phone's clocks and zone (rule 4), the two that read the network, the one that hears whether the phone is online, and the loop that keeps My School live (rule 5). Its `Map/` folder holds the live map ("The live map (R36)" below). |
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
@@ -61,7 +61,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
 3. **A view draws only what its screen model hands it.** No string literal in a view (but
    symbol names in `Shell/Names.swift`, the two names of `Shell/ThisPhone.swift`, rule
    11, the three addresses and six header words of `Net/LiveFetcher.swift` and the four
-   header words of `Net/SiteFetcher.swift`, rule 5);
+   header words of `Net/SiteFetcher.swift`, rule 5; the map's names and the site's own six
+   addresses in `Map/MapNames.swift`, `map.names` and `map.address`; and the four header words of
+   `Map/MapEngine.swift`, `map.engine`);
    `Text(` only in `Shell/Shown.swift`, and there
    only as `Text(verbatim:)` from a `ShownText`; no word table named; no system formatter;
    no value turned into words; nothing of the device read (its clock, zone, language,
@@ -93,7 +95,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    also the one test file that may import Testing. (`core.device`, `tests.device`,
    `tests.import`.)
 5. **No network in a test, in SnowlightCore or in a view, and two files that read: one the
-   live files, one the site's own.** (`core.network`, `tests.network`, `view.network`.)
+   live files, one the site's own; and the map engine, which reads the map's tiles.**
+   (`core.network`, `tests.network`, `view.network`; the engine's part is at this rule's end.)
    `Net/LiveFetcher.swift` reads the live files; only `Net/LiveSchool.swift` names it and makes
    the one there is. `Net/SiteFetcher.swift` reads the site's own files, each by an address
    only SnowlightCore's `Files/SiteFiles.swift` makes, below the one folder written there,
@@ -158,15 +161,26 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the one monitor Apple gives for it, and makes no request (`net.online`). Nothing in `Net/`
    logs anything (`net.log`), and each file imports only the modules named for it, none that
    draws (`net.import`, an import after a semicolon included).
+   The third reader is MapLibre, whose requests are the engine's own. It reads what its style
+   names and nothing else, as the site's map does: the street tiles' list and tiles at
+   `https://tiles.openfreemap.org/planet`, from zoom 7 on, and the school archive the site's list
+   of files names, by ranges. `Map/MapNames.swift` holds the first address, once, held to the
+   site's own file (`map.address`); the second is made by `SiteFiles` alone. `Map/MapEngine.swift`
+   gives the engine its one session before the first map view, with the live fetcher's settings:
+   nothing kept, no cookie, no credential, and the same two headers in place of the system's
+   (`map.engine` holds the file line by line). The engine keeps the tiles it read in its own store
+   on the phone, as a browser does. What a tile's address says is which part of the country is
+   looked at. The maps are made and the engine started only with a school chosen, and never on a
+   launch of the picture tour, whose own maps read files of the app alone (`map.host`).
 6. **Every Swift test runs in CI under a zone that is not UTC**, the same tests on every
    machine, none skipped. Both hosted machines' own zone is UTC, where code that leans on
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 304 today: 303 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 353 today: 352 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 18 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -360,8 +374,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 54 iPhone pictures equal
-`tools/tour-words/` (55 pictures with the probe, whose file is printed only); the pixel
+it is ready; the words of 63 iPhone pictures equal
+`tools/tour-words/` (64 pictures with the probe, whose file is printed only); the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -390,10 +404,11 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line. The rest of the picture is judged by eye: "Tuesday," whole, Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | the same | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
-| `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b) | 50%, 75%; the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
-| the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
-| the same | the district line; on `-delay` the late start's line; the number, its sign and the chance's line printed only | each line's ink against the draft's own, as M1's ink lines; the three new styles' lines printed until fitted |
-| `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
+| `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
+| the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
+| `<look>-myschool-why`, `light-myschool-why-calm` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (not on `-calm`) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
+| `<look>-myschool-chance{,-delay}` | the district line; on `-delay` the late start's line; the number, its sign and the chance's line printed only | each line's ink against the draft's own, as M1's ink lines; the three new styles' lines printed until fitted |
+| `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's, the panel's ground at 2%, 75%; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
 | `<look>-myschool-{loading,cant-reach}` (route step 8, D5) | 50%, 75%; the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 11%; 50%, 31% | `sheet`, the tab points held to `sheet`, `mapBg` within 8, and `mapBg` within 8 where the marker and the callout would be (none is drawn), the grabber `grab` within 16 (the panel at 260) |
 | `<look>-myschool-loading` | 15%, 34% and 37%, 39%; 40%, 34% and 85%, 39% | the bones' `fill` within 8; right of each, `sheet` within 8: the bones are 30% and 80% of the column |
 | `<look>-myschool-cant-reach` | the line's two lines | each line's ink against the draft's own, printed until the new style is fitted |
@@ -695,8 +710,9 @@ LR-18's neighbour reason stays out of the app altogether.
 What a person sees differ from the approved pictures, each ruled by the lead (the build
 spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
 
-- **Data the app does not have:** no map picture until M3 (a plain map-coloured ground with
-  the marker and the callout); no snowfall and no weather; no crests (the callout's own
+- **Data the app does not have:** no map picture in M1 (a plain map-coloured ground with
+  the marker and the callout; the live map stands there since R36, but not in the tour's
+  pictures, which make no request); no snowfall and no weather; no crests (the callout's own
   no-crest form, and the header's tile left out, so the district line starts at the content
   edge); no chance card until route step 12 draws D1c's, without its reason and night (the season card
   moves up as the draft's CSS places a first card); no strip of school days (the card is 54 pt shorter); made-up names, the callout
@@ -796,8 +812,8 @@ callout (the name, then the chance's chip, "62%"; the pie is decoration), the di
 the name, and the chance as one element: "62%" (the site's own reading of the number and its
 sign, `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and,
 under D1b, the late start. The number of UI tests run must equal
-`tools/ui-test-count.txt` (17, with the map's UI test of M3, the chance's four and step 8's
-six). Under step 8's loading only the tab bar's names are read (the bones are a drawing, as the
+`tools/ui-test-count.txt` (18, with the map's UI test of M3, the chance's four, step 8's
+six and Call it's tap). Under step 8's loading only the tab bar's names are read (the bones are a drawing, as the
 site's skeleton is `aria-hidden`); under can't reach, the owner's line alone; under the update
 line, the closed screen's elements and the line as one more.
 
@@ -818,7 +834,7 @@ step 11 ("My School, live" below); the debug tour hands the screen the model of 
 | The panel's rest | 288 on the iPhone (HC:9), 140 Beside the map and 134 Under the controls on the closed Duo (the status page's rests) | `PanelRest.chance`, `PanelPlace` (`chanceRestAboveBottomBar` 503 above the tab bar's top) |
 | The marker | a 34 pt ring of the chance round the dot, its arc from 12 o'clock as long as the chance, on a white disc with a hairline and a shadow by day; the dot `ink` 12 pt by day, white 16 pt with a dark ring and a glow at night (JS:42-46, :157-166; CSS:226-236) | `ChanceMarker` (`MySchool/SchoolMarker.swift`), its colors `Shadows.chanceRing`, `chanceDisc`, `chanceCore`; the stem stops 17 above the dot (JS:165) |
 | The callout's chip | "62%" after a 14 pt pie of the chance, 7 and 10 in, on the chance's tint with a 1.2 pt ring (CSS:244-248, JS:49-55, :174) | `CalloutForm.chance`, `ChancePie` (`MySchool/SchoolCallout.swift`), `Shadows.chanceChip`, `chancePie` |
-| The badge's row | the "High chance" badge's box kept, hidden, so the number sits where drawn (owner question 6 waits) | an empty row of `chancePillRow` |
+| The badge's row | the "High chance" badge's box kept, hidden, so the number sits where drawn (owner question 6 waited then) | the badge from 50% (R36, below), in a row of `chancePillRow`; no row under 50% |
 | The number | "62", 82 pt heavy, line box 68, 3 left of the edge (HC:16); its sign 36 pt bold, 4 right of it, 1 below its top (HC:17) | `ChanceBlock`, type styles `chanceNumber`, `chancePercent` |
 | The line | "Chance of no school Tuesday", 20 pt semibold, 8 below (HC:22) | type style `chanceLine` |
 | The late start (D1b) | "21% chance of a late start instead", the draft's grey line, 15 pt, 12 below (D1B:67, HC:24) | `panelLine`, `ink2` |
@@ -847,7 +863,8 @@ differences below remain; a Duo picture the simulator loses waits for the next p
 glass, tab bar and side column, the system's font): the fixtures' words ("62", "Tuesday",
 "Synthetic Middle School B") in place of the sheet's made-up ones ("64", "Wednesday",
 "Wrenwood Hill School"); on the closed Duo the simulator's 466 pt in place of the mock-up's
-457 (M1's ruled difference). Nothing else.
+457 (M1's ruled difference); and, since R36, the parts the approved chance page draws and
+sheet D left out ("The chance's details and the Why page" below).
 
 **Measured in the drafts' renderer** (Playwright 1.63.0's Chromium, 3x, the sheet's pages with
 the fixtures' words, every box read with `getBoundingClientRect` and every ink line off the
@@ -873,6 +890,56 @@ simulator's own ink): each is the CSS value moved as the measured style nearest 
 weight moved. Their ink lines (the number, the sign, the line) are printed against the
 draft's own ink and not judged until the first macos-26 run's pictures fit them; the
 district line and the late start's line, in styles already fitted, are judged.
+
+### The chance's details and the Why page (R36)
+
+Under the chance the page now shows what approved draft 3 draws there
+(`premium/d3t/myschool-chance-light.html`), and "Why 64%" opens the draft's Why page
+(`why-chance-light.html`) over the whole screen. Its bar is the system's own navigation bar (R15),
+so its back button is the system's glass circle at the top left on an iPhone, and on the closed Duo
+it goes where the system puts its side controls, as the approved Duo page
+(`duo/html/closed-why-light.html`) draws it. The page's panel meets those controls as My School's
+does, beside them or on under them (`PanelShape`). **Only what the site itself says today is
+drawn**; a part it has no fact for is left out. A calm day, which is most days,
+has its number, "Why 2%", and one row: "No winter alert".
+
+The facts come from the predictions file alone, read by `Files/ChanceDetailFile.swift` with every
+check of the site's `data/forecast-detail.ts` and `data/night.ts`. The sentences are the site's
+(`Words/ChanceDetailWords.swift`, from `copy-chance.ts`), put together as the site's
+`app/steps.ts` does with no standing file read (`Words/ChanceDetailWhy.swift`). The golden family
+`chance-details` holds all of it to the site's code, and on Dec 22, 2026 the day's real file gave
+the site's own answers for every district and one private school in forty, at two times: 37,560
+of 37,560.
+
+| Drawn | Shown when | What it says |
+|---|---|---|
+| "High chance" | from 50% | the drawing's badge, with the chance's pie |
+| The cold beside the number | the chance's own sum states a wind chill | "−4°", "Wind chill at the bus stop": the site gives no temperature, so none is shown |
+| "Snow forecast in 4h 46m" | the night's chart shows and its snow is ahead | counts to the start of the first hour with new snow at every public school of the district; else the site's "Up from 41% at 5 PM" stands there |
+| The bars | exactly while the site shows its night chart | an hour a bar: how much the site's chart (the least new snow at any public school by then) grows in that hour, so heavy hours are tall; no bar says an amount. VoiceOver reads the site's own sentence |
+| The rows | what there is | the snow and its heaviest hours, the ice, the day's alert ("Active") or that there is none, and that school was said to be on |
+| The Why page | the site gives a why | the alert's card, the site's one plain reason, what comes hour by hour, "Not posted yet", and the parts that add up to the chance |
+
+How it differs from the drawing: no "Bus hour" (no bus time is known; the chart ends at 7 AM as
+the site's does); no "Nights like this" (the site says it from its standing file, which the app
+does not read) and in its place on the Why page the sum itself; the forecast's time is never said
+(the owner's ruling, Nov 1); the site's words for the snow and the alert in place of the draft's
+("Snow", "Winter storm warning"); no share button and no school badge, as everywhere yet; Apple's
+symbols in place of the draft's small drawings. How it differs from the site: the district is
+named whole, as the app's header names it; districts next door are counted, not named; and a
+night-before outlook's line, which the pipeline has switched off, would leave the why out.
+
+While the night's chart shows, the model changes each minute (`ChanceDetails.nextChange`), and it
+drops the chart at the moment the site would; without it, the model changes where a word of it
+would ("at 5 PM" is "last night" from midnight on), and a test reads every made-up sum over
+fourteen hours to hold that no word changes sooner. "Not posted yet" is said only with a closings
+file of the school's own directory. At the accessibility text sizes a row's value stands under its
+words, and "Why 64%" under the line beside it; the chart names the hour the snow starts only where
+it fits. The new app words are in `tools/app-words.txt`.
+The lengths are in `State/ChanceBands.swift`; the four new type styles are not fitted yet.
+Pictures: `<look>-myschool-night`, `<look>-myschool-why` (`tour-night`), `light-myschool-calm`
+and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`). No picture of the Why page on
+the Duo is taken yet (LR-11's budget).
 
 ### The first read, can't reach and the update line (route step 8)
 
@@ -1149,6 +1216,74 @@ The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made
 the first school picked, over the golden family's made-up index); no other tour launch shows the
 screen, and none reads the list.
 
+## Call it (R36)
+
+The Call it tab is a small game for one person, all on the phone: call Closed or Open for the
+school's next school day the evening before, for flakes that are worth nothing. No account,
+no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
+`Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
+`CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
+store) keeps it. `CallItTests` holds all of it on a fake clock.
+
+**A pick.** One a school a day, for the day of the site's own chance (`headlineDay`) where that
+is the school's tomorrow. Where the site gives no such chance (a Friday, a break, no file or an
+old one, today not under way yet, tomorrow posted) there is no pick, and one line says when the
+next shows. Picks close at 9 PM on the school's clock the evening before, by the phone's clock
+and by the files' own stamps, or once any row is posted for the day. A pick costs 100 flakes and
+a right one brings back 100 over the chance shown (64%: Closed 156, Open 278). Until picks close
+the side can change, at the chance shown then, for nothing more. A person starts with 1,000, and
+with under 100 left and no pick waiting is put back to 100, so there is always one to make.
+
+**Settling.** By what was posted, never by the phone's clock:
+
+1. a closings file made on the day or later with the school closed or remote that day (what the
+   site's chance is a chance of): Closed was right, at once;
+2. a closings file made on the day from 3:30 PM at the school (the site's own turn of the map's
+   day) with no such row (nothing, a delay, an early dismissal): Open was right. Not sooner: a
+   two-hour delay at dawn can still become a closing. A row stays in the file until the
+   school's day is over, so one posted is there. A file emptied on purpose (the emergency
+   stop) has no row either, so the season file, emptied with it, must not be empty;
+3. for a day gone by with neither read, `live/season.json`: the school's days closed or remote
+   since the newest count from before the day. No new one, or as many as there were weekdays,
+   tells the day (less the day before, where its row was seen); anything between does not. The
+   file counts whole days over everywhere, so the morning after it may not tell yet: the pick
+   waits. No weekend day has had a school in the live files (Nov 9 to Dec 21, 2026).
+
+A day none of these tells gives the 100 back and leaves the streak alone; so does one still
+untold a week on, or whose season count began again. So the game can be left for weeks. What it
+cannot see: a day the pipeline left out of its season count reads as a day with nothing posted.
+
+**Schools.** A pick belongs to the school it was made for: it keeps that school's place, its
+directory and its clock, so it settles while another school is shown, and a new directory moves
+it when its own school is. The rows are the shown school's; the flakes and the streak are the
+person's.
+
+**What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the
+waiting picks and the last 40 settled, by school id and day. No name and no live file (LR-7).
+
+**What it says.** The chance and its bar are the site's, for its day, and go when it gives none.
+A pick says what the person called and what it brought, never what a school will do or did; the
+fine print says it is settled by what the school posts.
+
+**At the largest text sizes** the chips go under the title, the bar's two shares and the tiles over
+each other, and what a past pick brought under its day (My School's own rows do the same).
+
+**How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players
+on the map or in the fine print ("not other players" is cut), the school's last five picks in the
+Friends rows' place; no crest; the map's window, marker and callout are My School's own (so none
+on a day with a delay, remote learning or an early dismissal), and the
+panel rests where the chance's page does (288, drawn at 302); no shadow under the picked tile. The
+tiles are read, not tapped, once picks close. The seven words the drawing has none for are the
+lead's (R36; `tools/app-words.txt`, "R36 lane CALLIT").
+
+**Pictures.** `-tour.callit picked` and `waits` (`Tour/TourCallIt.swift`) show it on a made-up
+book: `light-` and `dark-callit-picked`, `light-callit-waits`. Without the key the tab of a
+tour launch is the plain one, as it is with no school chosen. The root view tells the game what
+the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
+clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. One UI
+test (`UITests/CallItTapTests.swift`) starts the first picture and taps the other tile: the pick
+moves there and the flakes stay.
+
 ## On your iPhone (M6)
 
 M6 puts the app on the owner's own iPhone (an iPhone Duo on iOS 27.1) from the owner's Mac
@@ -1156,8 +1291,8 @@ mini, signed by the owner's free Apple Account (its personal team): no paid acco
 bought, no sign-up. The lead runs one script on the Mac in a Remote Control session; the
 owner's part (Xcode from the App Store, signing in to Xcode, Trust and pairing, Developer
 Mode, and again when the install ends) is in `ON-YOUR-IPHONE.md`, one page in plain words.
-What goes on the phone is a Release build: Pick your school, My School live, Search and Settings
-(the Map and Call it tabs are plain until their steps join). The
+What goes on the phone is a Release build: Pick your school, My School live, the live map, Call it,
+Search and Settings. The
 install itself settles the phone's model name: the script prints it (`iPhone19,4` on the
 simulator; rule 11). The closed Duo's real width (466 or 457 pt, "Its sizes") is read with
 `--geometry`: a Debug build, installed and started as the picture tour starts it, whose own
@@ -1395,6 +1530,74 @@ held in memory while it is shown and as much again while the next one is read. W
 proves: that the same files and the root view compile against the iOS
 SDK. What only a phone proves: the path monitor and the return from the background.
 
+## The live map (R36)
+
+The Map tab shows the site's own map with a light at every school that is closed, delayed, remote
+or leaves early today, in both looks, and the same map stands behind My School's panel and Call
+it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
+
+| File | What it does |
+|---|---|
+| `Files/SchoolPoints.swift` | the site's `points.bin`, 13 bytes a school, read as the site reads it (`parsePoints`): each school's place and district. It is refused whole when its length or its header is wrong |
+| `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
+| `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, and makes the two map views |
+| `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
+| `Map/MapScreen.swift`, `Map/MapControls.swift`, `Map/SchoolMap.swift` | the Map tab's page, its fades, pill, buttons and key; the map behind My School and Call it |
+
+**The rules** (in `MapLiveTests` and the golden family `map-lights`, against the site's code):
+
+- A school's light is the big status of its own My School page: its row on the day its own clock
+  shows, by its zone from the predictions file. With no predictions file for that directory, the
+  one day every contiguous clock agrees on; while they differ, no light and no pill.
+- The key counts the schools the map lights, and gives no count while it lights none, as the site
+  does. A status with none beside others that have some is drawn quietly.
+- The pill names the day the map shows and when the closings file was made. Where the map shows two
+  days (after 3:30 PM in the East), it says the site's line ("Wednesday in ET · Tuesday in CT, MT
+  and PT"). "Live" ends twenty minutes after the file, by itself.
+- The map opens around the chosen school as the site opens around a visitor who gave their place
+  (`viewLimits`' `near`), and the first round button goes back there. The app asks for no
+  location for it. A place found later moves the map unless a person has moved it by then, and
+  another school chosen moves it wherever it is; the same school's place, read again with a new
+  edition of the directory, moves nothing. A fold or an unfold of the Duo opens it anew for the
+  new window, unless a person has moved it. Only a gesture counts as that: MapLibre 7.1.0 tells of a
+  view given another size in the same words, with no reason (`Transform::resize`).
+- Places and closings of two editions of the directory are never put together: no light is drawn
+  until both are of one. Until then the site's list is asked for again, and the places only when it
+  names others than those held.
+- My School and Call it draw over the same one map view. The page shown last holds it, and only
+  the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
+  map from the other only while it is shown, and news for a page behind the tabs changes nothing on
+  the page shown. The map ends just below the panel's top edge, but on the closed Duo Beside the
+  map, where it runs on under the system's side controls to the window's foot.
+- No work over the schools is done on the main thread, which is handed the finished model; and the
+  lights are four shapes, one a status, never an object a school. On Linux, a made-up directory
+  of 100,000 schools with 20,000 of them listed takes the sorting and counting well under a second
+  (`MapLiveTests`).
+- The engine reads the style it is made with before its view is handed back, so before it has a
+  delegate to tell (MapLibre 7.1.0, `setStyleJSON:` and `Style::Impl::loadJSON`). A host therefore
+  fills the lights and the marker itself once the view is made, and again at each later style.
+
+**What it needs from the site.** The places and the school archive have the names `data/files.json`
+gives them (S1). Until the site serves that file the map draws the country, the streets, the towns
+and the key, with no light, no pill and no school dot, and asks again after 5 seconds, then twice as
+long each time, at most every four minutes, while the app is in front.
+
+**How it differs from the drawing.** The layers button is left out, since the menu it opens is not
+drawn; the locate button has its place, and under it stands the site's own credit button, which
+the map's data asks for. The pill and the key each take a second line where one has no room for
+their words, and the buttons then stand below the pill's second. Every light on the map is a
+round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
+closings, the states' names, the schools' names and the drawing's sheet of saved schools are not
+drawn. On the Map tab the chosen school has its marker and no callout, and a tap on a school
+opens nothing yet.
+
+**What proves it.** The core tests and golden files on every machine; the two styles, which
+`export-style.mjs --check` holds to the site's; and two pictures of the `map` job,
+`<look>-map-lights`: the lights of a made-up storm of 291 schools with the key, the pill, the buttons
+and the marker, from the fixture `tour-map-lights`, with no request (`-tour.lights storm`), whose
+words are held to `tools/tour-words/` and whose marker is held to the closed color where the home
+view puts it. No picture shows the map behind My School or the real tiles: only a phone does.
+
 ## The live files and the phone's clocks (route step 3)
 
 Step 3 of the route to the owner's phone put in the kit the two files real data comes
@@ -1508,11 +1711,13 @@ shape.
 | `ids` | `isSchoolId`, `parseSchoolId` | 60 |
 | `school-view` (M1) | `schoolStatus`, `schoolView`, `mapDay`, `litStatus`, with the two name tables empty | 4,008 |
 | `school-names` (M1) | `shownName`, `districtShown`, `schoolView`'s `name` and `campus`, with the name tables empty | 56 |
-| `map-view` (M3) | `viewLimits`, `constrainView`, `lngFromMercatorX`, `latFromMercatorY`, for the windows of `tools/map-windows.json` | 336 |
+| `map-view` (M3) | `viewLimits` (R36: with `near`, a school in place of the visitor, too), `constrainView`, `lngFromMercatorX`, `latFromMercatorY`, for the windows of `tools/map-windows.json` | 372 |
+| `map-lights` (R36) | `parsePoints`; `lightAndSee`, `countStatuses` and `shownDays` over the shared closings and predictions files and changed copies, at the hours a clock turns; `mapDays`' line and the named zones of `planFor`, whose lines are restated (printed with their sha256, and stopped on if the site's change) | 158 |
 | `newer` (route, 1c) | `newerClosings`, `newerPredictions` (pairs of stamped files), the pace (`LIVE_POLL_MS`, `LIVE_READ_TIMEOUT_MS`, `LIVE_SIDE_POLL_MS`, `PREDICTIONS_READ_TIMEOUT_MS`, `SEASON_READ_MS`), and `turnTimer`'s wait (the site's own timer, `setTimeout` a stand-in that notes the wait) | 85 |
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
 | `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`) | 108 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
+| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, the run before at eight distances, and days a day ahead | 397 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
 app's list of time zone names (421 today): Node's own names, `UTC` and the long US
@@ -1544,16 +1749,16 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is about 3,420,000 bytes in 28 files since step 7 of the route
-to the owner's phone (at most 3,750,000 bytes, the route's LR-15 as LEAD-RULINGS R26 accepted
-it, which raised R20's 3,600,000; no file over 700 KB), and making it takes about 4 seconds.
+both together. The golden folder is 4,036,649 bytes in 32 files since the two parts of
+R36 were joined (the route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
+R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
-each family it writes: `chance-view` 60,000, `school-chance` 40,000, `school-states` 60,000,
-`newer` 15,000, `details-shards` 25,000, `search` 200,000 and `written-names` 270,000; and
-`school-view` stays at its 600,000.
+each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-chance` 40,000,
+`school-states` 60,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `search`
+200,000 and `written-names` 270,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (13 today, raised by the search's two families) and the sha256 over
+the app's rules version (14 today, raised by the join of R36's two parts) and the sha256 over
 every family's cases. `--check` fails when the sha256 differs; writing keeps the number
 while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -1779,6 +1984,9 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `State/LiveRun.swift` (route, 7 and 11) | the school panel's first reads and their quick tries (`readFirst`, `readAgain`, `app/school.ts`), the tries for its record (`app/tries.ts`), and the app's own rules around them: an edition change, a school that is gone, coming back to the front or online ("My School, live" above) | `LiveRunTests` |
 | `Files/SiteFiles.swift` (route, 7) | the site build's `data/files.json` (`tools/data-files.ts`), a published name by `plainPath` (`data/paths.ts`) | `SiteFilesTests` |
 | `Files/DetailsFiles.swift` (route, 7) | `parseShardIndex`, `parseShard`, the source's `get` (`data/details.ts`); `isDetailRow`, `compareSchoolIds`, `shardOf` (`data/details-format.ts`); S3's `shown` | `DetailsShardsTests` |
+| `Files/SchoolPoints.swift` (R36) | `parsePoints` (`data/directory.ts`) | `MapLiveTests` |
+| `Screens/MapLive.swift` (R36) | `lightAndSee`, `countStatuses` (`data/closings.ts`), `shownDays` (`data/map-day.ts`), when a file is shown and the zones it names (`planFor`, `data/live.ts`) | `MapLiveTests` |
+| `Words/MapWords.swift` (R36) | `mapDays` and its clocks' words (`copy-format.ts`), the credit (`basemap/openfreemap.ts`, `basemap/attribution.ts`) | `MapLiveTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
 | `State/SavedSchools.swift` | the app's own: the ids, at most five, each once, the first home | `SavedSchoolsTests` |
 | `State/ChosenSchools.swift` (R36) | the app's own: that list as the phone keeps it, with each school's name and place as the search showed them | `ChosenSchoolsTests` |
@@ -1797,7 +2005,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 304 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 353 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode
@@ -2011,11 +2219,8 @@ started again by hand; each red run was read, fixed and pushed again.
 
 M3 part 1 put the map engine, MapLibre Native, into the app and drew the site's own map
 on the Map tab, in the debug tour only (Nov 28 and 29, 2026; all runs on
-`viaate/jsalcards`). Until M5 the map is made only on a tour launch that asks for one
-(`Map/MapHost.swift`, inside `#if DEBUG`); a Release build, and every ordinary launch,
-makes no map (rule `map.host`; the Release check). Part 2 adds the rest (the schools'
-lights and dust, the state names, the light map, the key, the credit, the town view with
-its roads and water, My School over the map) and writes M3's own section of this README.
+`viaate/jsalcards`). A Release build made no map then; since R36 it does ("The live map (R36)"
+above, which also says what of part 2 is not drawn yet).
 
 Each step was pushed alone and was green on iOS core and iOS app before the next:
 

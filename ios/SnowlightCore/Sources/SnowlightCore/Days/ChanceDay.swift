@@ -9,7 +9,7 @@ import Foundation
 // old and stamped at most 15 minutes ahead, has an entry for the school, and holds the
 // school's own today. A forecast's bus time is read as the site reads it
 // (web/src/data/forecast-detail.ts `forecastDetail`): only when it falls on that day on the
-// school's clock. Of the rest of a forecast, nothing is read until M2.
+// school's clock. The rest of the chance's day is read by Files/ChanceDetailFile.swift.
 
 /// When a school day is under way: 7:30 AM on the school's clock, as minutes after midnight
 /// (`UNDER_WAY_AT`).

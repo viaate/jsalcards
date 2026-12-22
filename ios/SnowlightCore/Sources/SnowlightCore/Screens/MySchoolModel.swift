@@ -23,8 +23,9 @@
 // decides and that is not under way, from the predictions file. What leads the screen, first
 // match wins (PLAN section 4): the big status; else the chance; else the other posted day;
 // else the line that nothing is posted; else, with no closings file, that the data cannot be
-// reached. The chance is drawn where it leads (route step 6): its number, its sign, its line and its late start's line, as sheet
-// D's D1 and D1b draw them (the owner approved both, LEAD-RULINGS R28), with the chance's own
+// reached. The chance is drawn where it leads (route step 6): its number, its sign, its line and
+// its late start's line, as sheet D's D1 and D1b draw them (the owner approved both, LEAD-RULINGS
+// R28), its details (the night, the rows, the why: Screens/ChanceDetails.swift), with the chance's own
 // marker and chip over the map; the model hands no season card under it, as the approved
 // chance page draws none (R27 Q2 (b)), and holds it. A chance that does not lead (another
 // day's, beside a status) is drawn as the first card under the status (route step 12, sheet D's
@@ -133,6 +134,9 @@ public struct MySchoolModel: Equatable, Sendable {
         public let fraction: Double
         /// The day it is for, YYYY-MM-DD on the school's clock.
         let day: String
+        /// The night, the alert, the cold and the why (Screens/ChanceDetails.swift), where the
+        /// chance leads; nil beside a status.
+        public internal(set) var details: ChanceDetails? = nil
     }
 
     /// The callout over the marker: the school's name, as the header gives it, and its chip:
@@ -468,6 +472,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         now: input.now
     )
     var chance: MySchoolModel.Chance?
+    var told: ChanceHeadline?
     if let headline = ChanceLines.headline(outlook, decidedToday: decided.today, decidedTomorrow: decided.tomorrow, now: input.now) {
         chance = MySchoolModel.Chance(
             number: headline.number,
@@ -478,6 +483,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             fraction: headline.noSchool,
             day: headline.day
         )
+        told = headline
     }
 
     // With no closings file had, nothing of the school's day can be said: unless the chance
@@ -571,6 +577,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // whose line the site's formatters refuse), no drawing has a status's chip over
             // the chance, and no callout is drawn.
             rest = MySchoolModel.PanelRest.chance
+            // Its night, its rows and its why, on its own page alone (ChanceDetails).
+            if let headline = told, let clock = outlook?.timeZone {
+                chance?.details = ChanceDetailLines.details(headline, zone: clock, input: input)
+            }
             callout = nil
             if let name = named?.name, lit == nil {
                 callout = MySchoolModel.Callout(name: name, chip: shown.spoken, form: MySchoolModel.CalloutForm.chance(shown.fraction))
@@ -600,8 +610,11 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         held: held,
         // The line is shown again when it stops calling the file live, where it is handed.
         nextChange: earlier(
-            panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now),
-            update == nil ? nil : updateTurn
+            earlier(
+                panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now),
+                update == nil ? nil : updateTurn
+            ),
+            chance?.details?.nextChange
         )
     )
 }

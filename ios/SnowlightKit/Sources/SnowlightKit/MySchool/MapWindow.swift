@@ -1,12 +1,13 @@
-// The map behind My School's panel. In M1 there is no map yet (it comes in M3; RD-1): the
-// window shows the map's ground, the fade at its top, and the school's marker, stem and
-// callout, as PLAN M1 says ("the panel over a plain map-colored ground with the school's
-// marker and pill"). Approved draft 3 draws them at d3t/app.css:119, :218-219, :224-245
-// and app.js:157-186.
+// The map behind My School's panel: the live map where there is one (Map/SchoolMap.swift), else
+// the map's plain ground, under the fade at the window's top and the school's marker, stem and
+// callout. The picture tour's pages have no live map, so they show the plain ground, as PLAN
+// M1 drew them ("the panel over a plain map-colored ground with the school's marker and
+// pill"). Approved draft 3 draws them at d3t/app.css:119, :218-219, :224-245 and
+// app.js:157-186.
 //
 // It is the one full-bleed surface (R15 rule 2): it runs to every edge of the window,
 // under the status bar, the system's bars and, on the closed iPhone Duo, its side column
-// (M1 2.5, D2). It is a picture, not a control: it takes no touch in M1, and its ground,
+// (M1 2.5, D2). It is a picture, not a control: it takes no touch, and its map, its ground,
 // fade, marker and stem are hidden from VoiceOver (M1 6.1); the callout is read.
 //
 // The map's look follows the app's look through the pairing the app ships with (State/
@@ -27,6 +28,7 @@ struct MapWindow: View {
     let marker: MySchoolModel.CalloutForm?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.mapBehind) private var mapBehind
 
     var body: some View {
         let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
@@ -37,6 +39,10 @@ struct MapWindow: View {
         ZStack(alignment: .topLeading) {
             Color.token(.mapBg, in: MapWindow.look(of: map))
                 .accessibilityHidden(true)
+            // The live map, once the school's place on it is known (Map/SchoolMap.swift).
+            if let host = mapBehind {
+                SchoolMap(host: host, place: place)
+            }
             LinearGradient(
                 colors: [Color.token(.mapFade, in: MapWindow.look(of: map)), Color.token(.mapFade0, in: MapWindow.look(of: map))],
                 startPoint: UnitPoint.top,

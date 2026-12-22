@@ -3,12 +3,14 @@
 # (ios-app.yml), one group each, after the job has resolved the packages into
 # $RUNNER_TEMP/spm. ios/UITests/MySchoolTextTests.swift starts the app once for each of My
 # School's ten iPhone pictures and reads the label and value of every element on the
-# screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab. This
+# screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab, and
+# ios/UITests/CallItTapTests.swift (R36) taps a tile of the Call it game. This
 # script makes a simulator for a group, builds the tests (the first group only), runs the
 # group's tests and checks how many tests ran.
 #
 #   ui-test.sh my-school   its own simulator; builds for testing; runs MySchoolTextTests
-#                          and writes the number run to $RUNNER_TEMP/ui-ran.txt.
+#                          and CallItTapTests and writes the number run to
+#                          $RUNNER_TEMP/ui-ran.txt.
 #   ui-test.sh map         its own simulator, without building (it runs what my-school
 #                          built); runs MapTextTests when ios/UITests/MapTextTests.swift
 #                          exists, and otherwise says there are no map reads yet. It adds
@@ -26,8 +28,8 @@
 set -euo pipefail
 GROUP=${1:-}
 case "$GROUP" in
-  my-school) CLASS=MySchoolTextTests ;;
-  map) CLASS=MapTextTests ;;
+  my-school) CLASSES="MySchoolTextTests CallItTapTests" ;;
+  map) CLASSES="MapTextTests" ;;
   *) echo "::error::ui-test.sh takes one group, my-school or map, not '$GROUP'."; exit 1 ;;
 esac
 OUT=ios/out/ui
@@ -126,17 +128,21 @@ if [ "$GROUP" = my-school ]; then
   echo "[$SECONDS s] built for testing (unsigned: CODE_SIGNING_ALLOWED=NO)"
 fi
 
+ONLY=()
+for CLASS in $CLASSES; do
+  ONLY+=("-only-testing:SnowlightUITests/$CLASS")
+done
 rm -rf "$RESULT"
 FAILED=0
 if ! xcodebuild test-without-building -project ios/Snowlight.xcodeproj -scheme Snowlight \
   -destination "id=$UDID" -derivedDataPath "$DD" -clonedSourcePackagesDirPath "$SPM" \
-  -only-testing:"SnowlightUITests/$CLASS" \
+  "${ONLY[@]}" \
   -resultBundlePath "$RESULT" \
   2>&1 | tee "$TEST_LOG" | "$PRETTY"; then
   echo "::error::The UI test failed (its failures are above and in the summary below)."
   FAILED=1
 fi
-echo "[$SECONDS s] the UI tests of $CLASS ran"
+echo "[$SECONDS s] the UI tests of $CLASSES ran"
 
 # Every label read, from the raw log (the pretty printer may leave the test's own lines out).
 echo "--- what the UI test read"
@@ -162,7 +168,7 @@ case "$RAN" in
 esac
 TOTAL=$((BEFORE + RAN))
 echo "$TOTAL" > "$RAN_FILE"
-echo "UI tests run by $CLASS: $RAN; $TOTAL in all so far"
+echo "UI tests run by $CLASSES: $RAN; $TOTAL in all so far"
 if [ "$GROUP" = map ]; then
   echo "UI tests run: $TOTAL in all; ios/tools/ui-test-count.txt: $WANTED"
   if [ "$TOTAL" -ne "$WANTED" ]; then

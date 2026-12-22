@@ -1,6 +1,6 @@
-// The app's look, set on the window; and the two choices Settings keeps on the phone (the
-// look and, on an iPhone Duo, the Outside screen layout): the one view file that holds the
-// settings store.
+// The app's look, set on the window; the two choices Settings keeps on the phone (the look
+// and, on an iPhone Duo, the Outside screen layout); and the Call it game kept there (R36):
+// the one view file that holds the settings store.
 //
 // The choice (System, Light, Dark) is kept on the phone and applied to the window itself,
 // not to a view: everything in a window follows the window, sheets, menus and alerts
@@ -51,6 +51,75 @@ final class OutsideScreenStore: ObservableObject {
     func choose(_ newChoice: OutsideScreenChoice) {
         newChoice.keep(in: store)
         choice = newChoice
+    }
+}
+
+/// The Call it game, as the app holds it while it runs (SnowlightCore's CallItBook), kept in
+/// the same settings store. It is told what My School's reads bring, whichever tab is shown, so
+/// a pick is settled whenever the app has the files that tell it.
+final class CallItStore: ObservableObject {
+    /// What the Call it tab shows; nil with no school.
+    @Published private(set) var model: CallItModel?
+
+    private var book: CallItBook
+    private var reads: CallItReads?
+    /// The debug tour's fixture, which stands at a moment of its own.
+    private var fixture: MySchoolInput?
+    private let store: UserDefaults
+
+    init(store: UserDefaults = .standard) {
+        self.store = store
+        book = CallItBook.kept(in: store)
+    }
+
+    /// What the live school's reads have brought, or nil with no school.
+    func see(_ next: CallItReads?) {
+        reads = next
+        look()
+    }
+
+    /// A fixture in the reads' place: the debug tour's one call.
+    func see(fixture next: MySchoolInput) {
+        fixture = next
+        look()
+    }
+
+    /// Settles what the files tell and shows the game, at this moment.
+    func look() {
+        guard let seen = input else {
+            show(reads.map { waiting in callItModel(book, waiting) })
+            return
+        }
+        take(book.seen(seen))
+        show(callItModel(book, seen))
+    }
+
+    /// Picks a side for the day shown. The one call that does: the tiles make it, and so does
+    /// the debug tour. Once picks have closed it changes nothing.
+    func pick(_ side: CallSide) {
+        guard let seen = input else {
+            return
+        }
+        take(book.picking(side, in: seen))
+        show(callItModel(book, seen))
+    }
+
+    /// The screen's input at this moment, on the phone's own clock and zone.
+    private var input: MySchoolInput? {
+        fixture ?? reads?.input(phoneZone: DeviceClock.zone(), now: DeviceClock.wall())
+    }
+
+    private func take(_ next: CallItBook) {
+        if next != book {
+            next.keep(in: store)
+            book = next
+        }
+    }
+
+    private func show(_ next: CallItModel?) {
+        if next != model {
+            model = next
+        }
     }
 }
 

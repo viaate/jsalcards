@@ -18,12 +18,13 @@ import XCTest
 ///   (4) the drawn lines are exactly the site's, and the lead is the first of the big status, the chance, the other posted day, nothing posted; where
 ///       the chance leads it is drawn (route step 6): the panel's chance rest, the chance's
 ///       chip over the map, and the season card held and not handed;
-///   (5) the model's next change is the panel's next turn;
+///   (5) the model's next change is the panel's next turn, or the chance's details' where that
+///       comes first;
 ///   (6) the model's words are those of the same input with no predictions file, and the
-///       chance's (its number, sign, line, late start and its reading "62%"; where it leads,
-///       its chip over the map, named as the header names the school; and beside a status, its
-///       card's two), but for the season card's where the chance leads, the words that nothing is
-///       posted, and the other days' lines, which take the form of what leads.
+///       chance's (its number, sign, line, late start, its reading "62%" and its details; where it
+///       leads, its chip over the map, named as the header names the school; and beside a status,
+///       its card's two), but for the season card's where the chance leads, the words that nothing
+///       is posted, and the other days' lines, which take the form of what leads.
 final class MySchoolChanceTests: XCTestCase {
     /// The family, read.
     private struct Family {
@@ -263,8 +264,11 @@ final class MySchoolChanceTests: XCTestCase {
                 differences.note("\(here): the app's lines \(drawn), the site's \(theirs)")
             }
 
-            // (5) The next change.
-            if golden(model.nextChange) != entries[7] {
+            // (5) The next change: the panel's next turn, or the details' own where it comes first
+            // (ChanceDetailsTests holds it).
+            let own = model.chance?.details?.nextChange
+            let turn = entries[7].numeric.map { Int64($0) }
+            if model.nextChange != [own, turn].compactMap({ $0 }).min() {
                 differences.note("\(here): the panel's next turn \(entries[7]), the app's \(String(describing: model.nextChange))")
             }
 
@@ -279,6 +283,10 @@ final class MySchoolChanceTests: XCTestCase {
                 }
                 if model.lead == MySchoolModel.Lead.chance, let callout = model.callout {
                     theirs += [callout.name] + (callout.chip.map { [$0] } ?? [])
+                }
+                // The details' words are held to the site's by ChanceDetailsTests.
+                if let details = chance.details {
+                    theirs += shownTexts(in: details)
                 }
                 for word in theirs.map({ $0.drawnString }) {
                     if let at = words.firstIndex(of: word) {
@@ -538,8 +546,20 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(model.chance?.day, "2027-01-12")
         XCTAssertEqual(model.chance?.fraction, 0.62)
         XCTAssertEqual(
-            shownTexts(in: model).map { $0.drawnString },
-            ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "62%", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "62", "%", "Chance of no school Tuesday", "21% chance of a late start instead", "62%"]
+            shownTexts(in: model).map { $0.drawnString.replacingOccurrences(of: "\u{00A0}", with: " ") },
+            ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "62%", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "62", "%", "Chance of no school Tuesday", "21% chance of a late start instead", "62%",
+             "High chance", "−4°", "Wind chill at the bus stop", "4 degrees below zero", "Up from 41% last night",
+             "Snow", "6 to 9 in", "Winter storm warning", "National Weather Service", "Active",
+             "Why 62%", "Why 62%?", "Synthetic Middle School B", "Tuesday", "Back", "Winter storm warning", "National Weather Service", "Counts toward Tuesday’s 62%",
+             "A winter storm warning is out. Schools here sometimes close on days like this.",
+             "Wind chill at the bus stop", "4 degrees below zero", "7 AM CT", "Tuesday’s call", "Synthetic District One", "Not posted yet",
+             "Winter storm warning", "This chance comes from Synthetic District One’s own past days like this. 3 in 10 of them had no school.", "30%",
+             "Snow", "The forecast has 6 to 9 inches of snow overnight. That is more than most storms bring. We looked at its last 5 days with 6 inches of snow or more. It closed on 4 of them. So the chance goes up.", "+14",
+             "Districts next door", "A district next door closed. So the chance goes up.", "+9",
+             "Heaviest snow", "The heaviest snow falls from 2 to 5 AM CT. That is just before the buses go out. So the chance goes up.", "+7",
+             "Wind chill at the bus stop", "It will feel like 4 degrees below zero at the bus stop. So the chance goes up.", "+5",
+             "When the snow ends", "The snow ends at 7 AM CT, as the buses go out. So the chance goes down.", "−3",
+             "All together", "62%"]
         )
         // The buses run at 7:00 AM in Chicago: the panel shows again then.
         XCTAssertEqual(model.nextChange, parseInstant("2027-01-12T13:00:00Z"))

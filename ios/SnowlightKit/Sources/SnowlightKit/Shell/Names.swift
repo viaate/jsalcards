@@ -39,6 +39,23 @@ struct SymbolName {
     static let plus = SymbolName(name: "plus")
     /// A saved school's grip.
     static let grip = SymbolName(name: "line.3.horizontal")
+
+    /// The map's locate button: the drawing's own arrow (d3t/app.js `locate`), which is the
+    /// system's.
+    static let locate = SymbolName(name: "location.fill")
+    /// The map's credit button.
+    static let credit = SymbolName(name: "info")
+
+    // The chance's details and its Why page (MySchool/ChanceBlock.swift, WhyPage.swift).
+    static let snow = SymbolName(name: "snowflake")
+    static let ice = SymbolName(name: "drop.fill")
+    static let alert = SymbolName(name: "exclamationmark.triangle.fill")
+    static let alertRound = SymbolName(name: "exclamationmark.circle.fill")
+    static let calm = SymbolName(name: "info.circle")
+    static let saidOpen = SymbolName(name: "megaphone.fill")
+    static let cold = SymbolName(name: "thermometer.snowflake")
+    static let onward = SymbolName(name: "chevron.right")
+    static let back = SymbolName(name: "chevron.left")
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in
@@ -71,4 +88,7 @@ struct GlyphName {
 
     /// The clock beside the posted time on My School.
     static let clock = GlyphName(name: "glyph.clock")
+
+    /// The streak's flame on Call it.
+    static let flame = GlyphName(name: "glyph.flame")
 }

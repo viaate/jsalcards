@@ -5,8 +5,8 @@
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes and
 // makes no ShownText: the one word is the site's, from Words/. `shownTexts(in:)` reads the
-// fields in their order; part 1's only word is `mapLabel`. Part 2 adds the lights, the dust,
-// the state names, the home cut, the key, the pill, the buttons, the credit and `nextChange`.
+// fields in their order; this model's only word is `mapLabel`. What the live files put on the
+// map, and the words of the controls over it, are models of their own (Screens/MapLive.swift).
 
 /// What the Map tab shows.
 public struct MapModel: Equatable, Sendable {
@@ -23,12 +23,29 @@ public struct MapModel: Equatable, Sendable {
     /// The window's limits, which `constrained(_:)` holds a camera to.
     let window: ViewLimits
 
+    /// Where the map opens with a chosen school, and goes back to: the area around it, as the
+    /// site opens around a visitor who said where they are; the national view for a school off
+    /// the continental US.
+    public func home(near place: MapPlace) -> MapView {
+        return homeNear(window, place)
+    }
+
+    /// The camera that puts a school at a point of the window (from its top leading corner, in
+    /// points): the map behind My School's panel, whose marker stands at that point.
+    public func placing(_ place: MapPlace, x: Double, y: Double) -> MapView {
+        return viewPlacing(place, dx: x - window.width / 2, dy: y - window.height / 2, zoom: schoolZoom)
+    }
+
     /// The allowed camera nearest `view`: `view` itself when it is allowed, else the nearest
     /// zoom the limits allow and, at that zoom, the nearest allowed center.
     public func constrained(_ view: MapView) -> MapView {
         return constrainView(window, view)
     }
 }
+
+/// The zoom of the map behind My School, as the drawing shows it: a town, with its roads and
+/// the schools around (d3t/myschool-closed-light.html).
+private let schoolZoom = 12.5
 
 /// The Map model for a look and a window.
 public func mapModel(_ input: MapInput) -> MapModel {

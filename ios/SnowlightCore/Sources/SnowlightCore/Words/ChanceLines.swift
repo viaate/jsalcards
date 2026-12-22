@@ -4,8 +4,9 @@
 // ("Chance of no school Tuesday") and the chance of a late start instead. Held to the site,
 // string for string, by the golden family chance-view.json (ChanceHeroTests).
 //
-// The rest of the section (what moved it, the timeline, the night chart, the why, the
-// countdown) waits for the rest of M2: none of it reaches these four answers. Where the site
+// What moved it, the night's chart and the why are the chance's details
+// (Words/ChanceDetailLines.swift); the site's timeline is not drawn. None of it reaches these
+// four answers. Where the site
 // gives no section at all (no outlook, no day that is not decided or under way, a number or
 // a day its formatters refuse), there is no headline.
 //

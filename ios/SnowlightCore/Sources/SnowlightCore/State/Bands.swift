@@ -165,8 +165,8 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
 
     /// The gap above the hero row, under the school's name. HC:15, D1:18.
     case chanceHeroGap
-    /// The row of the "High chance" badge, kept empty (sheet D, route part 2 "Waits"): the
-    /// line its 26 pt box sets, measured in the draft's renderer. HC:53, D1:60, CSS:298.
+    /// The row of the "High chance" badge, where there is one (from 50%): the line its 26 pt
+    /// box sets, measured in the draft's renderer. HC:53, D1:60, CSS:298.
     case chancePillRow
     /// The gap above the big number. HC:16, D1:19.
     case chanceNumberGap

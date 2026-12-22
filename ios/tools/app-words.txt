@@ -25,6 +25,27 @@ approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	When your iPhone is closed
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Beside the map
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Under the controls
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Closed or open
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	?
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	chance of no school
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	open
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Open
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Win
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	flakes
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Each pick is 100 flakes.
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Payouts follow the
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	forecast.
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Flakes have no cash value.
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Picked
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Streak
+approved	lead R36, no drawing has these words (R36 lane CALLIT)	Picks close at
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	.
+approved	lead R36, no drawing has these words (R36 lane CALLIT)	Settled by what your school posts.
+approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your next pick shows up here the day before.
+approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your picks
+approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
+approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
+approved	lead R36, no drawing has these words (R36 lane CALLIT)	back
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[0]	January
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[1]	February
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[2]	March
@@ -63,3 +84,14 @@ approved	the owner-approved draft 3, settings-light.html (R36)	of
 approved	the owner-approved draft 3, settings-light.html (R36)	Home school, opens first
 approved	the owner-approved draft 3, settings-light.html (R36)	Add a school
 approved	the owner-approved draft 3, settings-light.html (R36)	left
+approved	drawing: the approved draft-3 map (map-full-light.html:59), the key's fourth name	Early
+approved	lead R36, through the drawing the owner approved (draft 3): the badge from 50% (myschool-chance-light.html:53)	High chance
+approved	lead R36, through the drawing the owner approved (draft 3): after how cold it feels (myschool-chance-light.html:57)	°
+approved	lead R36, through the drawing the owner approved (draft 3): before the countdown (myschool-chance-light.html:63)	Snow forecast in
+approved	lead R36, through the drawing the owner approved (draft 3): the Why page (why-chance-light.html:81)	Snow forecast to start
+approved	lead R36, through the drawing the owner approved (draft 3): the day's alert (myschool-chance-light.html:69)	Active
+approved	lead R36, through the drawing the owner approved (draft 3): the Why page (why-chance-light.html:67)	Counts toward
+approved	lead R36, through the drawing the owner approved (draft 3): the Why page, after a weekday (why-chance-light.html:67)	’s
+approved	lead R36, through the drawing the owner approved (draft 3): the Why page's title (why-chance-light.html:72)	?
+approved	lead R36, through the drawing the owner approved (draft 3): the Why page, Wednesday’s call (why-chance-light.html:84)	call
+approved	lead R36, through the drawing the owner approved (draft 3): the Why page (why-chance-light.html:84)	Not posted yet

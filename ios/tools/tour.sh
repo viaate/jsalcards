@@ -348,6 +348,13 @@ if [ "$TOUR_SET" = map ]; then
   check_facts dark-map-from-myschool
   shoot dark dark-map-state map diff -tour.camera state
   check_facts dark-map-state
+  # The live map (R36), in both looks: the lights of a made-up storm of 291 schools, the key with
+  # its counts, the day pill, the two buttons and the chosen school's marker, from the fixture
+  # tour-map-lights (Tour/TourMap.swift), with no request.
+  shoot light light-map-lights map diff -tour.camera national -tour.lights storm
+  check_facts light-map-lights
+  shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
+  check_facts dark-map-lights
   exit $FAILED
 fi
 
@@ -384,6 +391,16 @@ done
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-chance-delay" myschool diff -tour.fixture tour-chance
 done
+# The chance's details (R36, lane CHANCE), at the drafts' 8:14: a storm night (tour-night: the
+# badge, the cold, the countdown, the night's bars and the rows) and its Why page (-tour.why
+# open), light and dark; and a calm day (tour-calm: a small chance, no alert, no snow) and its
+# Why page, light.
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-night" myschool diff -tour.fixture tour-night
+  shoot "$mode" "$mode-myschool-why" myschool diff -tour.fixture tour-night -tour.why open
+done
+shoot light light-myschool-calm myschool diff -tour.fixture tour-calm
+shoot light light-myschool-why-calm myschool diff -tour.fixture tour-calm -tour.why open
 status_bar_at "6:55"
 # The first read and the update line (route step 8, sheet D's D5 and D6), light and dark, at
 # the drafts' 6:55, each tour-closed at a point of its reads (-tour.read): the first reads on
@@ -454,6 +471,14 @@ status_bar_at "8:02"
 for mode in light dark; do
   shoot "$mode" "$mode-pick" myschool diff -tour.pick found
 done
+# Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), with the status bar at the
+# draft's 8:20: Closed picked for Tuesday at 64%, light and dark; and a school closed today
+# with no chance on file, so no pick can be made, light.
+status_bar_at "8:20"
+for mode in light dark; do
+  shoot "$mode" "$mode-callit-picked" callit diff -tour.callit picked
+done
+shoot light light-callit-waits callit diff -tour.callit waits
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
