@@ -4008,9 +4008,14 @@ test.describe('with data staged', () => {
     await page.locator('[role="option"]').first().click();
 
     const panel = page.locator('aside.detail');
-    await expect(panel).toHaveAccessibleName(copy.detail.label);
-    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-    await expect(panel.locator('.kind')).toHaveText(`${copy.detail.privateSchool} · PK–12`);
+    // The panel comes as that flight starts, while its first frames of streets hold the page.
+    await expect(panel).toHaveAccessibleName(copy.detail.label, { timeout: FIRST_FLIGHT_MS });
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+      timeout: FIRST_FLIGHT_MS,
+    });
+    await expect(panel.locator('.kind')).toHaveText(`${copy.detail.privateSchool} · PK–12`, {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(panel.locator('.place')).toHaveText('Kansas City, MO · Jackson County');
     // SYNTHETIC statuses: delayed today, as the made-up live file says, and nothing made up here.
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
@@ -7181,6 +7186,8 @@ test.describe('with data staged', () => {
   }) => {
     // The address store (src/state/url-store.ts) loads after the page's first script. Without it
     // the app starts as on a plain visit, keeps what it opens in memory and asks for it again.
+    // The pick's flight is the page's first into streets (FIRST_FLIGHT_MS).
+    test.setTimeout(240_000);
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       serviceWorkers: 'block',
@@ -7211,10 +7218,13 @@ test.describe('with data staged', () => {
     await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    // The panel comes as that flight starts, while its first frames of streets hold the page.
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+      timeout: FIRST_FLIGHT_MS,
+    });
 
     // Asked for again, under a new address each time; the address bar left as the link was.
-    await expect.poll(() => refused.length, { timeout: 10_000 }).toBeGreaterThan(1);
+    await expect.poll(() => refused.length, { timeout: FIRST_FLIGHT_MS }).toBeGreaterThan(1);
     expect(new Set(refused).size).toBe(refused.length);
     expect(page.url()).toBe(link);
     await context.close();
@@ -7271,6 +7281,8 @@ test.describe('with data staged', () => {
     browser,
   }) => {
     // A download that hangs rather than fails: the first try's deadline starts the app without it.
+    // The pick's flight is the page's first into streets (FIRST_FLIGHT_MS).
+    test.setTimeout(240_000);
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       serviceWorkers: 'block',
@@ -7300,12 +7312,17 @@ test.describe('with data staged', () => {
     await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    // The panel comes as that flight starts, while its first frames of streets hold the page.
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     // Only the store's code writes a link: Pin alone until it comes.
-    await expect(panel.locator('.action')).toHaveText([copy.actions.pin]);
+    await expect(panel.locator('.action')).toHaveText([copy.actions.pin], {
+      timeout: FIRST_FLIGHT_MS,
+    });
 
     // Asked for again past the hung try, under a new address; the address bar left as the link was.
-    await expect.poll(() => held.length, { timeout: 10_000 }).toBeGreaterThan(1);
+    await expect.poll(() => held.length, { timeout: FIRST_FLIGHT_MS }).toBeGreaterThan(1);
     expect(new Set(held.map((route) => route.request().url())).size).toBe(held.length);
     expect(page.url()).toBe(link);
     await context.close();
@@ -7314,6 +7331,8 @@ test.describe('with data staged', () => {
   test('with the address store’s code past its deadline, a pick made meanwhile is one step on from the link, which Back returns to', async ({
     browser,
   }) => {
+    // The pick's flight is the page's first into streets (FIRST_FLIGHT_MS).
+    test.setTimeout(240_000);
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       serviceWorkers: 'block',
@@ -7334,12 +7353,17 @@ test.describe('with data staged', () => {
     await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    // The panel comes as that flight starts, while its first frames of streets hold the page.
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     expect(page.url()).toBe(link);
 
     answered = true;
     await Promise.all(held.map((route) => route.continue()));
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: FIRST_FLIGHT_MS })
+      .toBe(WRENWOOD_HILL);
     await expect(panel.locator('.action')).toHaveText([copy.actions.pin, copy.actions.share]);
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
 
@@ -7433,7 +7457,10 @@ test.describe('with data staged', () => {
     await input.click();
     await input.pressSequentially('border star', { delay: 20 });
     await page.locator('[role="option"]').first().click();
-    await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
+    // The panel comes as the pick’s flight starts, while its first frames of streets hold the page.
+    await expect(panel.locator('h2')).toHaveText('Border Star Montessori', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     const picked = await landing();
 
     // Clicked on the national view, where the two schools' lights are under a pixel apart: a
