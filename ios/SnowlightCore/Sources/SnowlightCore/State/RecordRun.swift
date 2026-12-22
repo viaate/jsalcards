@@ -19,8 +19,11 @@ import Foundation
 //     (app/tries.ts `TRY_TIMES`), each from the list read anew. One made with a list or an index kept
 //     from before is no try: a newer deploy may have replaced the files it names, so it starts over at
 //     once. Back in front, or back online, the next try is made at once;
+//   - a shard that does not come holds no other school back: the other schools' shards are read first, and
+//     then the try has failed, for its own schools alone;
 //   - while the site still serves the edition a record is already of, it is looked for again a minute
-//     later and twice as long each time, at most ten minutes;
+//     later and twice as long each time, at most ten minutes. The first such look that brings no newer
+//     record has the school's page say so, as My School does (State/LiveRun.swift);
 //   - a school that a list read anew does not have is said to be missing, and not looked for again until
 //     a live file is of another directory, or a person asks for it (`lookAgain`).
 
@@ -133,6 +136,10 @@ public struct RecordRun: Sendable {
     private var nextLook: Wait?
     /// Whether the last try from a list read anew brought nothing.
     private var failed = false
+    /// The schools whose shard did not come in this try: the others' are read before the next one.
+    private var passed: Set<String> = []
+    /// Whether a record of the directory the live files are of now was looked for, and none came.
+    private var looked = false
 
     public init() {}
 
@@ -158,14 +165,25 @@ public struct RecordRun: Sendable {
         return held.values.first { $0.index == school.index && sameStamp($0.directory, school.directory) }
     }
 
-    /// Whether a school's record is not had, and the last try could not reach it.
+    /// Whether a school's record cannot be reached: it is not had, and the last try brought nothing; or the
+    /// one had is of another edition than a live file's, and a look for the newer brought none.
     public func isOut(_ school: HomeSchool) -> Bool {
-        return failed && held[school.id] == nil && gone[school.id] == nil
+        guard gone[school.id] == nil else {
+            return false
+        }
+        return held[school.id].map { looked && isStale($0) } ?? failed
     }
 
-    /// Whether a person asked for a school that was no longer listed, and the directory has it.
+    /// Whether a person asked for a school that was no longer listed, and the directory has it: true until
+    /// that is handed on (`told`), or a live file is of another directory.
     public func isFound(_ school: HomeSchool) -> Bool {
         return found.contains(school.id)
+    }
+
+    /// That a school was found again has been handed on. It is said once: said again after a later directory
+    /// has lost the school, it would be home and lost by turns.
+    public mutating func told(_ school: HomeSchool) {
+        found.remove(school.id)
     }
 
     /// Whether the directory, read anew, has no school with this id.
@@ -199,6 +217,10 @@ public struct RecordRun: Sendable {
     mutating func live(of directories: [DirectoryStamp]) {
         guard directories != live else {
             return
+        }
+        if directories.contains(where: { one in !live.contains { sameStamp($0, one) } }) {
+            looked = false
+            found = []
         }
         live = directories
         looks = 0
@@ -238,6 +260,7 @@ public struct RecordRun: Sendable {
     private mutating func startAgain() {
         failures = 0
         next = nil
+        passed = []
         if failed {
             nextLook = nil
         }
@@ -250,6 +273,7 @@ public struct RecordRun: Sendable {
         index = nil
         isAnew = false
         again = true
+        passed = []
     }
 
     // The step -----------------------------------------------------------------------------------
@@ -281,7 +305,12 @@ public struct RecordRun: Sendable {
         guard !needed.isEmpty else {
             // What is read next is for a school asked for later: these are kept from before then.
             isAnew = false
+            passed = []
             return RecordStep(ask: nil, wake: nil)
+        }
+        if needed.contains(where: { passed.contains($0) }), nextPart(needed) == nil {
+            // Every other school's shard has been asked for.
+            tryFailed(at: now)
         }
         let isNew = needed.contains { held[$0] == nil }
         if let left = (isNew ? next : nextLook)?.left(at: now), left > 0 {
@@ -298,10 +327,13 @@ public struct RecordRun: Sendable {
         return RecordStep(ask: ask, wake: nil)
     }
 
-    /// The next read for the schools needed; nil where the index held is of the edition they are had in.
+    /// The next read for the schools needed; nil where the index held is of the edition they are had in, or
+    /// their shards did not come.
     private func nextPart(_ needed: [String]) -> (part: RecordAsk.Part, source: LiveSource)? {
         if let shards = index {
-            let left = needed.filter { id in held[id].map { !sameStamp($0.directory, shards.directory) } ?? true }
+            let left = needed.filter { id in
+                !passed.contains(id) && (held[id].map { !sameStamp($0.directory, shards.directory) } ?? true)
+            }
             guard let first = left.first, let file = shards.shard(of: first) else {
                 return nil
             }
@@ -320,7 +352,11 @@ public struct RecordRun: Sendable {
         }
         onWay = nil
         guard let what = brought?.what else {
-            tryFailed(at: now)
+            if isAnew, case .shard(let ids) = ask.part {
+                passed.formUnion(ids)
+            } else {
+                tryFailed(at: now)
+            }
             return
         }
         switch (what, ask.part) {
@@ -355,9 +391,11 @@ public struct RecordRun: Sendable {
                     found.insert(record.id)
                 }
             }
-            failed = false
-            failures = 0
-            next = nil
+            if passed.isEmpty {
+                failed = false
+                failures = 0
+                next = nil
+            }
             lose(ids.filter { id in !had.contains { $0.id == id } }, in: directory)
         default:
             tryFailed(at: now)
@@ -390,6 +428,7 @@ public struct RecordRun: Sendable {
             return
         }
         failed = true
+        looked = true
         next = Wait(since: now, ms: RecordRun.doubled(RecordRun.wait, failures, most: RecordRun.waitMost))
         nextLook = Wait(since: now, ms: RecordRun.doubled(RecordRun.editionWait, looks, most: RecordRun.editionWaitMost))
         failures += 1
@@ -397,6 +436,7 @@ public struct RecordRun: Sendable {
 
     private mutating func waitForEdition(at now: LiveMoment) {
         startOver()
+        looked = true
         nextLook = Wait(since: now, ms: RecordRun.doubled(RecordRun.editionWait, looks, most: RecordRun.editionWaitMost))
         looks += 1
     }

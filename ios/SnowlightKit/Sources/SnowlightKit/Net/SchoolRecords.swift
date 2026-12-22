@@ -44,6 +44,11 @@ final class SchoolRecords {
         look()
     }
 
+    /// That a school was found again has been handed on.
+    func told(_ school: HomeSchool) {
+        run.told(school)
+    }
+
     /// The live files now held, and the home school's record, which its own run has read.
     func hear(closings: ClosingsFile?, predictions: PredictionsFile?, home: SchoolRecord?) {
         if let record = home {

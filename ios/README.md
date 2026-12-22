@@ -197,7 +197,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 490 today: 489 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 493 today: 492 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 34 today, since they run on the `ui` job only). A test asks
@@ -2124,7 +2124,10 @@ to the other, with its Why and how far it was scrolled.
   addresses as My School's own record, so no request says which school was meant. Only while My School,
   the Map tab or a page is shown, one read at a time, and only in front. A try that brings nothing is made
   again after 1 s, then twice as long each time, at most 30 s; for a newer edition the site does not serve
-  yet, after a minute, then twice as long, at most ten. Nothing is kept on the phone.
+  yet, after a minute, then twice as long, at most ten. A shard that does not come holds back only its own
+  schools: the others' are read before the next try. Nothing is kept on the phone.
+- *Between two editions of the directory* a page does as My School does: shapes until the first look for the
+  school's newer record has ended, then, should it have brought none, that the data cannot be reached.
 - The sheet has two heights by the panels' rules ("Panels that move" above): as drawn, one row higher from
   three schools on, and its title alone. The map's own room ends at the higher one whichever it is at, so
   letting the sheet down uncovers map and moves none. The key stands on its edge and goes with it. A card

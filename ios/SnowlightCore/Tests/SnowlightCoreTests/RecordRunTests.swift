@@ -9,6 +9,7 @@ final class RecordRunTests: XCTestCase {
 
     private static let edition: Object = ["generated_on": "2026-09-24", "schools": 600, "districts": 2]
     private static let nextEdition: Object = ["generated_on": "2026-12-01", "schools": 600, "districts": 2]
+    private static let lastEdition: Object = ["generated_on": "2026-12-20", "schools": 600, "districts": 2]
     private let a = HomeSchool(id: "010000000001")
     private let b = HomeSchool(id: "010000000002")
     /// In the second shard.
@@ -59,9 +60,9 @@ final class RecordRunTests: XCTestCase {
     }
 
     /// Steps and answers until there is nothing to start now; gives the wait it then says. `answers` false
-    /// is a phone that reaches nothing.
+    /// is a phone that reaches nothing, and `without` names a file that does not come.
     @discardableResult
-    private func drive(_ edition: Object = edition, answers: Bool = true) -> Int64? {
+    private func drive(_ edition: Object = edition, answers: Bool = true, without: String? = nil) -> Int64? {
         for _ in 0..<40 {
             let step = run.step(at: now)
             guard let ask = step.ask else {
@@ -78,7 +79,7 @@ final class RecordRunTests: XCTestCase {
                 XCTFail("a live file is the home school's run's to read")
             }
             clock += 100
-            run.ended(ask, answers ? ask.decode(sent(ask, edition)) : nil, at: now)
+            run.ended(ask, answers && asked.last != without ? ask.decode(sent(ask, edition)) : nil, at: now)
         }
         XCTFail("the reads never end")
         return nil
@@ -168,6 +169,57 @@ final class RecordRunTests: XCTestCase {
         XCTAssertNotNil(run.record(of: c))
     }
 
+    /// A shard that does not come holds no other school back, and what is left is tried again from the list,
+    /// each time later than the last, also where another school is asked for meanwhile.
+    func testAShardThatDoesNotCome() throws {
+        let bad = "0.0123456789.json"
+        let good = "1.0123456789.json"
+        let list = ["list anew", "index.0123456789.json"]
+        run.want([a, absent, c])
+        run.front(true)
+        var waits: [Int64?] = [drive(without: bad)]
+        XCTAssertEqual(asked, RecordRunTests.whole + [bad] + list + [bad, good], "one read for the two in the bad shard, then the other school's")
+        XCTAssertNotNil(run.record(of: c))
+        XCTAssertFalse(run.isOut(c))
+        XCTAssertTrue(run.isOut(a))
+        XCTAssertTrue(run.isOut(absent))
+        XCTAssertFalse(run.isMissing(absent))
+        asked = []
+        for _ in 0..<2 {
+            clock += waits.last.flatMap { $0 } ?? 0
+            waits.append(drive(without: bad))
+        }
+        XCTAssertEqual(asked, list + [bad] + list + [bad], "a record had is not read again")
+        run.lookAgain(for: c)
+        waits.append(drive(without: bad))
+        XCTAssertNotNil(run.record(of: c))
+        XCTAssertTrue(run.isOut(a))
+        XCTAssertEqual(waits, [1_000, 2_000, 4_000, 8_000])
+        clock += 8_000
+        XCTAssertNil(drive())
+        XCTAssertNotNil(run.record(of: a))
+        XCTAssertFalse(run.isOut(a))
+        XCTAssertTrue(run.isMissing(absent))
+
+        // Back online in the middle of a try: the shard that did not come is asked for with the others.
+        run = RecordRun()
+        run.want([a, c])
+        run.live(of: [stamp(RecordRunTests.edition)])
+        run.lookAgain(for: a)
+        run.front(true)
+        for name in ["list", "index", "the bad shard"] {
+            let ask = try XCTUnwrap(run.step(at: now).ask, name)
+            run.ended(ask, name == "the bad shard" ? nil : ask.decode(sent(ask, RecordRunTests.edition)), at: now)
+        }
+        XCTAssertNotNil(run.step(at: now).ask, "the other shard is on its way")
+        run.online()
+        asked = []
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, [bad, good])
+        XCTAssertNotNil(run.record(of: a))
+        XCTAssertNotNil(run.record(of: c))
+    }
+
     /// A school the kept list does not have is missing only by a list read anew, and is then left alone
     /// until a live file is of another directory, or a person asks.
     func testAMissingSchool() {
@@ -234,6 +286,62 @@ final class RecordRunTests: XCTestCase {
         XCTAssertNil(drive(RecordRunTests.nextEdition))
         XCTAssertEqual(asked, ["list anew", "index.0123456789.json", "0.0123456789.json"])
         XCTAssertEqual(try XCTUnwrap(run.record(of: a)).directory, stamp(RecordRunTests.nextEdition))
+    }
+
+    /// A record had of an edition before the live files' is out of reach once a look for the newer one has
+    /// brought none, as My School says of its own (LiveRun.shown): by a try that fails, or by a list that is
+    /// still of the edition had. A live file of a newer directory yet starts over; one of the same does not.
+    func testAnOldRecordIsOutOnceANewerWasLookedFor() {
+        for answers in [false, true] {
+            run = RecordRun()
+            run.want([a])
+            run.front(true)
+            drive()
+            XCTAssertFalse(run.isOut(a))
+            run.live(of: [stamp(RecordRunTests.edition)])
+            drive()
+            XCTAssertFalse(run.isOut(a))
+            run.live(of: [stamp(RecordRunTests.nextEdition), stamp(RecordRunTests.edition)])
+            XCTAssertFalse(run.isOut(a), "the newer record is on its way")
+            var wait = drive(answers: answers)
+            XCTAssertEqual(wait, 60_000)
+            XCTAssertTrue(run.isOut(a))
+            XCTAssertNotNil(run.record(of: a))
+            run.live(of: [stamp(RecordRunTests.nextEdition), stamp(RecordRunTests.nextEdition)])
+            XCTAssertTrue(run.isOut(a), "the second live file tells nothing new")
+            for _ in 0..<3 {
+                wait = drive(answers: answers)
+                XCTAssertTrue(run.isOut(a))
+                clock += wait ?? 0
+            }
+            run.live(of: [stamp(RecordRunTests.lastEdition)])
+            XCTAssertFalse(run.isOut(a), "a directory not looked for yet")
+            drive(answers: answers)
+            XCTAssertTrue(run.isOut(a))
+            clock += 60_000
+            XCTAssertNil(drive(RecordRunTests.lastEdition))
+            XCTAssertFalse(run.isOut(a), "had, it is as any other")
+        }
+    }
+
+    /// A lost school found again by a person's asking is said to be once: told, or a later directory come, no
+    /// more. A home school lost by that directory would else be home and lost by turns.
+    func testFoundIsSaidOnce() {
+        run.want([a])
+        run.front(true)
+        run.lookAgain(for: a)
+        drive()
+        XCTAssertTrue(run.isFound(a))
+        run.told(a)
+        XCTAssertFalse(run.isFound(a))
+        XCTAssertNotNil(run.record(of: a))
+        run.live(of: [stamp(RecordRunTests.edition)])
+        run.lookAgain(for: a)
+        drive()
+        XCTAssertTrue(run.isFound(a), "asked for again, it is said again")
+        run.want([])
+        run.live(of: [stamp(RecordRunTests.nextEdition)])
+        XCTAssertFalse(run.isFound(a))
     }
 
     /// A school asked for while the site serves an older edition than the live files: its record is had in

@@ -294,5 +294,21 @@ final class SavedDaysTests: XCTestCase {
         }
         XCTAssertEqual(lead(isOut: false), .loading)
         XCTAssertEqual(lead(isOut: true), .cantReach(AppWords.cantReach))
+        // As the run of the reads itself says it: shapes until the first look for the newer record has ended,
+        // then as My School, which counts the same looks (LiveRun.shown), that it cannot be reached.
+        var run = RecordRun()
+        var now = LiveMoment(wall: map.now, monotonic: 0)
+        run.took(input.record)
+        run.want([id])
+        run.front(true)
+        run.hold(closings: map.closings, predictions: nil)
+        XCTAssertEqual(lead(isOut: run.isOut(id)), .loading)
+        let ask = try XCTUnwrap(run.step(at: now).ask)
+        XCTAssertEqual(lead(isOut: run.isOut(id)), .loading, "it is on its way")
+        run.ended(ask, nil, at: now)
+        XCTAssertEqual(lead(isOut: run.isOut(id)), .cantReach(AppWords.cantReach))
+        now = LiveMoment(wall: map.now + 60_000, monotonic: 60_000)
+        XCTAssertNotNil(run.step(at: now).ask, "looked for again")
+        XCTAssertEqual(lead(isOut: run.isOut(id)), .cantReach(AppWords.cantReach), "and said until it is had")
     }
 }

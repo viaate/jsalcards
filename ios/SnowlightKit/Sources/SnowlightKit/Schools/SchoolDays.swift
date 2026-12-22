@@ -40,8 +40,10 @@ final class SchoolDays: ObservableObject {
     /// Called with the schools whose records are to be had, and with one to be looked for again.
     var want: (([HomeSchool]) -> Void)?
     var lookAgain: ((HomeSchool) -> Void)?
-    /// Called with what the site's directory says of a saved school.
+    /// Called with what the site's directory says of a saved school, and with one whose being found again
+    /// has been handed on.
     var heard: ((DirectoryWord) -> Void)?
+    var told: ((HomeSchool) -> Void)?
     /// Whether the saved schools' days are listed at all: false on the picture tour's launches that name
     /// saved schools whose days it does not know (Tour/TourDays.swift).
     var isListing = true
@@ -204,6 +206,7 @@ final class SchoolDays: ObservableObject {
             if !schools.isLost(school) && known.isMissing(school) {
                 heard?(DirectoryWord(lost: school))
             } else if schools.isLost(school) && known.isFound(school) {
+                told?(school)
                 heard?(DirectoryWord(found: [school]))
             }
         }

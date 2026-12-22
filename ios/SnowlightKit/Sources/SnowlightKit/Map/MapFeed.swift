@@ -336,6 +336,9 @@ final class MapFeed: ObservableObject {
         days.lookAgain = { [weak self] school in
             self?.records.lookAgain(for: school)
         }
+        days.told = { [weak self] school in
+            self?.records.told(school)
+        }
         records.changed = { [weak self] in
             self?.days.renew()
         }
