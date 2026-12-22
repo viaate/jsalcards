@@ -122,7 +122,8 @@ struct WhyPage: View {
                     Panel(
                         width: safeTrailing + under,
                         minHeight: max(0, windowHeight - topHeight),
-                        grabberCentre: insets.leading + room.width / 2
+                        // The page has one height, so there is nothing to drag.
+                        grip: nil
                     ) {
                         inset(insets: insets, under: under)
                     }

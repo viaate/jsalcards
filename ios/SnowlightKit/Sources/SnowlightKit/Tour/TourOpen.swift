@@ -3,6 +3,8 @@
 //
 //     -tour.room open    lay the whole app out as on the open Duo on its side, and draw it small
 //                        enough for this phone's screen
+//     -tour.room folds   the same, and each time the app comes back from the background the phone is
+//                        folded: closed, whose window is this phone's own, and then open again
 //
 // No documented command opens the simulated Duo: Apple gives three buttons in Device Hub (Xcode,
 // "Interacting with your app in Device Hub"), and GitHub's image runs no such app. So the window
@@ -28,12 +30,15 @@ extension Tour {
         guard TourPlan.ofThisLaunch != nil, let room = UserDefaults.standard.string(forKey: "tour.room") else {
             return false
         }
-        guard room == "open" else {
+        guard room == "open" || room == "folds" else {
             Tour.note("there is no tour room named " + room)
             return false
         }
         return true
     }()
+
+    /// True where that room is folded and opened again by the app's going away and coming back.
+    static let foldsRoom: Bool = Tour.opensRoom && UserDefaults.standard.string(forKey: "tour.room") == "folds"
 }
 
 /// In the open Duo's room, a page with no tab bar at the window's foot.
@@ -60,9 +65,14 @@ struct TourOpen: UIViewRepresentable {
     func updateUIView(_ view: TourOpenView, context: Context) {}
 }
 
-/// The view behind `TourOpen`: it gives its window the room once, just after it joins it.
+/// The view behind `TourOpen`: it gives its window the room once, just after it joins it, and where the
+/// launch folds, takes it back and gives it again by turns.
 final class TourOpenView: UIView {
     private var given = false
+    /// The window as this phone gives it, for the fold.
+    private var phone: CGRect?
+    private var isOpen = false
+    private var wasAway = false
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -70,17 +80,61 @@ final class TourOpenView: UIView {
             return
         }
         given = true
+        if Tour.foldsRoom {
+            let center = NotificationCenter.default
+            // Both are posted, and heard, on the main thread; the view lives as long as the app.
+            _ = center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: OperationQueue.main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.wasAway = true
+                }
+            }
+            _ = center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: OperationQueue.main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.cameBack()
+                }
+            }
+        }
         // Not inside the layout that is under way.
         DispatchQueue.main.async { [weak self] in
             self?.giveRoom()
         }
     }
 
+    private func cameBack() {
+        guard wasAway else {
+            return
+        }
+        wasAway = false
+        if isOpen {
+            fold()
+        } else {
+            giveRoom()
+        }
+    }
+
+    /// The closed phone: this one's own window, in the compact width, and its own safe area.
+    private func fold() {
+        guard let window = window, let whole = phone else {
+            return
+        }
+        isOpen = false
+        window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClass.compact
+        window.traitOverrides.verticalSizeClass = UIUserInterfaceSizeClass.regular
+        window.transform = CGAffineTransform.identity
+        window.frame = whole
+        window.rootViewController?.additionalSafeAreaInsets = UIEdgeInsets.zero
+        Tour.note("room: folded, \(whole.width) x \(whole.height) pt")
+    }
+
     private func giveRoom() {
         guard let window = window else {
             return
         }
-        let screen: CGSize = window.bounds.size
+        isOpen = true
+        if phone == nil {
+            phone = window.frame
+        }
+        let screen: CGSize = (phone ?? window.frame).size
         let room = CGSize(width: 951, height: 669)
         let scale: CGFloat = min(screen.width / room.width, screen.height / room.height)
         window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClass.regular

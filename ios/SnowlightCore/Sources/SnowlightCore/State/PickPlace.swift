@@ -14,7 +14,7 @@ public enum PickPlace {
     /// What the wordmark needs above the sheet at least: its 30 points, 6 above and 14 below.
     static let wordmarkRoom = 50.0
     /// The gap above the sheet while a name is typed.
-    static let typingGap = 6.0
+    public static let typingGap: Double = 6.0
 
     /// The sheet's top for a window `windowHeight` high whose safe area starts `topInset` down.
     public static func rest(windowHeight: Double, topInset: Double, outside: Bool, typing: Bool) -> Double {

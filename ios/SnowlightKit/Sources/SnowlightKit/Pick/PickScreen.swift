@@ -21,7 +21,11 @@
 //
 // The drawing shows no keyboard. While one is up, the sheet rises to the top of the screen and
 // Continue steps out of its way, so the results have the room between the field and the keys; a
-// tap on a school puts the keyboard away and brings both back (SnowlightCore's PickPlace).
+// tap on a school puts the keyboard away and brings both back (SnowlightCore's PickPlace). A finger
+// takes the sheet there too, by its grabber or where the list has nothing to scroll, and Continue then
+// stays: the list has more room. Pulled down it is as drawn again, and the keyboard goes
+// (Panel/PanelDrag.swift). The panel of the open iPhone Duo has one height, which frames the
+// country, and so no grabber.
 //
 // The screen covers the whole window, tab bar included (Shell/RootView.swift shows it over the
 // tabs). It is laid out from the room the window gives and nothing about the device.
@@ -50,6 +54,9 @@ struct PickScreen: View {
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
+    /// Whether the sheet was taken up by hand, and where a finger has its top edge; nil while none does.
+    @State private var isUp = false
+    @State private var dragged: CGFloat?
     /// How far the results are scrolled, kept over a fold.
     @State private var kept = KeptScroll()
     /// The safe area's top on an iPhone Duo, without the navigation stack's own bar.
@@ -164,28 +171,54 @@ struct PickScreen: View {
                         foot: start + room.size.height,
                         brand: model.brand
                     )
-                    GlassPanel(floating: floating, kept: kept, holds: { tall in holds = tall }) {
+                    GlassPanel(floating: floating, kept: kept, moves: false, holds: { tall in holds = tall }) {
                         column(model)
                             .padding(.bottom, CGFloat(FloatingPlace.foot))
                     }
                     .scrollDismissesKeyboard(.interactively)
                 } else {
                     ground
-                    if !typing {
+                    if !typing && !isUp {
                         ShownLabel(model.brand)
                             .typeStyle(.wordmark)
                             .foregroundStyle(Color.token(.mapInk))
                             .padding(.leading, margin)
                             .padding(.top, brand)
                     }
-                    let rest = PickPlace.rest(windowHeight: Double(height), topInset: Double(top), outside: isOutside, typing: typing)
-                    sheet(model, foot: foot)
-                        .padding(.top, CGFloat(rest) - start)
+                    let heights = PanelHeights.picking(windowHeight: Double(height), topInset: Double(top), outside: isOutside)
+                    let rest = PickPlace.rest(
+                        windowHeight: Double(height),
+                        topInset: Double(top),
+                        outside: isOutside,
+                        typing: typing || (isUp && heights.moves)
+                    )
+                    sheet(model, foot: foot, heights: heights)
+                        .modifier(
+                            MovesPanel(
+                                heights: heights,
+                                standing: CGFloat(rest),
+                                kept: kept,
+                                holdsGrabber: true,
+                                dragged: $dragged,
+                                settle: { height in stand(height, in: heights) }
+                            )
+                        )
+                        .padding(.top, (dragged ?? CGFloat(rest)) - start)
                 }
             }
             .onChange(of: panel != nil, initial: true) {
                 seesCountry(panel != nil)
             }
+        }
+    }
+
+    /// Stands the sheet at a height: up, or as drawn, where nothing is being typed.
+    private func stand(_ height: Double, in heights: PanelHeights) {
+        if height > heights.highest {
+            isUp = false
+            typing = false
+        } else if !typing {
+            isUp = heights.moves
         }
     }
 
@@ -274,7 +307,7 @@ struct PickScreen: View {
         return hasSideControls ? 16 + foot : 116
     }
 
-    private func sheet(_ model: PickModel, foot: CGFloat) -> some View {
+    private func sheet(_ model: PickModel, foot: CGFloat, heights: PanelHeights) -> some View {
         ScrollView(.vertical) {
             column(model)
                 .padding(.bottom, under(foot: foot))
@@ -287,11 +320,15 @@ struct PickScreen: View {
             sheetGround
         }
         .overlay(alignment: .top) {
-            Capsule()
-                .fill(Color.token(.grab))
-                .frame(width: 36, height: 5)
-                .padding(.top, 7)
-                .accessibilityHidden(true)
+            if heights.moves {
+                let stands: Bool = typing || isUp
+                PanelGripButton(lowers: stands, kept: kept, turn: { stand(stands ? heights.lowest : heights.highest, in: heights) }) {
+                    Capsule()
+                        .fill(Color.token(.grab))
+                        .frame(width: 36, height: 5)
+                        .padding(.top, 7)
+                }
+            }
         }
         .overlay(alignment: .bottom) {
             if !typing && !hasSideControls {
@@ -437,8 +474,8 @@ struct PickScreen: View {
     }
 }
 
-/// The field: a glass, what is typed, and the button that empties it. Search has it too on the open
-/// iPhone Duo, in its panel (Shell/SearchTab.swift).
+/// The field: a glass, what is typed, and the button that empties it. Search has it too on an iPhone
+/// Duo, open and closed (Shell/SearchTab.swift).
 struct PickField: View {
     @Binding var query: SearchQuery
     var typing: FocusState<Bool>.Binding

@@ -41,7 +41,7 @@
 //                                 or first, as the app first opens, with nothing typed
 //                                 (TourPick.swift); no other tour launch shows it, but
 //                                 -tour.schools none
-//     -tour.schools <state>       schools saved in a store of the tour's own, none or two, and
+//     -tour.schools <state>       schools saved in a store of the tour's own, none, two or lost, and
 //                                 Pick and Search over the made-up list (TourSchools.swift): the
 //                                 UI tests on them, and one picture of Settings
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
@@ -49,7 +49,8 @@
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
 //                                 (Tour/TourChance.swift)
 //     -tour.room open             the app laid out in the open iPhone Duo's room on this phone
-//                                 (TourOpen.swift)
+//                                 (TourOpen.swift); folds: the same, folded and opened by turns,
+//                                 for the UI test of a fold
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)

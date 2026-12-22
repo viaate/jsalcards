@@ -3,3 +3,4 @@ Map
 Call it
 Settings
 Snowlight can’t reach its data right now.
+Lower the panel

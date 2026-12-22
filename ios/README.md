@@ -191,10 +191,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 420 today: 419 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 437 today: 436 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 24 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 29 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -576,7 +576,8 @@ The owner approved the side by side of `design/app/duo/html/land-*.html`: Apple 
 layout with Apple's own dimensions, measured on the owner's phone. The map runs over the whole
 951 x 669 pt display; the page floats over it at the left in the system's Liquid Glass, 400 pt
 wide, 8 pt from the edges, its corner 46 pt, as tall as what it holds and at most 653 pt (a
-longer page scrolls inside it), with Apple's grabber; the school's marker stands in the middle of
+longer page scrolls inside it), with Apple's grabber where a finger can let it down ("Panels that
+move" below); the school's marker stands in the middle of
 the map beside it; the tabs, the search button and the time stand at the right, where the system
 puts them. Inside the panel is draft 3's page, band for band; only the grounds change: a card is a
 denser layer over the glass and runs 4 pt past the column on each side, as drawn.
@@ -587,6 +588,7 @@ denser layer over the glass and runs 4 pt past the column on each side, as drawn
 |---|---|
 | Where a panel floats, or that it does not | `State/FloatingPlace.swift` (`FloatingPlaceTests`): the width class, the window's size and the safe area, never the device |
 | The glass, the grabber, the scroll kept over a fold, the colors on glass | `Panel/GlassPanel.swift` |
+| How a finger moves a panel | `Panel/PanelDrag.swift`, by `State/PanelHeights.swift` |
 | My School and Call it, on every phone: the map's window, and the panel at its foot or floating | `Panel/PanelStage.swift` |
 | The window and its safe area, measured | `Panel/WindowRoom.swift` |
 
@@ -702,8 +704,43 @@ map view, the one that later stands behind My School, over the whole display. Se
 It differs from the drawing, which has a town's map there, in what the owner asked for: before a
 school is picked there is no town. No locate button stands on it (there is no school to go back to),
 and no credit: at this distance the map draws only its own bundled lines, none of the street map's.
-Search's field is the app's own there, in the panel, over what it finds; on every other screen it is
-the system's. Its pin has no shadow.
+Search's field is the app's own on an iPhone Duo, open and closed ("Pick your school, Search and the
+saved schools" below), and there in the panel, over what it finds. Its pin has no shadow.
+
+### Panels that move (R37)
+
+A panel that draws a grabber follows a finger between its heights and settles on one; a panel with
+one height draws none.
+
+| Panel | Its heights | The grabber |
+|---|---|---|
+| My School and Call it, at the window's foot (every iPhone, the closed Duo) | as drawn; let down until its first two rows, 110 pt, stand over the tab bar, with the map free above; and, where the page is longer than its room, up to the top of the screen | drawn |
+| My School, Call it, Settings and Map's saved schools, floating (the open Duo) | whole at the top, as drawn; let down to the display's foot, where the same 110 pt of it stand | drawn, but on one so short that there is nothing to let down |
+| Pick's sheet (every iPhone, the closed Duo) | as drawn; and up at the top, where it stands while a name is typed | drawn, but in a window so short that the two are one |
+| Pick and Search, floating (the open Duo) | one: the country behind them is framed by it | none |
+| The Why page | one | none; the drawing has one, which moved nothing |
+
+**The rules**, all arithmetic, in `State/PanelHeights.swift` (`PanelHeightsTests`):
+
+- Let go, a panel goes to the nearest height; let go faster than 300 pt a second, to the next one
+  the way it was thrown. A finger never takes it past its first or its last, so it never leaves the
+  screen.
+- A drag is the panel's or its page's, never both, and that is settled at its first points. By the
+  grabber (44 pt) it is the panel's. Elsewhere a pull down is the panel's where the page is at its
+  top; any other drag scrolls the page where it has more to show. A panel that is let down comes up
+  by a pull anywhere on it.
+- At the window's foot, what lifts My School's and Call it's panel off its rest is still the
+  system's own scroll, so its page is reached as before by a hand, VoiceOver and a keyboard; it stops
+  with the panel at the top of the screen or back at rest, never between.
+- What is let down shows its first rows: the 110 pt grow with the reader's text size, and a page
+  that was scrolled goes back to its top.
+
+`Panel/PanelDrag.swift` hands those rules the finger: a pan of UIKit's own, which every scroll in
+the panel waits for, so the two never move at once; one that runs across is a row's swipe. The
+grabber is also a button: a tap turns the panel over, and VoiceOver reads it by what that does,
+"Lower the panel" or "Raise the panel". For a person who asked for less motion the panel is at its
+height at once. `UITests/PanelDragTests.swift` drags My School's panel and the glass one in the open
+Duo's room, throws one, and taps the grabber. How it feels under a thumb only a phone shows.
 
 ## My School (M1)
 
@@ -720,7 +757,7 @@ School, live" below), or by the debug tour, whose fixtures the pictures here are
 Back to front, as the draft stacks it: the map's window (the map's plain ground, its top
 fade, the school's marker and stem, and over the marker the callout, in the system's glass,
 with the school's name and its status chip); the panel's ground; and the system's own scroll
-view holding the panel (top corners 38, a grabber that is drawing only), whose content is the
+view holding the panel (top corners 38, its grabber, "Panels that move" above), whose content is the
 district line in a row of 36 pt, the school's name, the status word, the day row (the day,
 the draft's clock glyph and Posted), the details line when the school posted any, and the
 season card. Three states are built, on the iPhone and on the closed Duo:
@@ -964,27 +1001,27 @@ Under the chance the model hands no season card (it is held), so no view can dra
 and the chance's words files hold none of its words. The pixel lines are in the table under
 "The workflows".
 
-The UI test (`UITests/MySchoolTextTests.swift`, target `SnowlightUITests`; run by
-`tools/ui-test.sh` on the `ui` job only, unsigned, on a simulator of its own) launches
-the six pictures of S1 to S3, from route step 6 the four of the chance, and from step 8 the six
-of the first read, the line that says the data cannot be reached and the update line, with the tour's
-arguments and reads every element's label and
-value, as VoiceOver groups them. Every grouping line of `tools/tour-words/ui/<picture>.txt`
-(one element per line, its model words separated by a tab, joined by the system's joiner)
-must be read once, and nothing else may be read but the words of
-`tools/tour-words/system/myschool.txt`; an asset name never. VoiceOver reads the callout as
-one element (the name, then the chip), the district line, the school's name as a heading,
-the status block as one element (the site's "Closed today" in place of the word, then the
-day, Posted and the details) and the season card as one; the map's ground, the marker, the
-stem, the grabber and the clock are decoration. Under the chance (route step 6) it reads the
-callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line,
-the name, and the chance as one element: "62%" (the site's own reading of the number and its
-sign, `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and,
-under D1b, the late start. The number of UI tests run must equal
-`tools/ui-test-count.txt` (21, with the map's UI test of M3, the chance's four, step 8's
-six, Call it's tap and the three on Pick, Search and Settings' saved schools). Under step 8's loading the tab bar's
-names and "Loading" are read (the bones draw no word; lead ruling R36d); under can't reach, the owner's line alone; under the update
-line, the closed screen's elements and the line as one more.
+The UI test (`UITests/MySchoolTextTests.swift`, target `SnowlightUITests`; run by `tools/ui-test.sh`
+on the `ui` job only, unsigned, on a simulator of its own) launches the six pictures of S1 to S3,
+from route step 6 the four of the chance, and from step 8 the six of the first read, the line that
+says the data cannot be reached and the update line, with the tour's arguments and reads every
+element's label and value, as VoiceOver groups them. Every grouping line of
+`tools/tour-words/ui/<picture>.txt` (one element per line, its model words separated by a tab,
+joined by the system's joiner) must be read once, and nothing else may be read but the words of
+`tools/tour-words/system/myschool.txt`; an asset name never. VoiceOver reads the callout as one
+element (the name, then the chip), the district line, the school's name as a heading, the status
+block as one element (the site's "Closed today" in place of the word, then the day, Posted and the
+details) and the season card as one, and the panel's grabber as a button by what it does; the map's
+ground, the marker, the stem and the clock are decoration. Under the chance (route step 6) it reads
+the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
+name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
+`ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
+the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (26, with the map's
+UI test of M3, the chance's four, step 8's six, Call it's tap, the five on Pick, Search and the
+saved schools and the three that drag the panels). Under step 8's loading the tab bar's names,
+"Loading" and the grabber are read (the bones draw no word; lead ruling R36d); under can't reach,
+the owner's line and the grabber alone; under the update line, the closed screen's elements and the
+line as one more.
 
 ### The chance (route step 6)
 
@@ -1319,11 +1356,11 @@ an estimate where not, until those pictures fit them; no ink line judges them.
 
 ## Pick your school, Search and the saved schools (lane PICK, R36)
 
-Until a school is picked, and again where the site's directory no longer has the one picked, the
+Until a school is picked, and again where the site's directory no longer has any of those saved, the
 app opens to "Pick your school", drawn from approved draft 3
 (`onboarding-pick-light.html`; the dark look by the tokens): a sheet over the map's plain ground
 with the search field, "Use my location", the schools found and Continue. Continue makes the
-picked school the home school. The Search tab shows the same rows under the system's field, and
+picked school the home school. The Search tab shows the same rows under its own field, and
 Settings lists the saved schools (`settings-light.html`).
 
 **The search is the site's.** The site's own index (`search-index.bin`, about 2.5 MB, named by
@@ -1351,9 +1388,29 @@ file out of form is refused whole and asked for again.
   a screen: typing with no connection never asks for it more often. A try after a failed one reads
   the site's list of its files anew. The index may take three minutes, not the usual one: on a phone
   its plan has slowed to 128 kbit/s it takes two and a half, and would never come whole otherwise.
-- Where the picked school is no longer in the directory, Pick is back with "Your school isn’t in
-  the list any more. Pick it again." under its title, in place of the drawing's line, and the school
-  picked takes the lost one's place among the saved. While the list is on its way and nothing is typed, no
+- **A saved school that leaves the directory is passed over and never forgotten** (R37,
+  `State/ChosenSchools.swift`). It keeps its place in the list, with a mark (the key
+  `schools.gone`). The home school is the first that has none, so the next saved school that is
+  there is shown at once, and over it My School says "Synthetic Middle School B is no longer
+  listed." for as long as the lost one stands before it: until it is back, or the person removes it,
+  moves it down or taps the other to put it first. Settings lists it with "No longer listed" under
+  its name; a tap has it looked for again. In every new edition of the directory that the app reads,
+  each marked school is looked for once, by the one shard that would hold it and after the shown
+  school's own record (`LiveRun.look`); found, its mark goes, and the list is as it was: a school
+  that was home is home again. Only a directory read whole, from a list read anew, marks a school.
+  One that does not come, in whole or in part, changes nothing (`LiveRunTests`,
+  `ChosenSchoolsTests`).
+- Where none of the saved schools is in the directory, Pick is back with "Your school isn’t in the
+  list any more. Pick it again." under its title, in place of the drawing's line. The first is still
+  looked for every ten minutes. The school picked goes to the front, and the lost ones are kept
+  after it, as far as five have room.
+- **One search field.** Whose it is depends on the phone, never on how it is held
+  (`Shell/SearchTab.swift`, `ownsField`): on every other iPhone it is the system's, and on an iPhone
+  Duo, closed and open, the app's own, in one place of the code. The system keeps its field in its
+  bar, beside the page that asked for it, so a page that had it closed and not open could leave it
+  standing after a fold, beside the panel's. A fold keeps what is typed and how far the schools
+  found are scrolled.
+- While the list is on its way and nothing is typed, no
   line is drawn, and VoiceOver reads "Loading schools" where the line would be, which takes no room
   (lead ruling R36d).
 - "Use my location" takes what a name found off the screen at once, with the school tapped in it.
@@ -1402,18 +1459,22 @@ The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made
 the first school picked, over the golden family's made-up index) and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, four, on the `ui` job, in the map's group, which
-has the time for them) do it by hand: Pick opens,
-a made-up name is typed, its school tapped, Continue lands on My School and Settings lists it as
-home; Search offers a school as home or saved, then, saved, as home only; and Settings lists two,
-makes the other one home by a tap and removes one by a swipe and Delete; and on a phone that keeps its
-place to itself (`-tour.location refused`, which asks the phone nothing) a tap on "Use my location"
-says so and offers the page in Settings, and the search goes on. They start the app with
-`-tour.schools none` or `two` (`Tour/TourSchools.swift`, debug builds only): the real Pick, Search
-and Settings, with the schools kept in a settings store of the tour's own, emptied at each launch,
-and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list with no reader), so
-nothing is asked of the network and the app's own schools are never touched. Every step waits for
-the element's own state, never for a set time, and taps an element, never a place.
+**The UI tests** (`UITests/SchoolsTapTests.swift`, six, on the `ui` job, in the map's group, which
+has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
+Continue lands on My School and Settings lists it as home; Search offers a school as home or saved,
+then, saved, as home only; and Settings lists two, makes the other one home by a tap and removes one
+by a swipe and Delete; on a phone that keeps its place to itself (`-tour.location refused`, which asks
+the phone nothing) a tap on "Use my location" says so and offers the page in Settings, and the search
+goes on; a school that is no longer listed gives way to the next, with its line, and
+is still in Settings; and a fold with Search open, and back, leaves one search field each time, with
+the name typed in it (`-tour.room folds`: no simulator folds by a command, so the window is given
+the closed phone's room and the open one's by turns, as the app comes back to the front). They start
+the app with `-tour.schools none`, `two` or `lost` (`Tour/TourSchools.swift`, debug builds only):
+the real Pick, Search and Settings, with the schools kept in a settings store of the tour's own,
+emptied at each launch, and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list
+with no reader), so nothing is asked of the network and the app's own schools are never touched.
+Every step waits for the element's own state, never for a set time, and taps an element, never a
+place.
 
 ## Call it (R36)
 
@@ -1692,10 +1753,10 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
   edition is not shown: a school is its place in one edition, so not even "nothing is posted" can
   be said from it.
 - A school the directory does not have (it closed, and the directory dropped it), by a list read
-  anew, is looked for again every ten minutes. `LiveSchool.schoolGone` says so to the root view,
-  which brings the Pick screen back with a line that says so (lead ruling R36d; "Pick" above): My
-  School could only say for good that it cannot reach its data. Picked again there, the very same
-  school is looked for at once, from a list read anew: its day shows, or Pick comes back.
+  anew, is looked for again every ten minutes while it is the one shown. `LiveSchool.directory` says
+  so to the saved schools, which show the next one, or bring the Pick screen back where none is left
+  ("Pick" above): My School could only say for good that it cannot reach its data. Picked again, the
+  very same school is looked for at once, from a list read anew: its day shows, or it makes way again.
 - When the school is changed after a deploy, the index read for the one before may name files that
   are gone or that do not have the new school: the list is then read anew at once.
 

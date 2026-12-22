@@ -3,11 +3,11 @@
 // bar floating over the panel. So the panel is a plain view inside the system's scroll view
 // (MySchool/MySchoolScreen.swift), and the system's bars float over it.
 //
-// Approved draft 3 draws it as `.sheet` (d3t/app.css:220-222): its top corners rounded 38,
-// filled `sheet`, and in the dark look a gradient from #202127 at its top down to `sheet`
-// 120 points below; its shadow is `--sheet-shadow` (CSS:19 light, :73 dark: in the dark
-// look two thin light lines inside its top edge). A grabber, 36 x 5, sits 7 below its top
-// (CSS:221): a drawing only, which moves nothing in M1 and is hidden from VoiceOver. Every
+// Approved draft 3 draws it as `.sheet` (d3t/app.css:220-222): its top corners rounded 38, filled
+// `sheet`, and in the dark look a gradient from #202127 at its top down to `sheet` 120 points
+// below; its shadow is `--sheet-shadow` (CSS:19 light, :73 dark: in the dark look two thin light
+// lines inside its top edge). A grabber, 36 x 5, sits 7 below its top (CSS:221), on a panel that
+// has another height to go to; a finger drags it there, or taps it (Panel/PanelDrag.swift). Every
 // length is a band of SnowlightCore's Bands.swift and every color a token or a line of its
 // Shadows.swift; none is written here.
 //
@@ -23,17 +23,17 @@ struct Panel<Content: View>: View {
     let width: CGFloat
     /// How far down it reaches at least: from its top edge to the window's bottom edge.
     let minHeight: CGFloat
-    /// The grabber's centre, from the window's leading edge (PanelPlace.grabberCentre).
-    let grabberCentre: CGFloat
+    /// The grabber; nil on a panel with one height, which has none (the Why page).
+    let grip: PanelGripPlace?
     /// What the panel holds, laid out inside it.
     let content: Content
 
     @Environment(\.colorScheme) private var colorScheme
 
-    init(width: CGFloat, minHeight: CGFloat, grabberCentre: CGFloat, @ViewBuilder content: () -> Content) {
+    init(width: CGFloat, minHeight: CGFloat, grip: PanelGripPlace?, @ViewBuilder content: () -> Content) {
         self.width = width
         self.minHeight = minHeight
-        self.grabberCentre = grabberCentre
+        self.grip = grip
         self.content = content()
     }
 
@@ -45,15 +45,30 @@ struct Panel<Content: View>: View {
                 PanelGround(look: look)
             }
             .overlay(alignment: .topLeading) {
-                Grabber()
-                    .padding(.top, CGFloat(Bands.length(Band.grabberTop)))
-                    .padding(.leading, grabberCentre - CGFloat(Bands.length(Band.grabberWidth)) / 2)
+                if let grip = grip {
+                    PanelGripButton(lowers: grip.lowers, kept: grip.kept, turn: grip.turn) {
+                        Grabber()
+                            .padding(.top, CGFloat(Bands.length(Band.grabberTop)))
+                    }
+                    .padding(.leading, grip.centre - PanelGripButton<Grabber>.width / 2)
+                }
             }
     }
 
     private var look: ResolvedAppearance {
         colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
     }
+}
+
+/// Where a panel's grabber is, and what a tap on it does.
+struct PanelGripPlace {
+    /// Its centre, from the window's leading edge (PanelPlace.grabberCentre).
+    let centre: CGFloat
+    /// Whether a tap takes the panel down.
+    let lowers: Bool
+    /// The scroll of the page in the panel.
+    let kept: KeptScroll
+    let turn: () -> Void
 }
 
 /// The panel's shape: its two top corners rounded (CSS:220, border-radius: 38px 38px 0 0).
@@ -109,12 +124,11 @@ struct PanelGround: View {
     }
 }
 
-/// The grabber: a drawing only (CSS:221).
-private struct Grabber: View {
+/// The grabber's mark (CSS:221), here and on Pick's sheet.
+struct Grabber: View {
     var body: some View {
         RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.grabberRadius)), style: RoundedCornerStyle.circular)
             .fill(Color.token(.grab))
             .frame(width: CGFloat(Bands.length(Band.grabberWidth)), height: CGFloat(Bands.length(Band.grabberHeight)))
-            .accessibilityHidden(true)
     }
 }

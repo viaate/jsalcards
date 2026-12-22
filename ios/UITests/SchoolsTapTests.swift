@@ -155,6 +155,32 @@ final class SchoolsTapTests: XCTestCase {
         expect(line, State.gone, "put first by a tap, it needs no word about the other")
         app.terminate()
     }
+
+    /// Search open while an iPhone Duo is folded, and opened again: one search field at every
+    /// moment, with what was typed still in it, and the schools found under it. The Duo is this
+    /// phone given its two rooms by turns (Tour/TourOpen.swift): no simulator can be folded by a
+    /// command.
+    @MainActor
+    func testAFoldWithSearchOpenLeavesOneField() throws {
+        let app = start("ui-fold-search", screen: "search", schools: "two", more: ["-tour.room", "folds", "-tour.row", "shown"])
+        let field = app.textFields.firstMatch
+        fill(field, with: "brackenfell", in: app)
+        let found = row("Brackenfell East Elementary", in: app)
+        expect(found, State.there, "open, the name typed finds a school")
+        holdsOneField(app, "open")
+        XCTAssertLessThan(field.frame.width, 200, "the open room is drawn small on this phone")
+
+        fold(app)
+        expect(found, State.tappable, "folded, the schools are still there")
+        holdsOneField(app, "folded")
+        XCTAssertGreaterThan(field.frame.width, 200, "the page is the closed phone's")
+
+        fold(app)
+        expect(found, State.there, "and opened again")
+        holdsOneField(app, "opened again")
+        XCTAssertLessThan(field.frame.width, 200, "the page is the open phone's")
+        app.terminate()
+    }
 }
 
 /// What a step waits for an element to be, in the words of the element's own attributes. Each asks
@@ -189,6 +215,26 @@ extension SchoolsTapTests {
         app.launchArguments = ["-tour.screen", screen, "-tour.name", name, "-tour.schools", schools] + more
         app.launch()
         return app
+    }
+
+    /// The phone is folded, or opened: the tour does it as the app comes back.
+    @MainActor
+    private func fold(_ app: XCUIApplication) {
+        XCUIDevice.shared.press(XCUIDevice.Button.home)
+        XCTAssertTrue(app.wait(for: XCUIApplication.State.runningBackground, timeout: SchoolsTapTests.patience)
+            || app.state == XCUIApplication.State.runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.wait(for: XCUIApplication.State.runningForeground, timeout: SchoolsTapTests.patience))
+    }
+
+    /// One search field, the system's or ours, with the name typed in it.
+    @MainActor
+    private func holdsOneField(_ app: XCUIApplication, _ pose: String) {
+        let ours = app.textFields.count
+        let systems = app.searchFields.count
+        print("ui-read\tschools\t\(pose): \(ours) of our fields, \(systems) of the system's")
+        XCTAssertEqual(ours + systems, 1, "one search field, \(pose)")
+        XCTAssertEqual(app.textFields.firstMatch.value as? String, "brackenfell", "what was typed, \(pose)")
     }
 
     /// Waits until an element is as said, and stops the test where it never is.

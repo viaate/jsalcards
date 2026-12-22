@@ -4,7 +4,10 @@
 //
 // Its ground is the system's own Liquid Glass, with the map showing through it. It is as tall
 // as what it holds, so no empty glass is ever under the last band, up to the window's foot; a
-// longer content scrolls inside it, under the grabber, which is a drawing and stays where it is.
+// longer content scrolls inside it, under the grabber, which stays where it is. A finger lets the
+// panel down (Panel/PanelDrag.swift): it goes to the window's foot as it is, and there gets shorter,
+// until only its first rows stand there and the map is free; and it comes up again the same way. Where
+// the panel has one height, as on Pick and Search, whose map is framed by it, it has no grabber.
 // What it holds is the page's own content, band for band. Only the colors a card or a control
 // draws on change (`onGlass`): a card is a denser layer over the glass, and where a drawing cuts
 // a line behind a dot, it cuts it in the glass's own color.
@@ -55,15 +58,28 @@ extension Color {
 /// value: a scroll draws nothing again.
 final class KeptScroll {
     var offset: CGFloat = 0
+    /// How much farther than its own room what is scrolled reaches; 0 where all of it is shown.
+    var more: CGFloat = 0
+    /// Whether a finger has the panel, or has only just let it go: the grabber under it is not tapped.
+    var isHeld = false
 }
 
-/// Starts a scroll view where the page was left, and keeps where it goes.
+/// The two, as the scroll view tells them.
+private struct ScrollPlace: Equatable {
+    let offset: CGFloat
+    let more: CGFloat
+}
+
+/// Starts a scroll view where the page was left, and keeps where it goes. Each new `toTop` takes it
+/// back to its beginning.
 struct KeepsScroll: ViewModifier {
     private let kept: KeptScroll
+    private let toTop: Int
     @State private var position: ScrollPosition
 
-    init(_ kept: KeptScroll) {
+    init(_ kept: KeptScroll, toTop: Int = 0) {
         self.kept = kept
+        self.toTop = toTop
         let start: ScrollPosition = kept.offset > 0 ? ScrollPosition(y: kept.offset) : ScrollPosition()
         _position = State(initialValue: start)
     }
@@ -71,10 +87,17 @@ struct KeepsScroll: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .onScrollGeometryChange(for: CGFloat.self) { room in
-                room.contentOffset.y + room.contentInsets.top
+            .onScrollGeometryChange(for: ScrollPlace.self) { room in
+                ScrollPlace(
+                    offset: room.contentOffset.y + room.contentInsets.top,
+                    more: room.contentInsets.top + room.contentSize.height + room.contentInsets.bottom - room.bounds.height
+                )
             } action: { _, now in
-                kept.offset = max(0, now)
+                kept.offset = max(0, now.offset)
+                kept.more = max(0, now.more)
+            }
+            .onChange(of: toTop) {
+                position.scrollTo(edge: Edge.top)
             }
     }
 }
@@ -82,6 +105,8 @@ struct KeepsScroll: ViewModifier {
 struct GlassPanel<Content: View>: View {
     let floating: FloatingPlace
     let kept: KeptScroll
+    /// Whether the panel may be let down; false for a page whose map is framed by the panel.
+    let moves: Bool
     /// Called with the height of what the panel holds, each time it changes: for a page whose map
     /// takes the room under a short panel (Pick/CountryMap.swift).
     let holds: (CGFloat) -> Void
@@ -89,15 +114,24 @@ struct GlassPanel<Content: View>: View {
 
     /// The height of what the panel holds; 0 until it is laid out once.
     @State private var tall: CGFloat = 0
+    /// Whether the panel is let down, and where a finger has its top edge; nil while none does.
+    @State private var isLow = false
+    @State private var dragged: CGFloat?
+    /// Counts the times the page is taken back to its top.
+    @State private var toTop = 0
+    /// What a panel let down shows; it grows with the text.
+    @ScaledMetric(relativeTo: .title2) private var peek: CGFloat = CGFloat(PanelHeights.peek)
 
     init(
         floating: FloatingPlace,
         kept: KeptScroll,
+        moves: Bool = true,
         holds: @escaping (CGFloat) -> Void = { _ in },
         @ViewBuilder content: () -> Content
     ) {
         self.floating = floating
         self.kept = kept
+        self.moves = moves
         self.holds = holds
         self.content = content()
     }
@@ -106,6 +140,11 @@ struct GlassPanel<Content: View>: View {
         let outline = RoundedRectangle(cornerRadius: CGFloat(FloatingPlace.corner), style: RoundedCornerStyle.continuous)
         let width = CGFloat(floating.width)
         let most = CGFloat(floating.most)
+        let heights = PanelHeights.floating(floating, holds: moves ? Double(tall) : 0, peek: Double(peek))
+        let standing = CGFloat(isLow ? heights.lowest : heights.highest)
+        let top: CGFloat = dragged ?? standing
+        // Down to its lowest foot, and no farther.
+        let room: CGFloat = CGFloat(floating.y) + most - top
         ScrollView(.vertical) {
             content
                 .frame(width: width, alignment: .topLeading)
@@ -117,10 +156,10 @@ struct GlassPanel<Content: View>: View {
                 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .modifier(KeepsScroll(kept))
+        .modifier(KeepsScroll(kept, toTop: toTop))
         // Another page on the panel (Why over My School) has a scroll view of its own.
         .id(ObjectIdentifier(kept))
-        .frame(width: width, height: tall > 0 ? min(tall, most) : most)
+        .frame(width: width, height: tall > 0 ? min(tall, room) : most)
         .clipShape(outline)
         .background {
             Color.clear
@@ -128,20 +167,44 @@ struct GlassPanel<Content: View>: View {
                 .accessibilityHidden(true)
         }
         .overlay(alignment: .top) {
-            Capsule()
-                .fill(
-                    Color.following(
-                        light: Shadows.glassGrabber(in: ResolvedAppearance.light),
-                        dark: Shadows.glassGrabber(in: ResolvedAppearance.dark)
-                    )
-                )
-                .frame(width: CGFloat(FloatingPlace.grabberWidth), height: CGFloat(FloatingPlace.grabberHeight))
-                .padding(.top, CGFloat(FloatingPlace.grabberTop))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            if heights.moves {
+                PanelGripButton(lowers: !isLow, kept: kept, turn: { stand(heights.turned(from: Double(standing)), in: heights) }) {
+                    Capsule()
+                        .fill(
+                            Color.following(
+                                light: Shadows.glassGrabber(in: ResolvedAppearance.light),
+                                dark: Shadows.glassGrabber(in: ResolvedAppearance.dark)
+                            )
+                        )
+                        .frame(width: CGFloat(FloatingPlace.grabberWidth), height: CGFloat(FloatingPlace.grabberHeight))
+                        .padding(.top, CGFloat(FloatingPlace.grabberTop))
+                }
+            }
+        }
+        .modifier(
+            MovesPanel(
+                heights: heights,
+                standing: standing,
+                kept: kept,
+                holdsGrabber: true,
+                dragged: $dragged,
+                settle: { height in stand(height, in: heights) }
+            )
+        )
+        // Another page comes up whole.
+        .onChange(of: ObjectIdentifier(kept)) {
+            isLow = false
         }
         .environment(\.onGlass, true)
         .padding(.leading, CGFloat(floating.x))
-        .padding(.top, CGFloat(floating.y))
+        .padding(.top, top)
+    }
+
+    /// Stands the panel at a height. Let down, it shows its first rows, wherever its page was.
+    private func stand(_ height: Double, in heights: PanelHeights) {
+        isLow = heights.moves && height >= heights.lowest
+        if isLow && kept.offset > 0 {
+            toTop += 1
+        }
     }
 }

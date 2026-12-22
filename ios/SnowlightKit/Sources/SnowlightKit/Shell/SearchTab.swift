@@ -1,16 +1,22 @@
-// The search tab: the system's search field with the site's prompt, and the schools found under
+// The search tab: a search field with the site's prompt, and the schools found under
 // it in the Pick screen's own rows (Pick/PickRows.swift). The ring of a saved school is filled.
 // A tap on a school offers, at its row, what the app can do with it: make it the home school, or
 // save it while there is room (Settings' own words for the same); a tap on the home school opens
 // My School. A school's own page comes later.
 //
-// The system draws the field, its glass and its button. The prompt reaches this view as a
-// field of the screen's model, never from a word table.
+// Whose field it is, is a matter of the phone and never of how it is held (`ownsField`), so that no
+// fold can ever leave two on the screen. On every iPhone but the Duo the system draws it, with its
+// glass and its button, and there is no other. An iPhone Duo has none of the system's, open or
+// closed: the system keeps its field in the bar, beside the page it belongs to, and a fold that
+// took that page away for the panel could leave it standing there. The Duo's one field is Pick's
+// own (`field`), closed at the top of the page and open in the panel, and a fold keeps what is
+// typed in it.
+//
+// The prompt reaches this view as a field of the screen's model, never from a word table.
 //
 // On the open iPhone Duo the page is Pick's (lead ruling R36f): the field and the schools found are in
 // the panel that floats over the map, and the map behind it is the whole country with a pin at each
-// school found (Pick/CountryMap.swift). The field in the panel is Pick's own there: the system would
-// stand its field at the window's edge, away from what it finds. A fold keeps what is typed.
+// school found (Pick/CountryMap.swift).
 
 import SnowlightCore
 import SwiftUI
@@ -30,10 +36,12 @@ struct SearchTab: View {
 
     /// What has been typed.
     @State private var query: SearchQuery
-    /// Whether the panel's own field has the keyboard.
+    /// Whether our own field has the keyboard.
     @FocusState private var typing: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// How far the panel is scrolled, and the height of what it holds, once it is laid out.
+    @Environment(\.outsideScreen) private var outsideScreen
+    /// How far what is found is scrolled, kept over a fold, and the height of what it holds, once
+    /// it is laid out.
     @State private var kept = KeptScroll()
     @State private var holds: CGFloat?
 
@@ -72,19 +80,32 @@ struct SearchTab: View {
             }
     }
 
-    /// Over the map where the window is wide enough for the panel; else the system's own page.
+    /// The page with our own field, over the map where the window is wide enough for the panel; or the
+    /// page with the system's.
     @ViewBuilder private var page: some View {
-        if sizeClass == .regular {
+        if ownsField {
             GeometryReader { room in
-                if let floating = SearchTab.floats(in: room.size, insets: room.safeAreaInsets, typing: typing) {
+                if sizeClass == .regular, let floating = SearchTab.floats(in: room.size, insets: room.safeAreaInsets, typing: typing) {
                     floats(floating, room: room.size, insets: room.safeAreaInsets)
                 } else {
-                    column
+                    own
                 }
             }
         } else {
-            column
+            system
         }
+    }
+
+    /// Whether the search field is our own: on an iPhone Duo, which is known by its outside screen
+    /// (Shell/ThisPhone.swift) and stays one through every fold. No other iPhone has a window of the
+    /// regular width; the picture tour gives one the open Duo's.
+    private var ownsField: Bool {
+        outsideScreen != nil || sizeClass == .regular
+    }
+
+    /// The one field of our own, wherever the page has it.
+    private var field: some View {
+        PickField(query: $query, typing: $typing, prompt: model.prompt)
     }
 
     // The panel over the map --------------------------------------------------------------------
@@ -115,9 +136,9 @@ struct SearchTab: View {
                 foot: insets.top + room.height,
                 brand: nil
             )
-            GlassPanel(floating: floating, kept: kept, holds: { tall in holds = tall }) {
+            GlassPanel(floating: floating, kept: kept, moves: false, holds: { tall in holds = tall }) {
                 VStack(alignment: .leading, spacing: 0) {
-                    PickField(query: $query, typing: $typing, prompt: model.prompt)
+                    field
                     results
                 }
                 .padding(.horizontal, 20)
@@ -141,9 +162,37 @@ struct SearchTab: View {
         )
     }
 
+    // The closed iPhone Duo's page --------------------------------------------------------------
+
+    /// The field stays at the top, on the closed Duo's own margin, and what is found scrolls under it.
+    private var own: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            field
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+            ScrollView(.vertical) {
+                results
+                    .padding(.bottom, 20)
+                    // The taken row's ground runs 12 past the column on each side.
+                    .padding(.horizontal, 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .modifier(KeepsScroll(kept))
+            .scrollDismissesKeyboard(.immediately)
+            .padding(.horizontal, -12)
+        }
+        .padding(.horizontal, 16)
+        .readableColumn()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            Color.token(.page)
+                .ignoresSafeArea()
+        }
+    }
+
     // The page as on any other phone ------------------------------------------------------------
 
-    private var column: some View {
+    private var system: some View {
         NavigationStack {
             Color.token(.page)
                 .ignoresSafeArea()

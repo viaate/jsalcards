@@ -1,0 +1,150 @@
+// The heights a panel over the map can stand at, and what a finger that drags it does to it: all of
+// it arithmetic on the panel's top edge, counted down from the window's top. The kit moves the panel
+// (Panel/PanelDrag.swift) and decides nothing.
+//
+//   - A panel's place is one of a few tops. The highest is as far up as it goes, the lowest as far
+//     down, and a finger never takes it past either, so it never leaves the screen.
+//   - Let go, it settles on the top nearest to where it is; thrown, on the next one the way it was
+//     thrown (`settled`).
+//   - A drag is the panel's or its content's, never both, and that is known when it begins
+//     (`takes`). Down is the panel's where the content is at its own top; everything else is the
+//     content's where it has more to show than its room. By the panel's top edge, where the grabber
+//     is, a drag is always the panel's.
+//   - A panel with one place has no grabber to draw (`moves`).
+//
+// On a phone, My School's and Call it's panel is the window's own scroll view from its drawn rest
+// up (Panel/PanelStage.swift): there the content's scroll is what lifts it, and only where that
+// scroll comes to a stop is decided here (`landing`).
+
+/// The places of one panel's top edge, from the window's top.
+public struct PanelHeights: Equatable, Sendable {
+    /// The places, the highest first; at least one.
+    public let tops: [Double]
+
+    /// What a panel at its lowest shows over what lies at the window's foot: its content's first
+    /// row and the school's name (22, 36 and 36 of the drawn column) and 16 under them. At the
+    /// standard text size; the kit makes it larger with the text.
+    public static let peek: Double = 110.0
+    /// How near the panel's top edge a drag is always the panel's: a finger's own 44.
+    public static let grip: Double = 44.0
+    /// Two places nearer to each other than this are one: nobody would see the panel move.
+    static let least = 60.0
+    /// A finger faster than this throws the panel, in points a second.
+    static let flick = 300.0
+    /// The same for a scroll, by how far past the finger it would run on: at the system's own rate a
+    /// scroll runs on by half of a second's way.
+    static let runOn = 150.0
+
+    /// The highest place, and the others it may have; one too near the one above it is left out,
+    /// and so is one that is no number.
+    init(highest: Double, others: [Double]) {
+        var places = [highest]
+        for top in others.sorted() where top.isFinite && top - (places.last ?? highest) >= PanelHeights.least {
+            places.append(top)
+        }
+        tops = places
+    }
+
+    /// A panel that rests at the window's foot (PanelPlace.rest), drawn there or let down: then its
+    /// `peek` stands over the window's bottom inset, the tab bar's or the phone's own.
+    public static func resting(at rest: Double, windowHeight: Double, bottomInset: Double, peek: Double) -> PanelHeights {
+        return PanelHeights(highest: rest, others: [windowHeight - bottomInset - peek])
+    }
+
+    /// A panel that floats over the map (FloatingPlace.swift) with `tall` points of content: whole at
+    /// the window's top, or let down until its `peek` stands at the panel's lowest foot.
+    public static func floating(_ place: FloatingPlace, holds tall: Double, peek: Double) -> PanelHeights {
+        guard min(tall, place.most) - peek >= least else {
+            return PanelHeights(highest: place.y, others: [])
+        }
+        return PanelHeights(highest: place.y, others: [place.y + place.most - peek])
+    }
+
+    /// The Pick screen's sheet: where it is drawn, and up at the top of the window, where it stands
+    /// while a name is typed (PickPlace.swift); drawn alone in a window so short that the two are
+    /// one.
+    public static func picking(windowHeight: Double, topInset: Double, outside: Bool) -> PanelHeights {
+        let up = PickPlace.rest(windowHeight: windowHeight, topInset: topInset, outside: outside, typing: true)
+        let drawn = PickPlace.rest(windowHeight: windowHeight, topInset: topInset, outside: outside, typing: false)
+        return drawn - up < least ? PanelHeights(highest: drawn, others: []) : PanelHeights(highest: up, others: [drawn])
+    }
+
+    public var highest: Double {
+        return tops[0]
+    }
+
+    public var lowest: Double {
+        return tops[tops.count - 1]
+    }
+
+    /// Whether the panel can be moved at all; a grabber is drawn only where it can.
+    public var moves: Bool {
+        return tops.count > 1
+    }
+
+    /// The top edge under a finger that has taken it to `top`: there, but never past the first or
+    /// the last place.
+    public func held(_ top: Double) -> Double {
+        guard top.isFinite else {
+            return highest
+        }
+        return min(max(top, highest), lowest)
+    }
+
+    /// Where the panel comes to rest when it is let go at `top`, the finger moving down at `speed`
+    /// points a second (up, below zero).
+    public func settled(_ top: Double, speed: Double) -> Double {
+        let now = held(top)
+        if speed >= PanelHeights.flick, let below = tops.first(where: { $0 > now }) {
+            return below
+        }
+        if speed <= -PanelHeights.flick, let above = tops.last(where: { $0 < now }) {
+            return above
+        }
+        return tops.min { abs($0 - now) < abs($1 - now) } ?? highest
+    }
+
+    /// Where a tap on the grabber takes a panel at `top`: down, or from its lowest place up.
+    public func turned(from top: Double) -> Double {
+        return held(top) < lowest ? lowest : highest
+    }
+
+    /// Whether a drag that begins now moves the panel, whose top edge is at `top`, and not its content:
+    /// `down` or up, `from` where the finger went down, with the content scrolled by `scrolled` and
+    /// `more` points of it past its room.
+    public func takes(down: Bool, from place: Double, at top: Double, scrolled: Double, more: Double) -> Bool {
+        let now = held(top)
+        guard down ? now < lowest : now > highest else {
+            return false
+        }
+        if place <= now + PanelHeights.grip {
+            return true
+        }
+        if down {
+            return scrolled <= 0.5
+        }
+        // Let down to its lowest place, a panel shows none of its content to scroll through: it comes up.
+        return scrolled <= 0.5 && (more <= 0.5 || now >= lowest)
+    }
+
+    /// Where a scroll that lifts a panel off its rest comes to a stop, as how far it is scrolled:
+    /// `now` at the moment the finger leaves it, `next` where the system would let it run to, `top`
+    /// how far the panel goes until it is at the top of the screen, or its content's end is in
+    /// view. Between the two it settles as a dragged panel does; past `top` the content scrolls
+    /// freely, and a scroll back stops there before the panel comes down.
+    public static func landing(from now: Double, to next: Double, top: Double) -> Double {
+        guard now.isFinite, next.isFinite, top.isFinite, top > 0 else {
+            return next
+        }
+        if now >= top {
+            return max(next, top)
+        }
+        if next - now >= runOn || next >= top {
+            return top
+        }
+        if next - now <= -runOn || next < top / 2 {
+            return 0
+        }
+        return top
+    }
+}

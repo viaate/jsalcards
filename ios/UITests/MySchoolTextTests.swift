@@ -34,7 +34,9 @@
 // and value read must also be a line or a listed word of the system.
 //
 // The hero's word ("Closed") is never read: VoiceOver reads the site's own line, the
-// model's spoken "Closed today", in its place (M1 6.1). The application's own element, the
+// model's spoken "Closed today", in its place (M1 6.1). The panel's grabber is read by what a
+// double tap on it does, "Lower the panel" (SnowlightCore's PanelGrip), no word of the page's model.
+// The application's own element, the
 // root of what is read, is left out: its label is the app's name from its settings file.
 //
 // What one element is: the system's tree of the screen still holds, under an element made

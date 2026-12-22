@@ -3,3 +3,4 @@ Map
 Call it
 Settings
 Loading
+Lower the panel
