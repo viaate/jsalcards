@@ -539,9 +539,17 @@ test('the build ships the pipeline’s own files, under names that change with t
     expect(file).toMatch(/^schools\/areas\/(?:\d+|index)\.[0-9a-f]{10}\.json$/);
     expect(file).toContain(sha256(path.join(data, file)).slice(0, 10));
   }
+  // The build's own list of them, for the iPhone app (tools/data-files.ts).
+  const list = JSON.parse(readFileSync(path.join(data, 'files.json'), 'utf8')) as {
+    files: Record<string, string>;
+  };
+  expect(list.files['search-index.bin']).toBe(index);
+  expect(list.files['schools/points.bin']).toBe(hashed('schools/points.bin'));
+  expect(Object.values(list.files).filter((file) => !shipped.includes(file))).toEqual([]);
   // Everything else the pipeline published, as it wrote it; never its own records or the index inputs.
   const rest = shipped.filter(
     (file) =>
+      file !== 'files.json' &&
       !/^(schools\/(meta|points|schools)|search-index)\.[0-9a-f]{10}\./.test(file) &&
       !details.includes(file) &&
       !areas.includes(file),
@@ -550,7 +558,7 @@ test('the build ships the pipeline’s own files, under names that change with t
     expect(sha256(path.join(data, file))).toBe(sha256(path.join(SITE_DATA, file)));
   }
   expect(shipped.filter((file) => /internal|\.jsonl$|^search\//.test(file))).toEqual([]);
-  expect(shipped).toHaveLength(rest.length + details.length + areas.length + 4);
+  expect(shipped).toHaveLength(rest.length + details.length + areas.length + 5);
   expect(index).toMatch(/^search-index\.[0-9a-f]{10}\.bin$/);
 });
 

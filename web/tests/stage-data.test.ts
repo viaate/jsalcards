@@ -20,7 +20,12 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { detailsShardPath } from '../src/data/details-format';
+import type { DetailRow, ShownNames } from '../src/data/details-format';
+import { plainPath } from '../src/data/paths';
+import { stagedNameFixes } from '../tools/school-names';
 
 const STAGE = path.join(import.meta.dirname, '..', 'scripts', 'stage-data.mjs');
 const TIMEOUT = 60_000;
@@ -92,10 +97,14 @@ function write(file: string, bytes: Buffer | string): void {
   writeFileSync(file, bytes);
 }
 
-/** The pipeline's outputs for the synthetic directory, and a stand-in uv. */
-function makeTree(edition: Buffer | null, manifestOutputs?: Record<string, unknown>): void {
+/** The pipeline's outputs for the synthetic directory (or `meta`'s), and a stand-in uv. */
+function makeTree(
+  edition: Buffer | null,
+  manifestOutputs?: Record<string, unknown>,
+  meta: typeof META = META,
+): void {
   const site = path.join(root, 'site');
-  write(path.join(site, 'schools/meta.json'), META_BYTES);
+  write(path.join(site, 'schools/meta.json'), JSON.stringify(meta));
   write(path.join(site, 'schools/points.bin'), POINTS_BYTES);
   const tiles = Buffer.alloc(127);
   tiles.write('PMTiles', 0, 'latin1');
@@ -247,6 +256,65 @@ describe('stage-data with an edition', () => {
       expect(run.status).toBe(0);
       expect(existsSync(path.join(run.to, 'schools/edition.json'))).toBe(false);
       expect(run.stdout).toContain('no schools/edition.json: the directory build that wrote');
+    },
+    TIMEOUT,
+  );
+});
+
+describe('the shown names staged beside the school details', () => {
+  /** The one shard a staging wrote, as JSON. */
+  function shardOf(to: string): { rows: DetailRow[]; shown: ShownNames[] } {
+    const folder = path.join(to, 'schools/details');
+    const name = readdirSync(folder).find(
+      (file) => plainPath(`schools/details/${file}`) === detailsShardPath(0),
+    );
+    if (name === undefined) throw new Error('no shard was staged');
+    return JSON.parse(readFileSync(path.join(folder, name), 'utf8')) as {
+      rows: DetailRow[];
+      shown: ShownNames[];
+    };
+  }
+
+  it(
+    'are each school’s and its district’s, as the page shows them',
+    async () => {
+      // A name that says only what kind of school it is, which the page puts its district before,
+      // and written names in capitals; the second school is outside a district.
+      const meta = {
+        ...META,
+        districts: { ids: ['0100005'], names: ['SYNTHETIC VALLEY PUB SCHS'] },
+        names: ['ELEM SCH', 'THE SYNTHETIC HILL SCHOOL - NORTH CAMPUS'],
+      };
+      makeTree(null, undefined, meta);
+      const run = stage();
+      expect(run.stderr).toBe('');
+      expect(run.status).toBe(0);
+      const { rows, shown } = shardOf(run.to);
+      expect(rows.map((row) => [row[1], row[5]])).toEqual([
+        [meta.names[0], meta.districts.names[0]],
+        [meta.names[1], null],
+      ]);
+
+      // The page's own functions, with the fixes a build of this staging gives them.
+      const fixes = stagedNameFixes(run.to);
+      vi.doMock('virtual:snowlight/school-names', () => ({
+        SCHOOL_NAME_FIXES: fixes.schools,
+        DISTRICT_NAME_FIXES: fixes.districts,
+      }));
+      const { districtShown, shownName } = await import('../src/app/school');
+      expect(fixes.schools).toHaveProperty(META.ids[0] ?? '');
+      expect(shown).toEqual(
+        rows.map(([id, name, , , districtId, districtName]) => [
+          shownName(id, name),
+          districtId === null || districtName === null
+            ? null
+            : districtShown(districtId, districtName),
+        ]),
+      );
+      expect(shown).toEqual([
+        ['Synthetic Valley Public Schools - Elementary School', 'Synthetic Valley Public Schools'],
+        ['The Synthetic Hill School - North Campus', null],
+      ]);
     },
     TIMEOUT,
   );

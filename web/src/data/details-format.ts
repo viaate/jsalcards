@@ -8,7 +8,8 @@
  *     {"schema_version": 1, "directory": <stamp>, "shards": <count>,
  *      "first_ids": [<id>, ...], "files": ["0.<hash>.json", ...]}
  *   schools/details/<n>.json     SCHOOLS_PER_SHARD schools in meta.json order
- *     {"schema_version": 1, "directory": <stamp>, "first": <position>, "rows": [<row>, ...]}
+ *     {"schema_version": 1, "directory": <stamp>, "first": <position>, "rows": [<row>, ...],
+ *      "shown": [<shown>, ...]}
  *
  * The page finds a shard through the index, which names each shard's file in
  * the same folder (with its content hash, as staged): the build's list of
@@ -36,6 +37,12 @@
  *                 longitude, latitude], its name as the directory spells it and
  *                 its place in degrees (points.bin); virtual schools are not listed
  *
+ * A <shown> is the row's names as the page shows them, in the rows' order:
+ * [school, district], the district null for a school outside one (ShownNames).
+ * The page works them out from the row (app/school.ts shownName,
+ * districtShown) and never reads them; a reader without the name rules, such
+ * as the iPhone app, shows these.
+ *
  * Schools are in meta.json order, public schools (12-digit ids) sorted by id,
  * then private schools (8-character ids) sorted by id, so a school's shard is
  * found from the first ids alone (`shardOf`).
@@ -43,7 +50,7 @@
  * This module has no imports, so Node can load it directly from the scripts.
  */
 
-/** Schools per shard: about 25 KB compressed each. */
+/** Schools per shard: about 27 KB compressed each. */
 export const SCHOOLS_PER_SHARD = 256;
 
 /** The shard index, as the page asks for it (its plain name). */
@@ -118,6 +125,9 @@ export type DetailRow = readonly [
   phone: string | null,
   nearby: readonly NearbyEntry[],
 ];
+
+/** A row's names as the page shows them (app/school.ts shownName, districtShown). */
+export type ShownNames = readonly [school: string, district: string | null];
 
 /** Kind flags (points.bin). */
 export const KIND_FLAGS = Object.freeze({ private: 0x01, charter: 0x02, virtual: 0x04 });

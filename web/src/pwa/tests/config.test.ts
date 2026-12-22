@@ -177,6 +177,12 @@ describe('routeFor', () => {
     ['/data/schools/edition.json#x', null],
     ['/data/schools/edition.json.bak', 'staticData'],
     ['/data/schools/editions.json', 'staticData'],
+    ['/data/files.json', null],
+    ['/data/files.json?b=1', null],
+    ['/data/files.json#x', null],
+    ['/data/files.json.bak', 'data'],
+    ['/data/profiles.json', 'data'],
+    ['/data/live/files.json', 'data'],
   ])('%s → %s', (path, route) => {
     expect(routeFor(`${SITE}${path}`, '/')).toBe(route);
   });

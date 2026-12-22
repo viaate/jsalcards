@@ -32,8 +32,9 @@
  *                                     edition.mjs). Staging stops when the build
  *                                     recorded one that is missing; a build older
  *                                     than editions stages without one and says so.
- *   schools/details/<n>.<hash>.json   what the directory says about each school,
- *                                     1,024 schools a file, and index.<hash>.json,
+ *   schools/details/<n>.<hash>.json   what the directory says about each school, with its
+ *                                     name and its district's as the page shows them,
+ *                                     256 schools a file, and index.<hash>.json,
  *                                     where each file starts (src/data/details-format.ts)
  *   schools/areas/<n>.<hash>.json     the schools around each ZIP code, 128 ZIP codes
  *                                     a file, and index.<hash>.json, where each file
@@ -75,7 +76,10 @@
  * digits). Nothing is filled in. Each also lists the schools nearest it, by
  * the directory's places: up to four within five miles, virtual schools
  * aside, and a school listed twice at one place (the same name within 50 m)
- * not listed as its own neighbor.
+ * not listed as its own neighbor. Beside the rows, each file gives each
+ * school's name and its district's as the page shows them (src/app/school.ts
+ * shownName, districtShown), for readers without the page's name rules, such
+ * as the iPhone app; the page works them out itself and never reads them.
  *
  * The schools around each ZIP code the places build lists, for the area
  * panel: the schools the directory gives that ZIP code, and with fewer than
@@ -367,6 +371,27 @@ const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const townOf = (city, state) => `${casedName(String(city).trim())}, ${state}`;
 
 /**
+ * The names the page shows another way: cut off by NCES, or only generic words.
+ * @param {Meta} meta
+ * @param {ReturnType<typeof readPoints>} points
+ */
+const fixesOf = (meta, points) =>
+  nameFixes({
+    ids: meta.ids,
+    names: meta.names,
+    districtOf: points.district,
+    districts: meta.districts,
+  });
+
+/**
+ * A school's or district's name as the page shows it (src/app/school.ts shownName, districtShown).
+ * @param {string} id @param {string} name @param {import('../src/text/names.ts').NameFix | undefined} fix
+ * @param {boolean} district
+ */
+const shownName = (id, name, fix, district) =>
+  displayName(name, { state: stateOfId(id), district }, fix ?? {});
+
+/**
  * The name a school or district is shown by, when search needs it: when it
  * has a word the written name is not found by, or a different number of
  * words (search.ts SearchRecord.shown). Otherwise undefined.
@@ -374,7 +399,7 @@ const townOf = (city, state) => `${casedName(String(city).trim())}, ${state}`;
  * @param {boolean} district
  */
 function shownFor(id, name, fix, district) {
-  const shown = displayName(name, { state: stateOfId(id), district }, fix ?? {});
+  const shown = shownName(id, name, fix, district);
   const written = tokenize(name);
   const found = new Set(indexTokens(written));
   const words = tokenize(shown);
@@ -392,8 +417,9 @@ const sameName = (/** @type {string} */ a, /** @type {string} */ b) =>
  * @param {Meta} meta
  * @param {ReturnType<typeof readPoints>} points
  * @param {ReturnType<typeof readTables>} tables
+ * @param {ReturnType<typeof fixesOf>} fixes
  */
-function directoryRecords(meta, points, tables) {
+function directoryRecords(meta, points, tables, fixes) {
   const { schools, districts } = tables;
   if (schools.length !== meta.count || districts.length !== meta.districts.ids.length) {
     throw new StageError(
@@ -401,13 +427,6 @@ function directoryRecords(meta, points, tables) {
         `districts) are not those of ${META}; build the directory again`,
     );
   }
-  // The names the page shows another way: cut off by NCES, or only generic words.
-  const fixes = nameFixes({
-    ids: meta.ids,
-    names: meta.names,
-    districtOf: points.district,
-    districts: meta.districts,
-  });
   const enrollment = new Float64Array(districts.length);
   const members = new Int32Array(districts.length);
   /** The school each district has, while it has only one. */
@@ -575,13 +594,15 @@ function nearbyOf(meta, points) {
 /**
  * The school detail files (src/data/details-format.ts): one row per school,
  * in the directory's order, SCHOOLS_PER_SHARD a file, and the index of where
- * each file starts, all stamped with the directory they point into.
+ * each file starts, all stamped with the directory they point into. Beside
+ * its rows a file gives their names as the page shows them.
  * @param {Meta} meta
  * @param {ReturnType<typeof readPoints>} points
  * @param {ReturnType<typeof readTables>} tables
+ * @param {ReturnType<typeof fixesOf>} fixes
  * @returns {{ path: string, bytes: Buffer }[]}
  */
-function detailFiles(meta, points, tables) {
+function detailFiles(meta, points, tables, fixes) {
   const stamp = {
     generated_on: meta.generated_on,
     schools: meta.count,
@@ -618,6 +639,14 @@ function detailFiles(meta, points, tables) {
     }
     return detail;
   });
+  const districtsShown = meta.districts.ids.map((id, d) =>
+    shownName(id, meta.districts.names[d] ?? '', fixes.districts[id], true),
+  );
+  /** @type {import('../src/data/details-format.ts').ShownNames[]} */
+  const shown = meta.ids.map((id, i) => [
+    shownName(id, meta.names[i] ?? '', fixes.schools[id], false),
+    districtsShown[points.district[i] ?? -1] ?? null,
+  ]);
   const files = [];
   const firstIds = [];
   for (let first = 0; first < rows.length; first += SCHOOLS_PER_SHARD) {
@@ -630,6 +659,7 @@ function detailFiles(meta, points, tables) {
           directory: stamp,
           first,
           rows: rows.slice(first, first + SCHOOLS_PER_SHARD),
+          shown: shown.slice(first, first + SCHOOLS_PER_SHARD),
         }),
       ),
     });
@@ -838,8 +868,14 @@ function main() {
     if (editionBytes !== null) checkEdition(editionBytes, metaBytes, pointsBytes, meta);
     const points = readPoints(pointsBytes, meta);
     const tables = readTables(args, work);
-    const { schoolRecords, districtRecords, merged } = directoryRecords(meta, points, tables);
-    const details = detailFiles(meta, points, tables);
+    const fixes = fixesOf(meta, points);
+    const { schoolRecords, districtRecords, merged } = directoryRecords(
+      meta,
+      points,
+      tables,
+      fixes,
+    );
+    const details = detailFiles(meta, points, tables, fixes);
     const areas = areaFiles(meta, points, tables, readZips(join(args.site, ZIP_INPUT)));
     const schoolsFile = join(work, 'schools.jsonl');
     const districtsFile = join(work, 'districts.jsonl');

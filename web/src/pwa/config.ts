@@ -31,9 +31,10 @@
  *   cached, and any request for part of a file goes to the network as it is:
  *   a cache holds whole files, and a whole file is the wrong answer to a
  *   range request.
- * - schools/edition.json, which names the deployed directory, is in no route:
- *   the page never reads it, and a reader that did must get the deployed file,
- *   never a copy a cache kept (NETWORK_ONLY_DATA).
+ * - schools/edition.json, which names the deployed directory, and files.json,
+ *   which lists the deployed data files (tools/data-files.ts), are in no route:
+ *   the page never reads them, and a reader that did must get the deployed
+ *   file, never a copy a cache kept (NETWORK_ONLY_DATA).
  * - The US mask (geo/us-mask.<hash>.pmtiles) is a .pmtiles file too, but read
  *   whole, once, by the page, when someone heads for the streets
  *   (src/map/basemap/mask/feed.ts): not precached, so a visit that never
@@ -387,10 +388,10 @@ const RANGE_SERVED_PATH = String.raw`[^?#]*\.(?:${RANGE_SERVED_EXTENSIONS.join('
 
 /**
  * Files under data/ that no route serves, so the worker never answers for them
- * from a cache: schools/edition.json has a plain name and changes with each
- * deploy that changes the directory.
+ * from a cache: schools/edition.json and files.json have plain names and change
+ * with a deploy that changes the directory, or any file files.json names.
  */
-const NETWORK_ONLY_DATA = String.raw`schools/edition\.json(?:[?#]|$)`;
+const NETWORK_ONLY_DATA = String.raw`(?:schools/edition|files)\.json(?:[?#]|$)`;
 
 /** Whether `url` (absolute, or a path) names a file read in byte ranges. */
 export function isRangeServed(url: string): boolean {

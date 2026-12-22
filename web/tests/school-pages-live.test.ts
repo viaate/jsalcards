@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildPages, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
 import { REFRESH_MS, readLive, refresh, start } from '../src/pages/live';
-import { liveRoots, stampOf } from '../tools/school-pages';
+import { stampOf } from '../tools/data-files';
+import { liveRoots } from '../tools/school-pages';
 import { cssPath } from '../tools/school-pages-writer';
 import {
   NO_FIXES,

@@ -97,6 +97,27 @@ usual. The recovery is pinned by tests in `pipeline/tests/directory/test_directo
 `pipeline/tests/test_preview_workflow.py`
 (`test_the_recovery_input_reaches_the_reader_on_a_run_by_hand_only`).
 
+## The list of the deployed data files
+
+The site also serves `data/files.json`, written by the build itself (`web/tools/data-files.ts`), so a
+reader outside the page can find the files whose names carry a hash. The iPhone app is the only
+one that reads it:
+
+- `directory`: the directory's stamp, as `schools/meta.json` gives it and live files carry it.
+- `files`: the page's own list, each file's plain name with the name it is published under
+  (`"search-index.bin": "search-index.<hash>.bin"`).
+- `live`: the live root the build names (`VITE_SNOWLIGHT_LIVE_ROOT`) and the second one the page asks
+  when the first does not answer, each null where the build names none.
+
+The page never reads it, and the service worker keeps no copy of it, as with `edition.json`. The
+Pages CDN can still answer with an earlier deploy's file for about ten minutes, so a name from it can
+be a 404 after a deploy: read it again then. A build with no directory writes none, and the
+preview stops without one.
+
+In the details files (`schools/details/<n>.<hash>.json`), `rows` holds every name in the
+directory's own spelling. Beside it `shown` gives, for each row in order, the school's name and its
+district's as the page shows them (`web/src/data/details-format.ts`), for the same reader.
+
 ## Source files: the data mirror, and bumping a pinned source file
 
 The preview reads every NCES and Census file the directory and places builds need from its

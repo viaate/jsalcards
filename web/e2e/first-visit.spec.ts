@@ -786,10 +786,9 @@ async function serve(cacheControl?: string, slow?: Slow): Promise<Site> {
 
 test('each build ships the data this spec counts, the hashed files under names of their own', () => {
   for (const deploy of [deployed, redeployed]) {
+    // And the build's list of them, which no page reads (tools/data-files.ts).
     expect(filesIn(path.join(deploy.root, 'data')).sort()).toEqual(
-      dataFiles(deploy)
-        .map((file) => file.slice('data/'.length))
-        .sort(),
+      [...dataFiles(deploy), 'data/files.json'].map((file) => file.slice('data/'.length)).sort(),
     );
   }
   const renamed = hashedFiles(redeployed).filter((file) => !hashedFiles(deployed).includes(file));

@@ -37,7 +37,8 @@ import type { Plugin, ResolvedConfig } from 'vite';
 
 import { plainPath } from '../src/data/paths.ts';
 import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
-import { listDataFiles } from './data-files.ts';
+import type { DirectoryStamp } from '../src/types/generated/index.ts';
+import { listDataFiles, stampOf } from './data-files.ts';
 import type { PagesJob, PagesReply } from './school-pages-writer.ts';
 
 /** What decides whether the site is open, and so whether the pages are built. */
@@ -93,21 +94,6 @@ export function stagedFiles(dataDir: string): StagedFiles | null {
   return meta === undefined || detailsIndex === undefined ? null : { meta, detailsIndex };
 }
 
-/** The directory's stamp, as staged meta.json gives it (src/pages/build.ts reads the same). */
-export interface PageStamp {
-  readonly generated_on: string;
-  readonly schools: number;
-  readonly districts: number;
-}
-
-export function stampOf(meta: unknown): PageStamp | null {
-  if (typeof meta !== 'object' || meta === null) return null;
-  const { generated_on: day, count, districts } = meta as Record<string, unknown>;
-  const ids = (districts as { ids?: unknown } | null)?.ids;
-  if (typeof day !== 'string' || typeof count !== 'number' || !Array.isArray(ids)) return null;
-  return { generated_on: day, schools: count, districts: ids.length };
-}
-
 /** The live roots a build names, first one first (src/pwa/config.ts checks them). */
 export function liveRoots(env: Readonly<Record<string, unknown>> | undefined): string[] {
   return [checkedLiveRoot(env), checkedLiveFallback(env)].filter(
@@ -121,7 +107,7 @@ const LIVE_ENTRY = path.join('src', 'pages', 'live-entry.ts');
 /** The live refresh, bundled on its own with its settings: its address and its text. */
 export async function liveScript(
   root: string,
-  settings: { readonly roots: readonly string[]; readonly stamp: PageStamp },
+  settings: { readonly roots: readonly string[]; readonly stamp: DirectoryStamp },
 ): Promise<{ readonly path: string; readonly code: string }> {
   const result = await build({
     configFile: false,

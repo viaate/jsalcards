@@ -320,6 +320,10 @@ jobs:
         env:
           WAITLIST_KIT_FORM: ${{ vars.WAITLIST_KIT_FORM }}
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      # And the list of its data files, which the iPhone app reads (web/tools/data-files.ts).
+      - if: steps.pages.outcome == 'success'
+        working-directory: web
+        run: test -f dist/data/files.json
       - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:

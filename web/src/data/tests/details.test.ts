@@ -198,6 +198,13 @@ describe('reading the detail files', () => {
       parseShard(shard([...rows.slice(0, 2), ['A1900000'] as unknown as DetailRow])),
     ).toBeNull();
     expect(parseShard(shard([]))).toBeNull();
+    // The shown names beside the rows are for other readers: the page reads the shard the same.
+    const shown = [['Smith Elementary School', 'Somewhere City']];
+    expect(parseShard({ ...(shard(rows) as object), shown })).toEqual({
+      first: 0,
+      rows,
+      directory: STAMP,
+    });
   });
 
   it('turns a row into a record at its place in the directory', () => {

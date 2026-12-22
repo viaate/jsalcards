@@ -17,11 +17,17 @@
  * (src/data/paths.ts); two files with the same plain name, such as two
  * stagings' copies of the directory, fail the build.
  *
+ * A build that ships a directory also writes the list as data/files.json
+ * (FILES_LIST), for a reader that cannot take it from the page's scripts: the
+ * iPhone app. The page never reads it, and the service worker keeps no copy
+ * (src/pwa/config.ts NETWORK_ONLY_DATA): its name is plain, and every deploy
+ * writes it again.
+ *
  * `ship: false` makes a build with no data whatever is staged: nothing is
  * listed, data/ is left out of the build and the dev server serves none of it
  * (SNOWLIGHT_DATA=none in vite.config.ts; the end-to-end tests' own build).
  */
-import { readdirSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { Plugin } from 'vite';
@@ -29,9 +35,17 @@ import type { Plugin } from 'vite';
 import { isAreaShard } from '../src/data/areas-format.ts';
 import { isDetailShard } from '../src/data/details-format.ts';
 import { plainPath } from '../src/data/paths.ts';
+import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
+import type { DirectoryStamp } from '../src/types/generated/index.ts';
 
 export const DATA_FILES_MODULE = 'virtual:snowlight/data-files';
 const RESOLVED_ID = `\0${DATA_FILES_MODULE}`;
+
+/** The list of the data files, as the build writes it under data/ (filesList). */
+export const FILES_LIST = 'files.json';
+
+/** The directory, by its plain name. */
+const META = 'schools/meta.json';
 
 /** The pipeline's own records: never published. */
 const INTERNAL_SUFFIX = '.internal.json';
@@ -113,6 +127,44 @@ export function dataFilesModule(files: readonly string[]): string {
   return `export const DATA_FILES = Object.freeze(${JSON.stringify(files)});\n`;
 }
 
+/** The directory's stamp, as meta.json gives it; null for anything that is not a directory. */
+export function stampOf(meta: unknown): DirectoryStamp | null {
+  if (typeof meta !== 'object' || meta === null) return null;
+  const { generated_on: day, count, districts } = meta as Record<string, unknown>;
+  const ids = (districts as { ids?: unknown } | null)?.ids;
+  if (typeof day !== 'string' || typeof count !== 'number' || !Array.isArray(ids)) return null;
+  return { generated_on: day, schools: count, districts: ids.length };
+}
+
+/** What data/files.json holds. */
+export interface FilesList {
+  readonly schema_version: 1;
+  /** The directory the build ships, as live files name theirs. */
+  readonly directory: DirectoryStamp;
+  /** The files the page asks for (listedDataFiles): each plain name, and the name it is under. */
+  readonly files: Readonly<Record<string, string>>;
+  /**
+   * Where the page reads the live files from: the build's live root, and the second one it asks
+   * when the first does not answer (src/data/live-roots.ts). Null where the build names none; with
+   * no root, the live files are the site's own, under data/.
+   */
+  readonly live: { readonly root: string | null; readonly fallback: string | null };
+}
+
+/** data/files.json for the published `files` of `directory`, in a build with these variables. */
+export function filesList(
+  files: readonly string[],
+  directory: DirectoryStamp,
+  env: Readonly<Record<string, unknown>> | undefined,
+): FilesList {
+  return {
+    schema_version: 1,
+    directory,
+    files: Object.fromEntries(listedDataFiles(files).map((file) => [plainPath(file), file])),
+    live: { root: checkedLiveRoot(env), fallback: checkedLiveFallback(env) },
+  };
+}
+
 /** A request's path, decoded; the raw path when it does not decode. */
 function sitePath(url: string): string {
   const raw = url.split(/[?#]/, 1)[0] ?? '';
@@ -136,6 +188,8 @@ export function dataFiles(dataDir: string, options: DataFilesOptions = {}): Plug
   let builtDir = '';
   /** The site path of data/, for the dev server. */
   let dataPath = '';
+  /** The build's VITE_ variables, which name its live roots. */
+  let env: Readonly<Record<string, unknown>> | undefined;
   return {
     name: 'snowlight:data-files',
     configResolved(config) {
@@ -145,12 +199,26 @@ export function dataFiles(dataDir: string, options: DataFilesOptions = {}): Plug
           ? path.join(path.resolve(config.root, config.build.outDir), dataDir)
           : '';
       dataPath = `${config.base.endsWith('/') ? config.base : `${config.base}/`}${dataDir}`;
+      env = config.env as Readonly<Record<string, unknown>> | undefined;
     },
-    // Vite copies the whole public folder into the build before it writes: take back what is not published.
+    // Vite copies the whole public folder into the build before it writes: take back what is not
+    // published, and list the rest beside it. With no directory there is nothing to list.
     writeBundle() {
       if (builtDir === '') return;
-      if (ship) removeUnpublished(builtDir);
-      else rmSync(builtDir, { recursive: true, force: true });
+      if (!ship) {
+        rmSync(builtDir, { recursive: true, force: true });
+        return;
+      }
+      removeUnpublished(builtDir);
+      const files = listDataFiles(dir);
+      const meta = files.find((file) => plainPath(file) === META);
+      if (meta === undefined) return;
+      const directory = stampOf(JSON.parse(readFileSync(path.join(dir, meta), 'utf8')) as unknown);
+      if (directory === null) return;
+      writeFileSync(
+        path.join(builtDir, FILES_LIST),
+        JSON.stringify(filesList(files, directory, env)),
+      );
     },
     resolveId(id) {
       return id === DATA_FILES_MODULE ? RESOLVED_ID : null;

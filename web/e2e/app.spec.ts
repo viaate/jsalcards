@@ -2947,6 +2947,7 @@ test.describe('with data staged', () => {
   test('the staged build ships exactly its published files, none of the pipeline’s own', () => {
     const shipped = filesIn(path.join(root, 'site', 'data')).sort();
     expect(shipped).toEqual([
+      'files.json',
       'live/closings.json',
       'live/covered.json',
       'predictions/latest.json',
@@ -2959,6 +2960,16 @@ test.describe('with data staged', () => {
       'track-record.json',
     ]);
     expect(statSync(path.join(root, 'site', 'data', 'search-index.bin')).size).toBeGreaterThan(0);
+    // files.json names the rest but the shards, which their index names (tools/data-files.ts).
+    const list = JSON.parse(
+      readFileSync(path.join(root, 'site', 'data', 'files.json'), 'utf8'),
+    ) as unknown;
+    const named = shipped.filter((file) => !/^files\.json$|\/details\/\d/u.test(file));
+    expect(list).toMatchObject({
+      schema_version: 1,
+      files: Object.fromEntries(named.map((file) => [file, file])),
+      live: { root: null, fallback: null },
+    });
   });
 
   // LR-F14.1: one table of (Flights piece, Schools piece), walked under every released theme
