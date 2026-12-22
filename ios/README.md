@@ -2281,8 +2281,11 @@ the card both ways and drags the map. No picture shows the map behind My School 
 schools" over the tab bar (`d3t/map-light.html`): a row for each, with its name and its day under it,
 "Closed today · Posted 5:42 AM", so a parent of three sees three answers with no tap. With one, the map
 stays full, as `d3t/map-full-light.html` has it. The open Duo's panel has the same rows
-(`duo/html/land-map-light.html`), from one school on. The other saved schools' rows are made for My
-School's foot too (`OtherSchoolDays`).
+(`duo/html/land-map-light.html`), from one school on. The other saved schools' rows stand at My School's
+foot too, over its update line, and under the line that its data cannot be reached
+(`OtherSchoolDays`; no drawing has them there, lead ruling R39): that page is the one that opens at 5:30
+in the morning. It has neither its own school nor one that is no longer listed, and while its own first
+reads are on their way it draws none; the page of another school never has them.
 
 **Any school's page.** A tap on a row there or in Settings, on a school found in Search or on the words of
 a tapped school's card opens that school's whole page: both days, the note, the chance with its night and

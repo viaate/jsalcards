@@ -29,6 +29,10 @@ struct SchoolDay: View {
             }
             if loading || cantReach != nil {
                 WaitingDay(model: model)
+                if !loading {
+                    // This school's day cannot be told; another's may be.
+                    OtherSchoolDays()
+                }
             } else {
                 if let header = model.header {
                     SchoolHeader(header: header, share: model.share)
@@ -52,6 +56,8 @@ struct SchoolDay: View {
                 if !model.facts.isEmpty {
                     SchoolFacts(facts: model.facts)
                 }
+                // The other saved schools' days, on My School alone (Schools/SavedDaysList.swift).
+                OtherSchoolDays()
                 // Where the chance leads, the line stands under it instead (ChanceBlock).
                 if let update = model.update, model.leadingChance == nil {
                     UpdateLine(line: update)
