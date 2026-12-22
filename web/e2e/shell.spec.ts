@@ -562,15 +562,22 @@ async function recordHandover(context: BrowserContext): Promise<void> {
   });
 }
 
-/** Records every frame the page paints, at CSS pixel size, until stop(). */
+/**
+ * Records every frame the page paints, at CSS pixel size, until stop(), which gives them in the
+ * order they were painted: Chrome makes several frames' pictures at once, and on a busy machine
+ * the blank page's, from before the site, has come after the site's first.
+ */
 async function startScreencast(
   page: Page,
   viewport: Viewport,
 ): Promise<{ stop: () => Promise<Buffer[]> }> {
   const cdp = await page.context().newCDPSession(page);
-  const shots: Buffer[] = [];
+  const shots: { readonly painted: number; readonly png: Buffer }[] = [];
   cdp.on('Page.screencastFrame', (frame) => {
-    shots.push(Buffer.from(frame.data, 'base64'));
+    shots.push({
+      painted: frame.metadata.timestamp ?? 0,
+      png: Buffer.from(frame.data, 'base64'),
+    });
     void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => undefined);
   });
   await cdp.send('Page.startScreencast', {
@@ -583,7 +590,7 @@ async function startScreencast(
     stop: async () => {
       await cdp.send('Page.stopScreencast');
       await cdp.detach();
-      return shots;
+      return shots.sort((a, b) => a.painted - b.painted).map((shot) => shot.png);
     },
   };
 }

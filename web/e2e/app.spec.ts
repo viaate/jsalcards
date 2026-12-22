@@ -7364,7 +7364,9 @@ test.describe('with data staged', () => {
     await expect
       .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: FIRST_FLIGHT_MS })
       .toBe(WRENWOOD_HILL);
-    await expect(panel.locator('.action')).toHaveText([copy.actions.pin, copy.actions.share]);
+    await expect(panel.locator('.action')).toHaveText([copy.actions.pin, copy.actions.share], {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
 
     await page.goBack();
@@ -7488,8 +7490,12 @@ test.describe('with data staged', () => {
     // There, a click on Border Star's light means it: the same panel, the same address and the
     // same camera as the pick.
     await page.mouse.click(Math.round(star.x), Math.round(star.y));
-    await expect(panel.locator('h2')).toHaveText('Border Star Montessori', { timeout: 30_000 });
-    await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today]);
+    await expect(panel.locator('h2')).toHaveText('Border Star Montessori', {
+      timeout: FIRST_FLIGHT_MS,
+    });
+    await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today], {
+      timeout: FIRST_FLIGHT_MS,
+    });
     expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
     await expect(input).toHaveValue('Border Star Montessori');
     await expect(panel).toBeFocused();
