@@ -238,7 +238,8 @@ public struct LiveRun {
     private var recordIsKept = false
     private var recordRenews = false
     /// Whether the site's list is still to be read, the record being the phone's copy: once a launch, for
-    /// the roots it names (State/RootedRun.swift), which nothing else would tell.
+    /// the roots it names (State/RootedRun.swift), which nothing else would tell, and as the way to the index
+    /// where a saved school lost before is still to be looked for (`seeks`).
     private var listIsWanted = false
     /// The read that brought the record held.
     private var recordTicket: Int?
@@ -384,7 +385,8 @@ public struct LiveRun {
             }
             recordHeld = record
             recordIsKept = true
-            listIsWanted = true
+            // With a list or an index in hand the roots are known, and a school lost before is looked for in it.
+            listIsWanted = list == nil && index == nil
             recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
             lookForEdition()
             return true
@@ -522,6 +524,7 @@ public struct LiveRun {
 
     /// The same for a read for the record: the try starts over from the list, read anew.
     private mutating func recordStartsOver() {
+        listIsWanted = listIsWanted || seeks
         recordOnWay = nil
         list = nil
         index = nil
@@ -660,6 +663,7 @@ public struct LiveRun {
 
     /// The wait before the next try, twice as long each time; it starts from the list again.
     private mutating func waitForRecord(at now: LiveMoment) {
+        listIsWanted = listIsWanted || seeks
         list = nil
         index = nil
         listAnew = true
@@ -678,7 +682,12 @@ public struct LiveRun {
         case (.list(let files), .list):
             listIsWanted = false
             if recordHeld != nil, !stale, !recordRenews {
-                // Read for its roots alone. A newer directory is the live files' to tell of.
+                // Read for its roots alone, or on the way to a school lost before in the record's own
+                // directory. A newer one is the live files' to tell of.
+                if seeks, let held = recordHeld, files.detailsIndex != nil, sameStamp(files.directory, held.directory) {
+                    list = files
+                    index = nil
+                }
                 return
             }
             guard files.detailsIndex != nil else {
@@ -757,14 +766,37 @@ public struct LiveRun {
         back = []
     }
 
+    /// Whether a saved school lost before is still to be looked for in the directory of the record held.
+    private func isSought(_ one: HomeSchool, in held: SchoolRecord) -> Bool {
+        let isAnother = lookedIn.map { !sameStamp($0, held.directory) } ?? true
+        return one != school && (isAnother || !looked.contains(one.id))
+    }
+
+    /// Whether the index is wanted for a school lost before alone: the record held being the phone's copy, no read
+    /// for it has brought one. With no such school the index is not read.
+    private var seeks: Bool {
+        guard recordIsKept, let held = recordHeld else {
+            return false
+        }
+        return missing.contains { isSought($0, in: held) }
+    }
+
     /// The next look for a saved school lost before: in the index of the record's own directory, once the
     /// record is there and no newer directory is asked for.
     private func missingPart() -> (part: LiveAsk.Part, source: LiveSource)? {
-        guard let held = recordHeld, !stale, let shards = index, sameStamp(shards.directory, held.directory) else {
+        guard let held = recordHeld, !stale else {
             return nil
         }
-        let isAnother = lookedIn.map { !sameStamp($0, held.directory) } ?? true
-        for one in missing where one != school && (isAnother || !looked.contains(one.id)) {
+        guard let shards = index else {
+            guard seeks, let named = list, sameStamp(named.directory, held.directory), let file = named.detailsIndex else {
+                return nil
+            }
+            return (LiveAsk.Part.index, LiveSource.site(file))
+        }
+        guard sameStamp(shards.directory, held.directory) else {
+            return nil
+        }
+        for one in missing where isSought(one, in: held) {
             // An id before every shard's first is in none, and costs no read.
             if let shard = shards.shard(of: one.id) {
                 return (LiveAsk.Part.missing(one.id), LiveSource.site(shard))
@@ -820,8 +852,12 @@ public struct LiveRun {
             return false
         }
         staleFor += untried
-        if case .missing = recordOnWay?.ask.part {
+        switch recordOnWay?.ask.part {
+        case .missing?, .index?:
+            // Of the directory before: the list is read again first.
             recordOnWay = nil
+        case .live?, .list?, .shard?, nil:
+            break
         }
         list = nil
         index = nil
@@ -832,7 +868,10 @@ public struct LiveRun {
 
     /// The next read for the record of `wanted`; nil while none is wanted.
     private func recordPart(_ wanted: HomeSchool) -> (part: LiveAsk.Part, source: LiveSource)? {
-        guard recordHeld == nil || stale || recordRenews || (listIsWanted && hold.firstEnded.contains(.closings)) else {
+        guard recordHeld == nil || stale || recordRenews else {
+            if listIsWanted, hold.firstEnded.contains(.closings) {
+                return (LiveAsk.Part.list, LiveSource.files(again: listAnew))
+            }
             return missingPart()
         }
         if let shard = index?.shard(of: wanted.id) {

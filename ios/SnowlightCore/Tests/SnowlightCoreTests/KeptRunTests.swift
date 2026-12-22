@@ -203,6 +203,92 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(name(world), "Synthetic Middle School B")
     }
 
+    /// Home changed, while the app is open, to a school whose record is kept: the list was read this launch, so
+    /// neither it nor the school's shard is read again.
+    func testHomeChangedToASchoolWhoseRecordIsKept() throws {
+        let phone = try usedPhone()
+        try launch(phone, later: 60_000, "000000000001").run(until: 1_000)
+        XCTAssertNotNil(phone.files[.record(try school("000000000001"))])
+        phone.files[.record(try school())] = nil
+        let world = try launch(phone, later: 120_000)
+        world.run(until: 1_000)
+        let before = asked(world).filter { $0.hasPrefix("list") || $0.hasPrefix("index") || $0.hasPrefix("shard") }
+        XCTAssertEqual(before, ["list", "index", "shard 000000000002"])
+        world.show(try school("000000000001"))
+        world.run(until: 300_000)
+        XCTAssertEqual(name(world), "Synthetic Elementary School A")
+        XCTAssertEqual(asked(world).filter { $0.hasPrefix("list") || $0.hasPrefix("index") || $0.hasPrefix("shard") }, before)
+        // Its directory is looked in for a school lost before, by the index in hand.
+        world.replies["missing 000000000002"] = Reply(says: .file(fixtures.shard()))
+        world.run.look(for: [try school()])
+        world.run(until: 301_000)
+        XCTAssertEqual(world.run.directory.found, [try school()])
+        XCTAssertEqual(asked(world).filter { $0.hasPrefix("list") || $0.hasPrefix("index") }, ["list", "index"])
+    }
+
+    /// A saved school the directory had lost is looked for at each launch, as with nothing kept: the look that
+    /// failed before is made again, though the record of the school shown is the phone's own copy. Where none
+    /// is lost, or the only one is the school shown, the index is not read.
+    func testASchoolLostBeforeIsLookedForWithARecordKept() throws {
+        let phone = try usedPhone()
+        let lost = try school("000000000001")
+        for (n, reply) in [Reply(says: .nothing), Reply(says: .file(fixtures.shard()))].enumerated() {
+            let world = try launch(phone, later: Int64(n + 1) * 60_000)
+            world.replies["missing 000000000001"] = reply
+            world.run.look(for: [lost])
+            world.run(until: 30_000)
+            XCTAssertEqual(asked(world).filter { !["closings", "predictions", "season"].contains($0) }, ["list", "index", "missing 000000000001"])
+            XCTAssertEqual(world.times("list"), [110], "after the closings file")
+            XCTAssertEqual(world.run.directory.found, n == 0 ? [] : [lost])
+            XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        }
+        for none in [[], [try school()]] {
+            let world = try launch(phone, later: 180_000)
+            world.run.look(for: none)
+            world.run(until: 300_000)
+            XCTAssertFalse(asked(world).contains("index"))
+        }
+        // An index that does not come is asked for again a minute later, from the list.
+        let slow = try launch(phone, later: 240_000)
+        slow.replies["index"] = Reply(says: .nothing)
+        slow.replies["missing 000000000001"] = Reply(says: .file(fixtures.shard()))
+        slow.run.look(for: [lost])
+        slow.run(until: 1_000)
+        XCTAssertEqual(slow.times("index"), [210])
+        slow.replies["index"] = Reply(says: .file(fixtures.index()))
+        slow.run(until: 120_000)
+        XCTAssertEqual(slow.times("list again"), [60_310])
+        XCTAssertEqual(slow.run.directory.found, [lost])
+        // A list of another directory than the record's is no way to it: the live files tell of a new one.
+        let other = try launch(phone, later: 300_000)
+        other.replies["list"] = Reply(says: .file(fixtures.list(LiveRunTests.nextEdition)))
+        other.run.look(for: [lost])
+        other.run(until: 300_000)
+        XCTAssertEqual(asked(other).filter { !["closings", "predictions", "season"].contains($0) }, ["list"])
+    }
+
+    /// A new directory met while the index of the one before is on its way, for a school lost before: the list is
+    /// read again at once, and the school is looked for in the new one.
+    func testANewDirectoryWhileALostSchoolIsLookedFor() throws {
+        let phone = try usedPhone()
+        let world = try launch(phone, later: 60_000)
+        let next = LiveRunTests.nextEdition
+        world.replies["predictions"] = Reply(after: 500, says: .file(try chances("2027-01-12T11:55:40Z", edition: next)))
+        world.replies["closings"] = Reply(says: .nothing)
+        world.replies["index"] = Reply(after: 1_000, says: .file(fixtures.index()))
+        world.replies["missing 000000000001"] = Reply(says: .file(fixtures.shard(next)))
+        world.run.look(for: [try school("000000000001")])
+        world.run(until: 500)
+        XCTAssertEqual(world.times("index"), [210])
+        world.replies["list"] = Reply(says: .file(fixtures.list(next)))
+        world.replies["index"] = Reply(says: .file(fixtures.index(next)))
+        world.replies["shard 000000000002"] = Reply(says: .file(fixtures.shard(next)))
+        world.run(until: 2_000)
+        XCTAssertEqual(world.times("list") + world.times("list again"), [110, 510])
+        XCTAssertEqual(world.run.record?.directory.generatedOn, "2026-12-01")
+        XCTAssertEqual(world.run.directory.found, [try school(), try school("000000000001")])
+    }
+
     // The closings and season files --------------------------------------------------------------
 
     /// A closings file of these days, made at this moment, for the made-up directory.

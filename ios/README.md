@@ -202,7 +202,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 538 today: 537 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 541 today: 540 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1910,7 +1910,8 @@ has a record had for a week, the age at which the site's own worker lets its dir
 the site shows can change with its code. The network is asked for the record once the phone has said that it has none, or
 has said nothing for 2 s. A copy is no word of the directory's: it does not bring back a school marked "No longer
 listed", and the record of a school the directory is found not to have is deleted. So is one whose
-school is taken off the list. Where the record is had and the data cannot be reached, the line that says
+school is taken off the list. A saved school marked "No longer listed" is looked for at each launch all the same: where the record
+shown is a copy, the list read once a launch then leads on to the index, 7 KB that nobody without such a school reads. Where the record is had and the data cannot be reached, the line that says
 so stands under the school's name.
 
 **The closings and season files.** With no network the last closings file still says what was posted, with its age: "Offline ·
@@ -1955,7 +1956,7 @@ is kept whole, read and written off the main thread.
   gives every file a new tag each time it publishes any of them, so that saves a launch soon after another; one
   later in the day still reads the file.
 - With a record kept, nothing would read the site's list, which names the live roots: it is read once a launch, after the
-  closings file.
+  closings file. A school made the home school later in the same launch does not have it read again.
 
 **A whole week, by the minute** (`KeptWeekTests`). A made-up school's closings are posted, changed and taken back over a week with a new
 directory in the middle, and a phone lives through it: the app opened, put away and ended at any
