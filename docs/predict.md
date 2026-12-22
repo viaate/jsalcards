@@ -5218,15 +5218,18 @@ gained a named winter storm reason. The committed model is not refit for it: the
 **The labeled days read again** (`learn.read_again`, `learn.label_days`). When the rule of what a
 school did changes, the labeled days still within `morning_reads_days` (44) are labeled again
 once, oldest first, in both stores (at most 5 days that need the record a run in each, and no other
-begun after a minute, `learn.READ_AGAIN_DAYS` and `learn.READ_AGAIN_SECONDS`: a step cut off at its
-five minutes writes nothing): `predictions/learn.json` and the outlook's
+day of any kind begun after a minute, `learn.READ_AGAIN_DAYS` and `learn.READ_AGAIN_SECONDS`: a step
+cut off at its five minutes writes nothing): `predictions/learn.json` and the outlook's
 `predictions/outlook/learn.json`. Each day is labeled twice on what the record holds today, by the
 first rule and by the new one, and only the districts the two label differently change in the
 store. The record is not the one the day was labeled on (the change log and the morning record
 keep 45 days, so an old day's lists look thinner, and the usual sizes come from every day held), so
-a row that would change for another reason is counted and stays as it was labeled. The next school
-day's day-after marks follow a day whose closings changed. A day whose timeline, record or weather
-classes are no longer held, or are of another directory, keeps its labels; the outlook's record
+a row that would change for another reason and not by this rule is counted and stays as it was
+labeled (counted only on the days the two rules read differently: the others need no record). The
+next school day's day-after marks follow a day whose closings changed. A day whose timeline, record
+or weather classes are no longer held, are of another directory or cannot be read keeps its labels,
+is tried again on each run while it is in reach, and is counted in the log each time; it never stops
+the new days from being labeled. The outlook's record
 holds 10 school days of classes, so its store is read again no further back. The step says it in
 counts: `predict learn: read 5 labeled days again by rule 2 of what a school did (<days>): N
 district-days changed, N more moved only their day-after mark, N would change for another reason
@@ -5589,7 +5592,7 @@ numbers, the shuffle null, the misattribution report and the groups are in the p
 on the archive's rows the part reads no district yet (15 market-mornings with both outcomes, under
 2 rows a district), so it moves no number there.
 
-## The read labels (advisory-sane L1: a record, nothing served)
+## The read labels (advisory-sane L1: a private record; the served class levels are fitted on it)
 
 `predict learn`'s labels come only from lists that already lit a district on two live days,
 so a district that is read every morning and never closes gives no label. `predict
@@ -6449,11 +6452,17 @@ from 22:01 to 22:06); a delay that became a closing at 10:26 is a closing.
   outcomes and the lead-time file. The read labels' written days stay as they are; the learner's
   stores are read again ("The labeled days read again").
 - **Not changed**: the timelines, the school panel's season counts and the school's history (what the
-  map showed at the day's end), the each-school record and the serving pass's day-after flag (they
-  read 09:30 already), and the bus timing's call times. No served chance reads these labels today:
-  `predictions/learned.json` does not exist, and only the outlook, in shadow, reads the stores for
-  its report and its own check. Four stored passes made before and after are equal to the byte,
-  which shows only that serving was not touched.
+  map showed at the day's end), the each-school record (its code; a day it writes from now on takes
+  its read rows from the read labels) and the serving pass's day-after flag (they read 09:30
+  already), and the bus timing's call times.
+- **What is served.** No served chance reads the two stores today: `predictions/learned.json` does
+  not exist, and only the outlook, in shadow, reads them for its report and its own check. **The
+  read labels are different: the served class levels are fitted on them at the start of every
+  predict run (`anchor_labels.serving_anchor`).** On Dec 22 they hold no labeled alert row, so no
+  chance moves today. From the first alert day labeled after this change, a closing this rule keeps
+  counts in those levels, and served chances can move with it. Four stored passes made before and
+  after are equal to the byte; they held no read-label rows, so they show only that the serving code
+  was not touched.
 - **On the 28 stored days**, by the boards' truth: 148 district-days become closed (138 were unknown,
   10 open), none stops being closed, 14 become delayed, 4 go from open to unknown (early dismissals
   that went dark) and 424 more are open, since more districts count as carried (149 from 92;
