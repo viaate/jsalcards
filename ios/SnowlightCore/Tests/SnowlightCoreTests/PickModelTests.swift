@@ -111,6 +111,14 @@ final class PickModelTests: XCTestCase {
     func testTheLinesUnderTheField() throws {
         var state = PickState()
         XCTAssertEqual(PickResults(state), .nothing)
+        // The list on its way with nothing typed: no line is drawn, and VoiceOver reads one.
+        state.opened()
+        XCTAssertEqual(PickResults(state), .unseen(ShownText("Loading schools")))
+        state.failedToLoad()
+        XCTAssertEqual(PickResults(state), .unseen(ShownText("Loading schools")))
+        state.loaded()
+        XCTAssertEqual(PickResults(state), .nothing)
+        state.opened()
         let first = state.ask()
         XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school…")))
         state.failedToLoad()
@@ -145,6 +153,11 @@ final class PickModelTests: XCTestCase {
     func testTheScreensWords() throws {
         XCTAssertEqual(shownTexts(in: PickModel(PickState())).map { $0.drawnString }, [
             "Snowlight", "Pick your school", "Snowlight opens to it every time.", "Search a school, city, or ZIP",
+            "Use my location", "Never sent to us", "Continue",
+        ])
+        // Back because the picked school left the directory: the line under the title says so.
+        XCTAssertEqual(shownTexts(in: PickModel(PickState(), gone: true)).map { $0.drawnString }, [
+            "Snowlight", "Pick your school", "Your school isn’t in the list any more. Pick it again.", "Search a school, city, or ZIP",
             "Use my location", "Never sent to us", "Continue",
         ])
         XCTAssertEqual(PickModel.clear.drawnString, "Clear search")

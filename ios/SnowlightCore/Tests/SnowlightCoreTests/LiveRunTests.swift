@@ -913,6 +913,39 @@ final class LiveRunTests: XCTestCase {
         XCTAssertFalse(before.asked.contains { $0.name.hasPrefix("shard") })
     }
 
+    /// The very school the directory did not have, picked again on the Pick screen (a list of
+    /// schools older or newer than the directory may offer it): the shapes at once, and it is looked
+    /// for anew, not ten minutes on; it is there, or Pick comes back.
+    func testASchoolTheDirectoryDidNotHavePickedAgain() throws {
+        let world = try closedWorld()
+        let picked = try school("000000000003")
+        world.replies["shard 000000000003"] = Reply(says: .file(shard()))
+        world.run.show(picked)
+        world.run.front(true)
+        world.run(until: 5_000)
+        XCTAssertTrue(world.run.schoolGone)
+        // Still not there: never said of it before a list read anew has said it.
+        world.run.show(picked)
+        XCTAssertFalse(world.run.schoolGone)
+        world.look()
+        XCTAssertEqual(world.step.model?.lead, .loading)
+        let before = world.times("list again").count
+        world.run(until: 10_000)
+        XCTAssertTrue(world.run.schoolGone)
+        XCTAssertEqual(world.times("list again").count, before + 1)
+        // There again: its day shows.
+        world.replies["shard 000000000003"] = Reply(says: .file(shard(ids: ["000000000001", "000000000002", "000000000003"])))
+        world.run.show(picked)
+        world.run(until: 15_000)
+        XCTAssertFalse(world.run.schoolGone)
+        XCTAssertEqual(world.run.record?.index, 2)
+        // One that is there is not read again for being shown again.
+        let asked = world.asked.count
+        world.run.show(picked)
+        world.look()
+        XCTAssertEqual(world.asked.count, asked)
+    }
+
     // An edition change -------------------------------------------------------------------------
 
     /// The closings file comes from a new directory: it says nothing of the school (never that

@@ -50,6 +50,8 @@ final class MySchoolReadsTests: XCTestCase {
         let input = try closedInput().reading(LiveReads(settled: false, online: true, closingsHeldMs: 0))
         let model = mySchoolModel(input)
         XCTAssertEqual(model.lead, .loading)
+        // What VoiceOver says for its shapes; no field of the model, since nothing draws it.
+        XCTAssertEqual(MySchoolModel.loading, ShownText("Loading"))
         XCTAssertNil(model.header)
         XCTAssertNil(model.callout)
         XCTAssertNil(model.chance)

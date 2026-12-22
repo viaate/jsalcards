@@ -103,7 +103,7 @@ final class MySchoolTextTests: XCTestCase {
 
     // The first read and the update line (route step 8, sheet D's D5 and D6), each tour-closed
     // at a point of its reads (-tour.read): while the first reads are on their way only the
-    // tab bar's names are read (the bones are a drawing, the site's skeleton is aria-hidden);
+    // tab bar's names and "Loading" are read (the word of the bones, which are drawn without one);
     // with no file, the owner's line alone; with the files just read, the closed screen's
     // elements and the update line as one more.
 

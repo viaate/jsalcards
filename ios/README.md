@@ -970,7 +970,8 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   predictions file has ended, with an answer, a failure or its timeout (20 s and 60 s, the
   pace of step 1c), on either of the phone's two clocks. Until then the model leads with
   `Lead.loading` and hands the tabs alone (`header` is nil): the shape of what is coming,
-  without words, as the site's skeleton is (`ui/DetailPanel.svelte:259-264`, `aria-hidden`). Live,
+  without words, as the site's skeleton is (`ui/DetailPanel.svelte:259-264`, `aria-hidden`);
+  VoiceOver, which would find an empty page, says "Loading" (`MySchoolModel.loading`, R36d). Live,
   one page does not wait: a status posted for the day ("My School, live" below).
   `LiveHold` keeps the files the reads brought (only a newer closings or predictions file,
   `newerClosings`, `newerPredictions`), when the closings file shown was first taken on both
@@ -1014,7 +1015,7 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
 | Part | As drawn | The app |
 |---|---|---|
 | The panel's rest | 260 on the iPhone (D5:14, the status page's), 140 Beside the map on the closed Duo | `PanelRest.statusOnly`, M1's `PanelPlace` |
-| Loading (D5) | the district line's bone, 30% of the column and 18 high, centred in the 36 pt top row; 9 below the row the name's, 80% and 26 high; rounded 6, `fill`; no words (D5:71-73, :85-86) | `LoadingBones` (`MySchool/FirstRead.swift`), `boneRadius`, `boneShortHeight`, `boneNameHeight`, `BandShare` |
+| Loading (D5) | the district line's bone, 30% of the column and 18 high, centred in the 36 pt top row; 9 below the row the name's, 80% and 26 high; rounded 6, `fill`; no words (D5:71-73, :85-86), and "Loading" for VoiceOver | `LoadingBones` (`MySchool/FirstRead.swift`), `boneRadius`, `boneShortHeight`, `boneNameHeight`, `BandShare` |
 | Can't reach (D5) | the owner's line, the panel's first, in draft 3's page title type, 700 34/40, `ink` (CSS:272, D5R:80) | `CantReachLine`, type style `cantReach`, `cantReachLine` |
 | The map | its ground and fade alone: no marker, no callout (nothing is known) | `MapWindow` with no marker |
 | The update line (D6) | centred at the foot of the panel's content, 17 under the season card, draft 3's tick type, 500 12/15, `ink3` (D6:74, :96) | `UpdateLine`, type style `updateLine`, `updateGap`, `updateLine` |
@@ -1025,7 +1026,7 @@ with the site's apostrophe as `web/src/copy-account.ts:114` types "can’t"; `to
 `copy.ts:248`, the site's dot and `time`; through `updateState`, `state/freshness.ts:84`), and
 its other forms "Updated 6:50 AM" (`format.updatedAt`, `copy-format.ts:213-215`,
 `copy.live.updated`, `copy.ts:231`) and "Offline · Updated 6:50 AM" (`format.offline`,
-`copy-format.ts:218-220`, `copy.live.offline`, `copy.ts:232`). Loading has no words. The rest
+`copy-format.ts:218-220`, `copy.live.offline`, `copy.ts:232`). Loading draws no words. The rest
 are M1's.
 
 The pictures: `<look>-myschool-loading`, `-cant-reach` and `-live` on the iPhone 17 Pro, light
@@ -1189,6 +1190,10 @@ file out of form is refused whole and asked for again.
   a screen: typing with no connection never asks for it more often. A try after a failed one reads
   the site's list of its files anew. The index may take three minutes, not the usual one: on a phone
   its plan has slowed to 128 kbit/s it takes two and a half, and would never come whole otherwise.
+- Where the picked school is no longer in the directory, Pick is back with "Your school isn’t in
+  the list any more. Pick it again." under its title, in place of the drawing's line, and the school
+  picked takes the lost one's place among the saved. While the list is on its way and nothing is typed, no
+  line is drawn, and VoiceOver reads "Loading schools" where the line would be (lead ruling R36d).
 - "Use my location" takes what a name found off the screen at once, with the school tapped in it.
 - **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
   location": one permission (while the app is in use), one reading to about a kilometre, handed to
@@ -1503,8 +1508,9 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
   be said from it.
 - A school the directory does not have (it closed, and the directory dropped it), by a list read
   anew, is looked for again every ten minutes. `LiveSchool.schoolGone` says so to the root view,
-  which brings the Pick screen back: My School could only say for good that it cannot reach its
-  data. No drawing has words for it, so the screen gives no reason.
+  which brings the Pick screen back with a line that says so (lead ruling R36d; "Pick" above): My
+  School could only say for good that it cannot reach its data. Picked again there, the very same
+  school is looked for at once, from a list read anew: its day shows, or Pick comes back.
 - When the school is changed after a deploy, the index read for the one before may name files that
   are gone or that do not have the new school: the list is then read anew at once.
 

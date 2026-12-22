@@ -135,6 +135,8 @@ public struct PickState: Equatable, Sendable {
     private var rows: [PickRow]?
     /// The list of schools could not be read, and is being asked for again.
     private var failed = false
+    /// The list of schools is being read: the screen is open and it is not there yet.
+    private var reading = false
     /// The school tapped.
     public private(set) var chosen: PickRow?
 
@@ -174,9 +176,15 @@ public struct PickState: Equatable, Sendable {
         failed = true
     }
 
+    /// The screen opened: the list of schools is asked for.
+    public mutating func opened() {
+        reading = true
+    }
+
     /// The list of schools is there.
     public mutating func loaded() {
         failed = false
+        reading = false
     }
 
     /// A row tapped.
@@ -194,7 +202,7 @@ public struct PickState: Equatable, Sendable {
         if waits {
             return failed ? .failed : .looking
         }
-        return .nothing
+        return reading ? .reading : .nothing
     }
 }
 
@@ -202,6 +210,8 @@ public struct PickState: Equatable, Sendable {
 enum PickFound: Equatable {
     /// Nothing is asked.
     case nothing
+    /// Nothing is asked, and the list of schools is still being read.
+    case reading
     case looking
     case failed
     /// No school matches.
@@ -212,6 +222,9 @@ enum PickFound: Equatable {
 /// What the screens draw under the field: nothing, one line, or the schools found.
 public enum PickResults: Equatable, Sendable {
     case nothing
+    /// Nothing is drawn, and VoiceOver reads the line: the list of schools is on its way and
+    /// nothing is typed yet, so nothing on the screen says it (lead ruling R36d).
+    case unseen(ShownText)
     case line(ShownText)
     /// The heading, the count beside it and the rows.
     case found(heading: ShownText, count: ShownText, rows: [PickRow])
@@ -220,6 +233,8 @@ public enum PickResults: Equatable, Sendable {
         switch state.found {
         case .nothing:
             self = .nothing
+        case .reading:
+            self = .unseen(AppWords.loadingSchools)
         case .looking:
             self = .line(AppWords.findingYourSchool)
         case .failed:
@@ -237,6 +252,7 @@ public struct PickModel: Equatable, Sendable {
     /// The wordmark over the map's ground.
     public let brand: ShownText
     public let title: ShownText
+    /// The line under the title: the drawing's, or that the picked school has left the list.
     public let lede: ShownText
     /// The empty field's prompt, the site's own.
     public let prompt: ShownText
@@ -245,10 +261,12 @@ public struct PickModel: Equatable, Sendable {
     public let results: PickResults
     public let goOn: ShownText
 
-    public init(_ state: PickState) {
+    /// `gone` where the screen is back because the site's directory no longer has the school
+    /// picked: the line under the title then says so, in place of the drawing's (lead ruling R36d).
+    public init(_ state: PickState, gone: Bool = false) {
         brand = SiteWords.appName
         title = AppWords.pickYourSchool
-        lede = AppWords.opensToItEveryTime
+        lede = gone ? AppWords.schoolGone : AppWords.opensToItEveryTime
         prompt = SiteWords.searchPlaceholder
         useMyLocation = AppWords.useMyLocation
         neverSent = AppWords.neverSentToUs

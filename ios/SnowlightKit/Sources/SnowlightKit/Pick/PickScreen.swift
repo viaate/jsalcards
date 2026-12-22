@@ -21,6 +21,9 @@ import SwiftUI
 
 struct PickScreen: View {
     @ObservedObject var search: SchoolSearch
+    /// True where the screen is back because the school picked is no longer in the site's
+    /// directory: the line under the title then says so.
+    let isBack: Bool
     /// Called with the picked school when Continue is tapped.
     let choose: (PickRow) -> Void
 
@@ -31,14 +34,15 @@ struct PickScreen: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// `query` is what the field holds at first: nothing, but for a picture of the tour.
-    init(search: SchoolSearch, query: SearchQuery = SearchQuery(), choose: @escaping (PickRow) -> Void) {
+    init(search: SchoolSearch, query: SearchQuery = SearchQuery(), isBack: Bool = false, choose: @escaping (PickRow) -> Void) {
         self.search = search
+        self.isBack = isBack
         self.choose = choose
         _query = State(initialValue: query)
     }
 
     var body: some View {
-        let model = PickModel(search.state)
+        let model = PickModel(search.state, gone: isBack)
         GeometryReader { room in
             let top = room.safeAreaInsets.top
             let height = room.size.height + top + room.safeAreaInsets.bottom

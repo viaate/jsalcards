@@ -7,8 +7,8 @@
 // - Loading (D5): the shape of what is coming, without words, as the site's skeleton is
 //   (ui/DetailPanel.svelte:259-264, `aria-hidden`): in draft 3's places, the district line's
 //   bone centred in the top row, 30% of the column wide and 18 high, then 9 below the row the
-//   name's, 80% wide and 26 high, each rounded 6 and filled `fill` (D5:71-73, :85-86). Nothing
-//   of it is read: there are no words.
+//   name's, 80% wide and 26 high, each rounded 6 and filled `fill` (D5:71-73, :85-86). It draws
+//   no word; VoiceOver reads the two bones as one element, "Loading" (lead ruling R36d).
 // - Can't reach (D5R): the owner's line in draft 3's page-title type (CSS:272 `.title`, 700
 //   34/40), in `ink`, as the panel's first line (D5R:80), wrapping at its 40 point line box.
 // - The update line (D6): one quiet line centred at the foot of the panel's content, in draft
@@ -21,7 +21,7 @@
 import SnowlightCore
 import SwiftUI
 
-/// The loading bones (D5): a drawing only, hidden from VoiceOver.
+/// The loading bones (D5): a drawing, which VoiceOver reads as "Loading".
 struct LoadingBones: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -32,7 +32,8 @@ struct LoadingBones: View {
                 .padding(.top, CGFloat(Bands.length(Band.nameGap)))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MySchoolModel.loading.text)
     }
 }
 

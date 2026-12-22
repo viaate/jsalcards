@@ -43,6 +43,7 @@ import SnowlightCore
         guard let list = self.list, loading == nil else {
             return
         }
+        state.opened()
         loading = Task<Bool, Never> { [weak self] in
             await list.opened()
             return await self?.loaded(list) == true

@@ -115,9 +115,8 @@ public struct RootView: View {
         ZStack {
             shell
             if showsPick {
-                PickScreen(search: pick, query: firstQuery) { row in
-                    schools.choose(row)
-                    selection = ScreenID.mySchool
+                PickScreen(search: pick, query: firstQuery, isBack: live.schoolGone) { row in
+                    take(row)
                 }
                 .environment(\.outsideScreen, outsideScreen)
                 // VoiceOver stays on this screen, and off the tabs it covers.
@@ -138,6 +137,22 @@ public struct RootView: View {
         }
         #endif
         return schools.chosen.home == nil || live.schoolGone
+    }
+
+    /// Pick's Continue: the picked school is the home school, and My School shows it.
+    private func take(_ row: PickRow) {
+        let isBack: Bool = live.schoolGone
+        if isBack, let gone = schools.chosen.home {
+            // Nothing can be shown of it any more: it leaves the saved schools too.
+            schools.remove(gone)
+        }
+        schools.choose(row)
+        selection = ScreenID.mySchool
+        if isBack {
+            // Also where it is the very same school, which is no change of the saved ones: the
+            // live school then looks for it anew (LiveRun.show).
+            showSchool()
+        }
     }
 
     /// What the Pick screen's field holds at first: nothing, but for a picture of the tour.

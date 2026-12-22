@@ -42,6 +42,12 @@ struct PickResultsList: View {
         switch results {
         case .nothing:
             EmptyView()
+        case .unseen(let line):
+            // Where the line would be drawn: an empty place for VoiceOver to stop at.
+            Color.clear
+                .frame(height: 44)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(line.text)
         case .line(let line):
             ShownLabel(line)
                 .typeStyle(.text)

@@ -324,6 +324,14 @@ public struct MySchoolModel: Equatable, Sendable {
     }
 }
 
+extension MySchoolModel {
+    /// What VoiceOver says for the shapes of `Lead.loading`, which are drawn without a word (lead
+    /// ruling R36d). It is no field of the model: nothing draws it.
+    public static var loading: ShownText {
+        return AppWords.loading
+    }
+}
+
 /// The status of a row, as a view may know it.
 private func statusKey(_ status: ClosingStatus) -> StatusKey {
     switch status {

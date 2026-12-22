@@ -24,7 +24,7 @@ import Foundation
 //     gone is most often one a newer deploy has replaced. The three must be of one directory;
 //   - a school the directory does not have, by a list read anew, is looked for again every ten
 //     minutes: it may be in the next edition. Until then `schoolGone` tells the kit, which brings
-//     the Pick screen back;
+//     the Pick screen back; the same one picked there again is looked for at once;
 //   - an edition change: a closings or predictions file of another directory than the record's
 //     says nothing of the school (its place is of one directory only), so the list and the record
 //     are read again at once, then, while the site still serves the record's own directory,
@@ -260,9 +260,11 @@ public struct LiveRun {
 
     // What happens ----------------------------------------------------------------------------
 
-    /// The school My School shows; nil for none, and then nothing is read.
+    /// The school My School shows; nil for none, and then nothing is read. One shown already changes
+    /// nothing, but where the directory had no such school: it was picked again, so it is looked
+    /// for at once, as any school picked is.
     public mutating func show(_ next: HomeSchool?) {
-        guard next != school else {
+        guard next != school || gone else {
             return
         }
         school = next

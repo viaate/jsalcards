@@ -181,6 +181,14 @@ enum AppWords {
     /// Approved: the drawing ("3 left"), after how many more can be saved.
     static let left = ShownText("left")
 
+    // What VoiceOver says while something is read, and why Pick is back (lead R36d).
+    /// Approved: lead R36d: said for My School's grey shapes, which draw no word.
+    static let loading = ShownText("Loading")
+    /// Approved: lead R36d: said under Pick's and Search's field while the list of schools is read.
+    static let loadingSchools = ShownText("Loading schools")
+    /// Approved: lead R36d: the picked school is no longer in the site's directory.
+    static let schoolGone = ShownText("Your school isn’t in the list any more. Pick it again.")
+
     // The map's key.
     /// Approved: the approved draft-3 drawing (map-full-light.html:59): the site's "Early
     /// dismissal", as the key has room for it.
