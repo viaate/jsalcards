@@ -1146,7 +1146,9 @@ func openPoints(look dark: Bool, chance: Bool) -> [NamedPoint] {
 }
 
 /// The points of the whole country behind a panel in the same room (Pick/CountryMap.swift):
-/// light-myschool-open-pick and dark-search-open-found, worked out from State/CountryPlace.swift.
+/// light-myschool-open-pick and dark-search-open-found, worked out from State/CountryPlace.swift; and
+/// light-myschool-open-first, Pick as the app first opens, whose country takes the width under the
+/// short panel, so a line of it is looked for there, where the others have the bare map.
 /// The room's foot holds an iPhone's own bar here, so the country may stand a little higher than on
 /// a Duo, and what depends on it is looked for down a run. Printed and not judged, as the others of
 /// this room:
@@ -1156,9 +1158,21 @@ func openPoints(look dark: Bool, chance: Bool) -> [NamedPoint] {
 ///   - down x 68% (648) from y 43% to 52%: the school found (339.9 of the room with no bar): on Pick
 ///     its marker with the stem and the name over it, on Search its pin;
 ///   - the panel's words, across from x 3% to 15%: on Pick its title (y 36%: 45 of the room), on
-///     Search the results' heading (39%: 107).
-func countryPoints(look dark: Bool, pick: Bool) -> [NamedPoint] {
+///     Search the results' heading (39%: 107);
+///   - on Pick as it first opens, down x 21% (200) from y 47% to 58% (272 to 500 of the room): the
+///     country's lines under the panel.
+func countryPoints(look dark: Bool, pick: Bool, first: Bool) -> [NamedPoint] {
     let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    if first {
+        return [
+            NamedPoint(x: 21, y: 47, expect: .awayFrom(ground, 40), what: "the country under the short panel: a line of it somewhere down to y 58%", judged: false,
+                       runTo: 58, run: .someAwayFrom(ground, 40)),
+            NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: "the wordmark over the map: ink somewhere in the box to 74%, 36%",
+                       judged: false, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
+            NamedPoint(x: 3, y: 36, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: false,
+                       runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
+        ]
+    }
     return [
         NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: false),
         NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: (pick ? "the wordmark" : "the pill's words") + " over the map: ink somewhere in the box to 74%, 36%",
@@ -1189,8 +1203,8 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     if screen == "map" && parts.count > 2 {
         return mapPoints(for: picture, page: page.shade)
     }
-    if parts.count > 3 && parts[2] == "open" && (parts[3] == "pick" || parts[3] == "found") {
-        return countryPoints(look: page.shade.hex == Wanted.pageDark.hex, pick: parts[3] == "pick")
+    if parts.count > 3 && parts[2] == "open" && ["pick", "found", "first"].contains(parts[3]) {
+        return countryPoints(look: page.shade.hex == Wanted.pageDark.hex, pick: parts[3] == "pick", first: parts[3] == "first")
     }
     if screen == "myschool" && parts.count > 3 && parts[2] == "open" {
         return openPoints(look: page.shade.hex == Wanted.pageDark.hex, chance: parts[3] == "chance")

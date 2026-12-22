@@ -188,7 +188,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 398 today: 397 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 400 today: 399 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 21 today, since they run on the `ui` job only). A test asks
@@ -422,6 +422,7 @@ left and the top:
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
 | `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words. Printed until a run has shown them |
+| `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick` | a line of the country under the short panel; the wordmark; the panel's words. Printed until a run has shown them |
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words. Printed until a run has shown them |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
@@ -628,10 +629,10 @@ itself: three pictures of the `map` job, `light-` and `dark-myschool-open-closed
 `light-myschool-open-chance`, for which a debug key (`-tour.room open`, `Tour/TourOpen.swift`) gives
 the window of the iPhone 17 Pro the open Duo's room and its regular size classes and draws it
 small; the words are held to `tools/tour-words/`, and the app's own line says where the panel
-floats. Two more have the country behind the panel, with the lights of the made-up storm and no
-request (`-tour.lights storm` in that room): `light-myschool-open-pick`, a name typed and a school
-picked, and `dark-search-open-found`. Continue stands at the window's foot in the first, where an
-iPhone has a page's buttons. What only an open Duo shows: the system's side controls and time
+floats. Three more have the country behind the panel, with the lights of the made-up storm and no
+request (`-tour.lights storm` in that room): `light-myschool-open-first`, Pick as the app first
+opens, `light-myschool-open-pick`, a name typed and a school picked, and `dark-search-open-found`.
+Continue stands at the window's foot in the first two, where an iPhone has a page's buttons. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
 
 **How it differs from the drawings.** Share, the weather, the crests and the snowfall are not in the
@@ -654,17 +655,24 @@ map view, the one that later stands behind My School, over the whole display. Se
 
 **The rules**
 
-- **In the free room, never under anything.** The country is as wide as the room between the panel
-  and the side controls, 16 pt clear of each (x 424 to 851 of the 951), under the lines at the room's
-  top and over the key at its foot. The wordmark, the pill, the country and the key stand on the
-  room's own middle, so they read as one map. The side controls are given their 84 pt even where the
-  safe area names less. While a name is typed all of it stands above the keyboard.
+- **In free room, never under anything, and in the larger of two.** While nothing is found the panel
+  is short, and the country takes the width of the display under it (x 24 to 851 of the 951): half as
+  wide again as it would be beside the panel on Pick, and near twice on Search, so no part of the
+  display is left empty. As the schools found make the panel longer the country moves beside it, as
+  wide as the room between the panel and the side controls (x 424 to 851). It keeps 16 pt clear of the
+  panel, the side controls, the lines at the top and the key at its foot. The wordmark and the pill
+  always stand beside the panel, on the middle of the room there, and the key on the middle of the
+  country's. The side controls are given their 84 pt even where the safe area names less. While a name
+  is typed all of it stands above the keyboard, by where the page's room ends and not by what inset
+  the system reports for the keys.
 - **Nothing touches the display's round corners** (about 54 pt; Apple's panel, 8 pt in with corners
-  of 46, follows them): the panel keeps its 8 pt all round them, and everything written over the map
-  is farther from a side than a corner reaches. Held with a safe area at the top and with none.
+  of 46, follows them): the panel keeps its 8 pt all round them, everything written over the map is
+  farther from a side than a corner reaches, and so is the country. Held with a safe area at the top
+  and with none.
 - **The pins cost no read.** The rows hold the places the search index gives (`PickRow.spot`). Schools
   that would lie on one another are one pin, and one off this map (Alaska, Hawaii, the territories)
-  has none. The picked school has My School's own plain marker and its name.
+  has none. The picked school has My School's own plain marker and its name; one right under the lines
+  at the top, as the northernmost are above the keyboard, has the marker alone.
 - **What it reads, and where.** With no school, the closings and the predictions file, at the pace
   they always have (`LiveRun.country`, `LiveRunTests`), and the places file: what the lights, the key
   and the pill need; and the engine what its style names, as on the other maps. Pick tells the root

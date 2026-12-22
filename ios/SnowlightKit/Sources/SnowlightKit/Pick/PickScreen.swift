@@ -53,6 +53,8 @@ struct PickScreen: View {
     @State private var kept = KeptScroll()
     /// The safe area's top on an iPhone Duo, without the navigation stack's own bar.
     @State private var clearTop: CGFloat = 0
+    /// The height of what the panel that floats over the map holds, once it is laid out.
+    @State private var holds: CGFloat?
 
     /// `query` is what the field holds at first: nothing, but for a picture of the tour.
     init(
@@ -139,10 +141,13 @@ struct PickScreen: View {
                         live: live,
                         state: search.state,
                         floating: floating,
-                        insets: EdgeInsets(top: top, leading: 0, bottom: foot, trailing: room.safeAreaInsets.trailing),
+                        holds: holds,
+                        top: top,
+                        trailing: room.safeAreaInsets.trailing,
+                        foot: start + room.size.height,
                         brand: model.brand
                     )
-                    GlassPanel(floating: floating, kept: kept) {
+                    GlassPanel(floating: floating, kept: kept, holds: { tall in holds = tall }) {
                         column(model)
                             .padding(.bottom, CGFloat(FloatingPlace.foot))
                     }

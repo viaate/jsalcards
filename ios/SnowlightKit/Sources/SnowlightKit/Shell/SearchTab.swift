@@ -33,8 +33,9 @@ struct SearchTab: View {
     /// Whether the panel's own field has the keyboard.
     @FocusState private var typing: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// How far the panel is scrolled.
+    /// How far the panel is scrolled, and the height of what it holds, once it is laid out.
     @State private var kept = KeptScroll()
+    @State private var holds: CGFloat?
 
     /// `query` is what the field holds at first: nothing, but for a picture of the tour.
     init(
@@ -76,7 +77,7 @@ struct SearchTab: View {
         if sizeClass == .regular {
             GeometryReader { room in
                 if let floating = SearchTab.floats(in: room.size, insets: room.safeAreaInsets, typing: typing) {
-                    floats(floating, insets: room.safeAreaInsets)
+                    floats(floating, room: room.size, insets: room.safeAreaInsets)
                 } else {
                     column
                 }
@@ -101,10 +102,20 @@ struct SearchTab: View {
         )
     }
 
-    private func floats(_ floating: FloatingPlace, insets: EdgeInsets) -> some View {
+    private func floats(_ floating: FloatingPlace, room: CGSize, insets: EdgeInsets) -> some View {
         ZStack(alignment: .topLeading) {
-            CountryMap(host: country, live: live, state: search.state, floating: floating, insets: insets, brand: nil)
-            GlassPanel(floating: floating, kept: kept) {
+            CountryMap(
+                host: country,
+                live: live,
+                state: search.state,
+                floating: floating,
+                holds: holds,
+                top: insets.top,
+                trailing: insets.trailing,
+                foot: insets.top + room.height,
+                brand: nil
+            )
+            GlassPanel(floating: floating, kept: kept, holds: { tall in holds = tall }) {
                 VStack(alignment: .leading, spacing: 0) {
                     PickField(query: $query, typing: $typing, prompt: model.prompt)
                     results

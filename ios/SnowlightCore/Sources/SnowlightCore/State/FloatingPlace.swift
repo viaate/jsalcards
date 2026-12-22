@@ -27,6 +27,11 @@ public struct FloatingPlace: Equatable, Hashable, Sendable {
         x + width
     }
 
+    /// Where the panel ends, from the window's top, with `tall` points of content in it.
+    public func foot(of tall: Double) -> Double {
+        y + min(tall, most)
+    }
+
     /// Apple Maps' panel (ref/open-b-panel.md 1: x 24 to 1224 px and y 24 to 1983 px at 3x).
     static let inset = 8.0
     static let panelWidth = 400.0

@@ -8,7 +8,8 @@
 // where a school is in the window is worked out from that view alone. A school that would stand
 // outside the country's room (Alaska, Hawaii and the territories lie under the panel or past the
 // controls there) has no pin, and none has one that would lie on another's: a town's schools are
-// one pin from this far.
+// one pin from this far. One picked so far north that its name would lie on the lines over the map
+// (above the keyboard, the country starts right under them) has its marker alone: its row says it.
 
 /// The pins of the schools found, and the marker of the one picked.
 public struct PickMap: Equatable, Sendable {
@@ -57,7 +58,9 @@ public struct PickMap: Equatable, Sendable {
         }
         self.pins = pins
         picked = taken
-        callout = taken == nil ? nil : state.chosen.map { row in
+        let over = Bands.length(Band.calloutLift) + Bands.length(Band.calloutHeight)
+        let clears = taken.map { at in at.y - over >= place.layout.top - FloatingPlace.beside } ?? false
+        callout = !clears ? nil : state.chosen.map { row in
             MySchoolModel.Callout(name: row.whole, chip: nil, form: MySchoolModel.CalloutForm.unlit)
         }
     }

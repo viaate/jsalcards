@@ -1,22 +1,29 @@
 // Where the whole country stands on the map beside a panel that floats over it, and what is
 // written over it there: "Pick your school" and Search on the open iPhone Duo (lead ruling R36f).
 //
-// The map fills the window behind the panel, as on every page there. The country is framed in the
-// free room between the panel and the system's side controls, never under either: under the line or
-// lines at the room's top (the wordmark on Pick, then the day pill) and over the key at its foot.
-// The two lines' heights are the drawing's of the open Duo's Map tab (duo/html/land-map-light.html),
-// and all of it stands on the room's own middle, so it reads as one map with its name, its day and
-// its key.
+// The map fills the window behind the panel, as on every page there. The country is framed in free
+// room, never under the panel nor the system's side controls. There are two such rooms, and it takes
+// the one it is larger in: beside the panel, or, while the panel is short (nothing is found yet), all
+// the width under it, so that the display is never left empty below a short panel. Either way it
+// stands under the line or lines at the top (the wordmark on Pick, then the day pill), which are
+// always beside the panel, and over the key at the foot, on the middle of the country's own room.
+// The lines' and the key's heights are the drawing's of the open Duo's Map tab
+// (duo/html/land-map-light.html).
 //
 // The open display's corners are about 54 round (Apple's panel, 8 in from the edges with corners
-// of 46, follows them), and nothing written touches them: the room starts beside the panel and ends
-// at the side controls, both far wider than a corner (CountryPlaceTests).
+// of 46, follows them), and nothing written touches them: the lines start beside the panel and end
+// at the side controls, both far wider than a corner, and the key stands on a middle
+// (CountryPlaceTests).
 
-/// The country's place beside a floating panel, in points from the window's top leading corner.
+/// The country's place beside or under a floating panel, in points from the window's top leading
+/// corner.
 public struct CountryPlace: Equatable, Sendable {
-    /// The free room's leading edge and its width: what is written over the map keeps inside it.
+    /// The leading edge and the width of the room the country is in: its key keeps inside it.
     public let leading: Double
     public let width: Double
+    /// The same of the room beside the panel: the lines over the map keep inside it.
+    public let linesLeading: Double
+    public let linesWidth: Double
     /// The top of the first line over the map.
     public let top: Double
     /// The key's bottom edge.
@@ -40,6 +47,9 @@ public struct CountryPlace: Equatable, Sendable {
     /// The least the side controls take of a window that has them, whatever safe area it reports:
     /// the closed display's 84, into which the open one's controls fall too (from x 870 of 951).
     static let controls = 84.0
+    /// How much farther in the country must be seen under the panel to stand there, in zoom: a
+    /// seventh wider than beside it. For less it stays beside the panel, as it does under a list.
+    static let worthMoving = 0.2
 }
 
 extension PanelPlace {
@@ -57,22 +67,43 @@ extension PanelPlace {
     }
 }
 
-/// The country's place in a window with a panel at `floating`, whose safe area is the insets given;
-/// `wordmark` where the app's name stands over the map.
-public func countryPlace(beside floating: FloatingPlace, windowWidth: Double, windowHeight: Double, top: Double, bottom: Double,
-                         trailing: Double, wordmark: Bool) -> CountryPlace {
+/// The country's place in a window with a panel at `floating` that ends at `panelFoot`, whose safe
+/// area is the insets given, `bottom` with the keyboard while it is up; `wordmark` where the app's
+/// name stands over the map.
+public func countryPlace(beside floating: FloatingPlace, panelFoot: Double, windowWidth: Double, windowHeight: Double, top: Double,
+                         bottom: Double, trailing: Double, wordmark: Bool) -> CountryPlace {
     let leading = floating.end + FloatingPlace.beside
     let after = max(trailing, CountryPlace.controls) + FloatingPlace.beside
     let line = top + CountryPlace.lineTop
     let foot = windowHeight - bottom - CountryPlace.keyFoot
     let pill = wordmark ? line + CountryPlace.wordmark + CountryPlace.wordmarkGap : line
-    let layout = MapLayout(
-        width: windowWidth,
-        height: windowHeight,
-        top: pill + MapBands.length(MapBand.pillHeight) + FloatingPlace.beside,
-        leading: leading,
-        bottom: windowHeight - foot + MapBands.length(MapBand.keyHeight) + FloatingPlace.beside,
-        trailing: after
-    )
-    return CountryPlace(leading: leading, width: max(0, windowWidth - after - leading), top: line, foot: foot, layout: layout)
+    let underLines = pill + MapBands.length(MapBand.pillHeight) + FloatingPlace.beside
+
+    /// The country in a room that starts at `from` across and `down` from the window's top.
+    func place(from: Double, down: Double) -> CountryPlace {
+        let layout = MapLayout(
+            width: windowWidth,
+            height: windowHeight,
+            top: down,
+            leading: from,
+            bottom: windowHeight - foot + MapBands.length(MapBand.keyHeight) + FloatingPlace.beside,
+            trailing: after
+        )
+        return CountryPlace(
+            leading: from,
+            width: max(0, windowWidth - after - from),
+            linesLeading: leading,
+            linesWidth: max(0, windowWidth - after - leading),
+            top: line,
+            foot: foot,
+            layout: layout
+        )
+    }
+    let beside = place(from: leading, down: underLines)
+    let under = place(from: floating.x + FloatingPlace.beside, down: max(underLines, panelFoot + FloatingPlace.beside))
+    if under.layout.top + under.layout.bottom >= windowHeight {
+        return beside
+    }
+    let nearer = viewLimits(under.layout).home.zoom - viewLimits(beside.layout).home.zoom
+    return nearer >= CountryPlace.worthMoving ? under : beside
 }

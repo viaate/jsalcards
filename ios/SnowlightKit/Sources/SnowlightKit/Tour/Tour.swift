@@ -36,8 +36,9 @@
 //                                 live, the first reads ended, the phone online and the
 //                                 closings file just taken (D6, its update line). Without it
 //                                 the fixture is handed as it is: settled, no update line
-//     -tour.pick found            the Pick screen over the tabs, a name typed and the first
-//                                 school found picked, over the made-up list of schools
+//     -tour.pick <state>          the Pick screen over the tabs: found, a name typed and the
+//                                 first school found picked, over the made-up list of schools,
+//                                 or first, as the app first opens, with nothing typed
 //                                 (TourPick.swift); no other tour launch shows it, but
 //                                 -tour.schools none
 //     -tour.schools <state>       schools saved in a store of the tour's own, none or two, and

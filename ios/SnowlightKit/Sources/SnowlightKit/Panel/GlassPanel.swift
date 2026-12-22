@@ -82,14 +82,23 @@ struct KeepsScroll: ViewModifier {
 struct GlassPanel<Content: View>: View {
     let floating: FloatingPlace
     let kept: KeptScroll
+    /// Called with the height of what the panel holds, each time it changes: for a page whose map
+    /// takes the room under a short panel (Pick/CountryMap.swift).
+    let holds: (CGFloat) -> Void
     let content: Content
 
     /// The height of what the panel holds; 0 until it is laid out once.
     @State private var tall: CGFloat = 0
 
-    init(floating: FloatingPlace, kept: KeptScroll, @ViewBuilder content: () -> Content) {
+    init(
+        floating: FloatingPlace,
+        kept: KeptScroll,
+        holds: @escaping (CGFloat) -> Void = { _ in },
+        @ViewBuilder content: () -> Content
+    ) {
         self.floating = floating
         self.kept = kept
+        self.holds = holds
         self.content = content()
     }
 
@@ -104,6 +113,7 @@ struct GlassPanel<Content: View>: View {
                     part.size.height
                 } action: { height in
                     tall = height
+                    holds(height)
                 }
         }
         .scrollBounceBehavior(.basedOnSize)
