@@ -148,6 +148,22 @@ public struct RootedRun {
         seesCountry = now
     }
 
+    /// The phone's copies the kit is about to read.
+    public mutating func opens(_ items: [KeptItem], at now: LiveMoment) {
+        run.opens(items, at: now)
+    }
+
+    /// A copy the phone kept came, or none that reads (nil). False where it is not taken.
+    @discardableResult
+    public mutating func opened(_ item: KeptItem, _ brought: KeptBrought?, at now: LiveMoment) -> Bool {
+        return run.opened(item, brought, at: now)
+    }
+
+    /// The copy to keep of what a request brought, once `ended` has heard of it; nil for nothing to keep.
+    public func copy(of body: Data, from request: LiveRequest, at now: LiveMoment) -> KeptCopy? {
+        return run.copy(of: body, from: request.ask, at: now)
+    }
+
     /// Whether the app is in front.
     public mutating func front(_ now: Bool) {
         run.front(now)

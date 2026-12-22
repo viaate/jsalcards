@@ -69,7 +69,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    no value turned into words; nothing of the device read (its clock, zone, language,
    files, settings; but the clocks and the zone in `Net/DeviceClock.swift`, rule 4, and the
    settings store in `Shell/WindowStyle.swift` and `Shell/SchoolStore.swift`, which hand it
-   whole to SnowlightCore; and the app's own page in iOS Settings, whose address
+   whole to SnowlightCore; the copies of public files in `Net/KeptFiles.swift`, rule 5; and the app's own page in iOS Settings, whose address
    `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`). The share sheet is
    opened by `Shell/Shown.swift` alone, over the one text SnowlightCore made for it (`view.share`). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
@@ -159,9 +159,11 @@ Each rule is held by a script, a test or the compiler, named beside it.
    fetch follows one: if the live root ever redirected
    (say, a custom domain set on the owner's Pages site), the app would read the second root,
    whose own reader takes a redirect for a failure too (`live-proxy.ts`), and then show the
-   can't-reach state, while the site kept reading. **Caching is
-   memory only** (LR-7): the session keeps nothing, on disk or in memory, and every request
-   goes past any local copy to the host, as the site's `cache: 'no-cache'` does. The ETag a
+   can't-reach state, while the site kept reading. **No session caches anything**, on disk or
+   in memory: every request
+   goes past any local copy to the host, as the site's `cache: 'no-cache'` does. What the phone keeps
+   between two runs of the app is the app's own copies of public files, in `Net/KeptFiles.swift` alone
+   (`net.kept`; lead ruling R39 lifted LR-7; "What the phone keeps" below). The ETag a
    host gives a file comes back to the caller with the file; the caller keeps it with the
    file it took, in memory, and hands it back with its next read of that file, sent as
    If-None-Match, so an unchanged file costs a 304, and the file held is still the newest (on
@@ -197,7 +199,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 493 today: 492 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 508 today: 507 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1230,7 +1232,9 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   the first reads' timeouts, whichever comes first.
 - **Can't reach**: once the first reads have ended with no closings file had and no chance to
   lead, the model leads with `Lead.cantReach` (the owner's line, `AppWords.cantReach`, R28) and
-  hands nothing else: no name, no marker, no callout, no card, as D5 draws it. A predictions
+  hands nothing else: no marker, no callout, no card, as D5 draws it. Where the school's record is
+  had, on the phone or read, its name stands over the line, and over the shapes of the first reads
+  (lead ruling R39; `waitingModel`). A predictions
   file with a chance leads with the chance (D1), as the site's panel shows the chance with no
   closings file. A closings file the site refuses is had as none.
 - **A read that fails after a file came** keeps it, as the site's panel does (`school.ts:1258-1260`):
@@ -1874,6 +1878,34 @@ is 8.7 MB, twice the size step 3 measured: read in 0.2 s in a release build on L
 held in memory while it is shown and as much again while the next one is read. What only the Mac
 proves: that the same files and the root view compile against the iOS
 SDK. What only a phone proves: the path monitor and the return from the background.
+
+## What the phone keeps (lead ruling R39)
+
+The app keeps copies of public files on the phone, so that a launch says something at once and, with no
+network, something at all. LR-7 ("memory only") held until version 4.
+
+| File | What it does |
+|---|---|
+| `State/KeptRules.swift` | every rule of the copies, each a function with its own test (`KeptRulesTests`) |
+| `State/KeptFile.swift` | a copy as it is written: the file's own bytes as they came, and before them which file it is, the moment the app first held it, when it was made, and a sum over all of it. A copy cut short or with one byte turned does not read (`KeptFileTests`): JSON alone would read, and name another day |
+| `State/LiveRun.swift` | what a copy changes in the run of the reads (`opens`, `opened`, `copy(of:)`), on the same fake clocks (`KeptRunTests`, several runs of the app one after another) |
+| `Screens/WaitingModel.swift`, `MySchool/FirstRead.swift` | the page while it waits, under the school's name |
+| `Net/KeptFiles.swift` | the one file that touches the disk: one folder below Application Support, left out of the phone's backup; a copy written whole or not at all, one thing after another in the order asked for |
+
+What is on the disk is what the hosts publish for everyone. A record is kept as the whole shard it came
+in, 256 schools, under the id of the school it is for, which the phone's list of saved schools holds too.
+No list, no place, no time but the moment a file was first had. Nothing of it is sent anywhere. A launch
+of the picture tour or a UI test, which has no school of its own, reads and writes none.
+
+**The records of the saved schools.** The school's name is drawn as soon as its record is read from the phone, over
+the shapes of what is coming, and the closings file alone can then say "Closed": the list, the index and
+the shard are not asked for. A live file of another directory has the record read again, as before. So
+has a record had for a week, the age at which the site's own worker lets its directory go, since the names
+the site shows can change with its code. The network is asked for the record once the phone has said that it has none, or
+has said nothing for 2 s. A copy is no word of the directory's: it does not bring back a school marked "No longer
+listed", and the record of a school the directory is found not to have is deleted. So is one whose
+school is taken off the list. Where the record is had and the data cannot be reached, the line that says
+so stands under the school's name.
 
 ## A network that blocks the live host (R36d)
 
@@ -2543,6 +2575,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1318-1321`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`:1258-1260`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
 | `State/HomeSchool.swift` (route, 8) | the app's own: a school of the app, an id the site's `parseSchoolId` takes, or none, and with none no read (LR-17) | `MySchoolReadsTests` |
 | `State/LiveRun.swift` (route, 7 and 11) | the school panel's first reads and their quick tries (`readFirst`, `readAgain`, `app/school.ts`), the tries for its record (`app/tries.ts`), and the app's own rules around them: an edition change, a school that is gone, coming back to the front or online ("My School, live" above) | `LiveRunTests` |
+| `State/KeptRules.swift`, `State/KeptFile.swift` (R39) | the app's own ("What the phone keeps" above) | `KeptRulesTests`, `KeptFileTests`, `KeptRunTests` |
 | `State/LiveRoots.swift` (R36d) | `rootedFetch`, with `answered`, `reached` and `NOT_THERE` (`data/live-roots.ts`), less the worker's kept copies, which the app has none of; and the app's own rules for a phone ("A network that blocks the live host" above) | `LiveRootsTests` |
 | `State/RootedRun.swift` (R36d) | the app's own: the run of the reads over the two roots | `RootedRunTests`, and `LiveRunTests` and `WholePathTests` with one root |
 | `Files/LiveAddress.swift` (R36d) | the site's two roots and three paths; `liveRootOf` (`pwa/config.ts`) for a root its list names, in fewer forms | `LiveRootsTests` |

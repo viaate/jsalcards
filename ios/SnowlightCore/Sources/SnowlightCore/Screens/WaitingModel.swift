@@ -1,0 +1,36 @@
+// My School while it waits (seam of version 4; State/LiveRun.swift asks): the page before the first
+// reads have ended, and the page that says the data cannot be reached, each with the school's name
+// where the phone has its record, kept or read (lead ruling R39). Sheet D's D5 draws both with no name,
+// since nothing was kept when it was drawn; the name stands where every other page has it, with D5's
+// shapes, or its line, in the place of what would lead.
+//
+// Neither says anything of the school's day: no marker on the map, no card and no season, which are
+// as good as a word that nothing is posted. This file types no word (rule core.screenliteral).
+
+/// The page that waits, or once `settled` the one that says the data cannot be reached; `record` where the
+/// school's name is had.
+func waitingModel(_ record: SchoolRecord?, settled: Bool) -> MySchoolModel {
+    return MySchoolModel(
+        tabs: [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings],
+        callout: nil,
+        header: record.flatMap { waitingHeader($0) },
+        bands: [],
+        lead: settled ? MySchoolModel.Lead.cantReach(AppWords.cantReach) : MySchoolModel.Lead.loading,
+        chance: nil,
+        chanceCard: nil,
+        cards: [],
+        season: nil,
+        update: nil,
+        rest: MySchoolModel.PanelRest.statusOnly,
+        held: [],
+        nextChange: nil
+    )
+}
+
+/// The school's header; nil for a record with no name to show, where the page is D5's own.
+private func waitingHeader(_ record: SchoolRecord) -> MySchoolModel.Header? {
+    guard let named = SchoolLines.schoolName(record) else {
+        return nil
+    }
+    return MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named.name, campus: named.campus)
+}

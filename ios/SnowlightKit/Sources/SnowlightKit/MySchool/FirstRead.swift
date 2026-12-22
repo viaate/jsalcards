@@ -21,6 +21,57 @@
 import SnowlightCore
 import SwiftUI
 
+/// My School while it waits (Screens/WaitingModel.swift): D5's own page where nothing of the school is
+/// had, and with its name had, the name in its place on every page, and under it the shape of what is to
+/// lead, or D5R's line.
+struct WaitingDay: View {
+    let model: MySchoolModel
+
+    var body: some View {
+        if let header = model.header {
+            VStack(alignment: .leading, spacing: 0) {
+                SchoolHeader(header: header)
+                Group {
+                    if let line = cantReach {
+                        CantReachLine(line: line)
+                    } else {
+                        NextBones()
+                    }
+                }
+                .padding(.top, CGFloat(Bands.length(Band.chanceHeroGap)))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let line = cantReach {
+            CantReachLine(line: line)
+        } else {
+            LoadingBones()
+        }
+    }
+
+    /// The line that says the data cannot be reached, where it leads.
+    private var cantReach: ShownText? {
+        if case .cantReach(let line) = model.lead {
+            return line
+        }
+        return nil
+    }
+}
+
+/// The shape of what is to lead under a name already drawn: D5's two bones, the long one first, where a
+/// status's word and its day stand. VoiceOver reads them as "Loading".
+private struct NextBones: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LoadingBone(share: BandShare.boneName, height: CGFloat(Bands.length(Band.boneNameHeight)))
+            LoadingBone(share: BandShare.boneShort, height: CGFloat(Bands.length(Band.boneShortHeight)))
+                .padding(.top, CGFloat(Bands.length(Band.nameGap)))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MySchoolModel.loading.text)
+    }
+}
+
 /// The loading bones (D5): a drawing, which VoiceOver reads as "Loading".
 struct LoadingBones: View {
     var body: some View {

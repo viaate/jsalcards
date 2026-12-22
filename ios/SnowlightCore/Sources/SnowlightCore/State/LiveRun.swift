@@ -62,7 +62,10 @@ import Foundation
 //     and 16 s after as one never had is: a phone just woken often loses its first reads with the
 //     connections of the night before, and a minute is long when the school may have closed.
 //
-// Memory only (LR-7).
+// Nothing here is kept past the app's life but what State/KeptRules.swift lets the phone keep (lead ruling
+// R39): the kit reads those copies as a school is shown (`opens`, `opened`), and keeps what the reads
+// bring (`copy(of:)`). The record of the school shown is one: with it the name is there at once and the
+// closings file alone can say "Closed".
 
 /// Where a read goes.
 public enum LiveSource: Equatable, Sendable {
@@ -224,6 +227,14 @@ public struct LiveRun {
     private var list: SiteFiles?
     private var index: DetailsIndex?
     private var recordHeld: SchoolRecord?
+    /// Whether the record held is the phone's own copy, which no read of this launch has brought, and
+    /// whether it is to be read again for its age alone (`KeptRules.renews`).
+    private var recordIsKept = false
+    private var recordRenews = false
+    /// The read that brought the record held.
+    private var recordTicket: Int?
+    /// The copies being read from the phone, and since when.
+    private var opening: [KeptItem: LiveMoment] = [:]
     private var recordOnWay: OnWay?
     /// Whether a try for the record of the school shown has ended, with it or without.
     private var recordTried = false
@@ -280,7 +291,8 @@ public struct LiveRun {
         guard let shown = school else {
             return DirectoryWord()
         }
-        return DirectoryWord(lost: gone ? shown : nil, found: (recordHeld == nil ? [] : [shown]) + back)
+        // A copy is no word of the directory's: it was one, once.
+        return DirectoryWord(lost: gone ? shown : nil, found: (recordHeld == nil || recordIsKept ? [] : [shown]) + back)
     }
 
     // What happens ----------------------------------------------------------------------------
@@ -294,6 +306,9 @@ public struct LiveRun {
         }
         school = next
         recordHeld = nil
+        recordIsKept = false
+        recordRenews = false
+        recordTicket = nil
         gone = false
         stale = false
         staleFor = []
@@ -329,6 +344,55 @@ public struct LiveRun {
             return LiveFile.allCases
         }
         return seesCountry ? LiveHold.settling : []
+    }
+
+    /// The phone's copies the kit is about to read: the network is asked for what they are of once each has
+    /// come, or `KeptRules.openWait` has passed.
+    public mutating func opens(_ items: [KeptItem], at now: LiveMoment) {
+        for item in items {
+            opening[item] = now
+        }
+    }
+
+    /// A copy the phone kept came, or none that reads (nil). False where it is not taken: something newer is
+    /// had by now, or it is of a school no longer shown.
+    @discardableResult
+    public mutating func opened(_ item: KeptItem, _ brought: KeptBrought?, at now: LiveMoment) -> Bool {
+        opening[item] = nil
+        guard let found = brought, found.copy.item == item else {
+            return false
+        }
+        switch (item, found.what) {
+        case (.record(let of), .record(let record)):
+            guard of == school, recordHeld == nil, !gone else {
+                return false
+            }
+            recordHeld = record
+            recordIsKept = true
+            recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
+            lookForEdition()
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The copy to keep of what a read brought, once `ended` has heard of it; nil for nothing to keep.
+    public func copy(of body: Data, from ask: LiveAsk, at now: LiveMoment) -> KeptCopy? {
+        switch ask.part {
+        case .shard(let id):
+            guard recordTicket == ask.ticket, id == school?.id else {
+                return nil
+            }
+            return KeptCopy(item: KeptItem.record(HomeSchool(id: id)), held: now.wall, made: nil, tag: nil, body: body)
+        case .live, .list, .index, .missing:
+            return nil
+        }
+    }
+
+    /// How long a read still waits for the phone's own copy.
+    private func opensIn(_ item: KeptItem, at now: LiveMoment) -> Int64 {
+        return opening[item].map { Wait(since: $0, ms: KeptRules.openWait).left(at: now) } ?? 0
     }
 
     /// Whether the app is in front. Coming back, what was never had is read at once.
@@ -426,7 +490,7 @@ public struct LiveRun {
             }
             return false
         }
-        took(brought.what, for: ask.part, at: now)
+        took(brought.what, for: ask, at: now)
         return false
     }
 
@@ -539,14 +603,14 @@ public struct LiveRun {
         recordNext = Wait(since: now, ms: min(ms, most))
     }
 
-    private mutating func took(_ what: LiveBrought.What, for part: LiveAsk.Part, at now: LiveMoment) {
-        switch (what, part) {
+    private mutating func took(_ what: LiveBrought.What, for ask: LiveAsk, at now: LiveMoment) {
+        switch (what, ask.part) {
         case (.list(let files), .list):
             guard files.detailsIndex != nil else {
                 recordFailed(at: now)
                 return
             }
-            if let held = recordHeld, sameStamp(files.directory, held.directory) {
+            if let held = recordHeld, !recordRenews, sameStamp(files.directory, held.directory) {
                 // The site still serves the record's own edition: look again later.
                 recordFailed(at: now)
                 return
@@ -575,6 +639,9 @@ public struct LiveRun {
                 recordFailures = 0
             }
             recordHeld = record
+            recordIsKept = false
+            recordRenews = false
+            recordTicket = ask.ticket
             gone = false
             recordTried = true
             listAnew = true
@@ -641,6 +708,8 @@ public struct LiveRun {
         recordTried = true
         listAnew = true
         recordHeld = nil
+        recordIsKept = false
+        recordRenews = false
         gone = true
         if let read = index?.directory, let id = school?.id {
             // Looked for in this directory: not again there once another school is shown.
@@ -688,7 +757,7 @@ public struct LiveRun {
 
     /// The next read for the record of `wanted`; nil while none is wanted.
     private func recordPart(_ wanted: HomeSchool) -> (part: LiveAsk.Part, source: LiveSource)? {
-        guard recordHeld == nil || stale else {
+        guard recordHeld == nil || stale || recordRenews else {
             return missingPart()
         }
         if let shard = index?.shard(of: wanted.id) {
@@ -763,7 +832,8 @@ public struct LiveRun {
         // Only a read on its way, or about to be tried again, is waited for (a host that said "too
         // many" may be left alone for longer).
         heldFromBefore = heldFromBefore.filter { onWay[$0] != nil || quick[$0] != nil }
-        if let wanted = school, recordOnWay == nil, (recordNext?.left(at: now) ?? 0) == 0, let next = recordPart(wanted) {
+        if let wanted = school, recordOnWay == nil, (recordNext?.left(at: now) ?? 0) == 0,
+           opensIn(KeptItem.record(wanted), at: now) == 0, let next = recordPart(wanted) {
             recordNext = nil
             if case .missing = next.part, let read = recordHeld?.directory {
                 lookIn(read)
@@ -799,7 +869,7 @@ public struct LiveRun {
         hold.giveUp(at: now)
         guard let record = recordHeld else {
             // Nothing can be said of a school whose record is not had.
-            return mySchoolModel(settled: recordTried && hold.settled(at: now))
+            return waitingModel(nil, settled: recordTried && hold.settled(at: now))
         }
         let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
         let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now)
@@ -812,13 +882,13 @@ public struct LiveRun {
             if case .posted = early.lead {
                 return early
             }
-            return model
+            return waitingModel(record, settled: false)
         case .nothing:
             // What is held is of before the app was away: it says nothing of the day yet.
-            return heldFromBefore.isEmpty ? model : mySchoolModel(settled: false)
+            return heldFromBefore.isEmpty ? model : waitingModel(record, settled: false)
         case .cantReach:
-            // The record of the new directory is on its way for the first time.
-            return stale && recordFailures == 0 ? mySchoolModel(settled: false) : model
+            // Or the record of the new directory is on its way for the first time.
+            return waitingModel(record, settled: !(stale && recordFailures == 0))
         case .posted, .chance, .other, .held:
             return model
         }
@@ -840,7 +910,7 @@ public struct LiveRun {
         if let read = recordOnWay {
             waits.append(left(of: read, at: now))
         } else if recordPart(wanted) != nil {
-            waits.append(recordNext?.left(at: now) ?? 0)
+            waits.append(max(recordNext?.left(at: now) ?? 0, opensIn(KeptItem.record(wanted), at: now)))
         }
         if !hold.settled(at: now), let left = hold.untilSettled(at: now) {
             waits.append(left)

@@ -10,38 +10,32 @@ final class LiveRunTests: XCTestCase {
 
     // The made-up files -------------------------------------------------------------------------
 
-    private static let edition: Object = ["generated_on": "2026-09-24", "schools": 6, "districts": 2]
-    private static let nextEdition: Object = ["generated_on": "2026-12-01", "schools": 6, "districts": 2]
+    static let edition: Object = ["generated_on": "2026-09-24", "schools": 6, "districts": 2]
+    static let nextEdition: Object = ["generated_on": "2026-12-01", "schools": 6, "districts": 2]
     static let newYork = Data("America/New_York".utf8)
     /// 2027-01-12T11:55:00Z: 6:55 AM in New York, 5:55 AM in Chicago.
     static let start: Int64 = parseInstant("2027-01-12T11:55:00Z") ?? 0
 
+    private let files = RunFiles()
+
     private func tour(_ name: String, _ part: String) throws -> Object {
-        let file = try XCTUnwrap(JSONSerialization.jsonObject(with: FixtureFile.data("tour/\(name).json")) as? Object)
-        return try XCTUnwrap(file[part] as? Object)
+        return try files.tour(name, part)
     }
 
     private func bytes(_ file: Object) -> Data {
-        return (try? JSONSerialization.data(withJSONObject: file)) ?? Data()
+        return files.bytes(file)
     }
 
-    /// The site's list for a directory.
     private func list(_ edition: Object = edition) -> Data {
-        return bytes(["schema_version": 1, "directory": edition, "files": ["schools/details/index.json": "schools/details/index.0123456789.json"]])
+        return files.list(edition)
     }
 
     private func index(_ edition: Object = edition) -> Data {
-        return bytes(["schema_version": 1, "directory": edition, "shards": 1, "first_ids": ["000000000001"], "files": ["0.0123456789.json"]])
+        return files.index(edition)
     }
 
-    /// The shard of the first `count` schools: each closed or not by the closings file's places.
     private func shard(_ edition: Object = edition, ids: [String] = ["000000000001", "000000000002"]) -> Data {
-        let names = ["000000000001": "Synthetic Elementary School A", "000000000002": "Synthetic Middle School B"]
-        let rows: [[Any]] = ids.map { id in
-            [id, names[id] ?? "Synthetic Academy D", 0, 0, "0000001", "Synthetic District One", NSNull(), NSNull(), "GA", NSNull(), NSNull(), "06", "08", NSNull(), NSNull(), [Any]()]
-        }
-        let shown: [[Any]] = ids.map { [names[$0] ?? "Synthetic Academy D", "Synthetic District One"] }
-        return bytes(["schema_version": 1, "directory": edition, "first": 0, "rows": rows, "shown": shown])
+        return files.shard(edition, ids: ids)
     }
 
     // The world the run is driven in ------------------------------------------------------------
@@ -108,8 +102,31 @@ final class LiveRunTests: XCTestCase {
         }
     }
 
+    /// The phone's copies, which outlive a run of the app (KeptRunTests), as the kit's one keeper of
+    /// them does: each whole or not there at all.
+    final class Phone {
+        var files: [KeptItem: Data] = [:]
+        /// How long the phone takes to read one.
+        var opens: Int64 = 10
+
+        func read(_ item: KeptItem) -> KeptBrought? {
+            guard let data = files[item] else {
+                return nil
+            }
+            guard let brought = KeptCopy.open(data, as: item)?.decode() else {
+                files[item] = nil
+                return nil
+            }
+            return brought
+        }
+    }
+
     /// A run with its clock, its network and a note of every read it asked for.
     final class World {
+        /// The copies kept on the phone; none where nothing is kept.
+        var phone: Phone?
+        private var opening: [(at: Int64, item: KeptItem)] = []
+        private var shown: HomeSchool?
         var run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil))
         /// The clock that only moves forward, from 0, and how far the wall clock is from it.
         private(set) var now: Int64 = 0
@@ -128,7 +145,7 @@ final class LiveRunTests: XCTestCase {
         private(set) var tagged: [(name: String, at: Int64)] = []
         private(set) var step = RootedStep(requests: [], stops: [], model: nil, wake: nil)
         /// The answers on their way: how each begins, and how it ends.
-        private var coming: [(at: Int64, request: LiveRequest, head: LiveHead?, end: LiveEnd?)] = []
+        private var coming: [(at: Int64, request: LiveRequest, head: LiveHead?, end: LiveEnd?, body: Data?)] = []
         /// The requests with no end yet.
         private var open: [Int: String] = [:]
         /// What `ended` said of each file's last answer.
@@ -172,6 +189,17 @@ final class LiveRunTests: XCTestCase {
             return asked.filter { $0.name == name }.map { $0.at }
         }
 
+        /// Shows a school as the kit does, the phone's copies of it read first.
+        func show(_ school: HomeSchool?) {
+            run.show(school)
+            if let next = school, next != shown, let phone = phone {
+                let items = LiveRunTests.kept(next, isFirst: shown == nil)
+                run.opens(items, at: moment)
+                opening += items.map { (now + phone.opens, $0) }
+            }
+            shown = school
+        }
+
         func look() {
             steps += 1
             step = run.step(at: moment, zone: LiveRunTests.newYork)
@@ -198,15 +226,18 @@ final class LiveRunTests: XCTestCase {
                 }
                 let reply = (request.place == .second ? second[file] : replies[name] ?? replies[name.replacingOccurrences(of: " again", with: "")]) ?? Reply()
                 if let place = request.place, let head = reply.says.head(at: place) {
-                    coming.append((now + (reply.begins ?? reply.after), request, head, nil))
+                    coming.append((now + (reply.begins ?? reply.after), request, head, nil, nil))
                 }
                 var end = LiveEnd.failed
+                var body: Data?
                 switch reply.says {
                 case .file(let data):
+                    body = data
                     end = ask.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
                 case .fresh(var object):
                     object["generated_at"] = World.instant(moment.wall - 60_000)
                     let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+                    body = data
                     end = ask.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
                 case .unchanged:
                     end = LiveEnd.unchanged
@@ -217,7 +248,7 @@ final class LiveRunTests: XCTestCase {
                 case .never, .stalls:
                     continue
                 }
-                coming.append((now + reply.after, request, nil, end))
+                coming.append((now + reply.after, request, nil, end, body))
             }
             if let wake = step.wake {
                 XCTAssertGreaterThan(wake, 0)
@@ -231,11 +262,15 @@ final class LiveRunTests: XCTestCase {
             while true {
                 let answer = coming.map { $0.at }.min()
                 let wake = step.wake.map { now + $0 }
-                guard let next = [answer, wake].compactMap({ $0 }).min(), next <= end else {
+                guard let next = [answer, wake, opening.map { $0.at }.min()].compactMap({ $0 }).min(), next <= end else {
                     break
                 }
                 now = max(now, next)
-                for (_, request, head, end) in coming.filter({ $0.at <= now }) where open[request.id] != nil {
+                for (_, item) in opening.filter({ $0.at <= now }) {
+                    run.opened(item, phone?.read(item), at: moment)
+                }
+                opening.removeAll { $0.at <= now }
+                for (_, request, head, end, body) in coming.filter({ $0.at <= now }) where open[request.id] != nil {
                     // As the kit does: the beginning of an answer is a step only where it decides one.
                     if let begun = head, run.answered(request, begun, at: moment) {
                         look()
@@ -243,6 +278,9 @@ final class LiveRunTests: XCTestCase {
                     if let how = end, open[request.id] != nil {
                         open[request.id] = nil
                         stands[World.name(of: request.ask)] = run.ended(request, how, at: moment)
+                        if let phone = phone, let data = body, let copy = run.copy(of: data, from: request, at: moment) {
+                            phone.files[copy.item] = copy.sealed()
+                        }
                     }
                 }
                 coming.removeAll { $0.at <= now }
@@ -266,23 +304,18 @@ final class LiveRunTests: XCTestCase {
         }
     }
 
+    /// The copies the kit reads as a school is shown.
+    static func kept(_ school: HomeSchool, isFirst: Bool) -> [KeptItem] {
+        return [KeptItem.record(school)]
+    }
+
     /// A world where every file answers: Synthetic Middle School B closed today.
     private func closedWorld() throws -> World {
-        let world = World()
-        world.replies = [
-            "closings": Reply(says: .file(bytes(try tour("tour-closed", "closings")))),
-            "predictions": Reply(after: 300, says: .file(bytes(try tour("tour-chance", "predictions")))),
-            "season": Reply(says: .file(bytes(try tour("tour-closed", "season")))),
-            "list": Reply(says: .file(list())),
-            "index": Reply(says: .file(index())),
-            "shard 000000000001": Reply(says: .file(shard())),
-            "shard 000000000002": Reply(says: .file(shard())),
-        ]
-        return world
+        return try files.closedWorld()
     }
 
     private func school(_ id: String) throws -> HomeSchool {
-        return try XCTUnwrap(HomeSchool.from(Data(id.utf8)))
+        return try files.school(id)
     }
 
     private func isCantReach(_ model: MySchoolModel?) -> Bool {
@@ -1368,5 +1401,55 @@ final class LiveRunTests: XCTestCase {
         // Its own late failure takes nothing away.
         XCTAssertFalse(run.ended(first, .failed, at: at(22_000)))
         XCTAssertNotNil(run.closings)
+    }
+}
+
+/// The made-up files a run is driven with, and the world where every one of them answers.
+struct RunFiles {
+    func tour(_ name: String, _ part: String) throws -> LiveRunTests.Object {
+        let file = try XCTUnwrap(JSONSerialization.jsonObject(with: FixtureFile.data("tour/\(name).json")) as? LiveRunTests.Object)
+        return try XCTUnwrap(file[part] as? LiveRunTests.Object)
+    }
+
+    func bytes(_ file: LiveRunTests.Object) -> Data {
+        return (try? JSONSerialization.data(withJSONObject: file)) ?? Data()
+    }
+
+    /// The site's list for a directory.
+    func list(_ edition: LiveRunTests.Object = LiveRunTests.edition) -> Data {
+        return bytes(["schema_version": 1, "directory": edition, "files": ["schools/details/index.json": "schools/details/index.0123456789.json"]])
+    }
+
+    func index(_ edition: LiveRunTests.Object = LiveRunTests.edition) -> Data {
+        return bytes(["schema_version": 1, "directory": edition, "shards": 1, "first_ids": ["000000000001"], "files": ["0.0123456789.json"]])
+    }
+
+    /// The shard of the first `count` schools: each closed or not by the closings file's places.
+    func shard(_ edition: LiveRunTests.Object = LiveRunTests.edition, ids: [String] = ["000000000001", "000000000002"]) -> Data {
+        let names = ["000000000001": "Synthetic Elementary School A", "000000000002": "Synthetic Middle School B"]
+        let rows: [[Any]] = ids.map { id in
+            [id, names[id] ?? "Synthetic Academy D", 0, 0, "0000001", "Synthetic District One", NSNull(), NSNull(), "GA", NSNull(), NSNull(), "06", "08", NSNull(), NSNull(), [Any]()]
+        }
+        let shown: [[Any]] = ids.map { [names[$0] ?? "Synthetic Academy D", "Synthetic District One"] }
+        return bytes(["schema_version": 1, "directory": edition, "first": 0, "rows": rows, "shown": shown])
+    }
+
+    /// A world where every file answers: Synthetic Middle School B closed today.
+    func closedWorld() throws -> LiveRunTests.World {
+        let world = LiveRunTests.World()
+        world.replies = [
+            "closings": LiveRunTests.Reply(says: .file(bytes(try tour("tour-closed", "closings")))),
+            "predictions": LiveRunTests.Reply(after: 300, says: .file(bytes(try tour("tour-chance", "predictions")))),
+            "season": LiveRunTests.Reply(says: .file(bytes(try tour("tour-closed", "season")))),
+            "list": LiveRunTests.Reply(says: .file(list())),
+            "index": LiveRunTests.Reply(says: .file(index())),
+            "shard 000000000001": LiveRunTests.Reply(says: .file(shard())),
+            "shard 000000000002": LiveRunTests.Reply(says: .file(shard())),
+        ]
+        return world
+    }
+
+    func school(_ id: String) throws -> HomeSchool {
+        return try XCTUnwrap(HomeSchool.from(Data(id.utf8)))
     }
 }

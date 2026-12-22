@@ -27,7 +27,7 @@
 // seen run past its timeout is counted ended from then on (`giveUp`), so a wall clock set back
 // after a jump ahead does not bring the loading back.
 //
-// Memory only (LR-7): nothing here is kept past the app's life. All of it is a function of
+// Nothing here is kept past the app's life (what is, is State/KeptRules.swift's). All of it is a function of
 // the reads and the moments it is told, on the phone's two clocks (`LiveMoment`): no clock is
 // read here. Held by fake clocks (MySchoolReadsTests). Not public: State/LiveRun.swift keeps one.
 

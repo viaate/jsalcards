@@ -47,6 +47,10 @@ final class LiveSchool: ObservableObject {
     private var onWay: [Int: Task<Void, Never>] = [:]
     /// The sleep until the next step.
     private var sleeping: Task<Void, Never>?
+    /// The copies the phone keeps, for the school chosen alone.
+    private let phone = KeptFiles()
+    /// The school last shown.
+    private var shown: HomeSchool?
     /// The watch of the phone's network, from the first school on.
     private var watching: Task<Void, Never>?
 
@@ -57,9 +61,35 @@ final class LiveSchool: ObservableObject {
     /// The school to show; nil for none, and then nothing is read.
     func show(_ school: HomeSchool?) {
         run.show(school)
-        if school != nil {
+        if let next = school {
             watchNetwork()
+            if next != shown {
+                open([KeptItem.record(next)])
+            }
         }
+        shown = school
+        look()
+    }
+
+    /// The schools now saved: the copy of any other's record is deleted.
+    func saved(_ schools: [HomeSchool]) {
+        phone.keepOnly(schools)
+    }
+
+    /// Reads copies the phone kept; what each brings is a step of its own.
+    private func open(_ items: [KeptItem]) {
+        run.opens(items, at: LiveSchool.moment())
+        for item in items {
+            let reading: Task<KeptBrought?, Never> = phone.read(item)
+            Task { [weak self] in
+                let brought: KeptBrought? = await reading.value
+                self?.opened(item, brought)
+            }
+        }
+    }
+
+    private func opened(_ item: KeptItem, _ brought: KeptBrought?) {
+        run.opened(item, brought, at: LiveSchool.moment())
         look()
     }
 
@@ -129,6 +159,9 @@ final class LiveSchool: ObservableObject {
         }
         if directory != run.directory {
             directory = run.directory
+            if let lost = directory.lost {
+                phone.erase(KeptItem.record(lost))
+            }
         }
     }
 
@@ -178,6 +211,9 @@ final class LiveSchool: ObservableObject {
         if stands, case .live(let file, _) = request.source {
             tags[file] = answer.tag
         }
+        if let body = answer.body, let copy = run.copy(of: body, from: request, at: LiveSchool.moment()) {
+            phone.write(copy)
+        }
         look()
     }
 
@@ -206,13 +242,15 @@ final class LiveSchool: ObservableObject {
     private struct Answer: Sendable {
         let end: LiveEnd
         let tag: LiveFetcher.Tag?
+        /// The bytes the host sent, to keep where they are taken.
+        var body: Data?
     }
 
     /// What a read of a live file came to, its bytes read and checked.
     private nonisolated static func answer(_ read: LiveFetcher.Answer, to request: LiveRequest) async -> Answer {
         switch read {
         case .file(let data, let given):
-            return Answer(end: await LiveSchool.decoded(data, for: request), tag: given)
+            return Answer(end: await LiveSchool.decoded(data, for: request), tag: given, body: data)
         case .unchanged:
             return Answer(end: LiveEnd.unchanged, tag: nil)
         case .tooMany:
@@ -236,7 +274,7 @@ final class LiveSchool: ObservableObject {
             guard let data = await site.read(name, within: request.seconds) else {
                 return Answer(end: LiveEnd.failed, tag: nil)
             }
-            return Answer(end: await LiveSchool.decoded(data, for: request), tag: nil)
+            return Answer(end: await LiveSchool.decoded(data, for: request), tag: nil, body: data)
         }
     }
 

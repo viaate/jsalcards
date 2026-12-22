@@ -30,7 +30,9 @@
 //       Foundation; in the kit and the app, the device's clock and zone read anywhere but in
 //       Net/DeviceClock.swift and there in any but its three forms, and the network named
 //       anywhere but in Net/LiveFetcher.swift, Net/SiteFetcher.swift and, for the system's one
-//       monitor of it, Net/PhoneOnline.swift (and the tour's guard, (g)); the live fetcher may
+//       monitor of it, Net/PhoneOnline.swift (and the tour's guard, (g)), and the disk anywhere but
+//       in Net/KeptFiles.swift, and there other than as copies of public files, in one folder left
+//       out of the backup (net.kept); the live fetcher may
 //       reach only an address SnowlightCore made for one of the three live files the site reads,
 //       at the two live roots the site's build names (all held to the site's own files) or at a
 //       root the site's list names that passes the site's rule for one, and the site's fetcher
@@ -288,6 +290,8 @@ const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "S
  */
 const NET_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Net/';
 const DEVICE_CLOCK = `${NET_DIR}DeviceClock.swift`;
+/** (c) The one file that touches the disk (rule net.kept, below). */
+const KEPT_FILES = `${NET_DIR}KeptFiles.swift`;
 const LIVE_FETCHER = `${NET_DIR}LiveFetcher.swift`;
 /** (c) Route step 11 (R36): the site's own files, read below its data folder; the loop that reads; the network's own word. */
 const SITE_FETCHER = `${NET_DIR}SiteFetcher.swift`;
@@ -302,12 +306,76 @@ const SCHOOL_RECORDS = `${NET_DIR}SchoolRecords.swift`;
  */
 const NET_IMPORTS = new Map([
   [LIVE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
+  [KEPT_FILES, new Set(['Foundation', 'SnowlightCore'])],
   [SITE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
   [LIVE_SCHOOL, new Set(['Combine', 'Foundation', 'SnowlightCore'])],
   [SCHOOL_RECORDS, new Set(['Foundation', 'SnowlightCore'])],
   [PHONE_ONLINE, new Set(['Foundation', 'Network'])],
 ]);
 const NET_IMPORTS_OTHER = new Set(['Foundation']);
+/**
+ * (c) The one file that touches the disk (lead ruling R39), and how (rule net.kept): one folder, made
+ * by SnowlightCore's name for it and left out of the backup; a copy read from it, a copy written whole
+ * or not at all, and copies deleted, each by the name SnowlightCore gives it. What is written is a
+ * `KeptCopy` alone, which only SnowlightCore makes, of a public file's own bytes: never a list of
+ * schools, a place or a time of use. Only Net/LiveSchool.swift makes one of these (net.caller).
+ */
+/** What a view may not read that this file reads, in the forms below. */
+const KEPT_READS = new Set(['the file system', 'a URL, whose parts are text']);
+const FORM_KEPT_SUPPORT = /let\s+supports\s*:\s*\[\s*URL\s*\]\s*=\s*FileManager\s*\.\s*default\s*\.\s*urls\s*\(\s*for\s*:\s*\.\s*applicationSupportDirectory\s*,\s*in\s*:\s*\.\s*userDomainMask\s*\)/;
+const FORM_KEPT_FOLDER = /private\s+nonisolated\s+static\s+func\s+folder\s*\(\s*\)\s*->\s*URL\s*\?/;
+const FORM_KEPT_MADE = /FileManager\s*\.\s*default\s*\.\s*createDirectory\s*\(\s*at\s*:\s*folder\s*,\s*withIntermediateDirectories\s*:\s*true\s*\)/;
+const FORM_KEPT_ERASED = /FileManager\s*\.\s*default\s*\.\s*removeItem\s*\(\s*at\s*:\s*item\s*\.\s*file\s*\(\s*in\s*:\s*folder\s*\)\s*\)/;
+const FORM_KEPT_LISTED = /FileManager\s*\.\s*default\s*\.\s*contentsOfDirectory\s*\(\s*at\s*:\s*folder\s*,\s*includingPropertiesForKeys\s*:\s*nil\s*\)/;
+const FORM_KEPT_READ = /Data\s*\(\s*contentsOf\s*:\s*item\s*\.\s*file\s*\(\s*in\s*:\s*folder\s*\)\s*\)/;
+const FORM_KEPT_WRITTEN = /copy\s*\.\s*sealed\s*\(\s*\)\s*\.\s*write\s*\(\s*to\s*:\s*copy\s*\.\s*item\s*\.\s*file\s*\(\s*in\s*:\s*folder\s*\)\s*,\s*options\s*:\s*\.\s*atomic\s*\)/;
+const FORM_KEPT_UNBACKED = /var\s+values\s*=\s*URLResourceValues\s*\(\s*\)\s*values\s*\.\s*isExcludedFromBackup\s*=\s*true\s+try\s+folder\s*\.\s*setResourceValues\s*\(\s*values\s*\)/;
+const KEPT_FORMS = [
+  {
+    name: /(?<![A-Za-z0-9_])FileManager(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_KEPT_SUPPORT, FORM_KEPT_MADE, FORM_KEPT_ERASED, FORM_KEPT_LISTED], count: [4, 4],
+    what: 'the file system asked for four things: Application Support, its one folder made, that folder listed, and a copy in it deleted by the name SnowlightCore gives it',
+    breaks: [
+      ['.applicationSupportDirectory', '.documentDirectory'],
+      ['removeItem(at: item.file(in: folder))', 'removeItem(at: folder)'],
+      ['    private nonisolated static func taken(', '    private nonisolated static func size() -> Int {\n        (try? FileManager.default.subpathsOfDirectory(atPath: ""))?.count ?? 0\n    }\n    private nonisolated static func taken(', 'another folder read'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])URL(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_KEPT_SUPPORT, FORM_KEPT_FOLDER], count: [2, 2],
+    what: 'no address made or taken: its one folder is SnowlightCore\'s (private nonisolated static func folder() -> URL?)',
+    breaks: [
+      ['    private nonisolated static func folder() -> URL? {\n', '    private nonisolated static func folder() -> URL? {\n        return URL(fileURLWithPath: NSTemporaryDirectory())\n'],
+      ['    func write(_ copy: KeptCopy) {\n', '    func write(_ copy: KeptCopy, to other: URL) {\n'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])(?:contentsOf|Data)(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_KEPT_READ], count: [2, 2],
+    what: 'bytes only as a copy is read (Data(contentsOf: item.file(in: folder)))',
+    breaks: [
+      ['Data(contentsOf: item.file(in: folder))', 'Data(contentsOf: folder)'],
+      ['    func write(_ copy: KeptCopy) {\n', '    func write(_ bytes: Data, for copy: KeptCopy) {\n'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])(?:write\s*\(\s*(?:to|toFile)|options)(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_KEPT_WRITTEN], count: [2, 2],
+    what: 'one write, of a sealed copy, whole or not at all (copy.sealed().write(to: copy.item.file(in: folder), options: .atomic))',
+    breaks: [
+      ['options: .atomic', 'options: .withoutOverwriting'],
+      ['try copy.sealed().write(', 'try DeviceClock.zone().write('],
+      ['            try copy.sealed()', '            try saved.description.data(using: .utf8)?.write(to: copy.item.file(in: folder))\n            try copy.sealed()', 'the saved schools written beside the copy'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])(?:isExcludedFromBackup|URLResourceValues|setResourceValues)(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_KEPT_UNBACKED], count: [3, 3],
+    what: "its folder left out of the phone's backup (var values = URLResourceValues(), values.isExcludedFromBackup = true, try folder.setResourceValues(values))",
+    breaks: [['isExcludedFromBackup = true', 'isExcludedFromBackup = false']],
+  },
+];
+const KEPT_NEVER = [
+  [/(?<![A-Za-z0-9_])(?:DeviceClock|SchoolStore|PhoneLocation|CLLocation[A-Za-z]*)(?![A-Za-z0-9_])/, "the phone's clock, the list of schools or the place of the phone, none of which a copy holds", ['            try copy.sealed()', '            _ = DeviceClock.wall()\n            try copy.sealed()']],
+  [/(?<![A-Za-z0-9_])(?:appendingPathComponent|appending|deletingLastPathComponent|JSONEncoder|PropertyListEncoder|NSKeyedArchiver)(?![A-Za-z0-9_])/, 'a name or a form of its own for what is kept (SnowlightCore gives both)', ['contentsOfDirectory(at: folder,', 'contentsOfDirectory(at: folder.deletingLastPathComponent(),']],
+];
+const FORM_KEPT_FILES_MADE = /private\s+let\s+phone\s*=\s*KeptFiles\s*\(\s*\)/;
 /** The one monitor Net/PhoneOnline.swift makes, and the one thing it asks of a path (rule net.online). */
 const FORM_MONITOR = /let\s+monitor\s*=\s*NWPathMonitor\s*\(\s*\)/;
 const FORM_MONITOR_PATH = /monitor\s*\.\s*pathUpdateHandler\s*=\s*\{\s*path\s+in\s+continuation\s*\.\s*yield\s*\(\s*path\s*\.\s*status\s*!=\s*\.\s*unsatisfied\s*\)\s*\}/;
@@ -676,7 +744,7 @@ const SITE_FETCHER_NEVER = [
  * makes a request.
  */
 const LIVE_FETCHER_NAME = /(?<![A-Za-z0-9_])LiveFetcher(?![A-Za-z0-9_])/;
-const READERS_NAME = /(?<![A-Za-z0-9_])(?:LiveFetcher|SiteFetcher|LiveSchool|SchoolRecords|PhoneOnline)(?![A-Za-z0-9_])/;
+const READERS_NAME = /(?<![A-Za-z0-9_])(?:LiveFetcher|SiteFetcher|LiveSchool|SchoolRecords|PhoneOnline|KeptFiles)(?![A-Za-z0-9_])/;
 const RECORDS_NAME = /(?<![A-Za-z0-9_])SchoolRecords(?![A-Za-z0-9_])/;
 const FORM_RECORDS_MADE = /private\s+let\s+records\s*=\s*SchoolRecords\s*\(\s*\)/;
 const FORM_RECORDS_START = /records\s*\.\s*start\s*\(\s*site\s*:\s*site\s*\)/;
@@ -1567,6 +1635,7 @@ function checkTree(files, banned) {
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
         if (STORE_FILES.has(path) && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
+        if (path === KEPT_FILES && KEPT_READS.has(what)) continue;
         if (path === PHONE_SETTINGS && (what === URL_NAME || what === 'UIApplication')) continue;
         if (path === DEVICE_CLOCK) {
           for (const found of matches(swift.code, pattern)) {
@@ -1599,6 +1668,7 @@ function checkTree(files, banned) {
       if (path === LIVE_FETCHER) checkLiveFetcher(path, swift, hit);
       else if (path === SITE_FETCHER) checkSiteFetcher(path, swift, hit);
       else if (path === PHONE_ONLINE) checkPhoneOnline(path, swift, hit);
+      else if (path === KEPT_FILES) checkKeptFiles(path, swift, hit);
       else if (path === MAP_ENGINE) checkMapEngine(path, swift, hit);
       else if (path === MAP_NAMES || path === MAP_RESOURCES) checkMapLinks(path, swift, hit);
       else if (path === PHONE_SETTINGS) checkPhoneSettings(path, swift, hit);
@@ -2000,6 +2070,12 @@ function checkPhoneOnline(path, swift, hit) {
   ], [], 'net.online', hit);
 }
 
+/** (c) Net/KeptFiles.swift: the phone's copies, and nothing else of the disk or the network (rule net.kept). */
+function checkKeptFiles(path, swift, hit) {
+  checkNetwork(path, swift, 'view.network', hit);
+  checkForms(path, swift, KEPT_FORMS, KEPT_NEVER, 'net.kept', hit);
+}
+
 /** (c) Who names, makes and starts the readers (rule net.caller). */
 function checkCallers(path, swift, hit) {
   const code = swift.code;
@@ -2021,6 +2097,7 @@ function checkCallers(path, swift, hit) {
   }
   if (path !== LIVE_FETCHER && path !== LIVE_SCHOOL) never(LIVE_FETCHER_NAME, 'the live fetcher named outside its own file and Net/LiveSchool.swift, the one that reads through it');
   if (path === LIVE_SCHOOL) once(makes('LiveFetcher'), FORM_LIVE_MADE, 'the one live fetcher (private let live = LiveFetcher())');
+  if (path === LIVE_SCHOOL) once(makes('KeptFiles'), FORM_KEPT_FILES_MADE, "the one keeper of the phone's copies (private let phone = KeptFiles())");
   if (path === LIVE_SCHOOL) return;
   if (path === MAP_FEED) {
     once(RECORDS_NAME, FORM_RECORDS_MADE, 'the one reader of the other schools\' records (private let records = SchoolRecords())');
@@ -2028,6 +2105,7 @@ function checkCallers(path, swift, hit) {
   } else if (path !== SCHOOL_RECORDS) {
     never(RECORDS_NAME, 'the reader of the other schools\' records named outside its own file and Map/MapFeed.swift, which makes and starts the one there is');
   }
+  if (path !== KEPT_FILES) never(/(?<![A-Za-z0-9_])KeptFiles(?![A-Za-z0-9_])/, "the keeper of the phone's copies named outside its own file and Net/LiveSchool.swift");
   if (path === ROOT_VIEW) {
     once(makes('SiteFetcher'), /let\s+reader\s*=\s*SiteFetcher\s*\(\s*\)/, 'the one site fetcher (let reader = SiteFetcher())');
     once(makes('LiveSchool'), /_live\s*=\s*StateObject\s*\(\s*wrappedValue\s*:\s*LiveSchool\s*\(\s*site\s*:\s*reader\s*\)\s*\)/, 'the one live school (_live = StateObject(wrappedValue: LiveSchool(site: reader)))');
@@ -3119,7 +3197,50 @@ const SITE_FETCHER_CLEAN = [
   '',
 ].join('\n');
 const PHONE_ONLINE_CLEAN = 'import Foundation\nimport Network\nenum PhoneOnline {\n    static func changes() -> AsyncStream<Bool> {\n        AsyncStream<Bool> { continuation in\n            let monitor = NWPathMonitor()\n            monitor.pathUpdateHandler = { path in\n                continuation.yield(path.status != .unsatisfied)\n            }\n            continuation.onTermination = { _ in\n                monitor.cancel()\n            }\n            monitor.start(queue: DispatchQueue.main)\n        }\n    }\n}\n';
-const LIVE_SCHOOL_CLEAN = 'import Combine\nimport Foundation\nimport SnowlightCore\n@MainActor\nfinal class LiveSchool: ObservableObject {\n    private let site: SiteFetcher\n    private let live = LiveFetcher()\n    private var tags: [LiveFile: LiveFetcher.Tag] = [:]\n    init(site: SiteFetcher) {\n        self.site = site\n    }\n    func watch() async {\n        for await online in PhoneOnline.changes() {\n            front(online)\n        }\n    }\n}\n';
+const KEPT_FILES_CLEAN = [
+  'import Foundation',
+  'import SnowlightCore',
+  '@MainActor',
+  'final class KeptFiles {',
+  '    func write(_ copy: KeptCopy) {',
+  '        next { KeptFiles.put(copy) }',
+  '    }',
+  '    private nonisolated static func folder() -> URL? {',
+  '        let supports: [URL] = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)',
+  '        return supports.first.map { KeptItem.folder(in: $0) }',
+  '    }',
+  '    private nonisolated static func taken(_ item: KeptItem) -> KeptBrought? {',
+  '        guard let folder = KeptFiles.folder(), let data = try? Data(contentsOf: item.file(in: folder)) else {',
+  '            return nil',
+  '        }',
+  '        return KeptCopy.open(data, as: item)?.decode()',
+  '    }',
+  '    private nonisolated static func put(_ copy: KeptCopy) {',
+  '        guard var folder = KeptFiles.folder() else {',
+  '            return',
+  '        }',
+  '        do {',
+  '            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)',
+  '            var values = URLResourceValues()',
+  '            values.isExcludedFromBackup = true',
+  '            try folder.setResourceValues(values)',
+  '            try copy.sealed().write(to: copy.item.file(in: folder), options: .atomic)',
+  '        } catch {',
+  '            KeptFiles.drop([copy.item])',
+  '        }',
+  '    }',
+  '    private nonisolated static func drop(_ items: [KeptItem]) {',
+  '        for item in items {',
+  '            try? FileManager.default.removeItem(at: item.file(in: folder))',
+  '        }',
+  '    }',
+  '    private nonisolated static func onPhone() -> [KeptItem] {',
+  '        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.compactMap { KeptItem(file: $0) } ?? []',
+  '    }',
+  '}',
+  '',
+].join('\n');
+const LIVE_SCHOOL_CLEAN = 'import Combine\nimport Foundation\nimport SnowlightCore\n@MainActor\nfinal class LiveSchool: ObservableObject {\n    private let site: SiteFetcher\n    private let live = LiveFetcher()\n    private let phone = KeptFiles()\n    private var tags: [LiveFile: LiveFetcher.Tag] = [:]\n    init(site: SiteFetcher) {\n        self.site = site\n    }\n    func watch() async {\n        for await online in PhoneOnline.changes() {\n            front(online)\n        }\n    }\n}\n';
 const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https://snowlightmap.com/data/"\npublic struct SiteFileName: Equatable {\n    public let address: URL\n    fileprivate init?(path: String) {\n        guard let address = URL(string: siteDataFolder + path) else {\n            return nil\n        }\n        self.address = address\n    }\n}\n';
 const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n          VITE_SNOWLIGHT_LIVE_FALLBACK: ${{ vars.SNOWLIGHT_LIVE_FALLBACK || ((vars.SNOWLIGHT_LIVE_ROOT == '' || vars.SNOWLIGHT_LIVE_ROOT == 'https://viaate.github.io/snowlight-live/v1/') && 'https://status.snowlightmap.com/api/live/v1/' || '') }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
@@ -3239,6 +3360,7 @@ const CLEAN = new Map([
   [SITE_FETCHER, SITE_FETCHER_CLEAN],
   [PHONE_ONLINE, PHONE_ONLINE_CLEAN],
   [LIVE_SCHOOL, LIVE_SCHOOL_CLEAN],
+  [KEPT_FILES, KEPT_FILES_CLEAN],
   [SITE_FILES, SITE_FILES_CLEAN],
   [LIVE_ADDRESS, LIVE_ADDRESS_CLEAN],
   [SCHOOL_LINK, SCHOOL_LINK_CLEAN],
@@ -3863,6 +3985,25 @@ SAMPLES.push(
   { name: "more asked of the phone's network in Net/PhoneOnline.swift", rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, 'path.status != .unsatisfied', 'path.status != .unsatisfied && !path.isExpensive')]] },
   { name: 'the path monitor in another file of Net/', rules: ['view.network'], files: [[NET_OTHER, 'import Foundation\nenum Other {\n    static let monitor = NWPathMonitor()\n}\n']] },
 );
+// (c) The phone's copies (rule net.kept): each form of Net/KeptFiles.swift broken in its clean sample, each
+// name it never holds, the disk in any other file, and a second keeper of them.
+for (const entry of KEPT_FORMS) {
+  for (const [old, made, said] of entry.breaks) {
+    SAMPLES.push({ name: `in Net/KeptFiles.swift, ${said ?? made.trim().split('\n').pop().trim()}`, rules: ['net.kept'], says: entry.what, files: [[KEPT_FILES, altered(KEPT_FILES_CLEAN, old, made)]] });
+  }
+}
+for (const [, what, [old, made]] of KEPT_NEVER) {
+  SAMPLES.push({ name: `in Net/KeptFiles.swift, ${made.trim().split('\n')[0].trim()}`, rules: ['net.kept'], says: what, files: [[KEPT_FILES, altered(KEPT_FILES_CLEAN, old, made)]] });
+}
+SAMPLES.push(
+  { name: 'a session in Net/KeptFiles.swift', rules: ['view.network'], files: [[KEPT_FILES, altered(KEPT_FILES_CLEAN, '            try copy.sealed()', '            _ = URLSession.shared\n            try copy.sealed()')]] },
+  { name: 'a print in Net/KeptFiles.swift', rules: ['net.log'], files: [[KEPT_FILES, altered(KEPT_FILES_CLEAN, '            try copy.sealed()', '            print(copy.item)\n            try copy.sealed()')]] },
+  { name: 'the settings store in Net/KeptFiles.swift', rules: ['view.device'], files: [[KEPT_FILES, altered(KEPT_FILES_CLEAN, '            try copy.sealed()', '            _ = UserDefaults.standard\n            try copy.sealed()')]] },
+  { name: 'a file written by another file of Net/', rules: ['view.device'], files: [[NET_OTHER, 'import Foundation\nenum Other {\n    static let files = FileManager.default\n}\n']] },
+  { name: "a second keeper of the phone's copies in Net/LiveSchool.swift", rules: ['net.caller'], files: [[LIVE_SCHOOL, altered(LIVE_SCHOOL_CLEAN, '    init(site', '    private let other = KeptFiles()\n    init(site')]] },
+  { name: "the keeper of the phone's copies made in a view", rules: ['net.caller'], files: [[VIEW, view('let phone = KeptFiles()')]] },
+  { name: "the keeper of the phone's copies named in a debug tour file", rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\n@MainActor let phone = KeptFiles()\n#endif\n']] },
+);
 // (c) Each form of Files/LiveAddress.swift, broken in its clean sample, and what else it may not hold.
 SAMPLES.push(
   { name: 'a third live root in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, 'struct LiveRoot:', 'private let third = "https://live.example.com/v1/"\nstruct LiveRoot:')]] },
@@ -3941,7 +4082,7 @@ const RULES = [
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
   'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'duo.window',
-  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online',
+  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept',
 ];
 
 /**
