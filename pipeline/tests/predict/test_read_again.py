@@ -132,6 +132,17 @@ def test_a_row_that_would_change_for_another_reason_is_counted_and_left(
     ("why", "changes"),
     [
         (learn.NO_TIMELINE, {"source": Source({DAY: lost_monday().timelines[DAY]})}),
+        (
+            learn.NO_TIMELINE,
+            {
+                "source": Source(
+                    {
+                        **lost_monday().timelines,
+                        MONDAY: lost_monday().timelines[MONDAY].model_copy(update={"final": False}),
+                    }
+                )
+            },
+        ),
         ("no record of the live reads", {"source": lost_monday(unread=[MONDAY])}),
         (learn.NO_CLASSES, {"snapshots": snapshots_for(DAY, WeatherClass.ADVISORY)}),
         (
@@ -163,6 +174,7 @@ def test_a_row_that_would_change_for_another_reason_is_counted_and_left(
 def test_a_day_that_cannot_be_read_again_keeps_its_labels_and_is_tried_again(
     why: str, changes: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    changes = dict(changes)
     old = old_labels(lost_monday(), ADVISORY, monkeypatch)
     if "cap" in changes:
         monkeypatch.setattr(learn, "READ_AGAIN_DAYS", changes.pop("cap"))
@@ -171,6 +183,16 @@ def test_a_day_that_cannot_be_read_again_keeps_its_labels_and_is_tried_again(
     assert done.store == old
     assert done.skipped[why] >= 1
     assert MONDAY not in done.days
+
+
+def test_a_day_out_of_reach_keeps_its_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = lost_monday()
+    old = old_labels(source, ADVISORY, monkeypatch)
+    short = SHORT.model_copy(
+        update={"learn": SHORT.learn.model_copy(update={"morning_reads_days": 2})}
+    )
+    done = read_again(old, source, config=short)
+    assert (done.days, done.store, done.skipped) == ([DAY], old, {})
 
 
 def test_a_slow_run_reads_one_day_again_and_leaves_the_rest_for_the_next(
@@ -245,7 +267,7 @@ def test_readings_that_do_not_read_or_are_of_another_rule_are_safe(
     # A later rule's labels are left alone by this code, and so is its list.
     source = lost_monday()
     old = old_labels(source, ADVISORY, monkeypatch)
-    later = Readings(schema_version=1, reading=READING + 1, days=(MONDAY,)).to_bytes()
+    later = Readings(schema_version=1, reading=READING + 1, days=()).to_bytes()
     host = Host()
     host.files.update({STORE: old.to_bytes(), READINGS: later})
     assert cli.learn_once(run_of(host, source)) == 0
@@ -282,3 +304,47 @@ def test_the_outlook_s_own_store_is_read_again_too(capsys: Any) -> None:
     made = LearnStore.from_bytes(host.files[f"v1/{RATES_STORE_PATH}"])
     assert did(made, day)["2900001"] == ("snow_warning", "closed")
     assert Readings.from_bytes(host.files[f"v1/{RATES_READING_PATH}"]).days == (day,)
+
+
+def test_a_slow_run_stops_at_the_minute_on_days_both_rules_read_alike(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kept: dict[int, Changes] = {0: [("05:00", CLOSED)], 1: [("05:00", CLOSED)]}
+    source = Source({MONDAY: timeline(kept, MONDAY), DAY: timeline(kept)})
+    old = old_labels(source, ADVISORY, monkeypatch)
+    monkeypatch.setattr(learn, "READ_AGAIN_SECONDS", -1.0)
+    done = read_again(old, source)
+    assert (done.days, done.skipped) == ([MONDAY], {learn.LEFT: 1})
+
+
+def test_an_old_day_that_does_not_read_never_stops_the_new_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = lost_monday()
+    old = old_labels(source, ADVISORY, monkeypatch)
+    monday = next(item for item in old.days if item.day == MONDAY)
+    host = Host()
+    host.files[STORE] = LearnStore(
+        schema_version=1, districts=old.districts, days=(monday,)
+    ).to_bytes()
+    read = source.timeline
+
+    def broken(day: date) -> Any:
+        if day == MONDAY:
+            raise ValueError("SYNTHETIC: the old day's file does not read")
+        return read(day)
+
+    monkeypatch.setattr(source, "timeline", broken)
+    assert cli.learn_once(run_of(host, source)) == 0
+    assert LearnStore.from_bytes(host.files[STORE]).labeled() == {MONDAY, DAY}
+    assert Readings.from_bytes(host.files[READINGS]).days == (DAY,)
+
+
+def test_a_store_already_read_again_whose_list_was_lost_counts_no_other_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = lost_monday()
+    once = read_again(old_labels(source, ADVISORY, monkeypatch), source)
+    twice = read_again(once.store, source)
+    assert (twice.changed, twice.after, twice.other) == (0, 0, 0)
+    assert twice.store == once.store

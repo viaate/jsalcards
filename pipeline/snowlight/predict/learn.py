@@ -66,6 +66,7 @@ the host as they were, and a learned file is read only when it validates and bui
 """
 
 import math
+import sqlite3
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -78,6 +79,7 @@ import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from snowlight.live.history import is_final
+from snowlight.live.publishers import PublishError
 from snowlight.output import dumps_json
 from snowlight.predict.anchor import Anchor
 from snowlight.predict.artifact import (
@@ -431,6 +433,9 @@ NO_TIMELINE: Final = "no final timeline of the day reached this run"
 NO_CLASSES: Final = "its weather classes are no longer held, or are of another directory"
 LEFT: Final = f"left for the next run (at most {READ_AGAIN_DAYS} days a run)"
 
+UNREAD: Final = (PublishError, sqlite3.Error, ValueError, OSError)
+"""What a read of an old day may raise: the day keeps its labels, and the new days are labeled."""
+
 type Told = dict[str, tuple[WeatherClass, str]]
 """One day's labeled districts: the class each was labeled under and what it did."""
 
@@ -449,7 +454,8 @@ class ReadAgain:
     """District-days of which only the day-after-a-closing mark moved: the day before changed."""
     other: int = 0
     """District-days that labeling the day today by the first rule would change (the record of
-    the reads has grown or lost days since). They stay as they were labeled."""
+    the reads has grown or lost days since) and this rule does not. They stay as they were
+    labeled."""
     skipped: dict[str, int] = field(default_factory=dict)
 
     def skip(self, why: str) -> None:
@@ -472,15 +478,16 @@ def read_again(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
     The day is labeled twice on what the record holds today, by the first rule and by this one,
     and only the districts the two label differently change in the store. The lists' usual size
     and the districts they carry come from the record as it stands, not as it stood when the day
-    was labeled, so a district the first rule itself would label differently today is counted
-    (:attr:`ReadAgain.other`) and left as it was. The next school day's day-after marks follow
-    a day whose closings changed. A day both rules read alike is read again without its record;
-    one that cannot be read (its timeline gone or of another directory, its classes or its record
-    no longer held, an excluded day) keeps its labels and is tried again while it is in reach."""
+    was labeled, so a district the first rule itself would label differently today, and this one
+    does not move, is counted (:attr:`ReadAgain.other`) and left as it was. The next school day's
+    day-after marks follow a day whose closings changed. A day both rules read alike is read again
+    without its record; one that cannot be read (its timeline gone or of another directory, its
+    classes or its record no longer held, a read that fails, an excluded day) keeps its labels and
+    is tried again while it is in reach, and never stops the new days."""
     done = ReadAgain(store)
     first = now.astimezone(UTC).date() - timedelta(days=config.learn.morning_reads_days)
     began = time.monotonic()
-    labeled = 0
+    labeled = looked = 0
     for day in sorted(store.labeled() - read):
         if day < first:
             continue
@@ -488,10 +495,19 @@ def read_again(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
             done.skip(EXCLUDED)
             continue
         late = time.monotonic() - began > READ_AGAIN_SECONDS
-        if labeled >= READ_AGAIN_DAYS or (labeled and late):
+        if labeled >= READ_AGAIN_DAYS or (looked and late):
             done.skip(LEFT)
             continue
-        timeline = source.timeline(day)
+        classes = _classes(snapshots, day, directory, config)
+        if all(found is None for found in classes):
+            done.skip(NO_CLASSES)
+            continue
+        looked += 1
+        try:
+            timeline = source.timeline(day)
+        except UNREAD as error:
+            done.skip(f"its timeline could not be read ({type(error).__name__})")
+            continue
         if timeline is None or not timeline.final:
             done.skip(NO_TIMELINE)
             continue
@@ -502,11 +518,10 @@ def read_again(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
         if lits[0] == lits[1]:
             done.days.append(day)
             continue
-        classes = _classes(snapshots, day, directory, config)
-        if all(found is None for found in classes):
-            done.skip(NO_CLASSES)
-            continue
-        morning = source.morning(day)
+        try:
+            morning = source.morning(day)
+        except UNREAD as error:
+            morning = f"its record could not be read ({type(error).__name__})"
         if isinstance(morning, str):
             done.skip(morning)
             continue
@@ -563,8 +578,8 @@ def _take(done: ReadAgain, day: date, was: Told, new: Told) -> None:
         for p in positions
     }
     stored = {leaid: (situation.weather, did) for leaid, (situation, did) in held.items()}
-    done.other += sum(stored.get(d) != was.get(d) for d in stored.keys() | was.keys())
     moved = {d for d in was.keys() | new.keys() if was.get(d) != new.get(d)}
+    done.other += sum(stored.get(d) != was.get(d) for d in (stored.keys() | was.keys()) - moved)
     changed = {d for d in moved if stored.get(d) != new.get(d)}
     if not changed:
         return

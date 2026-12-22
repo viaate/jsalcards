@@ -190,9 +190,13 @@ def test_the_minute_comes_from_the_labels_read_window_alone() -> None:
     late = LABELS.model_copy(update={"read_until": time(10, 0)})
     early = LABELS.model_copy(update={"read_until": time(8, 45)})
     day = timeline(
-        {0: [("06:00", CLOSED), ("09:45", None)], 1: [("09:00", CLOSED), ("12:00", None)]}
+        {
+            0: [("06:00", CLOSED), ("09:45", None)],
+            1: [("09:00", CLOSED), ("12:00", None)],
+            2: [("08:40", CLOSED), ("12:00", None)],
+        }
     )
-    for settings, kept in ((LABELS, {0, 1}), (late, {1}), (early, {0})):
+    for settings, kept in ((LABELS, {0, 1, 2}), (late, {1, 2}), (early, {0, 2})):
         assert set(lit_of(day, settings).statuses) == kept
         assert set(truth.last_shown(day, settings)) == kept
 
