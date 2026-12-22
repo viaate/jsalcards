@@ -6,8 +6,7 @@
 // here, no timer is set and nothing is fetched (the fetcher and the device's clocks come in
 // step 3, which also gives up a read on its way past its timeout). Held to the site by the
 // golden family newer.json and by fake clocks (LiveScheduleTests).
-//
-// Not public: nothing outside SnowlightCore reads it before M5.
+// The kit sees of it only the moment it makes and the files' names (State/LiveRun.swift asks).
 
 /// The site's pace, in milliseconds.
 enum LivePace {
@@ -81,15 +80,20 @@ func turnWait(_ turn: Int64?, now: Int64) -> Int64? {
 /// what the phone says the time is, which can be set back or jump ahead and goes on while the
 /// phone sleeps; and a clock that only moves forward, whatever the wall clock is set to (from
 /// any start: only how far it moved counts), which may stand still while the phone sleeps.
-struct LiveMoment: Equatable {
+public struct LiveMoment: Equatable, Sendable {
     /// The wall clock: the instant, as every model and file reads it.
     let wall: Int64
     /// The clock that only moves forward.
     let monotonic: Int64
+
+    public init(wall: Int64, monotonic: Int64) {
+        self.wall = wall
+        self.monotonic = monotonic
+    }
 }
 
 /// A file the screen reads.
-enum LiveFile: Equatable, Hashable, CaseIterable {
+public enum LiveFile: Equatable, Hashable, CaseIterable, Sendable {
     /// live/closings.json
     case closings
     /// predictions/latest.json
@@ -201,7 +205,13 @@ struct LiveSchedule: Equatable {
     /// season file keeps its own too: the site reads it only as a panel opens. A run of "too
     /// many" is kept: a 429 again stretches the closings file's period further.
     mutating func online() {
-        began[.closings] = nil
+        owe(.closings)
+    }
+
+    /// A file is owed a read at once, whatever is left of its period (State/LiveRun.swift: a
+    /// file never had, when the app comes back to the front or the phone back online).
+    mutating func owe(_ file: LiveFile) {
+        began[file] = nil
     }
 
     /// How long from `now` until the screen is next woken: for the next read due, or to show

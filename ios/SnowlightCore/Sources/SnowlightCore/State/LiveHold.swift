@@ -28,7 +28,7 @@
 //
 // Memory only (LR-7): nothing here is kept past the app's life. All of it is a function of
 // the reads and the moments it is told, on the phone's two clocks (`LiveMoment`): no clock is
-// read here. Held by fake clocks (MySchoolReadsTests). Not public: the kit wires it at step 11.
+// read here. Held by fake clocks (MySchoolReadsTests). Not public: State/LiveRun.swift keeps one.
 
 /// Where the screen's reads of the live files stand, as the My School model reads them.
 public struct LiveReads: Equatable, Sendable {
@@ -192,10 +192,12 @@ struct LiveHold: Equatable {
 
     /// The My School input at `now`: the files held, the school's zone the panel tells from
     /// them (`toldSchoolZone`), the viewer's zone, and where the reads stand. The moment the
-    /// model is told is the wall clock's, as every model reads it.
+    /// model is told is the wall clock's, as every model reads it. A closings file of another
+    /// directory than the record's says nothing of the school, not even that nothing is posted
+    /// for it, so it is had as none (an edition change, State/LiveRun.swift).
     mutating func input(school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment) -> MySchoolInput {
         var input = MySchoolInput(
-            closings: closings,
+            closings: closings.flatMap { sameStamp($0.directory, record.directory) ? $0 : nil },
             predictions: predictions,
             season: season,
             school: school,

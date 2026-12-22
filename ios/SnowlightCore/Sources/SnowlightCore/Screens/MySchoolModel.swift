@@ -417,6 +417,13 @@ private func liveTurn(_ state: UpdateState?, generatedAt: Int64, heldMs: Int64, 
     return byAge > now ? min(byHold, byAge) : byHold
 }
 
+/// The My School model for a school whose record is not had (State/LiveRun.swift): the shape of
+/// what is coming until the first reads have ended, then that the data cannot be reached.
+func mySchoolModel(settled: Bool) -> MySchoolModel {
+    let tabs = [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings]
+    return bareModel(tabs, settled ? MySchoolModel.Lead.cantReach(AppWords.cantReach) : MySchoolModel.Lead.loading)
+}
+
 /// The My School model for an input.
 public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     let record = input.record
