@@ -240,24 +240,29 @@ final class MapFeed: ObservableObject {
         let behind = MapHost(sources: sources, place: MapHost.Place.panel)
         forTab.show(live)
         behind.show(live)
-        forTab.tapped = { [weak self] spot, zoom in
-            self?.tap(at: spot, zoom: zoom, on: MapHost.Place.tab)
+        forTab.tapped = { [weak self] spot, zoom, model in
+            self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.tab)
         }
-        behind.tapped = { [weak self] spot, zoom in
-            self?.tap(at: spot, zoom: zoom, on: MapHost.Place.panel)
+        behind.tapped = { [weak self] spot, zoom, model in
+            self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.panel)
         }
+        cards.watch(behind)
         tab = forTab
         panel = behind
     }
 
     // A tap -------------------------------------------------------------------------------
 
-    /// A tap on one of the maps: the school it means, if any, opens its card. Where the map stands at
-    /// the home school, behind a panel, that one is left out: its marker is drawn there, over its page's
-    /// own map. On the whole country, behind Search, its light opens its card as any other's.
-    private func tap(at spot: MapPlace, zoom: Double, on page: MapHost.Place) {
-        let atSchool: Bool = page == MapHost.Place.panel && panel?.isAtSchool == true
-        cards.tap(live.tapped(at: spot, zoom: zoom, among: points, skipsHome: atSchool), on: page)
+    /// A tap on one of the maps: the one school it means opens its card, and one that could mean several
+    /// zooms the map in. Where the map stands at the home school, behind a panel, that one opens none:
+    /// its marker is drawn there, over its page's own map. On the whole country, behind Search, its light
+    /// opens its card as any other's.
+    private func tap(at spot: MapPlace, zoom: Double, model: MapModel, on page: MapHost.Place) {
+        guard let map = page == MapHost.Place.tab ? tab : panel else {
+            return
+        }
+        let atSchool: Bool = page == MapHost.Place.panel && map.isAtSchool
+        cards.take(live.tap(at: spot, zoom: zoom, among: points, on: model, skipsHome: atSchool), on: page, of: map)
     }
 
     /// What the open card asks for: the files now had, a school's record, and its ring on the map.

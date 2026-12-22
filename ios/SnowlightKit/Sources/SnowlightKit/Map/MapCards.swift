@@ -5,8 +5,12 @@
 // as for My School. A record that does not come is asked for again while the card is open, after 1
 // second, then twice as long each time, at most 30, as My School's is.
 //
-// One card at a time. A tap on another school changes it; a tap where no school is, its close
-// button, or leaving the page closes it. It is kept nowhere, and says nothing to anyone.
+// One card at a time. A tap on another school changes it; a tap where no school is, one that zooms the
+// map in toward several (lead ruling R38), its close button, or leaving the page closes it. It is kept
+// nowhere, and says nothing to anyone.
+//
+// What a tap does to the map behind the panels is told here too (`zoomed`), for what the pages draw over
+// it: the home school's marker, the pins of the schools found.
 
 import Combine
 import Foundation
@@ -23,6 +27,8 @@ final class MapCards: ObservableObject {
     }
 
     @Published private(set) var open: Open?
+    /// Where a tap has zoomed the map behind the panels in to; nil while it stands where its page has it.
+    @Published private(set) var zoomed: MapZoomed?
 
     /// The files the card stands on and the moment it is; nil while there is none to ask.
     var input: (() -> MapCardInput?)?
@@ -31,17 +37,53 @@ final class MapCards: ObservableObject {
     /// Draws the ring round the school of a map, or takes it away.
     var ring: ((MapHost.Place, MapPlace?) -> Void)?
 
+    /// The map behind the panels.
+    private weak var behind: MapHost?
     private var record: SchoolRecord?
     private var failed = false
     private var reading: Task<Void, Never>?
     private var waking: Task<Void, Never>?
 
-    /// A tap on a map: the school it means, or none.
-    func tap(_ school: TappedSchool?, on page: MapHost.Place) {
-        guard let tapped = school else {
+    /// A tap on a map: it opens the one school it means, or zooms in toward several and opens none, or
+    /// means none, which closes the open card, or, with none open, puts a map behind a panel that a tap
+    /// has zoomed in back where it stood.
+    func take(_ action: MapTapAction, on page: MapHost.Place, of map: MapHost) {
+        switch action {
+        case .open(let school):
+            tap(school, on: page)
+        case .zoom(let view):
             close()
-            return
+            if let zoomed = map.zoomIn(to: view) {
+                self.zoomed = zoomed
+            }
+        case .nothing:
+            if open == nil {
+                map.standAgain()
+            } else {
+                close()
+            }
         }
+    }
+
+    /// Hears when the map behind the panels leaves the place a tap has zoomed it in to. It may leave as a
+    /// page is laid out, when nothing may be published: it is told right after.
+    func watch(_ map: MapHost) {
+        behind = map
+        map.cameBack = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.hearBack()
+            }
+        }
+    }
+
+    private func hearBack() {
+        if behind?.isZoomed != true {
+            zoomed = nil
+        }
+    }
+
+    /// A tap on a school.
+    func tap(_ tapped: TappedSchool, on page: MapHost.Place) {
         if let now = open, now.school == tapped, now.page == page {
             return
         }

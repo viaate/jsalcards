@@ -10,7 +10,8 @@
 // one place to the other.
 //
 // It is a picture there: no hand moves it, but a tap on a school's light opens its card beside the
-// panel (Map/MapCardView.swift); and VoiceOver reads its words, the pill and the key and
+// panel (Map/MapCardView.swift), and one that could mean several zooms the map in toward them, the pins
+// with it, until something else is found or picked; and VoiceOver reads its words, the pill and the key and
 // passes over the rest. The map stands at the country until the next page takes the view, and flies
 // from there to the school (Map/MapHost.swift).
 //
@@ -64,13 +65,19 @@ struct CountryMap: View {
                     MapSlot(host: host, stand: stand, shows: shows)
                         .accessibilityHidden(true)
                 }
-                CountryPins(map: PickMap(state, on: place), place: place)
-                    .allowsHitTesting(false)
+                OverZoomedMap { zoomed in
+                    CountryPins(map: PickMap(state, on: place, zoomed: zoomed), place: place)
+                }
+                .allowsHitTesting(false)
                 over(place)
                     .allowsHitTesting(false)
                 if host != nil {
                     MapCardLayer(page: MapHost.Place.panel, place: card(in: window.size))
                 }
+            }
+            // Another answer, or another school picked: the country again, with every pin on it.
+            .onChange(of: PickMap(state, on: place)) {
+                host?.standAgain()
             }
             #if DEBUG
             .onChange(of: place, initial: true) {

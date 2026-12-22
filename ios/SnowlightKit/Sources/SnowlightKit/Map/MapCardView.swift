@@ -86,6 +86,40 @@ struct UnderMapCard<Content: View>: View {
     }
 }
 
+/// Something a page draws over the map behind its panel: handed where a tap has zoomed the map in to
+/// (nil while it stands where the page has it), and drawn anew there, with a short fade.
+struct OverZoomedMap<Content: View>: View {
+    let content: (MapZoomed?) -> Content
+
+    @Environment(\.mapCardDesk) private var desk
+
+    init(@ViewBuilder content: @escaping (MapZoomed?) -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        if let desk = desk {
+            ZoomedMapWatch(cards: desk.cards, content: content)
+        } else {
+            content(nil)
+        }
+    }
+}
+
+private struct ZoomedMapWatch<Content: View>: View {
+    @ObservedObject var cards: MapCards
+    let content: (MapZoomed?) -> Content
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            content(cards.zoomed)
+                .id(cards.zoomed)
+                .transition(.opacity)
+        }
+        .animation(.easeOut(duration: 0.2), value: cards.zoomed)
+    }
+}
+
 private struct MapCardGap<Content: View>: View {
     @ObservedObject var cards: MapCards
     let page: MapHost.Place

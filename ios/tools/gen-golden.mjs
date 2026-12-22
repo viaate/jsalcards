@@ -651,6 +651,51 @@ function watchedPanel(site, { closings: rawClosings, season: rawSeason, predicti
   return { closings, record, zone, view, turn, decided };
 }
 
+/**
+ * How big the app draws a school's light and its dot by the map's zoom, [zoom, radius] in points,
+ * straight between two (SnowlightCore's MapMarks, which export-style.mjs holds to the drawn styles
+ * and MapTapTests to these), and the zoom the dots are drawn from.
+ */
+const TAP_LIGHT = [[2, 0.9], [4, 1.5], [6, 2.6], [8, 4.7], [9, 5.625], [12, 8.2], [16, 10.2]];
+const TAP_DOT = [[9, 1.7], [10, 2.4], [11, 2.7], [12, 2.9], [13, 3.1], [15, 4.5], [17, 6]];
+/** The map-tap family's windows: [width, height, top, leading, bottom, trailing], the last the open iPhone Duo's behind a panel. */
+const TAP_WINDOWS = [
+  [402, 874, 62, 0, 83, 0],
+  [466, 678, 0, 0, 34, 84],
+  [951, 669, 24, 408, 0, 84],
+];
+/** Its zooms: the country, a region, where the dots begin, a metro, a town, and the last levels before the closest (16). */
+const TAP_ZOOMS = [2.29, 5, 8.9, 9, 10.4, 12.5, 14.6, 15.4, 15.6, 16];
+/**
+ * What is round the finger, a line a scene: each school is [dx, dy] from the finger in points at the
+ * tap's zoom, then the status of its light (the closings file's code, 0 to 3), or null for a school
+ * with a dot alone.
+ */
+const TAP_SCENES = [
+  [[200, 0, 0]],
+  [[3, -4, 1]],
+  [[-12, 5, 0], [60, 0, 0]],
+  [[0, 0, 2], [13, 0, 0]],
+  [[9, 0, 0], [-10, 2, 1]],
+  [[5, 0, 1], [-5, 0, 0], [0, 6, 3]],
+  [[6, 0, 3], [6, 0, 0], [6, 0, 1]],
+  [[0, 0, 1], [0, 0, 0]],
+  [[2, 2, null]],
+  [[12, 0, null], [-9, 0, 0]],
+  [[7, 7, null], [-8, 3, null], [3, -14, null]],
+  [[0.5, 0, null], [15, 0, null]],
+  [[4, 0, 0], [4, 0, null]],
+  [[4, 0, 0], [4, 0, null], [-11, 0, 2]],
+  [[1, 0, 0], [0, 0.4, 1]],
+  [[16, 0, 0], [-16, 0, 0], [0, 16, 0], [0, -16, 0]],
+];
+/** Where the finger is, [lon, lat], scene by scene in turn: inland, on a coast, by a border. */
+const TAP_SPOTS = [
+  [-98.5, 39.5],
+  [-74, 40.7],
+  [-99.2, 26.6],
+];
+
 /** The map-view family's rounding (see the family): degrees and zooms to 1e-7, world units to 1e-10. */
 const MAP_VIEW_DEGREES = 1e7;
 const MAP_VIEW_WORLD = 1e10;
@@ -2147,6 +2192,97 @@ const FAMILIES = [
           cases.push(['near', index, lon, lat, view(home)]);
         }
       });
+      return cases;
+    },
+  },
+  {
+    // What a tap on the map does (map/school-taps.ts tapAction), a finger's, with the marks as big
+    // as the app draws them: school-taps.ts asks the modules that draw the site's for their sizes, and
+    // node-hooks.mjs answers it with these.
+    // ["marks", light, dot, reach]: TAP_LIGHT, TAP_DOT, and the site's reach for a finger;
+    // ["window", width, height, top, leading, bottom, trailing];
+    // ["tap", window, zoom, lon, lat, lights, dots, does]: the window by its place among those cases,
+    //   the finger's place, the lit schools as [status, lon, lat] and the others as [lon, lat], each
+    //   school by its place in the two lists together. does is null, ["open", school], or ["zoom", zoom,
+    //   lon, lat]: the camera drillView gives for the free part of the window, held to the window's
+    //   limits by constrainView as the site's map holds every camera, rounded to MAP_VIEW_DEGREES.
+    family: 'map-tap',
+    minCases: 480,
+    maxBytes: 70_000,
+    modules: ['map/school-taps.ts', 'map/basemap/ids.ts', 'map/basemap/limits.ts', 'map/glow/mercator.ts'],
+    cases: (site) => {
+      const { HIT_RADIUS, tapAction } = site['map/school-taps.ts'];
+      const { BASEMAP_IDS, SCHOOL_LIT_STATE, SCHOOL_COVERED_STATE } = site['map/basemap/ids.ts'];
+      const { viewLimits, constrainView } = site['map/basemap/limits.ts'];
+      const { mercatorXFromLng, mercatorYFromLat, lngFromMercatorX, latFromMercatorY } = site['map/glow/mercator.ts'];
+      const sizeAt = (stops, zoom) => {
+        if (zoom <= stops[0][0]) return stops[0][1];
+        for (let i = 1; i < stops.length; i += 1) {
+          const [low, small] = stops[i - 1];
+          const [high, big] = stops[i];
+          if (zoom <= high) return small + ((big - small) * (zoom - low)) / (high - low);
+        }
+        return stops[stops.length - 1][1];
+      };
+      globalThis.snowlightTapMarks = {
+        litRadius: (zoom) => sizeAt(TAP_LIGHT, zoom),
+        schoolDotRadius: (zoom) => sizeAt(TAP_DOT, zoom),
+        schoolDotOpacity: (zoom) => (zoom >= TAP_DOT[0][0] ? 1 : 0),
+        // The app draws no dust, and no school's name.
+        schoolDustOpacity: () => 0,
+        schoolNameOpacity: () => 0,
+      };
+      const degrees = (value) => Math.round(value * MAP_VIEW_DEGREES) / MAP_VIEW_DEGREES;
+      const place = (value) => Math.round(value * 1e6) / 1e6;
+      const cases = [['marks', TAP_LIGHT, TAP_DOT, HIT_RADIUS.touch], ...TAP_WINDOWS.map((row) => ['window', ...row])];
+      TAP_WINDOWS.forEach(([width, height, top, leading, bottom, trailing], window) => {
+        const limits = viewLimits({ width, height }, { top, right: trailing, bottom, left: leading });
+        for (const zoom of TAP_ZOOMS) {
+          TAP_SCENES.forEach((scene, turn) => {
+            const [lon, lat] = TAP_SPOTS[turn % TAP_SPOTS.length];
+            const scale = 512 * 2 ** zoom;
+            const at = (dx, dy) => [place(lngFromMercatorX(mercatorXFromLng(lon) + dx / scale)), place(latFromMercatorY(mercatorYFromLat(lat) + dy / scale))];
+            const lights = scene.filter(([, , status]) => status !== null).map(([dx, dy, status]) => [status, ...at(dx, dy)]);
+            const dots = scene.filter(([, , status]) => status === null).map(([dx, dy]) => at(dx, dy));
+            const all = [...lights.map(([, x, y]) => [x, y]), ...dots];
+            const idOf = (index) => `9999990000${String(index).padStart(2, '0')}`;
+            // The map with the finger's place in the middle of the window.
+            const map = {
+              getZoom: () => zoom,
+              getMaxZoom: () => limits.maxZoom,
+              getContainer: () => ({ clientWidth: width, clientHeight: height }),
+              getLayer: (id) => (id === BASEMAP_IDS.schoolDots ? {} : undefined),
+              project: ([x, y]) => ({ x: width / 2 + (mercatorXFromLng(x) - mercatorXFromLng(lon)) * scale, y: height / 2 + (mercatorYFromLat(y) - mercatorYFromLat(lat)) * scale }),
+              unproject: ([x, y]) => ({ lng: lngFromMercatorX(mercatorXFromLng(lon) + (x - width / 2) / scale), lat: latFromMercatorY(mercatorYFromLat(lat) + (y - height / 2) / scale) }),
+              queryRenderedFeatures: () =>
+                all.map(([x, y], index) => ({
+                  properties: { id: idOf(index), name: '' },
+                  geometry: { type: 'Point', coordinates: [x, y] },
+                  state: {
+                    [SCHOOL_LIT_STATE]: index < lights.length,
+                    [SCHOOL_COVERED_STATE]: index >= lights.length && lights.some(([, a, b]) => a === x && b === y),
+                  },
+                })),
+            };
+            const lit = {
+              ids: lights.map((_, index) => idOf(index)),
+              names: lights.map(() => ''),
+              status: lights.map(([status]) => status),
+              lngLat: lights.flatMap(([, x, y]) => [x, y]),
+            };
+            const area = { left: leading, top, right: width - trailing, bottom: height - bottom };
+            const action = tapAction(map, { x: width / 2, y: height / 2 }, HIT_RADIUS.touch, lit, area);
+            let does = null;
+            if (action?.kind === 'open') does = ['open', Number(action.school.id.slice(-2))];
+            if (action?.kind === 'zoom') {
+              const view = constrainView(limits, action.view);
+              does = ['zoom', degrees(view.zoom), degrees(view.lon), degrees(view.lat)];
+            }
+            cases.push(['tap', window, zoom, lon, lat, lights, dots, does]);
+          });
+        }
+      });
+      delete globalThis.snowlightTapMarks;
       return cases;
     },
   },

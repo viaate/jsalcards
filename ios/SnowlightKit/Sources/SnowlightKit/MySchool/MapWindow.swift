@@ -78,14 +78,19 @@ struct MapWindow: View {
                 .accessibilityHidden(true)
             }
             if let form = marker, mapKnowsSchool {
-                SchoolOnMap(
-                    form: form,
-                    callout: callout,
-                    at: CGPoint(x: place.markerX, y: place.markerY),
-                    from: CGFloat(place.calloutFrom),
-                    to: CGFloat(place.calloutTo)
-                )
-                .allowsHitTesting(false)
+                if place.floating == nil {
+                    school(form, at: CGPoint(x: place.markerX, y: place.markerY))
+                } else {
+                    // On the open Duo a tap may have zoomed the map in: the marker moves with it.
+                    GeometryReader { window in
+                        OverZoomedMap { zoomed in
+                            if let point = spot(on: zoomed, in: window.size) {
+                                school(form, at: point)
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
             }
             if place.floating != nil && mapBehind != nil {
                 GeometryReader { window in
@@ -93,6 +98,33 @@ struct MapWindow: View {
                 }
             }
         }
+    }
+
+    private func school(_ form: MySchoolModel.CalloutForm, at point: CGPoint) -> some View {
+        SchoolOnMap(
+            form: form,
+            callout: callout,
+            at: point,
+            from: CGFloat(place.calloutFrom),
+            to: CGFloat(place.calloutTo)
+        )
+        .allowsHitTesting(false)
+    }
+
+    /// Where the school's marker stands: at the panel's own point for it or, where a tap has zoomed the
+    /// map in, where that has gone; nil where it has gone out of the map beside the panel.
+    private func spot(on zoomed: MapZoomed?, in window: CGSize) -> CGPoint? {
+        guard let zoomed = zoomed else {
+            return CGPoint(x: place.markerX, y: place.markerY)
+        }
+        return zoomed.marker(
+            x: place.markerX,
+            y: place.markerY,
+            width: Double(window.width),
+            height: Double(window.height),
+            leading: place.calloutFrom,
+            trailing: place.calloutTo
+        ).map { point in CGPoint(x: point.x, y: point.y) }
     }
 
     /// Where the card of a school tapped on the open Duo's map stands: beside the panel, under the

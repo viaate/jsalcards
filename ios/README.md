@@ -191,10 +191,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 440 today: 439 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 448 today: 447 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 30 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 31 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -1019,9 +1019,9 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (30: the six of S1
+the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (31: the six of S1
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the six on Pick,
-Search and the saved schools, the two that tap the map and the four that drag the panels). Under
+Search and the saved schools, the three that tap the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
 line as one more.
@@ -1881,7 +1881,8 @@ it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, and makes the two map views |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
-| `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | which school a tap means, how big the marks are, what its card says and offers, and where the card stands |
+| `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
+| `Screens/MapZoomed.swift` | where a page's marker and pins stand over the map behind its panel once a tap has zoomed that map in |
 | `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
 | `Map/MapScreen.swift`, `Map/MapControls.swift`, `Map/SchoolMap.swift` | the Map tab's page, its fades, pill, buttons and key; the map behind My School and Call it |
 
@@ -1942,12 +1943,23 @@ listed, it offers the home school alone: a school saved there would be the home 
 - *Which school*, as the site finds it (`web/src/map/school-taps.ts`): a mark is in reach within 16
   points of its edge, the site's own reach for a finger. The marks are the lights, at every zoom, and
   each school's own dot from zoom 9 on, where it is drawn, so a school with nothing posted opens too,
-  with its chance. Of those under the finger, else of those in reach, a light goes before a dot, then
-  the nearest edge, then the one drawn on top. It is worked out from the places the lights are drawn
+  with its chance. A tap could mean the schools whose mark is under the finger, else all in reach;
+  where that is one, it opens. It is worked out from the places the lights are drawn
   from, as on the site, and not asked of the map engine: the lights are four shapes that know no
   school. `export-style.mjs --check` holds the marks' sizes here to the drawn ones.
-- *One difference from the site*, as the lead ruled: where a tap could mean several schools, the site
-  zooms in toward them and opens none until one is under the finger; the app opens the nearest.
+- *Where it could mean several, none opens* (lead ruling R38), and the map zooms in toward them, as the
+  site does (`tapAction`, `drillView`): their middle goes to the middle of the free part of the map,
+  the map as close as keeps them all 48 points inside it, zoom 11 at most and two levels at least, and
+  never past zoom 16. So tap by tap it comes down to one school under the finger. Schools that no zoom
+  tells apart (within two points of each other at zoom 16, or on a map within half a level of it) open
+  the nearest: the nearest edge, then the one drawn on top, then the nearest middle. An open card
+  closes as the map zooms. The golden family `map-tap` holds 480 taps, on three windows and at ten
+  zooms, to the site's own code, given the marks as big as the app draws them. The site's dust and its
+  schools' names, which are marks there too, are not drawn in the app.
+- *How the map gets there*: as it goes anywhere, in one short flight, or at once for a person who asked
+  for less motion. On the Map tab that is the person's own move: no later file takes it back, and the
+  first round button does. The map engine's own double tap still zooms, and opens nothing. The app has
+  no word for a map that came closer, so VoiceOver says none.
 - *What is a tap*: one finger, once, that the engine's double tap and its tap and hold did not take,
   on a map that stood still as it landed. A drag, a pinch, and a touch that stops a gliding map are
   none (`Map/MapTaps.swift`).
@@ -1965,7 +1977,11 @@ listed, it offers the home school alone: a school saved there would be the home 
   VoiceOver goes to it as it opens and says its words once they are had, and once more where what is
   known of its day comes after its name; a card that is only renewed says nothing (`MapCard.aloud`).
 - *On the open Duo* the map fills the display on every page, so there a tap works behind the panels of
-  My School, Call it, Settings, Pick and Search too; that map is still moved by no hand, and the home
+  My School, Call it, Settings, Pick and Search too. That map is still moved by no hand; where a tap
+  has zoomed it in, the home school's marker, or the pins of the schools found, stand where they then
+  are, or are left out past the edge of the free map, and it goes back to where its page has it by a tap
+  where no school is, with no card open, by leaving the page, and by whatever moves it anyway (a fold,
+  the keyboard, another school, another answer). A status that comes meanwhile leaves it be. The home
   school opens no card where the map stands at it, whose page then lies beside it: a tap that means it
   opens nothing, and a neighbor on the same campus opens only by its own mark. On the whole
   country behind Search the home school opens its card, with "My School". On every other phone the map
@@ -1978,8 +1994,9 @@ and the marker, from the fixture `tour-map-lights`, with no request (`-tour.ligh
 words are held to `tools/tour-words/` and whose marker is held to the closed color where the home
 view puts it. A third, `light-map-card`, has the card of one of the storm's schools open
 (`-tour.card <latitude>,<longitude>`; its record is the fixture `tour-map-shard`'s), and
-`UITests/MapTapTests.swift`, two tests of the `ui` job, taps that light by hand, saves the school,
-makes it home, closes the card both ways and drags the map. No picture shows the map behind My School or the real tiles: only a phone does.
+`UITests/MapTapTests.swift`, three tests of the `ui` job, taps that light by hand, saves the school,
+makes it home, taps between several lights and then the one school the map has come closer to, closes
+the card both ways and drags the map. No picture shows the map behind My School or the real tiles: only a phone does.
 
 ## The live files and the phone's clocks (route step 3)
 
@@ -2098,6 +2115,7 @@ shape.
 | `school-view` (M1) | `schoolStatus`, `schoolView`, `mapDay`, `litStatus`, with the two name tables empty | 4,008 |
 | `school-names` (M1) | `shownName`, `districtShown`, `schoolView`'s `name` and `campus`, with the name tables empty | 56 |
 | `map-view` (M3) | `viewLimits` (R36: with `near`, a school in place of the visitor, too), `constrainView`, `lngFromMercatorX`, `latFromMercatorY`, for the windows of `tools/map-windows.json` | 372 |
+| `map-tap` (R38) | `tapAction`, with `drillView`'s camera held to the window's limits by `constrainView`, for a finger over sixteen scenes of lights and dots at ten zooms on three windows; the sizes of the marks, which `school-taps.ts` asks of the modules that draw the site's, are the app's own | 484 |
 | `map-lights` (R36) | `parsePoints`; `lightAndSee`, `countStatuses` and `shownDays` over the shared closings and predictions files and changed copies, at the hours a clock turns; `mapDays`' line and the named zones of `planFor`, whose lines are restated (printed with their sha256, and stopped on if the site's change) | 158 |
 | `newer` (route, 1c) | `newerClosings`, `newerPredictions` (pairs of stamped files), the pace (`LIVE_POLL_MS`, `LIVE_READ_TIMEOUT_MS`, `LIVE_SIDE_POLL_MS`, `PREDICTIONS_READ_TIMEOUT_MS`, `SEASON_READ_MS`), and `turnTimer`'s wait (the site's own timer, `setTimeout` a stand-in that notes the wait) | 85 |
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
@@ -2135,16 +2153,16 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,107,831 bytes in 33 files since the live roots came (the
+both together. The golden folder is 4,152,714 bytes in 34 files since the map's taps came (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
 each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-chance` 40,000,
-`school-states` 60,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `search`
+`school-states` 60,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (18 today, raised by the words of a day whose alert is over) and
+the app's rules version (19 today, raised by the map's taps) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -2375,6 +2393,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Files/DetailsFiles.swift` (route, 7) | `parseShardIndex`, `parseShard`, the source's `get` (`data/details.ts`); `isDetailRow`, `compareSchoolIds`, `shardOf` (`data/details-format.ts`); S3's `shown` | `DetailsShardsTests` |
 | `Files/SchoolPoints.swift` (R36) | `parsePoints` (`data/directory.ts`) | `MapLiveTests` |
 | `Screens/MapLive.swift` (R36) | `lightAndSee`, `countStatuses` (`data/closings.ts`), `shownDays` (`data/map-day.ts`), when a file is shown and the zones it names (`planFor`, `data/live.ts`) | `MapLiveTests` |
+| `Screens/MapTap.swift` (R37, R38) | `tapAction`, `schoolsInReach`, `meantSchool`, `drillView` for a finger (`map/school-taps.ts`), less the dust and the names | `MapTapTests` |
 | `Words/MapWords.swift` (R36) | `mapDays` and its clocks' words (`copy-format.ts`), the credit (`basemap/openfreemap.ts`, `basemap/attribution.ts`) | `MapLiveTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
 | `State/SavedSchools.swift` | the app's own: the ids, at most five, each once, the first home | `SavedSchoolsTests` |
@@ -2394,8 +2413,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 387 tests today
-(`tools/test-count.txt`).
+the site's `schoolStatus`, the rows after tomorrow included.
 
 ## Bumping the pinned Xcode
 

@@ -18,7 +18,7 @@
 import Foundation
 
 /// A map view: the center in degrees and the zoom level (the site's `MapView`, bounds.ts).
-public struct MapView: Equatable, Sendable {
+public struct MapView: Equatable, Hashable, Sendable {
     public let lat: Double
     public let lon: Double
     public let zoom: Double

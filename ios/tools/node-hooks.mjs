@@ -2,7 +2,7 @@
 // app's golden answers are made by running the site's own code.
 //
 // Registered by node-register.mjs. Node runs these hooks on a thread of their own. They
-// do five things:
+// do six things:
 //
 //   1. resolve a relative import inside web/src that has no extension to its .ts file,
 //      or to index.ts in a folder of that name, and then to the real file it is: through
@@ -20,7 +20,10 @@
 //      else in its place;
 //   4. give `import.meta.env` the one value the deployed site is built with that these
 //      modules read: a live root;
-//   5. report every site file they resolved or loaded to the generator, over the port
+//   5. answer the two imports of web/src/map/school-taps.ts that ask how big a mark is drawn
+//      (TAP_MARKS below) with functions the generator gives it: those two modules make the map
+//      itself, with its engine, and the app draws its marks in sizes of its own;
+//   6. report every site file they resolved or loaded to the generator, over the port
 //      that node-register.mjs passed in. A file a site module imports is reported as
 //      loaded wherever it lies, inside web/ or not, so the generator can refuse a file
 //      from outside what the words watch covers.
@@ -46,6 +49,19 @@ const EMPTY_TABLES = new Map([
 ]);
 /** Where an empty table is served from: not a file, so no file is reported for it. */
 const EMPTY_TABLE_SCHEME = 'snowlight-empty-table:';
+
+/**
+ * What web/src/map/school-taps.ts imports from the modules that draw the marks: how big a mark is,
+ * and how much of it is seen, at a zoom. Each is answered by the function of that name which the
+ * generator puts in globalThis.snowlightTapMarks, and one it does not put there is refused as it is
+ * called. No other module gets these.
+ */
+const TAP_MARKS = new Map([
+  ['./basemap', ['schoolDotOpacity', 'schoolDotRadius', 'schoolDustOpacity', 'schoolDustRadius', 'schoolNameOpacity']],
+  ['./glow-mount', ['litRadius']],
+]);
+const TAP_MARKS_READER = join('map', 'school-taps.ts');
+const TAP_MARKS_SCHEME = 'snowlight-tap-marks:';
 
 /** Prepended to the first line of every web/src module, so line numbers stay true. */
 const ENV_SHIM = "import.meta.env ??= { VITE_SNOWLIGHT_LIVE_ROOT: 'https://live.invalid/v1/' };";
@@ -95,6 +111,9 @@ export async function resolve(specifier, context, nextResolve) {
       `refused: ${parent} imports '${specifier}'. A virtual: module exists only inside the site's build, and the app's tools load none but the two empty name tables.`,
     );
   }
+  if (TAP_MARKS.has(specifier) && siteRoot !== null && parent === join(siteRoot, TAP_MARKS_READER)) {
+    return { url: `${TAP_MARKS_SCHEME}${specifier}`, shortCircuit: true };
+  }
   if (specifier.startsWith('./') || specifier.startsWith('../')) {
     const base = resolvePath(dirname(parent), specifier);
     for (const candidate of [base, `${base}.ts`, join(base, 'index.ts')]) {
@@ -127,6 +146,12 @@ export async function load(url, context, nextLoad) {
     const source = EMPTY_TABLES.get(url.slice(EMPTY_TABLE_SCHEME.length));
     if (source === undefined) throw new Error(`refused: no empty table is named ${url}`);
     return { format: 'module', source, shortCircuit: true };
+  }
+  if (typeof url === 'string' && url.startsWith(TAP_MARKS_SCHEME)) {
+    const names = TAP_MARKS.get(url.slice(TAP_MARKS_SCHEME.length));
+    if (names === undefined) throw new Error(`refused: no marks are named ${url}`);
+    const lines = names.map((name) => `export const ${name} = (zoom) => globalThis.snowlightTapMarks.${name}(zoom);\n`);
+    return { format: 'module', source: lines.join(''), shortCircuit: true };
   }
   const path = fileOf(url);
   if (path === null || webRoot === null) return nextLoad(url, context);

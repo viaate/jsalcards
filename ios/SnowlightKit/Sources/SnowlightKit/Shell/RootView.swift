@@ -45,7 +45,8 @@
 // asks (-tour.pick, or -tour.schools with none saved), and never makes a request.
 //
 // A tap on a school's light or dot opens its card over the map (Map/MapCardView.swift), which offers
-// what Search does: the home school, which goes on to My School, or a saved one.
+// what Search does: the home school, which goes on to My School, or a saved one. One that could mean
+// several schools zooms the map in toward them and opens none (SnowlightCore's MapTap).
 //
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
@@ -161,6 +162,11 @@ public struct RootView: View {
             }
             .onChange(of: scenePhase, initial: true) {
                 noteFront()
+            }
+            // Another page: the map behind the panels stands where that one has it, not where a tap on the
+            // last one had zoomed it in to.
+            .onChange(of: selection) {
+                countryMap?.standAgain()
             }
             // The game hears every read, whichever tab is shown, so a pick settles.
             .onChange(of: gameReads, initial: true) {

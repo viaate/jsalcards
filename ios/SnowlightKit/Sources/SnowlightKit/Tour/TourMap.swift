@@ -61,17 +61,30 @@ extension Tour {
         cards.ring = { page, place in
             (page == MapHost.Place.tab ? tab : panel)?.ring(place)
         }
-        tab?.tapped = { spot, zoom in
-            cards.tap(live.tapped(at: spot, zoom: zoom, among: nil), on: MapHost.Place.tab)
+        if let map = tab {
+            map.tapped = { [weak map] spot, zoom, model in
+                if let map = map {
+                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model), on: MapHost.Place.tab, of: map)
+                }
+            }
         }
-        panel?.tapped = { spot, zoom in
-            cards.tap(live.tapped(at: spot, zoom: zoom, among: nil), on: MapHost.Place.panel)
+        if let map = panel {
+            map.tapped = { [weak map] spot, zoom, model in
+                if let map = map {
+                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model), on: MapHost.Place.panel, of: map)
+                }
+            }
+            cards.watch(map)
         }
         guard let asked = UserDefaults.standard.string(forKey: "tour.card") else {
             return
         }
         let numbers: [Double] = asked.split(separator: ",").compactMap { Double($0) }
-        guard numbers.count == 2, let school = live.tapped(at: MapPlace(lat: numbers[0], lon: numbers[1]), zoom: 15, among: nil) else {
+        // As a tap right on it does, from close by.
+        let window = MapLayout(width: 402, height: 874, top: 0, leading: 0, bottom: 0, trailing: 0)
+        let model = mapModel(MapInput(appearance: ResolvedAppearance.light, pairing: Pairing.standard, layout: window))
+        guard numbers.count == 2,
+              case .open(let school) = live.tap(at: MapPlace(lat: numbers[0], lon: numbers[1]), zoom: 15, among: nil, on: model) else {
             Tour.note("no school is lit at " + asked)
             return
         }

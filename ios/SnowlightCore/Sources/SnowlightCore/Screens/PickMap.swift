@@ -4,11 +4,11 @@
 // name over it, in the drawing's own parts (duo/html/closed-pick-light.html).
 //
 // The places are the search index's own (SearchRecord), which the rows hold already: nothing is
-// read for them. The map behind a panel takes no touch and stands at the country's home view, so
-// where a school is in the window is worked out from that view alone. A school that would stand
-// outside the country's room (Alaska, Hawaii and the territories lie under the panel or past the
-// controls there) has no pin, and none has one that would lie on another's: a town's schools are
-// one pin from this far. One picked so far north that its name would lie on the lines over the map
+// read for them. The map behind a panel is moved by no hand and stands at the country's home view, or
+// where a tap has zoomed it in from there (Screens/MapZoomed.swift), so where a school is in the window
+// is worked out from that view alone. A school that would stand outside the country's room (Alaska,
+// Hawaii and the territories lie under the panel or past the controls there) has no pin, and none has
+// one that would lie on another's: a town's schools are one pin from this far. One picked so far north that its name would lie on the lines over the map
 // (above the keyboard, the country starts right under them) has its marker alone: its row says it.
 
 /// The pins of the schools found, and the marker of the one picked.
@@ -29,9 +29,9 @@ public struct PickMap: Equatable, Sendable {
     public static let pin: Double = 14.0
     public static let pinRing: Double = 2.5
 
-    /// What is found and picked, on the country at its place.
-    public init(_ state: PickState, on place: CountryPlace) {
-        let view = viewLimits(place.layout).home
+    /// What is found and picked, on the country at its place, or where a tap has zoomed the map in.
+    public init(_ state: PickState, on place: CountryPlace, zoomed: MapZoomed? = nil) {
+        let view = zoomed?.to ?? viewLimits(place.layout).home
         func point(of row: PickRow) -> Point? {
             guard let spot = row.spot else {
                 return nil

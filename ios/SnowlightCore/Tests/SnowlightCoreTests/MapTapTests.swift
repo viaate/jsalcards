@@ -27,6 +27,27 @@ final class MapTapTests: XCTestCase {
         )
     }
 
+    /// The map of a window.
+    private static func model(width: Double, height: Double, top: Double, leading: Double, bottom: Double, trailing: Double) -> MapModel {
+        let layout = MapLayout(width: width, height: height, top: top, leading: leading, bottom: bottom, trailing: trailing)
+        return mapModel(MapInput(appearance: ResolvedAppearance.light, pairing: Pairing.standard, layout: layout))
+    }
+
+    /// The iPhone 17 Pro's Map tab, where a test names no other.
+    fileprivate static let phone = MapTapTests.model(width: 402, height: 874, top: 62, leading: 0, bottom: 83, trailing: 0)
+
+    private var phone: MapModel {
+        return MapTapTests.phone
+    }
+
+    /// The camera a tap zooms to; nil for one that does anything else.
+    private func zoomed(_ action: MapTapAction) -> MapView? {
+        if case .zoom(let view) = action {
+            return view
+        }
+        return nil
+    }
+
     private func points(_ places: [MapPlace]) -> SchoolPoints {
         return SchoolPoints(
             directory: DirectoryStamp(generatedOn: stamp.generatedOn, schools: stamp.schools, districts: stamp.districts),
@@ -36,7 +57,152 @@ final class MapTapTests: XCTestCase {
         )
     }
 
-    // What a tap means ------------------------------------------------------------------------
+    // What a tap does -------------------------------------------------------------------------
+
+    /// Every tap of the family `map-tap` does what the site's own `tapAction` says: the marks as big as
+    /// the app draws them, on three windows, from the country to the closest zoom.
+    func testATapDoesWhatTheSitesDoes() throws {
+        let cases = try GoldenFile.family("map-tap").cases.compactMap { kindOf($0) }
+        func numbers(_ value: GoldenValue?) -> [Double] {
+            return (value?.elements ?? []).compactMap { $0.numeric }
+        }
+        let marks = try XCTUnwrap(cases.first { $0.kind == "marks" }?.entries)
+        XCTAssertEqual((marks[1].elements ?? []).map { numbers($0) }, MapMarks.light.map { [$0.zoom, $0.radius] })
+        XCTAssertEqual((marks[2].elements ?? []).map { numbers($0) }, MapMarks.dot.map { [$0.zoom, $0.radius] })
+        XCTAssertEqual(marks[3].numeric, MapMarks.reach)
+        let windows: [MapModel] = cases.filter { $0.kind == "window" }.map { one in
+            let row = one.entries.dropFirst().compactMap { $0.numeric }
+            return MapTapTests.model(width: row[0], height: row[1], top: row[2], leading: row[3], bottom: row[4], trailing: row[5])
+        }
+        XCTAssertEqual(windows.count, 3)
+        // The closings file's codes, and the order the lights are drawn in (glow/pack.ts drawRank).
+        let codes: [StatusKey] = [.closed, .delayed, .remote, .earlyDismissal]
+        var kinds: [String: Int] = [:]
+        let differences = Differences()
+        for one in cases where one.kind == "tap" {
+            let entries = one.entries
+            let lights = (entries[5].elements ?? []).map { numbers($0) }
+            let dots = (entries[6].elements ?? []).map { numbers($0) }
+            let places = lights.map { MapPlace(lat: $0[2], lon: $0[1]) } + dots.map { MapPlace(lat: $0[1], lon: $0[0]) }
+            let map = live([.earlyDismissal, .remote, .delayed, .closed].map { status in
+                (status, lights.indices.filter { codes[Int(lights[$0][0])] == status }.map { ($0, places[$0]) })
+            })
+            let window = try XCTUnwrap(entries[1].numeric.map { windows[Int($0)] })
+            let zoom = try XCTUnwrap(entries[2].numeric)
+            let spot = MapPlace(lat: try XCTUnwrap(entries[4].numeric), lon: try XCTUnwrap(entries[3].numeric))
+            let answer: GoldenValue
+            switch map.tap(at: spot, zoom: zoom, among: points(places), on: window) {
+            case .nothing:
+                answer = .null
+            case .open(let school):
+                answer = .array([.string("open"), .number(Double(school.index))])
+            case .zoom(let view):
+                answer = .array([.string("zoom")] + (MapViewFamily.golden(view).elements ?? []))
+            }
+            if answer != entries[7] {
+                differences.note("\(entries): the app \(answer)")
+            }
+            kinds[entries[7].elements?.first?.text ?? "nothing", default: 0] += 1
+            differences.compared()
+        }
+        differences.report("map-tap")
+        for kind in ["open", "zoom", "nothing"] {
+            XCTAssertGreaterThan(kinds[kind] ?? 0, 50, "\(kind): \(kinds)")
+        }
+    }
+
+    /// Several schools in reach, none or more than one under the finger: none opens. The map goes to
+    /// where they are all in its free part, 48 points from its edges, their middle in its middle.
+    func testATapThatCouldMeanSeveralZoomsIn() throws {
+        let window = MapTapTests.model(width: 402, height: 874, top: 62, leading: 0, bottom: 83, trailing: 0)
+        let left = place(from: middle, dx: -14, dy: -4, zoom: 4)
+        let right = place(from: middle, dx: 10, dy: 8, zoom: 4)
+        let map = live([(.delayed, [(1, left)]), (.closed, [(2, right)])])
+        let view = try XCTUnwrap(zoomed(map.tap(at: middle, zoom: 4, among: nil, on: window)))
+        XCTAssertGreaterThanOrEqual(view.zoom, 6)
+        let one = pointOf(left, in: view, width: 402, height: 874)
+        let other = pointOf(right, in: view, width: 402, height: 874)
+        XCTAssertEqual(one.x, 48, accuracy: 1e-6)
+        XCTAssertEqual(other.x, 402 - 48, accuracy: 1e-6)
+        XCTAssertEqual((one.y + other.y) / 2, (62 + 874 - 83) / 2, accuracy: 1e-6)
+        // There the same finger on either opens it.
+        XCTAssertEqual(map.tap(at: right, zoom: view.zoom, among: nil, on: window), .open(TappedSchool(index: 2, directory: stamp, place: right)))
+    }
+
+    /// One under the finger is meant, whatever else is in reach.
+    func testTheOneUnderTheFingerOpens() {
+        let zoom = 6.0
+        let beside = place(from: middle, dx: 7, dy: 0, zoom: zoom)
+        let map = live([(.closed, [(1, beside)]), (.earlyDismissal, [(2, middle)])])
+        XCTAssertEqual(map.opened(at: middle, zoom: zoom, among: nil)?.index, 2)
+        XCTAssertEqual(map.opened(at: beside, zoom: zoom, among: nil)?.index, 1)
+        XCTAssertNotNil(zoomed(map.tap(at: place(from: middle, dx: 3.5, dy: 0, zoom: zoom), zoom: zoom, among: nil, on: phone)))
+    }
+
+    /// How far it goes: to zoom 11 at most, by two levels at least, and never past the closest zoom.
+    func testHowFarATapZoomsIn() throws {
+        func goes(from zoom: Double, apart: Double) -> Double? {
+            let map = live([(.closed, [(1, place(from: middle, dx: -apart / 2, dy: 0, zoom: zoom)), (2, place(from: middle, dx: apart / 2, dy: 0, zoom: zoom))])])
+            return zoomed(map.tap(at: middle, zoom: zoom, among: nil, on: phone))?.zoom
+        }
+        XCTAssertEqual(try XCTUnwrap(goes(from: 9, apart: 24)), 11, "a metro's schools stand apart there")
+        XCTAssertEqual(try XCTUnwrap(goes(from: 10, apart: 24)), 12, "two levels at least")
+        XCTAssertEqual(try XCTUnwrap(goes(from: 14.5, apart: 24)), 16, "the closest zoom")
+        XCTAssertEqual(try XCTUnwrap(goes(from: 15.5, apart: 24)), 16, "half a level is still a zoom")
+        XCTAssertNil(goes(from: 15.6, apart: 24), "less is none")
+        XCTAssertNil(goes(from: 16, apart: 24))
+        // Far out, as far as keeps both in the free part of the map, and no farther.
+        let far = try XCTUnwrap(goes(from: 3, apart: 30))
+        XCTAssertEqual(far, 3 + log2((402.0 / 2 - 48) / 15), accuracy: 1e-9)
+    }
+
+    /// Schools no zoom tells apart open the nearest: at one place, or on the closest map.
+    func testSchoolsNoZoomTellsApartOpenTheNearest() {
+        // 1.9 points apart at zoom 16, and 2.1.
+        let near = place(from: middle, dx: 1.9, dy: 0, zoom: 16)
+        let far = place(from: middle, dx: 2.1, dy: 0, zoom: 16)
+        XCTAssertEqual(live([(.closed, [(1, middle)]), (.delayed, [(2, near)])]).opened(at: middle, zoom: 7, among: nil)?.index, 2, "both under the finger: the one on top")
+        XCTAssertNotNil(zoomed(live([(.closed, [(1, middle)]), (.delayed, [(2, far)])]).tap(at: middle, zoom: 7, among: nil, on: phone)))
+        // On the closest map the nearest edge, a light's or a dot's.
+        let dot = place(from: middle, dx: 13, dy: 0, zoom: 16)
+        let light = place(from: middle, dx: -25, dy: 0, zoom: 16)
+        let held = points([light, dot])
+        let map = live([(.closed, [(0, light)])])
+        XCTAssertEqual(map.opened(at: middle, zoom: 16, among: held)?.index, 1)
+        XCTAssertEqual(map.opened(at: place(from: middle, dx: -6, dy: 0, zoom: 16), zoom: 16, among: held)?.index, 0)
+    }
+
+    /// Beside the open iPhone Duo's panel the schools go to the middle of the map that is left.
+    func testATapZoomsIntoTheMapBesideThePanel() throws {
+        let window = MapTapTests.model(width: 951, height: 669, top: 24, leading: 408, bottom: 0, trailing: 84)
+        let map = live([(.closed, [(1, middle), (2, place(from: middle, dx: 20, dy: 0, zoom: 5))])])
+        let view = try XCTUnwrap(zoomed(map.tap(at: place(from: middle, dx: 10, dy: 0, zoom: 5), zoom: 5, among: nil, on: window)))
+        let first = pointOf(middle, in: view, width: 951, height: 669)
+        XCTAssertEqual(first.x, 408 + 48, accuracy: 1e-6)
+        XCTAssertEqual(first.y, (24 + 669) / 2, accuracy: 1e-6)
+    }
+
+    /// What a page draws over the map behind a panel moves with it, and is left out where it would not
+    /// be whole beside the panel.
+    func testWhatIsDrawnOverAZoomedMap() throws {
+        let from = MapView(lat: 41, lon: -84, zoom: 12.5)
+        let school = place(from: middle, dx: 90, dy: 20, zoom: 12.5)
+        let to = viewPlacing(school, dx: 162, dy: 0, zoom: 14.5)
+        let zoomed = MapZoomed(from: from, to: to)
+        let seen = try XCTUnwrap(zoomed.marker(x: 951.0 / 2 + 90, y: 669.0 / 2 + 20, width: 951, height: 669, leading: 408, trailing: 867))
+        XCTAssertEqual(seen.x, 951.0 / 2 + 162, accuracy: 1e-6)
+        XCTAssertEqual(seen.y, 669.0 / 2, accuracy: 1e-6)
+        let same = try XCTUnwrap(MapZoomed(from: from, to: from).marker(x: 600, y: 300, width: 951, height: 669, leading: 408, trailing: 867))
+        XCTAssertEqual(same.x, 600, accuracy: 1e-6)
+        XCTAssertEqual(same.y, 300, accuracy: 1e-6)
+        // The map's own middle is now four times as far from the school as it was: under the panel.
+        XCTAssertNil(zoomed.marker(x: 951.0 / 2, y: 669.0 / 2, width: 951, height: 669, leading: 408, trailing: 867))
+        for (x, y) in [(410.0, 300.0), (866, 300), (600, 30), (600, 660)] {
+            XCTAssertNil(MapZoomed(from: from, to: from).marker(x: x, y: y, width: 951, height: 669, leading: 408, trailing: 867), "\(x), \(y)")
+        }
+    }
+
+    // Which school a tap means ---------------------------------------------------------------
 
     /// The site's reach for a finger: 16 points from the light's edge, at every zoom.
     func testALightIsReachedWithinTheSitesReach() {
@@ -44,69 +210,75 @@ final class MapTapTests: XCTestCase {
             let radius = MapMarks.radius(MapMarks.light, at: zoom)
             let map = live([(.closed, [(3, middle)])])
             for (dx, dy) in [(0.0, 0.0), (radius + 15.9, 0), (0, -(radius + 15.9)), (-10, 10)] {
-                let tapped = map.tapped(at: place(from: middle, dx: dx, dy: dy, zoom: zoom), zoom: zoom, among: nil)
+                let tapped = map.opened(at: place(from: middle, dx: dx, dy: dy, zoom: zoom), zoom: zoom, among: nil)
                 XCTAssertEqual(tapped, TappedSchool(index: 3, directory: stamp, place: middle), "\(dx), \(dy) at \(zoom)")
             }
             for (dx, dy) in [(radius + 16.1, 0.0), (0, radius + 16.1), (30, 30)] {
-                XCTAssertNil(map.tapped(at: place(from: middle, dx: dx, dy: dy, zoom: zoom), zoom: zoom, among: nil), "\(dx), \(dy) at \(zoom)")
+                XCTAssertNil(map.opened(at: place(from: middle, dx: dx, dy: dy, zoom: zoom), zoom: zoom, among: nil), "\(dx), \(dy) at \(zoom)")
             }
         }
     }
 
-    func testTheNearestLightWins() {
+    /// Of two lights, the one alone in reach opens; between them the map zooms in.
+    func testTheOneLightInReachOpens() {
         let zoom = 6.0
         let right = place(from: middle, dx: 20, dy: 0, zoom: zoom)
         let map = live([(.delayed, [(1, right)]), (.closed, [(2, middle)])])
-        XCTAssertEqual(map.tapped(at: place(from: middle, dx: 8, dy: 0, zoom: zoom), zoom: zoom, among: nil)?.index, 2)
-        XCTAssertEqual(map.tapped(at: place(from: middle, dx: 12, dy: 0, zoom: zoom), zoom: zoom, among: nil)?.index, 1)
+        XCTAssertEqual(map.opened(at: place(from: middle, dx: 1, dy: 0, zoom: zoom), zoom: zoom, among: nil)?.index, 2)
+        XCTAssertEqual(map.opened(at: place(from: middle, dx: 19, dy: 0, zoom: zoom), zoom: zoom, among: nil)?.index, 1)
+        for dx in [8.0, 12] {
+            XCTAssertNotNil(zoomed(map.tap(at: place(from: middle, dx: dx, dy: 0, zoom: zoom), zoom: zoom, among: nil, on: phone)), "\(dx)")
+        }
         // Far apart, once nearer: the same tap means one of them alone.
-        XCTAssertNil(map.tapped(at: place(from: middle, dx: 0, dy: 40, zoom: zoom), zoom: zoom, among: nil))
+        XCTAssertNil(map.opened(at: place(from: middle, dx: 0, dy: 40, zoom: zoom), zoom: zoom, among: nil))
     }
 
     /// Of schools at one place, the one whose light is drawn on top (glow/pack.ts drawRank), then the
     /// first in the directory.
     func testAtOnePlaceTheLightOnTopWins() {
         let map = live([(.earlyDismissal, [(0, middle)]), (.remote, [(1, middle)]), (.delayed, [(2, middle)]), (.closed, [(4, middle), (5, middle)])])
-        XCTAssertEqual(map.tapped(at: middle, zoom: 10, among: nil)?.index, 4)
+        XCTAssertEqual(map.opened(at: middle, zoom: 10, among: nil)?.index, 4)
         let without = live([(.earlyDismissal, [(0, middle)]), (.remote, [(1, middle)])])
-        XCTAssertEqual(without.tapped(at: middle, zoom: 10, among: nil)?.index, 1)
-        // Both lights under the finger: the one on top, though the other's middle is nearer.
-        let zoom = 12.0
+        XCTAssertEqual(without.opened(at: middle, zoom: 10, among: nil)?.index, 1)
+        // Both lights under the finger on the closest map: the one on top, though the other's middle is
+        // nearer. Farther out a closer look tells them apart.
+        let zoom = 16.0
         let beside = place(from: middle, dx: 6, dy: 0, zoom: zoom)
         let both = live([(.delayed, [(2, middle)]), (.closed, [(4, beside)])])
-        XCTAssertEqual(both.tapped(at: middle, zoom: zoom, among: nil)?.index, 4)
+        XCTAssertEqual(both.opened(at: middle, zoom: zoom, among: nil)?.index, 4)
+        XCTAssertNotNil(zoomed(both.tap(at: middle, zoom: 12, among: nil, on: phone)))
     }
 
-    /// A school's dot opens it too, from the zoom the dots are drawn at; a light goes first.
+    /// A school's dot opens it too, from the zoom the dots are drawn at.
     func testADotIsReachedWhereItIsDrawn() {
         let zoom = 13.0
         let dot = place(from: middle, dx: 30, dy: 0, zoom: zoom)
         let held = points([middle, dot])
         let dark = live([])
-        XCTAssertEqual(dark.tapped(at: dot, zoom: zoom, among: held)?.index, 1)
-        XCTAssertEqual(dark.tapped(at: dot, zoom: 9, among: held)?.index, 1)
-        XCTAssertNil(dark.tapped(at: dot, zoom: 8.9, among: held), "no dot is drawn there")
-        XCTAssertNil(dark.tapped(at: dot, zoom: zoom, among: nil), "nor before the places are had")
+        XCTAssertEqual(dark.opened(at: dot, zoom: zoom, among: held)?.index, 1)
+        XCTAssertEqual(dark.opened(at: dot, zoom: 9, among: held)?.index, 1)
+        XCTAssertNil(dark.opened(at: dot, zoom: 8.9, among: held), "no dot is drawn there")
+        XCTAssertNil(dark.opened(at: dot, zoom: zoom, among: nil), "nor before the places are had")
         let map = live([(.closed, [(0, middle)])])
-        // Between the two, nearer the dot's edge: the light, which is in reach.
-        XCTAssertEqual(map.tapped(at: place(from: middle, dx: 20, dy: 0, zoom: zoom), zoom: zoom, among: held)?.index, 0)
+        // Between the two, with neither under the finger: both could be meant.
+        XCTAssertNotNil(zoomed(map.tap(at: place(from: middle, dx: 20, dy: 0, zoom: zoom), zoom: zoom, among: held, on: phone)))
         // On the dot itself: the dot.
-        XCTAssertEqual(map.tapped(at: dot, zoom: zoom, among: held)?.index, 1)
-        XCTAssertEqual(map.tapped(at: middle, zoom: zoom, among: held)?.index, 0)
+        XCTAssertEqual(map.opened(at: dot, zoom: zoom, among: held)?.index, 1)
+        XCTAssertEqual(map.opened(at: middle, zoom: zoom, among: held)?.index, 0)
         // Places of another edition of the directory are no school of these lights.
         let other = live([], directory: DirectoryStamp(generatedOn: "2027-01-09", schools: 6, districts: 1))
-        XCTAssertNil(other.tapped(at: dot, zoom: zoom, among: held))
+        XCTAssertNil(other.opened(at: dot, zoom: zoom, among: held))
     }
 
     func testTheHomeSchoolsMarker() {
         let zoom = 6.0
         let near = place(from: middle, dx: 5, dy: 0, zoom: zoom)
         let map = live([(.closed, [(1, near)])], home: (2, middle))
-        XCTAssertEqual(map.tapped(at: middle, zoom: zoom, among: nil)?.index, 2, "its marker is drawn over every light")
-        XCTAssertNil(map.tapped(at: middle, zoom: zoom, among: nil, skipsHome: true), "behind its own page it opens nothing, and no neighbor's card")
+        XCTAssertEqual(map.opened(at: middle, zoom: zoom, among: nil)?.index, 2, "its marker is drawn over every light")
+        XCTAssertNil(map.opened(at: middle, zoom: zoom, among: nil, skipsHome: true), "behind its own page it opens nothing, and no neighbor's card")
         let lit = live([(.closed, [(2, middle)])], home: (2, middle))
-        XCTAssertNil(lit.tapped(at: middle, zoom: zoom, among: nil, skipsHome: true), "nor its light, behind its own page")
-        XCTAssertNil(lit.tapped(at: middle, zoom: 12, among: points([place(from: middle, dx: 90, dy: 0, zoom: 12), place(from: middle, dx: 90, dy: 0, zoom: 12), middle]), skipsHome: true))
+        XCTAssertNil(lit.opened(at: middle, zoom: zoom, among: nil, skipsHome: true), "nor its light, behind its own page")
+        XCTAssertNil(lit.opened(at: middle, zoom: 12, among: points([place(from: middle, dx: 90, dy: 0, zoom: 12), place(from: middle, dx: 90, dy: 0, zoom: 12), middle]), skipsHome: true))
     }
 
     /// Behind the home school's own page (`skipsHome`) a tap means exactly what it means anywhere
@@ -121,7 +293,7 @@ final class MapTapTests: XCTestCase {
         let lit = live([(.closed, [(0, middle), (1, beside)])], home: (0, middle))
         for (name, map) in [("dark", dark), ("lit", lit)] {
             func tapped(_ dx: Double) -> Int? {
-                return map.tapped(at: place(from: middle, dx: dx, dy: 0, zoom: zoom), zoom: zoom, among: held, skipsHome: true)?.index
+                return map.opened(at: place(from: middle, dx: dx, dy: 0, zoom: zoom), zoom: zoom, among: held, skipsHome: true)?.index
             }
             XCTAssertNil(tapped(0), name)
             XCTAssertNil(tapped(edge - 0.5), "\(name): still on the marker, with the neighbor in reach")
@@ -132,17 +304,21 @@ final class MapTapTests: XCTestCase {
         for dx in stride(from: -40.0, through: 60.0, by: 0.5) {
             for map in [dark, lit] {
                 let spot = place(from: middle, dx: dx, dy: 3, zoom: zoom)
-                let meant = map.tapped(at: spot, zoom: zoom, among: held)
-                XCTAssertEqual(map.tapped(at: spot, zoom: zoom, among: held, skipsHome: true), meant?.index == 0 ? nil : meant, "\(dx)")
+                let does = map.tap(at: spot, zoom: zoom, among: held, on: phone)
+                var expected = does
+                if case .open(let school) = does, school.index == 0 {
+                    expected = .nothing
+                }
+                XCTAssertEqual(map.tap(at: spot, zoom: zoom, among: held, on: phone, skipsHome: true), expected, "\(dx)")
             }
         }
     }
 
     func testNoTapMeansASchoolThatIsNotKnown() {
-        XCTAssertNil(MapLive.empty.tapped(at: middle, zoom: 5, among: nil))
+        XCTAssertNil(MapLive.empty.opened(at: middle, zoom: 5, among: nil))
         let map = live([(.closed, [(1, middle)])])
-        XCTAssertNil(map.tapped(at: MapPlace(lat: Double.nan, lon: -84), zoom: 5, among: nil))
-        XCTAssertNil(map.tapped(at: middle, zoom: Double.nan, among: nil))
+        XCTAssertNil(map.opened(at: MapPlace(lat: Double.nan, lon: -84), zoom: 5, among: nil))
+        XCTAssertNil(map.opened(at: middle, zoom: Double.nan, among: nil))
         XCTAssertTrue(map.areOf(TappedSchool(index: 1, directory: stamp, place: middle)))
         XCTAssertFalse(map.areOf(TappedSchool(index: 1, directory: DirectoryStamp(generatedOn: "2027-01-09", schools: 6, districts: 1), place: middle)))
         XCTAssertTrue(MapLive.empty.areOf(TappedSchool(index: 1, directory: stamp, place: middle)))
@@ -181,7 +357,7 @@ final class MapTapTests: XCTestCase {
             for group in map.lights {
                 XCTAssertEqual(group.places, group.schools.compactMap { held.place(of: $0) })
                 for (place, school) in zip(group.places, group.schools) {
-                    let tapped = try XCTUnwrap(map.tapped(at: place, zoom: 15, among: held))
+                    let tapped = try XCTUnwrap(map.opened(at: place, zoom: 15, among: held))
                     XCTAssertEqual(tapped.place, place)
                     XCTAssertTrue(tapped.index == school || held.place(of: tapped.index) == place)
                 }
@@ -201,7 +377,7 @@ final class MapTapTests: XCTestCase {
         }
         let held = SchoolPoints(directory: whole, longitudes: longitudes, latitudes: latitudes, districts: Array(repeating: -1, count: count))
         let map = live([], directory: whole)
-        XCTAssertEqual(held.place(of: 54_321).flatMap { map.tapped(at: $0, zoom: 14, among: held) }?.index, 54_321)
+        XCTAssertEqual(held.place(of: 54_321).flatMap { map.opened(at: $0, zoom: 14, among: held) }?.index, 54_321)
     }
 
     // The record -------------------------------------------------------------------------------
@@ -292,7 +468,7 @@ final class MapTapTests: XCTestCase {
         let map = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
         let shown = mapLive(map)
         let place = try XCTUnwrap(map.points?.place(of: 49))
-        let tapped = try XCTUnwrap(shown.tapped(at: place, zoom: 2.2911058, among: map.points))
+        let tapped = try XCTUnwrap(shown.opened(at: place, zoom: 2.2911058, among: map.points))
         XCTAssertEqual(tapped.index, 49)
         let record = try XCTUnwrap(tapped.record(in: try FixtureFile.data("tour/tour-map-shard.json")))
         let card = mapCard(record, at: tapped.place, MapCardInput(
@@ -307,7 +483,37 @@ final class MapTapTests: XCTestCase {
         XCTAssertEqual(card.row?.school, HomeSchool(id: "999999000050"))
         XCTAssertEqual(card.row?.spot, place)
         let home = try XCTUnwrap(shown.school)
-        XCTAssertEqual(shown.tapped(at: home.place, zoom: 2.2911058, among: map.points)?.index, 0)
+        XCTAssertEqual(shown.opened(at: home.place, zoom: 2.2911058, among: map.points)?.index, 0)
+    }
+
+    /// The taps UITests/MapTapTests.swift makes on the storm at its home view, on the iPhone 17 Pro: each
+    /// does the same a point to any side of where it is made.
+    func testTheTapsOfTheUITests() throws {
+        let map = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        let shown = mapLive(map)
+        func does(_ x: Double, _ y: Double, in view: MapView) -> MapTapAction {
+            let spot = viewPlacing(MapPlace(lat: view.lat, lon: view.lon), dx: 402 / 2 - x, dy: 874 / 2 - y, zoom: view.zoom)
+            return shown.tap(at: MapPlace(lat: spot.lat, lon: spot.lon), zoom: view.zoom, among: nil, on: phone)
+        }
+        func opened(_ action: MapTapAction) -> Int? {
+            if case .open(let school) = action {
+                return school.index
+            }
+            return nil
+        }
+        // On the light itself, within its own radius: that school, though others are in reach.
+        for (dx, dy) in [(0.0, 0.0), (0.8, 0), (-0.8, 0), (0, 0.8), (0, -0.8)] {
+            XCTAssertEqual(opened(does(255.6 + dx, 392.5 + dy, in: phone.home)), 49, "\(dx), \(dy)")
+            XCTAssertEqual(does(40 + dx, 560 + dy, in: phone.home), .nothing)
+        }
+        // Between several: the map zooms in, and there the same school is where the second tap is made.
+        for (dx, dy) in [(0.0, 0.0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let view = try XCTUnwrap(zoomed(does(248 + dx, 384 + dy, in: phone.home)), "\(dx), \(dy)")
+            for (ax, ay) in [(0.0, 0.0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+                XCTAssertEqual(opened(does(269.8 + ax, 542 + ay, in: view)), 49, "\(dx), \(dy), then \(ax), \(ay)")
+            }
+        }
+        XCTAssertEqual(does(269.8, 542, in: phone.home), .nothing, "on the country no school is there")
     }
 
     /// What VoiceOver is told of a card as it changes: its words once the name is had, once more where
@@ -442,5 +648,31 @@ final class MapTapTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(behind.most, 240)
         // No room at all is no card, never one of a negative height.
         XCTAssertEqual(mapCardPlace(windowWidth: 300, windowHeight: 100, leading: 0, bottom: 0, trailing: 0, panelEnd: nil, under: 90).most, 0)
+    }
+}
+
+private extension MapLive {
+    /// The school a tap opens; nil where it does nothing, and a failure where it zooms in.
+    func opened(at spot: MapPlace, zoom: Double, among points: SchoolPoints?, skipsHome: Bool = false,
+                file: StaticString = #filePath, line: UInt = #line) -> TappedSchool? {
+        switch tap(at: spot, zoom: zoom, among: points, on: MapTapTests.phone, skipsHome: skipsHome) {
+        case .open(let school):
+            return school
+        case .zoom(let view):
+            XCTFail("the tap zooms in, to \(view)", file: file, line: line)
+            return nil
+        case .nothing:
+            return nil
+        }
+    }
+}
+
+private extension GoldenValue {
+    /// A list's values; nil for anything else.
+    var elements: [GoldenValue]? {
+        if case .array(let values) = self {
+            return values
+        }
+        return nil
     }
 }

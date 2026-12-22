@@ -52,10 +52,17 @@
 // sources: a look switch, or the school archive's address.
 //
 // A tap (Map/MapTaps.swift). The view hears one finger's one tap, and tells what the map shows under
-// it and how close the map is; which school that means, if any, is SnowlightCore's to say
+// it, how close the map is and the model of its window; what that does is SnowlightCore's to say
 // (Screens/MapTap.swift), and the card is Map/MapCards.swift's. A third source holds the ring round
 // the school of the open card. The map behind the panels takes no other touch: it is not moved by
 // hand, and only the open iPhone Duo's pages let a touch through to it.
+//
+// A tap that could mean several schools zooms the map in toward them (`zoomIn`; lead ruling R38), by
+// the same flight as every other of the app's, or at once where the person asked for less motion. On the
+// Map tab that counts as the person's own move, so nothing the app hears later takes it back but
+// another school chosen. Behind a panel, where no hand can move the map back, it goes back to where its
+// page has it stand by a tap where no school is, by leaving the page, and by whatever moves the map
+// there anyway: another window, the keyboard, another school. The same place said again leaves it be.
 //
 // What the picture tour needs from the map goes to it (Tour/Tour.swift): when the view is
 // made, when the camera is set, when the map has rendered and when it has gone idle.
@@ -84,8 +91,14 @@ final class MapHost {
     private var holder: UIView?
     /// Hears the taps on the map view, once it is made.
     private var taps: MapTaps?
-    /// Called with what the map shows under a tap, and its zoom; set before the view is made.
-    var tapped: ((MapPlace, Double) -> Void)?
+    /// Called with what the map shows under a tap, its zoom, and the model of its window; set before
+    /// the view is made.
+    var tapped: ((MapPlace, Double, MapModel) -> Void)?
+    /// Behind a panel, called when the map leaves the place a tap has zoomed it in to.
+    var cameBack: (() -> Void)? {
+        get { watch.cameBack }
+        set { watch.cameBack = newValue }
+    }
 
     init(sources: MapSources, place: Place = Place.tab) {
         self.sources = sources
@@ -137,7 +150,10 @@ final class MapHost {
         }
         watch.map = map
         let taps = MapTaps(on: map, lastMoved: { [weak watch] in watch?.movedAt }) { [weak self] spot, zoom in
-            self?.tapped?(spot, zoom)
+            guard let self = self, let model = self.watch.model else {
+                return
+            }
+            self.tapped?(spot, zoom, model)
         }
         self.taps = taps
         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
@@ -257,6 +273,24 @@ final class MapHost {
     @MainActor
     func keepClear(above top: CGFloat) {
         watch.keepClear(above: top)
+    }
+
+    /// Zooms in toward the schools a tap could mean. Behind a panel, says from where to where, for what
+    /// the page draws over the map; nil on the Map tab.
+    @MainActor
+    func zoomIn(to view: MapView) -> MapZoomed? {
+        watch.zoomIn(to: view)
+    }
+
+    /// Whether the map behind a panel stands where a tap has zoomed it in to.
+    var isZoomed: Bool {
+        watch.isZoomed
+    }
+
+    /// Behind a panel, back from there to where its page has the map stand.
+    @MainActor
+    func standAgain() {
+        watch.standAgain()
     }
 
     /// Back to where the map opens: the area around the chosen school.
@@ -422,7 +456,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private var applied: MapLayout?
     private var appliedMarker: CGPoint?
     private var appliedSize = CGSize.zero
-    private var model: MapModel?
+    private(set) var model: MapModel?
     /// Whether a person has moved the map since it last stood at its home view.
     private var moved = false
     /// The chosen school's place the map last went to.
@@ -430,6 +464,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
     private var atCountry = false
     private var heading: MapView?
+    /// Behind a panel, whether a tap has zoomed the map in from there, and who hears that it is back.
+    private(set) var isZoomed = false
+    var cameBack: (() -> Void)?
 
     init(place: MapHost.Place) {
         self.place = place
@@ -454,6 +491,10 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         appliedSize = size
         model = made
         guard place == MapHost.Place.tab else {
+            if isZoomed {
+                // Another window, or another place in it: also where the camera asked for is the same.
+                heading = nil
+            }
             stand(sameSize: sameSize)
             #if DEBUG
             if isPictured {
@@ -515,6 +556,43 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
         heading = camera
         move(map, to: camera, animated: flies)
+        leaveZoom()
+    }
+
+    /// Zooms in toward the schools a tap could mean. On the Map tab it is as if a hand had moved the
+    /// map; behind a panel the map stays there until its page has it stand elsewhere, or again
+    /// (`standAgain`).
+    func zoomIn(to view: MapView) -> MapZoomed? {
+        guard let map = map else {
+            return nil
+        }
+        guard place == MapHost.Place.panel else {
+            moved = true
+            move(map, to: view, animated: mayFly)
+            return nil
+        }
+        guard let from = heading else {
+            return nil
+        }
+        isZoomed = true
+        move(map, to: view, animated: mayFly)
+        return MapZoomed(from: from, to: view)
+    }
+
+    /// Behind a panel, back to where its page has the map stand, from where a tap has zoomed it in to.
+    func standAgain() {
+        guard isZoomed, let map = map, let camera = heading else {
+            return
+        }
+        move(map, to: camera, animated: mayFly)
+        leaveZoom()
+    }
+
+    private func leaveZoom() {
+        if isZoomed {
+            isZoomed = false
+            cameBack?()
+        }
     }
 
     /// Not where the person asked for less motion, nor on a launch of the picture tour, whose
