@@ -10,6 +10,7 @@ final class ChanceDetailsTests: XCTestCase {
     private struct Family {
         var directory: DirectoryStamp?
         var files: [String: PredictionsFile] = [:]
+        var raw: [String: JSONValue] = [:]
         var answers: [Int: GoldenValue] = [:]
         var cases: [[GoldenValue]] = []
     }
@@ -17,7 +18,6 @@ final class ChanceDetailsTests: XCTestCase {
     private func family() throws -> Family {
         let golden = try GoldenFile.family("chance-details")
         var read = Family()
-        var raw: [String: JSONValue] = [:]
         for value in golden.cases {
             guard let found = kindOf(value) else {
                 XCTFail("chance-details: a case this test cannot read: \(value)")
@@ -32,11 +32,11 @@ final class ChanceDetailsTests: XCTestCase {
                 var json: JSONValue?
                 if let path = entries[2].text {
                     json = try SiteFixture.json(path)
-                } else if let base = entries[3].text, let from = raw[base] {
+                } else if let base = entries[3].text, let from = read.raw[base] {
                     json = withChanges(from, entries[4])
                 }
                 let file = try XCTUnwrap(json, "chance-details: a file this test cannot make: \(key)")
-                raw[key] = file
+                read.raw[key] = file
                 read.files[key] = try XCTUnwrap(parsePredictions(file), "chance-details: the app refuses \(key)")
             case "answer":
                 let index = try XCTUnwrap(entries[1].numeric.flatMap { Int(exactly: $0) })
@@ -195,6 +195,70 @@ final class ChanceDetailsTests: XCTestCase {
             "All together", "57%",
         ])
         XCTAssertEqual(model.night?.bars.count, 9)
+    }
+
+    /// A day whose alert is over (`alert_over`): its row says "Over" where it said "Active", its
+    /// words say the alert was out and never that it is, and nothing else moves. The site's own
+    /// words for it are the family's "over" files; here every day of the family takes the flag,
+    /// the test step's among them, and one whose base names no alert, or that has an alert out,
+    /// is not read with it.
+    func testAnAlertThatIsOverIsNeverSaidToBeOut() throws {
+        let family = try family()
+        func texts(_ made: ChanceDetails) -> [String] {
+            return shownTexts(in: made).map { $0.drawnString }
+        }
+        func chip(_ made: ChanceDetails) -> String? {
+            return made.rows.first { $0.icon == ChanceDetails.Icon.alert }?.value?.drawnString
+        }
+        func flagged(_ key: String, _ value: GoldenValue) throws -> PredictionsFile {
+            let path: [GoldenValue] = [.string("districts"), .number(0), .string("days"), .number(0), .string("why"), .string("alert_over")]
+            let raw = try XCTUnwrap(family.raw[key])
+            let file = try XCTUnwrap(withChanges(raw, .array([.array([.array(path), value])])), key)
+            return try XCTUnwrap(parsePredictions(file), key)
+        }
+        var over = 0
+        var steps = 0
+        var refused = 0
+        for entries in family.cases {
+            guard let key = entries[1].text, key.hasPrefix("today "), let one = try read(entries, family), let why = one.detail.why else {
+                continue
+            }
+            func detail(_ value: GoldenValue) throws -> ForecastDetail {
+                return try XCTUnwrap(forecastDetail(district: 0, school: nil, day: one.headline.day, zone: one.zones.school, file: flagged(key, value)))
+            }
+            func model(_ detail: ForecastDetail) -> ChanceDetails {
+                return ChanceDetailLines.details(one.headline, detail, school: nil, district: ShownText(one.district), zones: one.zones, now: one.now, posted: true)
+            }
+            XCTAssertFalse(why.alertOver, key)
+            XCTAssertEqual(try detail(.bool(false)), one.detail, key)
+            XCTAssertNil(try detail(.string("yes")).why, key)
+            let named = why.base.alert != nil || why.base.weather != nil
+            guard named, !why.alertOut else {
+                refused += 1
+                XCTAssertNil(try detail(.bool(true)).why, key)
+                continue
+            }
+            let flag = try detail(.bool(true))
+            XCTAssertEqual(flag.why?.alertOver, true, key)
+            let was = model(one.detail)
+            let now = model(flag)
+            XCTAssertFalse(texts(now).contains { $0.contains(" is out") }, key)
+            XCTAssertEqual(now.why == nil, was.why == nil, key)
+            XCTAssertEqual(now.why?.parts.map { $0.value }, was.why?.parts.map { $0.value }, key)
+            XCTAssertEqual(now.why?.total, was.why?.total, key)
+            XCTAssertEqual(chip(now), chip(was) == nil ? nil : "Over", key)
+            XCTAssertEqual(chip(was), chip(was) == nil ? nil : "Active", key)
+            if texts(was).contains(where: { $0.contains(" is out") }) {
+                over += 1
+                XCTAssertTrue(texts(now).contains { $0.contains(" was out for ") && $0.contains("It is over now") }, key)
+            }
+            if case .some(.trial) = why.reasons.last?.reason {
+                steps += 1
+            }
+        }
+        XCTAssertGreaterThan(over, 60)
+        XCTAssertGreaterThan(steps, 3)
+        XCTAssertGreaterThan(refused, 15)
     }
 
     /// Most days: a small chance, no alert and no snow. One row, one plain reason, one part.

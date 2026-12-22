@@ -493,12 +493,26 @@ enum ChanceWords {
         return "\(district) said school is on, so the chance is low."
     }
 
-    static func startHeadline(_ alert: NamedAlert, _ day: String) -> String {
-        return "\(alert.sentenceStart) is out for \(day). That sets this chance."
+    /// That the day's alert is out, or, where it is `over`, that it was and is no more
+    /// (`alertSaid`). With no day the sentence is of the day the chance is for.
+    private static func alertSaid(_ alert: NamedAlert, _ day: String?, over: Bool) -> String {
+        if over {
+            return "\(alert.sentenceStart) was out for \(day ?? "this day"). It is over now."
+        }
+        guard let named = day else {
+            return "\(alert.sentenceStart) is out."
+        }
+        return "\(alert.sentenceStart) is out for \(named)."
     }
 
-    static func partsHeadline(_ alert: NamedAlert, _ day: String) -> String {
-        return "\(alert.sentenceStart) is out for \(day). The parts below add up to this chance."
+    static func startHeadline(_ alert: NamedAlert, _ day: String, over: Bool) -> String {
+        return over
+            ? "\(alert.sentenceStart) was out for \(day). It is over now, but it still sets this chance."
+            : "\(alertSaid(alert, day, over: false)) That sets this chance."
+    }
+
+    static func partsHeadline(_ alert: NamedAlert, _ day: String, over: Bool) -> String {
+        return "\(alertSaid(alert, day, over: over)) The parts below add up to this chance."
     }
 
     /// A day with no winter alert (`calm`; `calmOut` while one is out now).
@@ -529,7 +543,7 @@ enum ChanceWords {
             : "School was off the day before. No winter warning or advisory is out now."
     }
 
-    static func alertDays(_ alert: NamedAlert, _ points: Int) -> String {
+    static func alertDays(_ alert: NamedAlert, _ points: Int, over: Bool) -> String {
         let often: String
         if points <= 1 {
             often = "almost never close"
@@ -544,27 +558,28 @@ enum ChanceWords {
         } else {
             often = "almost always close"
         }
-        return "\(alert.sentenceStart) is out. Schools here \(often) on days like this."
+        return "\(alertSaid(alert, nil, over: over)) Schools here \(often) on days like this."
     }
 
     /// The day after a winter closing, from Missouri's own school records (`afterRecord`), and
     /// the same with an alert out (`afterFloor`).
-    static func afterRecord(_ points: Int, borrowed: Bool, alert: NamedAlert?) throws -> String {
+    static func afterRecord(_ points: Int, borrowed: Bool, alert: NamedAlert?, over: Bool) throws -> String {
         let before = "School was closed or remote for winter weather the day before."
         let lent = borrowed ? " We use Missouri’s number here." : ""
         let share = try levelShare(points)
         if let named = alert {
-            return "\(before) \(named.sentenceStart) is out. The chance starts no lower than with no alert. In Missouri, \(share) districts have no school the next day.\(lent)"
+            return "\(before) \(alertSaid(named, nil, over: over)) The chance starts no lower than with no alert. In Missouri, \(share) districts have no school the next day.\(lent)"
         }
         return "\(before) In Missouri, \(share) districts have no school the next day too.\(lent)"
     }
 
     /// An alert day from Missouri's own school records (`alertRecord`, `floorRecord`).
-    static func alertRecord(_ alert: NamedAlert, after: Bool, floor: Bool, _ points: Int) throws -> String {
+    static func alertRecord(_ alert: NamedAlert, after: Bool, floor: Bool, _ points: Int, over: Bool) throws -> String {
         let share = try levelShare(points)
-        let start = "\(recordStart(after))\(alert.sentenceStart) is out."
+        let start = "\(recordStart(after))\(alertSaid(alert, nil, over: over))"
+        let lower = over ? "The chance starts no lower than on" : "It starts no lower than"
         return floor
-            ? "\(start) It starts no lower than a winter advisory day like this. In Missouri, \(share) districts have no school on those days."
+            ? "\(start) \(lower) a winter advisory day like this. In Missouri, \(share) districts have no school on those days."
             : "\(start) In Missouri, \(share) districts have no school on days like this."
     }
 
@@ -572,9 +587,9 @@ enum ChanceWords {
 
     /// The start of a storm-class day, as the file gives it (`fallbackStart`, with where the
     /// district stands or `fallbackPlace`).
-    static func classStart(_ alert: NamedAlert, day: String, who: String, points: Int, standing: String?) -> String {
+    static func classStart(_ alert: NamedAlert, day: String, who: String, points: Int, standing: String?, over: Bool) -> String {
         let place = standing ?? "That number already counts how often these alerts come here."
-        return "\(alert.sentenceStart) is out for \(day). For \(who), days like that start at \(points)%. \(place)"
+        return "\(alertSaid(alert, day, over: over)) For \(who), days like that start at \(points)%. \(place)"
     }
 
     static let high = "Each extra inch adds a little less."

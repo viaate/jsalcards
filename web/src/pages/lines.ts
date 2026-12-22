@@ -201,10 +201,15 @@ export function reasonOf(
     });
     const headline = (view?.bare ?? view)?.why?.headline ?? null;
     const named = base?.kind === 'class' ? (base.alert ?? base.weather ?? null) : null;
+    // The day's alert out, or over: the same line but for that.
     const below =
       view !== null &&
       named !== null &&
-      headline === chanceFormat.plain.headline.parts(named, chanceFormat.weekday(view.day));
+      [false, true].some(
+        (over) =>
+          headline ===
+          chanceFormat.plain.headline.parts(named, chanceFormat.weekday(view.day), over),
+      );
     reason = below ? null : headline;
   } catch {
     // A value the panel's words refuse: no reason rather than a wrong one.

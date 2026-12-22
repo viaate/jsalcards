@@ -614,6 +614,16 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     // The panel's reason points at the build-up's rows below it, which a page does not show.
     expect(panelReason(SUN, 0.3)).toBe(chanceFormat.plain.headline.parts('advisory', 'Tuesday'));
     expect(withWhy(SUN, 0.3)).not.toContain('class="reason"');
+    // The alert is over: both say it was out, and the line that points below is left out as before.
+    const over = { ...WARNING, alert_over: true };
+    const was =
+      'A winter storm warning was out for Tuesday. It is over now, but it still sets this chance.';
+    expect(panelReason(over, 0.3)).toBe(was);
+    expect(withWhy(over, 0.3)).toContain(`<p class="reason">${was}</p>`);
+    expect(panelReason({ ...SUN, alert_over: true }, 0.3)).toBe(
+      chanceFormat.plain.headline.parts('advisory', 'Tuesday', true),
+    );
+    expect(withWhy({ ...SUN, alert_over: true }, 0.3)).not.toContain('class="reason"');
     // A why whose parts do not add up to the chance: the panel shows none, nor does the page.
     expect(panelReason(CALM, 0.3)).toBeNull();
     expect(withWhy(CALM, 0.3)).not.toContain('class="reason"');

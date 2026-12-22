@@ -57,9 +57,12 @@ function forms(): string[] {
   for (const a of ALERTS) {
     for (const w of WEEKDAYS) {
       out.push(headline.start(a, w), headline.parts(a, w), row.start(a, w, 45));
+      out.push(headline.start(a, w, true), headline.parts(a, w, true), row.start(a, w, 45, true));
     }
     out.push(`${row.start(a, 'Wednesday', 45)} ${row.startMoved(42)}`);
-    for (const p of [1, 12, 30, 50, 75, 99]) out.push(headline.alertDays(a, p));
+    for (const p of [1, 12, 30, 50, 75, 99]) {
+      out.push(headline.alertDays(a, p), headline.alertDays(a, p, true));
+    }
     out.push(
       `${row.ordFrom('districts in its county')} ${row.ordAlert(a)} ${row.ordShare(30, false)}`,
     );
@@ -90,6 +93,7 @@ function forms(): string[] {
       for (const borrowed of [false, true]) {
         out.push(
           headline.afterFloor('MO', named, p, borrowed),
+          headline.afterFloor('MO', named, p, borrowed, true),
           `${row.ordRecord('MO')} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${borrowed ? ` ${row.ordLent('MO')}` : ''}`,
           chanceFormat.baseReason(
             {
@@ -112,6 +116,7 @@ function forms(): string[] {
       'blizzard_warning',
     ] as const) {
       out.push(headline.afterFloor('MO', alert, p, true), row.ordAfterFloor(alert));
+      out.push(headline.afterFloor('MO', alert, p, true, true));
     }
   }
   // Missouri's alert days from its own record: every class it serves, first and later days.
@@ -120,6 +125,7 @@ function forms(): string[] {
       for (const after of [false, true]) {
         out.push(
           headline.alertRecord('MO', named, after, p),
+          headline.alertRecord('MO', named, after, p, true),
           `${row.ordRecordAlert('MO', named, after)} ${row.ordShare(p, false)}`,
           chanceFormat.baseReason(
             {
@@ -143,6 +149,7 @@ function forms(): string[] {
       for (const after of [false, true]) {
         out.push(
           headline.floorRecord('MO', alert, after, p),
+          headline.floorRecord('MO', alert, after, p, true),
           `${row.ordRecordAlert('MO', 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(alert)}`,
           chanceFormat.baseReason(
             {
@@ -198,7 +205,9 @@ function forms(): string[] {
         }
       }
       out.push(`${row.placeRegion(false, null)} ${row.up} ${row.notHabitPrivate(k)}`);
-      out.push(`${row.fallbackStart(ALERTS[0], 'Wednesday', d, 57)} ${row.fallbackPlace}`);
+      for (const over of [false, true]) {
+        out.push(`${row.fallbackStart(ALERTS[0], 'Wednesday', d, 57, over)} ${row.fallbackPlace}`);
+      }
     }
     for (const who of ['nearby', 'county', 'state', 'region', 'nation']) {
       for (const school of [false, true]) {

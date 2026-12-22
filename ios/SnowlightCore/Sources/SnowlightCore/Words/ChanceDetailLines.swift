@@ -195,8 +195,9 @@ enum ChanceDetailLines {
                 rows.append(row(.ice, ChanceWords.lineTitle(part.reason), nil, amount(inches, inches, dated: dated, day, zones)))
             }
         }
-        if let alert = alertOut(whole.base) {
-            rows.append(row(.alert, ChanceWords.capital(alert.name), ChanceWords.weatherService, AppWords.active.drawnString))
+        if let alert = dayAlert(whole.base) {
+            let state = whole.alertOver ? AppWords.over : AppWords.active
+            rows.append(row(.alert, ChanceWords.capital(alert.name), ChanceWords.weatherService, state.drawnString))
         } else if let start = sum.rows.first, ChanceSum.namedAlert(whole.base) == nil {
             rows.append(row(.calm, start.title))
         }
@@ -217,9 +218,9 @@ enum ChanceDetailLines {
         return ChanceWords.inches(least, most)
     }
 
-    /// The alert the site says is out for the day: not where the chance is counted over other
-    /// days than the day's own, whose sentence claims no alert today.
-    private static func alertOut(_ base: ChanceBase) -> NamedAlert? {
+    /// The alert the site says is out for the day, or was and is over (`alertOver`): not where the
+    /// chance is counted over other days than the day's own, whose sentence claims no alert today.
+    private static func dayAlert(_ base: ChanceBase) -> NamedAlert? {
         switch base.kind {
         case .stormClass, .stateRecord:
             return ChanceSum.namedAlert(base)
@@ -238,7 +239,7 @@ enum ChanceDetailLines {
     ) throws -> ChanceDetails.Why {
         let weekday = try SiteFormat.weekday(headline.day)
         var alert: ChanceDetails.Alert?
-        if let base = detail.why?.base, let named = alertOut(base) {
+        if let base = detail.why?.base, let named = dayAlert(base) {
             alert = ChanceDetails.Alert(
                 title: ShownText(ChanceWords.capital(named.name)),
                 line: ShownText(ChanceWords.weatherService),

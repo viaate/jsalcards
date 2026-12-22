@@ -847,7 +847,15 @@ def test_a_pass_with_no_private_previous_chances_names_only_the_possible_outlook
         assert private is not None
         possible = serve_module.possible_outlooks(private, days)
         assert len(possible) <= MAX_OUTLOOKS
-        sizes.append(len(possible))
+        # A day whose alert is over (why.alert_over) is one more outlook beside its own twin.
+        over = {d for d in possible if isinstance(d, Forecast) and d.why.alert_over}
+        assert over
+        twins = {
+            d.model_copy(update={"why": d.why.model_copy(update={"alert_over": False})})
+            for d in over
+        }
+        assert twins <= possible - over
+        sizes.append(len(possible - over))
         named = _named_outlooks(model, days)
         assert named <= possible
         assert any(isinstance(d, Forecast) and getattr(d.why.base, "live", False) for d in named)

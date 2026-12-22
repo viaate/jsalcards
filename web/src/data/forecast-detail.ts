@@ -372,6 +372,11 @@ export interface WhyDetail {
    */
   readonly alertOut?: true;
   /**
+   * The alert the base names for this day is over (it ran out or was called off), though it still
+   * counts for the day: the day's words say it was out, never that it is. Absent: it is out.
+   */
+  readonly alertOver?: true;
+  /**
    * What a district's storm-class day's forecast step read (WHY-TRANSPARENT): `fc` where the
    * forecast is not in the chance, else the snow it read with the ice, the feel and what held
    * the total where they count. Null where the file says neither, or says it wrong.
@@ -839,6 +844,13 @@ function agrees(reason: ReasonDetail, context: WhyContext): boolean {
   }
 }
 
+/** Whether a base names an alert, or the weather of a class whose alerts mix kinds. */
+function namesAlert(base: BaseDetail): boolean {
+  const alert = 'alert' in base ? base.alert : null;
+  const weather = 'weather' in base ? base.weather : null;
+  return (alert ?? weather ?? null) !== null;
+}
+
 /** The sum's parts, all of them read, or null: a sum with a part left out would be false. */
 function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const why = fields(value);
@@ -868,12 +880,16 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   // An alert out now is said only of a day with no alert class of its own.
   const out = why?.alert_out ?? false;
   if (typeof out !== 'boolean' || (out && base.kind === 'class')) return null;
+  // An alert that is over is said only of a day whose base names one.
+  const over = why?.alert_over ?? false;
+  if (typeof over !== 'boolean' || (over && (out || !namesAlert(base)))) return null;
   const read = readOf(why);
   return {
     base,
     reasons,
     ...(read === null ? {} : { read }),
     ...(out ? { alertOut: true as const } : {}),
+    ...(over ? { alertOver: true as const } : {}),
   };
 }
 

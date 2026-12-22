@@ -558,6 +558,112 @@ describe('the why in plain words', () => {
     }
   });
 
+  it('says the alert was out and is over, never that it is out, where the file says so', () => {
+    const base = (fields: object): object => ({ borrowed: false, live: false, ...fields });
+    const record = (fields: object): object =>
+      base({ kind: 'state_record', state: 'MO', points: 39, ...fields });
+    const school = { unit: { kind: 'school', index: 0 } } as const;
+    /** Each base whose words name the day's alert: its headline with the alert out, and over. */
+    const cases: readonly (readonly [object, string, string, Partial<StepsSource>?])[] = [
+      [
+        base({ kind: 'class', points: 45, alert: 'winter_storm_warning', standing: 'usual' }),
+        'A winter storm warning is out for Thursday. That sets this chance.',
+        'A winter storm warning was out for Thursday. It is over now, but it still sets this chance.',
+      ],
+      [
+        base({ kind: 'alert', points: 45, alert: 'ice_storm_warning' }),
+        'An ice storm warning is out. Schools here close about half the time on days like this.',
+        'An ice storm warning was out for this day. It is over now. Schools here close about half the time on days like this.',
+      ],
+      [
+        base({ kind: 'similar_days', points: 12, weather: 'advisory' }),
+        'A winter advisory is out. Schools here do not often close on days like this.',
+        'A winter advisory was out for this day. It is over now. Schools here do not often close on days like this.',
+      ],
+      [
+        base({
+          kind: 'pooled',
+          points: 30,
+          scope: 'state',
+          alert: null,
+          weather: 'cold',
+          of: 'private_schools',
+        }),
+        'A cold warning is out. Schools here sometimes close on days like this.',
+        'A cold warning was out for this day. It is over now. Schools here sometimes close on days like this.',
+        school,
+      ],
+      [
+        record({ weather: 'advisory' }),
+        'A winter advisory is out. In Missouri, more than 1 in 3 districts have no school on days like this.',
+        'A winter advisory was out for this day. It is over now. In Missouri, more than 1 in 3 districts have no school on days like this.',
+      ],
+      [
+        record({ alert: 'winter_storm_warning', after: true }),
+        'School was off the day before. A winter storm warning is out. In Missouri, more than 1 in 3 districts have no school on days like this.',
+        'School was off the day before. A winter storm warning was out for this day. It is over now. In Missouri, more than 1 in 3 districts have no school on days like this.',
+      ],
+      [
+        record({ alert: 'blizzard_warning', floor: 'advisory' }),
+        'A blizzard warning is out. It starts no lower than a winter advisory day like this. In Missouri, more than 1 in 3 districts have no school on those days.',
+        'A blizzard warning was out for this day. It is over now. The chance starts no lower than on a winter advisory day like this. In Missouri, more than 1 in 3 districts have no school on those days.',
+      ],
+      [
+        record({ weather: 'advisory', floor: 'day_after', borrowed: true }),
+        'School was closed or remote for winter weather the day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri, more than 1 in 3 districts have no school the next day. We use Missouri’s number here.',
+        'School was closed or remote for winter weather the day before. A winter advisory was out for this day. It is over now. The chance starts no lower than with no alert. In Missouri, more than 1 in 3 districts have no school the next day. We use Missouri’s number here.',
+      ],
+    ];
+    for (const [of, out, over, source] of cases) {
+      const why = { base: of, reasons: [] } as unknown as WhyDetail;
+      const chance = why.base.points / 100;
+      const before = stepsView(input(why, chance, source ?? {}));
+      const after = stepsView(input({ ...why, alertOver: true }, chance, source ?? {}));
+      expect(before?.headline).toBe(out);
+      expect(after?.headline).toBe(over);
+      expect(JSON.stringify(after)).not.toMatch(/(?:warning|advisory) is out/u);
+      // Only the words of the alert change: every number, row and title is the same.
+      expect({ ...after, headline: null }).toEqual({ ...before, headline: null });
+      if (after !== null) readsPlain(after);
+    }
+  });
+
+  it('says it of the parts, with no standing file, and beside the test step', () => {
+    const over = (why: WhyDetail): WhyDetail => ({ ...why, alertOver: true });
+    // A part the headline cannot name: the parts add up, of an alert that was out.
+    const timing = {
+      kind: 'timing',
+      points: 6,
+      start: new Date('2026-11-19T10:00:00Z'),
+      end: new Date('2026-11-19T14:00:00Z'),
+    } as unknown as ReasonDetail;
+    const day = classDay(45, [timing], { ...WAIT, fc: 6 });
+    const parts = stepsView({ ...input(over(day), 0.51), lines: ['Snow before the buses.'] });
+    expect(parts?.headline).toBe(
+      'A winter storm warning was out for Thursday. It is over now. The parts below add up to this chance.',
+    );
+    // From the predictions file alone, the start row says it too.
+    const alone = stepsView({ ...input(over(classDay(45, [], WAIT)), 0.45), source: null });
+    expect(alone?.headline).toBe(
+      'A winter storm warning was out for Thursday. It is over now, but it still sets this chance.',
+    );
+    expect(alone?.rows[0]?.text).toBe(
+      'A winter storm warning was out for Thursday. It is over now. For Tahoe-Truckee, days like that start at 45%. That number already counts how often these alerts come here.',
+    );
+    // The test step moved it most: the headline is the parts', of an alert that was out.
+    const step = { kind: 'trial', points: 9, state: 'MO', days: 12, delayBefore: null };
+    const trial = classDay(45, [step as unknown as ReasonDetail], WAIT);
+    const moved = stepsView({ ...input(over(trial), 0.54), lines: ['This test looks back.'] });
+    expect(moved?.rows.at(-1)?.key).toBe('trial');
+    expect(moved?.headline).toBe(
+      'A winter storm warning was out for Thursday. It is over now. The parts below add up to this chance.',
+    );
+    for (const view of [parts, alone, moved]) {
+      expect(view).not.toBeNull();
+      expect(JSON.stringify(view)).not.toContain('is out');
+    }
+  });
+
   it('says a Missouri day after a winter closing comes from the state’s school records', () => {
     const record = {
       base: { kind: 'state_record', points: 32, state: 'MO', borrowed: false, live: false },

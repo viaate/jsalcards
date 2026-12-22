@@ -33,6 +33,7 @@ from snowlight.schemas.predictions import (
     DistrictForecast,
     Forecast,
     NightSnow,
+    NoThreat,
     OutlookReason,
     PastDay,
     PastRecord,
@@ -44,6 +45,7 @@ from snowlight.schemas.predictions import (
     TimingReason,
     Why,
     WindChillReason,
+    without_alert_over,
 )
 from snowlight.schemas.vocab import Reason, Status
 from snowlight.sources.nws.alerts import parse_active
@@ -798,6 +800,71 @@ def test_the_worst_case_file_fits_the_size_budget() -> None:
     assert packed <= SETTINGS.budget_gzip_bytes
     with pytest.raises(DarkError, match="size"):
         check_budget(bare + b" " * (SETTINGS.budget_raw_bytes - len(bare) + 1), SETTINGS)
+
+
+def _all_over(data: bytes) -> tuple[PredictionsFile, PredictionsFile, bytes]:
+    """A worst-case file, and it with the alert of every day and outlook over
+    (``why.alert_over``), with that one's bytes."""
+    made = PredictionsFile.from_json_bytes(data)
+    seen: dict[Forecast | NoThreat, Forecast | NoThreat] = {}
+
+    def over(day: Forecast | NoThreat) -> Forecast | NoThreat:
+        assert isinstance(day, Forecast)
+        if day not in seen:
+            seen[day] = day.model_copy(
+                update={"why": day.why.model_copy(update={"alert_over": True})}
+            )
+        return seen[day]
+
+    said = made.model_copy(
+        update={
+            "districts": tuple(
+                entry.model_copy(update={"days": tuple(over(day) for day in entry.days)})
+                for entry in made.districts
+            ),
+            "outlooks": tuple(over(day) for day in made.outlooks),
+        }
+    )
+    written = said.to_json_bytes()
+    days = 2 * len(made.districts) + len(made.outlooks)
+    assert len(written) - len(data) == len(b'"alert_over":true,') * days
+    return made, said, written
+
+
+def test_an_alert_over_on_every_day_of_the_worst_case_costs_the_file_nothing_else() -> None:
+    """The least worst case has no room for ``why.alert_over`` on every day: the same file goes
+    out without it, never a step further down (:func:`cli._sized`). With every previous chance and
+    2,000 private outlooks (:data:`KEEPS_PREVIOUS`), every day says it."""
+    model = artifact.load()
+    districts = math.ceil(len(model.districts) * GROWTH)
+    schools = math.ceil(len(model.private) * GROWTH)
+
+    def fitted(made: PredictionsFile) -> tuple[PredictionsFile, bytes]:
+        def make(_fit: serve.Fit, _nights: Any) -> PredictionsFile:
+            return made
+
+        found, data, _packed, _withheld = cli.fitted(make, SETTINGS, lighter=without_alert_over)
+        return found, data
+
+    least = worst_case_file(
+        districts, districts, schools=schools, outlooks=MAX_OUTLOOKS, records=False,
+        previous=False,
+    )  # fmt: skip
+    plain, said, data = _all_over(least)
+    assert len(data) > SETTINGS.budget_raw_bytes
+    made, bare = fitted(said)
+    assert b'"alert_over"' not in bare
+    # The file without the flag, its outlooks in the order the schools first name them.
+    assert len(bare) <= len(least)
+    assert made.districts == plain.districts
+    assert set(made.outlooks) == set(plain.outlooks)
+    assert made.outlook_of(made.schools[0]) == plain.outlook_of(plain.schools[0])
+    roomy = worst_case_file(
+        districts, districts, schools=schools, outlooks=KEEPS_PREVIOUS, records=False
+    )
+    _plain, said, data = _all_over(roomy)
+    assert len(data) <= SETTINGS.budget_raw_bytes
+    assert fitted(said) == (said, data)
 
 
 CLASS_LINES_FIT: Final = 0.0145

@@ -206,6 +206,8 @@ enum AppWords {
     static let snowForecastToStart = ShownText("Snow forecast to start")
     /// Approved: lead R36, as drawn (HC:69): the day's alert is out.
     static let active = ShownText("Active")
+    /// Approved: lead, Dec 22 2026, where the drawing says "Active": the day's alert is over.
+    static let over = ShownText("Over")
     /// Approved: lead R36, as drawn (WHY:67), before "Wednesday’s 64%".
     static let countsToward = ShownText("Counts toward")
     /// Approved: lead R36, as drawn (WHY:67, WHY:84), after a weekday, with the site's apostrophe.

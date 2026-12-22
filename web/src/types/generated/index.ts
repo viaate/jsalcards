@@ -2233,6 +2233,14 @@ export interface Why {
    * is never said to have no winter alert out. Only with a base that names no alert or weather.
    */
   readonly alert_out?: boolean;
+  /**
+   * A district's or private school's day whose alert class comes only from alerts that are over:
+   * worked out again from the alerts still in the feed and not ended (one sent and not begun counts
+   * as out), the day's class is lower. The chance still counts the alert; the words say it was out
+   * and is over. A weaker alert may still be out. Only with a base that names an alert or weather,
+   * never with alert_out.
+   */
+  readonly alert_over?: boolean;
   readonly fc?: ForecastLeftOut | null;
   /**
    * Read, where the cold counts: how cold half the deciding schools feel at 7 AM, raised to whole

@@ -437,7 +437,8 @@ function trialView(
   return {
     ...view,
     title: plain.why(percent),
-    headline: most && day !== null ? headline.parts(day.named, day.dayWord) : view.headline,
+    headline:
+      most && day !== null ? headline.parts(day.named, day.dayWord, day.over) : view.headline,
     rows: [...view.rows, trialRow],
     total: { label: build.total, number: `${String(percent)}%` },
   };
@@ -527,6 +528,8 @@ function lineRow(input: StepsInput, reason: ReasonDetail, k: number, unitName: s
 
 interface ClassDay {
   readonly named: string;
+  /** Its alert is over (`alertOver`): said as it was, never as out. */
+  readonly over: boolean;
   readonly klass: StepClass;
   readonly school: boolean;
   readonly dayWord: string;
@@ -550,6 +553,7 @@ function classDayOf(input: StepsInput): ClassDay | null {
   const seven = input.seven ?? now;
   return {
     named,
+    over: input.detail.why?.alertOver === true,
     klass,
     school: base.of === 'private_schools',
     dayWord: chanceFormat.weekday(input.day),
@@ -598,8 +602,8 @@ export function pickOf(parts: Readonly<Record<Pick, number>>): Pick | null {
 
 /** "That sets this chance." only when the start is the whole chance: every row after it is 0,
  * its fold too (LR-V2); else the parts below add up to it. */
-function startOrParts(after: readonly WhyRowView[], alert: string, dayWord: string): string {
-  return after.some(moves) ? headline.parts(alert, dayWord) : headline.start(alert, dayWord);
+function startOrParts(after: readonly WhyRowView[], day: ClassDay): string {
+  return (after.some(moves) ? headline.parts : headline.start)(day.named, day.dayWord, day.over);
 }
 
 function classView(input: StepsInput): PlainWhyView | null {
@@ -641,14 +645,14 @@ function classView(input: StepsInput): PlainWhyView | null {
     case null:
       // No part pickOf weighs moved it; a line it does not weigh (timing, hours of snow, when the
       // snow ends, sun) still may, and then the start is not the whole chance (LR-V2).
-      reason = startOrParts(forecast.rows, named, day.dayWord);
+      reason = startOrParts(forecast.rows, day);
       break;
     case 'standing': {
       // "More than a typical district" follows the district's days against the typical's, as
       // the place row says them, and only where the part's sign agrees with that side.
       const more = days !== null && days > ref;
       reason = !placeAgrees
-        ? headline.parts(named, day.dayWord)
+        ? headline.parts(named, day.dayWord, day.over)
         : unit.school || unit.borrowed
           ? more
             ? headline.moreCounty(klass)
@@ -668,7 +672,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       // "More snow than usual" only where the amounts as shown say so (LR-V5).
       reason = forecast.snowSide
         ? headline.snow(parts.snow > 0)
-        : headline.parts(named, day.dayWord);
+        : headline.parts(named, day.dayWord, day.over);
       break;
     case 'ice':
       reason = headline.ice;
@@ -1023,7 +1027,7 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
       number: plain.startLabel(base.points),
       points: base.points,
       title: build.startTitle(day.named),
-      text: `${row.fallbackStart(day.named, day.dayWord, day.school ? 'this school' : d, base.points)} ${standing}`,
+      text: `${row.fallbackStart(day.named, day.dayWord, day.school ? 'this school' : d, base.points, day.over)} ${standing}`,
       parts: null,
     },
   ];
@@ -1041,7 +1045,7 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
           ? headline.cold(day.on)
           : pick === 'saidOpen'
             ? headline.saidOpen(d)
-            : startOrParts(forecast.rows, day.named, day.dayWord);
+            : startOrParts(forecast.rows, day);
   return finish(
     percent,
     reason,
@@ -1087,6 +1091,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const snowy = why.reasons.some((line) => line.kind === 'snow_total' || line.kind === 'ice');
   // A winter alert is out now, though none counts for this day: never "none is out".
   const out = why.alertOut === true;
+  // Its own alert is over, though it still counts for the day: never "is out".
+  const over = why.alertOver === true;
   const calm = (): string | null => (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
   const ending: 'storm' | 'ordinary' | 'alert' =
@@ -1100,7 +1106,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     case 'alert':
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;
       // Counted over other days than the day's own: no claim of what is out today.
-      reason = base.borrowed ? null : headline.alertDays(base.alert, p);
+      reason = base.borrowed ? null : headline.alertDays(base.alert, p, over);
       break;
     case 'day_after':
       text = `${row.ordOwn(d)} ${row.ordAfter} ${row.ordShare(p, true)}`;
@@ -1108,12 +1114,16 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       break;
     case 'similar_days': {
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;
-      reason = base.borrowed ? null : weather === null ? calm() : headline.alertDays(weather, p);
+      reason = base.borrowed
+        ? null
+        : weather === null
+          ? calm()
+          : headline.alertDays(weather, p, over);
       break;
     }
     case 'pooled': {
       text = `${row.ordFrom(plain.ordinaryWhoOf(base.scope, d, school))} ${row.ordShare(p, false)}`;
-      reason = base.borrowed ? null : named === null ? calm() : headline.alertDays(named, p);
+      reason = base.borrowed ? null : named === null ? calm() : headline.alertDays(named, p, over);
       break;
     }
     case 'state_record': {
@@ -1124,7 +1134,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         if (named === null) return null;
         const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
         text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${lent}`;
-        reason = headline.afterFloor(base.state, named, p, base.borrowed);
+        reason = headline.afterFloor(base.state, named, p, base.borrowed, over);
         break;
       }
       const after = base.after === true;
@@ -1133,7 +1143,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         (base.alert === 'ice_storm_warning' || base.alert === 'blizzard_warning')
       ) {
         text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(base.alert)}`;
-        reason = headline.floorRecord(base.state, base.alert, after, p);
+        reason = headline.floorRecord(base.state, base.alert, after, p, over);
         break;
       }
       const day = base.alert ?? base.weather ?? null;
@@ -1147,7 +1157,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       reason =
         day === null
           ? headline.afterRecord(base.state, p, base.borrowed)
-          : headline.alertRecord(base.state, day, after, p);
+          : headline.alertRecord(base.state, day, after, p, over);
       break;
     }
   }

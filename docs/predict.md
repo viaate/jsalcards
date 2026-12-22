@@ -2762,6 +2762,9 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   row is titled "No winter alert for this day", and a raise by the forecast says only "The
   forecast has snow or ice, so the chance goes up." (the day after a day off: "School was off
   the day before.").
+  A day whose own alert is over though it still counts (`why.alert_over`, Dec 22, 2026, "The
+  alert is over" below) never says "is out": "A winter storm warning was out for Thursday. It is
+  over now, but it still sets this chance."
   Before, Dec 14's Tuesday read "No winter warning or advisory is out" on 551 Missouri panels
   while Monday's advisories and warning were in force until 6 PM. A Missouri day after a winter
   closing (its record, below) says what happened and how often: "School was closed or remote
@@ -3729,8 +3732,9 @@ alert only within the heights it names.
 - Table: the table holds 9,000 outlooks (`MAX_OUTLOOKS`, every index four digits). With no
   previous chance the outlooks a pass can give the private schools are counted before any
   pass (`serve.possible_outlooks`: each school in every situation, with the scope and
-  record its rates name, said open or not); `tests/predict/test_learn.py` checks that every
-  such pass names only those, and measures: the committed model 72 (s4 site data, the
+  record its rates name, said open or not, and since Dec 2026 a winter alert out or the day's
+  own over, or not, which can double them); `tests/predict/test_learn.py` checks that every
+  such pass names only those, and measures (before those two flags): the committed model 72 (s4 site data, the
   two days of a pass); a SYNTHETIC learned file anchoring cold for every district 384 to
   394, and with random live delay counts 2,494 to 3,411; one anchoring every situation
   at once 1,493 to 1,594, and with random delays 13,220 to 17,549 over all ten
@@ -4332,9 +4336,11 @@ holds (6 is the exception: see there):
 
 A dark pass leaves the alerts it saw unhandled, so the loop tries again at its next
 5-minute check. A warning the weather service cancels or upgrades (a `CAN` or `UPG`
-product) leaves the memory for the zones it names at once, so the why never names a
-withdrawn warning (the training snapshot counts the first product's window whatever came
-after: the one place the live path is stricter).
+product) leaves the memory for the zones it names when a pass reads that product, which is not
+at once: the active feed does not carry a message whose type is `Cancel`, so most take-backs
+are read only by a pass that rebuilds the memory from the history, one more than 20 minutes
+after the last. Until then the alert stays, ended when a pass last saw it, and still counts for
+a day whose hours it reached; its words say it is over ("The alert is over" below).
 
 There is never a "no alerts, so 1%" fallback: a pass with fewer inputs publishes nothing.
 
@@ -4737,8 +4743,85 @@ district at five uploads from 5:37 PM to 7:07 PM CST is 57%, 1%, 1%, 57%, 57% to
 the rebuild would make it 1% from the second upload on, on healthy passes. A `CAN` for an event
 already gone from the feed is a second case: it reaches the memory only through a rebuild. The
 piece `one-memory` is queued to make the passes agree on one answer, so the routine rebuild can
-stop. Until then a pass that goes on from its checks serves the kept memory's answer, the one
+stop; it moves chances, so it needs a registered test first ("The alert is over" below). Until
+then a pass that goes on from its checks serves the kept memory's answer, the one
 the page already showed.
+
+### The alert is over (`why.alert_over`, Dec 22, 2026)
+
+**What runs.** A winter alert counts for a school day when it overlaps 6 PM the day before to
+9 AM. One that ran out in the night still counts in the morning, as it does in the history. One
+the weather service called off or upgraded early counts or not by when the passes ran:
+
+- The memory (`alerts_live.Memory`) keeps an alert that left the feed, ended when a pass last
+  saw it (`update`). It drops an alert, for the zones named, only when it reads the `CAN` or
+  `UPG` that took it back (`withdraw`).
+- A pass reads one in the active feed only where it comes in a message of another type (beside
+  a new alert, say). A message whose type is `Cancel` is not in that feed: the season's
+  published classes are made again from the alert messages, all but 4 of 87,348 district-days
+  of the passes of nine nights, only when it is left out.
+- Every other take-back is read from the history, when a pass runs more than
+  `serve.memory_gap_minutes` (20) after the last read and rebuilds the memory
+  (`cli.remember`, `Memory.rebuild`). Grid passes are 30 minutes apart, so a quiet stretch
+  rebuilds and drops the alert; a busy one, with a pass every 10 or 20 minutes, keeps it.
+
+On those nine nights 519 district-days had lost the class of a called-off alert by the morning
+pass, and 574 had kept theirs.
+
+**Why it stays.** On Dec 22, 2026 two rules were registered and scored once each, against
+dropping every called-off alert: keep every one that had begun, and go halfway between the two
+chances. Neither passed. Keeping them is better on Missouri's records and worse on Rhode
+Island's. So the code stays as it is, dropping them all is not built either, and neither the
+memory nor when the passes run (`memory_gap_minutes`, the grid, the extra passes) may be changed
+without a registered test: each moves chances.
+
+**What changed: the words.** The page and the app said "A winter storm warning is out for
+Tuesday" whenever the day had the class, over or not: on those nine nights' morning files that
+was false on 820 district-days (246 ran out, 574 were called off). A day now says so in the
+file: `why.alert_over: true` (left out where it is not so), on a district's or private school's
+day whose base names its alert or weather. `serve.alerts_over` works the day's class out again
+from only the alerts still in the feed and not ended at the pass's time (`serve.standing_at`),
+by the pass's own rule (the hours, the heights, half the district's schools): lower than the
+class the day is served, the flag is set. So:
+
+- an upgrade to a stronger alert that counts, or a second one of the same class still running,
+  is not over; an alert sent and not begun is out;
+- where a weaker alert still runs, the flag is set, and the words speak of the class's alert
+  alone;
+- it never comes with `why.alert_out`, which stays a day with no class while an alert is out;
+- it is as of the pass: an alert that runs out between two passes is said to be out until the
+  next one.
+
+Nothing else reads it: no chance, late start, class, memory, record, push or pass time moves,
+and the file differs from one made without it in the flag alone (and in the private schools'
+table, where two outlooks part by it). The pass prints `predict: alert over: 574 district-days
+and 210 private school days keep the class of an alert that is over`; none, no line.
+
+**The words** (`copy-chance.ts` `alertSaid`, the app's `ChanceWords.alertSaid`, held to each other
+by the golden family `chance-details`): "A winter storm warning was out for Tuesday. It is over
+now, but it still sets this chance.", or "... It is over now. The parts below add up to this
+chance."; where the sentence names no day, "A winter advisory was out for this day. It is over
+now. In Missouri, ...". In the app the alert's row says "Over" where it said "Active". The
+outlook's own line (off, "The night-before outlook") says what is out from the product log, which
+drops a take-back at once; before it is turned on, its words must be read again for an alert that
+ran out.
+
+**The size.** The flag is 18 bytes a day (`"alert_over":true,`), which the least worst case has no
+room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs
+the file anything: a file over a limit (the budget, or the night charts' own cap) is tried again
+with no alert said to be over before the next step of `serve.Fit` (`cli._sized`,
+`predictions.without_alert_over`), the private schools' table the same way where the flag alone
+overflows it, and the pass warns `published it with none said to be over`. Such a day then says
+"is out", as before.
+
+**Old readers.** A page already open and the app's builds from before this read a file with the
+flag as they did before it: they look up the fields they know and pass over the rest, so they go
+on saying "is out" until they update. The page and the app refuse a flag that is not a true or
+false, or on a day whose base names no alert (the panel then shows the chance with no words). The
+pipeline's own reader forbids keys it does not know: a run from before this change that reads a
+newer file as its last file takes it as none for that pass, as it did for `alert_out`. The
+goldens written with older code are read with both flags cleared (`predict/world.py`
+`before_alert_out`).
 
 ## The storm drill (predict-next STORM-DRILL)
 
@@ -7416,9 +7499,10 @@ yet taken back, its span is not empty and the span overlaps the day's window (18
 before to 09:00). History reads a row whose final action is a cancel or an upgrade as taken
 back at its final `utc_expire`, and before that as its first product gave it; any other row
 ends early once its ending product was out, as before. Watches and cold advisories count by
-the same rule. The shipped pass is unchanged: its live memory already drops a cancelled or
-upgraded alert at once (exactly this rule at the present moment), and its 21:00 training
-snapshot keeps the shipped rule until a refit takes the new one (spec-f s. 3). The one place
+the same rule. The shipped pass is unchanged, and its live memory does not follow this rule: it
+drops a cancelled or upgraded alert only when a pass reads the take-back, on some passes and
+not on others ("The alert is over" above). Its 21:00 training snapshot keeps the shipped rule
+until a refit takes the new one (spec-f s. 3). The one place
 the rule is new in code is `situations.issued_counts`; the live pass keeps `counts` until F3.
 
 **Heads-ups.** Winter storm watch (WS.A, and the retired BZ.A, LE.A), extreme cold watch (EC.A,
@@ -8518,8 +8602,9 @@ chance and lines, so stage 3 never falls back to it where a step may be:
 
 While switch.json says A no day has a step: nothing is kept, no day is stepped, and every
 fallback is the day as it is, so the stage-1 bytes are published and frozen (the goldens hold it;
-since Dec 14, 2026 the published files are read with `why.alert_out` cleared, the one field A
-has added since they were written, and must otherwise match byte for byte).
+since Dec 14, 2026 the published files are read with `why.alert_out` cleared, and since Dec 22,
+2026 with `why.alert_over` too, the two fields A has added since they were written, and must
+otherwise match byte for byte).
 On every served cell the day less its step has A's chance, late start and lines (what the job
 takes, `a = p - points`); its `previous` can differ across a regime change, and no reader of A
 takes it.

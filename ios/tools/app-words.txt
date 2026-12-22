@@ -93,6 +93,7 @@ approved	lead R36, through the drawing the owner approved (draft 3): after how c
 approved	lead R36, through the drawing the owner approved (draft 3): before the countdown (myschool-chance-light.html:63)	Snow forecast in
 approved	lead R36, through the drawing the owner approved (draft 3): the Why page (why-chance-light.html:81)	Snow forecast to start
 approved	lead R36, through the drawing the owner approved (draft 3): the day's alert (myschool-chance-light.html:69)	Active
+approved	lead, Dec 22 2026: the day's alert is over, in the place of the drawing's Active	Over
 approved	lead R36, through the drawing the owner approved (draft 3): the Why page (why-chance-light.html:67)	Counts toward
 approved	lead R36, through the drawing the owner approved (draft 3): the Why page, after a weekday (why-chance-light.html:67)	’s
 approved	lead R36, through the drawing the owner approved (draft 3): the Why page's title (why-chance-light.html:72)	?

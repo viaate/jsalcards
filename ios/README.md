@@ -188,7 +188,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 400 today: 399 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 401 today: 400 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 21 today, since they run on the `ui` job only). A test asks
@@ -1077,7 +1077,7 @@ of 37,560.
 | The cold beside the number | the chance's own sum states a wind chill | "−4°", "Wind chill at the bus stop": the site gives no temperature, so none is shown |
 | "Snow forecast in 4h 46m" | the night's chart shows and its snow is ahead | counts to the start of the first hour with new snow at every public school of the district; else the site's "Up from 41% at 5 PM" stands there |
 | The bars | exactly while the site shows its night chart | an hour a bar: how much the site's chart (the least new snow at any public school by then) grows in that hour, so heavy hours are tall; no bar says an amount. VoiceOver reads the site's own sentence |
-| The rows | what there is | the snow and its heaviest hours, the ice, the day's alert ("Active") or that there is none, and that school was said to be on |
+| The rows | what there is | the snow and its heaviest hours, the ice, the day's alert ("Active", or "Over" where the file says it is) or that there is none, and that school was said to be on |
 | The Why page | the site gives a why | the alert's card, the site's one plain reason, what comes hour by hour, "Not posted yet", and the parts that add up to the chance |
 
 How it differs from the drawing: no "Bus hour" (no bus time is known; the chart ends at 7 AM as
@@ -1978,7 +1978,7 @@ shape.
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
 | `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`) | 108 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
-| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, the run before at eight distances, and days a day ahead | 397 |
+| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, the run before at eight distances, days a day ahead, and six days whose alert is over | 403 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
 app's list of time zone names (421 today): Node's own names, `UTC` and the long US
@@ -2010,7 +2010,7 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,104,007 bytes in 33 files since the live roots came (the
+both together. The golden folder is 4,107,831 bytes in 33 files since the live roots came (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
@@ -2019,7 +2019,7 @@ each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-c
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (16 today, raised by the why's line on a place with no usual snow) and
+the app's rules version (17 today, raised by the words of a day whose alert is over) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).

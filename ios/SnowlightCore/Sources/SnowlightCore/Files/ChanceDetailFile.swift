@@ -168,6 +168,9 @@ struct ChanceWhy: Equatable {
     let reasons: [ChancePart]
     /// A winter alert is out for the district now, though none counts for this day.
     let alertOut: Bool
+    /// The alert the base names for this day is over, though it still counts for the day: it was
+    /// out, and is never said to be out.
+    let alertOver: Bool
     let read: ForecastRead?
 }
 
@@ -648,7 +651,11 @@ private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: I
     if out, case .stormClass = base.kind {
         return nil
     }
-    return ChanceWhy(base: base, reasons: reasons, alertOut: out, read: forecastRead(why))
+    // An alert that is over is said only of a day whose base names one.
+    guard let over = flag(why["alert_over"]), !over || (!out && (base.alert != nil || base.weather != nil)) else {
+        return nil
+    }
+    return ChanceWhy(base: base, reasons: reasons, alertOut: out, alertOver: over, read: forecastRead(why))
 }
 
 /// The district's record, checked (`recordOf`) and counted (`recordCount`).

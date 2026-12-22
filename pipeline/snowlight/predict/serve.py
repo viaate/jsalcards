@@ -2096,6 +2096,63 @@ def alerts_out(  # noqa: PLR0913, PLR0917 - the model, the alerts and the class 
     )
 
 
+@dataclass(frozen=True, slots=True)
+class AlertsOver:
+    """The unit-days whose alert class comes only from alerts that are over
+    (:func:`alerts_over`): ``(unit, position in the pass's days)``."""
+
+    districts: frozenset[tuple[int, int]] = frozenset()
+    """Deployed districts, by index."""
+    schools: frozenset[tuple[int, int]] = frozenset()
+    """Served private schools, by their order in ``model.private``."""
+
+
+NO_ALERTS_OVER: Final = AlertsOver()
+
+
+def standing_at(events: Sequence[LiveEvent], now: datetime) -> list[LiveEvent]:
+    """The events not over at ``now``: in the feed and not ended (no end: not ended), one sent
+    and not begun with them. An alert the memory keeps after it left the feed ends when it was
+    last seen (:meth:`~snowlight.predict.alerts_live.Memory.update`), so it is over here."""
+    return [item for item in events if item.event.end is None or item.event.end > now]
+
+
+def alerts_over(  # noqa: PLR0913, PLR0917 - as unit_classes, and the classes it gave
+    model: ServeModel,
+    events: Sequence[LiveEvent],
+    ugcs: UgcIndex,
+    days: Sequence[date],
+    now: datetime,
+    window: Window,
+    share: float,
+    classes: npt.NDArray[np.int64],
+    private_classes: npt.NDArray[np.int64] | None,
+    heights: npt.NDArray[np.float64] | None = None,
+    margin: float = 0.0,
+) -> AlertsOver:
+    """The unit-days whose class, worked out again (:func:`unit_classes`) from the alerts still
+    standing at ``now`` alone (:func:`standing_at`), is lower than the one they are served:
+    nothing that would give the day its class, or a stronger one, is in force or to come. It
+    changes no class: a day keeps the one its ended or called-off alert gave it (the alert
+    memory), and only its words say the alert is over (``why.alert_over``)."""
+    standing = standing_at(events, now)
+    if len(standing) == len(events):
+        return NO_ALERTS_OVER
+    districts, private = unit_classes(
+        model, standing, ugcs, days, now, window, share, heights, margin
+    )
+
+    def lower(
+        left: npt.NDArray[np.int64], mine: npt.NDArray[np.int64]
+    ) -> frozenset[tuple[int, int]]:
+        return frozenset((unit, d) for unit, d in np.argwhere(left < mine).tolist())
+
+    return AlertsOver(
+        districts=lower(districts, classes),
+        schools=frozenset() if private_classes is None else lower(private, private_classes),
+    )
+
+
 type ClosedOn = Callable[[date], frozenset[int] | None]
 """The deployed districts (or private schools, by directory position) that had no school for
 weather on a day, or ``None`` when not published (then none counts as the day after)."""
@@ -2361,6 +2418,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     trial_reads: TrialReads | None = None,
     closed_alerted: ClosedOn | None = None,
     alert_out: AlertsOut = NO_ALERTS_OUT,
+    alert_over: AlertsOver = NO_ALERTS_OVER,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
     ``private_classes`` (from :func:`unit_classes`) every served private school; ``fit``: what
@@ -2447,7 +2505,10 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
 
     ``alert_out``: the districts and private schools a winter alert is out for now
     (:func:`alerts_out`): each of their days with no alert class says so (``why.alert_out``),
-    so its words never say none is.
+    so its words never say none is. ``alert_over``: the unit-days whose class comes only from
+    alerts that are over (:func:`alerts_over`): each says so (``why.alert_over``), so its words
+    say the alert was out, never that it is. Nothing else reads it: no chance moves. The private
+    schools' shared table is made again without it where it alone overflows the table.
 
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
@@ -2674,6 +2735,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             )
             or (alert_level is not None and forecast_read is not None and restood),
             alert_out=weather is WeatherClass.NONE and index in alert_out.districts,
+            alert_over=(index, d) in alert_over.districts,
         )
 
     held_calls: dict[int, Callable[..., Forecast]] = {}
@@ -2774,7 +2836,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     zones: tuple[str, ...] = ()
     if fit.schools and model.private is not None and private_classes is not None:
         last_schools, school_bases = _previous_schools(same) if fit.private_previous else ({}, {})
-        schools, table, zones = _schools(
+        private_days = functools.partial(
+            _schools,
             model.private,
             private_classes,
             days,
@@ -2787,6 +2850,13 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             moved=moved,
             alert_out=alert_out.schools,
         )
+        try:
+            schools, table, zones = private_days(alert_over=alert_over.schools)
+        except TableError:
+            if not alert_over.schools:
+                raise
+            # An alert that is over tells two outlooks apart: it never costs the file a school.
+            schools, table, zones = private_days()
     return PredictionsFile(
         schema_version=SCHEMA_VERSION,
         generated_at=generated,
@@ -3475,6 +3545,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     bases: LastBases | None = None,
     moved: frozenset[str] = frozenset(),
     alert_out: frozenset[int] = frozenset(),
+    alert_over: frozenset[tuple[int, int]] = frozenset(),
 ) -> tuple[tuple[SchoolForecast, ...], tuple[Forecast | NoThreat, ...], tuple[str, ...]]:
     """Every served private school's days, and the distinct outlooks and time zones they name,
     each in the order first named; ``records``: with the record days under own bases;
@@ -3482,7 +3553,8 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     :func:`_previous_schools`); ``moved``: the storm classes whose level moved since the last
     file as the districts' days show it (:func:`_moved_classes`), to which the schools' own days
     add theirs (:func:`_moved_private`); ``alert_out``: the schools (by directory
-    position) a winter alert is out for now, whose days with no alert class say so.
+    position) a winter alert is out for now, whose days with no alert class say so;
+    ``alert_over``: the days (by the school's order here and the day's) whose alert is over.
 
     Raises:
         TableError: more outlooks or time zones than the file may hold, found before any
@@ -3533,6 +3605,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                     said_open=said.school(day, position),
                     level_moved=_level_moved(moved, last_bases.get((position, day)), weather),
                     alert_out=weather is WeatherClass.NONE and position in alert_out,
+                    alert_over=(i, d) in alert_over,
                 )
             named.append(table.setdefault(outlook, len(table)))
         if len(table) > MAX_OUTLOOKS:
@@ -3554,9 +3627,9 @@ def possible_outlooks(
     """Every outlook a pass with no previous chance for private schools
     (:attr:`Fit.NO_PRIVATE_PREVIOUS`) can give them on ``days``: each school in every
     situation (each weather, the day after or not), with the scope and own record its rates
-    name there, said open or not, a winter alert out now or not on a day with no alert class,
-    and the no-threat day. Such a pass's shared table is a subset, so while there are no more
-    than :data:`MAX_OUTLOOKS` that step never overflows."""
+    name there, said open or not, a winter alert out now or not on a day with no alert class, its
+    alert over or not on a day with one, and the no-threat day. Such a pass's shared table is a
+    subset, so while there are no more than :data:`MAX_OUTLOOKS` that step never overflows."""
     generated = datetime(2000, 1, 1, tzinfo=UTC)
     found: set[Forecast | NoThreat] = {NoThreat(state="no_threat")}
     for k, situation in enumerate(SITUATIONS):
@@ -3594,15 +3667,16 @@ def possible_outlooks(
                 classed=classed,
                 tropical=tropical,
             )
-            # A day with no alert class may say a winter alert is out now.
-            outs = (False, True) if situation.weather is WeatherClass.NONE else (False,)
+            # A day with no alert class may say a winter alert is out now, one with a class that
+            # its alert is over.
+            calm = situation.weather is WeatherClass.NONE
             for day in days:
                 for said_open in (False, True):
-                    for out in outs:
+                    for says in (False, True):
                         found.add(
                             _forecast(
                                 cell, situation, day, None, generated, said_open=said_open,
-                                alert_out=out,
+                                alert_out=says and calm, alert_over=says and not calm,
                             )
                         )  # fmt: skip
     return frozenset(found)
@@ -3765,6 +3839,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     trial_moved: bool = False,
     record_moved: bool = False,
     alert_out: bool = False,
+    alert_over: bool = False,
 ) -> Forecast:
     """One unit's forecast for one school day. ``said_open``: the unit said school is on that
     day, so its chance of no school is the floor and of a delay 0 (:mod:`snowlight.predict.
@@ -3785,7 +3860,8 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     way); ``record_moved``: one of the last file and this one serves the day from its state's
     record of the day after and the other does not (the same: not a change in the weather).
     ``alert_out``: a winter alert is out for the unit now though none counts for the day
-    (``why.alert_out``)."""
+    (``why.alert_out``). ``alert_over``: the day's class comes only from alerts that are over
+    (``why.alert_over``, where the base names the day's alert or weather)."""
     p, q = cell.p, cell.q
     floor = FLOOR if said_open else None
     lines = None
@@ -3907,6 +3983,12 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     ):
         # Only a base that names no alert's days can be read as "none is out" (a calm day).
         why = Why(base=why.base, reasons=why.reasons, alert_out=True)
+    if alert_over and (
+        getattr(why.base, "alert", None) is not None
+        or getattr(why.base, "weather", None) is not None
+    ):
+        # Every base that names the day's alert is said as "is out"; this one was, and is over.
+        why = why.model_copy(update={"alert_over": True})
     weather = reasons_for(situation.weather)
     if outlook is not None and floor is None and outlook[2].f is not None:
         # The outlook's forecast is weather forecast (spec-f s. 8): snow, ice or cold.

@@ -968,4 +968,48 @@ describe('the day after a winter closing, from a state’s own school records', 
     const classed = { kind: 'class', points: 1, alert: 'winter_storm_warning' };
     expect(read(day({ base: classed, alert_out: true })).why).toBeNull();
   });
+
+  it('reads an alert that is over only on a day whose base names one', () => {
+    const day = (why: Json, chance = 0.45): Json => ({
+      ...night(),
+      p_no_school: chance,
+      reasons: [],
+      why,
+    });
+    const named: Json[] = [
+      { kind: 'class', points: 45, alert: 'winter_storm_warning' },
+      { kind: 'class', points: 45, weather: 'advisory' },
+      { kind: 'alert', points: 45, alert: 'winter_storm_warning' },
+      { kind: 'similar_days', points: 45, weather: 'cold' },
+      { kind: 'pooled', points: 45, scope: 'state', weather: 'advisory', of: 'private_schools' },
+      { kind: 'state_record', points: 45, state: 'MO', weather: 'advisory' },
+      {
+        kind: 'state_record',
+        points: 45,
+        state: 'MO',
+        alert: 'blizzard_warning',
+        floor: 'advisory',
+      },
+      { kind: 'state_record', points: 45, state: 'MO', weather: 'cold', floor: 'day_after' },
+    ];
+    for (const base of named) {
+      const over = read(day({ base, alert_over: true })).why;
+      expect(over?.alertOver).toBe(true);
+      const plain = read(day({ base })).why;
+      expect(plain).not.toBeNull();
+      expect(plain).not.toHaveProperty('alertOver');
+      expect(read(day({ base, alert_over: false })).why).toEqual(plain);
+      // A flag that is not one, or one beside an alert that is out, says the file is not read.
+      expect(read(day({ base, alert_over: 'yes' })).why).toBeNull();
+      expect(read(day({ base, alert_over: true, alert_out: true })).why).toBeNull();
+    }
+    for (const base of [
+      { kind: 'similar_days', points: 1 },
+      { kind: 'pooled', points: 1, scope: 'state' },
+      { kind: 'state_record', points: 1, state: 'MO' },
+    ]) {
+      expect(read(day({ base }, 0.01)).why).not.toBeNull();
+      expect(read(day({ base, alert_over: true }, 0.01)).why).toBeNull();
+    }
+  });
 });

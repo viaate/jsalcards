@@ -1131,6 +1131,16 @@ class Why(CompactModel):
             "Only with a base that names no alert or weather."
         ),
     )
+    alert_over: bool = Field(
+        default=False,
+        description=(
+            "A district's or private school's day whose alert class comes only from alerts that "
+            "are over: worked out again from the alerts still in the feed and not ended (one sent "
+            "and not begun counts as out), the day's class is lower. The chance still counts the "
+            "alert; the words say it was out and is over. A weaker alert may still be out. Only "
+            "with a base that names an alert or weather, never with alert_out."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -1152,6 +1162,11 @@ class Why(CompactModel):
             or getattr(self.base, "weather", None) is not None
         ):
             raise ValueError("why: only a day with no alert class has an alert out")
+        if self.alert_over and (
+            getattr(self.base, "alert", None) is None
+            and getattr(self.base, "weather", None) is None
+        ):
+            raise ValueError("why: only a day whose base names its alert has an alert over")
         if self.snow is None and any(v is not None for v in read):
             raise ValueError("why: a forecast read says its snow")
         lines = [reason for reason in self.reasons if reason.kind != TRIAL_KIND]
@@ -1648,3 +1663,43 @@ class PredictionsFile(CompactModel):
         for past in forecast.record.days if forecast.record else ():
             if past.day >= day:
                 raise ValueError(f"{where}: a record day is not before the day forecast")
+
+
+def without_alert_over(made: PredictionsFile) -> PredictionsFile:
+    """The file with no day said to have its alert over (``why.alert_over``): every other field
+    as it is, the private schools' shared outlooks named once each, in the order the schools
+    first name them, as a file made without the flag has them. The file itself where no day
+    says it."""
+
+    def bare(day: Forecast | NoThreat) -> Forecast | NoThreat:
+        if not isinstance(day, Forecast) or not day.why.alert_over:
+            return day
+        return day.model_copy(update={"why": day.why.model_copy(update={"alert_over": False})})
+
+    def says(day: Forecast | NoThreat) -> bool:
+        return isinstance(day, Forecast) and day.why.alert_over
+
+    if not any(says(day) for entry in made.districts for day in entry.days) and not any(
+        says(day) for day in made.outlooks
+    ):
+        return made
+    districts = tuple(
+        entry.model_copy(update={"days": tuple(bare(day) for day in entry.days)})
+        if any(says(day) for day in entry.days)
+        else entry
+        for entry in made.districts
+    )
+    table: dict[Forecast | NoThreat, int] = {}
+    schools = tuple(
+        entry.model_copy(
+            update={
+                "days": tuple(
+                    table.setdefault(bare(made.outlooks[index]), len(table)) for index in entry.days
+                )
+            }
+        )
+        for entry in made.schools
+    )
+    return made.model_copy(
+        update={"districts": districts, "schools": schools, "outlooks": tuple(table)}
+    )

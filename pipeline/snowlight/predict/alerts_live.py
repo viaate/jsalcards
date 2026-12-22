@@ -20,9 +20,12 @@ The pass keeps every event it has seen in the last ``memory_hours`` (:class:`Mem
 an alert that ended at 2 AM still counts for the 6 AM pass, as it does at the training
 snapshot. An event that left the feed before its stated end ends when it was last seen.
 An event the NWS cancels or upgrades (a ``CAN`` or ``UPG`` product, for some or all of its
-zones) is dropped from the memory for those zones at once: the why never names a warning
-the weather service withdrew. (History counts the first product's window whatever came
-after, so this is the one place the live path is stricter than the training snapshot.)
+zones) is dropped from the memory for those zones when a pass reads that product, which is not at
+once: a message whose type is ``Cancel`` is not in the active feed, so most are read only when
+the memory is rebuilt (below). Until then the event is kept as one that left the feed, and a day
+it still counts for says it is over (``why.alert_over``,
+:func:`snowlight.predict.serve.alerts_over`). A registered test of Dec 22, 2026 changed none of
+this; no change here goes without one (docs/predict.md, "The alert is over").
 
 When the memory has a gap (a lost or stale state), the pass rebuilds it from the NWS alert
 history (``api.weather.gov/alerts?start=...``): every product issued since, in order, as the
@@ -345,7 +348,7 @@ class ProductLog:
     minutes late, or the 05:00 record a pass takes at 05:40, reads exactly what stood then.
 
     Rule D2 on the live path: a ``CAN`` or ``UPG`` takes its zones back from its own ``sent``,
-    never before; at the moment now that is the live memory's rule (it drops them at once)."""
+    never before. The live memory drops them later, when a pass reads the take-back."""
 
     hours: int
     products: dict[tuple[str, frozenset[str], str, str], Product] = field(default_factory=dict)

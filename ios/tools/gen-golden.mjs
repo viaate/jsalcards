@@ -2533,6 +2533,21 @@ const FAMILIES = [
       const day0 = examples.districts[0].days[0];
       // Today: a file made at 5 AM in Chicago, its buses at 7 AM.
       sums.forEach((why, at) => plus(`today ${at}`, [[TODAY, dayOf(why, { buses_at: day0.buses_at })]]));
+      // The same with the day's alert over: one of each sentence that names it, in the site's
+      // words. The days that never say it, and the test step's, are ChanceDetailsTests' own.
+      const over = [
+        { base: base('class', 45, { alert: 'winter_storm_warning' }) },
+        { base: storm, fc: 6, reasons: [{ kind: 'timing', points: 5, start: '2027-01-12T09:00:00Z', end: '2027-01-12T13:00:00Z' }] },
+        { base: base('alert', 41, { alert: 'winter_storm_warning' }) },
+        { base: base('state_record', 20, { state: 'MO', weather: 'cold', after: true }) },
+        { base: base('state_record', 61, { state: 'MO', alert: 'ice_storm_warning', floor: 'advisory' }) },
+        { base: base('state_record', 32, { state: 'MO', alert: 'blizzard_warning', floor: 'day_after' }) },
+      ];
+      for (const why of over) {
+        const at = sums.findIndex((one) => JSON.stringify(one) === JSON.stringify(why));
+        const changes = [[[...TODAY, 'why', 'alert_over'], true]];
+        files.set(`over ${at}`, { line: [null, `today ${at}`, changes], raw: withChanges(files.get(`today ${at}`).raw, changes) });
+      }
       // The same, no buses, and a record to cite.
       const record = (statuses, more = {}) => ({
         proves: 'snow_total', inches: 6, days: statuses.map((status, at) => ({ day: `2025-01-0${at + 1}`, inches: 7, ...(status === null ? {} : { status }) })), ...more,
@@ -2635,7 +2650,7 @@ const FAMILIES = [
           } else {
             // The zone's name after a time is the same rule for every sentence: a third of them hold it.
             const sum = /^today (\d+)$/.exec(key);
-            for (const viewer of sum !== null && Number(sum[1]) % 3 !== 0 ? VIEWERS.slice(0, 1) : VIEWERS) one(key, unit, MORNING, false, viewer);
+            for (const viewer of key.startsWith('over') || (sum !== null && Number(sum[1]) % 3 !== 0) ? VIEWERS.slice(0, 1) : VIEWERS) one(key, unit, MORNING, false, viewer);
             if (key === 'examples') for (const viewer of VIEWERS) one(key, unit, MORNING, true, viewer);
           }
         }

@@ -1577,6 +1577,10 @@
           "description": "A district's or private school's day with no alert class while a winter alert is out for it now (sent and not over, covering half a district's schools as a class does, or the school itself): the alert ends before the day's hours or starts after them, so it does not count, but the day is never said to have no winter alert out. Only with a base that names no alert or weather.",
           "type": "boolean"
         },
+        "alert_over": {
+          "description": "A district's or private school's day whose alert class comes only from alerts that are over: worked out again from the alerts still in the feed and not ended (one sent and not begun counts as out), the day's class is lower. The chance still counts the alert; the words say it was out and is over. A weaker alert may still be out. Only with a base that names an alert or weather, never with alert_out.",
+          "type": "boolean"
+        },
         "base": {
           "$ref": "#/$defs/Base"
         },

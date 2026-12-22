@@ -26,7 +26,7 @@ from snowlight.predict.serve import DeployedDirectory
 from snowlight.predict.situations import GROUPS
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import DayTimeline
-from snowlight.schemas.predictions import Forecast, NoThreat, PredictionsFile
+from snowlight.schemas.predictions import Forecast, NoThreat, PredictionsFile, Why
 from snowlight.schemas.vocab import Reason, Status
 
 
@@ -326,19 +326,20 @@ def changes_timeline(
 
 
 def before_alert_out(data: bytes) -> bytes:
-    """A predictions file's bytes as the code before ``why.alert_out`` (Dec 14, 2026) wrote
-    them: every day's flag cleared, districts' and private schools' (their shared outlooks
-    then named once each, in the order the schools first name them, as the file builds them),
-    and the file written again. The file must write back to its own bytes first, so the flag
-    is the only thing these bytes and the old ones can differ in (the goldens written once
-    with older code hold their parity through it)."""
+    """A predictions file's bytes as the code before ``why.alert_out`` (Dec 14, 2026) and
+    ``why.alert_over`` (Dec 22, 2026) wrote them: every day's two flags cleared, districts' and
+    private schools' (their shared outlooks then named once each, in the order the schools first
+    name them, as the file builds them), and the file written again. The file must write back to
+    its own bytes first, so the flags are the only thing these bytes and the old ones can differ
+    in (the goldens written once with older code hold their parity through it)."""
     found = PredictionsFile.from_json_bytes(data)
     assert found.to_json_bytes() == data, "the file does not write back to its own bytes"
 
     def cleared(day: Forecast | NoThreat) -> Forecast | NoThreat:
         if not isinstance(day, Forecast):
             return day
-        return day.model_copy(update={"why": day.why.model_copy(update={"alert_out": False})})
+        bare = day.why.model_copy(update={"alert_out": False, "alert_over": False})
+        return day.model_copy(update={"why": bare})
 
     districts = tuple(
         entry.model_copy(update={"days": tuple(cleared(day) for day in entry.days)})
@@ -362,10 +363,18 @@ def before_alert_out(data: bytes) -> bytes:
     return found.model_copy(update=update).to_json_bytes()
 
 
+def _whys(data: bytes) -> list[Why]:
+    """Every day's why in a predictions file, districts' and private schools'."""
+    found = PredictionsFile.from_json_bytes(data)
+    days = (*(day for entry in found.districts for day in entry.days), *found.outlooks)
+    return [day.why for day in days if isinstance(day, Forecast)]
+
+
 def says_alert_out(data: bytes) -> bool:
     """Whether a predictions file says a winter alert is out on some day with no class."""
-    found = PredictionsFile.from_json_bytes(data)
-    return any(
-        isinstance(day, Forecast) and day.why.alert_out
-        for day in (*(day for entry in found.districts for day in entry.days), *found.outlooks)
-    )
+    return any(why.alert_out for why in _whys(data))
+
+
+def says_alert_over(data: bytes) -> bool:
+    """Whether a predictions file says the alert of some day with a class is over."""
+    return any(why.alert_over for why in _whys(data))

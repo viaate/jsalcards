@@ -1,9 +1,9 @@
 {"family": "school-chance", "min_cases": 200, "made_from": [
 {"path": "web/src/app/chance.ts", "sha256": "b7803d0c1b98a20300baa8ad0aeec6161c3c2b39031e3f4eb5a0c3c767f90d43"},
 {"path": "web/src/app/school.ts", "sha256": "a3e9c12e0c4d7224d56fec7f1db53ed523d937eb1bf10237401697297d65907e"},
-{"path": "web/src/app/steps.ts", "sha256": "585c191b6fae8bf53617a3c90832c49fe6ff6b3115be4a80bdd57a2f0d9225bd"},
+{"path": "web/src/app/steps.ts", "sha256": "ac08d4de938168dda718720c3dc36fa16fd34079e43c6cdca3b86b17eb9f2df1"},
 {"path": "web/src/app/tries.ts", "sha256": "2027a13272c9483b0a723ba2e3cc47e8deaa6c596d29998e46cb3866d79d3164"},
-{"path": "web/src/copy-chance.ts", "sha256": "8788d018f9f6e4c9262d211e6e7d071014b1bf402597dc3d54ebaaca479439bd"},
+{"path": "web/src/copy-chance.ts", "sha256": "cfcee61c3df3fc94f41056c299d50fe008dc9476721d87b2ed2d77d0429d0823"},
 {"path": "web/src/copy-details.ts", "sha256": "f6818e16f2a21eb1bb4354d7694fe33a0be05baf1030578f779e2963de4f013e"},
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy-season.ts", "sha256": "145d8558d5220be7e659409310f93fa5ecad334051141b8dd6027c88d72c9119"},
@@ -13,7 +13,7 @@
 {"path": "web/src/data/details.ts", "sha256": "f602cb2a4087c29b48b4a0b2e6982e5c7688d870691b46378a76d0a688a1eac4"},
 {"path": "web/src/data/directory.ts", "sha256": "4b910c4ad18fe912d20bc97e20d43a9096c61cc5a70fd13db26bc4e2e21fc8d6"},
 {"path": "web/src/data/files.ts", "sha256": "a526cb192baacb1491c8a2c6dd1410e0f445e2e6d9ccc1106247f2baf23d7b68"},
-{"path": "web/src/data/forecast-detail.ts", "sha256": "c550273461985e4bd2e42b30d5c54bcc5c2a2ef161512c8646dc1a6eab58e062"},
+{"path": "web/src/data/forecast-detail.ts", "sha256": "4472eaabb489191833c137b0ef238784a9bf6cffe195afdc145894660e7bdd3d"},
 {"path": "web/src/data/live-roots.ts", "sha256": "431102361bfd3956aba95b31ca6f04bb9a441177f02a28cb49b5c5005f714330"},
 {"path": "web/src/data/live.ts", "sha256": "09966143be7fceddfe39e8aacfe8d872cf97ce9dd14cf4fb57204c448c2cf2d6"},
 {"path": "web/src/data/map-day.ts", "sha256": "c295f369bf6c1fe0a4e68f26dfb20721915223599871e423c87dfc4c65314c4e"},
@@ -30,7 +30,7 @@
 {"path": "web/src/text/district-names.ts", "sha256": "00eaddef3132a3ef792ba09ba728ccd2f573e5a146be1a9cab11f90d3ac37f68"},
 {"path": "web/src/text/names.ts", "sha256": "fb02712bc8215118eb60d261156ba9aea996ca3f03e182329fe7a3fc356a14d0"},
 {"path": "web/src/text/school-names.ts", "sha256": "c56e7e5bdadc524bb4bf5a9b3c41a6b014376925f11643b0de8a8f49c72e469b"},
-{"path": "web/src/types/generated/index.ts", "sha256": "16ec08359cff7cbba76655beb05f4062cb44e37da2f37e210d10e30e83e5a18e"}
+{"path": "web/src/types/generated/index.ts", "sha256": "8552588953ea2a46f172786d4fb2853575ed726f391e263d1aea14eb53d80768"}
 ], "cases": [
 ["fixture","tour-closed","tour/tour-closed.json"],
 ["fixture","tour-details","tour/tour-details.json"],

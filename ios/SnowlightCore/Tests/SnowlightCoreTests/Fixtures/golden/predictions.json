@@ -1,13 +1,13 @@
 {"family": "predictions", "min_cases": 1500, "made_from": [
 {"path": "web/src/app/chance.ts", "sha256": "b7803d0c1b98a20300baa8ad0aeec6161c3c2b39031e3f4eb5a0c3c767f90d43"},
-{"path": "web/src/app/steps.ts", "sha256": "585c191b6fae8bf53617a3c90832c49fe6ff6b3115be4a80bdd57a2f0d9225bd"},
-{"path": "web/src/copy-chance.ts", "sha256": "8788d018f9f6e4c9262d211e6e7d071014b1bf402597dc3d54ebaaca479439bd"},
+{"path": "web/src/app/steps.ts", "sha256": "ac08d4de938168dda718720c3dc36fa16fd34079e43c6cdca3b86b17eb9f2df1"},
+{"path": "web/src/copy-chance.ts", "sha256": "cfcee61c3df3fc94f41056c299d50fe008dc9476721d87b2ed2d77d0429d0823"},
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy.ts", "sha256": "48189554dd4db9b0c78ddd8c672c12a21fb26066451bdf8b517014c83ea2cef8"},
 {"path": "web/src/data/closings.ts", "sha256": "a716a86823af6a035413282e86bdda27dd0d409908fe2b6c827c8a5a45d0f66a"},
 {"path": "web/src/data/directory.ts", "sha256": "4b910c4ad18fe912d20bc97e20d43a9096c61cc5a70fd13db26bc4e2e21fc8d6"},
 {"path": "web/src/data/files.ts", "sha256": "a526cb192baacb1491c8a2c6dd1410e0f445e2e6d9ccc1106247f2baf23d7b68"},
-{"path": "web/src/data/forecast-detail.ts", "sha256": "c550273461985e4bd2e42b30d5c54bcc5c2a2ef161512c8646dc1a6eab58e062"},
+{"path": "web/src/data/forecast-detail.ts", "sha256": "4472eaabb489191833c137b0ef238784a9bf6cffe195afdc145894660e7bdd3d"},
 {"path": "web/src/data/map-day.ts", "sha256": "c295f369bf6c1fe0a4e68f26dfb20721915223599871e423c87dfc4c65314c4e"},
 {"path": "web/src/data/night.ts", "sha256": "f0862bb40fe1bcce12ac7caa8584e951c3bb9f3ce7637bfcf5e57556161ea9a8"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
@@ -17,7 +17,7 @@
 {"path": "web/src/state/filter.ts", "sha256": "6e6a2561a8f3b94464996b1f712c9bfe2fd9e98e2cb2b379da3de52af94a5ef6"},
 {"path": "web/src/state/instant.ts", "sha256": "844a49ecd1c2319c7b23907762646580a6605033fb67af098d477293b6745503"},
 {"path": "web/src/text/district-names.ts", "sha256": "00eaddef3132a3ef792ba09ba728ccd2f573e5a146be1a9cab11f90d3ac37f68"},
-{"path": "web/src/types/generated/index.ts", "sha256": "16ec08359cff7cbba76655beb05f4062cb44e37da2f37e210d10e30e83e5a18e"}
+{"path": "web/src/types/generated/index.ts", "sha256": "8552588953ea2a46f172786d4fb2853575ed726f391e263d1aea14eb53d80768"}
 ], "cases": [
 ["file","examples","schemas/examples/synthetic-predictions.json",null,true,false,[["America/Chicago","America/Chicago",null],[null,null,null,null,"America/Chicago","America/Chicago",null]]],
 ["file","golden","predict/golden/synthetic_predictions.json",null,true,false,[["America/Chicago","America/Chicago","America/Chicago","America/Chicago","America/Denver",null],[null,null,null,null,null,null,null,"America/Chicago","America/Chicago","America/Denver",null,null]]],
