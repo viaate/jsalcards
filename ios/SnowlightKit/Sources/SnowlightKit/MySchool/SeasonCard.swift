@@ -12,7 +12,7 @@
 //
 // The draft's strip of school days and its month names are left out: the season file has
 // counts only (RD-10), so the card is 54 points shorter. The card sits 17 below the day row,
-// or 14 below the details line (H:36, :38): MySchoolScreen gives the gap.
+// or 14 below the details line (H:36, :38): SchoolDay gives the gap.
 //
 // In the dark look a thin light line runs inside the card's top edge (H:12, lead ruling R21,
 // B3): Shadows.card, drawn as the panel draws its own inset lines, the card's shape less

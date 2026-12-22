@@ -21,7 +21,8 @@
 // The model is the live school's (Net/LiveSchool.swift), or on a launch of the debug tour the
 // fixture's (Shell/RootView.swift).
 //
-// What it draws is what leads (route-to-phone LR-5): a posted status (M1's drawing of a closing;
+// What the panel holds is MySchool/SchoolDay.swift, which any school's own page stands on too. What
+// it draws is what leads (route-to-phone LR-5): a posted status (M1's drawing of a closing;
 // from route step 9 a delay, remote learning and an early dismissal, sheet D's D2, with no marker
 // over the map, as it draws none), the line that nothing is posted (step 9, D3:
 // MySchool/NothingBlock.swift), the other of today and tomorrow where only it is posted (step 12,
@@ -100,8 +101,8 @@ struct MySchoolScreen: View {
                 sayAloud(line)
             }
         }
-        .onChange(of: leadingChance?.details?.why == nil) {
-            if leadingChance?.details?.why == nil {
+        .onChange(of: model.leadingChance?.details?.why == nil) {
+            if model.leadingChance?.details?.why == nil {
                 showsWhy = false
             }
         }
@@ -133,50 +134,13 @@ struct MySchoolScreen: View {
         sizeClass == .regular ? WidthClass.regular : WidthClass.compact
     }
 
-    /// The posted status the panel draws, or nil.
-    private var posted: MySchoolModel.Posted? {
-        if case .posted(let shown) = model.lead {
-            return shown
-        }
-        return nil
-    }
-
-    /// The other of today and tomorrow where it leads (route step 12), or nil.
-    private var other: MySchoolModel.OtherDay? {
-        if case .other(let shown) = model.lead {
-            return shown
-        }
-        return nil
-    }
-
-    /// What the panel says where nothing is posted (route step 9), or nil.
-    private var nothing: MySchoolModel.Nothing? {
-        if case .nothing(let shown) = model.lead {
-            return shown
-        }
-        return nil
-    }
-
-    /// The chance the panel draws where it leads (route step 6), or nil.
-    private var leadingChance: MySchoolModel.Chance? {
-        model.lead == MySchoolModel.Lead.chance ? model.chance : nil
-    }
-
-    /// The line that says the data cannot be reached, where it leads (route step 8), or nil.
-    private var cantReach: ShownText? {
-        if case .cantReach(let line) = model.lead {
-            return line
-        }
-        return nil
-    }
-
-    /// True while the first reads are on their way (route step 8).
-    private var loading: Bool {
-        model.lead == MySchoolModel.Lead.loading
+    /// The lines over the school: which one was taken off for it, and which are no longer listed.
+    private var lines: [ShownText] {
+        [takenOff].compactMap { line in line } + lost
     }
 
     private func drawn(place: PanelPlace, shape: PanelShape, size: CGSize, insets: EdgeInsets) -> some View {
-        let why: ChanceDetails.Why? = showsWhy ? leadingChance?.details?.why : nil
+        let why: ChanceDetails.Why? = showsWhy ? model.leadingChance?.details?.why : nil
         let pushed: ChanceDetails.Why? = place.floating == nil ? nil : why
         return ZStack(alignment: .topLeading) {
             PanelStage(
@@ -188,13 +152,17 @@ struct MySchoolScreen: View {
                 marker: model.marker,
                 kept: pushed == nil ? kept : keptWhy
             ) {
-                if let page = pushed, let chance = leadingChance {
+                if let page = pushed, let chance = model.leadingChance {
                     WhyPanel(why: page, chance: chance, close: { showsWhy = false })
                 } else {
-                    content
+                    SchoolDay(model: model, lost: lines) {
+                        keptWhy = KeptScroll()
+                        whyMoves = false
+                        showsWhy = true
+                    }
                 }
             }
-            if let alert = pushed?.alert, let chance = leadingChance, let floating = place.floating {
+            if let alert = pushed?.alert, let chance = model.leadingChance, let floating = place.floating {
                 // On the map beside the panel, level with the panel's own top row.
                 let gap = CGFloat(FloatingPlace.beside)
                 WhyAlert(alert: alert, fraction: chance.fraction, onMap: true)
@@ -205,7 +173,7 @@ struct MySchoolScreen: View {
         }
         .fullScreenCover(isPresented: covers(floating: place.floating != nil)) {
             // Not `why`, which is gone the moment it is closed: the page is drawn until it is away.
-            if let chance = leadingChance, let page = chance.details?.why {
+            if let chance = model.leadingChance, let page = chance.details?.why {
                 WhyPage(why: page, chance: chance, kept: keptWhy, widened: { whyMoves = true }, close: { showsWhy = false })
             }
         }
@@ -228,83 +196,5 @@ struct MySchoolScreen: View {
                 }
             }
         )
-    }
-
-    /// The panel's content, top to bottom (M1 2.6; route step 8).
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(lines.indices, id: \.self) { index in
-                ShownLabel(lines[index])
-                    .typeStyle(.sub)
-                    .foregroundStyle(Color.token(.ink2))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 6)
-            }
-            if loading {
-                LoadingBones()
-            } else if let line = cantReach {
-                CantReachLine(line: line)
-            } else {
-                if let header = model.header {
-                    SchoolHeader(header: header)
-                }
-                ForEach(model.bands.indices, id: \.self) { index in
-                    OtherDayBand(band: model.bands[index])
-                }
-                if let shown = posted {
-                    StatusBlock(posted: shown)
-                } else if let shown = other {
-                    OtherDayBlock(other: shown)
-                } else if let shown = nothing {
-                    NothingBlock(nothing: shown)
-                } else if let chance = leadingChance {
-                    ChanceBlock(chance: chance) {
-                        keptWhy = KeptScroll()
-                        whyMoves = false
-                        showsWhy = true
-                    }
-                }
-                if hasCards {
-                    cards
-                        .padding(.top, CGFloat(Bands.length(cardGap)))
-                }
-                if let update = model.update {
-                    UpdateLine(line: update)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    /// The lines over the school: which one was taken off for it, and which are no longer listed.
-    private var lines: [ShownText] {
-        [takenOff].compactMap { line in line } + lost
-    }
-
-    /// True where the panel has a card under what leads.
-    private var hasCards: Bool {
-        model.chanceCard != nil || !model.cards.isEmpty || model.season != nil
-    }
-
-    /// The panel's cards, 10 apart (H:37): tomorrow's chance, the other posted days, the season.
-    private var cards: some View {
-        VStack(alignment: .leading, spacing: CGFloat(Bands.length(Band.draftCardToCard))) {
-            if let card = model.chanceCard, let chance = model.chance {
-                OtherChanceCard(card: card, chance: chance)
-            }
-            ForEach(model.cards.indices, id: \.self) { index in
-                OtherDayCard(card: model.cards[index])
-            }
-            if let season = model.season {
-                SeasonCard(season: season)
-            }
-        }
-    }
-
-    /// The gap above the cards: 17 under the day row, 14 under a grey line below it.
-    private var cardGap: Band {
-        let lines: [ShownText?] = [posted?.note, posted?.details, other?.note, other?.details, nothing?.wait]
-        let underALine: Bool = lines.contains { line in line != nil }
-        return underALine ? Band.cardGapAfterDetails : Band.cardGap
     }
 }
