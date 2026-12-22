@@ -124,6 +124,39 @@ final class PanelPlaceTests: XCTestCase {
         }
     }
 
+    /// A window with room for the drawn rest keeps it: the iPhone 17 Pro (62 at its top) and the
+    /// closed Duo (0), at every rest. A shorter one rests the panel lower, by what the callout (38
+    /// high, 30 over the dot) needs under the top: the open Duo on its side, where the dot would
+    /// stand above the window, and a small iPhone, where the callout would reach the time.
+    func testAShortWindowRestsThePanelLowerSoTheCalloutHasRoom() throws {
+        let rests = [MySchoolModel.PanelRest.statusOnly, .details, .chance]
+        for rest in rests {
+            let phone = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: rest, windowHeight: 874, bottomInset: 83, safeWidth: 402))
+            XCTAssertEqual(phone.clear(ofTop: 62), phone, "\(rest)")
+            for shape in [PanelShape.outsideBeside, .outsideUnder] {
+                if let closed = panelPlace(shape: shape, rest: rest, windowHeight: 678, bottomInset: 34, safeWidth: 382) {
+                    XCTAssertEqual(closed.clear(ofTop: 0), closed, "\(shape), \(rest)")
+                }
+            }
+        }
+        let open = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: .chance, windowHeight: 669, bottomInset: 21, safeWidth: 867))
+        XCTAssertEqual(open.markerY, 4)
+        XCTAssertEqual(
+            open.clear(ofTop: 0),
+            PanelPlace(rest: 217, markerX: 175, markerY: 76, margin: 20, trailing: 20, grabberCentre: 433.5,
+                       calloutFrom: 16, calloutTo: 851)
+        )
+        for (height, top, bottom) in [(812.0, 50.0, 83.0), (667, 20, 49), (669, 24, 83)] {
+            for rest in rests {
+                let drawn = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: rest, windowHeight: height, bottomInset: bottom, safeWidth: 375))
+                let kept = drawn.clear(ofTop: top)
+                XCTAssertGreaterThanOrEqual(kept.markerY - 30 - 38, top + 8, "\(height), \(rest)")
+                XCTAssertEqual(kept.rest - kept.markerY, drawn.rest - drawn.markerY)
+                XCTAssertLessThan(kept.rest, height / 2, "\(height), \(rest)")
+            }
+        }
+    }
+
     /// The season card M1 draws (no chance card, no strip) lands where the build spec
     /// measured it (2.0's table, geometry-r2.out), from the rest and the lengths of Bands.
     func testTheSeasonCardLandsWhereTheSpecMeasuredIt() throws {

@@ -65,7 +65,34 @@ public struct PanelPlace: Equatable, Sendable {
     /// The callout is kept inside [calloutFrom, calloutTo], from the window's leading edge.
     public let calloutFrom: Double
     public let calloutTo: Double
+
+    /// The same place in a window too short for the drawn rest (the open Duo on its side, which
+    /// has no drawing of this page yet, or a small iPhone): the panel rests as much lower as the
+    /// school's callout needs to stand clear of `top`, the safe area's, and its content scrolls;
+    /// so the marker and its words are never above the window. The windows the draft and the
+    /// Duo's mock-ups draw have that room, and keep their place.
+    public func clear(ofTop top: Double) -> PanelPlace {
+        let calloutTop = markerY - Bands.length(Band.calloutLift) - Bands.length(Band.calloutHeight)
+        let short = top + leastOverCallout - calloutTop
+        if short <= 0 {
+            return self
+        }
+        return PanelPlace(
+            rest: rest + short,
+            markerX: markerX,
+            markerY: markerY + short,
+            margin: margin,
+            trailing: trailing,
+            grabberCentre: grabberCentre,
+            calloutFrom: calloutFrom,
+            calloutTo: calloutTo
+        )
+    }
 }
+
+/// The least room over the callout, in points: ours. The draft's own is 10 (H:15, the details
+/// form on the iPhone 17 Pro: the callout at 72 under a safe area from 62).
+private let leastOverCallout = 8.0
 
 /// The panel's place for a shape and a rest (with the status alone, with the details line, or
 /// under the chance), in a window `windowHeight` high whose content reports `bottomInset` at

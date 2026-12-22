@@ -163,7 +163,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 303 today: 302 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 304 today: 303 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
@@ -555,6 +555,12 @@ Where the panel rests and where the dot sits come from the room alone, through
   controls: the panel's ground runs on under the column, its content stays in the safe
   area). `panelShape(outsideScreen:widthClass:)` takes the same two inputs as
   `SideControls`.
+- **`PanelPlace.clear(ofTop:)`** keeps the dot and its callout in the window where one is too short for the
+  drawn rest: the panel rests as much lower as the callout needs to stand 8 under the safe
+  area's top. On the open Duo on its side (951 x 669 pt), which has no drawing built yet, the dot
+  would else stand above the window (`PanelPlaceTests`); on a 375 x 812 pt iPhone the callout
+  would reach the time. The 17 Pro and the closed Duo keep their places. My School's content keeps
+  to the readable column there (rule 10), as Call it's does.
 - **`panelPlace(shape:details:windowHeight:bottomInset:safeWidth:)`** gives the panel's rest,
   the marker's place, the margins, the grabber's centre and the callout's limits. The panel
   rests the draft's full content and its drawn gap above the room's bottom (the tab bar's top
@@ -1791,7 +1797,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 303 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 304 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

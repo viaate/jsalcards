@@ -80,7 +80,7 @@ struct MySchoolScreen: View {
                     windowHeight: Double(window.size.height),
                     bottomInset: Double(insets.bottom),
                     safeWidth: Double(window.size.width - insets.leading - insets.trailing)
-                ) {
+                )?.clear(ofTop: Double(insets.top)) {
                     drawn(place: place, shape: shape, size: window.size, insets: insets)
                     #if DEBUG
                         .onChange(of: place, initial: true) {
@@ -202,6 +202,7 @@ struct MySchoolScreen: View {
                         .accessibilityHidden(true)
                     Panel(width: width, minHeight: size.height - rest, grabberCentre: CGFloat(place.grabberCentre)) {
                         content
+                            .readableColumn()
                             .padding(.top, CGFloat(Bands.length(Band.contentTop)))
                             .padding(.leading, insets.leading + CGFloat(place.margin))
                             .padding(.trailing, trailing)
