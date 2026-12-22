@@ -93,8 +93,13 @@ struct MapScreen: View {
                 .ignoresSafeArea()
             }
             if live != nil, let place = card {
-                MapCardLayer(page: MapHost.Place.tab, place: place) { top in
-                    host.keepClear(above: top)
+                // In a reader, which takes the room it is given: the card's place counts from the
+                // window's top, so on its own the layer is taller than the safe area, and this whole
+                // screen grew with it and slid up under the system's time (version 3's first Mac run).
+                GeometryReader { _ in
+                    MapCardLayer(page: MapHost.Place.tab, place: place) { top in
+                        host.keepClear(above: top)
+                    }
                 }
                 .ignoresSafeArea()
             }
