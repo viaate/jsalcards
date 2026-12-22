@@ -13,7 +13,7 @@
 // shows the live school none, so such a launch makes no request and its pictures are its own
 // fixtures' (`readsLive`, rule net.caller).
 //
-// On the open iPhone Duo on its side every tab but Search is its page in a glass panel over the map
+// On the open iPhone Duo on its side every tab is its page in a glass panel over the map
 // (Panel/GlassPanel.swift). That is asked of the window's size and width class alone, by each page
 // for itself, so a fold changes no tab, no school and no store here.
 //
@@ -24,8 +24,16 @@
 // down through the environment (Map/SchoolMap.swift). The map feed held here
 // (Map/MapFeed.swift) makes both and gives them what the live school's files put on them. It is
 // started once a school is chosen, and never on a launch of the picture tour, whose own
-// launches make a map of their own only when they ask for one (-tour.camera, or -tour.thenTab
-// map; rule map.host).
+// launches make a map of their own only when they ask for one (-tour.camera, -tour.thenTab map, or
+// -tour.lights in the open Duo's room; rule map.host).
+//
+// On the open Duo it is started before that, as soon as Pick shows there: the one behind the panels
+// then stands at the whole country, with today's lights (Pick/CountryMap.swift; lead ruling R36f),
+// and so it does behind Search. Pick says whether that map is seen, and only while it is does the
+// live school read the two files it draws with no school to show, so no other phone, and not the
+// closed Duo, asks for anything more on that screen. Continue then changes the page over the map
+// with no fade, in one step: My School takes the same view, and the map flies to the school from the
+// place its row holds, before the school's record is read (`MapFeed.expect`).
 //
 // Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
@@ -59,10 +67,15 @@ public struct RootView: View {
     @StateObject private var pick: SchoolSearch
     @StateObject private var find: SchoolSearch
     @State private var selection: ScreenID
+    /// Whether the country's map is seen behind Pick: on the open iPhone Duo alone.
+    @State private var seesCountry = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #if DEBUG
     /// The debug tour's own map, on a launch of it that asks for one; nil on every other launch.
     @State private var mapHost: MapHost?
+    /// The same behind the panels, on a launch of it that asks for the whole country there.
+    @State private var panelHost: MapHost?
     #endif
 
     public init() {
@@ -88,7 +101,7 @@ public struct RootView: View {
             _find = StateObject(wrappedValue: SchoolSearch(list: madeUp))
         } else if TourPlan.ofThisLaunch != nil {
             _pick = StateObject(wrappedValue: SchoolSearch(standing: Tour.pickState))
-            _find = StateObject(wrappedValue: SchoolSearch(standing: PickState()))
+            _find = StateObject(wrappedValue: SchoolSearch(standing: Tour.findState))
         } else {
             _pick = StateObject(wrappedValue: SchoolSearch(list: list))
             _find = StateObject(wrappedValue: SchoolSearch(list: list))
@@ -99,11 +112,14 @@ public struct RootView: View {
         #endif
         _selection = State(initialValue: RootView.firstScreen())
         #if DEBUG
-        let host: MapHost? = Tour.makesMap ? MapHost(sources: Tour.mapSources) : nil
+        let host: MapHost? = Tour.makesTabMap ? MapHost(sources: Tour.mapSources) : nil
+        let behind: MapHost? = Tour.makesPanelMap ? MapHost(sources: Tour.mapSources, place: MapHost.Place.panel) : nil
         if let lights = Tour.mapLights {
             host?.show(lights)
+            behind?.show(lights)
         }
         _mapHost = State(initialValue: host)
+        _panelHost = State(initialValue: behind)
         #endif
     }
 
@@ -124,8 +140,12 @@ public struct RootView: View {
     /// tabs, which are not always there: Pick may be back on an iPhone Duo with a school still kept.
     private var window: some View {
         pages
-            // The live school: which school, and whether the app is in front (it reads only then).
+            // Which school, whether the country's map is seen, and whether the app is in front (files
+            // are read only then).
             .onChange(of: schools.chosen, initial: true) {
+                showSchool()
+            }
+            .onChange(of: seesCountry) {
                 showSchool()
             }
             .onChange(of: scenePhase, initial: true) {
@@ -139,29 +159,105 @@ public struct RootView: View {
 
     /// The tabs, and over them the Pick screen while no school is picked. On an iPhone Duo the
     /// tabs wait until one is: the system stands the tab bar and a screen's own buttons in one
-    /// column at the side, and Pick's Continue has it to itself, as drawn.
+    /// column at the side, and Pick's Continue has it to itself, as drawn. Over the country's map
+    /// the one makes way for the other with no fade: the map is one view, in one of the two.
     private var pages: some View {
         ZStack {
             if !showsPick || outsideScreen == nil {
                 shell
             }
             if showsPick {
-                PickScreen(search: pick, query: firstQuery, isBack: live.schoolGone) { row in
-                    take(row)
-                }
-                .environment(\.outsideScreen, outsideScreen)
-                // VoiceOver stays on this screen, and off the tabs it covers.
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isModal)
-                .transition(.opacity)
+                pickPage
             }
         }
-        .animation(.easeOut(duration: 0.25), value: showsPick)
+        .animation(seesCountry ? nil : Animation.easeOut(duration: 0.25), value: showsPick)
         .background {
+            if seesCountry {
+                // The map's own color, for a moment between the two pages, should there be one.
+                Color.token(.mapBg)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+            }
             WindowStyle(choice: appearance.choice)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
+    }
+
+    private var pickPage: some View {
+        PickScreen(
+            search: pick,
+            query: firstQuery,
+            isBack: live.schoolGone,
+            country: countryMap,
+            live: countryLive,
+            seesCountry: { seen in
+                seesCountry = seen
+            },
+            choose: { row in
+                take(row)
+            }
+        )
+        .environment(\.outsideScreen, outsideScreen)
+        // VoiceOver stays on this screen, and off the tabs it covers.
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .transition(.opacity)
+    }
+
+    /// Pick's Continue: the picked school is the home school, and My School shows it. The live
+    /// school is told at once, so the first page drawn is the school's.
+    private func take(_ row: PickRow) {
+        if live.schoolGone, let gone = schools.chosen.home {
+            // Nothing can be shown of it any more: it leaves the saved schools too.
+            schools.remove(gone)
+        }
+        schools.choose(row)
+        if seesCountry {
+            maps.expect(row)
+        }
+        // Also where it is the very same school, which is no change of the saved ones: the live
+        // school then looks for it anew (LiveRun.show).
+        showSchool()
+        selection = ScreenID.mySchool
+    }
+
+    /// The map behind Pick's panel and Search's on the open iPhone Duo, and what the live files put
+    /// on it; on a launch of the picture tour that asks for them, its own.
+    private var countryMap: MapHost? {
+        #if DEBUG
+        if let host = panelHost {
+            return host
+        }
+        #endif
+        return maps.panel
+    }
+
+    private var countryLive: MapLive {
+        #if DEBUG
+        if let lights = Tour.mapLights {
+            return lights
+        }
+        #endif
+        return maps.live
+    }
+
+    /// The map behind the panels of My School, Call it and Settings: once the school's place on it is
+    /// known, and on the open iPhone Duo from the start, over the country until then.
+    private var schoolMap: MapHost? {
+        knowsPlace || isOpen ? maps.panel : nil
+    }
+
+    /// Whether the home school's place on the map is known: from its record, or from the row it was
+    /// just picked on.
+    private var knowsPlace: Bool {
+        let isExpected: Bool = maps.expected != nil && maps.expected == schools.chosen.home
+        return maps.live.school != nil || isExpected
+    }
+
+    /// The open iPhone Duo, whose every page has the map over the whole display.
+    private var isOpen: Bool {
+        sizeClass == .regular
     }
 
     /// True while no school is picked, or the one picked is no longer in the site's directory; on
@@ -175,26 +271,19 @@ public struct RootView: View {
         return schools.chosen.home == nil || live.schoolGone
     }
 
-    /// Pick's Continue: the picked school is the home school, and My School shows it.
-    private func take(_ row: PickRow) {
-        let isBack: Bool = live.schoolGone
-        if isBack, let gone = schools.chosen.home {
-            // Nothing can be shown of it any more: it leaves the saved schools too.
-            schools.remove(gone)
-        }
-        schools.choose(row)
-        selection = ScreenID.mySchool
-        if isBack {
-            // Also where it is the very same school, which is no change of the saved ones: the
-            // live school then looks for it anew (LiveRun.show).
-            showSchool()
-        }
-    }
-
     /// What the Pick screen's field holds at first: nothing, but for a picture of the tour.
     private var firstQuery: SearchQuery {
         #if DEBUG
         return Tour.pickQuery
+        #else
+        return SearchQuery()
+        #endif
+    }
+
+    /// What Search's field holds at first: the same.
+    private var firstFind: SearchQuery {
+        #if DEBUG
+        return Tour.findQuery
         #else
         return SearchQuery()
         #endif
@@ -266,18 +355,20 @@ public struct RootView: View {
         #endif
     }
 
-    /// Tells the live school which school to show.
+    /// Tells the live school which school to show, and whether the country's map is seen.
     private func showSchool() {
         live.show(RootView.readsLive ? schools.chosen.home : nil)
-        if RootView.readsLive, schools.chosen.home != nil {
-            maps.start(site: site, school: live)
+        live.country(RootView.readsLive && seesCountry)
+        if RootView.readsLive, schools.chosen.home != nil || seesCountry {
+            maps.start(site: site, school: live, atOnce: isOpen)
         }
+        noteFront()
     }
 
-    /// Tells it whether the app is in front.
+    /// Tells it whether the app is in front; and the maps, which read only where one is shown.
     private func noteFront() {
         live.front(scenePhase == ScenePhase.active)
-        maps.front(scenePhase == ScenePhase.active)
+        maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || seesCountry))
     }
 
     /// What the shell shows, for the appearance now chosen and, on an iPhone Duo, the
@@ -355,11 +446,17 @@ public struct RootView: View {
                 SearchTab(
                     model: model.search,
                     search: find,
+                    query: firstFind,
                     schools: schools.chosen,
+                    country: countryMap,
+                    live: countryLive,
                     makeHome: { row in
                         // Its day is what was asked for, as after Pick's Continue; the search
                         // itself would show no change for a school already saved.
                         schools.choose(row)
+                        if isOpen {
+                            maps.expect(row)
+                        }
                         selection = ScreenID.mySchool
                     },
                     save: { row in
@@ -395,8 +492,9 @@ public struct RootView: View {
         .tint(Color.token(.ink))
         // Every screen reads the Outside screen layout from here (Layout/SideControls.swift).
         .environment(\.outsideScreen, outsideScreen)
-        // The map behind My School's panel and Call it's, once the school's place on it is known.
-        .environment(\.mapBehind, maps.live.school == nil ? nil : maps.panel)
+        // The map behind My School's panel and Call it's, and whether it stands at the school.
+        .environment(\.mapBehind, schoolMap)
+        .environment(\.mapKnowsSchool, schoolMap == nil || knowsPlace)
         #if DEBUG
         // The tab shown, for a map picture's facts (Tour/Tour.swift).
         .onChange(of: selection, initial: true) {

@@ -17,7 +17,11 @@
 //
 // The two map views are made once the list says where the school archive is, so that the map
 // loads its style once; after two seconds without it they are made with no school dots, and
-// the style is loaded again when it comes.
+// the style is loaded again when it comes. On the open iPhone Duo, where the map is most of what is
+// seen, they are made at once, so the bundled outline of the country is what the app opens on there,
+// whatever the network does; and the feed starts with no school, behind Pick your school
+// (Pick/CountryMap.swift). Only the view behind the panels is then shown; the Map tab's is made when
+// that tab is.
 
 import Combine
 import Foundation
@@ -30,6 +34,9 @@ final class MapFeed: ObservableObject {
     /// The Map tab's map, and the one behind My School and Call it; nil until they can be made.
     @Published private(set) var tab: MapHost?
     @Published private(set) var panel: MapHost?
+    /// The school just picked over the country's map, whose place the map behind the panels has
+    /// from its row until the school's record brings it.
+    @Published private(set) var expected: HomeSchool?
 
     private var site: SiteFetcher?
     private var school: LiveSchool?
@@ -47,9 +54,10 @@ final class MapFeed: ObservableObject {
     /// When the app took the closings file it holds, on the clock that only moves forward.
     private var heldSince: Int64 = 0
 
-    /// The app has a school to show: from here on the maps are kept. The root view calls it on
-    /// every launch but the picture tour's, and only then is anything read (rule map.host).
-    func start(site: SiteFetcher, school: LiveSchool) {
+    /// The app has a school to show, or on the open iPhone Duo the country behind Pick: from here
+    /// on the maps are kept. The root view calls it on every launch but the picture tour's, and only
+    /// then is anything read (rule map.host). `atOnce` makes the maps before the site's list is had.
+    func start(site: SiteFetcher, school: LiveSchool, atOnce: Bool) {
         guard hears == nil else {
             return
         }
@@ -61,11 +69,25 @@ final class MapFeed: ObservableObject {
                 self?.hear()
             }
         }
+        if atOnce {
+            makeMaps(nil)
+        }
         hear()
         read()
     }
 
-    /// The scene is active or not.
+    /// A school was picked on a row that knows its place, with the country's map behind it: the map
+    /// goes there with the next page, and does not wait for the school's record.
+    func expect(_ row: PickRow) {
+        guard let spot = row.spot, let panel = panel else {
+            return
+        }
+        expected = row.school
+        panel.expect(spot)
+    }
+
+    /// The scene is active or not; and on a screen with neither a school nor the country's map, as
+    /// Pick on every phone but the open Duo, not.
     func front(_ now: Bool) {
         guard now != inFront else {
             return

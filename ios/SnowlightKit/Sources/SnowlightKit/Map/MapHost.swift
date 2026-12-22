@@ -8,10 +8,11 @@
 // behind My School's panel and Call it's (MySchool/MapWindow.swift), which takes no touch and
 // stands where the school's marker is drawn. Those two pages each have a slot for it, and the
 // slot of the page shown last holds it, and alone says its look and where it stands
-// (MapSlotView); on the open iPhone Duo, Settings has a third slot for that same view. The debug
-// tour makes only the first, and only on a launch that asks for a map (-tour.camera, or
-// -tour.thenTab map). A tour launch that asks for none, and every launch with no school chosen,
-// makes no map view.
+// (MapSlotView); on the open iPhone Duo, Settings has a third slot for that same view, and Pick your
+// school and Search each one, where it shows the whole country (Pick/CountryMap.swift). The debug
+// tour makes one of the two, and only on a launch that asks for a map (-tour.camera, -tour.thenTab
+// map, or -tour.lights in the open Duo's room). A tour launch that asks for none, and every launch
+// with no school chosen but on the open Duo, makes no map view.
 //
 // What the host sets on the view, before the view's first layout:
 //
@@ -39,7 +40,9 @@
 // the same school's place read again moves nothing. Only a gesture is a person's move: the engine
 // tells of a view given another size in the same words, with no reason. When a gesture ends the camera is
 // set to the model's nearest allowed one if it differs (the site applies constrainView on every
-// frame; RD-M16, ruled). Behind My School, the school at the marker's point.
+// frame; RD-M16, ruled). Behind My School, the school at the marker's point; behind Pick and Search
+// on the open Duo, the whole country in the room beside the panel, and from there it flies to the
+// school's point when the next page shows one (at once where the person asked for less motion).
 //
 // What the live files put on it (SnowlightCore's MapLive) goes into two sources the style
 // holds empty: one point collection a status, so that a storm's tens of thousands of schools
@@ -130,6 +133,11 @@ final class MapHost {
         guard place == Place.tab else {
             // A picture behind the panel: the marker and the panel over it say what it shows.
             holder.isUserInteractionEnabled = false
+            #if DEBUG
+            if watch.isPictured {
+                Tour.noteMapMade(map, element: nil)
+            }
+            #endif
             return holder
         }
         // The one element VoiceOver finds, over the map with the same frame; it takes no
@@ -189,12 +197,25 @@ final class MapHost {
     }
 
     /// The window behind the panel of the page that shows the map, and the point its marker
-    /// stands at, from the window's top leading corner (MySchool/MapWindow.swift).
+    /// stands at, from the window's top leading corner (MySchool/MapWindow.swift); nil for the
+    /// whole country, in the room the window's insets leave (Pick/CountryMap.swift).
     @MainActor
-    func measured(_ layout: MapLayout, marker: CGPoint) {
+    func measured(_ layout: MapLayout, marker: CGPoint?) {
         watch.marker = marker
         watch.wanted = layout
         watch.apply()
+    }
+
+    /// Whether the person asked for less motion, as the slot that shows the map hears it.
+    @MainActor
+    func keepStill(_ still: Bool) {
+        watch.isStill = still
+    }
+
+    /// Where the school just picked is, until its record says so (MapFeed.expect).
+    @MainActor
+    func expect(_ place: MapPlace) {
+        watch.schoolAt = place
     }
 
     /// What the live files put on the map.
@@ -211,10 +232,11 @@ final class MapHost {
 }
 
 /// The window behind a panel, and the point the school's marker stands at in it, as the page
-/// that shows the map measures them (Map/SchoolMap.swift).
+/// that shows the map measures them (Map/SchoolMap.swift); no point where the page shows the whole
+/// country (Pick/CountryMap.swift).
 struct MapStand: Equatable {
     let layout: MapLayout
-    let marker: CGPoint
+    let marker: CGPoint?
 }
 
 /// A place the one map view is shown: it adds the host's view as its subview, filling it.
@@ -234,11 +256,13 @@ struct MapSlot: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MapSlotView {
         let slot = MapSlotView(frame: CGRect.zero)
+        host.keepStill(context.environment.accessibilityReduceMotion)
         update(slot, look: MapSlot.appearance(context))
         return slot
     }
 
     func updateUIView(_ slot: MapSlotView, context: Context) {
+        host.keepStill(context.environment.accessibilityReduceMotion)
         update(slot, look: MapSlot.appearance(context))
     }
 
@@ -255,10 +279,10 @@ struct MapSlot: UIViewRepresentable {
 
 /// The slot's own view: what it holds fills it.
 ///
-/// Two pages have a slot of the same host (My School and Call it; Settings too on the open Duo),
-/// and one view cannot be in both. So the slot whose page came into the window last holds it, and only the slot that holds
-/// it says the map's look and where it stands: news for a page behind the tabs changes nothing on
-/// the page shown.
+/// Several pages have a slot of the same host (My School and Call it; on the open Duo Settings,
+/// Search and Pick too), and one view cannot be in two. So the slot whose page came into the window
+/// last holds it, and only the slot that holds it says the map's look and where it stands: news for
+/// a page behind the tabs changes nothing on the page shown.
 final class MapSlotView: UIView {
     /// The host's view, which another slot of the same host may hold.
     private weak var shown: UIView?
@@ -305,7 +329,7 @@ final class MapSlotView: UIView {
             }
         }
         if view.superview !== self {
-            view.frame = bounds
+            fit(view)
             addSubview(view)
         }
         guard let host = host else {
@@ -320,6 +344,14 @@ final class MapSlotView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         for view in subviews {
+            fit(view)
+        }
+    }
+
+    /// The view fills the slot. A slot just made has no size yet: until it has, the view keeps the
+    /// one it had on the page before, so the map is never laid out for no window in between.
+    private func fit(_ view: UIView) {
+        if bounds.width > 0 && bounds.height > 0 {
             view.frame = bounds
         }
     }
@@ -336,20 +368,27 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     var appearance = ResolvedAppearance.dark
     /// The window and insets last measured.
     var wanted: MapLayout?
-    /// Behind My School, the point its marker stands at.
-    var marker = CGPoint.zero
+    /// Behind a panel, the point the school's marker stands at; nil for the whole country.
+    var marker: CGPoint?
+    /// Behind a panel, where the school shown is, as last heard: its record's place, or the place
+    /// of the row it was just picked on.
+    var schoolAt: MapPlace?
+    /// Whether the person asked for less motion.
+    var isStill = false
     /// What the live files put on the map.
     private var live = MapLive.empty
     /// The window and insets the map was last set for, the point and the view's own size too, and
     /// the model made for them.
     private var applied: MapLayout?
-    private var appliedMarker = CGPoint.zero
+    private var appliedMarker: CGPoint?
     private var appliedSize = CGSize.zero
     private var model: MapModel?
     /// Whether a person has moved the map since it last stood at its home view.
     private var moved = false
     /// The chosen school's place the map last went to.
     private var stood: MapPlace?
+    /// Behind a panel, whether the map stands at the whole country.
+    private var atCountry = false
 
     init(place: MapHost.Place) {
         self.place = place
@@ -368,12 +407,18 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             return
         }
         let made = mapModel(MapInput(appearance: appearance, pairing: Pairing.standard, layout: layout))
+        let sameSize: Bool = size == appliedSize
         applied = layout
         appliedMarker = marker
         appliedSize = size
         model = made
         guard place == MapHost.Place.tab else {
-            standAtMarker()
+            stand(sameSize: sameSize)
+            #if DEBUG
+            if isPictured {
+                Tour.noteMapCamera(map, model: made)
+            }
+            #endif
             return
         }
         map.minimumZoomLevel = made.limits.minZoom
@@ -406,12 +451,33 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return model.home(near: school.place)
     }
 
-    /// Behind My School: the school at its marker's point.
-    private func standAtMarker() {
-        guard let map = map, let model = model, let school = live.school else {
+    /// Behind a panel: the school at its marker's point, or the whole country where the page has no
+    /// point for a marker or the school's place is not known yet. From the country to the school it
+    /// flies, and the country itself makes room for the keyboard as smoothly; in a window of another
+    /// size it is set there at once.
+    private func stand(sameSize: Bool) {
+        guard let map = map, let model = model else {
             return
         }
-        move(map, to: model.placing(school.place, x: Double(marker.x), y: Double(marker.y)), animated: false)
+        let flies: Bool = atCountry && sameSize && mayFly
+        guard let point = marker, let school = schoolAt else {
+            atCountry = true
+            move(map, to: model.home, animated: flies)
+            return
+        }
+        atCountry = false
+        move(map, to: model.placing(school, x: Double(point.x), y: Double(point.y)), animated: flies)
+    }
+
+    /// Not where the person asked for less motion, nor on a launch of the picture tour, whose
+    /// pictures stand still.
+    private var mayFly: Bool {
+        #if DEBUG
+        if Tour.makesMap {
+            return false
+        }
+        #endif
+        return !isStill
     }
 
     /// Sets the camera.
@@ -445,8 +511,12 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             fillSchool()
         }
         if place == MapHost.Place.panel {
-            if school {
-                standAtMarker()
+            // No place is no news here either: the map stays where it is.
+            if school, let found = next.school?.place {
+                schoolAt = found
+                if marker != nil {
+                    stand(sameSize: true)
+                }
             }
             return
         }
@@ -562,20 +632,26 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     }
 
     #if DEBUG
+    /// Whether this is the one map the picture tour looks at: the Map tab's, or on a launch that
+    /// pictures the whole country behind a panel, that one.
+    var isPictured: Bool {
+        Tour.makesPanelMap ? place == MapHost.Place.panel : place == MapHost.Place.tab
+    }
+
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
-        if place == MapHost.Place.tab {
+        if isPictured {
             Tour.noteMapRendered(fully: fullyRendered)
         }
     }
 
     func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
-        if place == MapHost.Place.tab {
+        if isPictured {
             Tour.noteMapIdle()
         }
     }
 
     func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: Error) {
-        if place == MapHost.Place.tab {
+        if isPictured {
             Tour.noteMapFailed(error)
         }
     }

@@ -3,6 +3,8 @@
 // made-up index the search's golden family is made over (Fixtures/tour/tour-search.bin, held to
 // it by PickModelTests), found by the app's own search; nothing is read and nothing is asked.
 //
+// And the Search tab's (-tour.find found): the same name typed and the same schools found.
+//
 // Debug builds only, as all of the tour.
 
 #if DEBUG
@@ -24,32 +26,61 @@ extension Tour {
     }()
 
     /// What is typed in the picture; nothing on every other launch.
-    static let pickQuery: SearchQuery = {
-        var query = SearchQuery()
-        if Tour.showsPick {
-            query.typed = "brackenfell"
-        }
-        return query
-    }()
+    static let pickQuery: SearchQuery = Tour.typed(Tour.showsPick)
 
     /// The search's state in the picture: its answer there, and the first school picked.
     static let pickState: PickState = {
-        var state = PickState()
         guard Tour.showsPick else {
-            return state
+            return PickState()
         }
-        guard let bytes = TourFixtures.bytes(named: "tour-search.bin"), let engine = SearchEngine(index: bytes) else {
-            Tour.note("the tour's list of schools does not read")
-            return state
-        }
-        let rows = engine.schools(for: Tour.pickQuery)
-        let number = state.ask()
-        state.answer(rows, to: number)
+        let rows = Tour.found()
+        var state = Tour.answered(rows)
         if let first = rows.first {
             state.choose(first)
         }
         return state
     }()
+
+    /// True on a launch that asks for the schools found in the Search tab.
+    static let showsFind: Bool = {
+        guard TourPlan.ofThisLaunch?.screen == ScreenID.search, let state = UserDefaults.standard.string(forKey: "tour.find") else {
+            return false
+        }
+        guard state == "found" else {
+            Tour.note("there is no tour find named " + state)
+            return false
+        }
+        return true
+    }()
+
+    /// What is typed in the Search tab's picture; nothing on every other launch.
+    static let findQuery: SearchQuery = Tour.typed(Tour.showsFind)
+
+    /// The Search tab's state in its picture: the schools found.
+    static let findState: PickState = Tour.showsFind ? Tour.answered(Tour.found()) : PickState()
+
+    private static func typed(_ asked: Bool) -> SearchQuery {
+        var query = SearchQuery()
+        if asked {
+            query.typed = "brackenfell"
+        }
+        return query
+    }
+
+    private static func found() -> [PickRow] {
+        guard let bytes = TourFixtures.bytes(named: "tour-search.bin"), let engine = SearchEngine(index: bytes) else {
+            Tour.note("the tour's list of schools does not read")
+            return []
+        }
+        return engine.schools(for: Tour.typed(true))
+    }
+
+    private static func answered(_ rows: [PickRow]) -> PickState {
+        var state = PickState()
+        let number = state.ask()
+        state.answer(rows, to: number)
+        return state
+    }
 }
 
 #endif

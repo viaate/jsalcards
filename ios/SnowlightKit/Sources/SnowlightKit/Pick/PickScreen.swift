@@ -14,9 +14,10 @@
 // behavior on iPhone Duo"), so it is a label of both; its title, "Continue", is what VoiceOver
 // reads, as on every other phone. The stack also has a navigation bar at the top, with nothing in
 // it; the screen is laid out from the window's own top, as if it were not there. Open, the sheet is
-// the panel that floats over the map's ground (Panel/GlassPanel.swift), as every page there
-// (duo/NOTES.md, "Open display: the other tabs"). Closed, with Under the controls chosen, the
-// sheet's ground runs on under the side controls, as My School's.
+// the panel that floats over the map (Panel/GlassPanel.swift), as every page there (duo/NOTES.md,
+// "Open display: the other tabs"): the live map of the whole country, with the schools found on it
+// and the wordmark over it (Pick/CountryMap.swift; lead ruling R36f). Closed, with Under the
+// controls chosen, the sheet's ground runs on under the side controls, as My School's.
 //
 // The drawing shows no keyboard. While one is up, the sheet rises to the top of the screen and
 // Continue steps out of its way, so the results have the room between the field and the keys; a
@@ -33,6 +34,13 @@ struct PickScreen: View {
     /// True where the screen is back because the school picked is no longer in the site's
     /// directory: the line under the title then says so.
     let isBack: Bool
+    /// The country's map behind the panel on the open iPhone Duo, once there is one, and what the
+    /// live files put on it.
+    let country: MapHost?
+    let live: MapLive
+    /// Called with whether that map is seen: on the open Duo alone, and no more once it is folded
+    /// or the screen is gone.
+    let seesCountry: (Bool) -> Void
     /// Called with the picked school when Continue is tapped.
     let choose: (PickRow) -> Void
 
@@ -47,9 +55,20 @@ struct PickScreen: View {
     @State private var clearTop: CGFloat = 0
 
     /// `query` is what the field holds at first: nothing, but for a picture of the tour.
-    init(search: SchoolSearch, query: SearchQuery = SearchQuery(), isBack: Bool = false, choose: @escaping (PickRow) -> Void) {
+    init(
+        search: SchoolSearch,
+        query: SearchQuery = SearchQuery(),
+        isBack: Bool = false,
+        country: MapHost?,
+        live: MapLive,
+        seesCountry: @escaping (Bool) -> Void,
+        choose: @escaping (PickRow) -> Void
+    ) {
         self.search = search
         self.isBack = isBack
+        self.country = country
+        self.live = live
+        self.seesCountry = seesCountry
         self.choose = choose
         _query = State(initialValue: query)
     }
@@ -65,6 +84,7 @@ struct PickScreen: View {
             }
             .onDisappear {
                 search.close()
+                seesCountry(false)
             }
     }
 
@@ -111,19 +131,24 @@ struct PickScreen: View {
             // The draft's wordmark is centred 75 down the window, and on the closed Duo, whose safe
             // area starts at its top edge, 37.
             let brand: CGFloat = top - start + (isOutside ? 26 : 2)
+            let panel: FloatingPlace? = floats(in: room.size, top: top, foot: foot)
             ZStack(alignment: .topLeading) {
-                ground
-                if let floating = floats(in: room.size, top: top, foot: foot) {
-                    ShownLabel(model.brand)
-                        .typeStyle(.wordmark)
-                        .foregroundStyle(Color.token(.mapInk))
-                        .padding(.leading, CGFloat(floating.end) + margin)
-                        .padding(.top, top + CGFloat(FloatingPlace.beside))
+                if let floating = panel {
+                    CountryMap(
+                        host: country,
+                        live: live,
+                        state: search.state,
+                        floating: floating,
+                        insets: EdgeInsets(top: top, leading: 0, bottom: foot, trailing: room.safeAreaInsets.trailing),
+                        brand: model.brand
+                    )
                     GlassPanel(floating: floating, kept: kept) {
                         column(model)
                             .padding(.bottom, CGFloat(FloatingPlace.foot))
                     }
+                    .scrollDismissesKeyboard(.interactively)
                 } else {
+                    ground
                     if !typing {
                         ShownLabel(model.brand)
                             .typeStyle(.wordmark)
@@ -135,6 +160,9 @@ struct PickScreen: View {
                     sheet(model, foot: foot)
                         .padding(.top, CGFloat(rest) - start)
                 }
+            }
+            .onChange(of: panel != nil, initial: true) {
+                seesCountry(panel != nil)
             }
         }
     }
@@ -197,7 +225,7 @@ struct PickScreen: View {
                 .typeStyle(.text)
                 .foregroundStyle(Color.token(.ink2))
                 .padding(.top, 3)
-            PickField(query: $query, typing: $typing, words: model)
+            PickField(query: $query, typing: $typing, prompt: model.prompt)
                 .padding(.top, 14)
             place(model)
             PickResultsList(
@@ -386,11 +414,12 @@ struct PickScreen: View {
     }
 }
 
-/// The field: a glass, what is typed, and the button that empties it.
-private struct PickField: View {
+/// The field: a glass, what is typed, and the button that empties it. Search has it too on the open
+/// iPhone Duo, in its panel (Shell/SearchTab.swift).
+struct PickField: View {
     @Binding var query: SearchQuery
     var typing: FocusState<Bool>.Binding
-    let words: PickModel
+    let prompt: ShownText
 
     @Environment(\.onGlass) private var onGlass
 
@@ -400,8 +429,8 @@ private struct PickField: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color.token(.ink2))
                 .accessibilityHidden(true)
-            TextField(text: $query.typed, prompt: words.prompt.text) {
-                ShownLabel(words.prompt)
+            TextField(text: $query.typed, prompt: prompt.text) {
+                ShownLabel(prompt)
             }
             .typeStyle(.text)
             .foregroundStyle(Color.token(.ink))

@@ -1,7 +1,7 @@
 // The map behind My School's panel and Call it's, which draws the same window
-// (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's second map view (Map/MapHost.swift), the same styles and
-// the same lights as the Map tab's, standing with the chosen school where the panel's drawing
-// puts its marker (SnowlightCore's PanelPlace). The one view is handed from page to page: the
+// (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's second map view
+// (Map/MapHost.swift), the same styles and the same lights as the Map tab's, standing with the
+// chosen school where the panel's drawing puts its marker (SnowlightCore's PanelPlace). The one view is handed from page to page: the
 // page shown holds it and says where it stands (MapSlotView). It is a picture there: it takes
 // no touch and VoiceOver passes over it. It reaches a little below the panel's top edge, so the
 // panel's round corners have map behind them, and no farther: what the panel covers is never
@@ -11,7 +11,10 @@
 //
 // The root view hands it down through the environment once the school's place is known; until
 // then, and on every launch of the picture tour, both pages keep the map's plain ground
-// (MySchool/MapWindow.swift).
+// (MySchool/MapWindow.swift). On the open Duo, where that ground would be an empty field over most of
+// the display, the map is handed down from the start: until the place is known it stands at the
+// whole country, in the room beside the panel and with no marker on it (`mapKnowsSchool`), and flies
+// to the school then (lead ruling R36f). So there it shows with no network at all.
 
 import SnowlightCore
 import SwiftUI
@@ -54,8 +57,12 @@ struct SchoolMap: View {
         if size.width <= 0 || size.height <= 0 {
             return nil
         }
+        let width = Double(size.width)
+        let height = Double(size.height)
         return MapStand(
-            layout: MapLayout(width: Double(size.width), height: Double(size.height), top: 0, leading: 0, bottom: 0, trailing: 0),
+            layout: place.floating == nil
+                ? MapLayout(width: width, height: height, top: 0, leading: 0, bottom: 0, trailing: 0)
+                : place.countryLayout(windowWidth: width, windowHeight: height),
             marker: CGPoint(x: place.markerX, y: place.markerY)
         )
     }
@@ -65,10 +72,21 @@ private struct MapBehindKey: EnvironmentKey {
     static let defaultValue: MapHost? = nil
 }
 
+private struct MapKnowsSchoolKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
     /// The map behind My School's panel and Call it's; nil while there is none to show.
     var mapBehind: MapHost? {
         get { self[MapBehindKey.self] }
         set { self[MapBehindKey.self] = newValue }
+    }
+
+    /// Whether the map behind the panel stands at the school, whose marker is then drawn over it;
+    /// true where there is no map, over whose plain ground the marker says nothing of a place.
+    var mapKnowsSchool: Bool {
+        get { self[MapKnowsSchoolKey.self] }
+        set { self[MapKnowsSchoolKey.self] = newValue }
     }
 }

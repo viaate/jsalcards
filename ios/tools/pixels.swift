@@ -1145,6 +1145,31 @@ func openPoints(look dark: Bool, chance: Bool) -> [NamedPoint] {
     ]
 }
 
+/// The points of the whole country behind a panel in the same room (Pick/CountryMap.swift):
+/// light-myschool-open-pick and dark-search-open-found, worked out from State/CountryPlace.swift.
+/// The room's foot holds an iPhone's own bar here, so the country may stand a little higher than on
+/// a Duo, and what depends on it is looked for down a run. Printed and not judged, as the others of
+/// this room:
+///   - the map's ground at 47%, 60% (447, 541 of the room), under the country's south-west;
+///   - the first line over the map, in the box from 60%, 35% to 74%, 36% (24 to 45 of the room): on
+///     Pick the wordmark, on Search the pill's words;
+///   - down x 68% (648) from y 43% to 52%: the school found (339.9 of the room with no bar): on Pick
+///     its marker with the stem and the name over it, on Search its pin;
+///   - the panel's words, across from x 3% to 15%: on Pick its title (y 36%: 45 of the room), on
+///     Search the results' heading (39%: 107).
+func countryPoints(look dark: Bool, pick: Bool) -> [NamedPoint] {
+    let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    return [
+        NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: false),
+        NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: (pick ? "the wordmark" : "the pill's words") + " over the map: ink somewhere in the box to 74%, 36%",
+                   judged: false, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
+        NamedPoint(x: 68, y: 43, expect: .awayFrom(ground, 60), what: "the school found on the map: ink somewhere down to y 52%", judged: false,
+                   runTo: 52, run: .someAwayFrom(ground, 60)),
+        NamedPoint(x: 3, y: pick ? 36 : 39, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: false,
+                   runTo: pick ? 36 : 39, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
+    ]
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -1163,6 +1188,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     if screen == "map" && parts.count > 2 {
         return mapPoints(for: picture, page: page.shade)
+    }
+    if parts.count > 3 && parts[2] == "open" && (parts[3] == "pick" || parts[3] == "found") {
+        return countryPoints(look: page.shade.hex == Wanted.pageDark.hex, pick: parts[3] == "pick")
     }
     if screen == "myschool" && parts.count > 3 && parts[2] == "open" {
         return openPoints(look: page.shade.hex == Wanted.pageDark.hex, chance: parts[3] == "chance")

@@ -43,6 +43,8 @@
 //     -tour.schools <state>       schools saved in a store of the tour's own, none or two, and
 //                                 Pick and Search over the made-up list (TourSchools.swift): the
 //                                 UI tests on them, and one picture of Settings
+//     -tour.find found            with -tour.screen search only: the same name typed in Search
+//                                 and the schools found (TourPick.swift)
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
 //                                 (Tour/TourChance.swift)
 //     -tour.room open             the app laid out in the open iPhone Duo's room on this phone
@@ -51,7 +53,9 @@
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
 //     -tour.lights storm          with -tour.camera: the lights of a made-up storm on it, with
-//                                 the key, the pill and the buttons (Tour/TourMap.swift)
+//                                 the key, the pill and the buttons (Tour/TourMap.swift); with
+//                                 -tour.room open and no camera: make the map behind Pick or
+//                                 Search instead, the whole country with the same lights
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
 //                                 own state-name point at the middle of the area between
 //                                 the Map tab's insets (M3 2.3: the picture that proves the
@@ -68,8 +72,9 @@
 //                                 write the seconds and the memory it took in place of the
 //                                 words (route step 3, LR-3; TourMeasure.swift)
 //
-// Only a launch with -tour.camera or -tour.thenTab map makes the map view (M3 MC-B15): every
-// other launch shows the Map tab as M0a's plain tab, with no map in it.
+// Only a launch with -tour.camera or -tour.thenTab map makes the Map tab's map view, and only one
+// with -tour.lights in the open Duo's room the one behind the panels (M3 MC-B15): every other
+// launch shows the Map tab as M0a's plain tab, with no map in it, and the panels over plain ground.
 //
 // On such a launch the app:
 //
@@ -181,14 +186,17 @@ struct TourPlan: Sendable {
     let camera: TourCamera?
     /// The tab to select in code after the first frame, or nil (-tour.thenTab).
     let thenTab: ScreenID?
+    /// True when the launch makes the map behind Pick or Search, the whole country with the
+    /// tour's lights, in the open Duo's room (-tour.lights with -tour.room open).
+    let behindPanel: Bool
     /// True when the launch measures the read of a predictions file of today's size in
     /// place of writing the screen's words (-tour.measure parse).
     let measures: Bool
 
-    /// True when the launch makes the map view (M3 MC-B15): it names a camera, or asks to
-    /// switch to the Map tab.
+    /// True when the launch makes a map view (M3 MC-B15): it names a camera, asks to switch to
+    /// the Map tab, or asks for the country behind a panel.
     var makesMap: Bool {
-        camera != nil || thenTab == ScreenID.map
+        camera != nil || thenTab == ScreenID.map || behindPanel
     }
 
     /// The screen of the shell to open on, or nil when the launch shows the probe.
@@ -297,7 +305,16 @@ struct TourPlan: Sendable {
             }
             thenTab = ScreenID.map
         }
-        if camera != nil || thenTab != nil {
+        var behindPanel = false
+        if defaults.string(forKey: "tour.lights") != nil && camera == nil {
+            let isPick = defaults.string(forKey: "tour.pick") != nil
+            guard defaults.string(forKey: "tour.room") == "open", thenTab == nil, screenName == "search" || isPick else {
+                Tour.note("tour.lights is read only with tour.camera, or in the open Duo's room on Pick or Search")
+                return nil
+            }
+            behindPanel = true
+        }
+        if camera != nil || thenTab != nil || behindPanel {
             // A map picture writes its words once the map is drawn; it makes no look or
             // layout switch of its own (M3 part 1).
             if defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil {
@@ -312,7 +329,7 @@ struct TourPlan: Sendable {
                 return nil
             }
             let switches = defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil
-            guard screenName == "myschool", fixture == nil, camera == nil, thenTab == nil, !switches else {
+            guard screenName == "myschool", fixture == nil, camera == nil, thenTab == nil, !behindPanel, !switches else {
                 Tour.note("tour.measure is read only with the screen myschool, and no fixture, camera, tab or switch")
                 return nil
             }
@@ -333,6 +350,7 @@ struct TourPlan: Sendable {
             fixture: fixture,
             camera: camera,
             thenTab: thenTab,
+            behindPanel: behindPanel,
             measures: measures
         )
     }
@@ -671,6 +689,14 @@ enum Tour {
         }
     }
 
+    /// Writes where the whole country stands beside a panel, in points (Pick/CountryMap.swift).
+    static func noteCountry(_ place: CountryPlace) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        note("the country stands: window \(place.layout.width) x \(place.layout.height) pt; across \(place.leading) to \(place.trailing); lines from \(place.top), key down to \(place.foot); insets top \(place.layout.top) leading \(place.layout.leading) bottom \(place.layout.bottom) trailing \(place.layout.trailing)")
+    }
+
     /// True when Settings shows the Outside screen row on this launch: on a phone with an
     /// outside screen, and on the one tour launch that forces it as a negative sample.
     static var showsOutsideScreenRow: Bool {
@@ -760,9 +786,19 @@ enum Tour {
 
     // The map (M3 2.4) ---------------------------------------------------------------------
 
-    /// True when this launch makes the map view (M3 MC-B15): read by the root view.
+    /// True when this launch makes a map view (M3 MC-B15).
     static var makesMap: Bool {
         TourPlan.ofThisLaunch?.makesMap == true
+    }
+
+    /// Which of the app's two it makes, read by the root view: the one behind the panels, or the Map
+    /// tab's.
+    static var makesPanelMap: Bool {
+        TourPlan.ofThisLaunch?.behindPanel == true
+    }
+
+    static var makesTabMap: Bool {
+        Tour.makesMap && !Tour.makesPanelMap
     }
 
     /// The limit L (M3 2.4 item 5): how long a map picture waits, from the map view's making,
@@ -871,8 +907,8 @@ enum Tour {
     }
 
     /// The map view was made (Map/MapHost.swift), with the one element VoiceOver finds over
-    /// it: counted, its clock started, and the limit set.
-    static func noteMapMade(_ map: MLNMapView, element: UIView) {
+    /// it, none for the one behind the panels: counted, its clock started, and the limit set.
+    static func noteMapMade(_ map: MLNMapView, element: UIView?) {
         mapViewsMade += 1
         mapView = map
         mapElement = element
@@ -1008,6 +1044,11 @@ enum Tour {
             seconds = at - mapMadeAt
         }
         writeMapFacts(mapFactLines(idle: idle, seconds: seconds), for: plan)
+        // The words behind a panel: the page's own model, what is found in it, and the live map's.
+        if plan.behindPanel {
+            write(countryLines(for: plan), for: plan)
+            return
+        }
         // The words: the tab bar's names, from the same shell model the root view draws, and
         // the Map model's.
         var lines: [String] = []
@@ -1024,6 +1065,21 @@ enum Tour {
             lines += shownTexts(in: model).map { $0.drawnString }
         }
         write(lines, for: plan)
+    }
+
+    /// The words of Pick or Search over the whole country, and of the map behind it.
+    private static func countryLines(for plan: TourPlan) -> [String] {
+        var shown: [ShownText] = []
+        if Tour.showsPick {
+            shown += shownTexts(in: PickModel(Tour.pickState))
+        } else if let store = mapStore, let screen = plan.screen {
+            shown += shownTexts(in: ShellModel(appearance: store.choice).screen(screen))
+            shown += shownTexts(in: PickResults(Tour.findState))
+        }
+        if let live = Tour.mapLights {
+            shown += shownTexts(in: live)
+        }
+        return shown.map { $0.drawnString }
     }
 
     /// A log level's name in the facts file.

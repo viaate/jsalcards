@@ -131,8 +131,13 @@ struct MapScreen: View {
     /// The pill, the buttons and the key, inside the safe area.
     private func controls(_ live: MapLive) -> some View {
         let edge = CGFloat(MapBands.length(MapBand.edge))
-        // The pill starts a little above the safe area, level with where the drawing has it.
-        let top = CGFloat(MapBands.pillTop(safeTop: Double(safe.minY))) - safe.minY
+        // The pill starts a little above the safe area, level with where the drawing has it; and on
+        // the open Duo, whose time stands at the side, where that drawing has it, as its key.
+        let isWide: Bool = floating != nil
+        let top: CGFloat = isWide
+            ? CGFloat(CountryPlace.lineTop)
+            : CGFloat(MapBands.pillTop(safeTop: Double(safe.minY))) - safe.minY
+        let foot: CGFloat = CGFloat(isWide ? CountryPlace.keyFoot : MapBands.length(MapBand.keyAboveBar))
         // The buttons stand where the drawing has them under a pill of one line, or under none,
         // and as far below a pill that needs two.
         let line = MapBands.length(MapBand.pillHeight)
@@ -159,7 +164,7 @@ struct MapScreen: View {
                 MapKey(key: live.key)
             }
             .padding(.horizontal, edge)
-            .padding(.bottom, CGFloat(MapBands.length(MapBand.keyAboveBar)))
+            .padding(.bottom, foot)
         }
         .padding(.top, top)
         // Beside the panel, where one floats over the map.

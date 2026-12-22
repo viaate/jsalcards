@@ -330,6 +330,33 @@ check_facts() {
   fi
 }
 
+# check_country <picture>: the facts of a picture with the whole country behind a panel: it fails the
+# tour when they are missing, or say anything but one map view and no request. Whether the map went
+# idle and where the country stands are printed, and a warning says what is not as asked, until a run
+# has shown the room holds a map still.
+check_country() {
+  local name=$1 facts="$OUT/words/$1.facts.txt" want
+  if [ ! -f "$facts" ]; then
+    echo "::error::The picture '$name' has no facts file for the map behind its panel."
+    FAILED=1
+    return 0
+  fi
+  echo "--- $name.facts.txt"; cat "$facts"
+  grep -h -o -E 'tour: (room|the country stands|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
+  for want in "map views made: 1" "network requests: 0"; do
+    if ! grep -qxF "$want" "$facts"; then
+      echo "::error::'$name': the facts do not say '$want'."
+      FAILED=1
+    fi
+  done
+  if ! grep -qxF "map: idle" "$facts"; then
+    echo "::warning::'$name': the map did not go idle after a full render."
+  fi
+  if ! grep -q 'the country stands: window 951.0 x 669.0 pt; across 424.0 to 851.0' "$LOGS/$name.err" 2>/dev/null; then
+    echo "::warning::$name: the app did not say the country stands beside the panel, 951 x 669 pt, across 424 to 851."
+  fi
+}
+
 # The map list (TOUR_SET=map, the map job): M3 part 1's map pictures (M3 2.4, 2.5, 5.3),
 # all dark, on the iPhone 17 Pro, each with its facts checked as above:
 #   - dark-map-national-quiet: the Map tab as it opens, at the site's home view, the whole
@@ -345,6 +372,10 @@ check_facts() {
 # open Duo's room, 951 x 669 pt with its regular size classes, drawn small on this iPhone
 # (-tour.room open, Tour/TourOpen.swift): a closed day in both looks, and the chance. The app's own
 # line must say its panel floats over the map; it is taken here because this list is the shortest.
+# Two more of that room have the whole country behind the panel, the app's second map view with the
+# made-up storm's lights (Pick/CountryMap.swift, R36f): Pick your school with a name typed and the
+# first school picked, light, and Search with the same schools found, dark. Each must make one map
+# view and no request.
 if [ "$TOUR_SET" = map ]; then
   shoot dark dark-map-national-quiet map diff -tour.camera national
   check_facts dark-map-national-quiet
@@ -368,6 +399,12 @@ if [ "$TOUR_SET" = map ]; then
       echo "::warning::$name: the app did not say its panel floats where the open Duo's drawing has it."
     fi
   done
+  # -tour.row shown: the app then takes this iPhone for a phone with an outside screen, whose Pick has
+  # Continue in the system's own bar, as the Duo's.
+  shoot light light-myschool-open-pick myschool diff -tour.pick found -tour.room open -tour.row shown -tour.lights storm
+  check_country light-myschool-open-pick
+  shoot dark dark-search-open-found search diff -tour.find found -tour.room open -tour.lights storm
+  check_country dark-search-open-found
   exit $FAILED
 fi
 

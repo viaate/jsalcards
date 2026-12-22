@@ -48,17 +48,16 @@ struct MapWindow: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.mapBehind) private var mapBehind
+    @Environment(\.mapKnowsSchool) private var mapKnowsSchool
 
     var body: some View {
         let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
         let map = mapLook(for: look, pairing: Pairing.standard)
-        let x = CGFloat(place.markerX)
-        let y = CGFloat(place.markerY)
-        let lift = CGFloat(Bands.length(Band.calloutLift))
         ZStack(alignment: .topLeading) {
             Color.token(.mapBg, in: MapWindow.look(of: map))
                 .accessibilityHidden(true)
-            // The live map, once the school's place on it is known (Map/SchoolMap.swift).
+            // The live map, once the school's place on it is known, and on the open Duo from the
+            // start (Map/SchoolMap.swift).
             if let host = mapBehind {
                 SchoolMap(host: host, place: place)
             }
@@ -73,42 +72,17 @@ struct MapWindow: View {
                 .frame(height: CGFloat(Bands.length(Band.topFade)))
                 .accessibilityHidden(true)
             }
-            if let form = marker {
-                switch form {
-                case .status:
-                    SchoolMarker(look: look)
-                        .position(x: x, y: y)
-                case .chance(let fraction):
-                    ChanceMarker(look: look, fraction: fraction)
-                        .position(x: x, y: y)
-                case .unlit:
-                    SchoolMarker(look: look, lit: false)
-                        .position(x: x, y: y)
-                }
-                let chance = MapWindow.isChance(form)
-                SchoolStem(look: look, chance: chance)
-                    .position(x: x, y: y - lift + SchoolStem.height(in: look, chance: chance) / 2)
-                if let callout = callout {
-                    CalloutPlacement(
-                        centreX: x,
-                        bottomY: y - lift,
-                        from: CGFloat(place.calloutFrom),
-                        to: CGFloat(place.calloutTo)
-                    ) {
-                        SchoolCallout(callout: callout)
-                    }
-                }
+            if let form = marker, mapKnowsSchool {
+                SchoolOnMap(
+                    form: form,
+                    callout: callout,
+                    at: CGPoint(x: place.markerX, y: place.markerY),
+                    from: CGFloat(place.calloutFrom),
+                    to: CGFloat(place.calloutTo)
+                )
             }
         }
         .allowsHitTesting(false)
-    }
-
-    /// True for the chance's marker, whose stem stops at its ring.
-    private static func isChance(_ form: MySchoolModel.CalloutForm) -> Bool {
-        if case .chance = form {
-            return true
-        }
-        return false
     }
 
     /// The look whose map colors a map look takes: the pale map's are the light look's
@@ -120,5 +94,54 @@ struct MapWindow: View {
         case .dark:
             return ResolvedAppearance.dark
         }
+    }
+}
+
+/// A school on the map: its marker, the stem over it and its name in the callout. It fills the
+/// window it is laid out over, and its points are the window's.
+struct SchoolOnMap: View {
+    let form: MySchoolModel.CalloutForm
+    /// The callout; nil for the marker and its stem alone.
+    let callout: MySchoolModel.Callout?
+    /// The marker's middle.
+    let at: CGPoint
+    /// What the callout is kept between, from the window's leading edge.
+    let from: CGFloat
+    let to: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
+        let lift = CGFloat(Bands.length(Band.calloutLift))
+        let chance: Bool = isChance
+        ZStack(alignment: .topLeading) {
+            switch form {
+            case .status:
+                SchoolMarker(look: look)
+                    .position(x: at.x, y: at.y)
+            case .chance(let fraction):
+                ChanceMarker(look: look, fraction: fraction)
+                    .position(x: at.x, y: at.y)
+            case .unlit:
+                SchoolMarker(look: look, lit: false)
+                    .position(x: at.x, y: at.y)
+            }
+            SchoolStem(look: look, chance: chance)
+                .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look, chance: chance) / 2)
+            if let callout = callout {
+                CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: from, to: to) {
+                    SchoolCallout(callout: callout)
+                }
+            }
+        }
+    }
+
+    /// True for the chance's marker, whose stem stops at its ring.
+    private var isChance: Bool {
+        if case .chance = form {
+            return true
+        }
+        return false
     }
 }

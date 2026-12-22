@@ -13,7 +13,8 @@
 //
 // This is the one caller of the live fetcher (tools/check-ios.mjs, rule net.caller), and the
 // root view makes the one LiveSchool: with no school chosen, and on every launch of the picture
-// tour or a UI test, it is shown none and makes no request (LR-17).
+// tour or a UI test, it is shown none and makes no request (LR-17); but behind Pick on the open
+// iPhone Duo, whose map of the country has its lights before a school is picked (`country`, R36f).
 
 import Combine
 import Foundation
@@ -56,6 +57,16 @@ final class LiveSchool: ObservableObject {
     func show(_ school: HomeSchool?) {
         run.show(school)
         if school != nil {
+            watchNetwork()
+        }
+        look()
+    }
+
+    /// Whether the map of the whole country is seen with no school picked, behind Pick on the open
+    /// iPhone Duo: the two live files it draws are then read, and nothing of a school.
+    func country(_ seen: Bool) {
+        run.country(seen)
+        if seen {
             watchNetwork()
         }
         look()

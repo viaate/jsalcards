@@ -104,9 +104,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    and the one live school, and shows the live school a school in one place and one form, which
    hands it none on a launch of the picture tour or a UI test; the debug tour names none of
    them (`net.caller`). So the app makes a request for My School only with a school chosen and
-   while it is in front, and reads the list of schools only while Pick or Search is open; no
-   picture's launch makes one (LR-17; "My School, live (route steps 7 and 11)" and "Pick your
-   school, Search and the saved schools" below).
+   while it is in front, and reads the list of schools only while Pick or Search is open; the one
+   thing it reads with no school is what the map behind Pick draws, on the open iPhone Duo alone
+   ("The country behind Pick and Search" below); no picture's launch makes one (LR-17; "My School,
+   live (route steps 7 and 11)" and "Pick your school, Search and the saved schools" below).
    The live fetcher reads the three live files the site reads (`live/closings.json`,
    `predictions/latest.json`, `live/season.json`), at the two live roots the site's build names:
    `https://viaate.github.io/snowlight-live/v1/` and, for a network that blocks that host,
@@ -179,14 +180,15 @@ Each rule is held by a script, a test or the compiler, named beside it.
    nothing kept, no cookie, no credential, and the same two headers in place of the system's
    (`map.engine` holds the file line by line). The engine keeps the tiles it read in its own store
    on the phone, as a browser does. What a tile's address says is which part of the country is
-   looked at. The maps are made and the engine started only with a school chosen, and never on a
-   launch of the picture tour, whose own maps read files of the app alone (`map.host`).
+   looked at. The maps are made and the engine started only with a school chosen, or behind Pick on
+   the open iPhone Duo, and never on a launch of the picture tour, whose own maps read files of the
+   app alone (`map.host`).
 6. **Every Swift test runs in CI under a zone that is not UTC**, the same tests on every
    machine, none skipped. Both hosted machines' own zone is UTC, where code that leans on
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 387 today: 386 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 397 today: 396 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 21 today, since they run on the `ui` job only). A test asks
@@ -419,6 +421,7 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line. The rest of the picture is judged by eye: "Tuesday," whole, Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
+| `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words. Printed until a run has shown them |
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words. Printed until a run has shown them |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
@@ -585,17 +588,16 @@ denser layer over the glass and runs 4 pt past the column on each side, as drawn
 **The tabs there.** My School and Call it: their panels. Settings: its page in the panel, over My
 School's map and marker. Map: the live map with the saved schools in a short panel at the left
 (Settings' own section, its heading as the panel's title), and the map's home view, its pill and
-its key in what is left beside it. Search: its page as on any phone, in the readable column, since
-it has no drawing. "Why 64%" is pushed inside the panel, with a round back button in its corner,
-and the alert's card on the map beside it. Pick: its sheet as the panel over the plain ground, and
-Continue among the side controls.
+its key in what is left beside it. "Why 64%" is pushed inside the panel, with a round back button in
+its corner, and the alert's card on the map beside it. Pick and Search: the panel over the whole
+country ("The country behind Pick and Search", next), and on Pick Continue among the side controls.
 
 **A fold while the app runs.** The tab, the schools and every store live above the pages, so a fold
 touches none of them. Each page is one view in both layouts: it asks for its place again when the
 window's size changes, the map's window in it stays the same view, and the scroll is handed over
 (`KeptScroll`). Why, open over the whole closed screen, moves into the panel and back. The two map
-views stay two: on the open Duo Settings only borrows the one behind My School, by the rule that
-gives it to Call it (`MapSlotView`). A map a person has moved keeps its place (`MapHost`). What is
+views stay two: on the open Duo Settings, Pick and Search only borrow the one behind My School, by
+the rule that gives it to Call it (`MapSlotView`). A map a person has moved keeps its place (`MapHost`). What is
 under a cover may be out of the window, and is then told of a fold only when it is back, so it is the
 Why page itself that sees the window grow and makes way.
 
@@ -626,13 +628,63 @@ itself: three pictures of the `map` job, `light-` and `dark-myschool-open-closed
 `light-myschool-open-chance`, for which a debug key (`-tour.room open`, `Tour/TourOpen.swift`) gives
 the window of the iPhone 17 Pro the open Duo's room and its regular size classes and draws it
 small; the words are held to `tools/tour-words/`, and the app's own line says where the panel
-floats. What only an open Duo shows: the system's side controls and time there, the glass over the
-live map, and a real fold.
+floats. Two more have the country behind the panel, with the lights of the made-up storm and no
+request (`-tour.lights storm` in that room): `light-myschool-open-pick`, a name typed and a school
+picked, and `dark-search-open-found`. Continue stands at the window's foot in the first, where an
+iPhone has a page's buttons. What only an open Duo shows: the system's side controls and time
+there, the glass over the town's live map, a real fold, and the step from Pick to My School.
 
 **How it differs from the drawings.** Share, the weather, the crests and the snowfall are not in the
 app yet on any phone, nor the layers button; the map's two round buttons stand on the map beside the
-side controls, as on the closed Duo, not among them; and the saved schools on the Map tab have no
+side controls, as on the closed Duo, not among them; the drawing's Continue stands 24 pt from the
+display's foot, and the app's where the system puts it; and the saved schools on the Map tab have no
 status or weather, since the app reads the home school's day alone.
+
+### The country behind Pick and Search (R36f)
+
+The first thing a person sees on an open Duo is Pick your school, before there is a school whose
+town a map could show. So the map there is the whole country, with today's lights: the app's second
+map view, the one that later stands behind My School, over the whole display. Search has the same.
+
+| Part | File |
+|---|---|
+| Where the country stands, and what is written over it | `State/CountryPlace.swift` (`CountryPlaceTests`) |
+| The pins of the schools found, and the marker and name of the one picked | `Screens/PickMap.swift` (the same tests) |
+| The page's map: the map view, the wordmark, the pill, the key and the pins | `Pick/CountryMap.swift` |
+
+**The rules**
+
+- **In the free room, never under anything.** The country is as wide as the room between the panel
+  and the side controls, 16 pt clear of each (x 424 to 851 of the 951), under the lines at the room's
+  top and over the key at its foot. The wordmark, the pill, the country and the key stand on the
+  room's own middle, so they read as one map. The side controls are given their 84 pt even where the
+  safe area names less. While a name is typed all of it stands above the keyboard.
+- **Nothing touches the display's round corners** (about 54 pt; Apple's panel, 8 pt in with corners
+  of 46, follows them): the panel keeps its 8 pt all round them, and everything written over the map
+  is farther from a side than a corner reaches. Held with a safe area at the top and with none.
+- **The pins cost no read.** The rows hold the places the search index gives (`PickRow.spot`). Schools
+  that would lie on one another are one pin, and one off this map (Alaska, Hawaii, the territories)
+  has none. The picked school has My School's own plain marker and its name.
+- **What it reads, and where.** With no school, the closings and the predictions file, at the pace
+  they always have (`LiveRun.country`, `LiveRunTests`), and the places file: what the lights, the key
+  and the pill need; and the engine what its style names, as on the other maps. Pick tells the root
+  view whether the map is seen, so folded, and on every other phone, that screen reads what it always
+  did. The two forms are held by `net.caller` and `map.host`.
+- **The outline first.** The two map views are made at once there, with no school archive, so the
+  country's bundled outline is on the screen before anything is read, and with no network at all. So
+  it is behind My School, Call it and Settings on the open Duo until the school's place is known:
+  the country beside the panel with no marker on it, then the school's town (`mapKnowsSchool`). On
+  every other phone those pages keep the plain ground until then.
+- **Continue is one step.** The page changes over the map with no fade; My School takes the same map
+  view, which flies to the school's place as the row has it, before the school's record is read
+  (`MapFeed.expect`), or goes there at once for a person who asked for less motion. No third map
+  view is ever made.
+
+It differs from the drawing, which has a town's map there, in what the owner asked for: before a
+school is picked there is no town. No locate button stands on it (there is no school to go back to),
+and no credit: at this distance the map draws only its own bundled lines, none of the street map's.
+Search's field is the app's own there, in the panel, over what it finds; on every other screen it is
+the system's. Its pin has no shadow.
 
 ## My School (M1)
 
@@ -1094,10 +1146,11 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
 - **No school, no read** (LR-17): the school is picked in the app and kept on the phone
   (lead ruling R36, which dropped the school built into the app; "Pick your school, Search and
   the saved schools" below), its id one the site's own check takes (`parseSchoolId`,
-  `HomeSchool`); with none picked no live file is read. No file of the kit or the app but
+  `HomeSchool`); with none picked no live file is read, but for the map behind Pick on the open
+  iPhone Duo ("The country behind Pick and Search" above). No file of the kit or the app but
   `Net/LiveFetcher.swift` and its one caller names the live fetcher, the debug tour's files included
-  (`net.caller`), and that file makes none (`net.fetch`). With no school the run of the reads
-  asks for nothing (`LiveRunTests`), and a launch of the picture tour or a UI test shows it none.
+  (`net.caller`), and that file makes none (`net.fetch`). With no school and no such map the
+  run of the reads asks for nothing (`LiveRunTests`), and a launch of the picture tour or a UI test shows it none.
   LR-17's plain tab for an id not in its shard is not kept: that school brings the Pick screen
   back ("My School, live" below).
 
@@ -1295,13 +1348,14 @@ file out of form is refused whole and asked for again.
   place as the search showed them when it was picked, so that Settings lists them at once and with
   no connection (`State/ChosenSchools.swift`). No status or chance is ever kept.
 
-**How it differs from the drawings**: no map picture and no pins behind the sheet, no school
-logos, no app icon beside the wordmark, no grades beside the town (the index holds none), and
+**How it differs from the drawings**: no map picture and no pins behind the sheet but on the open Duo,
+where the map is the whole country ("The country behind Pick and Search" above), no school logos, no
+app icon beside the wordmark, no grades beside the town (the index holds none), and
 Settings' Alerts and the last row are not there yet. The drawing shows no keyboard: while one is
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
 tapped. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
 the Duo, Continue is the phone's own round button among the side controls, as drawn
-("Approved Duo rulings" above), and open, the sheet is the panel over the map's ground. The
+("Approved Duo rulings" above), and open, the sheet is the panel over the live map. The
 glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one line, as drawn,
 but at the accessibility text sizes, where it takes the lines it needs (two in Settings, whose rows
 are then half as high again, and whose counts go under their headings). In
@@ -1573,8 +1627,8 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 
 **The rules** (each in `LiveRunTests`, on a fake clock and a fake network):
 
-- With no school, nothing is read. With one, files are read only while the app is in front, at
-  the site's pace: the closings file each minute, the predictions file each five, the season
+- With no school, nothing is read, but the two files of the map behind Pick on the open Duo. With
+  one, files are read only while the app is in front, at the site's pace: the closings file each minute, the predictions file each five, the season
   file each ten. The screen shows itself again at each answer and at each turn of the day (7:30
   AM, 3:30 PM, midnight) by the clock alone.
 - The school's record takes three small reads, each naming the next: the list, the index, the
@@ -1757,8 +1811,8 @@ it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 - Places and closings of two editions of the directory are never put together: no light is drawn
   until both are of one. Until then the site's list is asked for again, and the places only when it
   names others than those held.
-- My School and Call it draw over the same one map view. The page shown last holds it, and only
-  the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
+- My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map
+  view. The page shown last holds it, and only the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
   map from the other only while it is shown, and news for a page behind the tabs changes nothing on
   the page shown. The map ends just below the panel's top edge, but on the closed Duo Beside the
   map, where it runs on under the system's side controls to the window's foot, and on the open Duo,
