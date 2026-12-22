@@ -713,6 +713,39 @@ def test_the_groups_are_read_in_the_order_of_the_days_to_count() -> None:
     assert sorted(passes.reads, key=int) == ["10", "11", "12", "13"]
 
 
+@pytest.mark.parametrize(
+    ("day", "at10", "evening", "morning", "at31"),
+    [
+        # Standard time: B 10 hours ahead in every zone but ET.
+        (date(2027, 3, 12), 4, [90, 100, 110, 110, 120], [10, 20, 30, 30, 40], 0),
+        # The Monday after the clocks go forward (Mar 14), and the day after it: not in CT either.
+        (date(2027, 3, 15), 3, [80, 90, 100, 110, 110], [0, 10, 20, 30, 30], 0),
+        (date(2027, 3, 16), 3, [80, 90, 100, 110, 110], [0, 10, 20, 30, 30], 0),
+        # The Monday after they go back: midnight PT the day before is 32 hours ahead in PT.
+        (date(2027, 11, 8), 4, [90, 100, 110, 110, 120], [10, 20, 30, 30, 40], 1),
+    ],
+)
+def test_the_hours_a_number_is_ahead_on_both_sides_of_a_clock_change(
+    day: date, at10: int, evening: list[int], morning: list[int], at31: int
+) -> None:
+    # One closing in each zone a district can have. The page's words name these hours and zones
+    # (web/src/copy-account.ts, ``early``; web/src/admin/tests/leadtime.test.ts holds them there).
+    n = len(leadtime.ZONES)
+    sevens = np.array([leadtime.seven_of(day, zone) for zone in leadtime.ZONES])
+    midnight = datetime.combine(
+        day - timedelta(days=1), datetime.min.time(), tzinfo=ZoneInfo("America/Los_Angeles")
+    )
+    a = Model(np.array([midnight.timestamp() + 300.0]), np.full((1, n), 0.2))
+    b = {Issue.EVENING: [0.3] * n, Issue.MORNING: [0.6] * n}
+    entry = leadtime.entry_of(_day([1.0] * n, b=b, day=day), a, sevens)
+    assert "ab" not in entry["leads"].get("15", {})
+    assert entry["leads"]["10"]["ab"]["rows"] == at10
+    assert entry["leads"].get("31", {"a": {"rows": 0}})["a"]["rows"] == at31
+    reached = entry["first"]["ab"]["models"]["B"]
+    ahead = {t: [h for h, k in reached[t]["ahead"] for _ in range(k)] for t in ("25", "50")}
+    assert ahead == {"25": evening, "50": morning}
+
+
 def _clock(at: datetime) -> Callable[[], datetime]:
     return lambda: at
 

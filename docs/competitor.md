@@ -505,15 +505,17 @@ assumes no serving rule, so a change to one shows in the days after it.
   holds today and tomorrow by the Los Angeles clock: it takes on a school day a few minutes after
   midnight PT the day before (the first pass after midnight), so A has a number for it from about 28
   hours before 7 AM in ET, 29 in CT, 30 in MT and Arizona and just under 31 in PT. So 31 hours ahead
-  A has a number nowhere (the directory has no Alaska or Hawaii district): that row says so rather
-  than counting the day's 1%. The frozen record (docs/predict.md) keeps four freezes a day, but in
+  A has a number nowhere (the directory has no Alaska or Hawaii district), but in PT on the Monday
+  after the clocks go back, whose midnight PT the day before is 32 hours ahead: that row says so
+  rather than counting the day's 1%. The frozen record (docs/predict.md) keeps four freezes a day, but in
   D1 and an Actions cache, so it is not read here.
 - **B and C, at their two issues only.** The pairs (`v1/competitor/days/`, listed in `index.json`
   and backfilled by `competitor run --backfill-from 2026-10-27`) and the trial's C files (from
   `trial.start`, Dec 10, 2026) are made at 03:00 and 11:00 UTC: 10 PM and 6 AM in ET, 9 PM and 5 AM
-  in CT, 7 PM and 3 AM in PT. No file keeps B or C at any other moment, and the competitor's site is
-  never read. So B and C have no number 15 hours ahead or more anywhere, and 10 hours ahead only
-  outside ET (03:00 UTC is 9 hours before 7 AM ET). At a moment, each is its value at the newest of
+  in CT, 7 PM and 3 AM in PT, each an hour later on daylight time (from Mar 14, 2027). No file keeps
+  B or C at any other moment, and the competitor's site is never read. So B and C have no number 15
+  hours ahead or more anywhere, and 10 hours ahead only outside ET (03:00 UTC is 9 hours before 7 AM
+  ET), and on daylight time only outside ET and CT (8 and 9 hours before their 7 AM). At a moment, each is its value at the newest of
   the day's two issues at or before it, and none where that issue's file is missing or does not hold
   the district (never an older issue's in its place). B could be made at more moments from the
   blend's archive by the same code (`competitor run --issued-at`, about 120 MB of range reads an
@@ -531,7 +533,9 @@ version names a zone for, or one our file gives a zone no district can have (out
 `leadtime.ZONES`, below), is left out and counted (`no_zone`).
 
 **Leads.** 31, 24, 15, 10 and 1 hours before 7 AM: midnight at the start of the day before, 7 AM the
-day before, 4 PM, 9 PM and 6 AM. A pass publishes a few minutes after its hour, so each row is A as
+day before, 4 PM, 9 PM and 6 AM. They are hours gone by, so on the Monday after the clocks change 31
+is 11 PM on Saturday in March and 1 AM on Sunday in November (midnight in Arizona, whose clocks do
+not change); the other four fall after the change and stay as they are. The page says so. A pass publishes a few minutes after its hour, so each row is A as
 it stood just before the pass of that hour. On the count of Dec 20, all 25 closings whose A first
 stood at 50% or more did so 9.8 hours ahead, at the pass just after 9 PM: an observation of that
 count, not a rule, which a change to when a pass reads its forecast would move. Two have come
@@ -545,8 +549,8 @@ identical rows. **First reached**: for each closing, the first moment within the
 AM at which each chance stood at 10%, 25% and 50% or more (from the version standing 31 hours
 before), as hours ahead of 7 AM, rounded down to the tenth; on the closings every chance in the
 comparison has a number for at some moment of those 31 hours. B and C can first reach a threshold
-only at their two issue times (9 to 12 hours ahead, or 1 to 4), so their hours ahead can only take
-those values: the page says so.
+only at their two issue times (9 to 12 hours ahead, or 1 to 4, and on daylight time 8 to 11, or 0
+to 3), so their hours ahead can only take those values: the page says so.
 
 **The file: per-day sufficient statistics**, as the leaderboard's. For each day:
 

@@ -20,6 +20,7 @@ import {
   parseLeadTime,
   summaryOf,
   type Comparison,
+  type Lead,
   type LeadTime,
   type Summary,
 } from '../leadtime';
@@ -60,6 +61,147 @@ function close(found: unknown, want: unknown, where: string): void {
     expect(found, where).toBe(want);
   }
 }
+
+const HOUR_MS = 3_600_000;
+/** The clocks of every district (snowlight/competitor/leadtime.py ZONES), each by its short name. */
+const ZONES = {
+  ET: ['America/New_York'],
+  CT: ['America/Chicago'],
+  MT: ['America/Denver', 'America/Phoenix'],
+  PT: ['America/Los_Angeles'],
+} as const;
+type Clock = keyof typeof ZONES;
+const CLOCKS = Object.keys(ZONES) as Clock[];
+/** The last Friday on standard time, and the Tuesday after the clocks go forward (Mar 14, 2027). */
+const STANDARD = '2027-03-12';
+const DAYLIGHT = '2027-03-16';
+
+/** "Fri 7 AM": a moment on a zone's clock. */
+function clockAt(at: number, zone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    weekday: 'short',
+    hour: 'numeric',
+  }).formatToParts(at);
+  const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('weekday')} ${part('hour')} ${part('dayPeriod')}`;
+}
+
+/** 7 AM on `day` on a zone's clock: the moment every lead counts back from. */
+function sevenOf(day: string, zone: string): number {
+  const noon = Date.parse(`${day}T12:00:00Z`);
+  const weekday = clockAt(noon, 'UTC').slice(0, 3);
+  for (let h = -12; h <= 12; h += 1) {
+    const at = noon + h * HOUR_MS;
+    if (clockAt(at, zone) === `${weekday} 7 AM`) return at;
+  }
+  throw new Error(`no 7 AM on ${day} in ${zone}`);
+}
+
+/** The day's two issues, when B and C are made (pairs.py ISSUE_UTC). */
+const issuesOf = (day: string): [number, number] => [
+  Date.parse(`${day}T03:00:00Z`),
+  Date.parse(`${day}T11:00:00Z`),
+];
+
+/** The clocks whose districts all have a B `lead` hours ahead of 7 AM on `day`. */
+function haveB(day: string, lead: Lead): Clock[] {
+  return CLOCKS.filter((name) =>
+    ZONES[name].every((zone) => issuesOf(day)[0] <= sevenOf(day, zone) - lead * HOUR_MS),
+  );
+}
+
+/** The fewest and the most hours ahead of 7 AM an issue is, over every clock: "9 to 12". */
+function aheadOf(day: string, issue: 0 | 1): string {
+  const hours = CLOCKS.flatMap((name) =>
+    ZONES[name].map((zone) => (sevenOf(day, zone) - issuesOf(day)[issue]) / HOUR_MS),
+  );
+  return `${String(Math.min(...hours))} to ${String(Math.max(...hours))}`;
+}
+
+describe('the hours the tab names, on both sides of Mar 14, 2027', () => {
+  it('names each lead by the hour it is on every district’s clock', () => {
+    for (const [day, before] of [
+      [STANDARD, 'Thu'],
+      [DAYLIGHT, 'Mon'],
+    ] as const)
+      for (const zone of Object.values(ZONES).flat())
+        for (const lead of LEADS) {
+          const label = copy.leads[String(lead) as keyof typeof copy.leads];
+          const hour = /^\d+ h, (\d+ [AP]M)/u.exec(label)?.[1] ?? '';
+          const weekday = label.endsWith(' the day before')
+            ? before
+            : clockAt(sevenOf(day, zone), zone).slice(0, 3);
+          const want = `${weekday} ${hour}`;
+          expect(clockAt(sevenOf(day, zone) - lead * HOUR_MS, zone), `${day} ${zone}`).toBe(want);
+        }
+  });
+
+  it('says the one row that is an hour off on the Monday after the clocks change', () => {
+    // Hours gone by: only the 31 h row reaches back past 2 AM on the Sunday, and Arizona's
+    // clocks do not change.
+    const off = (day: string): string[] => {
+      const found = new Set<string>();
+      for (const zone of Object.values(ZONES).flat())
+        for (const lead of LEADS) {
+          const was = clockAt(sevenOf(day, zone) - lead * HOUR_MS, zone);
+          const usual =
+            lead === 1 ? 'Mon 6 AM' : `Sun ${{ 31: '12', 24: '7', 15: '4', 10: '9' }[lead]}`;
+          if (!was.startsWith(usual)) found.add(`${String(lead)} h ${was}`);
+        }
+      return [...found];
+    };
+    expect(off('2027-03-15')).toEqual(['31 h Sat 11 PM']);
+    expect(off('2027-11-08')).toEqual(['31 h Sun 1 AM']);
+    expect(copy.passes).toContain(
+      'On the Monday after the clocks change, 31 h is 11 PM on Saturday in March and 1 AM on Sunday in November.',
+    );
+  });
+
+  it('says when B and C are made, where they have a number, and how far ahead', () => {
+    const made = (day: string): string =>
+      issuesOf(day)
+        .map((at) => `${clockAt(at, 'America/New_York').slice(4)} ET`)
+        .join(' and ');
+    expect(copy.whenBC).toContain(`at ${made(STANDARD)} (${made(DAYLIGHT)} on daylight time)`);
+    for (const day of [STANDARD, DAYLIGHT]) expect(haveB(day, 15)).toEqual([]);
+    const listed = (names: Clock[]): string =>
+      `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+    expect(copy.whenBC).toContain(
+      `10 hours ahead, only ${listed(haveB(STANDARD, 10))} have one, and on daylight time only ${listed(haveB(DAYLIGHT, 10))}.`,
+    );
+    expect(copy.firstWhy).toContain(
+      `${aheadOf(STANDARD, 0)} hours ahead or ${aheadOf(STANDARD, 1)}, and on daylight time ${aheadOf(DAYLIGHT, 0)} or ${aheadOf(DAYLIGHT, 1)}.`,
+    );
+  });
+
+  it('says how far ahead our file first holds a day, and the one Monday it is 31 hours', () => {
+    const ahead = (day: string, zone: string): number => {
+      const midnight = sevenOf(day, 'America/Los_Angeles') - 7 * HOUR_MS;
+      // Midnight PT the day before, by its clock: 24 hours back, or 23 or 25 over a change.
+      const eve = [23, 24, 25]
+        .map((h) => midnight - h * HOUR_MS)
+        .find((at) => clockAt(at, 'America/Los_Angeles').endsWith(' 12 AM'));
+      if (eve === undefined) throw new Error(`no midnight before ${day}`);
+      return (sevenOf(day, zone) - eve) / HOUR_MS;
+    };
+    for (const day of [STANDARD, DAYLIGHT]) {
+      expect(ahead(day, 'America/New_York')).toBe(28);
+      expect(ahead(day, 'America/Los_Angeles')).toBe(31);
+    }
+    // The file takes the day on a few minutes after midnight, so 31 is just under it.
+    const past31 = (day: string): string[] =>
+      Object.values(ZONES)
+        .flat()
+        .filter((zone) => ahead(day, zone) > 31);
+    for (const day of [STANDARD, '2027-03-15', DAYLIGHT, '2027-11-09'])
+      expect(past31(day), day).toEqual([]);
+    expect(past31('2027-11-08')).toEqual(['America/Los_Angeles']);
+    expect(copy.whenA).toContain(
+      'no district has a number 31 hours ahead, but for PT on the Monday after the clocks go back.',
+    );
+  });
+});
 
 describe('the lead-time file', () => {
   it('reads the golden file: every day, oldest first, with its leads and first reaches', () => {

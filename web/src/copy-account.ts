@@ -653,9 +653,9 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     intro:
       'Live only: every finished school day since live scoring began. Each district counts once a day: closed (no school) or open (open or delayed), by the board’s own truth. Each chance as it stood at set times before 7 AM on the district’s own clock.',
     whenA:
-      'A: every pass we published, since Oct 20, 2026. Our file takes on a day a few minutes after midnight PT the day before, about 28 hours ahead of 7 AM in ET and just under 31 in PT, so no district has a number 31 hours ahead.',
+      'A: every pass we published, since Oct 20, 2026. Our file takes on a day a few minutes after midnight PT the day before, about 28 hours ahead of 7 AM in ET and just under 31 in PT, so no district has a number 31 hours ahead, but for PT on the Monday after the clocks go back.',
     whenBC:
-      'B · C: made twice a school day only, at 10 PM ET and 6 AM ET, so neither has a number 15 hours ahead or more, and 10 hours ahead only in CT, MT and PT. C: since the trial began.',
+      'B · C: made twice a school day only, at 10 PM ET and 6 AM ET (11 PM ET and 7 AM ET on daylight time), so neither has a number 15 hours ahead or more. 10 hours ahead, only CT, MT and PT have one, and on daylight time only MT and PT. C: since the trial began.',
     board:
       'Who’s winning can hold days this tab does not: it keeps days it counted under an earlier truth, which the board’s current truth gives no rows.',
     rows: 'Rows',
@@ -680,11 +680,12 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     },
     closingsTitle: 'Closings: each chance ahead of 7 AM',
     passes:
-      'A: a pass publishes a few minutes after its hour, so each row is the chance just before the pass of that hour.',
+      'A: a pass publishes a few minutes after its hour, so each row is the chance just before the pass of that hour. On the Monday after the clocks change, 31 h is 11 PM on Saturday in March and 1 AM on Sunday in November.',
     openTitle: 'Open days: the share at or above',
     brierTitle: 'Brier score on the same rows: lower is better',
     firstTitle: 'First reached: hours ahead of 7 AM',
-    firstWhy: 'B · C: only their two times count, 9 to 12 hours ahead or 1 to 4.',
+    firstWhy:
+      'B · C: only their two times count, 9 to 12 hours ahead or 1 to 4, and on daylight time 8 to 11 or 0 to 3.',
     ahead: 'Ahead',
     chance: 'Chance',
     median: 'Median',
