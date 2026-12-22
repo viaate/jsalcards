@@ -1852,4 +1852,16 @@ describe('the starts raised on Dec 22, 2026 (25% and 57%)', () => {
     );
     if (moved !== null) readsPlain(moved);
   });
+
+  it('says a place has no usual snow, not that it has no past forecasts, for either cause', () => {
+    // 8: no past forecast of such a day. 9: there are some, but no amount balances its days.
+    for (const fc of [8, 9]) {
+      const view = viewOf('advisory', raised, fc);
+      expect(view?.still).toContain(
+        'We have no usual snow to compare with here. So the National Weather Service forecast is left out.',
+      );
+      expect(view?.still).not.toContain('no past');
+      if (view !== null) readsPlain(view);
+    }
+  });
 });

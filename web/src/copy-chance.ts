@@ -1859,8 +1859,10 @@ const row = {
     'The National Weather Service forecast did not come in this time. So it is not in this chance.',
   limit:
     'The National Weather Service forecast is left out of this chance. That keeps days off in one winter in a normal range.',
+  /** The kind of day has no usual snow here: no past forecast of one (`fc` 8), or no amount that
+   * balances its days (`fc` 9), so only what is true of both is said. */
   noPast:
-    'We have no past National Weather Service forecasts here to compare with. So that forecast is left out.',
+    'We have no usual snow to compare with here. So the National Weather Service forecast is left out.',
   coldDay:
     'The National Weather Service forecast does not change a cold warning day. The cold is the warning.',
   blizzard:

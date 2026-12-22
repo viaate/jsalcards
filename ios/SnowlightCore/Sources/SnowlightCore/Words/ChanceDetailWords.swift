@@ -615,7 +615,7 @@ enum ChanceWords {
         case 4, 5:
             return "The National Weather Service forecast is left out of this chance. That keeps days off in one winter in a normal range."
         case 8, 9:
-            return "We have no past National Weather Service forecasts here to compare with. So that forecast is left out."
+            return "We have no usual snow to compare with here. So the National Weather Service forecast is left out."
         default:
             return nil
         }

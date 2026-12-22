@@ -2019,9 +2019,9 @@ each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-c
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (15 today, raised by the live roots) and the sha256 over
-every family's cases. `--check` fails when the sha256 differs; writing keeps the number
-while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
+the app's rules version (16 today, raised by the why's line on a place with no usual snow) and
+the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
+number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
 `school-view` reads the three tour fixtures of M1, `school-chance` those and `tour-chance`, and
 `school-states` those of the other states (`Fixtures/tour/`), so a changed fixture changes their answers; `tour-chance-no-delay`'s

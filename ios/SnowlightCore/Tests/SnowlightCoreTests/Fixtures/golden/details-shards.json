@@ -1,9 +1,9 @@
 {"family": "details-shards", "min_cases": 110, "made_from": [
-{"path": "web/src/data/details-format.ts", "sha256": "dda36cde43346e932a277e297e70cd5e979d7fdb9ff2016bbe3cfb471dbea51e"},
+{"path": "web/src/data/details-format.ts", "sha256": "c562b773bf7881b64c820b85a707ec9ef99dfc89434edb960621bf73030449cc"},
 {"path": "web/src/data/details.ts", "sha256": "f602cb2a4087c29b48b4a0b2e6982e5c7688d870691b46378a76d0a688a1eac4"},
 {"path": "web/src/data/files.ts", "sha256": "a526cb192baacb1491c8a2c6dd1410e0f445e2e6d9ccc1106247f2baf23d7b68"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
-{"path": "web/src/pwa/config.ts", "sha256": "2eb060ae5f92cfa45c40bb419d1276e74e0e3d44ceb503810dd48ee9296025a1"},
+{"path": "web/src/pwa/config.ts", "sha256": "83baad1035b75d6a251e83a01654f2104e722f6b811ec95cf4fa79a28ccd0bef"},
 {"path": "web/src/types/generated/index.ts", "sha256": "16ec08359cff7cbba76655beb05f4062cb44e37da2f37e210d10e30e83e5a18e"}
 ], "cases": [
 ["index","as it is",{"directory":{"districts":2,"generated_on":"2026-09-24","schools":6},"files":["0.0123456789.json"],"first_ids":["000000000001"],"schema_version":1,"shards":1},true],
