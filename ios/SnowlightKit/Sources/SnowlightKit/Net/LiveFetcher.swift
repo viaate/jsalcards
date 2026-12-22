@@ -22,10 +22,12 @@
 //     host, as the site's `cache: 'no-cache'` does. The site's browser then asks the host
 //     whether the copy it kept has changed, and on a 304 hands the page that copy. The app
 //     asks the same of the file its caller holds: the caller hands back the tag the host gave
-//     that file (its ETag, a `Tag`, which the caller keeps with the file in memory only, LR-7,
-//     never on disk), sent as If-None-Match, so an unchanged file costs a 304, which says the
+//     that file (its ETag, a `Tag`, which the caller keeps with the file), sent as
+//     If-None-Match, so an unchanged file costs a 304, which says the
 //     file held is still the newest. A caller that holds no file hands no tag and gets the
-//     file. The second root passes the first one's tags on, so a tag holds at both;
+//     file. The second root passes the first one's tags on, so a tag holds at both. A tag
+//     leaves this file in one way, into the phone's own copy of the file it is of (`copy(of:)`), and
+//     comes back in one, out of such a copy (lead ruling R39);
 //   - a User-Agent and an Accept-Language of its own, the same on every phone, in place of the
 //     system's (which name the app's build, the system's version and the phone's languages),
 //     and no other header of its own;
@@ -43,12 +45,30 @@ import Foundation
 import SnowlightCore
 
 actor LiveFetcher {
-    /// The tag (ETag) a host gave a file it sent. The caller keeps it with the file it took, in
-    /// memory only, and hands it back with its next read of that file; a file not taken lends
+    /// The tag (ETag) a host gave a file it sent. The caller keeps it with the file it took, and
+    /// hands it back with its next read of that file; a file not taken lends
     /// no tag. Only this file makes one or reads what it holds, which is never shown.
     struct Tag: Equatable, Sendable {
         /// The tag as the host wrote it.
         fileprivate let value: String
+
+        fileprivate init(value: String) {
+            self.value = value
+        }
+
+        /// The tag the phone kept with a copy, which SnowlightCore checked; nil where it kept none.
+        init?(copy: KeptBrought) {
+            guard let kept = copy.tag, let text = String(data: kept, encoding: .utf8) else {
+                return nil
+            }
+            value = text
+        }
+    }
+
+    /// The copy the phone is to keep of what a request brought, with the tag its host gave it; nil for
+    /// nothing to keep.
+    static func copy(of body: Data, tag: Tag?, from request: LiveRequest, by run: RootedRun, at now: LiveMoment) -> KeptCopy? {
+        run.copy(of: body, tag: tag.map { Data($0.value.utf8) }, from: request, at: now)
     }
 
     /// How a read ended.

@@ -434,9 +434,16 @@ const FORM_SIGNATURE = /(?<![A-Za-z0-9_])tag\s+held\s*:\s*Tag\s*\?(?![A-Za-z0-9_
  * The fetcher's tag, whole: one field, the host's own text, that only this file may make or
  * read (`fileprivate`), and nothing else, so no other file can make a tag of its own or read
  * what one holds. With FORM_ANSWER_FILE, FORM_READING, FORM_BEGUN, FORM_SIGNATURE and FORM_TAG,
- * these are the six places the file names `Tag` (TAG_WHAT).
+ * and FORM_TAG_KEPT, these are the seven places the file names `Tag` (TAG_WHAT). A tag is made of a
+ * host's ETag, or of what the phone kept of one with its copy, which SnowlightCore read and checked
+ * (`KeptBrought`, which only it makes): never of bytes a caller has.
  */
-const FORM_TAG_TYPE = /struct\s+Tag\s*:\s*Equatable\s*,\s*Sendable\s*\{\s*fileprivate\s+let\s+value\s*:\s*String\s*\}/;
+const FORM_TAG_TYPE = /struct\s+Tag\s*:\s*Equatable\s*,\s*Sendable\s*\{\s*fileprivate\s+let\s+value\s*:\s*String\s+fileprivate\s+init\s*\(\s*value\s*:\s*String\s*\)\s*\{\s*self\s*\.\s*value\s*=\s*value\s*\}\s*init\s*\?\s*\(\s*copy\s*:\s*KeptBrought\s*\)\s*\{\s*guard\s+let\s+kept\s*=\s*copy\s*\.\s*tag\s*,\s*let\s+text\s*=\s*String\s*\(\s*data\s*:\s*kept\s*,\s*encoding\s*:\s*\.\s*utf8\s*\)\s*else\s*\{\s*return\s+nil\s*\}\s*value\s*=\s*text\s*\}\s*\}/;
+/**
+ * The one way a tag's text leaves the fetcher's file (R39), whole: into the phone's own copy of the file
+ * it is of, which SnowlightCore makes (`KeptCopy`), and which Net/KeptFiles.swift alone writes (net.kept).
+ */
+const FORM_TAG_KEPT = /static\s+func\s+copy\s*\(\s*of\s+body\s*:\s*Data\s*,\s*tag\s*:\s*Tag\s*\?\s*,\s*from\s+request\s*:\s*LiveRequest\s*,\s*by\s+run\s*:\s*RootedRun\s*,\s*at\s+now\s*:\s*LiveMoment\s*\)\s*->\s*KeptCopy\s*\?\s*\{\s*run\s*\.\s*copy\s*\(\s*of\s*:\s*body\s*,\s*tag\s*:\s*tag\s*\.\s*map\s*\{\s*Data\s*\(\s*\$0\s*\.\s*value\s*\.\s*utf8\s*\)\s*\}\s*,\s*from\s*:\s*request\s*,\s*at\s*:\s*now\s*\)\s*\}/;
 /** The tag handed back with a file the host sent. */
 const FORM_ANSWER_FILE = /case\s+file\s*\(\s*Data\s*,\s*Tag\s*\?\s*\)/;
 /** What came of a read so far, whole: who listens, the status, the tag the host gave the file and the body. */
@@ -468,7 +475,7 @@ const FORM_READ = /session\s*\.\s*data\s*\(\s*for\s*:\s*asked\s*\)/;
 /** The session's delegate, whole: it refuses every redirect and does nothing else. */
 const FORM_DELEGATE = /private\s+final\s+class\s+NoRedirect\s*:\s*NSObject\s*,\s*URLSessionTaskDelegate\s*\{\s*func\s+urlSession\s*\(\s*_\s+session\s*:\s*URLSession\s*,\s*task\s*:\s*URLSessionTask\s*,\s*willPerformHTTPRedirection\s+response\s*:\s*HTTPURLResponse\s*,\s*newRequest\s+request\s*:\s*URLRequest\s*,\s*completionHandler\s*:\s*@escaping\s+@Sendable\s*\(\s*URLRequest\s*\?\s*\)\s*->\s*Void\s*\)\s*\{\s*completionHandler\s*\(\s*nil\s*\)\s*\}\s*\}/;
 /** What the entry for `Tag` says (rule net.fetch). */
-const TAG_WHAT = "the fetcher's own tag, whole (struct Tag: Equatable, Sendable { fileprivate let value: String }), named only there, in the answer's file (case file(Data, Tag?)), in what came of a read (private struct Reading { let parts: ... var status: Int = 0 var tag: LiveFetcher.Tag? var body = Data() }), where the listener keeps it (private func begun(_ number: Int, status: Int, tag: LiveFetcher.Tag?)), where the read takes it (tag held: Tag?) and where it is made from the ETag";
+const TAG_WHAT = "the fetcher's own tag, whole (struct Tag: Equatable, Sendable { fileprivate let value: String fileprivate init(value: String) { ... } init?(copy: KeptBrought) { ... } }), named only there, in the one function that puts it in the phone's own copy of its file (static func copy(of body: Data, tag: Tag?, from request: LiveRequest, by run: RootedRun, at now: LiveMoment) -> KeptCopy?), in the answer's file (case file(Data, Tag?)), in what came of a read (private struct Reading { let parts: ... var status: Int = 0 var tag: LiveFetcher.Tag? var body = Data() }), where the listener keeps it (private func begun(_ number: Int, status: Int, tag: LiveFetcher.Tag?)), where the read takes it (tag held: Tag?) and where it is made from the ETag";
 /** What the entry for `held` says (rule net.fetch), which the samples of the tag's binding name. */
 const HELD_WHAT = "the caller's tag named only where the read takes it (tag held: Tag?) and where it is sent, whole (if let tag = held { request.setValue(tag.value, forHTTPHeaderField: \"If-None-Match\") })";
 /**
@@ -555,7 +562,7 @@ const LIVE_FETCHER_FORMS = [
     // The tag the caller hands back is a value only this file can make or read: a tag with
     // its text open to other files, or with anything else in it, would let a caller send its
     // own bytes as If-None-Match (README rule 5).
-    name: /(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_TAG_TYPE, FORM_ANSWER_FILE, FORM_READING, FORM_BEGUN, FORM_SIGNATURE, FORM_TAG], count: [6, 6],
+    name: /(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_TAG_TYPE, FORM_ANSWER_FILE, FORM_READING, FORM_BEGUN, FORM_SIGNATURE, FORM_TAG, FORM_TAG_KEPT], count: [7, 7],
     what: TAG_WHAT,
     breaks: [
       ['        fileprivate let value: String\n', '        let value: String\n', "the tag's value open to the module (fileprivate dropped)"],
@@ -564,6 +571,11 @@ const LIVE_FETCHER_FORMS = [
       ['    struct Tag: Equatable, Sendable {\n', '    struct Tag: Equatable, Sendable, Decodable {\n', 'struct Tag: Equatable, Sendable, Decodable {'],
       ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var school = Data()\n        init(school: Data) {\n            value = school.base64EncodedString()\n            self.school = school\n        }\n', 'a second stored member in the tag, with an init of its own'],
       ['        fileprivate let value: String\n', '        fileprivate let value: String\n        var sent: String { value }\n', "a computed member that hands the tag's text out"],
+      // The tag's own way in and out of the phone's copies (R39), and what it is not.
+      ['        fileprivate init(value: String) {\n', '        init(value: String) {\n', 'the init that takes any text open to the module'],
+      ['        init?(copy: KeptBrought) {\n            guard let kept = copy.tag,', '        init?(copy: Data) {\n            guard let kept = Optional(copy),', "a tag made of a caller's own bytes"],
+      ['            value = text\n', '            value = text + DeviceClock.zone().base64EncodedString()\n', 'a kept tag with more put to it'],
+      ['tag: Tag?, from request: LiveRequest, by run: RootedRun, at now: LiveMoment) -> KeptCopy? {\n        run.copy(', 'tag: Tag?, from request: LiveRequest, by run: RootedRun, at now: LiveMoment) -> Data? {\n        tag.map { Data($0.value.utf8) }\n    }\n    static func other() -> KeptCopy? {\n        run.copy(', "the tag's text handed out as bytes"],
       ['        let asked = request\n', '        let make = Tag.init\n        let asked = request\n', "the tag's init named as a function"],
       ['        var tag: LiveFetcher.Tag?\n', '        var tag: LiveFetcher.Tag?\n        var school = Data()\n', 'a second thing kept beside the tag a host sent'],
       // Named once less: only the count's lower bound refuses it.
@@ -1609,6 +1621,8 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) {
           // (g) Map/MapResources.swift turns a file into text in one form, and no other file does.
           if (what === STRING_MAKER) {
+            // (c) Nor any other text than the tag the phone kept, inside the fetcher's own tag (net.fetch, FORM_TAG_TYPE).
+            if (path === LIVE_FETCHER && formSpans(swift.code, [FORM_TAG_TYPE]).some(([from, to]) => found.match.index >= from && found.match.index < to)) continue;
             const oneForm = RESOURCE_TEXT_FORM.test(swift.code.slice(found.match.index));
             if (path === MAP_RESOURCES && oneForm) continue;
             if (path === MAP_RESOURCES) {
@@ -2997,6 +3011,18 @@ const LIVE_FETCHER_CLEAN = [
   'actor LiveFetcher {',
   '    struct Tag: Equatable, Sendable {',
   '        fileprivate let value: String',
+  '        fileprivate init(value: String) {',
+  '            self.value = value',
+  '        }',
+  '        init?(copy: KeptBrought) {',
+  '            guard let kept = copy.tag, let text = String(data: kept, encoding: .utf8) else {',
+  '                return nil',
+  '            }',
+  '            value = text',
+  '        }',
+  '    }',
+  '    static func copy(of body: Data, tag: Tag?, from request: LiveRequest, by run: RootedRun, at now: LiveMoment) -> KeptCopy? {',
+  '        run.copy(of: body, tag: tag.map { Data($0.value.utf8) }, from: request, at: now)',
   '    }',
   '    enum Answer: Equatable, Sendable {',
   '        case file(Data, Tag?)',
@@ -3894,6 +3920,7 @@ SAMPLES.push(
   { name: 'a header with a value put in', rules: ['net.literal'], files: [[LIVE_FETCHER, fetcher('        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")\n', '        request.setValue("Snowlight \\(held?.value ?? "en")", forHTTPHeaderField: "User-Agent")\n')]] },
   { name: 'a POST', rules: ['net.fetch', 'net.literal'], files: [[LIVE_FETCHER, fetcher('        request.httpShouldHandleCookies = false\n', '        request.httpShouldHandleCookies = false\n        request.httpMethod = "POST"\n')]] },
   { name: 'cookies accepted', rules: ['net.fetch'], files: [[LIVE_FETCHER, fetcher('httpCookieAcceptPolicy = .never', 'httpCookieAcceptPolicy = .always')]] },
+  { name: "String( in Net/LiveFetcher.swift outside the fetcher's tag", rules: ['words.system'], files: [[LIVE_FETCHER, fetcher('        let asked = request\n', '        let said = String(data: body, encoding: .utf8)\n        let asked = request\n')]] },
   { name: 'print in Net/LiveFetcher.swift', rules: ['net.log'], files: [[LIVE_FETCHER, fetcher('            let tag = answer.value', '            print(answer.statusCode)\n            let tag = answer.value')]] },
   { name: "the tour's log in Net/LiveFetcher.swift", rules: ['net.log'], files: [[LIVE_FETCHER, fetcher('            let tag = answer.value', '            Tour.note(answer.statusCode)\n            let tag = answer.value')]] },
   { name: 'NSLog in Net/DeviceClock.swift', rules: ['net.log'], files: [[DEVICE_CLOCK, clock('    static func zone() -> Data {\n', '    static func zone() -> Data {\n        NSLog(TimeZone.autoupdatingCurrent.identifier)\n')]] },

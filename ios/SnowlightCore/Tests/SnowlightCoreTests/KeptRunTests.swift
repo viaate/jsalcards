@@ -49,7 +49,7 @@ final class KeptRunTests: XCTestCase {
     // The records -------------------------------------------------------------------------------
 
     /// With the school's record on the phone its name is there at once, and "Closed" waits for the
-    /// closings file alone: no list, no index, no shard.
+    /// closings file alone: no index, no shard, and the list once, after it, for the live roots it names.
     func testARecordOnThePhoneNamesTheSchoolAtOnce() throws {
         let phone = try usedPhone()
         XCTAssertNotNil(phone.files[.record(try school())])
@@ -63,7 +63,8 @@ final class KeptRunTests: XCTestCase {
         world.run(until: 200)
         XCTAssertEqual(world.step.model?.posted?.status, .closed)
         world.run(until: 300_000)
-        XCTAssertTrue(asked(world).allSatisfy { ["closings", "predictions", "season"].contains($0) }, "\(asked(world))")
+        XCTAssertTrue(asked(world).allSatisfy { ["closings", "predictions", "season", "list"].contains($0) }, "\(asked(world))")
+        XCTAssertEqual(world.times("list"), [110])
         XCTAssertFalse(world.run.schoolGone)
     }
 
@@ -139,7 +140,7 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(asked(world).filter { !["closings", "predictions", "season"].contains($0) }, ["list", "index", "shard 000000000002"])
         let next = try launch(phone, later: week + 60_000)
         next.run(until: 1_000)
-        XCTAssertFalse(asked(next).contains("list"))
+        XCTAssertFalse(asked(next).contains("index"))
         // The week over again with no list to be had: the record stands, and the tries are a minute or more apart.
         let alone = try launch(phone, later: 2 * week + 120_000)
         alone.replies["list"] = Reply(says: .nothing)
@@ -244,7 +245,7 @@ final class KeptRunTests: XCTestCase {
             let later = Pages(next)
             next.run(until: 120_000)
             XCTAssertNil(later.firstPosted)
-            XCTAssertTrue(isCantReach(next.step.model))
+            XCTAssertEqual(next.step.model?.lead, .chance)
         }
     }
 
@@ -322,6 +323,7 @@ final class KeptRunTests: XCTestCase {
         first.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z")))
         first.replies["predictions"] = Reply(says: .file(fixtures.bytes(try fixtures.tour("tour-chance", "predictions"))))
         first.run(until: 1_000)
+        phone.files[.live(.predictions)] = nil
         let world = try launch(phone, later: 120_000)
         world.replies = [:]
         let pages = Pages(world)
@@ -429,7 +431,7 @@ final class KeptRunTests: XCTestCase {
         world.replies["predictions"] = Reply(says: .nothing)
         world.run(until: 5_000)
         XCTAssertTrue(isCantReach(world.step.model))
-        XCTAssertFalse(asked(world).contains("list"))
+        XCTAssertFalse(asked(world).contains("index"))
     }
 
     /// Where the phone's zone has no clock here, no age can be told, and so no status.
@@ -476,6 +478,187 @@ final class KeptRunTests: XCTestCase {
         XCTAssertNil(pages.firstPosted)
         world.run(until: 6_000)
         XCTAssertEqual(pages.firstPosted, 5_000)
+    }
+
+    // The predictions file, the tags and the roots ------------------------------------------------
+
+    /// The phone after a launch with nothing posted for the school and a chance for its day, each file with a
+    /// tag, asked of both roots.
+    private func chancePhone() throws -> LiveRunTests.Phone {
+        let phone = LiveRunTests.Phone()
+        try chanceLaunch(phone).run(until: 1_000)
+        XCTAssertEqual(phone.files.count, 4)
+        return phone
+    }
+
+    private func chanceLaunch(_ phone: LiveRunTests.Phone, later: Int64 = 0) throws -> World {
+        let world = try fixtures.closedWorld()
+        world.run = RootedRun(pair: LiveRootPair.built)
+        world.phone = phone
+        world.wallFrom += later
+        world.tags = ["closings": Data("\"c\"".utf8), "predictions": Data("\"p\"".utf8), "season": Data("\"s\"".utf8)]
+        world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:50:00Z")))
+        world.show(try school())
+        world.run.front(true)
+        return world
+    }
+
+    /// A file the phone has goes to its host with its tag, once the phone has given it; the word that it has
+    /// not changed is all it then costs, and makes the copy the file held.
+    func testAnUnchangedFileCostsNothing() throws {
+        let phone = try chancePhone()
+        phone.opens = 400
+        let world = try chanceLaunch(phone, later: 60_000)
+        for name in ["closings", "predictions", "season"] {
+            world.replies[name] = Reply(says: .unchanged)
+        }
+        world.run(until: 399)
+        XCTAssertEqual(asked(world), [])
+        world.run(until: 1_000)
+        XCTAssertEqual(asked(world).sorted(), ["closings", "list", "predictions", "season"])
+        XCTAssertEqual(world.tagged.count, 3)
+        XCTAssertEqual(world.step.model?.lead, .chance)
+        XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:50 AM")
+        XCTAssertNotNil(world.run.predictions)
+        XCTAssertNotNil(world.run.closings)
+        XCTAssertNotNil(world.run.season)
+        // Unchanged again a minute on, still by the same tag.
+        world.run(until: 61_000)
+        XCTAssertEqual(world.tagged.filter { $0.name == "closings" }.count, 2)
+    }
+
+    /// A copy's tag goes to the root that gave it and to no other; the file comes whole from any other, and
+    /// from then on its tag is the one every read of it goes by.
+    func testACopysTagGoesOnlyToItsOwnRoot() throws {
+        let phone = LiveRunTests.Phone()
+        let filtered = try chanceLaunch(phone)
+        let bodies = filtered.replies
+        for name in ["closings", "predictions", "season"] {
+            filtered.second[name] = bodies[name]
+            filtered.replies[name] = Reply(says: .blocked)
+        }
+        filtered.run(until: 5_000)
+        XCTAssertEqual(phone.read(.live(.predictions))?.copy.tag?.root, .second)
+        // The next launch on a good network asks the first root: no tag.
+        let open = try chanceLaunch(phone, later: 60_000)
+        open.run(until: 1_000)
+        XCTAssertEqual(open.tagged.count, 0)
+        XCTAssertEqual(phone.read(.live(.predictions))?.copy.tag?.root, .first)
+        // And on the filtered one again: the first root's tag goes to the first alone.
+        let again = try chanceLaunch(phone, later: 120_000)
+        for name in ["closings", "predictions", "season"] {
+            again.second[name] = bodies[name]
+            again.replies[name] = Reply(says: .blocked)
+        }
+        again.run(until: 5_000)
+        XCTAssertFalse(again.tagged.isEmpty)
+        XCTAssertFalse(again.tagged.contains { $0.name.hasPrefix("second") }, "\(again.tagged)")
+        XCTAssertEqual(phone.read(.live(.closings))?.copy.tag?.root, .second)
+    }
+
+    /// The live files moved to other roots since the last launch, and the old ones gone: the site's list, which a
+    /// record kept on the phone gives no other reason to read, says where they are.
+    func testRootsThatMovedAreFoundWithARecordKept() throws {
+        let world = try chanceLaunch(try chancePhone(), later: 60_000)
+        let live: LiveRunTests.Object = [
+            "root": LiveRootsTests.web("live.snow.test/v1/"), "fallback": LiveRootsTests.web("status.snow.test/live/v1/"),
+        ]
+        var list = try XCTUnwrap(JSONSerialization.jsonObject(with: fixtures.list()) as? LiveRunTests.Object)
+        list["live"] = live
+        world.replies["list"] = Reply(says: .file(fixtures.bytes(list)))
+        world.replies["closings"] = Reply(says: .nothing)
+        world.run(until: 900)
+        world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z")))
+        world.run(until: 5_000)
+        XCTAssertEqual(world.hosts["closings"], ["viaate.github.io", "live.snow.test"])
+        XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:55 AM")
+    }
+
+    /// With no network the chance is told from the copies, with their age, until 90 minutes after its file was
+    /// made, 7:30:00 in New York, and by a clock set back not a moment longer.
+    func testAChanceIsGoneNinetyMinutesAfterItsFile() throws {
+        for back: Int64 in [0, 45 * 60_000] {
+            let world = try chanceLaunch(try chancePhone(), later: 60_000)
+            world.replies = [:]
+            world.run.online(false)
+            let pages = Pages(world)
+            world.run(until: 60_000)
+            XCTAssertEqual(world.step.model?.lead, .chance)
+            XCTAssertEqual(world.step.model?.chance?.number.drawnString, "62")
+            XCTAssertEqual(world.step.model?.age, "Offline \u{b7} Updated 6:50 AM")
+            XCTAssertNil(world.run.predictions)
+            XCTAssertEqual(pages.models.first { $0.model?.lead == .chance }?.at, 210, "both roots have failed")
+            // The school's own day is under way at 8:30 in New York, long after.
+            world.wallFrom -= back
+            world.look()
+            let end: Int64 = 34 * 60_000
+            world.run(until: end)
+            if back == 0 {
+                XCTAssertEqual(world.step.model?.lead, .chance)
+            }
+            world.run(until: end + 1)
+            XCTAssertTrue(isCantReach(world.step.model))
+            XCTAssertNotNil(name(world))
+        }
+    }
+
+    /// With the closings file just read and the predictions file on its way, the chance is told from the copy
+    /// meanwhile, and the page is not called live for it; the word that the file has not changed makes it so.
+    func testAChanceFromACopyBesideAFileJustRead() throws {
+        let world = try chanceLaunch(try chancePhone(), later: 60_000)
+        world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z")))
+        world.replies["predictions"] = Reply(after: 20_000, says: .unchanged)
+        let pages = Pages(world)
+        world.run(until: 5_000)
+        XCTAssertEqual(pages.models.first { $0.model?.lead == .chance }?.at, 110)
+        XCTAssertEqual(world.step.model?.age, "Updated 6:55 AM")
+        world.run(until: 21_000)
+        XCTAssertEqual(world.step.model?.lead, .chance)
+        XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:55 AM")
+        // Posted, by the file just read: live at once, with no card told from the copy beside it.
+        let posted = try chanceLaunch(try chancePhone(), later: 60_000)
+        posted.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z", [closed("2027-01-12")])))
+        posted.replies["predictions"] = Reply(says: .never)
+        posted.run(until: 5_000)
+        XCTAssertEqual(posted.step.model?.age, "Live \u{b7} 6:55 AM")
+        XCTAssertNotNil(posted.step.model?.posted)
+        XCTAssertNil(posted.step.model?.chanceCard)
+        // And a copy that gives no chance now has nothing said for it: the page waits for the file.
+        let old = try chanceLaunch(try chancePhone(), later: 3 * 3_600_000)
+        old.replies["closings"] = Reply(says: .file(closings("2027-01-12T14:54:30Z")))
+        old.replies["predictions"] = Reply(says: .never)
+        old.run(until: 5_000)
+        XCTAssertEqual(old.step.model?.lead, .loading)
+        XCTAssertNotNil(name(old))
+    }
+
+    /// No chance before the first read of the closings file has ended: a status it is about to bring may stand
+    /// against it.
+    func testNoChanceBeforeTheClosingsFile() throws {
+        let world = try chanceLaunch(try chancePhone(), later: 60_000)
+        world.replies["predictions"] = Reply(says: .never)
+        world.replies["closings"] = Reply(after: 3_000, says: .file(closings("2027-01-12T11:55:30Z", [closed("2027-01-12")])))
+        let pages = Pages(world)
+        world.run(until: 10_000)
+        XCTAssertFalse(pages.models.contains { $0.model?.lead == .chance })
+        XCTAssertEqual(pages.firstPosted, 3_010)
+    }
+
+    /// The school's own clock comes with the copy too: what is posted for tomorrow leads from 3:30 PM there,
+    /// where without it the page could not say whose day it is.
+    func testTheSchoolsClockComesWithTheCopy() throws {
+        let phone = try chancePhone()
+        // 10:45 PM in New York, 9:45 PM on the school's clock: not one day in the contiguous US for the map.
+        for hasClock in [true, false] {
+            if !hasClock {
+                phone.files[.live(.predictions)] = nil
+            }
+            let world = try chanceLaunch(phone, later: 15 * 3_600_000 + 50 * 60_000)
+            world.replies["closings"] = Reply(says: .file(closings("2027-01-13T03:44:30Z", [closed("2027-01-13")])))
+            world.replies["predictions"] = Reply(says: .never)
+            world.run(until: 1_000)
+            XCTAssertEqual(world.step.model?.posted?.day.drawnString, hasClock ? "Wednesday, January 13" : nil)
+        }
     }
 }
 

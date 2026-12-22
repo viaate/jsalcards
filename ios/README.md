@@ -144,9 +144,12 @@ Each rule is held by a script, a test or the compiler, named beside it.
    answer begin, its bytes and its end, and refuse every redirect; the one read is that
    session's plain data task of the request as it was set; the tag sent as If-None-Match is the caller's own, named only where the read takes it
    (`tag held: Tag?`) and in the one `if let` that sends it; the tag is the fetcher's own
-   struct, whole (`struct Tag: Equatable, Sendable { fileprivate let value: String }`): the
+   struct, whole (`struct Tag: Equatable, Sendable`, its one field `fileprivate let value: String`): the
    host's text and nothing else, which only this file can make or read, so no other file can
-   hand in bytes of its own as a tag; it is named only in its six places (that struct, the
+   hand in bytes of its own as a tag. It is made of a host's ETag, or of the one the phone kept with its copy
+   of the file (`init?(copy: KeptBrought)`), which SnowlightCore read and checked and alone makes; and its
+   text leaves the file in one function, `copy(of:tag:from:by:at:)`, into such a copy. It is named only in
+   its seven places (that struct and that function, the
    answer's `file(Data, Tag?)`, what came of a read so far and where the listener keeps it, the
    read's signature and the one tag made from the ETag), and nothing in the file extends it or takes its name; no other file can make
    one or read its `value` (both are `fileprivate`: the compiler holds that), nor turn one into
@@ -165,12 +168,12 @@ Each rule is held by a script, a test or the compiler, named beside it.
    between two runs of the app is the app's own copies of public files, in `Net/KeptFiles.swift` alone
    (`net.kept`; lead ruling R39 lifted LR-7; "What the phone keeps" below). The ETag a
    host gives a file comes back to the caller with the file; the caller keeps it with the
-   file it took, in memory, and hands it back with its next read of that file, sent as
+   file it took, and hands it back with its next read of that file, sent as
    If-None-Match, so an unchanged file costs a 304, and the file held is still the newest (on
    a 304 the site's browser hands the page the copy it kept; the app holds its own). A file
    not taken lends no tag, but for the very file held sent again under another one (the same
-   `generated_at`), so a caller that holds no file gets the file, and every tag is
-   gone with the app. So no live read carries anything of the phone or the school: what goes is
+   `generated_at`), so a caller that holds no file gets the file. A tag kept with the phone's copy goes back to
+   the one root that gave it. So no live read carries anything of the phone or the school: what goes is
    the address, the two headers of its own, the tag the live host itself gave, which the second
    root passes on and which goes to no other pair of roots than its file came from, and what the system
    adds to fetch any file (on Linux's Foundation: Host, Accept and Accept-Encoding; on a phone
@@ -199,7 +202,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 524 today: 523 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 534 today: 533 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1604,7 +1607,7 @@ it when its own school is. The rows are the shown school's; the flakes and the s
 person's.
 
 **What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the
-waiting picks and the last 40 settled, by school id and day. No name and no live file ("What the phone keeps" above has those).
+waiting picks and the last 40 settled, by school id and day. No name and no live file ("What the phone keeps" below has those).
 
 **What it says.** The chance and its bar are the site's, for its day, and go when it gives none.
 A pick says what the person called and what it brought, never what a school will do or did; the
@@ -1899,7 +1902,7 @@ No list, no place, no time but the moment a file was first had. Nothing of it is
 of the picture tour or a UI test, which has no school of its own, reads and writes none.
 
 **The records of the saved schools.** The school's name is drawn as soon as its record is read from the phone, over
-the shapes of what is coming, and the closings file alone can then say "Closed": the list, the index and
+the shapes of what is coming, and the closings file alone can then say "Closed": the index and
 the shard are not asked for. A live file of another directory has the record read again, as before. So
 has a record had for a week, the age at which the site's own worker lets its directory go, since the names
 the site shows can change with its code. The network is asked for the record once the phone has said that it has none, or
@@ -1929,6 +1932,22 @@ could do, so:
 - A copy speaks on My School alone. The map, the game, the other saved schools' rows and the look for a new
   directory are handed only what this launch read.
 - A copy that cannot be written takes the old one with it.
+
+**The predictions file, the tags and the roots.** The largest of the files (8.9 MB, 739 KB as sent, on Dec 22, 2026)
+is kept whole, read and written off the main thread.
+
+- No chance is told from a copy before the closings file's first read lets it speak, since a status that read is about to
+  bring may stand against it, and none 90 minutes after its file was made, by the wall clock or by the one that only moves forward. The page
+  wakes for that moment. The same end now holds for a file read this launch, where a clock set back gave it longer.
+- Beside a closings file just read, a copy gives the page its chance only where the chance leads, and the line then says
+  "Updated" until the predictions file's own answer comes; a status just read is not made to look old for it.
+- The school's clock comes with a copy of any age: it is the same in every file of a directory.
+- Each live file is asked for once the phone has given its copy (2 s at most), with the tag its host gave it and only of
+  the root that gave it (`copyFrom`, `State/RootedRun.swift`). An unchanged file then costs a 304. The live host
+  gives every file a new tag each time it publishes any of them, so that saves a launch soon after another; one
+  later in the day still reads the file.
+- With a record kept, nothing would read the site's list, which names the live roots: it is read once a launch, after the
+  closings file.
 
 ## A network that blocks the live host (R36d)
 

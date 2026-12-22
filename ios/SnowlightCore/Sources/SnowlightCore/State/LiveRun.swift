@@ -235,6 +235,9 @@ public struct LiveRun {
     /// whether it is to be read again for its age alone (`KeptRules.renews`).
     private var recordIsKept = false
     private var recordRenews = false
+    /// Whether the site's list is still to be read, the record being the phone's copy: once a launch, for
+    /// the roots it names (State/RootedRun.swift), which nothing else would tell.
+    private var listIsWanted = false
     /// The read that brought the record held.
     private var recordTicket: Int?
     /// The copies being read from the phone, and since when.
@@ -312,6 +315,7 @@ public struct LiveRun {
         recordHeld = nil
         recordIsKept = false
         recordRenews = false
+        listIsWanted = false
         recordTicket = nil
         gone = false
         stale = false
@@ -373,6 +377,7 @@ public struct LiveRun {
             }
             recordHeld = record
             recordIsKept = true
+            listIsWanted = true
             recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
             lookForEdition()
             return true
@@ -388,7 +393,8 @@ public struct LiveRun {
     }
 
     /// The copy to keep of what a read brought, once `ended` has heard of it; nil for nothing to keep.
-    public func copy(of body: Data, from ask: LiveAsk, at now: LiveMoment) -> KeptCopy? {
+    /// `tag` is the one its host gave it, with that root.
+    func copy(of body: Data, tag: KeptTag?, from ask: LiveAsk, at now: LiveMoment) -> KeptCopy? {
         switch ask.part {
         case .shard(let id):
             guard recordTicket == ask.ticket, id == school?.id else {
@@ -396,10 +402,10 @@ public struct LiveRun {
             }
             return KeptCopy(item: KeptItem.record(HomeSchool(id: id)), held: now.wall, made: nil, tag: nil, body: body)
         case .live(let file):
-            guard stood[file] == ask.ticket, KeptItem.files.contains(KeptItem.live(file)), let since = hold.since[file] else {
+            guard stood[file] == ask.ticket, let since = hold.since[file] else {
                 return nil
             }
-            return KeptCopy(item: KeptItem.live(file), held: since.wall, made: made(file), tag: nil, body: body)
+            return KeptCopy(item: KeptItem.live(file), held: since.wall, made: made(file), tag: tag, body: body)
         case .list, .index, .missing:
             return nil
         }
@@ -433,7 +439,10 @@ public struct LiveRun {
             }
             hold.hold(copy)
         case .predictions:
-            return false
+            guard let copy = copies.takePredictions(), unchanged || !KeptRules.isAhead(held: copy.since.wall, made: copy.made, now: now.wall) else {
+                return false
+            }
+            hold.hold(copy)
         }
         return true
     }
@@ -556,7 +565,7 @@ public struct LiveRun {
                 how = hold.take(closings: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .predictions(let next):
                 stands = next.generatedAt == hold.predictions?.generatedAt
-                how = hold.take(predictions: next) ? ReadEnd.newer : ReadEnd.unchanged
+                how = hold.take(predictions: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
                 how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .list, .index, .shard:
@@ -660,6 +669,11 @@ public struct LiveRun {
     private mutating func took(_ what: LiveBrought.What, for ask: LiveAsk, at now: LiveMoment) {
         switch (what, ask.part) {
         case (.list(let files), .list):
+            listIsWanted = false
+            if recordHeld != nil, !stale, !recordRenews {
+                // Read for its roots alone. A newer directory is the live files' to tell of.
+                return
+            }
             guard files.detailsIndex != nil else {
                 recordFailed(at: now)
                 return
@@ -811,7 +825,7 @@ public struct LiveRun {
 
     /// The next read for the record of `wanted`; nil while none is wanted.
     private func recordPart(_ wanted: HomeSchool) -> (part: LiveAsk.Part, source: LiveSource)? {
-        guard recordHeld == nil || stale || recordRenews else {
+        guard recordHeld == nil || stale || recordRenews || (listIsWanted && hold.firstEnded.contains(.closings)) else {
             return missingPart()
         }
         if let shard = index?.shard(of: wanted.id) {
@@ -930,7 +944,7 @@ public struct LiveRun {
         if let page = copyPage(record, viewerZone: viewer, at: now) {
             return page
         }
-        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now)
+        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: copies.predictions?.file)
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:
@@ -952,24 +966,30 @@ public struct LiveRun {
         }
     }
 
-    /// The page told from the phone's copy of the closings file, while this launch's reads have brought none:
-    /// by the very model of every page, with an age that is never "Live"; nil where a copy may say nothing
-    /// (`KeptRules`, rules 3 to 5 and 7), and then the page is as if there were none.
+    /// The page told from the phone's copies of the closings and predictions files, where this launch's reads
+    /// have brought none: by the very model of every page, with an age that is never "Live"; nil where they may
+    /// say nothing (`KeptRules`, rules 3 to 7, 9 and 10), and then the page is as if there were none.
     private mutating func copyPage(_ record: SchoolRecord, viewerZone: String?, at now: LiveMoment) -> MySchoolModel? {
-        guard hold.closings == nil, let closings = copies.saidClosings(record.directory, at: now) else {
+        let closings = hold.closings == nil ? copies.saidClosings(record.directory, at: now) : nil
+        let predictions = hold.predictions == nil ? copies.saidPredictions(record.directory, at: now) : nil
+        guard closings != nil || predictions != nil else {
             return nil
         }
-        var input = hold.input(school: record.index, record: record, viewerZone: viewerZone, at: now, closings: closings, season: copies.season?.file)
+        let zones = copies.predictions?.file
+        var input = hold.input(
+            school: record.index, record: record, viewerZone: viewerZone, at: now,
+            closings: closings, season: copies.season?.file, predictions: predictions, zones: zones
+        )
         input.reads = hold.reads(at: now).asCopy
         let page = mySchoolModel(input)
-        guard page.update != nil, KeptRules.mayLead(page.lead, settled: hold.settled(at: now)) else {
+        guard page.update != nil, KeptRules.mayLead(page.lead, settled: hold.settled(at: now), closings: closings != nil) else {
             return nil
         }
         // The Why page says "Not posted yet" where a closings file is had: not from a copy.
-        guard page.lead == MySchoolModel.Lead.chance else {
+        guard closings != nil, page.lead == MySchoolModel.Lead.chance else {
             return page
         }
-        var without = hold.input(school: record.index, record: record, viewerZone: viewerZone, at: now)
+        var without = hold.input(school: record.index, record: record, viewerZone: viewerZone, at: now, predictions: predictions, zones: zones)
         without.reads = input.reads
         return copyModel(page, details: mySchoolModel(without).chance)
     }
@@ -994,6 +1014,15 @@ public struct LiveRun {
         }
         if !hold.settled(at: now), let left = hold.untilSettled(at: now) {
             waits.append(left)
+        }
+        // A chance goes by the clock alone, whichever file it is told from.
+        let chance = hold.predictions.flatMap { file in hold.since[.predictions].map { (file.generatedAtMs, $0) } }
+            ?? copies.predictions.map { ($0.file.generatedAtMs, $0.since) }
+        if let (made, since) = chance {
+            let left = KeptRules.untilOver(made: made, since: since, now: now)
+            if left > 0 {
+                waits.append(left)
+            }
         }
         if let left = copies.untilSpeaks(began: hold.firstBegan[.closings], at: now) {
             waits.append(left)

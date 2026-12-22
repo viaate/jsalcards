@@ -24,6 +24,13 @@ import Foundation
 //   8. Once the network answers for a file, its copy is the file held where it is still the newest, by the
 //      rule of any file read, with the moment it was first had (`since`); else it is gone. So a newer closings
 //      file with nothing in it clears everything, on the page and on the phone.
+//   9. No chance is told before rule 3 lets a copy speak, and none 90 minutes after its file was made (`isOver`,
+//      the site's `PREDICTIONS_FRESH_MS`), by the wall clock and by the one that only moves forward: a clock set
+//      back while the app runs makes no chance young again.
+//  10. A chance from a copy is told only where it leads the page or stands beside a status from a copy: a
+//      status just read is never made to look old for it (`mayLead`). The page's age is the closings
+//      file's, as on every page, and not "Live" even where that file was just read (rule 4).
+//  11. A copy's tag goes only to the root that gave it (`tagGoes`), and to it alone.
 //
 // Held to nothing but what it is told: no clock is read here, no file touched.
 
@@ -53,14 +60,17 @@ enum KeptRules {
         return isCopy ? max(held, liveFreshMs + 1) : held
     }
 
-    /// Whether a page told from a copy of the closings file may lead with this (rule 5). The other of today
-    /// and tomorrow leads only once the chance's first read has ended too (`settled`), as on any page.
-    static func mayLead(_ lead: MySchoolModel.Lead, settled: Bool) -> Bool {
+    /// Whether a page told from copies may lead with this (rule 5). The other of today and tomorrow leads only
+    /// once the chance's first read has ended too (`settled`), as on any page; and where the closings file is no
+    /// copy (`closings`), the predictions file being one, only the chance does (rule 10).
+    static func mayLead(_ lead: MySchoolModel.Lead, settled: Bool, closings: Bool) -> Bool {
         switch lead {
-        case .posted, .chance:
+        case .chance:
             return true
+        case .posted:
+            return closings
         case .other:
-            return settled
+            return closings && settled
         case .nothing, .held, .loading, .cantReach:
             return false
         }
@@ -75,6 +85,19 @@ enum KeptRules {
     /// then, so it is counted back from now.
     static func since(held: Int64, now: LiveMoment) -> LiveMoment {
         return LiveMoment(wall: held, monotonic: now.monotonic - max(0, now.wall - held))
+    }
+
+    /// How long until a predictions file's chance is over (rule 9), 0 for one that is: `made` by its own
+    /// stamp, and held since `since`.
+    static func untilOver(made: Int64, since: LiveMoment, now: LiveMoment) -> Int64 {
+        let then = max(0, since.wall - made)
+        let age = max(now.wall - made, then + now.monotonic - since.monotonic)
+        return max(0, predictionsFreshMs + 1 - age)
+    }
+
+    /// Whether a copy's tag goes with a request to a root (rule 11).
+    static func tagGoes(_ copy: LiveRoot?, to root: LiveRoot) -> Bool {
+        return copy == root
     }
 
     /// The copies on the phone that are of a school no longer saved (rule 2).

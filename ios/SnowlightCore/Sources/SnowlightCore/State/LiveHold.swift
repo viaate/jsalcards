@@ -129,6 +129,13 @@ struct LiveHold: Equatable {
         }
     }
 
+    mutating func hold(_ copy: KeptHold.Copy<PredictionsFile>) {
+        if predictions == nil {
+            predictions = copy.file
+            since[.predictions] = copy.since
+        }
+    }
+
     mutating func hold(_ copy: KeptHold.Copy<SeasonFile>) {
         if season == nil {
             season = copy.file
@@ -139,12 +146,13 @@ struct LiveHold: Equatable {
     /// A predictions file a read brought, checked: taken when it was made later than the one
     /// held (or none is). True when it was taken.
     @discardableResult
-    mutating func take(predictions file: PredictionsFile) -> Bool {
+    mutating func take(predictions file: PredictionsFile, at now: LiveMoment? = nil) -> Bool {
         let kept = newerPredictions(predictions, file)
         guard kept == file, kept != predictions else {
             return false
         }
         predictions = file
+        since[.predictions] = now
         return true
     }
 
@@ -242,17 +250,29 @@ struct LiveHold: Equatable {
     /// model is told is the wall clock's, as every model reads it. A closings file of another
     /// directory than the record's says nothing of the school, not even that nothing is posted
     /// for it, so it is had as none (an edition change, State/LiveRun.swift).
-    /// `copies` are the phone's own, told where this launch's reads have brought none.
+    /// The files named after it are the phone's own copies, told where this launch's reads have brought none
+    /// (State/KeptHold.swift). `zones` is one that may tell no chance: the school's clock is
+    /// the same in every file of its directory. A chance is over 90 minutes after its file was made, on either
+    /// clock (`KeptRules.untilOver`).
     mutating func input(
-        school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment, closings kept: ClosingsFile? = nil, season keptSeason: SeasonFile? = nil
+        school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment, closings kept: ClosingsFile? = nil, season keptSeason: SeasonFile? = nil,
+        predictions keptPredictions: PredictionsFile? = nil, zones: PredictionsFile? = nil
     ) -> MySchoolInput {
+        var isOver = false
+        if let file = predictions, let from = since[.predictions] {
+            isOver = KeptRules.untilOver(made: file.generatedAtMs, since: from, now: now) == 0
+        }
+        var told = predictions
+        if let clocks = zones, told.map({ !sameStamp($0.directory, record.directory) }) ?? true {
+            told = clocks
+        }
         var input = MySchoolInput(
             closings: (closings ?? kept).flatMap { sameStamp($0.directory, record.directory) ? $0 : nil },
-            predictions: predictions,
+            predictions: isOver ? nil : predictions ?? keptPredictions,
             season: season ?? keptSeason,
             school: school,
             record: record,
-            schoolZone: toldSchoolZone(predictions, record: record),
+            schoolZone: toldSchoolZone(told, record: record),
             viewerZone: viewerZone,
             now: now.wall
         )

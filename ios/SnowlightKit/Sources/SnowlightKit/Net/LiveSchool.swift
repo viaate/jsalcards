@@ -8,8 +8,9 @@
 //
 // The files are read by Net/LiveFetcher.swift (the three live ones) and Net/SiteFetcher.swift
 // (the site's own), and turned from bytes into checked files off the main thread; the screens
-// get only what SnowlightCore made of them. The tag of each live file held is kept here, in
-// memory only (LR-7), and goes back with the next read of that file.
+// get only what SnowlightCore made of them. The tag of each live file held is kept here, and goes
+// back with the next read of that file. What the reads bring is kept on the phone too, with its tag, and
+// read from it as the first school is shown (Net/KeptFiles.swift, lead ruling R39).
 //
 // This is the one caller of the live fetcher (tools/check-ios.mjs, rule net.caller), and the
 // root view makes the one LiveSchool: with no school chosen, and on every launch of the picture
@@ -41,7 +42,7 @@ final class LiveSchool: ObservableObject {
     private let site: SiteFetcher
     private let live = LiveFetcher()
     private var run = RootedRun()
-    /// The tag of each live file held.
+    /// The tag of each live file held, and of each the phone has a copy of.
     private var tags: [LiveFile: LiveFetcher.Tag] = [:]
     /// The requests on their way, by the run's number for each.
     private var onWay: [Int: Task<Void, Never>] = [:]
@@ -91,7 +92,10 @@ final class LiveSchool: ObservableObject {
     }
 
     private func opened(_ item: KeptItem, _ brought: KeptBrought?) {
-        run.opened(item, brought, at: LiveSchool.moment())
+        let isTaken: Bool = run.opened(item, brought, at: LiveSchool.moment())
+        if isTaken, case .live(let file) = item {
+            tags[file] = brought.flatMap { LiveFetcher.Tag(copy: $0) }
+        }
         look()
     }
 
@@ -213,7 +217,8 @@ final class LiveSchool: ObservableObject {
         if stands, case .live(let file, _) = request.source {
             tags[file] = answer.tag
         }
-        if let body = answer.body, let copy = run.copy(of: body, from: request, at: LiveSchool.moment()) {
+        if let body = answer.body,
+           let copy = LiveFetcher.copy(of: body, tag: answer.tag, from: request, by: run, at: LiveSchool.moment()) {
             phone.write(copy)
         }
         look()

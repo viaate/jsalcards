@@ -129,6 +129,8 @@ final class LiveRunTests: XCTestCase {
         private var shown: HomeSchool?
         /// The zone the phone is set to.
         var zone = LiveRunTests.newYork
+        /// The tag each file's host gives it, by the file's name.
+        var tags: [String: Data] = [:]
         /// Told of every step, right after it.
         var watch: ((World) -> Void)?
         var run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil))
@@ -283,7 +285,7 @@ final class LiveRunTests: XCTestCase {
                     if let how = end, open[request.id] != nil {
                         open[request.id] = nil
                         stands[World.name(of: request.ask)] = run.ended(request, how, at: moment)
-                        if let phone = phone, let data = body, let copy = run.copy(of: data, from: request, at: moment) {
+                        if let phone = phone, let data = body, let copy = run.copy(of: data, tag: tags[World.name(of: request.ask)], from: request, at: moment) {
                             phone.files[copy.item] = copy.sealed()
                         }
                     }

@@ -62,24 +62,24 @@ final class KeptRulesTests: XCTestCase {
             switch lead {
             case .posted:
                 seen.insert("posted")
-                XCTAssertTrue(KeptRules.mayLead(lead, settled: false), name)
+                XCTAssertTrue(KeptRules.mayLead(lead, settled: false, closings: true), name)
             case .chance:
                 seen.insert("chance")
-                XCTAssertTrue(KeptRules.mayLead(lead, settled: false), name)
+                XCTAssertTrue(KeptRules.mayLead(lead, settled: false, closings: true), name)
             case .other:
                 seen.insert("other")
-                XCTAssertFalse(KeptRules.mayLead(lead, settled: false), name)
-                XCTAssertTrue(KeptRules.mayLead(lead, settled: true), name)
+                XCTAssertFalse(KeptRules.mayLead(lead, settled: false, closings: true), name)
+                XCTAssertTrue(KeptRules.mayLead(lead, settled: true, closings: true), name)
             case .nothing:
                 seen.insert("nothing")
-                XCTAssertFalse(KeptRules.mayLead(lead, settled: true), name)
+                XCTAssertFalse(KeptRules.mayLead(lead, settled: true, closings: true), name)
             case .held, .loading, .cantReach:
-                XCTAssertFalse(KeptRules.mayLead(lead, settled: true), name)
+                XCTAssertFalse(KeptRules.mayLead(lead, settled: true, closings: true), name)
             }
         }
         XCTAssertEqual(seen, ["posted", "chance", "other", "nothing"])
         for lead in [MySchoolModel.Lead.held(.unsaid), .loading, .cantReach(AppWords.cantReach)] {
-            XCTAssertFalse(KeptRules.mayLead(lead, settled: true))
+            XCTAssertFalse(KeptRules.mayLead(lead, settled: true, closings: true))
         }
     }
 
@@ -97,5 +97,39 @@ final class KeptRulesTests: XCTestCase {
         let now = LiveMoment(wall: noon, monotonic: 1_000)
         XCTAssertEqual(KeptRules.since(held: noon - 5_000, now: now), LiveMoment(wall: noon - 5_000, monotonic: -4_000))
         XCTAssertEqual(KeptRules.since(held: noon + 60_000, now: now), LiveMoment(wall: noon + 60_000, monotonic: 1_000))
+    }
+
+    /// Rule 9: 90 minutes after the file was made, by whichever clock says it sooner.
+    func testWhenAChanceIsOver() {
+        let made = noon - 60_000
+        let since = LiveMoment(wall: noon, monotonic: 0)
+        let full = predictionsFreshMs + 1 - 60_000
+        XCTAssertEqual(KeptRules.untilOver(made: made, since: since, now: since), full)
+        XCTAssertEqual(KeptRules.untilOver(made: made, since: since, now: LiveMoment(wall: noon + full - 1, monotonic: 0)), 1)
+        XCTAssertEqual(KeptRules.untilOver(made: made, since: since, now: LiveMoment(wall: noon + full, monotonic: 0)), 0)
+        XCTAssertEqual(KeptRules.untilOver(made: made, since: since, now: LiveMoment(wall: noon - day, monotonic: full - 1)), 1)
+        XCTAssertEqual(KeptRules.untilOver(made: made, since: since, now: LiveMoment(wall: noon - day, monotonic: full)), 0)
+        // One stamped ahead of the clock it was had by is counted from that clock.
+        XCTAssertEqual(KeptRules.untilOver(made: noon + 60_000, since: since, now: since), predictionsFreshMs + 1)
+        XCTAssertEqual(KeptRules.untilOver(made: noon + 60_000, since: since, now: LiveMoment(wall: noon, monotonic: predictionsFreshMs + 1)), 0)
+    }
+
+    /// Rule 10: beside a closings file just read, a copy of the predictions file leads with its chance or says
+    /// nothing.
+    func testWhatACopyOfTheChanceMaySayAlone() throws {
+        let closed = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))).lead
+        XCTAssertFalse(KeptRules.mayLead(closed, settled: true, closings: false))
+        let other = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-early-posted.json"), viewerZone: nil))).lead
+        XCTAssertFalse(KeptRules.mayLead(other, settled: true, closings: false))
+        XCTAssertTrue(KeptRules.mayLead(.chance, settled: false, closings: false))
+    }
+
+    /// Rule 11: a tag goes to the root that gave it alone.
+    func testWhereACopysTagGoes() throws {
+        XCTAssertTrue(KeptRules.tagGoes(.first, to: .first))
+        XCTAssertTrue(KeptRules.tagGoes(.second, to: .second))
+        XCTAssertFalse(KeptRules.tagGoes(.first, to: .second))
+        XCTAssertFalse(KeptRules.tagGoes(.second, to: .first))
+        XCTAssertFalse(KeptRules.tagGoes(nil, to: .first))
     }
 }

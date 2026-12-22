@@ -89,6 +89,9 @@ public struct RootedRun {
     private var stops: [Int] = []
     /// The roots each file held came from.
     private var heldFrom: [LiveFile: LiveRootPair] = [:]
+    /// The root each copy of the phone's came from, until a read of this launch brings the file: its tag goes to
+    /// that root and to no other (`KeptRules`, rule 11).
+    private var copyFrom: [LiveFile: LiveRoot] = [:]
 
     public init() {
         roots = LiveRoots()
@@ -156,12 +159,19 @@ public struct RootedRun {
     /// A copy the phone kept came, or none that reads (nil). False where it is not taken.
     @discardableResult
     public mutating func opened(_ item: KeptItem, _ brought: KeptBrought?, at now: LiveMoment) -> Bool {
-        return run.opened(item, brought, at: now)
+        let isTaken = run.opened(item, brought, at: now)
+        if isTaken, case .live(let file) = item {
+            copyFrom[file] = brought?.copy.tag?.root
+        }
+        return isTaken
     }
 
-    /// The copy to keep of what a request brought, once `ended` has heard of it; nil for nothing to keep.
-    public func copy(of body: Data, from request: LiveRequest, at now: LiveMoment) -> KeptCopy? {
-        return run.copy(of: body, from: request.ask, at: now)
+    /// The copy to keep of what a request brought, with the tag its host gave it, once `ended` has heard of
+    /// it; nil for nothing to keep.
+    public func copy(of body: Data, tag: Data?, from request: LiveRequest, at now: LiveMoment) -> KeptCopy? {
+        let root = request.place == .second ? request.pair?.second : request.pair?.first
+        let given = root.flatMap { from in tag.flatMap { KeptTag($0, from: from) } }
+        return run.copy(of: body, tag: given, from: request.ask, at: now)
     }
 
     /// Whether the app is in front.
@@ -246,6 +256,7 @@ public struct RootedRun {
     private mutating func told(_ stands: Bool, _ request: LiveRequest, _ file: LiveFile) -> Bool {
         if stands {
             heldFrom[file] = request.pair
+            copyFrom[file] = nil
         }
         return stands
     }
@@ -380,7 +391,7 @@ public struct RootedRun {
             let past = max(now.monotonic - read.began.monotonic, now.wall - read.began.wall, 0)
             requests.append(LiveRequest(
                 id: made, source: .live(one.file, address), seconds: read.ask.seconds - Double(past) / 1000,
-                sendsTag: heldFrom[one.file] == one.pair, ask: read.ask, place: one.place, pair: one.pair
+                sendsTag: heldFrom[one.file] == one.pair || KeptRules.tagGoes(copyFrom[one.file], to: one.root), ask: read.ask, place: one.place, pair: one.pair
             ))
             reads[one.read]?.requests[one.place] = made
         }

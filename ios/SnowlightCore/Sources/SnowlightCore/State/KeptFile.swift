@@ -25,7 +25,7 @@ public enum KeptItem: Hashable, Sendable {
     case record(HomeSchool)
 
     /// The live files kept, in the order they are read from the phone.
-    public static let files: [KeptItem] = [KeptItem.live(.closings), KeptItem.live(.season)]
+    public static let files: [KeptItem] = [KeptItem.live(.closings), KeptItem.live(.season), KeptItem.live(.predictions)]
 
     private static let recordStart = "record-"
 
