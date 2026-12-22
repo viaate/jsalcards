@@ -101,8 +101,12 @@ def _start(tmp_path: Path, extra: dict[str, str]) -> tuple[subprocess.Popen[byte
         stderr=subprocess.DEVNULL,
     )
     deadline = time.monotonic() + 20
-    pid_file = tmp_path / "reader.pid"
-    while not pid_file.is_file() or not pid_file.read_text(encoding="utf-8"):
+    pid_file, alive = tmp_path / "reader.pid", tmp_path / "alive"
+    # The stub writes its pid before its first tick: a cancel sent between the two would end
+    # it before it had read anything.
+    while not all(
+        file.is_file() and file.read_text(encoding="utf-8") for file in (pid_file, alive)
+    ):
         assert time.monotonic() < deadline, "the stub reader never started"
         time.sleep(0.05)
     return root, int(pid_file.read_text(encoding="utf-8"))
