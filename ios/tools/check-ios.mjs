@@ -326,17 +326,22 @@ const FORM_KEPT_SUPPORT = /let\s+supports\s*:\s*\[\s*URL\s*\]\s*=\s*FileManager\
 const FORM_KEPT_FOLDER = /private\s+nonisolated\s+static\s+func\s+folder\s*\(\s*\)\s*->\s*URL\s*\?/;
 const FORM_KEPT_MADE = /FileManager\s*\.\s*default\s*\.\s*createDirectory\s*\(\s*at\s*:\s*folder\s*,\s*withIntermediateDirectories\s*:\s*true\s*\)/;
 const FORM_KEPT_ERASED = /FileManager\s*\.\s*default\s*\.\s*removeItem\s*\(\s*at\s*:\s*item\s*\.\s*file\s*\(\s*in\s*:\s*folder\s*\)\s*\)/;
-const FORM_KEPT_LISTED = /FileManager\s*\.\s*default\s*\.\s*contentsOfDirectory\s*\(\s*at\s*:\s*folder\s*,\s*includingPropertiesForKeys\s*:\s*nil\s*\)/;
+/** That folder listed, and in the same breath each file of it that is no copy deleted: a part of one, left by an app ended as it wrote. */
+const FORM_KEPT_LISTED = /let\s+files\s*=\s*try\?\s*FileManager\s*\.\s*default\s*\.\s*contentsOfDirectory\s*\(\s*at\s*:\s*folder\s*,\s*includingPropertiesForKeys\s*:\s*nil\s*\)\s*else\s*\{\s*return\s*\[\s*\]\s*\}\s*var\s+items\s*:\s*\[\s*KeptItem\s*\]\s*=\s*\[\s*\]\s*for\s+file\s+in\s+files\s*\{\s*guard\s+let\s+item\s*=\s*KeptItem\s*\(\s*file\s*:\s*file\s*\)\s*else\s*\{\s*try\?\s*FileManager\s*\.\s*default\s*\.\s*removeItem\s*\(\s*at\s*:\s*file\s*\)\s*continue\s*\}/;
 const FORM_KEPT_READ = /Data\s*\(\s*contentsOf\s*:\s*item\s*\.\s*file\s*\(\s*in\s*:\s*folder\s*\)\s*\)/;
 const FORM_KEPT_WRITTEN = /copy\s*\.\s*sealed\s*\(\s*\)\s*\.\s*write\s*\(\s*to\s*:\s*copy\s*\.\s*item\s*\.\s*file\s*\(\s*in\s*:\s*folder\s*\)\s*,\s*options\s*:\s*\.\s*atomic\s*\)/;
 const FORM_KEPT_UNBACKED = /var\s+values\s*=\s*URLResourceValues\s*\(\s*\)\s*values\s*\.\s*isExcludedFromBackup\s*=\s*true\s+try\s+folder\s*\.\s*setResourceValues\s*\(\s*values\s*\)/;
 const KEPT_FORMS = [
   {
-    name: /(?<![A-Za-z0-9_])FileManager(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_KEPT_SUPPORT, FORM_KEPT_MADE, FORM_KEPT_ERASED, FORM_KEPT_LISTED], count: [4, 4],
-    what: 'the file system asked for four things: Application Support, its one folder made, that folder listed, and a copy in it deleted by the name SnowlightCore gives it',
+    name: /(?<![A-Za-z0-9_])FileManager(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_KEPT_SUPPORT, FORM_KEPT_MADE, FORM_KEPT_ERASED, FORM_KEPT_LISTED], count: [5, 5],
+    what: 'the file system asked for five things: Application Support, its one folder made, that folder listed, each file of it that is no copy deleted, and a copy in it deleted by the name SnowlightCore gives it',
     breaks: [
       ['.applicationSupportDirectory', '.documentDirectory'],
       ['removeItem(at: item.file(in: folder))', 'removeItem(at: folder)'],
+      ['guard let item = KeptItem(file: file) else {', 'guard let item = KeptItem(file: file), saved.count > 1 else {', 'a file of the folder deleted though it is a copy'],
+      ['removeItem(at: file)', 'removeItem(at: folder)', 'the whole folder deleted for a file that is no copy'],
+      ['contentsOfDirectory(at: folder,', 'contentsOfDirectory(at: support,', 'the files of another folder listed and deleted'],
+      ['                try? FileManager.default.removeItem(at: file)\n', '', 'a part of a copy left where it is'],
       ['    private nonisolated static func taken(', '    private nonisolated static func size() -> Int {\n        (try? FileManager.default.subpathsOfDirectory(atPath: ""))?.count ?? 0\n    }\n    private nonisolated static func taken(', 'another folder read'],
     ],
   },
@@ -3261,7 +3266,19 @@ const KEPT_FILES_CLEAN = [
   '        }',
   '    }',
   '    private nonisolated static func onPhone() -> [KeptItem] {',
-  '        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.compactMap { KeptItem(file: $0) } ?? []',
+  '        guard let folder = KeptFiles.folder(),',
+  '              let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {',
+  '            return []',
+  '        }',
+  '        var items: [KeptItem] = []',
+  '        for file in files {',
+  '            guard let item = KeptItem(file: file) else {',
+  '                try? FileManager.default.removeItem(at: file)',
+  '                continue',
+  '            }',
+  '            items.append(item)',
+  '        }',
+  '        return items',
   '    }',
   '}',
   '',

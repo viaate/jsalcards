@@ -1896,14 +1896,17 @@ network, something at all. LR-7 ("memory only") held until version 4.
 | `State/KeptHold.swift` | the copies of the live files while the app runs, apart from what its own reads brought, until the network has answered for each |
 | `State/LiveRun.swift` | what a copy changes in the run of the reads (`opens`, `opened`, `copyPage`, `copy(of:)`), on the same fake clocks (`KeptRunTests`, several runs of the app one after another) |
 | `Screens/WaitingModel.swift`, `MySchool/FirstRead.swift` | the page while it waits, under the school's name |
-| `Net/KeptFiles.swift` | the one file that touches the disk: one folder below Application Support, left out of the phone's backup; a copy written whole or not at all, one thing after another in the order asked for |
+| `Net/KeptFiles.swift` | the one file that touches the disk: one folder below Application Support, left out of the phone's backup; a copy written whole or not at all, one thing after another in the order asked for; and what is no copy deleted from the folder as it is listed, since an app ended as it writes may leave a part of one |
 
 What is on the disk is what the hosts publish for everyone. A record is kept as the whole shard it came
 in, 256 schools, under the id of the school it is for, which the phone's list of saved schools holds too.
-No list, no place, no time but the moment a file was first had. Nothing of it is sent anywhere. A launch
+No list, no place, no time but the moment a file was first had. Nothing of it is sent anywhere. Copies are read
+only for a school chosen. With none, the country's map behind Pick on the open iPhone Duo keeps the two files it
+reads, closings and predictions, too. A launch
 of the picture tour or a UI test, which has no school of its own, reads and writes none.
 
-**The records of the saved schools.** The school's name is drawn as soon as its record is read from the phone, over
+**The records of the saved schools.** A record is kept for a school once it has been the home school, not for one that was
+only saved. The school's name is drawn as soon as its record is read from the phone, over
 the shapes of what is coming, and the closings file alone can then say "Closed": the index and
 the shard are not asked for. A live file of another directory has the record read again, as before. So
 has a record had for a week, the age at which the site's own worker lets its directory go, since the names

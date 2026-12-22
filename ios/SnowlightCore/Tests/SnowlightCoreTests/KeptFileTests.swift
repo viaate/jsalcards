@@ -69,7 +69,7 @@ final class KeptFileTests: XCTestCase {
         XCTAssertEqual(files.map { $0.lastPathComponent }, ["closings", "predictions", "season", "record-000000000002", "record-A0000001"])
         XCTAssertEqual(files.map { KeptItem(file: $0) }, items)
         XCTAssertTrue(files.allSatisfy { $0.deletingLastPathComponent().lastPathComponent == "Kept" })
-        for other in ["record-", "record-1", "record-a0000001", "closings.json", ".DS_Store", "schools", "Closings", "record-000000000002.x"] {
+        for other in ["record-", "record-1", "record-a0000001", "closings.json", ".DS_Store", "schools", "Closings", "record-000000000002.x", ".dat.nosync1f4.Xk29bT"] {
             XCTAssertNil(KeptItem(file: folder.appendingPathComponent(other)), other)
         }
     }

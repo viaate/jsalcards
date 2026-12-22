@@ -7,14 +7,17 @@
 //     phone's backup.
 //   - A copy is written whole or not at all, to a file beside it that then takes its place. Where it
 //     cannot be written the old one goes: what is no longer the newest had is not kept.
-//   - One that does not read is deleted, and is as none.
+//   - One that does not read is deleted, and is as none. So is a file of the folder that is no copy, when the
+//     folder is listed: iOS may end the app while a copy is written, and leave the part of it that was.
 //   - What is asked for is done in that order, one thing after another, off the main thread, so an older
 //     copy never lands on a newer one and none is deleted that was written since it was read.
 //
 // What a copy holds is a public file's own bytes, as they came and passed SnowlightCore's check, with
 // their tag, their root and the moment they were first had: no list of schools, no place and nothing a
-// person did (tools/check-ios.mjs, rule net.kept). Net/LiveSchool.swift alone makes one, and uses it for a
-// school chosen alone, so a launch of the picture tour or a UI test reads and writes nothing.
+// person did (tools/check-ios.mjs, rule net.kept). Net/LiveSchool.swift alone makes one. It reads copies only
+// for a school chosen, and writes what its reads bring: with no school chosen, the closings and predictions
+// files of the country's map behind Pick on the open iPhone Duo. A launch of the picture tour or a UI test
+// makes no read and has no school of its own here, so it reads and writes nothing.
 
 import Foundation
 import SnowlightCore
@@ -51,7 +54,7 @@ final class KeptFiles {
         }
     }
 
-    /// Deletes the records of the schools no longer saved.
+    /// Deletes the records of the schools no longer saved, and what is no copy.
     func keepOnly(_ saved: [HomeSchool]) {
         next {
             KeptFiles.drop(keptLeftOver(KeptFiles.onPhone(), saved: saved))
@@ -108,11 +111,21 @@ final class KeptFiles {
         }
     }
 
+    /// The copies in the folder. A file there that is none is a part of one, left by an app ended as it wrote:
+    /// none is being written now, one thing being done after another, so it is deleted.
     private nonisolated static func onPhone() -> [KeptItem] {
         guard let folder = KeptFiles.folder(),
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
             return []
         }
-        return files.compactMap { KeptItem(file: $0) }
+        var items: [KeptItem] = []
+        for file in files {
+            guard let item = KeptItem(file: file) else {
+                try? FileManager.default.removeItem(at: file)
+                continue
+            }
+            items.append(item)
+        }
+        return items
     }
 }

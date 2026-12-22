@@ -52,7 +52,8 @@ final class LiveSchool: ObservableObject {
     private var onWay: [Int: Task<Void, Never>] = [:]
     /// The sleep until the next step.
     private var sleeping: Task<Void, Never>?
-    /// The copies the phone keeps, for the school chosen alone.
+    /// The copies the phone keeps: read for a school chosen, and written of what the reads bring, the two files of
+    /// the country's map with no school chosen too.
     private let phone = KeptFiles()
     /// The school last shown, and whether the live files kept have been read from the phone, once a run.
     private var shown: HomeSchool?
