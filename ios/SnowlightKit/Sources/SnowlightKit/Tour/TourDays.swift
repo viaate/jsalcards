@@ -7,7 +7,10 @@
 //                                 on file. With -tour.lights storm the Map tab has the sheet of them, or in
 //                                 the open Duo's room the panel; their pages stand on the storm's files
 //     -tour.page <fixture>        the page of the school a My School fixture is of is open over the screen
-//                                 named, as if it were not the home school (TourFixtures.swift)
+//                                 named, as if it were not the home school (TourFixtures.swift). With
+//                                 -tour.fixture as well, My School is shown alone at first, and the page is
+//                                 open over it once the app has been away and is back: for the UI test of a
+//                                 page over My School's own Why
 //
 // On every other launch of the tour no school's day is listed, and a page opened by a tap has no record to stand on, so it shows its
 // shapes and what can be done with the school, as with no network. No launch of it asks for a record.
@@ -62,11 +65,21 @@ extension Tour {
         days.isListing = TourSchools.isStorm
         days.known = { run }
         days.files = { Tour.pageInput?.forPage ?? Tour.stormFiles }
-        if let input = Tour.pageInput {
+        if let input = Tour.pageInput, TourPlan.ofThisLaunch?.fixture == nil {
             days.open(input.shownSchool)
         }
         return days
     }()
+
+    /// Opens the page a launch asks for over My School's fixture, the first time it is asked to: true where
+    /// it did.
+    @MainActor static func opensPageLate() -> Bool {
+        guard TourPlan.ofThisLaunch?.fixture != nil, let input = Tour.pageInput, let days = Tour.days, days.page == nil else {
+            return false
+        }
+        days.open(input.shownSchool)
+        return true
+    }
 
     /// Writes where the Map tab's sheet of saved schools stands, in points (Map/MapScreen.swift).
     static func noteMapSheet(_ place: MapSheetPlace?) {

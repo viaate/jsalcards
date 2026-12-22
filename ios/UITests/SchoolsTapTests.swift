@@ -270,6 +270,38 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// The home school's Why open on an iPhone Duo, and another school's page opened over it, as from its
+    /// card on the map beside the panel: the Why makes way, with its alert on the map, which would be read
+    /// as the other school's; and folded, the screen has that page, not the Why, and under it My School.
+    /// The tour opens the page as the app comes back (Tour/TourDays.swift): that map is not drawn here.
+    @MainActor
+    func testAPageOverTheHomeSchoolsWhy() throws {
+        let more = ["-tour.fixture", "tour-night", "-tour.page", "tour-details", "-tour.room", "folds", "-tour.row", "shown"]
+        let app = start("ui-page-over-why", screen: "myschool", schools: "two", more: more)
+        let why = row("Why 64%", in: app)
+        let alert = saying(containing: "Counts toward", in: app)
+        let day = saying(startingWith: "Closed today", in: app)
+        let close = button("Close", in: app)
+        expect(why, State.there, "open, My School is in the panel")
+        why.tap()
+        expect(alert, State.there, "its Why has the day's alert beside it")
+        XCTAssertFalse(day.exists)
+
+        goAwayAndBack(app)
+        expect(day, State.there, "another school's page opens in the panel")
+        expect(alert, State.gone, "and the home school's alert is not beside it")
+
+        fold(app)
+        expect(close, State.tappable, "folded, that page is in the sheet")
+        expect(day, State.there, "with its day")
+        XCTAssertFalse(alert.exists, "and the Why does not cover it")
+        close.tap()
+        expect(close, State.gone, "the page closes")
+        expect(why, State.there, "for My School")
+        XCTAssertFalse(alert.exists, "with its Why closed")
+        app.terminate()
+    }
+
     /// Search open while an iPhone Duo is folded, and opened again: one search field at every
     /// moment, with what was typed still in it, and the schools found under it. The Duo is this
     /// phone given its two rooms by turns (Tour/TourOpen.swift): no simulator can be folded by a
@@ -337,6 +369,12 @@ extension SchoolsTapTests {
     /// The phone is folded, or opened: the tour does it as the app comes back.
     @MainActor
     private func fold(_ app: XCUIApplication) {
+        goAwayAndBack(app)
+    }
+
+    /// The app is put away, and is in front again.
+    @MainActor
+    private func goAwayAndBack(_ app: XCUIApplication) {
         XCUIDevice.shared.press(XCUIDevice.Button.home)
         XCTAssertTrue(app.wait(for: XCUIApplication.State.runningBackground, timeout: SchoolsTapTests.patience)
             || app.state == XCUIApplication.State.runningBackgroundSuspended)
@@ -414,6 +452,12 @@ extension SchoolsTapTests {
     @MainActor
     private func saying(startingWith words: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+    }
+
+    /// Whatever says this among other words.
+    @MainActor
+    private func saying(containing words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
     /// Whatever has this label.

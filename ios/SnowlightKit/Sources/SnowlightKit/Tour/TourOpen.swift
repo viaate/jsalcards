@@ -5,7 +5,9 @@
 //                        enough for this phone's screen
 //     -tour.room folds   the same, and each time the app comes back from the background, or a finger
 //                        has stayed on the screen for two seconds, the phone is folded: closed, whose
-//                        window is this phone's own, and then open again
+//                        window is this phone's own, and then open again. The first time it comes back on
+//                        a launch with -tour.page over a fixture, that page opens and nothing is folded
+//                        (TourDays.swift)
 //     -tour.roomSize whole
 //                        with either: the room at its own size from the screen's top leading corner,
 //                        where the glass panel is, and the rest of it past the screen's edge. Then a
@@ -142,6 +144,9 @@ final class TourOpenView: UIView, UIGestureRecognizerDelegate {
             return
         }
         wasAway = false
+        if Tour.opensPageLate() {
+            return
+        }
         turn()
     }
 

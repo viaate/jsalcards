@@ -200,7 +200,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    in `tools/test-count.txt` (`tests.count`, 493 today: 492 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 34 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -1035,8 +1035,8 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (34: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the eight on Pick,
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (35: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the nine on Pick,
 Search and the saved schools, the four on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
@@ -1529,7 +1529,7 @@ The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made
 the first school picked, over the golden family's made-up index) and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, eight, on the `ui` job, in the map's group, which
+**The UI tests** (`UITests/SchoolsTapTests.swift`, nine, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
 Continue lands on My School and Settings lists it as home; in Search a tap opens a school's page, which
 offers it as home or saved, then, saved, as home only, and changes nothing when it is closed; and
@@ -1543,7 +1543,8 @@ its line with it as it is removed; with five saved a sixth is made home from Sea
 School names the one taken off until it is left; and a fold with Search open, and back, leaves one search field each time, with
 the name typed in it (`-tour.room folds`: no simulator folds by a command, so the window is given
 the closed phone's room and the open one's by turns, as the app comes back to the front); and a fold with a
-school's page open moves it from the panel to the sheet and back. They start
+school's page open moves it from the panel to the sheet and back; and another school's page opened over
+the home school's Why closes that Why, open and folded. They start
 the app with `-tour.schools none`, `two`, `lost`, `five` or `storm` (`Tour/TourSchools.swift`, debug builds only):
 the real Pick, Search and Settings, with the schools kept in a settings store of the tour's own,
 emptied at each launch, and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list
@@ -2093,7 +2094,9 @@ taps opens My School. No drawing has the page, so it is the simplest form of wha
 content (`MySchool/SchoolDay.swift`) in the system's sheet, the card's close button at its top and its
 two actions at its foot, with no second map. On the open Duo it takes the place of what the floating panel
 shown holds, whichever screen's it is, with the round button that goes back; a fold moves it from the one
-to the other, with its Why and how far it was scrolled.
+to the other, with its Why and how far it was scrolled. Opened while the home school's own Why is open,
+which the map beside the open Duo's panel allows, it closes that Why (`schoolPageIsOpen`): the alert's card
+beside the panel would be read as the other school's, and a fold can cover the screen with one page only.
 
 | Part | File |
 |---|---|

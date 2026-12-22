@@ -42,13 +42,29 @@ extension EnvironmentValues {
     }
 }
 
-/// Shows the open page in the system's sheet, wherever no panel over the map holds it.
+private struct SchoolPageIsOpenKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether the page of a school is open, in the sheet or in a panel. My School's own Why makes way for
+    /// it: its alert stands on the map beside the panel, where it would be read as the other school's, and
+    /// a fold can cover the screen with one page only.
+    var schoolPageIsOpen: Bool {
+        get { self[SchoolPageIsOpenKey.self] }
+        set { self[SchoolPageIsOpenKey.self] = newValue }
+    }
+}
+
+/// Shows the open page in the system's sheet, wherever no panel over the map holds it, and tells the tabs
+/// under it that one is open.
 struct SchoolPageCover: ViewModifier {
     @ObservedObject var days: SchoolDays
     let pages: SchoolPages
 
     func body(content: Content) -> some View {
         content
+            .environment(\.schoolPageIsOpen, days.isOpen)
             .sheet(isPresented: covers) {
                 SchoolPageSheet(days: days, pages: pages)
                     .presentationDetents([.large])

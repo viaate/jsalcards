@@ -46,7 +46,7 @@
 //                                 (TourSchools.swift): the UI tests on them, one picture of Settings,
 //                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
 //     -tour.page <fixture>        the page of any school open over the screen named, from a My School
-//                                 fixture (TourDays.swift)
+//                                 fixture (TourDays.swift); over -tour.fixture, once the app is back
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
 //                                 and the schools found (TourPick.swift)
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
