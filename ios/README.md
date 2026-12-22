@@ -191,7 +191,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 451 today: 450 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 452 today: 451 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 32 today, since they run on the `ui` job only). A test asks
@@ -1970,11 +1970,14 @@ listed, it offers the home school alone: a school saved there would be the home 
   schools' names, which are marks there too, are not drawn in the app.
 - *How the map gets there*: as it goes anywhere, in one short flight, or at once for a person who asked
   for less motion. On the Map tab that is the person's own move: no later file takes it back, and the
-  first round button does. The map engine's own double tap still zooms, and opens nothing. The app has
-  no word for a map that came closer, so VoiceOver says none.
+  first round button does. The map engine's own double tap still zooms, and opens nothing. The engine
+  stops a flight at any touch: a tap that only did that has the flight go on, as on the site, so the map
+  arrives; a hand that then moves the map ends it. The app has no word for a map that came closer, so
+  VoiceOver says none.
 - *What is a tap*: one finger, once, that the engine's double tap and its tap and hold did not take,
   on a map that stood still as it landed. A drag, a pinch, and a touch that stops a gliding map are
-  none (`Map/MapTaps.swift`).
+  none. Nor is the second of a double tap, which the site leaves out by the same limits: within 500
+  milliseconds and 30 points of a tap that was one (`Map/MapTaps.swift`; `MapTapTests`).
 - *What it says* is what My School would say of the same school at that moment (`mySchoolModel`), and
   it changes with the files and the clock while it is open.
 - *What it reads*: the school is known by its place in the directory, which is all the lights hold;

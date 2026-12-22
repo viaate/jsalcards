@@ -3,7 +3,11 @@
 // engine's double tap, and its tap and hold, which zoom the map, have failed, as the engine's own
 // single tap does (MLNMapView.mm:955-960 at ios-v7.1.0), so neither opens a school on its way. And a
 // touch that stops a map still gliding after a drag is the end of that drag (SnowlightCore's
-// MapMarks): the finger's touch is timed as it lands, before the map view hears of it.
+// MapMarks): the finger's touch is timed as it lands, before the map view hears of it. A tap that did
+// nothing but stop a flight of the app's has it go on to where it was going, as the site does: the
+// engine stops one at any touch (MLNMapView.mm:2144-2155). And the second tap of a double, where the
+// engine's own double tap does not take the two, is left out, as the site leaves it out: the first has
+// moved the map from under the finger.
 //
 // What is told is where on the map the finger was, and how close the map is: this file names no
 // school and knows none.
@@ -18,13 +22,24 @@ final class MapTaps: NSObject, UIGestureRecognizerDelegate {
     private weak var map: SnowlightMapView?
     /// When the map last moved, on the clock that only moves forward.
     private let lastMoved: () -> Int64?
+    /// Told of a tap on a map that moved as the finger landed.
+    private let stopped: () -> Void
     private let tell: (MapPlace, Double) -> Void
-    /// Whether the map stood still as the last touch began.
+    /// When the last touch began, on the same clock, and whether the map stood still then.
+    private var touched: Int64 = 0
     private var wasStill = true
+    /// The last tap told of: when its touch began, and where on the view it was.
+    private var last: (touched: Int64, at: CGPoint)?
 
-    init(on map: SnowlightMapView, lastMoved: @escaping () -> Int64?, tell: @escaping (MapPlace, Double) -> Void) {
+    init(
+        on map: SnowlightMapView,
+        lastMoved: @escaping () -> Int64?,
+        stopped: @escaping () -> Void,
+        tell: @escaping (MapPlace, Double) -> Void
+    ) {
         self.map = map
         self.lastMoved = lastMoved
+        self.stopped = stopped
         self.tell = tell
         super.init()
         let tap = UITapGestureRecognizer(target: self, action: #selector(MapTaps.tapped(_:)))
@@ -40,15 +55,29 @@ final class MapTaps: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == UIGestureRecognizer.State.ended, wasStill, let map = map else {
+        guard recognizer.state == UIGestureRecognizer.State.ended, let map = map else {
             return
         }
-        let spot: CLLocationCoordinate2D = map.convert(recognizer.location(in: map), toCoordinateFrom: map)
+        guard wasStill else {
+            stopped()
+            return
+        }
+        let at: CGPoint = recognizer.location(in: map)
+        if let last = last {
+            let dx = Double(at.x - last.at.x)
+            let dy = Double(at.y - last.at.y)
+            if MapMarks.isSecond(touched: touched, before: last.touched, dx: dx, dy: dy) {
+                return
+            }
+        }
+        last = (touched: touched, at: at)
+        let spot: CLLocationCoordinate2D = map.convert(at, toCoordinateFrom: map)
         tell(MapPlace(lat: spot.latitude, lon: spot.longitude), map.zoomLevel)
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        wasStill = MapMarks.wasStill(touched: DeviceClock.forward(), moved: lastMoved())
+        touched = DeviceClock.forward()
+        wasStill = MapMarks.wasStill(touched: touched, moved: lastMoved())
         return true
     }
 }

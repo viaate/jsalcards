@@ -64,6 +64,10 @@
 // page has it stand by a tap where no school is, by leaving the page, and by whatever moves the map
 // there anyway: another window, the keyboard, another school. The same place said again leaves it be.
 //
+// The engine stops a flight at any touch of a map that a hand can move, so on the Map tab the camera a
+// flight goes to is kept until it is there (`flight`). A tap that found the map moving means no school, and
+// has the flight go on (`flyOn`); a hand that moves the map, or the app's next move, puts an end to it.
+//
 // What the picture tour needs from the map goes to it (Tour/Tour.swift): when the view is
 // made, when the camera is set, when the map has rendered and when it has gone idle.
 
@@ -149,12 +153,17 @@ final class MapHost {
             watch?.apply()
         }
         watch.map = map
-        let taps = MapTaps(on: map, lastMoved: { [weak watch] in watch?.movedAt }) { [weak self] spot, zoom in
-            guard let self = self, let model = self.watch.model else {
-                return
+        let taps = MapTaps(
+            on: map,
+            lastMoved: { [weak watch] in watch?.movedAt },
+            stopped: { [weak watch] in watch?.flyOn() },
+            tell: { [weak self] spot, zoom in
+                guard let self = self, let model = self.watch.model else {
+                    return
+                }
+                self.tapped?(spot, zoom, model)
             }
-            self.tapped?(spot, zoom, model)
-        }
+        )
         self.taps = taps
         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
         // before there was a delegate to hear it.
@@ -447,6 +456,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// When the camera last moved, by a hand, a glide after one or the app, on the clock that only
     /// moves forward; nil until it has.
     private(set) var movedAt: Int64?
+    /// On the Map tab, the camera the app's last flight goes to, until the map is there or a hand has moved
+    /// it: while there is one, the map flies there or a touch has stopped it on the way.
+    private var flight: MapView?
     /// Where the school of the open card is.
     private var ringed: MapPlace?
     /// What the live files put on the map.
@@ -606,9 +618,22 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return !isStill
     }
 
-    /// Sets the camera.
+    /// Sets the camera. The engine tells of a flight frame by frame, but not of a jump until it is over, so
+    /// the move is timed here too. And it ends the flight before this one, and tells of that, before it
+    /// starts: what is kept of this one is kept after.
     private func move(_ map: MLNMapView, to camera: MapView, animated: Bool) {
         map.setCenter(CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon), zoomLevel: camera.zoom, animated: animated)
+        movedAt = DeviceClock.forward()
+        flight = animated && place == MapHost.Place.tab ? camera : nil
+    }
+
+    /// Has the flight a touch has stopped go on to where it was going. Behind a panel the engine hears no
+    /// touch, and stops none.
+    func flyOn() {
+        guard let map = map, let camera = flight else {
+            return
+        }
+        move(map, to: camera, animated: mayFly)
     }
 
     /// The camera the map shows.
@@ -784,11 +809,19 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// While the camera moves, frame by frame.
     func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
         movedAt = DeviceClock.forward()
+        if MapHostWatch.byHand(reason) {
+            flight = nil
+        }
     }
 
-    /// When a gesture ends: the nearest allowed camera, if the map is not at it.
+    /// When a flight is over: it is there, unless the engine says that a touch, or the next move, stopped
+    /// it. And when a gesture ends: the nearest allowed camera, if the map is not at it.
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
-        guard MapHostWatch.byHand(reason), place == MapHost.Place.tab, let model = model else {
+        let byHand: Bool = MapHostWatch.byHand(reason)
+        if byHand || !reason.contains(MLNCameraChangeReason.transitionCancelled) {
+            flight = nil
+        }
+        guard byHand, place == MapHost.Place.tab, let model = model else {
             return
         }
         moved = true

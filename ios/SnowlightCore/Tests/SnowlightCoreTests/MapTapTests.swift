@@ -342,6 +342,16 @@ final class MapTapTests: XCTestCase {
         XCTAssertFalse(MapMarks.wasStill(touched: 5_000, moved: 5_000))
     }
 
+    /// The second tap of a double is no tap of its own, by the site's limits: under 500 milliseconds
+    /// after the first and under 30 points from it.
+    func testTheSecondOfADoubleTapIsNoTap() {
+        XCTAssertTrue(MapMarks.isSecond(touched: 5_200, before: 5_000, dx: 0, dy: 0))
+        XCTAssertTrue(MapMarks.isSecond(touched: 5_499, before: 5_000, dx: -17.9, dy: 24))
+        XCTAssertFalse(MapMarks.isSecond(touched: 5_500, before: 5_000, dx: 0, dy: 0))
+        XCTAssertFalse(MapMarks.isSecond(touched: 5_200, before: 5_000, dx: 18, dy: -24))
+        XCTAssertFalse(MapMarks.isSecond(touched: 4_900, before: 5_000, dx: 0, dy: 0))
+    }
+
     // The lights' schools ----------------------------------------------------------------------
 
     /// Each light carries its school's place in the directory, as the site's lit schools do.

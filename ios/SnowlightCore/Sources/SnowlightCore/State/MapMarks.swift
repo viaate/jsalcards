@@ -15,6 +15,10 @@ public enum MapMarks {
     /// How long the map must have stood still before a touch may be a tap, in milliseconds: one that
     /// stops the map while it still glides after a drag is the end of the drag.
     static let stillFor: Int64 = 100
+    /// A touch this soon after the last tap's, in milliseconds, and this near it, in points, is the second
+    /// of a double tap: the site's own limits (school-taps.ts `DOUBLE_TAP_MS`, `DOUBLE_TAP_PX`).
+    static let doubleFor: Int64 = 500
+    static let doubleWithin = 30.0
 
     /// A light's radius by zoom, its white ring in it.
     static let light: [(zoom: Double, radius: Double)] = [(2, 0.9), (4, 1.5), (6, 2.6), (8, 4.7), (9, 5.625), (12, 8.2), (16, 10.2)]
@@ -50,5 +54,13 @@ public enum MapMarks {
             return true
         }
         return touched - last >= stillFor
+    }
+
+    /// Whether a tap is the second of a double, which means nothing of its own: the first has done what
+    /// it does, and the map under the finger may be another (the site's `secondOf`). Its touch began at
+    /// `touched` and the last tap's at `before`, on the same clock; `dx` and `dy` are from there to here.
+    public static func isSecond(touched: Int64, before: Int64, dx: Double, dy: Double) -> Bool {
+        let since = touched - before
+        return since >= 0 && since < doubleFor && (dx * dx + dy * dy).squareRoot() < doubleWithin
     }
 }
