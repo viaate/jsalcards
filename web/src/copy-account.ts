@@ -305,7 +305,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     counts: {
       live_winter:
         'Winter weather: a closing or delay counts only on a day with a winter alert or snow or ice in the forecast, beside every day that stayed open. This is what a weather forecast can call.',
-      live: 'Every closing: a closing or delay counts on any school day, also with no winter weather in the forecast. A closing listed for another reason, such as a flood or a power cut, counts neither way, but most lists give no reason, so some closings here follow a flood, a storm or fog, which no weather forecast can see.',
+      live: 'Every closing: a closing or delay counts on any school day the boards score, also with no winter weather in the forecast. A closing listed for another reason, such as a flood or a power cut, counts neither way, but most lists give no reason, so some closings here follow a flood, a storm or fog, which no weather forecast can see.',
       backtest:
         'Past winters: the archive’s own chance, not the chance we serve today, on the storm mornings the archive read.',
     },
@@ -336,7 +336,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     mean: 'Mean chance',
     /** The scores table's rows as score.py counts them (score.calls: a call is a chance of 50% or more). */
     rowsRule:
-      'Each day is scored twice, once at each issue: the evening before, at 10 PM ET (11 PM ET while clocks are on daylight time), and the morning of, at 6 AM ET (7 AM ET on daylight time), with each side’s chance as it stood then, so a closing counts at both. Closings caught at 50%: of the closings, the share whose chance was 50% or more. Calls at 50% that closed: of the chances of 50% or more, the share whose day closed. Calls at 50% that stayed open: those whose day did not close, counted in the unit picked. Ranking: of every closing paired with a day that stayed open, the share where the closing had the higher chance, ties counting half. Brier score: the mean squared gap between each chance and what happened. Log loss: the same gap, read so that a confident miss costs far more.',
+      'Each day is scored once per issue: the evening before, at 10 PM ET (11 PM ET while clocks are on daylight time), and the morning of, at 6 AM ET (7 AM ET on daylight time), with each side’s chance as it stood then, so a closing can count at both. Closings caught at 50%: of the closings, the share whose chance was 50% or more. Calls at 50% that closed: of the chances of 50% or more, the share whose day closed. Calls at 50% that stayed open: those whose day did not close, counted in the unit picked. Ranking: of every closing paired with a day that stayed open, the share where the closing had the higher chance, ties counting half. Brier score: the mean squared gap between each chance and what happened. Log loss: the same gap, read so that a confident miss costs far more.',
     weight: 'Schools',
     rows: 'Rows',
     days: 'Days',

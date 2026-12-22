@@ -158,6 +158,8 @@ describe('what the tab says each board and score counts', () => {
     expect(copy.live).toBe('Since launch, every closing');
     // Every closing holds closings no weather forecast can see; the winter board does not.
     expect(copy.counts.live).toContain('no winter weather');
+    // Not every school day: the planned days off are left out of both live boards (copy.intro).
+    expect(copy.counts.live).toContain('on any school day the boards score,');
     // A closing listed for a reason other than winter weather counts neither way (truth.py).
     expect(copy.counts.live).toContain('counts neither way');
     expect(copy.counts.live_winter).toContain('winter alert or snow or ice');
@@ -183,6 +185,9 @@ describe('what the tab says each board and score counts', () => {
     for (const name of [copy.caught, copy.precision, copy.falseAlarms]) {
       expect(copy.rowsRule).toContain(`${name}: `);
     }
+    // Once per issue, not twice: a day whose other issue was skipped is scored at one alone.
+    expect(copy.rowsRule).toMatch(/^Each day is scored once per issue: /u);
+    expect(copy.rowsRule).toContain('so a closing can count at both.');
     expect(copy.rowsRule).toContain('50% or more');
     expect(copy.rowsRule).toContain('10 PM ET (11 PM ET while clocks are on daylight time)');
     expect(copy.rowsRule).toContain('6 AM ET (7 AM ET on daylight time)');

@@ -319,8 +319,9 @@ competitor gains most, the day-by-day table, and the worst misses. The buttons a
 winter weather" (the winter-weather board), "Since launch, every closing" (the live board) and "Past
 winters, the archive's chance" (the archive's), each with a line under them saying what it counts.
 The tab opens on the winter-weather board when it has rows, as winter weather is the question our
-chance answers, with the board of every closing one click away: that board also counts closings on
-days with no winter weather (after a flood, a storm or fog), which no weather forecast can see
+chance answers, with the board of every closing one click away: that board counts a closing on any
+school day the boards score (the planned days off are left out of both), so also on days with no
+winter weather (after a flood, a storm or fog), which no weather forecast can see
 (`competitor.openingBoard`; with no winter rows it opens on every closing, or on the past winters
 when neither live board has rows, as before; a board the admin picked stays picked across a refresh
 while it has rows). The past winters' lines say that our side there is the archive's chance, the
@@ -330,11 +331,12 @@ forecast; split by winter, each past winter shows what its fit was trained on, a
 flagged. "School-days, a closing or a delay" scores our chance of either against the competitor's
 one number, whose bands mix delays and closings. The calibration table is of the unit picked.
 
-A line under the scores table says what its rows count, as `score.py` does: each day is scored
-twice, once at each issue: the evening before (03:00 UTC: 10 PM Eastern, or 11 PM while Eastern
-clocks are on daylight time, as from mid-March and in launch week) and the morning of (11:00 UTC: 6
-AM Eastern, or 7 AM on daylight time), with each side's chance as it stood then (ours the last
-published file at or before it), so a closing counts at both; **closings caught at 50%** is the
+A line under the scores table says what its rows count, as `score.py` does: each day is scored once
+per issue: the evening before (03:00 UTC: 10 PM Eastern, or 11 PM while Eastern clocks are on
+daylight time, as from mid-March and in launch week) and the morning of (11:00 UTC: 6 AM Eastern, or
+7 AM on daylight time), with each side's chance as it stood then (ours the last published file at or
+before it), so a closing can count at both (an issue recorded as skipped is not scored, and that day
+is scored at the other alone); **closings caught at 50%** is the
 share of the closings (by the unit's weight) whose chance was 50% or more (`score.calls`,
 `score.THRESHOLD`); **calls at 50% that closed** the share of the chances of 50% or more whose
 district closed; **calls at 50% that stayed open** the weight of those that did not (open or
