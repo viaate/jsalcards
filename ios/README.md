@@ -1411,12 +1411,13 @@ file out of form is refused whole and asked for again.
   Where five are and another is made the home school, on a tapped school's card, in Search or on Pick,
   one makes room for it: one that is no longer listed (of several, the last in the list), else the last
   one. My School, which each of those taps leads to, says so at its top, scrolled to its first line, and
-  VoiceOver says it: "You can save 5 schools, so Synthetic Middle School B was taken off." ("one" where
-  no name was kept with it). The line goes by itself as the page is left, as the app goes behind another
-  and with the next change made to the list (`SchoolStore.takenOff`), and is kept nowhere. In Settings
-  every school that can be made home is one of the five, so nobody leaves there. Where the list is full, a
-  school that is only to be saved is not offered to be: no "Add a school" in Search or Settings, and no
-  "Save this school" on a card.
+  VoiceOver is given it a second after the page has come, since what it reads of a new page cuts off a
+  line said before (no Mac job hears it: a check by hand, on a phone): "You can save 5 schools, so
+  Synthetic Middle School B was taken off." ("one" where no name was kept with it). The line goes by
+  itself as the page is left, as the app goes behind another and with the next change made to the list
+  (`SchoolStore.takenOff`), and is kept nowhere. In Settings every school that can be made home is one of
+  the five, so nobody leaves there. Where the list is full, a school that is only to be saved is not
+  offered to be: no "Add a school" in Search or Settings, and no "Save this school" on a card.
 - **One search field.** Whose it is depends on the phone, never on how it is held
   (`Shell/SearchTab.swift`, `ownsField`): on every other iPhone it is the system's, and on an iPhone
   Duo, closed and open, the app's own, in one place of the code. The system keeps its field in its

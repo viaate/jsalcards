@@ -84,9 +84,19 @@ struct MySchoolScreen: View {
         .environment(\.pageStart, start)
         // Said where it is looked for: at the page's top, however far down the page was, and aloud.
         .onChange(of: takenOff, initial: true) {
-            if let line = takenOff {
+            if takenOff != nil {
                 showsWhy = false
                 start += 1
+            }
+        }
+        // Aloud a moment after the page has come: VoiceOver then reads what it finds on it, and a line said
+        // before that is cut off by it. Left sooner, the page says nothing: the line is gone from it too.
+        .task(id: takenOff) {
+            guard let line = takenOff else {
+                return
+            }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled {
                 sayAloud(line)
             }
         }
