@@ -56,6 +56,9 @@ struct MySchoolScreen: View {
     /// How far the page is scrolled, and its Why page, kept over a fold.
     @State private var kept = KeptScroll()
     @State private var keptWhy = KeptScroll()
+    /// Whether the page of a school is open over the tabs (Schools/SchoolPageSheet.swift): Why makes way
+    /// for it.
+    @Environment(\.schoolPageIsOpen) private var schoolPageIsOpen
     /// Whether the chance's Why page is open.
     @State private var showsWhy = false
     /// True once the Why page that covers the screen has the room for the panel to float: the cover
@@ -105,6 +108,11 @@ struct MySchoolScreen: View {
                 showsWhy = false
             }
         }
+        .onChange(of: schoolPageIsOpen) {
+            if schoolPageIsOpen {
+                showsWhy = false
+            }
+        }
         #if DEBUG
         .task {
             if Tour.opensWhy {
@@ -139,7 +147,7 @@ struct MySchoolScreen: View {
     }
 
     private func drawn(place: PanelPlace, shape: PanelShape, size: CGSize, insets: EdgeInsets) -> some View {
-        let why: ChanceDetails.Why? = showsWhy ? model.leadingChance?.details?.why : nil
+        let why: ChanceDetails.Why? = showsWhy && !schoolPageIsOpen ? model.leadingChance?.details?.why : nil
         let pushed: ChanceDetails.Why? = place.floating == nil ? nil : why
         return ZStack(alignment: .topLeading) {
             PanelStage(
@@ -188,7 +196,7 @@ struct MySchoolScreen: View {
     /// fold takes the cover away without closing the page.
     private func covers(floating: Bool) -> Binding<Bool> {
         Binding(
-            get: { showsWhy && !floating && !whyMoves },
+            get: { showsWhy && !schoolPageIsOpen && !floating && !whyMoves },
             set: { shown in
                 if !shown && !floating && !whyMoves {
                     showsWhy = false
