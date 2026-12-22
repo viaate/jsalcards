@@ -33,7 +33,12 @@ import Foundation
 //     nothing it is not about: a live file is taken whenever it is newer, whichever read brought
 //     it; a record is taken only for the school now shown;
 //   - a read still on its way past its timeout, on either clock (a night in the background),
-//     is given up and asked for again when due.
+//     is given up and asked for again when due;
+//   - the system may end a read on its way when the app is put away. One for something never
+//     had, begun before the app left the front and brought to nothing since, says nothing of the
+//     network: it is no try, and starts over the moment the app is in front (the app's rule), so
+//     a person who opens the app, puts it away and comes back is not told the data cannot be
+//     reached before it was asked for again.
 //
 // Memory only (LR-7).
 
@@ -152,6 +157,8 @@ public struct LiveRun {
     private struct OnWay: Equatable {
         let ask: LiveAsk
         let began: LiveMoment
+        /// Whether the app has left the front since it began.
+        var wasAway = false
     }
 
     /// A wait since a moment.
@@ -179,9 +186,11 @@ public struct LiveRun {
     private var index: DetailsIndex?
     private var recordHeld: SchoolRecord?
     private var recordOnWay: OnWay?
-    /// Whether a try for the record of the school shown has ended, with it or without: from then
-    /// on every list is read anew.
+    /// Whether a try for the record of the school shown has ended, with it or without.
     private var recordTried = false
+    /// Whether the list is to be read anew: a list the kit kept, or has on its way, will do only
+    /// for a school's first try, never after a failure, a change or a read given up.
+    private var listAnew = false
     /// The tries that brought nothing since the last that did, and the wait before the next.
     private var recordFailures = 0
     private var recordNext: Wait?
@@ -232,6 +241,7 @@ public struct LiveRun {
         stale = false
         staleFor = []
         recordTried = false
+        listAnew = false
         recordFailures = 0
         recordNext = nil
         // The list and the index are no school's own: a read of one goes on. A shard is.
@@ -246,6 +256,12 @@ public struct LiveRun {
         inFront = now
         if returns {
             startAgain(givingUp: false)
+        }
+        if !now {
+            for file in LiveFile.allCases {
+                onWay[file]?.wasAway = true
+            }
+            recordOnWay?.wasAway = true
         }
     }
 
@@ -278,10 +294,27 @@ public struct LiveRun {
         if recordHeld == nil, !gone {
             recordFailures = 0
             recordNext = nil
-            if givingUp {
-                recordOnWay = nil
+            if givingUp, recordOnWay != nil {
+                recordStartsOver()
             }
         }
+    }
+
+    /// A read of a live file never had, cut off while the app was away, is no try: it is owed
+    /// again at once, and the screen waits for that one as it did for this.
+    private mutating func startsOver(_ file: LiveFile) {
+        onWay[file] = nil
+        schedule.end(file, ReadEnd.failed)
+        schedule.owe(file)
+        hold.startOver(file)
+    }
+
+    /// The same for a read for the record: the try starts over from the list, read anew.
+    private mutating func recordStartsOver() {
+        recordOnWay = nil
+        list = nil
+        index = nil
+        listAnew = true
     }
 
     /// A read ended. True where the tag its host gave the file now stands for the file held:
@@ -293,12 +326,16 @@ public struct LiveRun {
         }
         // A late answer for the record is no answer: another read is on its way, or none is
         // wanted. (One that brought a list or an index is asked for again: it is small.)
-        guard recordOnWay?.ask.ticket == ask.ticket else {
+        guard let read = recordOnWay, read.ask.ticket == ask.ticket else {
             return false
         }
         recordOnWay = nil
         guard case .brought(let brought) = end else {
-            recordFailed(at: now)
+            if read.wasAway {
+                recordStartsOver()
+            } else {
+                recordFailed(at: now)
+            }
             return false
         }
         took(brought.what, for: ask.part, at: now)
@@ -333,6 +370,10 @@ public struct LiveRun {
         }
         if how == ReadEnd.newer {
             lookForEdition()
+        }
+        if asked, how == ReadEnd.failed, !has(file), onWay[file]?.wasAway == true {
+            startsOver(file)
+            return false
         }
         if asked || has(file) {
             close(file, how, asked: asked, at: now)
@@ -379,6 +420,7 @@ public struct LiveRun {
     private mutating func waitForRecord(at now: LiveMoment) {
         list = nil
         index = nil
+        listAnew = true
         let first = recordHeld == nil ? LiveRun.recordWait : LiveRun.editionWait
         let most = recordHeld == nil ? LiveRun.recordWaitMost : LiveRun.editionWaitMost
         var ms = first
@@ -427,6 +469,7 @@ public struct LiveRun {
             recordHeld = record
             gone = false
             recordTried = true
+            listAnew = true
             recordNext = nil
             if !lookForEdition(), stale {
                 // Read again for every directory a live file is of, and one is still another:
@@ -441,6 +484,7 @@ public struct LiveRun {
     /// The directory has no such school: the record held, if any, was of an older one.
     private mutating func recordGone(at now: LiveMoment) {
         recordTried = true
+        listAnew = true
         recordHeld = nil
         gone = true
         stale = false
@@ -490,8 +534,7 @@ public struct LiveRun {
         if index == nil, let named = list?.detailsIndex {
             return (LiveAsk.Part.index, LiveSource.site(named))
         }
-        // A list the kit kept will do for a first try, never for one after a failure or a change.
-        return (LiveAsk.Part.list, LiveSource.files(again: recordTried))
+        return (LiveAsk.Part.list, LiveSource.files(again: listAnew))
     }
 
     // The step ----------------------------------------------------------------------------------
@@ -508,12 +551,20 @@ public struct LiveRun {
     private mutating func begin(at now: LiveMoment) -> [LiveAsk] {
         for file in LiveFile.allCases {
             if let read = onWay[file], left(of: read, at: now) == 0 {
-                close(file, ReadEnd.failed, asked: true, at: now)
+                if read.wasAway, !has(file) {
+                    startsOver(file)
+                } else {
+                    close(file, ReadEnd.failed, asked: true, at: now)
+                }
             }
         }
         if let read = recordOnWay, left(of: read, at: now) == 0 {
             recordOnWay = nil
-            recordFailed(at: now)
+            if read.wasAway {
+                recordStartsOver()
+            } else {
+                recordFailed(at: now)
+            }
         }
         guard inFront, let wanted = school else {
             return []

@@ -80,6 +80,8 @@ final class LiveRunTests: XCTestCase {
         /// What `ended` said of each file's last answer.
         private(set) var stands: [String: Bool] = [:]
         private(set) var steps = 0
+        /// How many steps' screens said the data cannot be reached.
+        private(set) var cantReach = 0
 
         var moment: LiveMoment {
             return LiveMoment(wall: wallFrom + now, monotonic: now)
@@ -117,6 +119,9 @@ final class LiveRunTests: XCTestCase {
         func look() {
             steps += 1
             step = run.step(at: moment, zone: LiveRunTests.newYork)
+            if case .cantReach = step.model?.lead {
+                cantReach += 1
+            }
             for ask in step.asks {
                 let name = World.name(of: ask)
                 asked.append((name, now))
@@ -440,6 +445,77 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.asked.count, before)
         world.run(until: 60_000)
         XCTAssertEqual(world.times("closings"), [0, 60_000])
+    }
+
+    /// Opened and put away before anything came: the reads cut off while the app was away, ended
+    /// by the system or only past their time, are no tries. Back in front everything is asked for
+    /// at once, the screen shows what is coming, and never that the data cannot be reached.
+    func testReadsCutOffWhileTheAppWasAwayStartOver() throws {
+        for (says, forward) in [(Reply.Says.nothing, true), (.nothing, false), (.never, true), (.never, false)] {
+            // The live files on their way with the list, the index, or the shard of the record.
+            for (left, part) in [(50, "list again"), (150, "list again"), (250, "list again")] as [(Int64, String)] {
+                let world = try closedWorld()
+                let whole = world.replies
+                for name in ["closings", "predictions", "season"] {
+                    world.replies[name] = Reply(after: 400, says: says)
+                }
+                for (name, began) in [("list", 0), ("index", 100), ("shard 000000000002", 200)] as [(String, Int64)] where began <= left && left < began + 100 {
+                    world.replies[name] = Reply(after: 400, says: says)
+                }
+                world.run.show(try school("000000000002"))
+                world.run.front(true)
+                world.run(until: left)
+                world.run.front(false)
+                // Awake a moment more, in which the system ends what it ends; then asleep.
+                world.run(until: 1_000)
+                world.sleep(3_600_000, forward: forward)
+                world.replies = whole
+                let before = world.asked.count
+                world.run.front(true)
+                world.look()
+                XCTAssertEqual(world.asked.dropFirst(before).map { $0.name }, ["closings", "predictions", "season", part], "\(says) \(left)")
+                XCTAssertEqual(world.step.model?.lead, .loading)
+                world.run(until: world.now + 1_000)
+                XCTAssertEqual(world.step.model?.posted?.status, .closed)
+                XCTAssertEqual(world.cantReach, 0)
+            }
+        }
+        // One cut off is let start over once: back in front with no network, the next failure counts.
+        let world = try closedWorld()
+        world.replies = [:]
+        world.run.show(try school("000000000002"))
+        world.run.front(true)
+        world.look()
+        world.run.front(false)
+        world.run.front(true)
+        world.run(until: 99)
+        XCTAssertEqual(world.asked.count, 4, "nothing is asked for twice while its read is on its way")
+        world.run(until: 100)
+        XCTAssertEqual(world.asked.dropFirst(4).map { $0.name }, ["closings", "predictions", "season", "list again"])
+        XCTAssertEqual(world.step.model?.lead, .loading)
+        world.run(until: 200)
+        XCTAssertTrue(isCantReach(world.step.model))
+        world.run(until: 1_199)
+        XCTAssertEqual(world.asked.count, 8)
+    }
+
+    /// The phone back online while the first list is on its way: that read may hang on the lost
+    /// connection, so another is asked for that does not wait for it.
+    func testBackOnlineTheListIsNotWaitedForOnTheLostConnection() throws {
+        let world = try closedWorld()
+        world.replies["list"] = Reply(says: .never)
+        world.run.show(try school("000000000002"))
+        world.run.front(true)
+        world.run(until: 500)
+        world.run.online(false)
+        world.run(until: 1_000)
+        XCTAssertEqual(world.times("list"), [0])
+        world.replies["list"] = Reply(says: .file(list()))
+        world.run.online(true)
+        world.run(until: 1_300)
+        XCTAssertEqual(world.times("list again"), [1_000])
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        XCTAssertEqual(world.cantReach, 0)
     }
 
     /// Opened with no network: the screen cannot reach its data and says so, and the moment the

@@ -22,7 +22,8 @@ enum PhoneOnline {
             continuation.onTermination = { _ in
                 monitor.cancel()
             }
-            monitor.start(queue: DispatchQueue.global(qos: .utility))
+            // A queue that takes one change after another: the last word heard is the last said.
+            monitor.start(queue: DispatchQueue.main)
         }
     }
 }

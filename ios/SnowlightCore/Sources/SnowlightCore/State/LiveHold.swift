@@ -80,6 +80,14 @@ struct LiveHold: Equatable {
         }
     }
 
+    /// A file's first read was cut off while the app was away (State/LiveRun.swift): the next
+    /// one is its first, and its timeout is counted anew. One that had ended stays ended.
+    mutating func startOver(_ file: LiveFile) {
+        if !firstEnded.contains(file) {
+            firstBegan[file] = nil
+        }
+    }
+
     /// A read of a file ended, whatever it brought: the file (taken first, with `take`), a
     /// 304, a 429, a failure, or the read given up after its timeout.
     mutating func ended(_ file: LiveFile) {

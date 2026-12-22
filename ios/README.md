@@ -160,7 +160,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 270 today: 269 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 272 today: 271 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
@@ -1247,6 +1247,9 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 - After a night in the background every file is due at once, by whichever of the two clocks
   counted the night; a read that was on its way is given up. The day shown is the clock's own, so
   yesterday's closing is never said of today. A clock set back holds no read off.
+- The system may end a read when the app is put away. One for something never had is then no
+  try: it starts over the moment the app is back in front, and the screen shows what is coming
+  meanwhile, not that the data cannot be reached.
 - When the school is changed, a late answer for the one before changes nothing.
 - When a live file comes from another edition of the directory than the school's record, the list
   and the record are read again at once, and while the site still serves the old edition, one,
@@ -1275,7 +1278,7 @@ SDK. What only a phone proves: the path monitor and the return from the backgrou
 ## The live files and the phone's clocks (route step 3)
 
 Step 3 of the route to the owner's phone put in the kit the two files real data comes
-through. Step 11 wired them ("My School, live (route steps 7 and 11)" below).
+through. Step 11 wired them ("My School, live (route steps 7 and 11)" above).
 
 | File | What it does | Held by |
 |---|---|---|
@@ -1666,7 +1669,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 270 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 272 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

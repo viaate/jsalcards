@@ -11,8 +11,9 @@
 // site is which of its files is read: the details shard a school is in, which holds 256 schools.
 //
 // The list is kept in memory for the run of the app and handed to every caller. It is read
-// again when a caller asks for one read now (LiveRun: an edition change, or a try that failed),
-// and after a file it named could not be read, since a newer deploy may have replaced that file.
+// again when a caller asks for one read now (LiveRun: an edition change, or a try that failed or
+// was given up), and after a file it named could not be read, since a newer deploy may have
+// replaced that file.
 //
 // Made once, by the root view (tools/check-ios.mjs, rule net.caller).
 
@@ -23,7 +24,7 @@ actor SiteFetcher {
     private let session: URLSession
     /// The last list read, for the run of the app.
     private var kept: SiteFiles?
-    /// A read of the list on its way, which every asker meanwhile gets.
+    /// The last read of the list, while it is on its way.
     private var reading: Task<SiteFiles?, Never>?
 
     init() {
@@ -42,20 +43,25 @@ actor SiteFetcher {
     }
 
     /// The site's list: the one kept, or one read now where there is none or `again` asks for
-    /// it; nil where the read brought none.
+    /// it (a read of its own then, never one already on its way, which may hang); nil where the
+    /// read brought none.
     func files(again: Bool = false) async -> SiteFiles? {
-        if !again, let files = kept {
-            return files
-        }
-        if let onItsWay = reading {
-            return await onItsWay.value
+        if !again {
+            if let files = kept {
+                return files
+            }
+            if let onItsWay = reading {
+                return await onItsWay.value
+            }
         }
         let task = Task<SiteFiles?, Never> {
             await self.readList()
         }
         reading = task
         let files = await task.value
-        reading = nil
+        if reading == task {
+            reading = nil
+        }
         return files
     }
 
