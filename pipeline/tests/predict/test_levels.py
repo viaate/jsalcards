@@ -23,10 +23,12 @@ from snowlight.predict import anchor as an
 from snowlight.predict import forecast_adjust as fa
 from snowlight.predict import learn, serve, trial_serve
 from snowlight.predict.anchor_labels import earlier_anchor, serving_anchor
+from snowlight.predict.artifact import SITUATION_KEYS, Learned, LiveCounts
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.exposure import CLASSES
 from snowlight.predict.forecast_values import NO_FORECASTS, Forecasts
 from snowlight.predict.opens import SaidOpen
+from snowlight.predict.publish import State
 from snowlight.predict.serve import (
     SITUATION_POSITION,
     ServeModel,
@@ -53,11 +55,11 @@ def _anchor(config: PredictConfig, labels: an.LiveLabels = an.NO_LABELS) -> an.A
     return replace(found, climate=NATION, adjust=SETTINGS)
 
 
-def _new(config: PredictConfig = ON) -> ServeModel:
+def _new(config: PredictConfig = ON, learned: Learned | None = None) -> ServeModel:
     """The model a pass serves now: with its model at the earlier levels."""
     anchor = _anchor(config)
     built, why = learn.serving_model(
-        world.directory(), world.model(), None, config, lambda _x, _y: None, anchor=anchor,
+        world.directory(), world.model(), learned, config, lambda _x, _y: None, anchor=anchor,
         earlier=earlier_anchor(config, world.model(), anchor),
     )  # fmt: skip
     assert why is None
@@ -66,11 +68,12 @@ def _new(config: PredictConfig = ON) -> ServeModel:
     return built
 
 
-def _old(config: PredictConfig = BEFORE) -> ServeModel:
+def _old(config: PredictConfig = BEFORE, learned: Learned | None = None) -> ServeModel:
     """The model the config before Dec 22, 2026 built."""
     built = build_model(
-        world.directory(), world.model(), config, lambda _x, _y: None, anchor=_anchor(config)
-    )
+        world.directory(), world.model(), config, lambda _x, _y: None, learned,
+        anchor=_anchor(config),
+    )  # fmt: skip
     assert built.earlier_model is None
     return built
 
@@ -221,9 +224,48 @@ def test_no_day_with_no_alert_moves_in_any_field(
     assert capped  # so the second model is what holds them
 
 
-def test_an_alert_day_starts_higher_and_a_day_with_no_alert_is_never_over_it(
+def test_no_day_with_no_alert_moves_under_a_learned_file_either() -> None:
+    # A learned file's rates serve in both models: the second one is built from it too, so a
+    # no-alert day's rise still starts from the chance the file shows.
+    calm = SITUATION_POSITION["none"]
+
+    def only(count: int) -> tuple[int, ...]:
+        return tuple(count if k == calm else 0 for k in range(len(SITUATION_KEYS)))
+
+    live = LiveCounts(y=only(20), n=only(200), yd=only(0), nd=only(180))
+    days = tuple(date(2025, 12, 31) - timedelta(days=n) for n in range(29, -1, -1))
+    learned = Learned(
+        schema_version=1,
+        archive_sha256="c" * 64,
+        through=days[-1],
+        labeled_days=len(days) * len(world.DISTRICTS),
+        anchored=("none",),
+        live=dict.fromkeys(world.DISTRICTS, live),
+        records={},
+        check={},
+        made_at=world.utc("2026-01-06T09:00:00"),
+        days=days,
+    )
+    new, old, none = (
+        _new(learned=learned),
+        _old(learned=learned),
+        _classes(*[WeatherClass.NONE] * 5),
+    )
+    assert not np.array_equal(new.p[:, calm], _new().p[:, calm])  # the file moved these days
+    raised = 0
+    for reads in (_reads((6.0,) * 5), _reads((0.6, 1.2, 3.0, 5.0, 12.0)), NO_FORECASTS):
+        now, then = _file(new, none, forecasts=reads), _file(old, none, forecasts=reads)
+        assert now.to_json_bytes() == then.to_json_bytes()
+        raised += now.to_json_bytes() != _file(new, none, forecasts=NO_FORECASTS).to_json_bytes()
+    assert raised == 2
+
+
+def test_an_alert_day_starts_higher_and_in_this_world_no_day_with_no_alert_is_over_it(
     new: ServeModel, old: ServeModel
 ) -> None:
+    # Every district here has a usual snow for its advisory days. Where one has none at the new
+    # levels (a few of the nation's), its advisory day stays at its class level and a no-alert day
+    # with much snow can be over it: docs/predict.md, "The levels of Dec 22".
     for inches in (0.0, 1.0, 3.0, 8.0):
         reads = _reads((inches,) * 5)
         advisory = _file(new, _classes(*[WeatherClass.ADVISORY] * 5), forecasts=reads)
@@ -278,23 +320,24 @@ def test_a_day_off_missouri_s_record_reads_its_class_level_in_both() -> None:
 def _next(
     story: Callable[[int], Forecasts], passes: int, new: ServeModel, old: ServeModel
 ) -> tuple[list[dict[tuple[int, date], int]], list[dict[tuple[int, date], int]]]:
-    """``passes`` passes of the code now (its state kept as JSON between them, as a run and a
-    restart do) and of the config before, each on its own last file: the A that C reads in the
+    """``passes`` passes of the code now (its private state kept as JSON between them, as a run
+    and a restart do) and of the config before, each on its own last file: the A that C reads in the
     first, A in the second."""
     classes = _classes(*[WeatherClass.ADVISORY] * 4, WeatherClass.SNOW_WARNING)
     mine: list[dict[tuple[int, date], int]] = []
     theirs: list[dict[tuple[int, date], int]] = []
     last_new: PredictionsFile | None = None
     last_old: PredictionsFile | None = None
-    state: dict[str, object] = {}
+    state = State()
     for n in range(passes):
         at = AT + timedelta(minutes=30 * n)
-        kept = trial_serve.kept_reads(json.loads(json.dumps(state)), new.directory.stamp)
+        state = State.from_json(json.loads(json.dumps(state.as_json())))
+        kept = trial_serve.kept_reads(state.trial_reads, new.directory.stamp)
         reads = TrialReads(kept=kept)
         last_new = _file(new, classes, at=at, forecasts=story(n), last=last_new, reads=reads,
                          standing=NEW_STAMP)  # fmt: skip
         last_old = _file(old, classes, at=at, forecasts=story(n), last=last_old)
-        state = trial_serve.kept_state(reads, last_new.directory)
+        state.trial_reads = trial_serve.kept_state(reads, last_new.directory)
         mine.append(dict(reads.a))
         theirs.append(_a(last_old))
     return mine, theirs
@@ -314,7 +357,10 @@ def test_a_pass_whose_read_fails_keeps_the_a_that_c_reads(new: ServeModel, old: 
     _file(new, classes, at=AT + timedelta(minutes=30), forecasts=NO_FORECASTS, last=last,
           reads=lost, standing=NEW_STAMP)  # fmt: skip
     assert lost.a != alone[0]
-    assert lost.a[(1, DAYS[0])] == 39  # the record's own level, never the published chance
+    published = _a(last)
+    for i in (1, 2, 3):  # the record's own level, never the chance the last file published
+        assert lost.a[(i, DAYS[0])] == lost.a[(i, DAYS[1])] == 39
+    assert [published[(i, DAYS[0])] != 39 for i in (2, 3)] == [True, True]
 
 
 def test_the_first_pass_at_the_new_levels_keeps_the_old_file_s_lines_for_c(

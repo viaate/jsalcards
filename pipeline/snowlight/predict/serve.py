@@ -224,6 +224,13 @@ class TrialReads:
     """Made: why none could be made (the trial is then off for the run)."""
 
 
+class EarlierModelError(Exception):
+    """The model at the earlier levels (:attr:`ServeModel.earlier_model`) failed on a no-alert
+    day: the pass drops it and makes the whole file again on the served model alone
+    (:meth:`ServeModel.drop_earlier`), so no file holds no-alert days of both. Its text is the
+    failure's type."""
+
+
 class OutlookLines(Protocol):
     """The outlook's chances and lines a file carries (S7-F,
     :class:`snowlight.predict.outlook_serve.Chances`): by (district, day index)."""
@@ -611,8 +618,14 @@ class ServeModel:
     class) and the A that C, the trial, reads (:class:`TrialReads`). ``None``: no other levels
     are kept (this model serves them), or that model did not build (``earlier_error``)."""
     earlier_error: str | None = None
-    """Why ``earlier_model`` did not build: no A that C reads is known then (the trial is off
-    for the run) and the no-alert days take this model's cap."""
+    """Why ``earlier_model`` did not build, or was dropped (:meth:`drop_earlier`): no A that C
+    reads is known then (the trial is off for the run) and the no-alert days take this model's
+    cap."""
+
+    def drop_earlier(self, why: str) -> None:
+        """Serve without ``earlier_model`` from here on, as where it did not build: it failed on
+        a no-alert day (:class:`EarlierModelError`), ``why`` the exception's type."""
+        self.earlier_model, self.earlier_error = None, why
 
     @property
     def coverage(self) -> float:
@@ -2290,7 +2303,9 @@ def _calm_model(model: ServeModel, index: int, day: date) -> ServeModel:
     """The model a district's no-alert day is worked out on: the one at the earlier levels
     (:attr:`ServeModel.earlier_model`), or the day's own where its national check fails: the
     forecast is then out of every chance, no-alert days included, so none rises over an alert day
-    held at its class level."""
+    held at its class level. A district the served model alone holds at its class levels (its own
+    ``district_max``) is not: its no-alert day still rises, over its advisory day on much snow
+    (3 districts, and 7 more by a point: docs/predict.md, "The levels of Dec 22")."""
     serving = _on_day(model, index, day)
     check = serving.adjust_check
     if model.earlier_model is None or (check is not None and check.failing):
@@ -2436,6 +2451,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
 
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
+        EarlierModelError: the model at the earlier levels failed on a no-alert day.
         TrialReadError: a served ``trial`` where a reader of A fell back on the last file's
             trial steps (:mod:`snowlight.predict.trial_guard`): the pass serves A's ladder.
     """
@@ -2541,10 +2557,15 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             and line is None
             and weather is WeatherClass.NONE
         ):
-            moved_by, forecast_read = _no_alert(
-                _calm_model(of, index, day),
-                index, k, day, forecasts, situation, kept_now, record,
-            )  # fmt: skip
+            calm = _calm_model(of, index, day)
+            try:
+                moved_by, forecast_read = _no_alert(
+                    calm, index, k, day, forecasts, situation, kept_now, record
+                )
+            except Exception as error:
+                if calm is serving:
+                    raise  # the served model itself: as before there were two
+                raise EarlierModelError(type(error).__name__) from error
         if line is None and (not adjust or not fit.reasons):
             # The forecast is out of every chance: why, by the same order (fc 1: to fit).
             read = left_out(serving, index, k, situation, adjust=adjust)
@@ -3132,8 +3153,10 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
     """A no-alert day's chance with the forecast snow (the snow-follow switch, A-F1c:
     :func:`snowlight.predict.forecast_adjust.no_alert_chance`), from the read :func:`_adjusted`
     takes (the pass's newest before the class snapshot, the snapshot's from then on), never over
-    the same district's chance as an advisory day (``advisory_after`` after a day off) with the
-    same read (:func:`_adjusted`, which writes nothing here), at the class's level
+    ``model``'s chance of the same district as an advisory day (``advisory_after`` after a day off)
+    with the same read (:func:`_adjusted`, which writes nothing here; the pass gives the model at
+    the earlier levels, whose advisory day is not the served one: :func:`_calm_model`), at the
+    class's level
     where a state's record serves its advisory days (:attr:`ServeModel.class_model`); ``None``
     where it does not rise, and on a pass whose national check fails (the forecast is then out
     of every chance). Where this pass's read failed, the last file's raise at the same level

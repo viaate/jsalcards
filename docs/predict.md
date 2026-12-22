@@ -534,7 +534,7 @@ Missouri's own record in place of the class's level, with no standing and no reg
   pass, an adjusted day shows its bare class level for that one pass, with no previous
   chance, and the next pass that reads the forecast shows the forecast's chance again. One
   thing this does not hold back: a refit can carry a chance across a person's 30, 50 or 70%
-  alert line (a warning day going from 45% to 50%), and that sends the person's "high chance"
+  alert line (a warning day going from 48% to 52%), and that sends the person's "high chance"
   push once, with no change in the weather.
 - **Learning.** `predict learn` builds the models it scores and compares with the class anchor
   too, as the passes build them (`cli.learn_builder`), so its no-worse decision scores every
@@ -1279,7 +1279,8 @@ winter's rows.
   model at the levels before that day, `ServeModel.earlier_model`: "The levels of Dec 22",
   below) (`serve._no_alert` asks `serve._adjusted`, which writes
   nothing for it, only where the uncapped ramp rises), so the classes keep their order: no
-  alert, then advisory, then warning (`forecast_adjust.no_alert_chance`). This order holds for
+  alert, then advisory, then warning (`forecast_adjust.no_alert_chance`; since that day in all but
+  about 10 districts on much snow, the same section). This order holds for
   A's chain only: the cap is A's advisory chance, and after a switch an active advisory day shows
   C, which can be below it, so the How page says "before the test step" for it and the panel no
   longer says it. The
@@ -1312,8 +1313,10 @@ winter's rows.
   every chance. (A failing check fills the usual snow with NaN at full shape, so
   `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
   chain's chance, a kept raise included; the served model's check, though the raise's cap comes
-  from the model at the levels before Dec 22. A district held out alone by `district_max` still
-  takes its no-alert raise, capped at its advisory class level.)
+  from the model at the levels before Dec 22. A district whose alert days are held at their class
+  levels alone by `district_max` still takes its no-alert raise, capped at the chance that model
+  gives its advisory day with the same read, which follows the forecast where it is not held there:
+  3 districts, "The levels of Dec 22".)
 
 **The evidence** (C before tuning against A, the same rows each time; scratch harness, no live
 label fitted anything; ECE the expected calibration error, a false alarm a row at 50% or more
@@ -2298,22 +2301,30 @@ climate and code, only the starts differ, so what the live labels teach moves bo
 
 - **Every day with no alert** is worked out on it. Its rise by the forecast is capped at the chance
   the same district's advisory day would have with the same read, and that cap was scored at the old
-  levels; at the new ones it would let such days rise far more, which no test looked at. An advisory
-  day only went up, so a day with no alert is still never over it.
+  levels; at the new ones it would let such days rise far more, which no test looked at. So no day
+  with no alert moves. It is still never over the district's advisory day with the same read in all
+  but 10 of the 18,227 districts, each on 5 inches of snow or more (3 of them, by a point, on 0.4 in
+  of ice too): by 1 point in 7, and in the 3 whose alert days are now held at their class levels
+  (below) by 4 to 18 points, 34% against 16% at 14 inches. This season's evening reads hold no such
+  day. Live labels that raise the levels can make them more.
 - **The A that C reads** (below).
 
 It is one more build a process and directory, on its first pass: 39 s more on a builder's machine
 (95 s against 57 s) and under 100 MB more memory at the most (1,436 MB against 1,348 MB). Later
 passes cost the same as before, with a storm over 37% of the districts too (42 to 47 s of CPU
 against 48 to 53). The pass's log says its plausibility lines too, as `predict: earlier levels:
-anchor plausibility: ...`. Where it does not build, the pass serves all the same, with a warning:
-the days with no alert take the served model's cap, and the trial is off for the run. Where the
-served model's own national check fails, the forecast is out of every chance, the days with no alert
-included, as before.
+anchor plausibility: ...`. Where it does not build, or fails on a day with no alert, the pass serves
+all the same, with a warning: every day with no alert in the file takes the served model's cap (the
+file is made again whole, `serve.EarlierModelError`, so it never holds days of both), and the trial
+is off for the run. Where the served model's own national check fails, the forecast is out of every
+chance, the days with no alert included, as before.
 
 **The rule, and its result.** The candidates, their order, the sets, every gate and the ladder of
-levels were written down and hashed before the first score, and nothing moved after it. Three
-changes were judged in turn, each on top of what was already in:
+levels were written down and hashed before the first score, and nothing moved after it. The live
+board's outcomes were known when the candidates were designed, so it could not admit a change
+alone: Rhode Island was the independent gate. The two precision guards on that board had 18 days
+said at 50% or more, under the 20 they need, so they were only reported. Three changes were judged
+in turn, each on top of what was already in:
 
 | Candidate | What it was | Verdict |
 |---|---|---|
@@ -2351,24 +2362,35 @@ with 177 false alarms; A has none). Among advisory rows alone the chance that A 
 closed over one that did not is 0.54, from 0.52 (the competitor 0.72). On Dec 15 it ranks the
 advisory districts backwards, before and after (0.36 and 0.38).
 
-**What else it does**, each known and ruled on before it was served:
+**What else it does**, each known before it was served:
 
 - **Missouri's advisory days follow the forecast.** The record's level stays 39%, and the same cap
   rule holds (an advisory day is never over the district's warning day with the same forecast). But
   the ice storm, lake effect snow and blizzard warnings are now at the higher class level, so the
   cap sits higher, and 545 more Missouri districts find a usual snow that balances ("Missouri's
-  alert days from its own record", above, said they had none): all 566 now follow the forecast
+  alert days from its own record", below, said they had none): all 566 now follow the forecast
   around the same 39% average. Over this season's alert days the median is 48%, 36% to 59%, where
-  370 of 380 cells had read 39%.
+  370 of 380 cells had read 39%. On a light forecast such a day can now read under 39% (32% at the
+  least on half an inch; 10 cells this season, by up to 3 points).
 - **One Montana district's advisory day can stand over its light-snow warning day**, 29% against
   27%: it has no usual snow for advisory days, so its advisory day does not move, while its warning
   day falls on a light forecast. The registered grid did not hold it; a check of every district
   after the test did. It ships as scored, with no new rule for it.
+- **Three other Montana districts no longer follow the forecast on advisory and warning days.** With
+  it, their winter would now come to more than 6 closings, so the rule of 6 (`district_max` on the
+  adjusted days, unchanged) holds both kinds of day at their class levels, 16% and 45%, whatever the
+  forecast says; the build's log line counts them ("3 districts at their class levels for the most",
+  0 before). A big storm there reads far lower than it did: a winter storm warning day with 8 inches
+  forecast read 86% to 87% and with 14 inches 91%, now 45%; an advisory day with 14 inches read 34%,
+  now 16%. None of Montana's 951 alert cells this season reads lower than before. It is the stack as
+  scored, with no new rule for it, and live labels that raise the levels can hold more districts
+  this way.
 - **An alert that ends overnight now takes more with it.** Where a warning ended between the evening
   and the morning file (85 district-days this season) A went from 30% on average to 5%; it now goes
   from 41% to 5%. Where an advisory ended (653), from 5% to 3%, now from 14% to 3%. The drop was
   there before and is wider now. On the live board it is not harmless: of 31 such district-days 14
-  closed and 17 opened late, and A said 28% in the evening and 7% in the morning.
+  closed and 17 opened late, and A would now say 28% in the evening (15% before) and 7% in the
+  morning.
 - **Warning days with almost no snow in the forecast read too high.** In Rhode Island and Ohio 403
   warning district-days had no snow or ice in the forecast. 21% closed; A said 34% on them and now
   says 46%. This season 75 district-days under a warning or an advisory with less than an inch
@@ -2381,9 +2403,11 @@ advisory districts backwards, before and after (0.36 and 0.38).
   one: 25% on an advisory day and 57% on a warning day at a usual county, whatever the forecast has.
 - **88 districts are held at 6 closings a winter** with no live label (none before): the most
   exposed ones, whose warning and cold levels come down a little with the hold (cold in 61 of them
-  by up to 5 points, warning in 7 by 1). The registered limit is 100 (`serve.capped_most`): the pass
-  warns past it, and up to it the log line says how many. With the advisory level at 25% the
-  national check leaves the live labels little room above: it holds that level to about 29%.
+  by up to 5 points; warning in 7, in California, by 1, by up to 3 with some amounts of snow, and
+  with it their advisory days on much snow by 1 or 2). The registered limit is 100
+  (`serve.capped_most`): the pass warns past it, and up to it the log line says how many. With the
+  advisory level at 25% the national check leaves the live labels little room above: it holds that
+  level to about 29%.
 - **The second day of the file and the outlook** (in shadow) take the same levels. Nothing here
   tested the second day.
 - **The shadow parts start from it too.** Each district's own part is fitted from the frozen
@@ -2404,6 +2428,21 @@ line: a school whose chance for tomorrow goes over 30, 50 or 70% that way sends 
 push once, by day only (the push waits out the person's quiet hours, 10 PM to 5 AM unless changed),
 and a second one only where the first was already sent and the chance is 20 points higher. Its words
 give tomorrow's chance and nothing about why.
+
+**What the site says.** The How page says that the two starts were raised this winter, from 10% to
+25% and from 45% to 57%, and why: Missouri's list, Ohio's list behind both, Rhode Island's behind
+the warning start only, with its 12% of advisory days beside it. It is the one exception to that
+page's rule of naming no number that moves: it says what we did, so it stays true when live storms
+move the starts after, and `test_why_steps.py` holds both numbers to `live_score.prior`. The page
+also says that the limit on a day with no alert and the test step still work from the starts before
+the raise, and says of the class order only what the forecast does (it never lifts an advisory day
+above a storm warning day), since the district above keeps 29% whatever the forecast. The panel's
+line where a kind of day has no usual snow (the why's `fc` 8 or 9) now says that there is no usual
+snow to compare with, where it said there were no past forecasts: with `fc` 9 there are some, but
+no amount of snow balances its days. That line shows on one district's advisory days now
+(Missouri's advisory days are on its record, whose why has lines of its own). The admin's trial and
+"Who's winning" sections say that A starts at the new levels since Dec 22, that C is still on the
+old ones, and that earlier days keep the chance shown then.
 
 **The A that C reads.** C was fitted on A at the levels before Dec 22, so it still reads that A, the
 whole chain of it on alert days: the start, the usual snow solved at it, the class order, Missouri's
@@ -2457,11 +2496,12 @@ the code before it on the same inputs:
 the config of the day before builds: the days with no alert in every field, and the A that C reads
 on every storm class, Missouri's record days, floors and days off, after failed reads and on the
 first pass after the change, and that no alert day says it moved on that file. `test_trial_pass.py`
-holds C the same on every pass of a story, `test_drill.py` that the storm drill's days with no alert
-are the same, and `tests/competitor/test_trial_parity.py` the job's side. The stage-1 bytes still
-hold: `world.before_dec_22` puts the levels back, and the drill's story and the trial's passes then
-publish and freeze, byte for byte, what the code before stage 2 did. A test that pinned the old
-levels pins the new ones as strictly.
+holds C the same on every pass of a story and that a failure in the second model never darkens a
+pass, `test_trial_board.py` that a fit reads `a_read` and never `a`, `test_drill.py` that the storm
+drill's days with no alert are the same, and `tests/competitor/test_trial_parity.py` the job's
+side. The stage-1 bytes still hold: `world.before_dec_22` puts the levels back, and the drill's
+story and the trial's passes then publish and freeze, byte for byte, what the code before stage 2
+did. A test that pinned the old levels pins the new ones as strictly.
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
@@ -6460,7 +6500,7 @@ districts not on the record, and from a Missouri district's days off the record.
   that balances the climate for 545 of Missouri's 566 districts (the why's `fc` 9): their
   advisory days kept the record's share, and 21 followed the forecast. Since Dec 22, 2026 those
   warnings' class level is higher, so the same cap sits higher and **all 566 follow the
-  forecast** around the same 39% average ("The levels of Dec 22", below). A later advisory day
+  forecast** around the same 39% average ("The levels of Dec 22", above). A later advisory day
   (66%) is over the cap and keeps its share. Snow warning and cold days take no forecast term.
 - **No day with no alert class moves.** A no-alert day's raise by the forecast (snow follow), and
   the day after a closing's (the record's 32% or the chain's), is capped at the district's

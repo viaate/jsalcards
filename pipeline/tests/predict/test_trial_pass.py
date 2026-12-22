@@ -33,7 +33,7 @@ from snowlight.predict import (
     trial_serve,
 )
 from snowlight.predict.config import PredictConfig
-from snowlight.predict.forecast_values import NO_FORECASTS
+from snowlight.predict.forecast_values import NO_FORECASTS, Forecasts
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
 from snowlight.schemas.predictions import (
     Forecast,
@@ -141,11 +141,21 @@ def passes(
     make_trial: Callable[[], trial_serve.TrialRun | None],
     *,
     known: bool = False,
+    inches: float | None = None,
 ) -> tuple[list[bytes], cli.Pass, MemoryHost]:
+    """The :data:`TIMES`' passes and what each published; ``inches``: the snow follow on as the
+    committed config has it (the world's is off, so no no-alert day rises there), with that much
+    snow forecast at every district on every day."""
     clock = fz.Clock(TIMES[0])
     host = MemoryHost()
     run = (known_pass if known else fz.adjusting_pass)(folder, clock, host)
     run.trial = make_trial()
+    if inches is not None:
+        deep = {i: fa_test.forecast(inches) for i in range(len(world.DISTRICTS))}
+        run.forecast = lambda _model, days, _now: Forecasts(dict.fromkeys(days, deep))
+        assert run.anchor is not None
+        follow = replace(forecast_adjust.AdjustSettings.of(PredictConfig.load()), timing_bus=False)
+        run.anchor = replace(run.anchor, adjust=follow)
     published: list[bytes] = []
     for at in TIMES:
         clock.to(at)
@@ -329,6 +339,86 @@ def test_a_model_at_the_earlier_levels_that_does_not_build_serves_a_and_latches_
     assert len(served) == len(plain) == len(TIMES)
     said = capsys.readouterr().err
     assert "the model at the earlier levels: MemoryError" in said
+
+
+def _failing_from(monkeypatch: pytest.MonkeyPatch, nth: int) -> None:
+    """The model at the earlier levels raises on every no-alert day, from the ``nth`` file made
+    on (0: the first): the served model never does."""
+    earlier: list[Any] = []
+    build, no_alert, file = serve.build_model, serve._no_alert, serve.forecast_file
+    made = [0]
+
+    def built(*args: Any, **named: Any) -> Any:
+        found = build(*args, **named)
+        if named.get("steps") is False:
+            earlier.append(found)
+        return found
+
+    def raising(model: Any, *args: Any) -> Any:
+        of = [m for one in earlier for m in (one, one.class_model)]
+        if made[0] > nth and any(model is one for one in of):
+            raise ArithmeticError("made up")
+        return no_alert(model, *args)
+
+    def counted(*args: Any, **named: Any) -> Any:
+        made[0] += 1
+        return file(*args, **named)
+
+    monkeypatch.setattr(serve, "build_model", built)
+    monkeypatch.setattr(serve, "_no_alert", raising)
+    monkeypatch.setattr(cli, "forecast_file", counted)
+
+
+def _calm(data: bytes) -> dict[tuple[int, date], float]:
+    """The file's chances on its days with no alert class."""
+    found = PredictionsFile.from_json_bytes(data)
+    return {
+        (entry.district, day): item.p_no_school
+        for entry in found.districts
+        for day, item in zip(found.days, entry.days, strict=True)
+        if isinstance(item, Forecast)
+        and getattr(item.why.base, "alert", None) is None
+        and getattr(item.why.base, "weather", None) is None
+    }
+
+
+@pytest.mark.parametrize("nth", [0, 3], ids=["first file", "a later file"])
+def test_a_model_at_the_earlier_levels_that_fails_on_a_no_alert_day_never_darkens_a_pass(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], nth: int
+) -> None:
+    # As where that model does not build: every pass publishes, with every no-alert day of the
+    # file on the served model from then on, and the trial is off for the run and says why.
+    files = trial_serve.files_of(switch("C"), (FIT,))
+    plain, sound, _host = passes(None, lambda: trial_run(lambda: files), known=True, inches=12.0)
+    assert sound.trial is not None
+    assert sound.trial.latched is None
+    assert any(_lined(data) for data in plain)
+    real = serve.build_model
+
+    def unbuilt(*args: Any, **named: Any) -> Any:
+        if named.get("steps") is False:
+            raise MemoryError("made up")
+        return real(*args, **named)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(serve, "build_model", unbuilt)
+        alone, _run, _host = passes(None, lambda: None, known=True, inches=12.0)
+    capsys.readouterr()
+    _failing_from(monkeypatch, nth)
+    made, run, _host = passes(None, lambda: trial_run(lambda: files), known=True, inches=12.0)
+    said = capsys.readouterr().err
+    assert len(made) == len(TIMES)  # one_pass gave 0 on each: none went dark
+    assert "the model at the earlier levels: ArithmeticError" in said
+    assert run.trial is not None
+    assert run.trial.latched == "the A that C reads: ArithmeticError"
+    assert run.state.trial_reads == {}
+    assert [data == was for data, was in zip(made[:nth], plain, strict=False)] == [True] * nth
+    assert not any(_lined(data) for data in made[nth:])
+    told = 0
+    for data, was, other in zip(made[nth:], plain[nth:], alone[nth:], strict=True):
+        assert _calm(data) == _calm(other)  # one model for the whole file, never some of each
+        told += _calm(other) != _calm(was)
+    assert told  # and the two models' no-alert days are not the same
 
 
 @pytest.mark.usefixtures("read_at_nine", "before_the_levels")

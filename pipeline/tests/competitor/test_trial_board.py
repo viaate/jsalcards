@@ -169,6 +169,28 @@ def test_the_refit_takes_each_row_s_own_phase_and_leaves_out_rows_where_c_was_a(
     assert trial_board.fits_to_add(setup, items[1:], evaluation, [], START, now) == []
 
 
+def test_the_fit_reads_the_a_that_c_read_and_never_a_as_published() -> None:
+    # Since Dec 22, 2026 A as published starts at levels C was not fitted on: a fit on it would
+    # carry them into C for good.
+    world = _world(_predictions())
+    made = _c(world, Issue.MORNING)
+    evaluation = trial_switch.Evaluation(DAY, frozenset(), False, None)
+
+    def fit(a: int, a_read: int) -> trial.Fit:
+        rows = tuple(replace(r, a=a, a_read=a_read) for r in made.rows)
+        items = trial_board.items_of(
+            [replace(made, rows=rows)], lambda cf: {r.k: 1 for r in cf.rows}
+        )
+        assert [(it.row.a, it.a_read) for it in items] == [(a / 100, a_read / 100)]
+        now = datetime(2026, 12, 8, 13, tzinfo=UTC)
+        (found,) = trial_board.fits_to_add(_setup(), items, evaluation, [], START, now)
+        return found
+
+    published, read = 62, 41
+    assert fit(published, read) == fit(read, read)
+    assert fit(published, read).keys != fit(published, published).keys
+
+
 def test_a_c_file_that_does_not_read_holds_the_rule_and_writes_no_fit(tmp_path: Path) -> None:
     world = _world(_predictions())
     store = _host_with_c(tmp_path, world)

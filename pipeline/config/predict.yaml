@@ -463,13 +463,15 @@ live_score:
     # The lead's rulings (Oct 31; docs/predict.md, "The storm-class levels"):
     # (1) the cap and the class shrink beyond the registered pull are KEPT as the G6 backstop on
     #     published chances; they act only when a published value would break G6, and the log
-    #     line counts pulled, capped and shrunk (with a warning whenever more than the pull acted);
-    # (2) the plug-in level SERVES (registered); the predictive mean (advisory 0.1146) is
-    #     reported in anchor.json, not served; L4's frozen scorer judges calibration and its
-    #     shrink fallback acts on misfit;
+    #     line counts pulled, capped and shrunk (with a warning whenever more than the pull acted;
+    #     since Dec 22, 2026, whose levels hold 88 districts at every build, past
+    #     serve.capped_most, where a class was shrunk or where a clause fails);
+    # (2) the plug-in level SERVES (registered); the predictive mean (advisory 0.1146 then, 0.2644
+    #     since Dec 22, 2026) is reported in anchor.json, not served; L4's frozen scorer judges
+    #     calibration and its shrink fallback acts on misfit;
     # (3) NO re-centring on the day-weighted mean now: about 8.6% over the advisory days
-    #     districts get is near 1 in 10 as the spec asks; L4 reports the day-weighted served
-    #     mean per class, and the lead revisits with scored nights;
+    #     districts get is near 1 in 10 as the spec asks (22.0% since Dec 22, 2026); L4 reports
+    #     the day-weighted served mean per class, and the lead revisits with scored nights;
     # (4) ACCEPTED: the grid market-day integral for each market-day's likelihood, with the
     #     registered 20-point quadrature (quadrature_points) for the served level;
     # (5) KEEP one list's sensitivity per unnamed row (registered); anchor.json reports the

@@ -49,8 +49,10 @@ per class (``bounds_<class>``): an advisory day moves at most 0.7 down, to about
 level, and about 7 times its odds up (25% to 14% or 71%); a warning day at most 0.4 down, 1.5
 up: a 9 PM read cannot see a storm's snow already on the ground (SF-R5-1 counts only the snow
 still to come), so no snow ahead lowers a day only so far (PHYS-R3-S2, the lead's ruling of
-Nov 1, 2026). An advisory day is never over the same district's winter warning days for the
-same forecast (the class order: :func:`order_cap`, the warning class solved first). A cold
+Nov 1, 2026). The forecast never lifts an advisory day over the same district's winter warning
+days for the same forecast (the class order: :func:`order_cap`, the warning class solved first; a
+district with no usual snow keeps its advisory level whatever the forecast, which in one is over
+its light-snow warning day: docs/predict.md, "The levels of Dec 22"). A cold
 day is not moved: the cold is the class itself, and its level is already the cold's; nor is a
 blizzard warning day (its wind is the hazard as much as the new snow, and wind is not a term)
 or a tropical storm or hurricane warning day, whose hazard is not the snow (:data:`SKIP`).

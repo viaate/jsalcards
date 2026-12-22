@@ -207,6 +207,7 @@ from snowlight.predict.publish import (
 from snowlight.predict.serve import (
     NO_ALERTS_OUT,
     DeployedDirectory,
+    EarlierModelError,
     Fit,
     Noted,
     ServeError,
@@ -1508,7 +1509,7 @@ class Pass:
             built.earlier_error = failed or built.earlier_error
             if built.earlier_model is not None:
                 said_plausible(built.earlier_model, capped_most=most, prefix="earlier levels: ")
-            self._earlier_failed(built)
+            self.earlier_failed(built)
             if self.terms is not None and self.config.serve.reasons:
                 override = self.config.serve.reasons_gate_override
                 refused = terms_refused(
@@ -1539,10 +1540,10 @@ class Pass:
         except Exception as error:  # the served model stands alone
             return None, type(error).__name__
 
-    def _earlier_failed(self, built: ServeModel) -> None:
-        """Where the model at the earlier levels could not be made: the trial off for the run
-        (the A that C reads is not known), and a warning that the no-alert days take the served
-        model's cap."""
+    def earlier_failed(self, built: ServeModel) -> None:
+        """Where the model at the earlier levels could not be made, or failed on a no-alert day:
+        the trial off for the run (the A that C reads is not known), and a warning that the
+        no-alert days take the served model's cap."""
         if built.earlier_error is None:
             return
         _warn(
@@ -2868,36 +2869,49 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         kept: dict[tuple[int, date], ServedForecast],
         reads: TrialReads | None,
     ) -> PredictionsFile:
-        return forecast_file(
-            model,
-            classes,
-            days,
-            now,
-            closed_on=closed_on,
-            last=last,
-            private_classes=private_classes,
-            closed_schools=closed_schools,
-            said=said,
-            fit=fit,
-            forecasts=forecasts,
-            posted=posted,
-            reasons=reasons,
-            announces=serve.announces,
-            outlook=chances,
-            forecast_at=forecast_at,
-            nights=nights,
-            adjust=adjust and not reasons,
-            read_last=run.adjust_reads.get(last.generated_at) if last is not None else None,
-            noted=noted_here,
-            standing=_standing(run, model, now),
-            trial=used,
-            trial_last=trial_run.last if trial_run is not None else None,
-            trial_out=out if used is not None else None,
-            trial_a=kept,
-            trial_reads=reads,
-            closed_alerted=closed_alerted,
-            alert_out=alert_now,
-        )
+        """One build of the file. Where the model at the earlier levels fails on a no-alert day,
+        that model is dropped and the whole file made again on the served one alone, with no
+        trial (off for the run, and said): as where it did not build, never a dark pass."""
+
+        def build(plan: trial_serve.Plan | None, read_a: TrialReads | None) -> PredictionsFile:
+            return forecast_file(
+                model,
+                classes,
+                days,
+                now,
+                closed_on=closed_on,
+                last=last,
+                private_classes=private_classes,
+                closed_schools=closed_schools,
+                said=said,
+                fit=fit,
+                forecasts=forecasts,
+                posted=posted,
+                reasons=reasons,
+                announces=serve.announces,
+                outlook=chances,
+                forecast_at=forecast_at,
+                nights=nights,
+                adjust=adjust and not reasons,
+                read_last=run.adjust_reads.get(last.generated_at) if last is not None else None,
+                noted=noted_here,
+                standing=_standing(run, model, now),
+                trial=plan,
+                trial_last=trial_run.last if trial_run is not None else None,
+                trial_out=out if plan is not None else None,
+                trial_a=kept,
+                trial_reads=read_a,
+                closed_alerted=closed_alerted,
+                alert_out=alert_now,
+            )
+
+        try:
+            return build(used, reads)
+        except EarlierModelError as error:
+            model.drop_earlier(str(error))
+            run.earlier_failed(model)
+            current[0] = None
+            return build(None, None)
 
     def make(fit: Fit, nights: Nights) -> PredictionsFile:
         out: list[tuple[int, int, int]] = []
@@ -2905,6 +2919,8 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         used = current[0]
         reads = TrialReads(kept=kept_reads) if reading else None
         found = make_with(fit, nights, used, noted, out, kept, reads)
+        if model.earlier_error is not None:
+            used, reads = None, None  # the A that C reads is not known: no trial in this file
         fits[id(found)] = fit
         outs[id(found)] = (out, used, kept, reads)
         return found
