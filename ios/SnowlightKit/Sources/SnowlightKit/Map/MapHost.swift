@@ -470,7 +470,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private var appliedSize = CGSize.zero
     private(set) var model: MapModel?
     /// Whether a person has moved the map since it last stood at its home view.
-    private var moved = false
+    private let hand = MapHand()
     /// The chosen school's place the map last went to.
     private var stood: MapPlace?
     /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
@@ -521,8 +521,13 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             sw: CLLocationCoordinate2D(latitude: made.area.south, longitude: made.area.west),
             ne: CLLocationCoordinate2D(latitude: made.area.north, longitude: made.area.east)
         )
-        let camera = moved ? made.constrained(MapHostWatch.camera(of: map)) : home(of: made)
-        move(map, to: camera, animated: false)
+        if hand.hasMoved {
+            move(map, to: made.constrained(MapHostWatch.camera(of: map)), animated: false)
+        } else {
+            hand.goesHome {
+                move(map, to: home(of: made), animated: false)
+            }
+        }
         if let element = element {
             giveVoiceOverLabel(to: element, from: made.mapLabel)
         }
@@ -579,7 +584,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             return nil
         }
         guard place == MapHost.Place.panel else {
-            moved = true
+            hand.moved()
             move(map, to: view, animated: mayFly)
             return nil
         }
@@ -646,8 +651,10 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         guard let map = map, let model = model else {
             return
         }
-        moved = false
-        move(map, to: home(of: model), animated: animated)
+        // A glide still running ends within this call, and is no move away from there.
+        hand.goesHome {
+            move(map, to: home(of: model), animated: animated)
+        }
     }
 
     /// What the live files put on the map, from now on.
@@ -676,13 +683,17 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         guard let found = next.school?.place, found != stood else {
             return
         }
-        if stood != nil {
-            // Another school is chosen: the map goes to it, wherever a person had moved it.
-            moved = false
-        }
+        // Another school is chosen: the map goes to it, wherever a person had moved it. The first one
+        // found moves it only where nobody has.
+        let isAnother: Bool = stood != nil
         stood = found
-        if !moved, let map = map, let model = model {
-            move(map, to: home(of: model), animated: false)
+        guard isAnother || !hand.hasMoved else {
+            return
+        }
+        hand.goesHome {
+            if let map = map, let model = model {
+                move(map, to: home(of: model), animated: false)
+            }
         }
     }
 
@@ -824,7 +835,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         guard byHand, place == MapHost.Place.tab, let model = model else {
             return
         }
-        moved = true
+        hand.moved()
         let seen = MapHostWatch.camera(of: mapView)
         let allowed = model.constrained(seen)
         if allowed != seen {
