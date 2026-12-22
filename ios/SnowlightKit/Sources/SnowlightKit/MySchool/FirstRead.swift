@@ -32,7 +32,8 @@ struct WaitingDay: View {
         if let header = model.header {
             VStack(alignment: .leading, spacing: 0) {
                 SchoolHeader(header: header)
-                Group {
+                // One column, so the gap over it is over its first line alone.
+                VStack(alignment: .leading, spacing: 0) {
                     if let line = cantReach {
                         CantReachLine(line: line)
                     } else if let update = model.update {
