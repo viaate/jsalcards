@@ -215,6 +215,11 @@ final class TokensTests: XCTestCase {
         XCTAssertEqual(Shadows.chanceRing(in: .dark).arc, cssColor("#5fe3cc"))
         XCTAssertEqual(Shadows.chanceRing(in: .dark).arc, Tokens.color(.chanceInk, in: .dark))
         // CSS:235: html[data-theme="light"] .mk.chance .gauge; none at night.
+        // The marker of a school nothing lights: CSS:237 light, :231 dark.
+        XCTAssertEqual(Shadows.unlitMarker(in: .light).fill, Tokens.color(.ink, in: .light))
+        try assertShadow(Shadows.unlitMarker(in: .light).layers, "0 0 0 3px #fff, 0 3px 8px 2px rgba(20,40,70,0.28)")
+        XCTAssertEqual(Shadows.unlitMarker(in: .dark).fill, cssColor("#fff"))
+        try assertShadow(Shadows.unlitMarker(in: .dark).layers, "0 0 0 2.5px rgba(0,0,0,0.65), 0 0 14px 5px rgba(255,255,255,0.22)")
         let disc = try XCTUnwrap(Shadows.chanceDisc(in: .light))
         XCTAssertEqual(disc.fill, cssColor("#fff"))
         try assertShadow(disc.layers, "0 0 0 0.5px rgba(38,58,88,0.14), 0 3px 9px rgba(38,58,88,0.28)")

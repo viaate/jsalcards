@@ -320,15 +320,15 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(model.nextChange, earlier(mySchoolModel(unread(input)).nextChange, madeB + 20 * 60_000 + 1))
     }
 
-    /// Under the chance, the update line is held (D1 draws none); with no viewer's clock it is
-    /// not told at all.
+    /// Under the chance, the update line is at the panel's foot as on every page (R36), and the
+    /// season card alone is held; with no viewer's clock it is not told at all.
     func testTheUpdateLineUnderTheChanceAndWithNoViewersClock() throws {
         let chance = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-chance.json"), viewerZone: nil))
         let read = mySchoolModel(chance.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
         XCTAssertEqual(read.lead, .chance)
-        XCTAssertNil(read.update)
-        XCTAssertEqual(read.held, [.season, .update])
-        XCTAssertEqual(words(read), words(mySchoolModel(chance)), "the same words as the fixture as it is")
+        XCTAssertEqual(read.update?.drawnString, "Live · 6:50\u{00A0}AM")
+        XCTAssertEqual(read.held, [.season])
+        XCTAssertEqual(words(read), words(mySchoolModel(chance)) + ["Live · 6:50\u{00A0}AM"], "the fixture's own words, and the update line last")
         let own = try closedInput()
         let noClock = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: own.record, schoolZone: own.schoolZone, viewerZone: nil, now: own.now)
         let model = mySchoolModel(noClock.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
@@ -337,39 +337,48 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertNil(model.posted?.posted, "no Posted either")
     }
 
-    /// The update line is drawn on the page D6 draws alone, today's posted status with no
-    /// details (LEAD-RULINGS R35 (b)): on the details form, on the tomorrow form (S3, after
-    /// 3:30 PM) and under a held lead it is told and held (`HeldPart.update`), and the words
-    /// are those of the fixture as it is; on D6's page it is drawn and holds nothing.
-    func testTheUpdateLineOnlyOnTheStatusPageD6Draws() throws {
+    /// The update line stands at the panel's foot on every page that draws the school (R36:
+    /// every part real data can reach is drawn; the owner's answer to question 15): on D6's own
+    /// page, on the details form, on the tomorrow form (after 3:30 PM) and where nothing is
+    /// posted, its words last, after the fixture's own; and its turn is the model's where it
+    /// comes first. Under a held lead (the plain tab) it is not handed.
+    func testTheUpdateLineOnEveryPageThatDrawsTheSchool() throws {
         let settled = LiveReads(settled: true, online: true, closingsHeldMs: 0)
         let own = try closedInput()
         let page = mySchoolModel(own.reading(settled))
         XCTAssertEqual(page.update?.drawnString, "Live · 6:50\u{00A0}AM", "D6's own page")
         XCTAssertEqual(page.held, [])
-        for name in ["tour-details", "tour-tomorrow"] {
+        for (name, line) in [("tour-details", "Live · 6:50\u{00A0}AM"), ("tour-tomorrow", "Live · 4:12\u{00A0}PM"), ("tour-delayed", "Live · 6:50\u{00A0}AM"), ("tour-nothing", "Live · 10:07\u{00A0}AM")] {
             let fixture = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), "\(name) does not decode")
             let plain = mySchoolModel(fixture)
             let read = mySchoolModel(fixture.reading(settled))
-            XCTAssertNotNil(read.posted, "\(name): the status leads")
-            XCTAssertNil(read.update, "\(name): no drawing carries the update line here")
-            XCTAssertEqual(read.held, plain.held + [.update], "\(name): the line is told, and held")
+            XCTAssertEqual(read.lead, plain.lead, "\(name): the lead is the fixture's own")
+            XCTAssertEqual(read.update?.drawnString, line, name)
+            XCTAssertEqual(read.held, plain.held, "\(name): the line is drawn, not held")
             XCTAssertEqual(read.rest, plain.rest, name)
-            XCTAssertEqual(words(read), words(plain), "\(name): the fixture's own words, no update line")
-            XCTAssertEqual(read.nextChange, plain.nextChange, "\(name): no turn of a line not drawn")
+            XCTAssertEqual(words(read), words(plain) + [line], "\(name): the fixture's own words, then the update line")
+            let made = try XCTUnwrap(fixture.closings).generatedAtMs
+            XCTAssertEqual(read.nextChange, earlier(plain.nextChange, made + 20 * 60_000 + 1), "\(name): shown again when the line stops calling the file live")
         }
         let details = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-details.json"), viewerZone: nil))
         XCTAssertNotNil(mySchoolModel(details).posted?.details, "the details form")
-        // Thursday, with Tuesday's file: nothing posted for the day, a held lead (the plain
-        // tab), the line told as "Updated" and held.
+        // Thursday, with Tuesday's file: nothing posted for the day, the line told as "Updated".
         let thursday = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: own.record, schoolZone: own.schoolZone, viewerZone: own.viewerZone, now: start + 48 * 3_600_000)
         let quiet = mySchoolModel(thursday.reading(settled))
-        guard case .held = quiet.lead else {
+        guard case .nothing(let shown) = quiet.lead else {
             XCTFail("nothing is posted for Thursday: \(quiet.lead)")
             return
         }
-        XCTAssertNil(quiet.update)
-        XCTAssertEqual(quiet.held.last, .update)
+        XCTAssertEqual(shown.day.drawnString, "Thursday, January 14")
+        XCTAssertEqual(quiet.update?.drawnString, "Updated Tue, Jan 12, 6:50\u{00A0}AM")
+        // The school has no today by any clock (its zone is not known): nothing can be said.
+        let nowhere = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: own.record, schoolZone: unknownZone, viewerZone: own.viewerZone, now: own.now)
+        let unsaid = mySchoolModel(nowhere.reading(settled))
+        XCTAssertEqual(unsaid.lead, .held(.unsaid))
+        XCTAssertNil(unsaid.update, "the plain tab carries no update line")
+        // The closings file of another edition of the directory than the record's: the same.
+        let edition = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: try XCTUnwrap(recordOf(FixtureFile.json("tour/tour-closed.json").fields?["record"]?.fields?["row"], index: own.school, directory: DirectoryStamp(generatedOn: "2026-10-01", schools: 6, districts: 2), shown: "Synthetic Middle School B", districtShown: nil)), schoolZone: own.schoolZone, viewerZone: own.viewerZone, now: own.now)
+        XCTAssertEqual(mySchoolModel(edition.reading(settled)).lead, .held(.unsaid), "never that nothing is posted")
     }
 
     /// The tour's three launches of route step 8 (`-tour.read`): their words, as the words

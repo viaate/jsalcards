@@ -101,8 +101,9 @@ enum TypeStyle {
 
     // My School's first read and update line (route step 8): sheet D's D5 and D6.
 
-    /// The line that says the data cannot be reached: draft 3's page title, 34 points, bold,
-    /// CSS tracking -0.45, line box 40 (CSS:272, D5R:80).
+    /// The line that says the data cannot be reached, and the line that nothing is posted (route
+    /// step 9, D3): draft 3's page title, 34 points, bold, CSS tracking -0.45, line box 40
+    /// (CSS:272, D5R:80).
     case cantReach
     /// The update line: draft 3's tick type, 12 points, medium, CSS tracking -0.41 (the
     /// page's, inherited), line box 15 (D6:74).

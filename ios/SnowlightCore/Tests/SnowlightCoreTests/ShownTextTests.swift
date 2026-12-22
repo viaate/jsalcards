@@ -48,6 +48,12 @@ final class ShownTextTests: XCTestCase {
         XCTAssertEqual(shownTexts(in: ShownText("alone")), [ShownText("alone")])
     }
 
+    func testATextsWordsAreItsPiecesBetweenSpaces() {
+        XCTAssertEqual(ShownText("Early dismissal").words, [ShownText("Early"), ShownText("dismissal")])
+        XCTAssertEqual(ShownText("Closed").words, [ShownText("Closed")])
+        XCTAssertEqual(words(in: ShownText("Early dismissal")), ["Early dismissal"], "a text is still one word of its model")
+    }
+
     func testFieldsComeInDeclarationOrder() {
         let model = Three(zebra: ShownText("first"), apple: ShownText("second"), mango: ShownText("third"))
         XCTAssertEqual(words(in: model), ["first", "second", "third"])

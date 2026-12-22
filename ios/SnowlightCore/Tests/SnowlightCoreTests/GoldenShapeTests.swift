@@ -96,6 +96,10 @@ final class GoldenShapeTests: XCTestCase {
         try checkShape(GoldenFile.family("school-chance"), ["fixture": 3, "predictions": 5, "record": 3, "latest": 4, "answer": 3, "case": 9])
     }
 
+    func testSchoolStates() throws {
+        try checkShape(GoldenFile.family("school-states"), ["variant": 4, "answer": 3, "case": 4])
+    }
+
     /// Each case is a list whose length is its kind's; every kind named is met at least once.
     private func checkShape(_ golden: GoldenFile, _ lengths: [String: Int]) {
         XCTAssertGreaterThanOrEqual(golden.cases.count, golden.minCases, "\(golden.family): fewer cases than its minimum.")

@@ -16,14 +16,14 @@ import XCTest
 ///   (3) which days the posted rows decide (`SchoolLines.decided`), and the school's map day,
 ///       are the site's;
 ///   (4) the drawn status and the held parts are exactly the site's lines, and the lead is
-///       the first of the big status, the chance, the other posted day, the quiet line; where
+///       the first of the big status, the chance, the other posted day, nothing posted; where
 ///       the chance leads it is drawn (route step 6): the panel's chance rest, the chance's
 ///       chip over the map, and the season card held and not handed;
 ///   (5) the model's next change is the panel's next turn;
 ///   (6) the model's words are those of the same input with no predictions file, and the
 ///       chance's (its number, sign, line, late start and its reading "62%"; and where it
 ///       leads, its chip over the map, named as the header names the school), but for the
-///       season card's where the chance leads.
+///       season card's where the chance leads, and the words that nothing is posted.
 final class MySchoolChanceTests: XCTestCase {
     /// The family, read.
     private struct Family {
@@ -235,9 +235,6 @@ final class MySchoolChanceTests: XCTestCase {
             case .posted(let posted):
                 drawn.append(toneKey(posted.status) + " today-or-tomorrow")
                 bigStatus = true
-            case .held(.status(let status)):
-                drawn.append(toneKey(status) + " today-or-tomorrow")
-                bigStatus = true
             case .chance:
                 chanceLeads += 1
                 if model.chance == nil {
@@ -247,9 +244,16 @@ final class MySchoolChanceTests: XCTestCase {
                 if model.chance != nil {
                     differences.note("\(here): the other day leads before the chance")
                 }
-            case .held(.quiet):
+            case .nothing(let shown):
                 if model.chance != nil || theirs.contains(where: { $0.hasSuffix("today-or-tomorrow") }) {
-                    differences.note("\(here): quiet, where the site has a line or a chance")
+                    differences.note("\(here): nothing posted, where the site has a line or a chance")
+                }
+                if golden(shown.day.drawnString) != golden(answer[4].text.flatMap { try? AppFormat.dayLine($0).drawnString }) {
+                    differences.note("\(here): nothing posted for \(shown.day.drawnString), the map's day is \(answer[4])")
+                }
+            case .held(.unsaid):
+                if model.chance != nil || (answer[4] != .null && schoolToday(input.now, input.schoolZone) != nil) {
+                    differences.note("\(here): nothing is said of a day the site tells")
                 }
             case .loading, .cantReach:
                 differences.note("\(here): \(model.lead), with a closings file the site reads and every first read ended")
@@ -267,7 +271,7 @@ final class MySchoolChanceTests: XCTestCase {
                     drawn.append(toneKey(status) + " today-or-tomorrow")
                 case .laterDay(let status):
                     drawn.append(toneKey(status) + " later")
-                case .reason, .confirmed, .campus, .name, .otherDayChance, .delay, .season, .update:
+                case .reason, .confirmed, .campus, .name, .otherDayChance, .delay, .season:
                     break
                 }
             }
@@ -287,7 +291,7 @@ final class MySchoolChanceTests: XCTestCase {
             if let chance = model.chance {
                 var theirs = [chance.number, chance.percent, chance.meaning] + (chance.delay.map { [$0] } ?? []) + [chance.spoken]
                 if model.lead == MySchoolModel.Lead.chance, let callout = model.callout {
-                    theirs += [callout.name, callout.chip]
+                    theirs += [callout.name] + (callout.chip.map { [$0] } ?? [])
                 }
                 for word in theirs.map({ $0.drawnString }) {
                     if let at = words.firstIndex(of: word) {
@@ -303,6 +307,21 @@ final class MySchoolChanceTests: XCTestCase {
                 for word in shownTexts(in: card).map({ $0.drawnString }) {
                     if let at = withoutWords.firstIndex(of: word) {
                         withoutWords.remove(at: at)
+                    }
+                }
+            }
+            // Where nothing is posted the model says so (D3), under the name with no chip over the
+            // map, but not over a leading chance; the site's line of the next chance is the
+            // predictions file's (MySchoolStatesTests holds it).
+            for (one, taken) in [(withoutModel, true), (model, false)] {
+                guard case .nothing(let shown) = one.lead else {
+                    continue
+                }
+                for word in ([shown.line, shown.day] + (shown.wait.map { [$0] } ?? []) + (one.callout.map { [$0.name] } ?? [])).map({ $0.drawnString }) {
+                    if taken, let at = withoutWords.firstIndex(of: word) {
+                        withoutWords.remove(at: at)
+                    } else if !taken, let at = words.firstIndex(of: word) {
+                        words.remove(at: at)
                     }
                 }
             }

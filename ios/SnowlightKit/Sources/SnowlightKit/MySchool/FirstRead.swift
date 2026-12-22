@@ -12,7 +12,8 @@
 // - Can't reach (D5R): the owner's line in draft 3's page-title type (CSS:272 `.title`, 700
 //   34/40), in `ink`, as the panel's first line (D5R:80), wrapping at its 40 point line box.
 // - The update line (D6): one quiet line centred at the foot of the panel's content, in draft
-//   3's tick type (500 12/15, `ink3`), 17 under what is above it (D6:74, :96).
+//   3's tick type (500 12/15, `ink3`), 17 under what is above it (D6:74, :96), on every page
+//   that draws the school.
 //
 // Every word is the model's (MySchoolModel), every length a band or a share of SnowlightCore's
 // Bands.swift, every color a token.

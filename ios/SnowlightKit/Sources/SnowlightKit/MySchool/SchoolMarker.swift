@@ -13,8 +13,11 @@
 // and stops 11.5 above it by day and 11 at night, a gradient from its top down (JS:165-166,
 // CSS:232, :238). It is drawn after the core, as the draft appends it after the core.
 //
-// Both are drawings: hidden from VoiceOver, and they take no touch. In M1 only the closed
-// marker is drawn (M1 2.1 rows 5 and 6); the others come with the screens that show them.
+// Both are drawings: hidden from VoiceOver, and they take no touch. The marker of a school
+// nothing lights (route step 9, sheet D's D3: draft 3's `pin({ kind: 'none' })`, CSS:237 light,
+// :231 dark) is the same core in `ink` by day and white at night, with its own ring, shadow and
+// glow, and the closed marker's stem. A delay, remote learning and an early dismissal have no
+// marker of their own in the draft: sheet D's D2 draws none (LEAD-RULINGS R27 Q5).
 //
 // The chance's marker (route step 6, sheet D's D1: draft 3's `pin({ kind: 'chance' })`,
 // JS:157-166, CSS:226-236) is a 34 point ring under the dot: a full track and, over it from
@@ -26,13 +29,19 @@
 import SnowlightCore
 import SwiftUI
 
-/// The closed school's marker, centred on the point it is placed at.
+/// The closed school's marker, or that of a school nothing lights, centred on the point it is
+/// placed at.
 struct SchoolMarker: View {
     let look: ResolvedAppearance
+    /// False for a school nothing lights.
+    var lit: Bool = true
 
     var body: some View {
         let core = CGFloat(Bands.length(Band.markerCore))
-        let layers: [DrawnShadow] = DrawnShadow.layers(Shadows.closedMarker(in: look)).reversed()
+        let unlit = Shadows.unlitMarker(in: look)
+        let shadow: [ShadowLayer] = lit ? Shadows.closedMarker(in: look) : unlit.layers
+        let fill: TokenColor = lit ? Shadows.closedMarkerCore(in: look) : unlit.fill
+        let layers: [DrawnShadow] = DrawnShadow.layers(shadow).reversed()
         ZStack {
             ForEach(layers.indices, id: \.self) { index in
                 let layer = layers[index]
@@ -43,7 +52,7 @@ struct SchoolMarker: View {
                     .blur(radius: layer.deviation)
             }
             Circle()
-                .fill(Color.fixed(Shadows.closedMarkerCore(in: look)))
+                .fill(Color.fixed(fill))
                 .frame(width: core, height: core)
         }
         .frame(width: core, height: core)

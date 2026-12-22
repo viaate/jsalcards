@@ -399,6 +399,25 @@ done
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-live" myschool diff -tour.fixture tour-closed -tour.read live
 done
+# The other statuses and nothing posted (route step 9, sheet D's D2 and D3), light and dark,
+# each at its fixture's own time: a delay and remote learning at the drafts' 6:55, an early
+# dismissal at 10:02, and a Saturday with nothing posted at 10:12, with the site's line on when
+# the next chance shows under the day; then back at 6:55.
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-delayed" myschool diff -tour.fixture tour-delayed
+done
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-remote" myschool diff -tour.fixture tour-remote
+done
+status_bar_at "10:02"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-early" myschool diff -tour.fixture tour-early
+done
+status_bar_at "10:12"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-nothing" myschool diff -tour.fixture tour-nothing
+done
+status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
 # overlapping, the panel scrolls; its words are the closed screen's. The launch argument is

@@ -147,6 +147,24 @@ public enum Shadows {
         }
     }
 
+    /// The marker of a school nothing lights (sheet D's D3, draft 3's `.mk.none`): its core, 16
+    /// round, `ink` by day (CSS:237) and white at night (CSS:231), and its ring, shadow or glow,
+    /// in the CSS's order, the first on top.
+    public static func unlitMarker(in look: ResolvedAppearance) -> (fill: TokenColor, layers: [ShadowLayer]) {
+        switch look {
+        case .light:
+            // CSS:237: html[data-theme="light"] .mk.none .core { background: var(--ink);
+            // box-shadow: 0 0 0 3px #fff, 0 3px 8px 2px rgba(20,40,70,0.28) }
+            return (fill: Tokens.color(.ink, in: .light), layers: [
+                ShadowLayer(x: 0, y: 0, blur: 0, spread: 3, color: TokenColor(0xFFFFFF)),
+                ShadowLayer(x: 0, y: 3, blur: 8, spread: 2, color: TokenColor(0x142846, alpha: 71)),
+            ])
+        case .dark:
+            // CSS:231: the chance's core and this one's are one rule.
+            return Shadows.chanceCore(in: .dark)
+        }
+    }
+
     /// The disc under the chance marker's ring, and its hairline and shadow in the CSS's order,
     /// the first on top: in the light look only (CSS:235); the dark ring lies on the map.
     public static func chanceDisc(in look: ResolvedAppearance) -> (fill: TokenColor, layers: [ShadowLayer])? {

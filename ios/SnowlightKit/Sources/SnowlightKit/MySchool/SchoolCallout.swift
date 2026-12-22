@@ -16,6 +16,9 @@
 // chance's color with a solid sector over it from 12 o'clock, clockwise, as far round as the
 // chance (JS:49-55, `pie`).
 //
+// Where nothing lights the school (route step 9, sheet D's D3), there is no chip, and the name
+// ends 14 from the capsule's end (JS:177).
+//
 // VoiceOver reads it as one element: the name, then the chip's word (M1 6.1). It is not a
 // button in M1.
 //
@@ -56,28 +59,32 @@ struct SchoolCallout: View {
         let radius = CGFloat(Bands.length(Band.chipRadius))
         switch callout.form {
         case .status:
-            ShownLabel(callout.chip)
-                .typeStyle(.chip)
-                .foregroundStyle(Color.token(.closedOn))
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, CGFloat(Bands.length(Band.chipPadding)))
-                .frame(height: CGFloat(Bands.length(Band.chipHeight)))
-                .background {
-                    RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
-                        .fill(Color.token(.closedChip))
-                }
+            if let word = callout.chip {
+                ShownLabel(word)
+                    .typeStyle(.chip)
+                    .foregroundStyle(Color.token(.closedOn))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, CGFloat(Bands.length(Band.chipPadding)))
+                    .frame(height: CGFloat(Bands.length(Band.chipHeight)))
+                    .background {
+                        RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
+                            .fill(Color.token(.closedChip))
+                    }
+            }
         case .chance(let fraction):
             let light = Shadows.chanceChip(in: ResolvedAppearance.light)
             let dark = Shadows.chanceChip(in: ResolvedAppearance.dark)
             HStack(spacing: CGFloat(Bands.length(Band.chipPieGap))) {
                 ChancePie(fraction: fraction)
                     .frame(width: CGFloat(Bands.length(Band.chipPie)), height: CGFloat(Bands.length(Band.chipPie)))
-                ShownLabel(callout.chip)
-                    .typeStyle(.chip)
-                    .foregroundStyle(Color.following(light: light.word, dark: dark.word))
-                    .lineLimit(1)
-                    .fixedSize()
+                if let word = callout.chip {
+                    ShownLabel(word)
+                        .typeStyle(.chip)
+                        .foregroundStyle(Color.following(light: light.word, dark: dark.word))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             .padding(.leading, CGFloat(Bands.length(Band.chipChanceLeading)))
             .padding(.trailing, CGFloat(Bands.length(Band.chipPadding)))
@@ -88,6 +95,8 @@ struct SchoolCallout: View {
                 RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
                     .strokeBorder(Color.following(light: light.ring, dark: dark.ring), lineWidth: CGFloat(Bands.length(Band.chipRing)))
             }
+        case .unlit:
+            EmptyView()
         }
     }
 
@@ -113,7 +122,7 @@ struct SchoolCallout: View {
             chip
         }
         .padding(.leading, CGFloat(Bands.length(Band.calloutLeading)))
-        .padding(.trailing, CGFloat(Bands.length(Band.calloutTrailing)))
+        .padding(.trailing, CGFloat(Bands.length(callout.chip == nil ? Band.calloutTrailingNoChip : Band.calloutTrailing)))
         .frame(minHeight: CGFloat(Bands.length(Band.calloutHeight)))
         .glassEffect(
             Glass.regular,

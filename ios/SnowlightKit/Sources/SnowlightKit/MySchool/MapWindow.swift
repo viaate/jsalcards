@@ -22,7 +22,8 @@ struct MapWindow: View {
     /// The callout, drawn only over a drawn marker.
     let callout: MySchoolModel.Callout?
     /// The school's marker: the status's where the panel's status is a posted closing (M1),
-    /// the chance's where the chance leads (route step 6), and none otherwise.
+    /// the chance's where the chance leads (route step 6), the plain one where nothing is posted
+    /// (route step 9), and none otherwise.
     let marker: MySchoolModel.CalloutForm?
 
     @Environment(\.colorScheme) private var colorScheme
@@ -51,8 +52,11 @@ struct MapWindow: View {
                 case .chance(let fraction):
                     ChanceMarker(look: look, fraction: fraction)
                         .position(x: x, y: y)
+                case .unlit:
+                    SchoolMarker(look: look, lit: false)
+                        .position(x: x, y: y)
                 }
-                let chance = form != MySchoolModel.CalloutForm.status
+                let chance = MapWindow.isChance(form)
                 SchoolStem(look: look, chance: chance)
                     .position(x: x, y: y - lift + SchoolStem.height(in: look, chance: chance) / 2)
                 if let callout = callout {
@@ -68,6 +72,14 @@ struct MapWindow: View {
             }
         }
         .allowsHitTesting(false)
+    }
+
+    /// True for the chance's marker, whose stem stops at its ring.
+    private static func isChance(_ form: MySchoolModel.CalloutForm) -> Bool {
+        if case .chance = form {
+            return true
+        }
+        return false
     }
 
     /// The look whose map colors a map look takes: the pale map's are the light look's

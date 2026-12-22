@@ -1,5 +1,5 @@
 // The site's fixed words, each beside its key path in web/src/copy.ts (and, for the details
-// and the chance's one line, web/src/copy-details.ts and web/src/copy-chance.ts).
+// and the chance's two lines, web/src/copy-details.ts and web/src/copy-chance.ts).
 //
 // Not public: no code outside SnowlightCore can name this table, so a view can never
 // reach past its screen model for a word. Tests reach it with `@testable import` and
@@ -110,6 +110,9 @@ enum SiteWords {
 
     /// `chanceCopy.noSchool` (copy-chance.ts)
     static let chanceNoSchool = ShownText("Chance of no school")
+    /// `chanceCopy.waitLine` (copy-chance.ts): in the chance's place while the file holds no
+    /// school day ahead yet (`waitsForNextDay`, Days/ChanceDay.swift).
+    static let chanceWaitLine = ShownText("The next chance of no school shows here the day before the day it is for.")
 
     /// `detailsCopy.said.*` (copy-details.ts), one sentence per detail code, in code order
     /// (the generated `Detail` codes 0 to 21).

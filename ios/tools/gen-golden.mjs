@@ -464,6 +464,90 @@ const WATCH_VIEW = `    const view = schoolView({
 const WATCH_TURN = `      const lights = nearbyTurn(record, zone, { told, districtOf }, at);
       turn.set(earlier(nextTurn(outlook, latestZone(record.state), at), lights), at);`;
 
+/** Holds the lines of watchSchool's show() that watchedPanel restates to the site's file. */
+function restatedWatch() {
+  for (const [name, text] of [['the outlook', WATCH_OUTLOOK], ["the school's zone", WATCH_ZONE], ['the status', WATCH_STATUS], ['the view', WATCH_VIEW], ['the next turn', WATCH_TURN]]) {
+    restated(WATCH_SCHOOL, `watchSchool, ${name}`, text);
+  }
+}
+
+/** The modules watchedPanel runs. */
+const WATCH_MODULES = ['app/school.ts', 'app/chance.ts', 'data/live.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/closings.ts', 'data/season.ts', 'data/details.ts'];
+
+/**
+ * The school panel at a moment as watchSchool shows it (its show(), restated: restatedWatch
+ * holds the lines), for a build that ships the predictions file (the app always reads it), with
+ * no directory read (no names: no neighbour's reason, LR-18) and settled: a tour fixture's
+ * closings and season, a predictions file (null for none read), a details row and its school's
+ * position. The files are read by the site's own readers; `closings` is null where it refuses.
+ */
+function watchedPanel(site, { closings: rawClosings, season: rawSeason, predictions: rawPredictions, row, school, now, viewer }) {
+  const { schoolView, schoolLines, nearbyTurn, earlier } = site['app/school.ts'];
+  const { nextTurn, latestZone } = site['app/chance.ts'];
+  const { toldZones } = site['data/live.ts'];
+  const { schoolOutlook, schoolStatus } = site['data/school-day.ts'];
+  const { unreadZoneOf, zoneOf, parsePredictions } = site['data/map-day.ts'];
+  const { parseClosings } = site['data/closings.ts'];
+  const { parseSeason } = site['data/season.ts'];
+  const { recordOf } = site['data/details.ts'];
+  // A build's files, as watchSchool asks them: this one ships the predictions file. A fresh
+  // object, so no zones are held for it (live.ts zonesHeld) and no reader of its own.
+  const files = { has: () => true };
+  const closings = parseClosings(copyOf(rawClosings));
+  if (closings === null) return { closings };
+  const season = rawSeason === null ? null : parseSeason(copyOf(rawSeason));
+  const file = rawPredictions === null ? null : parsePredictions(copyOf(rawPredictions));
+  const record = recordOf(row, school, closings.directory);
+  const at = new Date(now);
+  // watchSchool's show(), restated (WATCH_OUTLOOK, WATCH_ZONE, WATCH_STATUS, WATCH_VIEW).
+  const outlook = schoolOutlook({
+    district: record.district?.index ?? null,
+    school: record.district === null ? record.index : null,
+    directory: record.directory,
+    shipped: files.has(),
+    predictions: file,
+    now: at,
+  });
+  const told = toldZones(files, record.directory, file);
+  const zone =
+    told === undefined ? unreadZoneOf(record.state) : told === null ? null : zoneOf(told, record.index, record.district?.index ?? -1);
+  const status = schoolStatus({ school: record.index, directory: record.directory, closings, covered: null, now: at, timeZone: zone });
+  const view = schoolView({
+    id: record.id,
+    hint: null,
+    record,
+    settled: true,
+    status,
+    outlook,
+    steps: null,
+    zone,
+    closings,
+    nearbyZones: { told, districtOf: null },
+    names: null,
+    now: at,
+    timeZone: viewer,
+    replay: null,
+    season,
+  });
+  // The panel's next turn (WATCH_TURN).
+  const lights = nearbyTurn(record, zone, { told, districtOf: null }, at);
+  const turn = earlier(nextTurn(outlook, latestZone(record.state), at), lights);
+  const { decided } = schoolLines({
+    id: record.id,
+    status,
+    outlook,
+    zone,
+    closings,
+    names: null,
+    now: at,
+    timeZone: viewer,
+    replay: null,
+    district: record.district?.index ?? null,
+    state: record.state,
+  });
+  return { closings, record, zone, view, turn, decided };
+}
+
 /** The map-view family's rounding (see the family): degrees and zooms to 1e-7, world units to 1e-10. */
 const MAP_VIEW_DEGREES = 1e7;
 const MAP_VIEW_WORLD = 1e10;
@@ -516,7 +600,8 @@ function mapWindows() {
 
 const FAMILIES = [
   {
-    // The site's fixed words, as they are: one case, {copy, detailsCopy, chanceCopy: {noSchool}}.
+    // The site's fixed words, as they are: one case, {copy, detailsCopy,
+    // chanceCopy: {noSchool, waitLine}}.
     family: 'copy',
     minCases: 1,
     modules: ['copy.ts', 'copy-details.ts', 'copy-chance.ts'],
@@ -524,7 +609,7 @@ const FAMILIES = [
       {
         copy: site['copy.ts'].copy,
         detailsCopy: site['copy-details.ts'].detailsCopy,
-        chanceCopy: { noSchool: site['copy-chance.ts'].chanceCopy.noSchool },
+        chanceCopy: { noSchool: site['copy-chance.ts'].chanceCopy.noSchool, waitLine: site['copy-chance.ts'].chanceCopy.waitLine },
       },
     ],
   },
@@ -1900,22 +1985,12 @@ const FAMILIES = [
     family: 'school-chance',
     minCases: 200,
     maxBytes: 40_000,
-    modules: ['app/school.ts', 'app/chance.ts', 'data/live.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/closings.ts', 'data/season.ts', 'data/details.ts'],
+    modules: WATCH_MODULES,
     cases: (site) => {
-      const { schoolView, schoolLines, nearbyTurn, earlier } = site['app/school.ts'];
       const { nextTurn, latestZone } = site['app/chance.ts'];
-      const { toldZones } = site['data/live.ts'];
-      const { schoolOutlook, schoolStatus } = site['data/school-day.ts'];
-      const { unreadZoneOf, zoneOf, mapDay, parsePredictions } = site['data/map-day.ts'];
-      const { parseClosings, litStatus } = site['data/closings.ts'];
-      const { parseSeason } = site['data/season.ts'];
-      const { recordOf } = site['data/details.ts'];
-      for (const [name, text] of [['the outlook', WATCH_OUTLOOK], ["the school's zone", WATCH_ZONE], ['the status', WATCH_STATUS], ['the view', WATCH_VIEW], ['the next turn', WATCH_TURN]]) {
-        restated(WATCH_SCHOOL, `watchSchool, ${name}`, text);
-      }
-      // A build's files, as watchSchool asks them: this one ships the predictions file. A
-      // fresh object, so no zones are held for it (live.ts zonesHeld) and no reader of its own.
-      const SHIPPED = { has: () => true };
+      const { mapDay } = site['data/map-day.ts'];
+      const { litStatus } = site['data/closings.ts'];
+      restatedWatch();
 
       const FIXTURES = ['tour-closed', 'tour-details', 'tour-tomorrow', 'tour-chance'];
       const fixtures = new Map(FIXTURES.map((key) => [key, tourFixture(key)]));
@@ -1947,59 +2022,17 @@ const FAMILIES = [
         const tour = fixtures.get(fixtureKey);
         const row = records.get(recordKey) ?? tour.record.row;
         const school = recordKey === 'private' ? 4 : tour.school;
-        const closings = parseClosings(copyOf(tour.closings));
+        const { closings, zone, view, turn, decided } = watchedPanel(site, {
+          closings: tour.closings,
+          season: tour.season,
+          predictions: predictions.get(predictionsKey).raw,
+          row,
+          school,
+          now,
+          viewer,
+        });
         if (closings === null) throw new Stop(EXIT_CANNOT_LOAD, `school-chance: the site refuses ${fixtureKey}'s closings`);
-        const season = tour.season === null ? null : parseSeason(copyOf(tour.season));
-        const raw = predictions.get(predictionsKey).raw;
-        const file = raw === null ? null : parsePredictions(copyOf(raw));
-        const record = recordOf(row, school, closings.directory);
         const at = new Date(now);
-        // watchSchool's show(), restated (WATCH_OUTLOOK, WATCH_ZONE, WATCH_STATUS, WATCH_VIEW).
-        const outlook = schoolOutlook({
-          district: record.district?.index ?? null,
-          school: record.district === null ? record.index : null,
-          directory: record.directory,
-          shipped: SHIPPED.has(),
-          predictions: file,
-          now: at,
-        });
-        const told = toldZones(SHIPPED, record.directory, file);
-        const zone =
-          told === undefined ? unreadZoneOf(record.state) : told === null ? null : zoneOf(told, record.index, record.district?.index ?? -1);
-        const status = schoolStatus({ school: record.index, directory: record.directory, closings, covered: null, now: at, timeZone: zone });
-        const view = schoolView({
-          id: record.id,
-          hint: null,
-          record,
-          settled: true,
-          status,
-          outlook,
-          steps: null,
-          zone,
-          closings,
-          nearbyZones: { told, districtOf: null },
-          names: null,
-          now: at,
-          timeZone: viewer,
-          replay: null,
-          season,
-        });
-        // The panel's next turn (WATCH_TURN).
-        const lights = nearbyTurn(record, zone, { told, districtOf: null }, at);
-        const turn = earlier(nextTurn(outlook, latestZone(record.state), at), lights);
-        const { decided } = schoolLines({
-          id: record.id,
-          status,
-          outlook,
-          zone,
-          closings,
-          names: null,
-          now: at,
-          timeZone: viewer,
-          replay: null,
-          district: record.district?.index ?? null,
-          state: record.state,
-        });
         const chance = view.chance === null ? null : [view.chance.day, view.chance.number, view.chance.meaning, view.chance.delay];
         if (chance !== null) said += 1;
         const shown = [
@@ -2067,6 +2100,113 @@ const FAMILIES = [
         ...[...predictions].map(([key, { line }]) => ['predictions', key, ...line]),
         ...[...records].map(([key, row]) => ['record', key, row]),
         ...latest,
+        ...answers.lines(),
+        ...caseLines,
+      ];
+    },
+  },
+  {
+    // My School's other states (route steps 9 and 12 to 14, sheet D's D1c, D2, D3, D4, D7 and
+    // D8): the school panel as watchSchool shows it (watchedPanel) over the tour fixtures that
+    // draw them, each at its own moment and over a sweep of the two days, and over changed
+    // copies of the one with nothing posted, for the line that says when the next chance shows
+    // (chance.ts waitsForNextDay): a Friday before and after 7:30 AM, a weekend, the hours after
+    // its midnight, a file of one day, a stale one, one for another directory, none at all, and
+    // a closing posted for the Monday after. The kinds of case:
+    // ["variant", key, path, changes]: a tour fixture by its path under Fixtures/, and the
+    //   changes made to a copy of it, each [path, value];
+    // ["answer", index, [zone, lines, chance, waitLine, season, mapDay, light]]: every distinct
+    //   answer once: the school's zone as the panel tells it; its status lines, each [tone,
+    //   headline, detail, note, said, day, dated]; the chance section's [day, number, meaning,
+    //   delay] or null; the line in the chance's place or null; the season line or null; the
+    //   school's map day; its light (litStatus);
+    // ["case", variant, now, answer].
+    family: 'school-states',
+    minCases: 60,
+    maxBytes: 60_000,
+    modules: WATCH_MODULES,
+    cases: (site) => {
+      const { mapDay, parsePredictions } = site['data/map-day.ts'];
+      const { litStatus } = site['data/closings.ts'];
+      restatedWatch();
+      const at = (text) => Date.parse(text);
+      const FIXTURES = ['tour-delayed', 'tour-remote', 'tour-early', 'tour-nothing'];
+      const variants = new Map(FIXTURES.map((key) => [key, { base: key, changes: [] }]));
+      // The one with nothing posted, by other predictions files. Friday Jan 15 2027 is a school
+      // day with a chance; Saturday and Sunday are none.
+      const nothing = tourFixture('tour-nothing');
+      const fridays = copyOf(tourFixture('tour-chance').predictions.districts[0].days[0]);
+      fridays.buses_at = null;
+      const DAYS = ['predictions', 'days'];
+      const FIRST = ['predictions', 'districts', 0, 'days', 0];
+      const STAMP = ['predictions', 'generated_at'];
+      const none = nothing.predictions.districts[0].days[0];
+      const variant = (key, changes) => variants.set(key, { base: 'tour-nothing', changes });
+      variant('friday', [[DAYS, ['2027-01-15', '2027-01-16']], [FIRST, fridays], [STAMP, '2027-01-15T12:10:00Z']]);
+      variant('friday-later', [[DAYS, ['2027-01-15', '2027-01-16']], [FIRST, fridays], [STAMP, '2027-01-15T13:35:00Z']]);
+      variant('friday-alone', [[DAYS, ['2027-01-15']], [FIRST, fridays], [STAMP, '2027-01-15T13:35:00Z'], ...nothing.predictions.districts.map((_, at) => [['predictions', 'districts', at, 'days'], [at === 0 ? fridays : none]]), ...nothing.predictions.schools.map((_, at) => [['predictions', 'schools', at, 'days'], [0]])]);
+      variant('saturday-night', [[STAMP, '2027-01-17T03:40:00Z']]);
+      variant('sunday-early', [[STAMP, '2027-01-17T05:55:00Z']]);
+      variant('stale', [[STAMP, '2027-01-16T13:12:00Z']]);
+      variant('other-directory', [[['predictions', 'directory', 'generated_on'], '2026-10-01']]);
+      variant('no-chances', [[['predictions'], null]]);
+      variant('monday-posted', [[['closings', 'days'], [{ day: '2027-01-18', gaps: [1], statuses: [0], announced: [30], reasons: [0], shifts: [], clocks: [], manual: [], details: [] }]]]);
+      variant('monday-posted-elsewhere', [[['closings', 'days'], [{ day: '2027-01-18', gaps: [0], statuses: [0], announced: [30], reasons: [0], shifts: [], clocks: [], manual: [], details: [] }]]]);
+
+      const answers = answerTable();
+      const caseLines = [];
+      const seen = { waits: 0, lines: 0 };
+      const files = new Map();
+      for (const [key, { base, changes }] of variants) {
+        const file = withChanges(tourFixture(base), changes);
+        if (file.predictions !== undefined && file.predictions !== null && parsePredictions(copyOf(file.predictions)) === null) {
+          throw new Stop(EXIT_CANNOT_LOAD, `school-states: the site refuses ${key}'s predictions file`);
+        }
+        files.set(key, file);
+      }
+      const one = (key, now) => {
+        const file = files.get(key);
+        const { closings, zone, view } = watchedPanel(site, {
+          closings: file.closings,
+          season: file.season,
+          predictions: file.predictions ?? null,
+          row: file.record.row,
+          school: file.school,
+          now,
+          viewer: file.viewer_zone,
+        });
+        if (closings === null) throw new Stop(EXIT_CANNOT_LOAD, `school-states: the site refuses ${key}'s closings`);
+        if (view.waitLine) seen.waits += 1;
+        seen.lines += view.status.length;
+        const shown = [
+          zone,
+          view.status.map((line) => [line.tone, line.headline, line.detail, line.note, line.said, line.day ?? null, line.dated === true]),
+          view.chance === null ? null : [view.chance.day, view.chance.number, view.chance.meaning, view.chance.delay],
+          view.waitLine ?? null,
+          view.season ?? null,
+          answer(() => mapDay(new Date(now), zone)),
+          litStatus(closings, closings.directory, file.school, zone, new Date(now)),
+        ];
+        caseLines.push(['case', key, now, answers.index(shown)]);
+      };
+      for (const key of FIXTURES) {
+        const own = at(files.get(key).now);
+        const day = files.get(key).now.slice(0, 10);
+        const next = new Date(at(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+        // The fixture's own moment; 7:30 AM, 3:30 PM and 8:00 PM in New York, each side of the
+        // turns; and the small hours, the morning and the afternoon of the day after.
+        for (const now of [own, ...[`${day}T12:29:59.999Z`, `${day}T12:30:00.000Z`, `${day}T20:29:59.999Z`, `${day}T20:30:00.000Z`, `${next}T01:00:00.000Z`, `${next}T05:00:00.000Z`, `${next}T12:30:00.000Z`, `${next}T20:30:00.000Z`].map(at)]) one(key, now);
+      }
+      for (const now of ['2027-01-15T12:15:00Z', '2027-01-15T12:29:59.999Z', '2027-01-15T12:30:00Z'].map(at)) one('friday', now);
+      for (const key of ['friday-later', 'friday-alone']) for (const now of ['2027-01-15T13:41:00Z', '2027-01-16T04:59:59Z'].map(at)) one(key, now);
+      for (const now of ['2027-01-17T03:45:00Z', '2027-01-17T04:59:59.999Z', '2027-01-17T05:00:00Z'].map(at)) one('saturday-night', now);
+      for (const now of ['2027-01-17T06:00:00Z', '2027-01-17T07:25:00Z', '2027-01-17T07:25:00.001Z'].map(at)) one('sunday-early', now);
+      for (const key of ['stale', 'other-directory', 'no-chances', 'monday-posted', 'monday-posted-elsewhere']) one(key, at(nothing.now));
+
+      if (seen.waits < 8 || seen.lines < 15) throw new Stop(EXIT_DIFFERS, `school-states: ${seen.waits} cases give the wait line and ${seen.lines} lines, too few`);
+      say(`school-states: ${caseLines.length} cases, ${seen.waits} with the wait line, ${answers.size} distinct answers`);
+      return [
+        ...[...variants].map(([key, { base, changes }]) => ['variant', key, `tour/${base}.json`, changes]),
         ...answers.lines(),
         ...caseLines,
       ];

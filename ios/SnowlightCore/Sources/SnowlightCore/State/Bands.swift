@@ -14,7 +14,9 @@
 // "D1B"; the Duo's: duo/html/closed-chance-light.html "DUOC"), with the approved draft's own
 // marker and chip of the chance (CSS and JS). The first read and the update line (route step
 // 8) are sheet D's D5 and D6 (d5-loading-light.html "D5", d5-cant-reach-light.html "D5R",
-// d6-live-light.html "D6"), which copy the approved closed page. The draft's full content heights are summed from those
+// d6-live-light.html "D6"), which copy the approved closed page. The other statuses and nothing
+// posted (route step 9) are its D2 and D3 (d2-delayed-light.html "D2", alt-d3-balanced-light.html
+// "D3"), which copy it too. The draft's full content heights are summed from those
 // lines by the build spec's bands.mjs (bands.out). Only what M1 draws is here: the parts
 // the build spec leaves out (the map picture, the snowfall, the weather, the crests, the
 // share button, the chance card, the season strip) bring their lengths when they are
@@ -52,6 +54,8 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
     case calloutTrailing
     /// The padding after the name in the callout. CSS:243.
     case calloutNameTrailing
+    /// The callout's trailing padding with no chip. JS:177.
+    case calloutTrailingNoChip
     /// The chip's height. CSS:244.
     case chipHeight
     /// The chip's corner radius. CSS:244.
@@ -198,6 +202,16 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
     /// The update line's line box. D6:74 font: 500 12px/15px.
     case updateLine
 
+    // The other statuses and nothing posted (route step 9, sheet D's D2 and D3).
+
+    /// The gap above the fact line of a late start or an early dismissal. D2:78 .fact { margin-top: 5px }.
+    case factGap
+    /// The fact line's line box. D2:78 font: 600 20px/25px.
+    case factLine
+    /// The line that nothing is posted, in the big word's place: its line box. CSS:272 .title
+    /// { font: 700 34px/40px }, D3:96.
+    case nothingLine
+
     // Where the panel rests (build spec 2.0 and 2.7; RD-11 as ruled).
 
     /// The draft's chance card, all of it. bands.out (H:43-55, :88-96).
@@ -270,6 +284,8 @@ public enum Bands {
             return 5 // CSS:240 padding: 0 5px 0 5px
         case .calloutNameTrailing:
             return 1 // CSS:243 .callout .nm { padding-right: 1px }
+        case .calloutTrailingNoChip:
+            return 14 // JS:177 if (!chip) co.style.paddingRight = '14px'
         case .chipHeight:
             return 26 // CSS:244 .chip { height: 26px }
         case .chipRadius:
@@ -402,6 +418,12 @@ public enum Bands {
             return 17 // D6:74 .live { margin-top: 17px }
         case .updateLine:
             return 15 // D6:74 font: 500 12px/15px
+        case .factGap:
+            return 5 // D2:78 .fact { margin-top: 5px }
+        case .factLine:
+            return 25 // D2:78 font: 600 20px/25px
+        case .nothingLine:
+            return 40 // CSS:272 .title { font: 700 34px/40px }; D3:96 <div class="title">
         case .draftChanceCard:
             return 166 // bands.out chance: 166
         case .draftSeasonCard:

@@ -62,13 +62,15 @@ final class SiteWordsTests: XCTestCase {
         let first = try XCTUnwrap(file.cases.first, "copy.json holds no case.")
         let value = try XCTUnwrap(first.at(["chanceCopy", "noSchool"])?.text, "copy.json holds no chanceCopy.noSchool.")
         XCTAssertEqual(SiteWords.chanceNoSchool.drawnString, value)
+        let wait = try XCTUnwrap(first.at(["chanceCopy", "waitLine"])?.text, "copy.json holds no chanceCopy.waitLine.")
+        XCTAssertEqual(SiteWords.chanceWaitLine.drawnString, wait)
     }
 
     func testTheGoldenFileHoldsTheWholeOfTheSitesFixedWords() throws {
         let file = try GoldenFile.family("copy")
         let first = try XCTUnwrap(file.cases.first, "copy.json holds no case.")
         // The three parts the family is made of: the site's whole `copy` object, its
-        // details sentences, and the chance section's one fixed line the app needs.
+        // details sentences, and the chance section's two fixed lines the app needs.
         XCTAssertNotNil(first.at(["copy", "status"]))
         XCTAssertNotNil(first.at(["detailsCopy"]))
         XCTAssertNotNil(first.at(["chanceCopy", "noSchool"])?.text)

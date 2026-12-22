@@ -47,6 +47,10 @@ struct Outlook: Equatable {
     let timeZone: String
     /// When the predictions file was made, as whole milliseconds.
     let generatedAt: Int64
+    /// Where today stands among the file's days, from 0: above 0 on the file's second day,
+    /// after the school's midnight and before the pass that writes its tomorrow
+    /// (`Outlook.fileDay`; `waitsForNextDay`).
+    let fileDay: Int
 }
 
 /// Whether a school day is under way at `now` (app/chance.ts `underWay`): from 7:30 AM on
@@ -136,7 +140,8 @@ func schoolOutlook(district: Int?, school: Int?, directory: DirectoryStamp, ship
         today: dayOutlook(first, day: firstDay, zone: entry.timeZone),
         tomorrow: tomorrow,
         timeZone: entry.timeZone,
-        generatedAt: file.generatedAtMs
+        generatedAt: file.generatedAtMs,
+        fileDay: at
     )
 }
 
@@ -158,4 +163,31 @@ func headlineDay(_ outlook: Outlook?, decidedToday: Bool, decidedTomorrow: Bool,
         return forecast
     }
     return nil
+}
+
+/// Whether the file holds no school day ahead for the school yet, the one reason the site gives
+/// for showing no chance (app/chance.ts `waitsForNextDay`): neither day is decided, and each of
+/// today and tomorrow is no school day in the file or is under way, a tomorrow the file does
+/// not hold counting only on the file's second day, when the next pass writes it. False with no
+/// outlook, and where the school's clock cannot be read.
+func waitsForNextDay(_ outlook: Outlook?, decidedToday: Bool, decidedTomorrow: Bool, now: Int64) -> Bool {
+    guard let found = outlook, !decidedToday, !decidedTomorrow, localDay(now, found.timeZone) != nil else {
+        return false
+    }
+    let days: [DayOutlook?] = [found.today, found.tomorrow]
+    for day in days {
+        switch day {
+        case .none:
+            if found.fileDay <= 0 {
+                return false
+            }
+        case .some(.noThreat):
+            continue
+        case .some(.forecast(let forecast)):
+            if !underWay(forecast.day, now: now, zone: found.timeZone, buses: forecast.busesAt) {
+                return false
+            }
+        }
+    }
+    return true
 }

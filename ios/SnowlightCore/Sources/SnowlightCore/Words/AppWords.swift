@@ -92,4 +92,9 @@ enum AppWords {
     /// says when it cannot reach the live files and has nothing yet, with the site's apostrophe
     /// (U+2019, as web/src/copy-account.ts:114 types "can’t").
     static let cantReach = ShownText("Snowlight can’t reach its data right now.")
+    // My School with nothing posted (route step 9, sheet D's D3).
+    /// Approved: the owner, R28 ("all yes"), owner question 2c's recommended line: what the app
+    /// says where the closings file has no row for the school's day and no chance leads. Never
+    /// "open": the file says only that nothing was posted.
+    static let nothingPosted = ShownText("No closing or delay on file")
 }

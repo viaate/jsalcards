@@ -31,15 +31,17 @@
 // where the draft draws no place for the panel (Under the controls with details known,
 // RD-19) the tab is the plain one, as on every other launch.
 //
-// What it draws is what leads (route-to-phone LR-5): a posted closing (M1's drawing), or the
-// chance (route step 6, sheet D's D1 and D1b: ChanceBlock, under the chance's own marker and
+// What it draws is what leads (route-to-phone LR-5): a posted status (M1's drawing of a closing;
+// from route step 9 a delay, remote learning and an early dismissal, sheet D's D2, with no marker
+// over the map, as it draws none), the line that nothing is posted (step 9, D3:
+// MySchool/NothingBlock.swift), or the chance (route step 6, sheet D's D1 and D1b: ChanceBlock, under the chance's own marker and
 // chip, with no season card, as the approved chance page draws none, R27 Q2 (b): the model
 // hands none there). A chance beside a status is held, not drawn (D1c waits). From route
 // step 8 it also draws the first read on its way and the line that says the data cannot be
 // reached (sheet D's D5: MySchool/FirstRead.swift; no name, no marker, no callout, at the
-// status page's rest), and on the page D6 draws (today's posted status with no details; the
-// model hands the line nowhere else, R35) the update line at the foot of the panel. A lead with no drawing yet (a held lead: a delay, remote learning, an early dismissal,
-// only the other day, quiet) shows the plain tab, never a look nobody approved (LR-5 rule 1).
+// status page's rest), and the update line at the foot of the panel, where D6 draws it, on
+// every page that draws the school. A held lead (only the other day posted, or a day nothing
+// can be said of) shows the plain tab, never a look nobody approved (LR-5 rule 1).
 
 import SnowlightCore
 import SwiftUI
@@ -110,10 +112,18 @@ struct MySchoolScreen: View {
         sizeClass == .regular ? WidthClass.regular : WidthClass.compact
     }
 
-    /// The posted status the panel draws, or nil: in M1 only a closing is drawn.
-    private var closing: MySchoolModel.Posted? {
-        if case .posted(let posted) = model.lead, posted.status == StatusKey.closed {
-            return posted
+    /// The posted status the panel draws, or nil.
+    private var posted: MySchoolModel.Posted? {
+        if case .posted(let shown) = model.lead {
+            return shown
+        }
+        return nil
+    }
+
+    /// What the panel says where nothing is posted (route step 9), or nil.
+    private var nothing: MySchoolModel.Nothing? {
+        if case .nothing(let shown) = model.lead {
+            return shown
         }
         return nil
     }
@@ -136,16 +146,21 @@ struct MySchoolScreen: View {
         model.lead == MySchoolModel.Lead.loading
     }
 
-    /// True when what leads has a drawing: a posted closing, the chance, the first read on its
-    /// way or the line that says the data cannot be reached (LR-5 rule 1).
+    /// True when what leads has a drawing: a posted status, nothing posted, the chance, the
+    /// first read on its way or the line that says the data cannot be reached (LR-5 rule 1).
     private var drawsALead: Bool {
-        closing != nil || leadingChance != nil || loading || cantReach != nil
+        posted != nil || nothing != nil || leadingChance != nil || loading || cantReach != nil
     }
 
-    /// The school's marker over the map: the closing's, or the chance's.
+    /// The school's marker over the map: the closing's, the chance's, or the plain one where
+    /// nothing is posted. A delay, remote learning and an early dismissal have none in the draft
+    /// (sheet D's D2; LEAD-RULINGS R27 Q5).
     private var marker: MySchoolModel.CalloutForm? {
-        if closing != nil {
-            return MySchoolModel.CalloutForm.status
+        if let shown = posted {
+            return shown.status == StatusKey.closed ? MySchoolModel.CalloutForm.status : nil
+        }
+        if nothing != nil {
+            return MySchoolModel.CalloutForm.unlit
         }
         if let chance = leadingChance {
             return MySchoolModel.CalloutForm.chance(chance.fraction)
@@ -212,25 +227,28 @@ struct MySchoolScreen: View {
                 if let header = model.header {
                     SchoolHeader(header: header)
                 }
-                if let posted = closing {
-                    StatusBlock(posted: posted)
-                    if let season = model.season {
-                        SeasonCard(season: season)
-                            .padding(.top, CGFloat(Bands.length(cardGap)))
-                    }
-                    if let update = model.update {
-                        UpdateLine(line: update)
-                    }
+                if let shown = posted {
+                    StatusBlock(posted: shown)
+                } else if let shown = nothing {
+                    NothingBlock(nothing: shown)
                 } else if let chance = leadingChance {
                     ChanceBlock(chance: chance)
+                }
+                if let season = model.season {
+                    SeasonCard(season: season)
+                        .padding(.top, CGFloat(Bands.length(cardGap)))
+                }
+                if let update = model.update {
+                    UpdateLine(line: update)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    /// The gap above the season card: 17 under the day row, 14 under the details line.
+    /// The gap above the season card: 17 under the day row, 14 under a grey line below it.
     private var cardGap: Band {
-        closing?.details == nil ? Band.cardGap : Band.cardGapAfterDetails
+        let underALine = posted?.details != nil || nothing?.wait != nil
+        return underALine ? Band.cardGapAfterDetails : Band.cardGap
     }
 }

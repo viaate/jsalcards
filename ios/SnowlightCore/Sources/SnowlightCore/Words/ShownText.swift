@@ -21,6 +21,13 @@ public struct ShownText: Equatable, Hashable, Sendable {
     init(_ characters: String) {
         drawnString = characters
     }
+
+    /// The same text cut at its spaces, each piece one word: for a text set in a line box
+    /// smaller than its font, whose words a view stacks one under another where they do not fit
+    /// on one line ("Early dismissal" as the big status, MySchool/StatusBlock.swift).
+    public var words: [ShownText] {
+        return drawnString.split(separator: " ").map { ShownText(String($0)) }
+    }
 }
 
 /// Every `ShownText` a model holds, in declaration order.

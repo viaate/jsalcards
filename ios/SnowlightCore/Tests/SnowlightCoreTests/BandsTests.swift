@@ -12,7 +12,8 @@ final class BandsTests: XCTestCase {
     /// design/app/premium/d3t/myschool-chance-light.html, D1 and D1B sheet D's
     /// html/d1-chance-light.html and d1b-chance-delay-light.html, DUOC
     /// duo/html/closed-chance-light.html; route step 8: D5, D5R and D6 sheet D's
-    /// html/d5-loading-light.html, d5-cant-reach-light.html and d6-live-light.html).
+    /// html/d5-loading-light.html, d5-cant-reach-light.html and d6-live-light.html; route step 9:
+    /// D2 and D3 sheet D's html/d2-delayed-light.html and alt-d3-balanced-light.html).
     private let written: [(Band, Double)] = [
         (.topFade, 90), // CSS:219 .mapfade { height: 90px; }
         (.markerCore, 16), // CSS:226 .mk .core { width: 16px; height: 16px; }
@@ -27,6 +28,7 @@ final class BandsTests: XCTestCase {
         (.calloutLeading, 14), // JS:178 paddingLeft = '14px'
         (.calloutTrailing, 5), // CSS:240 padding: 0 5px 0 5px
         (.calloutNameTrailing, 1), // CSS:243 .callout .nm { padding-right: 1px; }
+        (.calloutTrailingNoChip, 14), // JS:177 if (!chip) co.style.paddingRight = '14px'
         (.chipHeight, 26), // CSS:244 .chip { height: 26px; }
         (.chipRadius, 13), // CSS:244 border-radius: 13px
         (.chipPadding, 10), // CSS:244 padding: 0 10px
@@ -93,6 +95,9 @@ final class BandsTests: XCTestCase {
         (.cantReachLine, 40), // CSS:272 .title { font: 700 34px/40px; }, D5R:80
         (.updateGap, 17), // D6:74 .live { margin-top: 17px; }
         (.updateLine, 15), // D6:74 font: 500 12px/15px
+        (.factGap, 5), // D2:78 .fact { margin-top: 5px; }
+        (.factLine, 25), // D2:78 font: 600 20px/25px
+        (.nothingLine, 40), // CSS:272 .title { font: 700 34px/40px; }, D3:96
         (.draftChanceCard, 166), // bands.out chance: 166
         (.draftSeasonCard, 126), // bands.out season: 126
         (.draftCardToCard, 10), // H:37 .mod + .mod { margin-top: 10px; }
@@ -114,7 +119,7 @@ final class BandsTests: XCTestCase {
 
     func testEveryBandIsInTheWrittenTableOnce() {
         XCTAssertEqual(written.map { $0.0 }, Band.allCases)
-        XCTAssertEqual(written.count, 96)
+        XCTAssertEqual(written.count, 100)
     }
 
     func testEveryLengthIsTheDrafts() {
@@ -174,6 +179,28 @@ final class BandsTests: XCTestCase {
             XCTAssertEqual(delay, 543 - shift, "the late start's top, rest \(rest)")
             XCTAssertEqual(delay + Bands.length(.delayLine), 563 - shift, "the late start's bottom, rest \(rest)")
         }
+    }
+
+    /// The other statuses and nothing posted (route step 9) land where sheet D's D2 and D3 draw
+    /// them, from the rest and the lengths of Bands, against the boxes the draft's renderer gives
+    /// (the pages with the fixtures' words) on the iPhone, the panel at 260: the fact line 433 to
+    /// 458 under "Delayed" and 499 to 524 under the two lines of "Early dismissal", the season
+    /// card 505 and 571; nothing posted's two lines 362 to 442, its day 447, the grey line's two
+    /// lines 478 to 518 and the season card 14 under them.
+    func testTheOtherStatesLandWhereSheetDDrawsThem() {
+        let sum = { (bands: [Band]) -> Double in bands.map { Bands.length($0) }.reduce(0, +) }
+        let word = 260 + sum([.contentTop, .topRow, .nameGap, .nameLine, .heroGap])
+        XCTAssertEqual(word, 362)
+        for (lines, fact, card) in [(1.0, 433.0, 505.0), (2.0, 499.0, 571.0)] {
+            let top = word + lines * Bands.length(.statusLine) + Bands.length(.factGap)
+            XCTAssertEqual(top, fact, "\(lines) lines")
+            XCTAssertEqual(top + sum([.factLine, .dayGap, .dayLine, .cardGap]), card, "\(lines) lines")
+        }
+        let day = word + 2 * Bands.length(.nothingLine) + Bands.length(.dayGap)
+        XCTAssertEqual(day, 447)
+        let wait = day + sum([.dayLine, .detailsGap])
+        XCTAssertEqual(wait, 478)
+        XCTAssertEqual(wait + 2 * Bands.length(.detailsLine) + Bands.length(.cardGapAfterDetails), 532)
     }
 
     /// The first read and the update line (route step 8) land where sheet D's D5 and D6 draw
