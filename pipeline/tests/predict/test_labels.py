@@ -369,7 +369,9 @@ def test_the_labels_pause_on_exactly_the_days_the_competitor_truth_leaves_out() 
             paused.append(day)
     # Columbus Day, Election Day, Veterans Day, the Monday to Wednesday of Thanksgiving week, the
     # weekdays from Dec 18 to Jan 3 (Dec 18, then two weeks), Martin Luther King Jr. Day,
-    # Presidents' Day and Good Friday, and no other weekday.
+    # Presidents' Day and Good Friday, and no other weekday. Thanksgiving and the day after are not
+    # school days (calendar.is_school_day), so neither rule is ever asked about them: here the two
+    # only agree there, and no board scores them.
     winter = [date(2026, 12, d) for d in (18, 21, 22, 23, 24, 25, 28, 29, 30, 31)]
     assert paused == [
         *(date(2026, 10, 12), date(2026, 11, 3), date(2026, 11, 11)),

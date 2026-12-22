@@ -154,7 +154,7 @@ describe('the hours the tab names, on both sides of Mar 14, 2027', () => {
     expect(off('2027-03-15')).toEqual(['31 h Sat 11 PM']);
     expect(off('2027-11-08')).toEqual(['31 h Sun 1 AM']);
     expect(copy.passes).toContain(
-      'On the Monday after the clocks change, 31 h is 11 PM on Saturday in March and 1 AM on Sunday in November.',
+      'On the Monday after the clocks change, 31 h is 11 PM on Saturday in March and 1 AM on Sunday in November, except where clocks stay the same.',
     );
   });
 
@@ -198,7 +198,7 @@ describe('the hours the tab names, on both sides of Mar 14, 2027', () => {
       expect(past31(day), day).toEqual([]);
     expect(past31('2027-11-08')).toEqual(['America/Los_Angeles']);
     expect(copy.whenA).toContain(
-      'no district has a number 31 hours ahead, but for PT on the Monday after the clocks go back.',
+      'no district has a number 31 hours ahead, except in PT on the Monday after the clocks go back.',
     );
   });
 });

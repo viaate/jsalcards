@@ -504,7 +504,8 @@ assumes no serving rule, so a change to one shows in the days after it.
   board reads A (`served.ours_on`: the published chance with the trial's step taken off). The file
   holds today and tomorrow by the Los Angeles clock: it takes on a school day a few minutes after
   midnight PT the day before (the first pass after midnight), so A has a number for it from about 28
-  hours before 7 AM in ET, 29 in CT, 30 in MT and Arizona and just under 31 in PT. So 31 hours ahead
+  hours before 7 AM in ET, 29 in CT, 30 in MT and Arizona and just under 31 in PT (and in Arizona on
+  daylight time, which it does not keep). So 31 hours ahead
   A has a number nowhere (the directory has no Alaska or Hawaii district), but in PT on the Monday
   after the clocks go back, whose midnight PT the day before is 32 hours ahead: that row says so
   rather than counting the day's 1%. The frozen record (docs/predict.md) keeps four freezes a day, but in

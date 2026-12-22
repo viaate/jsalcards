@@ -16,11 +16,14 @@ import { GOOGLE_RETURN_KEY } from '../trips';
 import type { GoogleConfig, GoogleState, Trip, TripsClient } from '../trips';
 
 let account: SharedAccount | null = null;
+/** Who is told of the page's account, in the order they asked. */
+const watching = new Set<(account: SharedAccount | null) => void>();
 
 vi.mock('../../../account/shared', () => ({
   watchAccount: (listener: (account: SharedAccount | null) => void) => {
+    watching.add(listener);
     listener(account);
-    return () => undefined;
+    return () => watching.delete(listener);
   },
 }));
 
@@ -210,6 +213,52 @@ describe('reading the trips', () => {
     await settle();
     expect(host.status).toBe('ready');
     expect(host.trips).toEqual([]);
+  });
+
+  it('shows no trips to a page signed out while the read was out', async () => {
+    const { lists, become } = stub();
+    const host = start();
+    host.load();
+    become(null);
+    expect(host.status).toBe('signedOut');
+    lists[0]?.resolve([TRIP]);
+    await settle();
+    expect(host.status).toBe('signedOut');
+    expect(host.trips).toEqual([]);
+  });
+
+  it('keeps the trips a newer read brought when an older one fails after it', async () => {
+    const pass = clock();
+    const { lists } = stub();
+    const host = start();
+    host.load();
+    pass(RETRY_PAUSE_MS);
+    host.load();
+    lists[1]?.resolve([TRIP]);
+    await settle();
+    lists[0]?.reject();
+    await settle();
+    expect(host.status).toBe('ready');
+    expect(host.trips).toEqual([TRIP]);
+  });
+
+  it('goes on following the page’s account through each change of it, and stops with the mode', () => {
+    stub();
+    const first = account;
+    const host = start();
+    expect(host.status).toBe('loading');
+    // The account goes, comes back and goes again: each is heard.
+    for (const [now, status] of [
+      [null, 'none'],
+      [first, 'loading'],
+      [null, 'none'],
+    ] as const) {
+      expect(watching.size).toBe(1);
+      for (const listener of watching) listener(now);
+      expect(host.status).toBe(status);
+    }
+    for (const life of alive.splice(0)) life.abort();
+    expect(watching.size).toBe(0);
   });
 
   it('is not started again by the effect that asked for it, however it ends', async () => {

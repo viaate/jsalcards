@@ -45,7 +45,8 @@ export class TripsHost {
   /** When the last read was sent, on the page's own clock. */
   #askedAt = -Infinity;
   readonly #signal: AbortSignal;
-  #stops: (() => void)[] = [];
+  /** Stops following the account's store, the one in `#account`. */
+  #stopStore: (() => void) | null = null;
   /**
    * The Google state's turn (SAFE-R4-B1): every change of it (a finish, a disconnect) starts a
    * new one, and an answer read in an earlier turn is never shown. While a return from Google
@@ -60,12 +61,12 @@ export class TripsHost {
       this.#account = account;
       this.#follow();
     });
-    this.#stops.push(stopAccount);
     signal.addEventListener(
       'abort',
       () => {
-        for (const stop of this.#stops) stop();
-        this.#stops = [];
+        stopAccount();
+        this.#stopStore?.();
+        this.#stopStore = null;
       },
       { once: true },
     );
@@ -73,9 +74,8 @@ export class TripsHost {
 
   #follow(): void {
     const account = this.#account;
-    this.#stops.splice(1).forEach((stop) => {
-      stop();
-    });
+    this.#stopStore?.();
+    this.#stopStore = null;
     if (account === null) {
       this.#client = null;
       this.#user = null;
@@ -85,7 +85,7 @@ export class TripsHost {
       return;
     }
     this.#client = createTripsClient(account.store);
-    const stop = account.store.subscribe((state) => {
+    this.#stopStore = account.store.subscribe((state) => {
       const user = state.user?.id ?? null;
       if (!state.ready) return;
       if (user === this.#user && this.status !== 'none') return;
@@ -97,7 +97,6 @@ export class TripsHost {
       else if (this.#wanted) void this.#read();
       else this.status = 'loading';
     });
-    this.#stops.push(stop);
   }
 
   /**
