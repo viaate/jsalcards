@@ -384,7 +384,7 @@ func drawnLines(in model: MySchoolModel) -> [DrawnLine] {
     let joined = { (parts: [ShownText?]) -> String? in SiteFormat.dotted(parts.compactMap { $0 })?.drawnString }
     switch model.lead {
     case .posted(let shown):
-        lines.append(DrawnLine(tone: toneWord(shown.status), headline: shown.spoken.drawnString, detail: shown.fact?.drawnString, note: joined([shown.posted]), said: shown.details?.drawnString, rest: nil))
+        lines.append(DrawnLine(tone: toneWord(shown.status), headline: shown.spoken.drawnString, detail: shown.fact?.drawnString, note: joined([shown.note, shown.posted]), said: shown.details?.drawnString, rest: nil))
     case .other(let shown):
         lines.append(DrawnLine(tone: toneWord(shown.status), headline: shown.line.drawnString, detail: shown.fact?.drawnString, note: joined([shown.note, shown.posted]), said: shown.details?.drawnString, rest: nil))
     case .chance, .nothing, .loading, .cantReach, .held:
@@ -400,9 +400,8 @@ func drawnLines(in model: MySchoolModel) -> [DrawnLine] {
 }
 
 /// Whether a drawn line is the site's: the same tone, headline, detail, note and details, each
-/// whole, or for a line under the name the same said after the dot. `spares` are the parts of a
-/// note the model holds.
-func isTheSites(_ line: DrawnLine, tone: String?, headline: String?, detail: String?, note: String?, said: String?, spares: [String] = []) -> Bool {
+/// whole, or for a line under the name the same said after the dot.
+func isTheSites(_ line: DrawnLine, tone: String?, headline: String?, detail: String?, note: String?, said: String?) -> Bool {
     guard line.tone == tone, line.headline == headline else {
         return false
     }
@@ -410,6 +409,5 @@ func isTheSites(_ line: DrawnLine, tone: String?, headline: String?, detail: Str
         let parts = [detail, note, said].compactMap { $0 }
         return rest == (parts.isEmpty ? "" : SiteFormat.dot + parts.joined(separator: SiteFormat.dot))
     }
-    let kept = (note?.components(separatedBy: SiteFormat.dot) ?? []).filter { !spares.contains($0) }.joined(separator: SiteFormat.dot)
-    return line.detail == detail && line.said == said && (line.note ?? "") == kept
+    return line.detail == detail && line.said == said && line.note == note
 }

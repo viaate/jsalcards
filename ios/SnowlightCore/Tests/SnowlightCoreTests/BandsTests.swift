@@ -245,6 +245,13 @@ final class BandsTests: XCTestCase {
         XCTAssertEqual(name, 382)
         XCTAssertEqual(name + Bands.length(.bandLine), 400)
         XCTAssertEqual(name + sum([.bandLine, .chanceHeroGap, .chancePillRow, .chanceNumberGap]), 448)
+        // D8 (route step 13), the panel at 240: the campus 334 to 354, so the big word 362 again;
+        // the note 464 to 484 and the season card 498.
+        let campus = 240 + sum([.contentTop, .topRow, .nameGap, .nameLine])
+        XCTAssertEqual(campus, 334)
+        let note = campus + sum([.districtLine, .heroGap, .statusLine, .dayGap, .dayLine, .detailsGap])
+        XCTAssertEqual(note, 464)
+        XCTAssertEqual(note + sum([.detailsLine, .cardGapAfterDetails]), 498)
         let day = word + sum([.nothingLine, .dayGap])
         XCTAssertEqual(day, 407)
         XCTAssertEqual(day + sum([.dayLine, .cardGap]), 449)

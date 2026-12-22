@@ -9,8 +9,7 @@ import XCTest
 ///       else;
 ///   (2) the callout's chip and the big status are the school's light on the site's map;
 ///   (3) the lines drawn (the big status or the other day that leads, and the cards of the other
-///       days) are exactly the site's, each once and whole but for the parts of a note that are
-///       held, and nothing is said of the day only where it cannot be told;
+///       days) are exactly the site's, each once and whole, and nothing is said of the day only where it cannot be told;
 ///   (4) where the site's panel has no line for today or tomorrow, the model says that nothing
 ///       is posted (route step 9), and draws no status;
 ///   (5) the season card and the district line take the form the lead ruled.
@@ -321,23 +320,12 @@ final class MySchoolModelTests: XCTestCase {
             if model.held.contains(.season) {
                 differences.note("\(here): the season card held, with no predictions file")
             }
-            // The parts of the big status's note that are held: "Confirmed by our team" and the reason.
-            var spares: [String] = []
-            if case .posted(let shown) = model.lead, let own = siteLines.compactMap({ $0.entries }).first(where: { $0.count == 7 && $0[1].text == shown.spoken.drawnString }) {
-                let parts = own[3].text?.components(separatedBy: SiteFormat.dot) ?? []
-                spares = parts.filter { $0 != shown.posted?.drawnString }
-                let confirmed = spares.contains(SiteWords.detailConfirmed.drawnString)
-                if model.held.contains(.confirmed) != confirmed || model.held.contains(.reason) != (spares.count > (confirmed ? 1 : 0)) {
-                    differences.note("\(here): the note \(parts), the held parts \(model.held)")
-                }
-            }
             var mine = drawnLines(in: model)
             for entry in siteLines {
                 guard let line = entry.entries, line.count == 7 else {
                     continue
                 }
-                let own = model.posted?.spoken.drawnString == line[1].text
-                if let at = mine.firstIndex(where: { isTheSites($0, tone: line[0].text, headline: line[1].text, detail: line[2].text, note: line[3].text, said: line[4].text, spares: own ? spares : []) }) {
+                if let at = mine.firstIndex(where: { isTheSites($0, tone: line[0].text, headline: line[1].text, detail: line[2].text, note: line[3].text, said: line[4].text) }) {
                     mine.remove(at: at)
                 } else {
                     differences.note("\(here): the site's line \(line) is not drawn")
@@ -355,9 +343,10 @@ final class MySchoolModelTests: XCTestCase {
             if (model.season == nil) != (siteSeason == nil) {
                 differences.note("\(here): the season card \(String(describing: model.season)), the site's line \(String(describing: siteSeason))")
             }
-            let rest = model.posted?.details == nil ? MySchoolModel.PanelRest.statusOnly : MySchoolModel.PanelRest.details
+            let underTheDay = model.posted?.note != nil || model.posted?.details != nil
+            let rest = underTheDay ? MySchoolModel.PanelRest.details : MySchoolModel.PanelRest.statusOnly
             if model.rest != rest {
-                differences.note("\(here): the rest does not follow the details")
+                differences.note("\(here): the rest does not follow the lines under the day")
             }
 
             // (5) The ruled forms of the season card and the district line.
@@ -473,7 +462,7 @@ final class MySchoolModelTests: XCTestCase {
         XCTAssertEqual(noName.header?.districtLine.drawnString, "Synthetic District One · Grades 6–8")
     }
 
-    /// A campus is cut off the name and held; with no closings file the site reads and no
+    /// A campus is cut off the name and stands under it (D8); with no closings file the site reads and no
     /// chance, the screen says it cannot reach its data (route step 8, D5) and hands nothing
     /// else: no header, no callout, no card.
     func testCampusAndNoClosingsFile() throws {
@@ -485,7 +474,8 @@ final class MySchoolModelTests: XCTestCase {
         }
         XCTAssertEqual(campus.header?.name?.drawnString, "Synthetic Middle School B")
         XCTAssertEqual(campus.callout?.name.drawnString, "Synthetic Middle School B")
-        XCTAssertEqual(campus.held, [.campus])
+        XCTAssertEqual(campus.header?.campus?.drawnString, "North Campus")
+        XCTAssertEqual(campus.held, [])
         let refused = try tour("tour-closed") { fields in
             if var closings = fields["closings"]?.fields {
                 closings["schema_version"] = .number(2)

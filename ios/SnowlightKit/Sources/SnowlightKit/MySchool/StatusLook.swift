@@ -64,18 +64,21 @@ struct StatusShape: View {
         let unit = side / CGFloat(Bands.length(Band.shapeBox))
         let ring = CGFloat(Bands.length(Band.shapeRing)) * unit
         let stroke = CGFloat(Bands.length(Band.shapeRingStroke)) * unit
+        let color = Color.token(status.markToken)
         ZStack {
             switch status {
             case .closed:
                 Circle()
+                    .fill(color)
                     .frame(width: CGFloat(Bands.length(Band.shapeDot)) * unit, height: CGFloat(Bands.length(Band.shapeDot)) * unit)
             case .delayed:
                 Circle()
-                    .stroke(lineWidth: stroke)
+                    .stroke(color, lineWidth: stroke)
                     .frame(width: ring, height: ring)
             case .remote:
                 // A square turned on its corner: its side is the diamond's breadth over root 2.
                 Rectangle()
+                    .fill(color)
                     .frame(
                         width: CGFloat(Bands.length(Band.shapeDiamond)) * unit / CGFloat(2).squareRoot(),
                         height: CGFloat(Bands.length(Band.shapeDiamond)) * unit / CGFloat(2).squareRoot()
@@ -83,15 +86,15 @@ struct StatusShape: View {
                     .rotationEffect(Angle.degrees(45))
             case .earlyDismissal:
                 Circle()
-                    .stroke(lineWidth: stroke)
+                    .stroke(color, lineWidth: stroke)
                     .frame(width: ring, height: ring)
                 Circle()
                     .trim(from: 0, to: 0.5)
+                    .fill(color)
                     .rotationEffect(Angle.degrees(-90))
                     .frame(width: ring, height: ring)
             }
         }
-        .foregroundStyle(Color.token(status.markToken))
         .frame(width: side, height: side)
         .accessibilityHidden(true)
     }

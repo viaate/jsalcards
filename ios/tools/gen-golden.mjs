@@ -2130,7 +2130,7 @@ const FAMILIES = [
       const { litStatus } = site['data/closings.ts'];
       restatedWatch();
       const at = (text) => Date.parse(text);
-      const FIXTURES = ['tour-delayed', 'tour-remote', 'tour-early', 'tour-nothing', 'tour-beside', 'tour-days', 'tour-evening', 'tour-early-posted'];
+      const FIXTURES = ['tour-delayed', 'tour-remote', 'tour-early', 'tour-nothing', 'tour-beside', 'tour-days', 'tour-evening', 'tour-early-posted', 'tour-note'];
       const variants = new Map(FIXTURES.map((key) => [key, { base: key, changes: [] }]));
       // The one with nothing posted, by other predictions files. Friday Jan 15 2027 is a school
       // day with a chance; Saturday and Sunday are none.

@@ -8,6 +8,10 @@
 // that every band below sits where the draft puts it (DUO:70-71, the Duo mock-up's own
 // ruling). The line is centred on the row (align-items: center), in `ink2`, and wraps if
 // it must. The name sits 9 below the row, in `ink`; VoiceOver reads it as a heading.
+//
+// The campus the site cuts off the name (route step 13, sheet D's D8: d8b-full-details-light.html)
+// stands on a line of its own straight under it, in the draft's grey line (CSS:277), as the site
+// sets it (ui/DetailPanel.svelte:273).
 
 import SnowlightCore
 import SwiftUI
@@ -32,6 +36,12 @@ struct SchoolHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, CGFloat(Bands.length(Band.nameGap)))
+            }
+            if let campus = header.campus {
+                ShownLabel(campus)
+                    .typeStyle(.panelLine)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

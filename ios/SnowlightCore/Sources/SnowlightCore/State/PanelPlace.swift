@@ -69,8 +69,10 @@ public struct PanelPlace: Equatable, Sendable {
 
 /// The panel's place for a shape and a rest (with the status alone, with the details line, or
 /// under the chance), in a window `windowHeight` high whose content reports `bottomInset` at
-/// its bottom and whose safe area is `safeWidth` wide. Nil where the draft draws no place:
-/// Under the controls with details known (RD-19).
+/// its bottom and whose safe area is `safeWidth` wide. No draft draws Under the controls with a
+/// details line (RD-19), which most closings have from route step 13 on (D8: the reason), so the
+/// panel rests there where the status-only page does, its content one line longer: no shape and
+/// rest is without a place, and none gives nil.
 public func panelPlace(shape: PanelShape, rest kind: MySchoolModel.PanelRest, windowHeight: Double, bottomInset: Double,
                        safeWidth: Double) -> PanelPlace? {
     let details = kind == MySchoolModel.PanelRest.details
@@ -94,13 +96,10 @@ public func panelPlace(shape: PanelShape, rest kind: MySchoolModel.PanelRest, wi
         markerAboveRest = details ? Band.markerAboveRestBesideDetails : Band.markerAboveRestBesideStatusOnly
         margin = Bands.length(Band.marginOutside)
     case .outsideUnder:
-        if details {
-            return nil
-        }
         roomBottom = windowHeight
-        gap = Band.gapUnderStatusOnly
-        markerAboveRest = Band.markerAboveRestUnderStatusOnly
         margin = Bands.length(Band.marginOutside)
+        let rest = roomBottom - (Bands.length(Band.draftContentStatusOnly) + Bands.length(Band.gapUnderStatusOnly))
+        return place(rest: rest, markerAboveRest: Band.markerAboveRestUnderStatusOnly, margin: margin, safeWidth: safeWidth)
     }
     let content = details ? Bands.length(Band.draftContentDetails) : Bands.length(Band.draftContentStatusOnly)
     let rest = roomBottom - (content + Bands.length(gap))

@@ -28,8 +28,7 @@
 // the safe area: on the iPhone 17 Pro, 62 at the top and 83 at the bottom, the tab bar's.
 //
 // In M1 the screen is shown only when the debug tour hands it a model (Shell/RootView.swift);
-// where the draft draws no place for the panel (Under the controls with details known,
-// RD-19) the tab is the plain one, as on every other launch.
+// every other launch shows the plain tab.
 //
 // What it draws is what leads (route-to-phone LR-5): a posted status (M1's drawing of a closing;
 // from route step 9 a delay, remote learning and an early dismissal, sheet D's D2, with no marker
@@ -51,7 +50,7 @@ import SwiftUI
 
 struct MySchoolScreen: View {
     let model: MySchoolModel
-    /// The plain tab, shown where the draft draws no place for the panel.
+    /// The plain tab, shown under a held lead.
     let plain: PlainScreenModel
 
     @Environment(\.outsideScreen) private var outsideScreen
@@ -286,7 +285,7 @@ struct MySchoolScreen: View {
 
     /// The gap above the cards: 17 under the day row, 14 under a grey line below it.
     private var cardGap: Band {
-        let underALine = posted?.details != nil || other?.note != nil || other?.details != nil || nothing?.wait != nil
+        let underALine = posted?.note != nil || posted?.details != nil || other?.note != nil || other?.details != nil || nothing?.wait != nil
         return underALine ? Band.cardGapAfterDetails : Band.cardGap
     }
 }

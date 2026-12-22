@@ -201,4 +201,13 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertEqual(try words("tour-evening"), tabs + [school, "64%", district, school, "Closed today", " · Posted 5:42\u{00A0}AM", "64", "%", "Chance of no school Wednesday", "64%"])
         XCTAssertEqual(try words("tour-early-posted"), tabs + [school, district, school, "Closed tomorrow", "Wednesday, January 13", "Posted 12:58\u{00A0}PM"] + season)
     }
+
+    /// Step 13's fixture (sheet D's D8: the whole note, and a campus), word for word.
+    func testStepThirteensFixtureWords() throws {
+        XCTAssertEqual(try words("tour-note"), tabs + [school, "Closed", district, school, "North Campus", "Closed", "Tuesday, January 12", "Posted 7:50\u{00A0}AM", "Confirmed by our team · Winter storm", "Closed today"] + season)
+        let model = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-note.json"), viewerZone: nil)))
+        XCTAssertEqual(model.rest, .details, "the approved details page's rest")
+        XCTAssertEqual(model.callout?.name.drawnString, school, "the callout has the name alone")
+        XCTAssertEqual(model.held, [])
+    }
 }

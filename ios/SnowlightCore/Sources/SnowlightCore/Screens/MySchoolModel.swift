@@ -13,6 +13,11 @@
 // and no chance leads, its line stands where the big word would (D4d: "Closed tomorrow", posted
 // before 3:30 PM; and "Closed today" in the evening after a closed day with no chance).
 //
+// The whole of the site's note is drawn (route step 13, sheet D's D8 in its details form): when it
+// was posted beside the day, as draft 3 draws it, and "Confirmed by our team" and the reason in
+// the draft's details line under it, before the details the listings state; and the campus cut off
+// the school's name stands under it.
+//
 // The chance (PLAN section 4, rule C; route-to-phone step 1b): the site's chance section's
 // headline (Words/ChanceLines.swift) for the first of today and tomorrow that no posted row
 // decides and that is not under way, from the predictions file. What leads the screen, first
@@ -151,13 +156,16 @@ public struct MySchoolModel: Equatable, Sendable {
         case unlit
     }
 
-    /// The panel's header: the line under the school's name, then the name.
+    /// The panel's header: the line over the school's name, the name, and its campus.
     public struct Header: Equatable, Sendable {
         /// "Synthetic District One · Grades 6–8", the district alone, or the site's kind
         /// line (M1 4.2a, RD-6).
         public let districtLine: ShownText
         /// S3's shown name, its campus cut off; nil where the record has none (held: name).
         public let name: ShownText?
+        /// The campus the site cuts off the name, "North Campus" (school.ts `splitName`), drawn
+        /// under it (sheet D's D8); nil for none.
+        public let campus: ShownText?
     }
 
     /// What leads the panel: the big status, the chance (in `chance`), the first reads on
@@ -199,6 +207,10 @@ public struct MySchoolModel: Equatable, Sendable {
         /// "Posted 5:42 AM" on the viewer's clock (the site's `format.posted`); nil when the
         /// row has no time.
         public let posted: ShownText?
+        /// The rest of the site's note, "Confirmed by our team · Winter storm": who set the row,
+        /// where our team did by hand, and the reason; nil for neither. Drawn in the details line,
+        /// before the details (sheet D's D8).
+        public let note: ShownText?
         /// The plain details its listings state (the site's `said`), or nil.
         public let details: ShownText?
         /// The site's own line for it, "Closed today": read by VoiceOver, not drawn.
@@ -288,12 +300,6 @@ public struct MySchoolModel: Equatable, Sendable {
 
     /// A part of what the site says that the screen does not draw.
     public enum HeldPart: Equatable, Sendable {
-        /// The reason in the drawn status's note.
-        case reason
-        /// "Confirmed by our team" in the drawn status's note.
-        case confirmed
-        /// The campus cut off the school's name.
-        case campus
         /// The school's name: the record has no shown name.
         case name
         /// The season card, where the chance leads: the approved chance page draws none
@@ -302,8 +308,8 @@ public struct MySchoolModel: Equatable, Sendable {
         case season
     }
 
-    /// The panel's rest (State/PanelPlace.swift): with the status alone, with details, or
-    /// under the chance.
+    /// The panel's rest (State/PanelPlace.swift): with the status alone, with a details line
+    /// under the day (the note's or the details), or under the chance.
     public enum PanelRest: Equatable, Sendable {
         case statusOnly
         case details
@@ -335,6 +341,7 @@ private func postedOf(_ line: SchoolStatusLine, day: String) throws -> MySchoolM
         day: try AppFormat.dayLine(day),
         // With no viewer's clock, no time is told (route step 1c).
         posted: line.posted,
+        note: line.remark,
         details: line.said,
         spoken: line.headline
     )
@@ -427,10 +434,8 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     let named = SchoolLines.schoolName(record)
     if named == nil {
         held.append(MySchoolModel.HeldPart.name)
-    } else if named?.campus != nil {
-        held.append(MySchoolModel.HeldPart.campus)
     }
-    let header = MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named?.name)
+    let header = MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named?.name, campus: named?.campus)
 
     var callout: MySchoolModel.Callout?
     let lit = litStatus(input.closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
@@ -477,18 +482,12 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         // Whether the file can say the school's day: it is for the school's directory, the
         // school has a today, and the site's formatters refuse none of its lines.
         let told = sameStamp(closings.directory, record.directory) && schoolToday(input.now, zone) != nil && anyRow != lines.isEmpty
-        if let statusDay = days.statusDay, let row = days.hero,
+        if let statusDay = days.statusDay, days.hero != nil,
            let at = lines.firstIndex(where: { $0.dated == false && $0.day == statusDay }),
            let line = element(lines, at), let posted = try? postedOf(line, day: statusDay) {
             // The status day's row: the big status.
             lead = MySchoolModel.Lead.posted(posted)
             others.remove(at: at)
-            if row.manual {
-                held.append(MySchoolModel.HeldPart.confirmed)
-            }
-            if line.reason != nil {
-                held.append(MySchoolModel.HeldPart.reason)
-            }
         } else if chance != nil {
             // No row for the status day (PLAN section 4, second).
             lead = MySchoolModel.Lead.chance
@@ -529,7 +528,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     var season = try? SchoolLines.seasonCard(input.season, record: record, now: input.now)
 
     var rest = MySchoolModel.PanelRest.statusOnly
-    if case .posted(let posted) = lead, posted.details != nil {
+    if case .posted(let posted) = lead, posted.note != nil || posted.details != nil {
         rest = MySchoolModel.PanelRest.details
     }
     var unlit = false

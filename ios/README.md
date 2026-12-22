@@ -151,7 +151,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 237 today: 236 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 238 today: 237 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
@@ -386,7 +386,7 @@ left and the top:
 | `<look>-myschool-loading` | 15%, 34% and 37%, 39%; 40%, 34% and 85%, 39% | the bones' `fill` within 8; right of each, `sheet` within 8: the bones are 30% and 80% of the column |
 | `<look>-myschool-cant-reach` | the line's two lines | each line's ink against the draft's own, printed until the new style is fitted |
 | `<look>-myschool-live` (route step 8, D6) | `-closed`'s points and four ink lines; across y 65%, x 38% to 62% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn; its ink against the draft's own, printed until the new style is fitted |
-| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted}` (route steps 9 and 12: D2, D3, D1c, D4) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance); 8% at each card; 6% at the big word; with no marker 50%, 11% | as on `-closed`; the plain marker's core within 12, or `mapBg` within 8 where D2 draws no marker and no callout; the big word's own ink within 12 |
+| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note}` (route steps 9, 12 and 13: D2, D3, D1c, D4, D8) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word; with no marker 50%, 11% | as on `-closed`; the plain marker's core within 12, or `mapBg` within 8 where D2 draws no marker and no callout; the big word's own ink within 12 |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -549,7 +549,8 @@ Where the panel rests and where the dot sits come from the room alone, through
   on the iPhone, the window's bottom on the closed Duo), so it rests where the draft draws it:
   260 (240 with details) on the iPhone 17 Pro, 140 (114) Beside the map and 134 Under the
   controls on the closed Duo, with the dot at 151, 140, 87, 84 and 85. Under the controls
-  with details has no drawn place (nil: the plain tab). It reads no text size: at the
+  with a details line has no drawing (RD-19): from route step 13 on, when most closings have
+  one (their reason), the panel rests there as with the status alone. It reads no text size: at the
   largest text the panel rests where it does at the standard size and its content scrolls.
 - Every length is a band of `State/Bands.swift` (119, 25 of them the chance's from route step 6, 6 the first read's and the update line's from step 8, 4 the other states' from step 9 and 19 the other days' from step 12, with the bones' two widths as shares of the column, `BandShare`), every colour a token of
   `State/Tokens.swift` (56, light and dark) or a line of `State/Shadows.swift`, each with
@@ -649,12 +650,11 @@ a trace.
   `Lead.cantReach` (the first reads ended with no closings file and no chance to lead, D5);
   on the screen a held lead shows the plain tab (LR-5 rule 1), never a look nobody approved.
 - **`MySchoolModel.HeldPart`**, the parts of what the site says that the screen does not
-  draw: `reason` (the reason in the status's note), `confirmed` ("Confirmed by our team" in the
-  note), `campus` (the campus cut off the school's name), `name` (the record has no shown name)
-  and `season` (the season card under a leading chance: the approved chance page draws none,
-  LEAD-RULINGS R27 Q2 (b), so the model hands none there; route step 6). The lines of the other
-  posted days, and a chance beside a status with its late start, were held until route step 12
-  and are drawn from it ("My School's other states" below).
+  draw: `name` (the record has no shown name) and `season` (the season card under a leading
+  chance: the approved chance page draws none, LEAD-RULINGS R27 Q2 (b), so the model hands none
+  there; route step 6). The lines of the other posted days, and a chance beside a status with its
+  late start, were held until route step 12, and "Confirmed by our team", the reason and the
+  campus until step 13; they are drawn from them ("My School's other states" below).
 - **The season card's site form** (`Season.site`, the site's own line under "This school
   year", for counts with remote or early dismissal days or with no start day) is drawn in an
   interim look that no fixture, picture or real data reaches.
@@ -749,8 +749,8 @@ job's Duo tour takes 6 (`duo-closed-<look>-myschool-closed`, `-details` and
 the chance ("The chance (route step 6)" below), and from step 8 6 more on the iPhone, of the
 first read and the update line, and 2 more on the Duo, of the first read in light, the other
 four waiting for route step 2 ("The first read, can't reach and the update line (route step
-8)" below), from step 9 8 more on the iPhone and from step 12 8 more ("My School's other states" below): 33
-of My School on the iPhone and 25 Duo pictures in all. Each picture's words file
+8)" below), from step 9 8 more on the iPhone from step 12 8 more and from step 13 2 more ("My School's other
+states" below): 35 of My School on the iPhone and 25 Duo pictures in all. Each picture's words file
 (`tools/tour-words/<picture>.txt`, `tools/tour-words/duo/`) holds the model's words; a line
 may end in a space the draft draws, which `tools/.editorconfig` keeps editors from trimming.
 Under the chance the model hands no season card (it is held), so no view can draw one there
@@ -981,7 +981,7 @@ the CSS's -0.41 moved as the card's key moved (+0.01). Their ink lines are print
 draft's own ink and not judged until the first macos-26 run's pictures fit them; the four ink
 lines of the closed screen under D6 are judged as on `-closed`.
 
-### My School's other states (route steps 9 and 12)
+### My School's other states (route steps 9, 12 and 13)
 
 What My School shows beyond one closing or one chance, as sheet D draws it and the owner approved
 it (`design/app/sheet-d/html/`; LEAD-RULINGS R28). Every one is a copy of the approved closed or
@@ -1030,13 +1030,22 @@ the name, the season card, the update line) is that page's.
   number, "Chance of no school", and, where the site gives one, the late start in the grey line the
   approved card keeps for its reason.
 
+- **D8, the whole note, and the campus** (step 13). Sheet D draws the note in two forms (Q15); the
+  app takes the details form (`d8b`, `d8d`), the approved details page's own: Posted stays beside
+  the day with its clock, as draft 3 draws it, and the rest of the site's note, "Confirmed by our
+  team · Winter storm" (`Posted.note`), stands in the draft's details line under it, the panel at
+  that page's rest (240 on the iPhone). The details the school posted ("No buses.") follow on a
+  line of their own, as on the site, which no drawing has together. The campus the site cuts off a
+  school's name stands on a grey line straight under it (`Header.campus`), on every page with a
+  name; the callout over the map has the name alone.
+
 Made-up fixtures draw them (`Fixtures/tour/tour-delayed.json`, `tour-remote`, `tour-early`,
-`tour-nothing`, and from step 12 `tour-beside`, `tour-days`, `tour-evening` and
-`tour-early-posted`: `tour-closed` with the school's rows changed, or a Saturday with none), and the
+`tour-nothing`, from step 12 `tour-beside`, `tour-days`, `tour-evening` and
+`tour-early-posted`, and from step 13 `tour-note`: `tour-closed` with the school's rows changed, or a Saturday with none), and the
 golden family `school-states` holds every word of them to the site's own panel, over two days of
 moments and over ten more files for the line of the next chance (`MySchoolStatesTests`). The
 macos-26 job's tour takes each on the iPhone 17 Pro, light and dark (`<look>-myschool-delayed`,
-`-remote`, `-early`, `-nothing`, `-beside`, `-days`, `-evening`, `-early-posted`), with the status bar at the drafts' times. No Duo picture and no
+`-remote`, `-early`, `-nothing`, `-beside`, `-days`, `-evening`, `-early-posted`, `-note`), with the status bar at the drafts' times. No Duo picture and no
 UI test reads them: the Duo job has no time left (R35), and the pages are the closed page's own
 views.
 
@@ -1309,7 +1318,7 @@ shape.
 | `map-view` (M3) | `viewLimits`, `constrainView`, `lngFromMercatorX`, `latFromMercatorY`, for the windows of `tools/map-windows.json` | 336 |
 | `newer` (route, 1c) | `newerClosings`, `newerPredictions` (pairs of stamped files), the pace (`LIVE_POLL_MS`, `LIVE_READ_TIMEOUT_MS`, `LIVE_SIDE_POLL_MS`, `PREDICTIONS_READ_TIMEOUT_MS`, `SEASON_READ_MS`), and `turnTimer`'s wait (the site's own timer, `setTimeout` a stand-in that notes the wait) | 85 |
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
-| `school-states` (route, 9; 12) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`) | 90 |
+| `school-states` (route, 9; 12; 13) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`) | 99 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
@@ -1351,7 +1360,7 @@ each family it writes: `chance-view` 60,000, `school-chance` 40,000, `school-sta
 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (9 today, raised by route step 12's cases) and the sha256 over
+the app's rules version (10 today, raised by route step 13's cases) and the sha256 over
 every family's cases. `--check` fails when the sha256 differs; writing keeps the number
 while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -1585,7 +1594,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 237 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 238 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

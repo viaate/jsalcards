@@ -91,12 +91,17 @@ final class PanelPlaceTests: XCTestCase {
         )
     }
 
-    func testUnderTheControlsWithDetailsHasNoPlace() {
-        XCTAssertNil(panelPlace(shape: .outsideUnder, rest: .details, windowHeight: 678, bottomInset: 34, safeWidth: 382))
-        XCTAssertNil(panelPlace(shape: .outsideUnder, rest: .details, windowHeight: 874, bottomInset: 83, safeWidth: 402))
-        for shape in [PanelShape.bottomBar, .outsideBeside] {
-            for details in [false, true] {
-                XCTAssertNotNil(panelPlace(shape: shape, rest: details ? .details : .statusOnly, windowHeight: 678, bottomInset: 34, safeWidth: 382))
+    /// Under the controls with a details line, which no draft draws (RD-19), rests where the
+    /// status-only page rests there (route step 13), and every shape has a place for every rest.
+    func testUnderTheControlsWithDetailsRestsAsTheStatusAlone() {
+        XCTAssertEqual(
+            panelPlace(shape: .outsideUnder, rest: .details, windowHeight: 678, bottomInset: 34, safeWidth: 382),
+            PanelPlace(rest: 134, markerX: 175, markerY: 85, margin: 16, trailing: 16, grabberCentre: 191,
+                       calloutFrom: 16, calloutTo: 366)
+        )
+        for shape in PanelShape.allCases {
+            for rest in [MySchoolModel.PanelRest.statusOnly, .details, .chance] {
+                XCTAssertNotNil(panelPlace(shape: shape, rest: rest, windowHeight: 678, bottomInset: 34, safeWidth: 382), "\(shape), \(rest)")
             }
         }
     }

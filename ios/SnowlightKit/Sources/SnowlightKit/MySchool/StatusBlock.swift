@@ -21,7 +21,9 @@
 //   measured on the approved pictures). The clock is the draft's own glyph, a decorative
 //   image, so VoiceOver never reads a name for it.
 // - The details line, when there is one, sits 6 below the day row, the content's full
-//   width, in `ink2`, wrapping if it must (H:33).
+//   width, in `ink2`, wrapping if it must (H:33): from route step 13 the rest of the site's note
+//   first ("Confirmed by our team · Winter storm", sheet D's D8 in its details form,
+//   d8b-full-details-light.html), then, on a line of its own, the details the school posted.
 //
 // At the largest text sizes, which the draft does not draw (lead ruling R24, Apple's own
 // Dynamic Type rule: side by side becomes stacked, no word is broken, nothing is cut):
@@ -35,7 +37,7 @@
 //
 // VoiceOver reads the whole block as one element: the site's own line for the status
 // ("Closed today", the model's `spoken`) in place of the word, then the fact line, the day,
-// Posted and the details (M1 6.1).
+// Posted, the note and the details (M1 6.1).
 
 import SnowlightCore
 import SwiftUI
@@ -57,7 +59,7 @@ struct StatusBlock: View {
             }
             DayRow(day: posted.day, posted: posted.posted)
                 .padding(.top, CGFloat(Bands.length(Band.dayGap)))
-            GreyLines(first: nil, second: posted.details)
+            GreyLines(first: posted.note, second: posted.details)
         }
         .padding(.top, CGFloat(Bands.length(Band.heroGap)))
         .accessibilityElement(children: .combine)

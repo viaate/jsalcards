@@ -437,6 +437,13 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-early-posted" myschool diff -tour.fixture tour-early-posted
 done
 status_bar_at "6:55"
+# The whole of the site's note, and a campus (route step 13, sheet D's D8 in its details form),
+# light and dark, at the draft's 8:02; then back at 6:55.
+status_bar_at "8:02"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-note" myschool diff -tour.fixture tour-note
+done
+status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
 # overlapping, the panel scrolls; its words are the closed screen's. The launch argument is

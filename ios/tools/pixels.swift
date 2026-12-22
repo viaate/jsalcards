@@ -335,6 +335,9 @@ struct StatePicture {
     /// Where the panel's ground is read at 75% from the top, in percent across: its middle, or
     /// its margin (12.1 pt) where a card lies there.
     var ground: Int = 50
+    /// True where the panel rests at 240 for a line under the day, the dot at 140: its core is
+    /// read at 43%, 16% and no whole percent lands on the grabber (as on -details).
+    var raised: Bool = false
     /// The cards' points, each a percent from the top at 8% across (32.2 pt: inside the card,
     /// left of its text), top to bottom.
     let cards: [Int]
@@ -362,6 +365,9 @@ struct StatePicture {
         "evening": StatePicture(marker: .chance, cards: [], word: (45, Wanted.markerLight, Wanted.markerDark, "Closed today's shape in closed")),
         // D4d: the line in closedInk (CSS:31, :85), the season card at 449 to 521.
         "early-posted": StatePicture(marker: .unlit, cards: [55], word: (43, Shade(red: 0x0a, green: 0x74, blue: 0xb8), Shade(red: 0x7f, green: 0xd4, blue: 0xff), "Closed tomorrow in closedInk")),
+        // D8: the panel at 240, the campus under the name, so the big word where it is at 260;
+        // the note under the day and the season card at 498 to 570.
+        "note": StatePicture(marker: .closed, raised: true, cards: [61], word: closedWord),
     ]
 }
 
@@ -379,8 +385,10 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     var points = [
         NamedPoint(x: state.ground, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere),
         NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
-        NamedPoint(x: 50, y: state.marker == .chance ? 34 : 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
     ]
+    if !state.raised {
+        points.append(NamedPoint(x: 50, y: state.marker == .chance ? 34 : 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
+    }
     for tab in tabs {
         if tab.screen == "myschool" {
             let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
@@ -393,7 +401,7 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     switch state.marker {
     case .closed:
         let core = pick(Wanted.markerLight, Wanted.markerDark)
-        points.append(NamedPoint(x: 43, y: 17, expect: .near(core, 12), what: "the closed marker's core " + core.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 43, y: state.raised ? 16 : 17, expect: .near(core, 12), what: "the closed marker's core " + core.hex, judged: placesMeasuredHere))
     case .unlit, .chance:
         // One pair of colors (CSS:231, :236-237): `ink` by day, white at night.
         let core = pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark)
