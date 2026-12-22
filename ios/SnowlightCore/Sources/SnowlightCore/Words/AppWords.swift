@@ -181,6 +181,13 @@ enum AppWords {
     /// Approved: the drawing ("3 left"), after how many more can be saved.
     static let left = ShownText("left")
 
+    // Pick's "Use my location" where the phone does not let the app have it (lead R37).
+    /// Approved: lead R37: the person said no, or location is off for the whole phone or not theirs
+    /// to turn on; true in each case.
+    static let locationOff = ShownText("Location is off for Snowlight.")
+    /// Approved: lead R37: opens the app's own page in iOS Settings.
+    static let openSettings = ShownText("Open Settings")
+
     // What VoiceOver says while something is read, and why Pick is back (lead R36d).
     /// Approved: lead R36d: said for My School's grey shapes, which draw no word.
     static let loading = ShownText("Loading")

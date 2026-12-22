@@ -56,6 +56,8 @@ public struct MapLive: Equatable, Sendable {
     public let key: Key
     /// The chosen school's place and its light, or nil where it is not known.
     public let school: School?
+    /// The directory the lights' schools are of; nil until the schools' places are had.
+    let directory: DirectoryStamp?
     /// The next instant the model changes with no new file: a clock's 3:30 PM or midnight, or
     /// the moment the closings file stops being called live; nil where there is none.
     public let nextChange: Int64?
@@ -64,6 +66,8 @@ public struct MapLive: Equatable, Sendable {
     public struct Lights: Equatable, Sendable {
         public let status: StatusKey
         public let places: [MapPlace]
+        /// Each one's position in the directory, in the order of `places`.
+        let schools: [Int]
     }
 
     /// The day pill: "Tuesday, January 12 · Live 6:55 AM".
@@ -98,13 +102,15 @@ public struct MapLive: Equatable, Sendable {
 
     /// The chosen school on the map.
     public struct School: Equatable, Sendable {
+        /// Its position in the directory.
+        let index: Int
         public let place: MapPlace
         /// Its light's status, or nil where it has none.
         public let status: StatusKey?
     }
 
     /// The map with no live file yet: no light, no pill, the key's names alone.
-    public static let empty: MapLive = MapLive(lights: [], pill: nil, key: mapKey(nil), school: nil, nextChange: nil)
+    public static let empty: MapLive = MapLive(lights: [], pill: nil, key: mapKey(nil), school: nil, directory: nil, nextChange: nil)
 }
 
 /// The words of the two buttons over the map, and the credit the second one opens. They are the
@@ -300,11 +306,11 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let record = input.record, let held = input.points, sameStamp(held.directory, record.directory), let place = held.place(of: record.index) {
         let zone = schoolZone(told, school: record.index, district: record.district?.index ?? -1, lon: place.lon, lat: place.lat)
         let status = litStatus(input.closings, directory: record.directory, school: record.index, zone: zone, now: now)
-        school = MapLive.School(place: place, status: status.map(lightKey))
+        school = MapLive.School(index: record.index, place: place, status: status.map(lightKey))
     }
 
     guard let closings = input.closings else {
-        return MapLive(lights: [], pill: nil, key: mapKey(nil), school: school, nextChange: nil)
+        return MapLive(lights: [], pill: nil, key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: nil)
     }
 
     // The days the map shows, and whether the file is shown over them.
@@ -322,13 +328,15 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let held = points {
         for status in order {
             var places: [MapPlace] = []
+            var schools: [Int] = []
             for (at, position) in lit.schools.enumerated() where lit.statuses[at] == status {
                 if let place = held.place(of: position) {
                     places.append(place)
+                    schools.append(position)
                 }
             }
             if places.isEmpty == false {
-                groups.append(MapLive.Lights(status: lightKey(status), places: places))
+                groups.append(MapLive.Lights(status: lightKey(status), places: places, schools: schools))
             }
         }
     }
@@ -337,7 +345,7 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let pill = pill, pill.live {
         next = earlier(next, liveEnds(generatedAt: closings.generatedAtMs, heldMs: input.heldMs, now: now))
     }
-    return MapLive(lights: groups, pill: pill, key: mapKey(lit.counts), school: school, nextChange: next)
+    return MapLive(lights: groups, pill: pill, key: mapKey(lit.counts), school: school, directory: input.points?.directory, nextChange: next)
 }
 
 /// The moment a file called live stops being called so, one millisecond on, as the site's

@@ -57,6 +57,15 @@ enum PickLines {
         return shown.isEmpty ? nil : ShownText(shown)
     }
 
+    /// A school as a row the search would have found, from its record: for one tapped on the map
+    /// (Screens/MapCard.swift). Nil where the record has no shown name, or no id the app keeps.
+    static func row(_ record: SchoolRecord, at spot: MapPlace) -> PickRow? {
+        guard let shown = record.shown, let id = parseSchoolId(record.id), id == record.id else {
+            return nil
+        }
+        return PickRow(school: HomeSchool(id: id), name: runs(Array(shown.utf16), []), place: SchoolLines.town(record), spot: spot)
+    }
+
     /// "4 schools", "1 school".
     static func count(_ count: Int) -> ShownText {
         return joined([number(count), count == 1 ? AppWords.school : AppWords.schools])

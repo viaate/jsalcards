@@ -72,7 +72,9 @@ import SnowlightCore
             return
         }
         if query.isBlank {
-            if !asksPlace {
+            // Nor while the screen says that the phone keeps its place to itself: the tap that asked
+            // for it emptied the field.
+            if !asksPlace && !state.isRefused {
                 asking?.cancel()
                 state.withdraw()
             }
@@ -91,8 +93,8 @@ import SnowlightCore
     }
 
     /// "Use my location": one reading of where the phone is, then the schools nearest it. Where
-    /// the phone gives none (the person said no, or it has none), nothing is shown and `none` is
-    /// called, unless something else was asked meanwhile.
+    /// the phone cannot say, nothing is shown and `none` is called, unless something else was asked
+    /// meanwhile; where the app may not have it, the screen says so (PickState.refuse).
     func askPlace(orElse none: @escaping () -> Void) {
         guard let list = self.list else {
             return
@@ -106,11 +108,19 @@ import SnowlightCore
         let ready = loading
         let phone = self.phone
         asking = Task { [weak self] in
-            let place = await phone.read()
+            let reading: PhoneReading = await SchoolSearch.reading(of: phone)
             if Task.isCancelled {
                 return
             }
-            guard let here = place else {
+            let here: PhonePlace
+            switch reading {
+            case .place(let place):
+                here = place
+            case .refused:
+                self?.asksPlace = false
+                self?.state.refuse()
+                return
+            case .none:
                 self?.asksPlace = false
                 self?.state.withdraw()
                 none()
@@ -120,6 +130,29 @@ import SnowlightCore
                 return
             }
             self?.state.answer(rows, to: number)
+        }
+    }
+
+    /// The one reading; on a UI test's launch that asks for it, a phone that refuses.
+    private static func reading(of phone: PhoneLocation) async -> PhoneReading {
+        #if DEBUG
+        if Tour.refusesLocation {
+            return PhoneReading.refused
+        }
+        #endif
+        return await phone.read()
+    }
+
+    /// The app is in front again, perhaps from iOS Settings: where the phone lets it have its place
+    /// now, the line that says it does not goes. Nothing is asked for until the next tap.
+    func lookAgain() {
+        #if DEBUG
+        if Tour.refusesLocation {
+            return
+        }
+        #endif
+        if state.isRefused && !PhoneLocation.isRefused {
+            state.allowed()
         }
     }
 

@@ -51,6 +51,12 @@
 // when it has no delegate to tell; and again whenever another style has loaded, with two empty
 // sources: a look switch, or the school archive's address.
 //
+// A tap (Map/MapTaps.swift). The view hears one finger's one tap, and tells what the map shows under
+// it and how close the map is; which school that means, if any, is SnowlightCore's to say
+// (Screens/MapTap.swift), and the card is Map/MapCards.swift's. A third source holds the ring round
+// the school of the open card. The map behind the panels takes no other touch: it is not moved by
+// hand, and only the open iPhone Duo's pages let a touch through to it.
+//
 // What the picture tour needs from the map goes to it (Tour/Tour.swift): when the view is
 // made, when the camera is set, when the map has rendered and when it has gone idle.
 
@@ -76,6 +82,10 @@ final class MapHost {
     private let watch: MapHostWatch
     /// The view every slot shows: the map view and the one element over it, filling it.
     private var holder: UIView?
+    /// Hears the taps on the map view, once it is made.
+    private var taps: MapTaps?
+    /// Called with what the map shows under a tap, and its zoom; set before the view is made.
+    var tapped: ((MapPlace, Double) -> Void)?
 
     init(sources: MapSources, place: Place = Place.tab) {
         self.sources = sources
@@ -126,13 +136,19 @@ final class MapHost {
             watch?.apply()
         }
         watch.map = map
+        let taps = MapTaps(on: map, lastMoved: { [weak watch] in watch?.movedAt }) { [weak self] spot, zoom in
+            self?.tapped?(spot, zoom)
+        }
+        self.taps = taps
         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
         // before there was a delegate to hear it.
         watch.fill()
         holder.addSubview(map)
         guard place == Place.tab else {
-            // A picture behind the panel: the marker and the panel over it say what it shows.
-            holder.isUserInteractionEnabled = false
+            // A picture behind the panel: the marker and the panel over it say what it shows. No
+            // hand moves it; a tap on it is heard where the page lets one through.
+            map.isScrollEnabled = false
+            map.isZoomEnabled = false
             #if DEBUG
             if watch.isPictured {
                 Tour.noteMapMade(map, element: nil)
@@ -222,6 +238,19 @@ final class MapHost {
     @MainActor
     func show(_ live: MapLive) {
         watch.show(live)
+    }
+
+    /// The ring round the school whose card is open; nil for none.
+    @MainActor
+    func ring(_ place: MapPlace?) {
+        watch.ring(place)
+    }
+
+    /// Moves the map up where the school of the open card would be under it: `top` is the card's top
+    /// edge, from the window's top.
+    @MainActor
+    func keepClear(above top: CGFloat) {
+        watch.keepClear(above: top)
     }
 
     /// Back to where the map opens: the area around the chosen school.
@@ -375,6 +404,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     var schoolAt: MapPlace?
     /// Whether the person asked for less motion.
     var isStill = false
+    /// When the camera last moved, by a hand, a glide after one or the app, on the clock that only
+    /// moves forward; nil until it has.
+    private(set) var movedAt: Int64?
+    /// Where the school of the open card is.
+    private var ringed: MapPlace?
     /// What the live files put on the map.
     private var live = MapLive.empty
     /// The window and insets the map was last set for, the point and the view's own size too, and
@@ -545,15 +579,52 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
 
     // The live sources --------------------------------------------------------------------
 
-    /// Another style has loaded, its two live sources empty.
+    /// Another style has loaded, its live sources empty.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         fill()
     }
 
-    /// Fills both live sources of the style now loaded.
+    /// Fills the live sources of the style now loaded, and the ring's.
     func fill() {
         fillLights()
         fillSchool()
+        fillRing()
+    }
+
+    /// The ring round the school of the open card, from now on.
+    func ring(_ place: MapPlace?) {
+        ringed = place
+        fillRing()
+    }
+
+    private func fillRing() {
+        guard let source = liveSource(MapNames.tappedSchool) else {
+            return
+        }
+        var shapes: [MLNShape & MLNFeature] = []
+        if let place = ringed {
+            let point = MLNPointFeature()
+            point.coordinate = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
+            shapes.append(point)
+        }
+        source.shape = MLNShapeCollectionFeature(shapes: shapes)
+    }
+
+    /// Moves the Map tab's map up by what the ringed school lacks to stand clear of the card, as far
+    /// as the map goes. Behind a panel the map stays: the home school's marker stands on it.
+    func keepClear(above top: CGFloat) {
+        guard place == MapHost.Place.tab, let map = map, let model = model, let school = ringed else {
+            return
+        }
+        let at: CGPoint = map.convert(CLLocationCoordinate2D(latitude: school.lat, longitude: school.lon), toPointTo: map)
+        let over: CGFloat = at.y - (top - CGFloat(MapCardPlace.clear))
+        guard over > 0 else {
+            return
+        }
+        let middle = CGPoint(x: map.bounds.midX, y: map.bounds.midY + over)
+        let center: CLLocationCoordinate2D = map.convert(middle, toCoordinateFrom: map)
+        let camera = model.constrained(MapView(lat: center.latitude, lon: center.longitude, zoom: map.zoomLevel))
+        move(map, to: camera, animated: mayFly)
     }
 
     /// The closings file's code of a status (the style's colors are written by it).
@@ -624,6 +695,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             MLNCameraChangeReason.gestureOneFingerZoom,
         ]
         return gestures.contains { gesture in reason.contains(gesture) }
+    }
+
+    /// While the camera moves, frame by frame.
+    func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
+        movedAt = DeviceClock.forward()
     }
 
     /// When a gesture ends: the nearest allowed camera, if the map is not at it.

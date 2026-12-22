@@ -1062,6 +1062,8 @@ enum Tour {
         if let live = Tour.mapLights {
             lines += shownTexts(in: live).map { $0.drawnString }
         }
+        // The open card's, and what it offers.
+        lines += MainActor.assumeIsolated { Tour.cardLines }
         if let model = mapModel {
             lines += shownTexts(in: model).map { $0.drawnString }
         }

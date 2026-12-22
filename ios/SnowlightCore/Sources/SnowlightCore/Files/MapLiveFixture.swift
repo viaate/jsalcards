@@ -20,6 +20,11 @@ extension MapLiveInput {
         return decode(read: JSONValue.read(fixture))
     }
 
+    /// What the card of a school tapped on the fixture's map is made from.
+    public var forCard: MapCardInput {
+        return MapCardInput(closings: closings, predictions: predictions, viewerZone: viewerZone, now: now, settled: true)
+    }
+
     /// The input a fixture's JSON holds, once its bytes are read.
     static func decode(read value: JSONValue?) -> MapLiveInput? {
         guard let fields = value?.fields,

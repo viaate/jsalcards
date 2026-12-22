@@ -6,14 +6,14 @@
 # screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab, and
 # ios/UITests/CallItTapTests.swift (R36) taps a tile of the Call it game, and
 # ios/UITests/SchoolsTapTests.swift (R36d) picks, saves and removes made-up schools on Pick,
-# Search and Settings. This script makes a simulator for a group, builds the tests (the first
+# Search and Settings; and ios/UITests/MapTapTests.swift (lead R37) taps a light on the map. This script makes a simulator for a group, builds the tests (the first
 # group only), runs the group's tests and checks how many tests ran.
 #
 #   ui-test.sh my-school   its own simulator; builds for testing; runs MySchoolTextTests
 #                          and CallItTapTests and writes the number run to
 #                          $RUNNER_TEMP/ui-ran.txt.
 #   ui-test.sh map         its own simulator, without building (it runs what my-school
-#                          built); runs MapTextTests and SchoolsTapTests (here, since this
+#                          built); runs MapTextTests, SchoolsTapTests and MapTapTests (here, since this
 #                          group takes about 6 of its 15 minutes and my-school 11) when
 #                          ios/UITests/MapTextTests.swift
 #                          exists, and otherwise says there are no map reads yet. It adds
@@ -32,7 +32,7 @@ set -euo pipefail
 GROUP=${1:-}
 case "$GROUP" in
   my-school) CLASSES="MySchoolTextTests CallItTapTests" ;;
-  map) CLASSES="MapTextTests SchoolsTapTests" ;;
+  map) CLASSES="MapTextTests SchoolsTapTests MapTapTests" ;;
   *) echo "::error::ui-test.sh takes one group, my-school or map, not '$GROUP'."; exit 1 ;;
 esac
 OUT=ios/out/ui

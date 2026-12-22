@@ -20,6 +20,41 @@ final class PickModelTests: XCTestCase {
         return PickRow(school: HomeSchool(id: id), name: [NameRun(text: ShownText(name), strong: false)], place: nil)
     }
 
+    /// "Use my location" where the phone does not let the app have it (lead R37): one line and the
+    /// button to the app's page in iOS Settings, until anything else is asked or the phone allows it.
+    func testAPhoneThatKeepsItsPlaceToItselfIsSaid() {
+        var state = PickState()
+        let place = state.ask()
+        XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school\u{2026}")))
+        state.refuse()
+        XCTAssertTrue(state.isRefused)
+        XCTAssertEqual(PickResults(state), .refused(ShownText("Location is off for Snowlight."), open: ShownText("Open Settings")))
+        // No answer to the question withdrawn takes the line's place.
+        state.answer([row("999999000001", "Synthetic School")], to: place)
+        XCTAssertTrue(state.isRefused)
+        XCTAssertNil(state.chosen)
+        // Another tap asks the phone again, and says so again.
+        _ = state.ask()
+        XCTAssertFalse(state.isRefused)
+        XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school\u{2026}")))
+        state.refuse()
+        // Allowed meanwhile in iOS Settings: the line would not be true any more.
+        state.allowed()
+        XCTAssertEqual(PickResults(state), .nothing)
+        // A name typed is answered as ever.
+        state.refuse()
+        let name = state.ask()
+        state.answer([row("999999000001", "Synthetic School")], to: name)
+        XCTAssertFalse(state.isRefused)
+        guard case .found(_, _, let rows) = PickResults(state) else {
+            return XCTFail("the schools found are shown")
+        }
+        XCTAssertEqual(rows.count, 1)
+        state.refuse()
+        state.withdraw()
+        XCTAssertEqual(PickResults(state), .nothing)
+    }
+
     func testOnlySchoolsAreRows() throws {
         let engine = try SearchTests.engine()
         for text in ["wrenwood", "wrenwood sd", "tarnby school district 12", "00001", "hollin", "s", "foxmere", "quillmarsh public schools"] {

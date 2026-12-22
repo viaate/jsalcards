@@ -85,12 +85,12 @@
       "row": "6",
       "piece": "the lights, a GL JS custom WebGL2 layer at glow-slot (dark) or glow-slot-flat (light)",
       "why": "the engine's custom layer is drawn by the app's own Metal code (MLNCustomStyleLayer.h:39); the site's is WebGL2 (L4b)",
-      "replacement": "two circle layers in the approved drawing's look (LEAD-RULINGS R36: the simplest layers that look like it), a halo and a dot, at the site's own slot for each look, over the source lights, which the app fills with one point collection a status; and the same two for the chosen school, over everything",
-      "proof": "the check (every piece read); the pictures light-map-lights and dark-map-lights",
+      "replacement": "two circle layers in the approved drawing's look (LEAD-RULINGS R36: the simplest layers that look like it), a halo and a dot, at the site's own slot for each look, over the source lights, which the app fills with one point collection a status; and the same two for the chosen school, over everything but a ring round the school a tap opened",
+      "proof": "the check (every piece read); the pictures light-map-lights, dark-map-lights and light-map-card",
       "part": 2,
       "layers": ["glow-slot", "glow-slot-flat"],
-      "newSources": ["lights", "chosen-school"],
-      "newLayers": ["lights-halo", "lights-dot", "chosen-school-halo", "chosen-school-dot"]
+      "newSources": ["lights", "chosen-school", "tapped-school"],
+      "newLayers": ["lights-halo", "lights-dot", "chosen-school-halo", "chosen-school-dot", "tapped-school-ring"]
     },
     {
       "row": "7",

@@ -38,6 +38,8 @@ enum MapNames {
     /// The lights' source, which the app fills, and the chosen school's (row 6).
     static let lights = "lights"
     static let chosenSchool = "chosen-school"
+    /// The source of the ring round the school whose card is open, which the app fills too.
+    static let tappedSchool = "tapped-school"
     /// The property of a point of either that says its light: the closings file's code, 0 to 3,
     /// or another number for none.
     static let light = "light"

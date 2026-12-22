@@ -1060,6 +1060,16 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
         let closed = picture == "light-map-lights" ? Wanted.markerLight : Wanted.markerDark
         points.append(NamedPoint(x: 70, y: 45, expect: .near(closed, 12), what: "the chosen school's dot, in the closed color " + closed.hex, judged: placesMeasuredHere))
     }
+    if picture == "light-map-card" {
+        // A tapped school's card (lead R37; Map/MapCardView.swift, SnowlightCore's MapCardPlace): its
+        // foot stands 12 pt over the tab bar's top, at 779 of 874, and its first button is 44 high
+        // and 16 in from the card's edges, so from 719 to 763 and from 32 across: at (10%, 85%) =
+        // 40.2, 742.9 pt, before its words, it is `solid`. And the ring round the school's light, in
+        // ink, 7.3 pt from its middle at 255.6, 392.5: across y 45% (393.3) from x 61% to 63%.
+        points.append(NamedPoint(x: 10, y: 85, expect: .near(Wanted.solidLight, 8), what: "the card's first button, solid " + Wanted.solidLight.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 61, y: 45, expect: .awayFrom(Wanted.mapBgLight, 150), what: "the ring round the tapped school's light: ink somewhere across to x 63%", judged: placesMeasuredHere,
+                                 runTo: 45, run: .someAwayFrom(Wanted.mapBgLight, 150), runAcrossTo: 63))
+    }
     if picture == "dark-map-state" {
         let ground = Wanted.mapGroundDark
         // M3 2.3: (62%, 55%) = 249.2, 480.7 pt, about 40 pt left of Wichita's point and clear of

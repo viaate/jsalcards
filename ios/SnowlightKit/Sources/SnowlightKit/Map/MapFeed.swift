@@ -37,6 +37,8 @@ final class MapFeed: ObservableObject {
     /// The school just picked over the country's map, whose place the map behind the panels has
     /// from its row until the school's record brings it.
     @Published private(set) var expected: HomeSchool?
+    /// The card a tap on either map opens.
+    let cards = MapCards()
 
     private var site: SiteFetcher?
     private var school: LiveSchool?
@@ -46,6 +48,8 @@ final class MapFeed: ObservableObject {
     private var waking: Task<Void, Never>?
 
     private var points: SchoolPoints?
+    /// The details' index, by which the school tapped is found; read at the first tap.
+    private var shards: SchoolShards?
     private var closings: ClosingsFile?
     private var predictions: PredictionsFile?
     private var record: SchoolRecord?
@@ -69,6 +73,7 @@ final class MapFeed: ObservableObject {
                 self?.hear()
             }
         }
+        serveCards()
         if atOnce {
             makeMaps(nil)
         }
@@ -96,6 +101,7 @@ final class MapFeed: ObservableObject {
         guard hears != nil else {
             return
         }
+        cards.front(now)
         if now {
             // The clocks may have moved a day while the app was behind.
             make()
@@ -234,8 +240,72 @@ final class MapFeed: ObservableObject {
         let behind = MapHost(sources: sources, place: MapHost.Place.panel)
         forTab.show(live)
         behind.show(live)
+        forTab.tapped = { [weak self] spot, zoom in
+            self?.tap(at: spot, zoom: zoom, on: MapHost.Place.tab)
+        }
+        behind.tapped = { [weak self] spot, zoom in
+            self?.tap(at: spot, zoom: zoom, on: MapHost.Place.panel)
+        }
         tab = forTab
         panel = behind
+    }
+
+    // A tap -------------------------------------------------------------------------------
+
+    /// A tap on one of the maps: the school it means, if any, opens its card. My School's panel has
+    /// the home school's own page, so behind a panel that one is left out.
+    private func tap(at spot: MapPlace, zoom: Double, on page: MapHost.Place) {
+        cards.tap(live.tapped(at: spot, zoom: zoom, among: points, skipsHome: page == MapHost.Place.panel), on: page)
+    }
+
+    /// What the open card asks for: the files now had, a school's record, and its ring on the map.
+    private func serveCards() {
+        cards.input = { [weak self] in
+            self?.cardInput()
+        }
+        cards.read = { [weak self] school, again in
+            await self?.record(of: school, again: again)
+        }
+        cards.ring = { [weak self] page, place in
+            (page == MapHost.Place.tab ? self?.tab : self?.panel)?.ring(place)
+        }
+    }
+
+    private func cardInput() -> MapCardInput {
+        // The first reads have ended once My School has left its shapes; with no school picked, once
+        // there is a closings file.
+        var settled: Bool = closings != nil
+        if let shown = school?.model, shown.lead != MySchoolModel.Lead.loading {
+            settled = true
+        } else if school?.model != nil {
+            settled = false
+        }
+        return MapCardInput(closings: closings, predictions: predictions, zone: DeviceClock.zone(), now: DeviceClock.wall(), settled: settled)
+    }
+
+    /// The record of the school tapped: from the details' index, which is kept, and the shard it is
+    /// in. Nil where a read brought nothing, or is of another edition of the directory than the tap.
+    private func record(of school: TappedSchool, again: Bool) async -> SchoolRecord? {
+        guard let site = site else {
+            return nil
+        }
+        if again || shards?.file(of: school) == nil {
+            shards = nil
+            guard let files = await site.files(again: again), let name = files.detailsIndex, let data = await site.read(name) else {
+                return nil
+            }
+            let task = Task<SchoolShards?, Never>.detached(priority: .userInitiated) {
+                SchoolShards.decode(data)
+            }
+            shards = await task.value
+        }
+        guard let name = shards?.file(of: school), let data = await site.read(name) else {
+            return nil
+        }
+        let task = Task<SchoolRecord?, Never>.detached(priority: .userInitiated) {
+            school.record(in: data)
+        }
+        return await task.value
     }
 
     // The model ---------------------------------------------------------------------------
@@ -270,6 +340,7 @@ final class MapFeed: ObservableObject {
             tab?.show(made)
             panel?.show(made)
         }
+        cards.renew(over: made)
         if expected != nil && made.school != nil && school?.record != nil {
             // Its record is here: the place is the record's from now on. Left standing, it would say
             // the map is at this school when it is made the home school again after another.

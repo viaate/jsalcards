@@ -43,6 +43,15 @@ struct DetailsIndex: Equatable {
     func shard(of id: String) -> SiteFileName? {
         return element(files, shardOf(firstIds, id))
     }
+
+    /// The shard that holds the school at a place in the directory: they are in its order, each of
+    /// 256 schools but the last.
+    func shard(at index: Int) -> SiteFileName? {
+        guard index >= 0, index < directory.schools else {
+            return nil
+        }
+        return element(files, index / schoolsPerShard)
+    }
 }
 
 /// The two names the site shows for a row (S3).
@@ -65,6 +74,18 @@ struct DetailsShard: Equatable {
         guard let at = rows.firstIndex(where: { sameText(element($0.items ?? [], 0)?.text, id) }) else {
             return nil
         }
+        return record(row: at)
+    }
+
+    /// The record of the school at a place in the directory; nil where the shard is not its.
+    func record(at index: Int) -> SchoolRecord? {
+        guard index >= first, index - first < rows.count else {
+            return nil
+        }
+        return record(row: index - first)
+    }
+
+    private func record(row at: Int) -> SchoolRecord? {
         let names = element(shown, at) ?? nil
         return recordOf(rows[at], index: first + at, directory: directory, shown: names?.school, districtShown: names?.district)
     }

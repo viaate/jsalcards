@@ -388,6 +388,10 @@ if [ "$TOUR_SET" = map ]; then
   # its counts, the day pill, the two buttons and the chosen school's marker, from the fixture
   # tour-map-lights (Tour/TourMap.swift), with no request.
   shoot light light-map-lights map diff -tour.camera national -tour.lights storm
+  # A tapped school's card (lead R37), over the same map: the storm's fiftieth school, delayed, with a
+  # ring round its light, and the two things the card offers, with two made-up schools saved.
+  shoot light light-map-card map diff -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
+  check_facts light-map-card
   check_facts light-map-lights
   shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
   check_facts dark-map-lights

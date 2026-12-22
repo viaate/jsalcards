@@ -84,6 +84,8 @@ approved	the owner-approved draft 3, settings-light.html (R36)	of
 approved	the owner-approved draft 3, settings-light.html (R36)	Home school, opens first
 approved	the owner-approved draft 3, settings-light.html (R36)	Add a school
 approved	the owner-approved draft 3, settings-light.html (R36)	left
+approved	lead R37, on Pick after a tap on Use my location where the phone gives the app none	Location is off for Snowlight.
+approved	lead R37, the button under it: the app's own page in iOS Settings	Open Settings
 approved	lead R36d, what VoiceOver says for My School's grey shapes	Loading
 approved	lead R36d, what VoiceOver says while the list of schools is read	Loading schools
 approved	lead R36d, on Pick when the picked school has left the directory	Your school isn’t in the list any more. Pick it again.

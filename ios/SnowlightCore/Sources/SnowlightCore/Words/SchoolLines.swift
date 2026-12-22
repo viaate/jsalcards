@@ -258,6 +258,24 @@ enum SchoolLines {
         return AppFormat.districtLine(district: district, grades: said)
     }
 
+    /// The school's town, "Sampleton, IN", or nil where the directory gives none (`townOf`).
+    static func town(_ record: SchoolRecord) -> ShownText? {
+        guard let city = record.city else {
+            return nil
+        }
+        let cased = String(decoding: WrittenName.cased(Array(city.utf16)), as: UTF16.self)
+        return ShownText(cased + townComma + record.state)
+    }
+
+    /// Between a town and its state.
+    private static let townComma = ", "
+
+    /// The school's town and its district as the site shows them, with the site's dot; for a school
+    /// with no district, what it is (`kindOf`) in its place.
+    static func townAndDistrict(_ record: SchoolRecord) -> ShownText? {
+        return SiteFormat.dotted([town(record), districtName(record) ?? kindOf(record)].compactMap { $0 })
+    }
+
     // The season line ------------------------------------------------------------------
 
     /// The school's season line, or nil where the file says nothing that holds now

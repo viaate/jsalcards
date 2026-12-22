@@ -110,6 +110,8 @@ const SCHOOLS = 'snowlight-schools:/';
 const STREET_TILES = `"tiles":["${TILES}{z}/{x}/{y}"]`;
 /** The app's color tokens: the lights take the drawing's status colors from there, so the map and the panel agree. */
 const TOKENS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'Tokens.swift');
+/** What a tap on the map is judged by: the sizes of the marks as they are drawn (Screens/MapTap.swift). */
+const MAP_MARKS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'MapMarks.swift');
 /** The archive of no school the style names until the site's list of files gives the real one: the tour's own. */
 const NO_SCHOOLS = 'no-schools.pmtiles';
 const TOUR_NO_SCHOOLS = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour', 'tiles', 'tour-map-schools.pmtiles');
@@ -419,6 +421,11 @@ const CHOSEN_SIZES = {
   light: { core: byZoom(2, 4, 6, 5, 12, 8), dotOpacity: 1, ring: byZoom(2, 2, 12, 3), halo: byZoom(2, 11, 6, 13, 12, 18), haloOpacity: 0.2, haloBlur: 0 },
   dark: { core: byZoom(2, 4, 6, 5, 12, 8), dotOpacity: 1, ring: byZoom(2, 1.8, 12, 2.5), halo: byZoom(2, 18, 6, 22, 12, 30), haloOpacity: 0.55, haloBlur: 1 },
 };
+/**
+ * The ring round the school whose card a tap has opened (lead R37): in ink, a little clear of its
+ * light, or of its dot or the chosen school's marker, at every zoom.
+ */
+const RING_SIZES = { radius: byZoom(2, 6, 6, 9, 12, 13, 16, 15), width: byZoom(2, 1.8, 12, 2.5) };
 /** The statuses' colors by the closings file's codes 0 to 3, then the color of no light. */
 const byLight = (appearance, none) => ['match', ['get', 'light'], ...['closed', 'delayed', 'remote', 'early'].flatMap((name, code) => [code, tokenColor(name, appearance)]), none];
 
@@ -429,6 +436,28 @@ function lightLayers(ids, source, sizes, appearance, none, ring) {
     { id: ids[0], type: 'circle', source, paint: { 'circle-radius': sizes.halo, 'circle-color': color, 'circle-opacity': sizes.haloOpacity, 'circle-blur': sizes.haloBlur, 'circle-pitch-alignment': 'map' } },
     { id: ids[1], type: 'circle', source, paint: { 'circle-radius': sizes.core, 'circle-color': color, 'circle-opacity': sizes.dotOpacity, 'circle-stroke-color': ring, 'circle-stroke-width': sizes.ring, 'circle-pitch-alignment': 'map' } },
   ];
+}
+
+/** A size by zoom, as the engine works it out: straight between two stops, and an end stop's beyond it. */
+function sizeAt(value, zoom) {
+  if (typeof value === 'number') return value;
+  const stops = value.slice(3);
+  if (zoom <= stops[0]) return stops[1];
+  for (let i = 2; i < stops.length; i += 2) {
+    if (zoom <= stops[i]) return stops[i - 1] + ((stops[i + 1] - stops[i - 1]) * (zoom - stops[i - 2])) / (stops[i] - stops[i - 2]);
+  }
+  return stops[stops.length - 1];
+}
+
+/** Holds a table of SnowlightCore's State/MapMarks.swift to a mark's radius and ring as drawn, from the first zoom it is drawn at. */
+function heldMarks(name, radius, ring) {
+  const found = new RegExp(`static let ${name}: \\[\\(zoom: Double, radius: Double\\)\\] = \\[(.*)\\]`).exec(readFileSync(MAP_MARKS_SWIFT, 'utf8'));
+  if (found === null) throw new Stop(EXIT_DIFFERS, `row 6: ${repoPath(MAP_MARKS_SWIFT)} has no table '${name}'`);
+  const table = ['interpolate', ['linear'], ['zoom'], ...[...found[1].matchAll(/\(([0-9.]+), ([0-9.]+)\)/g)].flatMap((stop) => [Number(stop[1]), Number(stop[2])])];
+  for (let zoom = table[3]; zoom <= 22; zoom += 0.25) {
+    const drawn = sizeAt(radius, zoom) + sizeAt(ring, zoom);
+    if (!(Math.abs(sizeAt(table, zoom) - drawn) < 1e-9)) throw new Stop(EXIT_DIFFERS, `row 6: ${repoPath(MAP_MARKS_SWIFT)}'s '${name}' is ${String(sizeAt(table, zoom))} at zoom ${String(zoom)}, and it is drawn ${String(drawn)}`);
+  }
 }
 
 const REPLACE = {
@@ -572,12 +601,24 @@ const REPLACE = {
     const last = Object.keys(style.sources).at(-1);
     addSourceAfter(style, last, row.newSources[0], { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 12 });
     addSourceAfter(style, row.newSources[0], row.newSources[1], { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 12 });
-    const [halo, dot, chosenHalo, chosenDot] = row.newLayers;
+    addSourceAfter(style, row.newSources[1], row.newSources[2], { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 12 });
+    const [halo, dot, chosenHalo, chosenDot, tappedRing] = row.newLayers;
     const ring = '#ffffff';
     const at = style.layers.findIndex((layer) => layer.id === slot);
     style.layers.splice(at + 1, 0, ...lightLayers([halo, dot], row.newSources[0], LIGHT_SIZES[appearance], appearance, tokenColor('closed', appearance), ring));
     const ink = tokenColor('ink', appearance);
     style.layers.push(...lightLayers([chosenHalo, chosenDot], row.newSources[1], CHOSEN_SIZES[appearance], appearance, ink, appearance === 'dark' ? ['match', ['get', 'light'], [0, 1, 2, 3], ring, '#000000'] : ring));
+    style.layers.push({
+      id: tappedRing,
+      type: 'circle',
+      source: row.newSources[2],
+      paint: { 'circle-radius': RING_SIZES.radius, 'circle-color': ink, 'circle-opacity': 0, 'circle-stroke-color': ink, 'circle-stroke-width': RING_SIZES.width, 'circle-pitch-alignment': 'map' },
+    });
+    // What a tap is judged by (SnowlightCore's MapMarks) is what is drawn: the pale look's lights and
+    // marker with their rings, and the site's own dots.
+    heldMarks('light', LIGHT_SIZES.light.core, LIGHT_SIZES.light.ring);
+    heldMarks('chosen', CHOSEN_SIZES.light.core, CHOSEN_SIZES.light.ring);
+    heldMarks('dot', layerOf(style, 'school-dots', row.row).paint['circle-radius'], 0);
   },
   /**
    * Row 16: every color as the engine's parser reads it. The site's Daylight theme writes its

@@ -16,6 +16,10 @@
 // touches, so the map's gestures reach it. In debug builds the same measure goes to the
 // picture tour.
 //
+// A tap on a school's light or dot opens its card at the map's foot, in the place of the key
+// (Map/MapCardView.swift, Map/MapCards.swift): never taller than the room under the round buttons,
+// whose foot this page measures.
+//
 // On the open iPhone Duo, whose window is wide enough for a panel to float over the map, the saved
 // schools stand in one at the left (duo/html/land-map-light.html). It takes that part of the
 // window from the map's room: the map opens, and the pill and the key stand, in what is left
@@ -44,6 +48,8 @@ struct MapScreen: View {
     @State private var window = CGSize.zero
     /// How far the panel's list is scrolled.
     @State private var kept = KeptScroll()
+    /// The foot of the round buttons, from the window's top, once they are laid out.
+    @State private var buttonsFoot: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -86,6 +92,12 @@ struct MapScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
             }
+            if live != nil, let place = card {
+                MapCardLayer(page: MapHost.Place.tab, place: place) { top in
+                    host.keepClear(above: top)
+                }
+                .ignoresSafeArea()
+            }
         }
         // The panel comes and goes with the window and with the schools: the map's room with it.
         .onChange(of: floating) {
@@ -99,6 +111,22 @@ struct MapScreen: View {
             return nil
         }
         return floatingPanel(sizeClass: sizeClass, window: window, insets: insets)?.floating
+    }
+
+    /// Where a card stands, once the window and the buttons are measured.
+    private var card: MapCardPlace? {
+        if safe.width <= 0 || window.width <= 0 || buttonsFoot <= 0 {
+            return nil
+        }
+        return mapCardPlace(
+            windowWidth: Double(window.width),
+            windowHeight: Double(window.height),
+            leading: Double(insets.leading),
+            bottom: Double(insets.bottom),
+            trailing: Double(insets.trailing),
+            panelEnd: floating?.end,
+            under: Double(buttonsFoot)
+        )
     }
 
     /// The safe area's insets in the window, both measured.
@@ -156,12 +184,19 @@ struct MapScreen: View {
                     MapButtons(words: MapControls.standard) {
                         host.goHome(animated: !reduceMotion)
                     }
+                    .onGeometryChange(for: CGFloat.self) { buttons in
+                        buttons.frame(in: .global).maxY
+                    } action: { foot in
+                        buttonsFoot = foot
+                    }
                 }
                 .padding(.trailing, edge)
             }
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                MapKey(key: live.key)
+                UnderMapCard(page: MapHost.Place.tab) {
+                    MapKey(key: live.key)
+                }
             }
             .padding(.horizontal, edge)
             .padding(.bottom, foot)

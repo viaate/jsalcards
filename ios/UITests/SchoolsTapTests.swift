@@ -53,6 +53,29 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// "Use my location" on a phone that does not let the app have it (-tour.location refused, which
+    /// asks the phone nothing): it is said, with the way to its settings, and the search goes on.
+    @MainActor
+    func testUseMyLocationWhereItIsRefused() throws {
+        let app = start("ui-schools-location", screen: "myschool", schools: "none", more: ["-tour.location", "refused"])
+        let ask = row("Use my location", in: app)
+        let refused = saying("Location is off for Snowlight.", in: app)
+        let settings = button("Open Settings", in: app)
+        expect(ask, State.tappable, "Pick offers the phone's location")
+        XCTAssertFalse(refused.exists, "nothing is said of it before a tap")
+
+        ask.tap()
+        expect(refused, State.there, "a refused location is said")
+        expect(settings, State.tappable, "with the button to the app's page in Settings")
+        ask.tap()
+        expect(refused, State.there, "a second tap says the same")
+
+        fill(app.textFields.firstMatch, with: "brackenfell", in: app)
+        expect(row("Brackenfell Middle", in: app), State.tappable, "a name typed finds its school as ever")
+        expect(refused, State.gone, "and the line is gone")
+        app.terminate()
+    }
+
     /// Search: a tap on a school offers to save it or to make it the home school.
     @MainActor
     func testSearchOffersHomeOrSaved() throws {

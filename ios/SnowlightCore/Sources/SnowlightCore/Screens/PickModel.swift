@@ -151,6 +151,8 @@ public struct PickState: Equatable, Sendable {
     private var failed = false
     /// The list of schools is being read: the screen is open and it is not there yet.
     private var reading = false
+    /// The phone does not let the app know where it is, and was asked by a tap.
+    private var refused = false
     /// The school tapped.
     public private(set) var chosen: PickRow?
 
@@ -158,6 +160,7 @@ public struct PickState: Equatable, Sendable {
 
     /// A question asked: gives its number, which its answer hands back.
     public mutating func ask() -> Int {
+        refused = false
         asked += 1
         return asked
     }
@@ -165,10 +168,28 @@ public struct PickState: Equatable, Sendable {
     /// The question withdrawn (the field emptied, or the phone's place not given): nothing is
     /// shown, and no answer on its way will be.
     public mutating func withdraw() {
+        refused = false
         asked += 1
         answered = asked
         rows = nil
         chosen = nil
+    }
+
+    /// "Use my location" was tapped, and the phone does not let the app have it: the question is
+    /// withdrawn, and the screen says so until the next one, or until the phone does (`allowed`).
+    public mutating func refuse() {
+        withdraw()
+        refused = true
+    }
+
+    /// The phone may let the app know where it is now: what said that it does not goes.
+    public mutating func allowed() {
+        refused = false
+    }
+
+    /// Whether the screen says that the phone does not let the app know where it is.
+    public var isRefused: Bool {
+        return refused
     }
 
     /// An answer to question `number`: shown unless a newer one's is, or it was withdrawn. The
@@ -216,6 +237,9 @@ public struct PickState: Equatable, Sendable {
         if waits {
             return failed ? .failed : .looking
         }
+        if refused {
+            return .refused
+        }
         return reading ? .reading : .nothing
     }
 }
@@ -228,6 +252,8 @@ enum PickFound: Equatable {
     case reading
     case looking
     case failed
+    /// The phone does not let the app know where it is.
+    case refused
     /// No school matches.
     case none
     case rows([PickRow])
@@ -248,6 +274,9 @@ public enum PickResults: Equatable, Sendable {
     /// nothing is typed yet, so nothing on the screen says it (lead ruling R36d).
     case unseen(ShownText)
     case line(ShownText)
+    /// The phone does not let the app know where it is: the line that says so, and the button that
+    /// opens the app's own page in iOS Settings (lead R37).
+    case refused(ShownText, open: ShownText)
     /// The heading, the count beside it and the rows.
     case found(heading: ShownText, count: ShownText, rows: [PickRow])
 
@@ -261,6 +290,8 @@ public enum PickResults: Equatable, Sendable {
             self = .line(AppWords.findingYourSchool)
         case .failed:
             self = .line(AppWords.couldntLoadSchools)
+        case .refused:
+            self = .refused(AppWords.locationOff, open: AppWords.openSettings)
         case .none:
             self = .line(AppWords.noSchoolsFound)
         case .rows(let rows):

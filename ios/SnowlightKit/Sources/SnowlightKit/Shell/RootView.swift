@@ -44,6 +44,9 @@
 // shows it only where it asks (-tour.pick, or -tour.schools with none saved), and never makes a
 // request.
 //
+// A tap on a school's light or dot opens its card over the map (Map/MapCardView.swift), which offers
+// what Search does: the home school, which goes on to My School, or a saved one.
+//
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
 
@@ -117,6 +120,7 @@ public struct RootView: View {
         if let lights = Tour.mapLights {
             host?.show(lights)
             behind?.show(lights)
+            Tour.hearTaps(on: host, behind)
         }
         _mapHost = State(initialValue: host)
         _panelHost = State(initialValue: behind)
@@ -201,6 +205,9 @@ public struct RootView: View {
             }
         )
         .environment(\.outsideScreen, outsideScreen)
+        .environment(\.mapCardDesk, cardDesk { row in
+            take(row)
+        })
         // VoiceOver stays on this screen, and off the tabs it covers.
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -458,13 +465,7 @@ public struct RootView: View {
                     country: countryMap,
                     live: countryLive,
                     makeHome: { row in
-                        // Its day is what was asked for, as after Pick's Continue; the search
-                        // itself would show no change for a school already saved.
-                        schools.choose(row)
-                        if isOpen {
-                            maps.expect(row)
-                        }
-                        selection = ScreenID.mySchool
+                        makeHome(row)
                     },
                     save: { row in
                         schools.add(row)
@@ -477,6 +478,42 @@ public struct RootView: View {
     /// What the rows of the saved schools ask for: Settings', and the Map tab's on the open Duo.
     private var savedActions: SavedSchoolsActions {
         SavedSchoolsActions(
+    /// A school offered by Search, or by its card on the map, is made the home school. Its day is what
+    /// was asked for, as after Pick's Continue; the search itself would show no change for a school
+    /// already saved.
+    private func makeHome(_ row: PickRow) {
+        schools.choose(row)
+        if isOpen {
+            maps.expect(row)
+        }
+        selection = ScreenID.mySchool
+    }
+
+    /// What the card of a school tapped on a map needs (Map/MapCardView.swift).
+    private func cardDesk(makeHome: @escaping (PickRow) -> Void) -> MapCardDesk {
+        MapCardDesk(
+            cards: cards,
+            schools: schools.chosen,
+            openHome: {
+                selection = ScreenID.mySchool
+            },
+            makeHome: makeHome,
+            save: { row in
+                schools.add(row)
+            }
+        )
+    }
+
+    /// The card a tap on a map opens; on a launch of the picture tour, its own.
+    private var cards: MapCards {
+        #if DEBUG
+        if let own = Tour.cards {
+            return own
+        }
+        #endif
+        return maps.cards
+    }
+
             makeHome: { school in
                 schools.makeHome(school)
             },
@@ -505,6 +542,10 @@ public struct RootView: View {
         #if DEBUG
         // The tab shown, for a map picture's facts (Tour/Tour.swift).
         .onChange(of: selection, initial: true) {
+        // The card of a school tapped on a map, on the Map tab and behind the open Duo's panels.
+        .environment(\.mapCardDesk, cardDesk { row in
+            makeHome(row)
+        })
             Tour.noteTab(selection)
         }
         #endif

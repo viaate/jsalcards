@@ -9,7 +9,8 @@
 // stands above the keyboard, so the pins of what is found are seen as they come. It flies from the
 // one place to the other.
 //
-// It is a picture there: it takes no touch, and VoiceOver reads its words, the pill and the key and
+// It is a picture there: no hand moves it, but a tap on a school's light opens its card beside the
+// panel (Map/MapCardView.swift); and VoiceOver reads its words, the pill and the key and
 // passes over the rest. The map stands at the country until the next page takes the view, and flies
 // from there to the school (Map/MapHost.swift).
 //
@@ -57,13 +58,19 @@ struct CountryMap: View {
             let stand: MapStand? = holds == nil ? nil : MapStand(layout: place.layout, marker: nil)
             ZStack(alignment: .topLeading) {
                 Color.token(.mapBg)
+                    .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 if let host = host {
                     MapSlot(host: host, stand: stand, shows: shows)
                         .accessibilityHidden(true)
                 }
                 CountryPins(map: PickMap(state, on: place), place: place)
+                    .allowsHitTesting(false)
                 over(place)
+                    .allowsHitTesting(false)
+                if host != nil {
+                    MapCardLayer(page: MapHost.Place.panel, place: card(in: window.size))
+                }
             }
             #if DEBUG
             .onChange(of: place, initial: true) {
@@ -72,10 +79,23 @@ struct CountryMap: View {
             #endif
         }
         .ignoresSafeArea()
-        .allowsHitTesting(false)
         .onAppear {
             shows += 1
         }
+    }
+
+    /// Where the card of a school tapped on the country stands: beside the panel, over the keyboard
+    /// while that is up, and under the lines at the top.
+    private func card(in window: CGSize) -> MapCardPlace {
+        mapCardPlace(
+            windowWidth: Double(window.width),
+            windowHeight: Double(window.height),
+            leading: 0,
+            bottom: Double(max(0, window.height - foot)),
+            trailing: Double(trailing),
+            panelEnd: floating.end,
+            under: Double(top) + CountryPlace.lineTop + CountryPlace.wordmark + CountryPlace.wordmarkGap + MapBands.length(MapBand.pillHeight)
+        )
     }
 
     /// The words over the map: the wordmark and the pill at the top of the room beside the panel, the
@@ -85,9 +105,11 @@ struct CountryMap: View {
             lines
                 .frame(width: CGFloat(place.linesWidth))
                 .padding(.leading, CGFloat(place.linesLeading))
-            MapKey(key: live.key)
-                .frame(width: CGFloat(place.width), height: max(0, CGFloat(place.foot - place.top)), alignment: .bottom)
-                .padding(.leading, CGFloat(place.leading))
+            UnderMapCard(page: MapHost.Place.panel) {
+                MapKey(key: live.key)
+            }
+            .frame(width: CGFloat(place.width), height: max(0, CGFloat(place.foot - place.top)), alignment: .bottom)
+            .padding(.leading, CGFloat(place.leading))
         }
         .padding(.top, CGFloat(place.top))
     }

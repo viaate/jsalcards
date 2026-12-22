@@ -49,6 +49,7 @@ struct PickScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     /// How far the results are scrolled, kept over a fold.
     @State private var kept = KeptScroll()
     /// The safe area's top on an iPhone Duo, without the navigation stack's own bar.
@@ -83,6 +84,11 @@ struct PickScreen: View {
             }
             .onAppear {
                 search.open()
+            }
+            .onChange(of: scenePhase) {
+                if scenePhase == ScenePhase.active {
+                    search.lookAgain()
+                }
             }
             .onDisappear {
                 search.close()
@@ -305,9 +311,10 @@ struct PickScreen: View {
             .ignoresSafeArea(.all, edges: isUnder ? [Edge.Set.bottom, Edge.Set.trailing] : Edge.Set.bottom)
     }
 
-    /// "Use my location", and that it is never sent. The one tap that asks for it. Where the
-    /// phone gives no place (the person said no, once or before), the field takes the keyboard:
-    /// the other way to find a school, with no line about it, since none is approved.
+    /// "Use my location", and that it is never sent. The one tap that asks for it. Where the phone
+    /// cannot say where it is, the field takes the keyboard: the other way to find a school. Where
+    /// the app may not have it, a line says so, with a button to the app's page in iOS Settings
+    /// (Pick/PickRows.swift); the field is as it was, a tap away.
     private func place(_ model: PickModel) -> some View {
         Button {
             typing = false

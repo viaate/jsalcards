@@ -68,7 +68,9 @@
 //       Map/MapHost.swift, once (each also in debug code), or the feed started on a launch of
 //       the picture tour, or with neither a school nor the country's map to show (map.host);
 //       and where the phone is asked for anywhere but in Pick/PhoneLocation.swift, and there
-//       other than as one reading after a tap, with the app's one sentence (map.location);
+//       other than as one reading after a tap, with the app's one sentence (map.location); and
+//       the app's own page in iOS Settings, whose address Pick/PhoneSettings.swift alone makes,
+//       in one form (view.settings);
 //   (h) what keeps an ordinary iPhone upright and still gives the open iPhone Duo its whole inner
 //       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
 //       for the full screen, with which the Duo draws the app scaled (duo.window).
@@ -260,6 +262,15 @@ const LOCATION_FORMS = [
   [/(?<![A-Za-z0-9_])coordinate(?![A-Za-z0-9_])/, /PhonePlace\s*\(\s*latitude\s*:\s*last\s*\.\s*coordinate\s*\.\s*latitude\s*,\s*longitude\s*:\s*last\s*\.\s*coordinate\s*\.\s*longitude\s*\)/, 'the reading handed to the ranking on the phone alone (PhonePlace(latitude: last.coordinate.latitude, longitude: last.coordinate.longitude))'],
 ];
 const LOCATION_NEVER = /(?<![A-Za-z0-9_])(?:start(?:Updating|Monitoring|Ranging)[A-Za-z]*|liveUpdates|allowsBackgroundLocationUpdates|requestState|requestHistoricalLocations|CLServiceSession|CLMonitor|CLGeocoder|CLBackgroundActivitySession|showsUserLocation|userTrackingMode|setUserTrackingMode|showsUserHeadingIndicator)(?![A-Za-z0-9_])/;
+/**
+ * (g) The app's own page in iOS Settings (rule view.settings; lead R37), where a person may let the
+ * app know where the phone is after all: Pick/PhoneSettings.swift makes its address of iOS's own
+ * text, once, in this form, and names UIApplication and a URL nowhere else. No other file of the
+ * kit or the app may name either (view.device, view.network).
+ */
+const PHONE_SETTINGS = 'ios/SnowlightKit/Sources/SnowlightKit/Pick/PhoneSettings.swift';
+const PHONE_SETTINGS_FORM = /static\s+var\s+page\s*:\s*URL\?\s*\{\s*URL\s*\(\s*string\s*:\s*UIApplication\s*\.\s*openSettingsURLString\s*\)\s*\}/;
+const PHONE_SETTINGS_NAMES = /(?<![A-Za-z0-9_])(?:URL|UIApplication)(?![A-Za-z0-9_])/;
 /** The sentence iOS asks with, whole, on its one line of project.yml (R36). */
 const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your phone. Your location is never sent."';
 
@@ -1487,6 +1498,7 @@ function checkTree(files, banned) {
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
         if (STORE_FILES.has(path) && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
+        if (path === PHONE_SETTINGS && (what === URL_NAME || what === 'UIApplication')) continue;
         if (path === DEVICE_CLOCK) {
           for (const found of matches(swift.code, pattern)) {
             const at = found.match.index;
@@ -1520,6 +1532,7 @@ function checkTree(files, banned) {
       else if (path === PHONE_ONLINE) checkPhoneOnline(path, swift, hit);
       else if (path === MAP_ENGINE) checkMapEngine(path, swift, hit);
       else if (path === MAP_NAMES || path === MAP_RESOURCES) checkMapLinks(path, swift, hit);
+      else if (path === PHONE_SETTINGS) checkPhoneSettings(path, swift, hit);
       else checkNetwork(path, swift, 'view.network', hit);
       if (path.startsWith(NET_DIR)) {
         for (const [pattern, what] of NET_LOG) {
@@ -1680,6 +1693,20 @@ function checkLocation(path, swift, hit) {
       const at = found.match.index;
       if (!spans.some(([from, to]) => at >= from && at < to)) hit('map.location', path, found.line, `${found.text} outside its one form: ${what}`);
     }
+  }
+}
+
+/** (g) Pick/PhoneSettings.swift: its one line, once, and nothing else of the device or the network (rule view.settings). */
+function checkPhoneSettings(path, swift, hit) {
+  const spans = formSpans(swift.code, [PHONE_SETTINGS_FORM]);
+  if (spans.length !== 1) hit('view.settings', path, 0, `it must hold the address of the app's page in iOS Settings once (URL(string: UIApplication.openSettingsURLString)), not ${spans.length} times`);
+  for (const found of matches(swift.code, PHONE_SETTINGS_NAMES)) {
+    const at = found.match.index;
+    if (!spans.some(([from, to]) => at >= from && at < to)) hit('view.settings', path, found.line, `${found.text} outside its one form, URL(string: UIApplication.openSettingsURLString)`);
+  }
+  for (const [pattern, what] of NETWORK) {
+    if (what === 'a URL made from text') continue;
+    for (const found of matches(swift.code, pattern)) hit('view.network', path, found.line, `the network: ${what}`);
   }
 }
 
@@ -2961,6 +2988,8 @@ const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
+/** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
+const SETTINGS_CLEAN = 'import Foundation\nimport UIKit\nenum PhoneSettings {\n    @MainActor static var page: URL? {\n        URL(string: UIApplication.openSettingsURLString)\n    }\n}\n';
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
 const LOCATION_CLEAN = [
   'import CoreLocation',
@@ -3038,6 +3067,7 @@ const CLEAN = new Map([
   [SCHOOL_STORE, 'import SwiftUI\n@MainActor final class SchoolStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
   // (g) The one file that asks where the phone is, once, after a tap.
   [PHONE_LOCATION, LOCATION_CLEAN],
+  [PHONE_SETTINGS, SETTINGS_CLEAN],
   // The one view file that knows the phone: its two names and ProcessInfo.
   [THIS_PHONE, 'import Foundation\nimport SnowlightCore\nenum ThisPhone {\n    static let hasOuterScreen: Bool = PhoneModel.hasOuterScreen(machine: ThisPhone.modelBytes())\n    private static func modelBytes() -> [UInt8] {\n        #if targetEnvironment(simulator)\n        guard let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] else {\n            return []\n        }\n        return Array(model.utf8)\n        #else\n        var size = 0\n        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0 else {\n            return []\n        }\n        var bytes = [UInt8](repeating: 0, count: size)\n        _ = sysctlbyname("hw.machine", &bytes, &size, nil, 0)\n        return bytes\n        #endif\n    }\n}\n'],
   // (g) The map engine: the kit's manifest with the pinned line; MapLibre imported and its
@@ -3555,6 +3585,10 @@ SAMPLES.push(
   { name: 'the app turned on its side on every iPhone', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(ORIENTATION_LINE, `${ORIENTATION_LINE} UIInterfaceOrientationLandscapeRight`)]], says: "is not the app's one orientation line" },
   { name: 'no orientation line in project.yml', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${ORIENTATION_LINE}\n`, '')]], says: 'is not there once' },
   { name: 'the full screen asked for in project.yml', rules: ['duo.window'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_UIRequiresFullScreen: "YES"\n`]], says: 'draws the app scaled' },
+  { name: "another address than the app's page in Pick/PhoneSettings.swift", rules: ['view.settings'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('openSettingsURLString', 'openNotificationSettingsURLString')]] },
+  { name: "the app asked for its icon in Pick/PhoneSettings.swift", rules: ['view.settings'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('enum PhoneSettings {\n', 'enum PhoneSettings {\n    static let app = UIApplication.shared\n')]] },
+  { name: 'a request made in Pick/PhoneSettings.swift', rules: ['view.network'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('enum PhoneSettings {\n', 'enum PhoneSettings {\n    static let session = URLSession.shared\n')]] },
+  { name: "the app's page in iOS Settings opened from another view", rules: ['view.device', 'view.network'], files: [[VIEW, view('Link(destination: URL(string: UIApplication.openSettingsURLString)!) { }')]] },
   { name: 'no sentence for location in project.yml', rules: ['map.location'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${LOCATION_SENTENCE}\n`, '')]], says: 'is there 0 times' },
 );
 
@@ -3739,7 +3773,7 @@ const RULES = [
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'duo.window',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'duo.window',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online',
 ];
 

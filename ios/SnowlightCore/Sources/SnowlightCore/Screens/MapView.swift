@@ -123,7 +123,7 @@ private let viewMargin = 0.1
 /// Share of a half frame a coast or border can move past the frame's center (`LEASH`).
 private let leash = 0.5
 /// MapLibre's tiles are 512: the world is 512 * 2^zoom wide (`TILE_SIZE`).
-private let tileSize = 512.0
+let tileSize = 512.0
 /// MapLibre refuses a minimum zoom below this (`MAPLIBRE_MIN_ZOOM`).
 private let mapLibreMinZoom = -2.0
 /// World units a position can sit past a limit and still count as inside (`EPSILON`).

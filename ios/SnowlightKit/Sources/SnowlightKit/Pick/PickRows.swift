@@ -60,6 +60,9 @@ struct PickResultsList: View {
                 .foregroundStyle(Color.token(.ink2))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 18)
+        case .refused(let line, let open):
+            RefusedPlace(line: line, open: open)
+                .padding(.top, 18)
         case .found(let heading, let count, let rows):
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeading(title: heading, aside: count)
@@ -79,6 +82,47 @@ struct PickResultsList: View {
             return false
         }
         return !isOn(row) && !isOn(rows[at - 1])
+    }
+}
+
+/// The line that says the phone does not let the app know where it is, and the button that opens the
+/// app's own page in iOS Settings, where that can be changed (lead R37; no drawing has it). VoiceOver
+/// says the line as it comes: it answers the tap before it.
+private struct RefusedPlace: View {
+    let line: ShownText
+    let open: ShownText
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ShownLabel(line)
+                .typeStyle(.text)
+                .foregroundStyle(Color.token(.ink2))
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                if let page = PhoneSettings.page {
+                    openURL(page)
+                }
+            } label: {
+                ShownLabel(open)
+                    .typeStyle(.subStrong)
+                    .foregroundStyle(Color.token(.ink))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background {
+                        Capsule()
+                            .fill(Color.panelFill(onGlass: onGlass))
+                    }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            sayAloud(line)
+        }
     }
 }
 

@@ -2,8 +2,10 @@
 // (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's second map view
 // (Map/MapHost.swift), the same styles and the same lights as the Map tab's, standing with the
 // chosen school where the panel's drawing puts its marker (SnowlightCore's PanelPlace). The one view is handed from page to page: the
-// page shown holds it and says where it stands (MapSlotView). It is a picture there: it takes
-// no touch and VoiceOver passes over it. It reaches a little below the panel's top edge, so the
+// page shown holds it and says where it stands (MapSlotView). It is a picture there: no hand
+// moves it and VoiceOver passes over it. Only on the open iPhone Duo, where it fills the display, does
+// it hear a tap, on a school's light or dot, whose card then opens beside the panel
+// (MySchool/MapWindow.swift). It reaches a little below the panel's top edge, so the
 // panel's round corners have map behind them, and no farther: what the panel covers is never
 // drawn. On the closed iPhone Duo Beside the map, where the panel stops at the system's side
 // controls, it runs on under them to the window's foot, as the Duo's drawings have it; and on the
@@ -33,7 +35,7 @@ struct SchoolMap: View {
             MapSlot(host: host, stand: stand(in: room.size), shows: shows)
         }
         .frame(height: height)
-        .allowsHitTesting(false)
+        .allowsHitTesting(place.floating != nil)
         .accessibilityHidden(true)
         .onAppear {
             shows += 1

@@ -55,6 +55,7 @@ struct MapWindow: View {
         let map = mapLook(for: look, pairing: Pairing.standard)
         ZStack(alignment: .topLeading) {
             Color.token(.mapBg, in: MapWindow.look(of: map))
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
             // The live map, once the school's place on it is known, and on the open Duo from the
             // start (Map/SchoolMap.swift).
@@ -70,6 +71,7 @@ struct MapWindow: View {
                     endPoint: UnitPoint.bottom
                 )
                 .frame(height: CGFloat(Bands.length(Band.topFade)))
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
             if let form = marker, mapKnowsSchool {
@@ -80,9 +82,28 @@ struct MapWindow: View {
                     from: CGFloat(place.calloutFrom),
                     to: CGFloat(place.calloutTo)
                 )
+                .allowsHitTesting(false)
+            }
+            if place.floating != nil && mapBehind != nil {
+                GeometryReader { window in
+                    MapCardLayer(page: MapHost.Place.panel, place: card(in: window.size))
+                }
             }
         }
-        .allowsHitTesting(false)
+    }
+
+    /// Where the card of a school tapped on the open Duo's map stands: beside the panel, under the
+    /// home school's marker.
+    private func card(in window: CGSize) -> MapCardPlace {
+        mapCardPlace(
+            windowWidth: Double(window.width),
+            windowHeight: Double(window.height),
+            leading: 0,
+            bottom: 0,
+            trailing: Double(window.width) - place.calloutTo - Bands.length(Band.calloutEdge),
+            panelEnd: place.floating?.end,
+            under: place.markerY + MapCardPlace.clear
+        )
     }
 
     /// The look whose map colors a map look takes: the pale map's are the light look's

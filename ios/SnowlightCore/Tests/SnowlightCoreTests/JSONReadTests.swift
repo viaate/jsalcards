@@ -67,7 +67,13 @@ final class JSONReadTests: XCTestCase {
             XCTAssertEqual(mapLive(made), mapLive(judged), path)
             XCTAssertFalse(mapLive(made).lights.isEmpty, path)
         }
-        for path in tour where path != "tour/tour-map-lights.json" {
+        for path in tour where path == "tour/tour-map-shard.json" {
+            // The schools a tap on that map opens: a shard of the school details.
+            let data = try FixtureFile.data(path)
+            let made = try XCTUnwrap(parseShard(JSONValue.read(data)), path)
+            XCTAssertEqual(made, parseShard(JSONDecoderRead.read(data)), path)
+        }
+        for path in tour where path != "tour/tour-map-lights.json" && path != "tour/tour-map-shard.json" {
             let data = try FixtureFile.data(path)
             let made = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), path)
             let judged = try XCTUnwrap(MySchoolInput.decode(read: JSONDecoderRead.read(data), viewerZone: nil), path)

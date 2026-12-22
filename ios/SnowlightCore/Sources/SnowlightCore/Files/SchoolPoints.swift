@@ -64,6 +64,11 @@ public struct SchoolPoints: Equatable, Sendable {
 public struct MapPlace: Equatable, Hashable, Sendable {
     public let lat: Double
     public let lon: Double
+
+    public init(lat: Double, lon: Double) {
+        self.lat = lat
+        self.lon = lon
+    }
 }
 
 /// points.bin, checked as directory.ts `parsePoints` checks it against the directory it is of;

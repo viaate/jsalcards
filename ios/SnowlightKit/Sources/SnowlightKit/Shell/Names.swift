@@ -31,6 +31,8 @@ struct SymbolName {
     static let search = SymbolName(name: "magnifyingglass")
     /// The button that empties the field.
     static let clear = SymbolName(name: "xmark.circle.fill")
+    /// The button that closes a card on the map.
+    static let close = SymbolName(name: "xmark")
     /// "Use my location".
     static let location = SymbolName(name: "location")
     /// "Never sent to us".

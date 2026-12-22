@@ -29,6 +29,8 @@ enum SiteWords {
     static let mapLocate = ShownText("Show my area")
     /// `copy.map.attribution`
     static let mapAttribution = ShownText("Map attribution")
+    /// `copy.map.closePopup`
+    static let mapClosePopup = ShownText("Close")
     /// `copy.legend.label`
     static let legendLabel = ShownText("Legend")
 

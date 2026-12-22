@@ -69,7 +69,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    no value turned into words; nothing of the device read (its clock, zone, language,
    files, settings; but the clocks and the zone in `Net/DeviceClock.swift`, rule 4, and the
    settings store in `Shell/WindowStyle.swift` and `Shell/SchoolStore.swift`, which hand it
-   whole to SnowlightCore). SnowlightCore's public surface holds no text at all but two things:
+   whole to SnowlightCore; and the app's own page in iOS Settings, whose address
+   `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
    person typed into search (`SearchQuery.typed`, reachable in a view only as the binding
    `$query.typed`). So SnowlightCore hands a view no other text; what the system itself
@@ -106,7 +107,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    them (`net.caller`). So the app makes a request for My School only with a school chosen and
    while it is in front, and reads the list of schools only while Pick or Search is open; the one
    thing it reads with no school is what the map behind Pick draws, on the open iPhone Duo alone
-   ("The country behind Pick and Search" below); no picture's launch makes one (LR-17; "My School,
+   ("The country behind Pick and Search" below), and of a school tapped on a map the details' index
+   and the one shard of 256 schools it is in, the files My School's own record is read from ("A tap
+   on a school" below); no picture's launch makes one (LR-17; "My School,
    live (route steps 7 and 11)" and "Pick your school, Search and the saved schools" below).
    The live fetcher reads the three live files the site reads (`live/closings.json`,
    `predictions/latest.json`, `live/season.json`), at the two live roots the site's build names:
@@ -188,10 +191,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 401 today: 400 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 420 today: 419 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 21 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 24 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -390,8 +393,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 64 iPhone pictures equal
-`tools/tour-words/` (65 pictures with the probe, whose file is printed only); the pixel
+it is ready; the words of 65 iPhone pictures equal
+`tools/tour-words/` (66 pictures with the probe, whose file is printed only); the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -1352,8 +1355,14 @@ file out of form is refused whole and asked for again.
   location": one permission (while the app is in use), one reading to about a kilometre, handed to
   the ranking on the phone and gone. No request ever carries it. `map.location` holds the file to
   those forms, refuses CoreLocation's asking types everywhere else, and holds the one sentence iOS
-  asks with in `project.yml`. A person who says no, now or before, sees no line about it (none is
-  approved): the search field takes the keyboard instead, the other way to find a school.
+  asks with in `project.yml`. Where the app may not have it (the person said no, now or before, or
+  location is off for the whole phone or not theirs to turn on), a tap says "Location is off for
+  Snowlight.", which is true of each, with a button that opens the app's own page in iOS Settings
+  (`Pick/PhoneSettings.swift`, `view.settings`; lead ruling R37). iOS is asked once, ever: a second
+  tap says the same. The line goes with the next thing asked, and when the app is back in front and
+  the phone now lets it have the place; nothing is read until the next tap. Where the phone is
+  allowed but cannot say where it is, the search field takes the keyboard, the other way to find a
+  school.
 - What is kept on the phone is the schools' ids, home first, five at most, and each one's name and
   place as the search showed them when it was picked, so that Settings lists them at once and with
   no connection (`State/ChosenSchools.swift`). No status or chance is ever kept.
@@ -1387,11 +1396,13 @@ The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made
 the first school picked, over the golden family's made-up index) and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, three, on the `ui` job, in the map's group, which
+**The UI tests** (`UITests/SchoolsTapTests.swift`, four, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens,
 a made-up name is typed, its school tapped, Continue lands on My School and Settings lists it as
 home; Search offers a school as home or saved, then, saved, as home only; and Settings lists two,
-makes the other one home by a tap and removes one by a swipe and Delete. They start the app with
+makes the other one home by a tap and removes one by a swipe and Delete; and on a phone that keeps its
+place to itself (`-tour.location refused`, which asks the phone nothing) a tap on "Use my location"
+says so and offers the page in Settings, and the search goes on. They start the app with
 `-tour.schools none` or `two` (`Tour/TourSchools.swift`, debug builds only): the real Pick, Search
 and Settings, with the schools kept in a settings store of the tour's own, emptied at each launch,
 and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list with no reader), so
@@ -1805,6 +1816,8 @@ it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 
 - A school's light is the big status of its own My School page: its row on the day its own clock
   shows, by its zone from the predictions file. With no predictions file for that directory, the
+| `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | which school a tap means, how big the marks are, what its card says and offers, and where the card stands |
+| `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
   one day every contiguous clock agrees on; while they differ, no light and no pill.
 - The key counts the schools the map lights, and gives no count while it lights none, as the site
   does. A status with none beside others that have some is drawn quietly.
@@ -1846,15 +1859,51 @@ the map's data asks for. The pill and the key each take a second line where one 
 their words, and the buttons then stand below the pill's second. Every light on the map is a
 round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
 closings, the states' names, the schools' names and, but on the open Duo, the drawing's sheet of saved
-schools are not drawn. On the Map tab the chosen school has its marker and no callout, and a tap on a school
-opens nothing yet.
+schools are not drawn. On the Map tab the chosen school has its marker and no callout.
+
+**A tap on a school** (lead ruling R37). A tap on a school's light, or near it, opens its card over the
+map's foot: its name, its town and its district, its status for the day the map shows or its chance,
+that day, and what Search offers for it in the same words, the home school (which goes on to My
+School) or a saved one; for the home school itself, "My School". The rules:
+
+- *Which school*, as the site finds it (`web/src/map/school-taps.ts`): a mark is in reach within 16
+  points of its edge, the site's own reach for a finger. The marks are the lights, at every zoom, and
+  each school's own dot from zoom 9 on, where it is drawn, so a school with nothing posted opens too,
+  with its chance. Of those under the finger, else of those in reach, a light goes before a dot, then
+  the nearest edge, then the one drawn on top. It is worked out from the places the lights are drawn
+  from, as on the site, and not asked of the map engine: the lights are four shapes that know no
+  school. `export-style.mjs --check` holds the marks' sizes here to the drawn ones.
+- *One difference from the site*, as the lead ruled: where a tap could mean several schools, the site
+  zooms in toward them and opens none until one is under the finger; the app opens the nearest.
+- *What is a tap*: one finger, once, that the engine's double tap and its tap and hold did not take,
+  on a map that stood still as it landed. A drag, a pinch, and a touch that stops a gliding map are
+  none (`Map/MapTaps.swift`).
+- *What it says* is what My School would say of the same school at that moment (`mySchoolModel`), and
+  it changes with the files and the clock while it is open.
+- *What it reads*: the school is known by its place in the directory, which is all the lights hold;
+  its name is in the site's school details, so the index and the one shard of 256 schools it is in are
+  read, as for My School. No request names the school or where the phone is. Until it comes the card
+  has My School's grey shapes, and a read that fails is said and tried again while the card is open.
+- *Where it stands*: over the tab bar, in the key's place, never higher than 12 points under the
+  round buttons, and longer words scroll in it (`MapTapTests` holds it on a 375 x 667 phone, the
+  iPhone 17 Pro and both screens of the Duo). The map moves up where the light would be under it. A
+  ring marks the light.
+- *It closes* with its button, the two-finger scrub, a tap where no school is, or by leaving the page.
+  VoiceOver goes to it as it opens and says its words once they are had.
+- *On the open Duo* the map fills the display on every page, so there a tap works behind the panels of
+  My School, Call it, Settings, Pick and Search too; that map is still moved by no hand, and the home
+  school, whose page lies beside it, opens no card there. On every other phone the map behind My
+  School is a picture.
 
 **What proves it.** The core tests and golden files on every machine; the two styles, which
 `export-style.mjs --check` holds to the site's; and two pictures of the `map` job,
 `<look>-map-lights`: the lights of a made-up storm of 291 schools with the key, the pill, the buttons
 and the marker, from the fixture `tour-map-lights`, with no request (`-tour.lights storm`), whose
 words are held to `tools/tour-words/` and whose marker is held to the closed color where the home
-view puts it. No picture shows the map behind My School or the real tiles: only a phone does.
+view puts it. A third, `light-map-card`, has the card of one of the storm's schools open
+(`-tour.card <latitude>,<longitude>`; its record is the fixture `tour-map-shard`'s), and
+`UITests/MapTapTests.swift`, two tests of the `ui` job, taps that light by hand, saves the school,
+makes it home, closes the card both ways and drags the map. No picture shows the map behind My School or the real tiles: only a phone does.
 
 ## The live files and the phone's clocks (route step 3)
 
