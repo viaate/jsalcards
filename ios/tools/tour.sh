@@ -435,6 +435,9 @@ if [ "$TOUR_SET" = map ]; then
   # The school's phone and address at the foot of its page (lead R39), on tour-closed with both, its files
   # just read, so the update line stands under them. Taken here because this list is the shortest.
   shoot light light-myschool-facts myschool diff -tour.fixture tour-facts -tour.read live
+  # The other saved schools' days at the foot of My School (lead R39): the storm's second and third (-tour.schools
+  # storm), under tour-closed.
+  shoot light light-myschool-others myschool diff -tour.fixture tour-closed -tour.schools storm
   # What the phone keeps (lead ruling R39), taken here because this list has the time for it: the first reads
   # on their way with the school's name had (-tour.read named), and no network with the page told from the
   # phone's copies, by its age (-tour.read kept).

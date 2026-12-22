@@ -281,7 +281,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     }
     // The update line's picture (route step 8, D6) is the closed screen with one more line at
     // the panel's foot: the closed screen's points, and a run across that line.
-    guard ["closed", "details", "tomorrow", "closed-ax5", "live", "kept", "facts"].contains(variant) else {
+    guard ["closed", "details", "tomorrow", "closed-ax5", "live", "kept", "facts", "others"].contains(variant) else {
         return []
     }
     // At the largest text size (closed-ax5, M1 6.4) the panel rests and the marker sits where
@@ -302,7 +302,8 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let fill = pick(Wanted.fillLight, Wanted.fillDark)
     let grab = pick(Wanted.grabLight, Wanted.grabDark)
     var points = [
-        NamedPoint(x: 50, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: judgedHere),
+        // In the panel's margin where rows run under the card.
+        NamedPoint(x: variant == "others" ? 3 : 50, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: judgedHere),
     ]
     for tab in tabs {
         if tab.screen == "myschool" {
@@ -337,6 +338,16 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
                                  runTo: 67, run: .someAwayFrom(sheet, 60), runAcrossTo: 95))
         points.append(NamedPoint(x: 13, y: 77, expect: .awayFrom(sheet, 60), what: "the address's second line drawn: ink somewhere across to x 40%", judged: placesMeasuredHere,
                                  runTo: 77, run: .someAwayFrom(sheet, 60), runAcrossTo: 40))
+    }
+    if variant == "others" {
+        // Under the season card, whose foot is at 547 (lead R39): the heading of the other saved schools from
+        // about 567, and their two rows, 62 high each, from about 597 and 659, each its name and its day under
+        // it: some point of each at least 60 from the panel's sheet. Worked out from the lengths, measured on no
+        // picture yet.
+        for (name, y, to) in [("heading of the other saved schools", 65, 68), ("first of them", 70, 74), ("second of them", 77, 81)] {
+            points.append(NamedPoint(x: 5, y: y, expect: .awayFrom(sheet, 60), what: "the " + name + ": ink somewhere in the box to 50%, " + String(to) + "%", judged: placesMeasuredHere,
+                                     runTo: to, run: .someAwayFrom(sheet, 60), runAcrossTo: 50))
+        }
     }
     if variant == "live" || variant == "kept" {
         // D6:74, :96: the update line, 564 to 579 pt, centred (its ink 163.2 to 238.8 in the

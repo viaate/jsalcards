@@ -5,7 +5,8 @@
 //     -tour.schools storm         the schools saved are three of the made-up storm's own (TourMap.swift): the
 //                                 one its map stands at, closed; its fiftieth, delayed; and one with nothing
 //                                 on file. With -tour.lights storm the Map tab has the sheet of them, or in
-//                                 the open Duo's room the panel; their pages stand on the storm's files
+//                                 the open Duo's room the panel; their pages stand on the storm's files. My
+//                                 School has the second and the third at its foot
 //     -tour.page <fixture>        the page of the school a My School fixture is of is open over the screen
 //                                 named, as if it were not the home school (TourFixtures.swift). With
 //                                 -tour.fixture as well, My School is shown alone at first, and the page is
@@ -95,6 +96,14 @@ extension Tour {
             return []
         }
         return shownTexts(in: days).map { $0.drawnString }
+    }
+
+    /// The words of the other saved schools' days at My School's foot; none where it has none.
+    @MainActor static var otherDayLines: [String] {
+        guard TourSchools.isStorm, let days = Tour.days?.days, !days.others.isEmpty else {
+            return []
+        }
+        return ([days.heading] + shownTexts(in: days.others)).map { $0.drawnString }
     }
 
     /// The open page's words, on a launch that asks for one; nil on every other.

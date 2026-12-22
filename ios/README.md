@@ -420,8 +420,9 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 70 iPhone pictures equal
-`tools/tour-words/` (71 pictures with the probe, whose file is printed only); the pixel
+it is ready; the words of 86 iPhone pictures equal
+`tools/tour-words/`, 64 on the app jobs (65 pictures with the probe, whose file is printed only) and 22
+on the `map` job, which takes every picture that came with version 4; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -455,6 +456,7 @@ left and the top:
 | `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
 | `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick` | a line of the country under the short panel; the wordmark; the panel's words |
 | `light-myschool-facts` (the `map` job: the school's phone and address) | `light-myschool-closed`'s points; across y 67% from x 62% to 95%, and y 77% from x 13% to 40% | as on `-closed`; some point of each at least 60 from `sheet`: the phone's number, and the address's second line |
+| `light-myschool-others` (the `map` job: the other saved schools' days, R39) | `light-myschool-closed`'s points, the ground at 3% across; the boxes from x 5% to 50% at y 65% to 68%, 70% to 74% and 77% to 81% | as on `-closed`; the heading and each row's words at least 60 from `sheet` |
 | every `<look>-myschool-*` with the school's name but `-ax5`, on the iPhone | 87%, 34% (32% with details or a note, 38% under the chance) | the round share button's `fill` within 8 |
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words |
 | `light-map-card` (the `map` job: a tapped school's card) | 10%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8; the ring round the school's light, in ink, at least 150 from the map |
@@ -2357,7 +2359,8 @@ has the glyph Settings marks it with; a chance has its pie in the shape's place;
 under the tab bar only where the drawing has it so, with two schools. A line too long for its room goes on
 under itself, never cut.
 
-**What proves it.** The core tests; five pictures of the `map` job: `light-map-saved` and
+**What proves it.** The core tests; six pictures of the `map` job: `light-myschool-others`, the rows at My School's
+foot; `light-map-saved` and
 `dark-map-saved`, three of the storm's own schools in the sheet (`-tour.schools storm`), and
 `light-map-saved-open`, the same in the open Duo's room; and `light-school-page` and
 `dark-school-page-chance`, the page over Settings (`-tour.page <fixture>`, `Tour/TourDays.swift`). By hand,
@@ -2521,7 +2524,7 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,152,714 bytes in 34 files since the map's taps came (the
+both together. The golden folder is 4,186,936 bytes in 36 files since version 4 came (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for

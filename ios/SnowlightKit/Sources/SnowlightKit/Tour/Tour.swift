@@ -789,7 +789,7 @@ enum Tour {
         }
         // The My School screen drawn from a fixture: the model the root view draws.
         if screen == ScreenID.mySchool, let school = Tour.school {
-            Tour.write(shownTexts(in: school).map { $0.drawnString }, for: plan)
+            Tour.write(shownTexts(in: school).map { $0.drawnString } + MainActor.assumeIsolated { Tour.otherDayLines }, for: plan)
             return
         }
         // The Call it screen on a launch that asks for the game.
