@@ -3,6 +3,7 @@
 //
 //     -tour.schools none   no school is saved, so the app opens to the Pick screen
 //     -tour.schools two    two are saved, the first of them the home school
+//     -tour.schools lost   the same two, the first of which the directory no longer has
 //
 // The screens work as on any launch, and only what they stand on is made up: the schools are kept
 // in a settings store of the tour's own, emptied and filled again at each launch, so the app's
@@ -41,7 +42,7 @@ enum TourSchools {
         guard let plan = TourPlan.ofThisLaunch, let state = UserDefaults.standard.string(forKey: "tour.schools") else {
             return nil
         }
-        guard state == "none" || state == "two" else {
+        guard state == "none" || state == "two" || state == "lost" else {
             Tour.note("there is no tour schools state named " + state)
             return nil
         }
@@ -51,13 +52,16 @@ enum TourSchools {
             return nil
         }
         store.removePersistentDomain(forName: suite)
-        if state == "two" {
+        if state != "none" {
             var query = SearchQuery()
             query.typed = "brackenfell"
             var schools = ChosenSchools.kept(in: store)
             for row in engine.schools(for: query).prefix(2) {
                 schools.add(row.school)
                 schools.learn(row)
+            }
+            if state == "lost" {
+                schools.hear(DirectoryWord(lost: schools.home))
             }
             schools.keep(in: store)
         }

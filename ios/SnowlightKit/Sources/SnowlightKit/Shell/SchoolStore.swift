@@ -3,7 +3,8 @@
 // (ChosenSchools: the ids, and each school's name and place as the search showed them); this
 // file holds the settings store and hands it over, as Shell/WindowStyle.swift does for the look.
 //
-// With no school picked, the app opens to the Pick screen (Shell/RootView.swift).
+// With no school picked, the app opens to the Pick screen (Shell/RootView.swift). A saved school
+// that leaves the site's directory is kept, with a mark, and the next one is shown (`hear`).
 
 import Combine
 import Foundation
@@ -54,6 +55,18 @@ import SnowlightCore
     func remove(_ school: HomeSchool) {
         change { schools in
             schools.remove(school)
+        }
+    }
+
+    /// What the site's directory says of them: one it has lost is passed over and kept, one it has
+    /// again is as it was.
+    func hear(_ word: DirectoryWord) {
+        var next = chosen
+        next.hear(word)
+        if next != chosen {
+            change { schools in
+                schools.hear(word)
+            }
         }
     }
 

@@ -196,6 +196,18 @@ enum AppWords {
     /// Approved: lead R36d: the picked school is no longer in the site's directory.
     static let schoolGone = ShownText("Your school isn’t in the list any more. Pick it again.")
 
+    // A saved school the directory no longer has, and the grabber of a panel (lead R37).
+    /// Approved: lead R37: after the school's name, over the saved school shown in its place.
+    static let isNoLongerListed = ShownText("is no longer listed.")
+    /// Approved: lead R37: in the name's place where none was kept.
+    static let yourSchool = ShownText("Your school")
+    /// Approved: lead R37: in Settings, under such a school's name.
+    static let noLongerListed = ShownText("No longer listed")
+    /// Approved: lead R37: what VoiceOver says a double tap on the grabber does.
+    static let raiseThePanel = ShownText("Raise the panel")
+    /// Approved: lead R37: the same, the other way.
+    static let lowerThePanel = ShownText("Lower the panel")
+
     // The map's key.
     /// Approved: the approved draft-3 drawing (map-full-light.html:59): the site's "Early
     /// dismissal", as the key has room for it.

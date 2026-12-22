@@ -30,9 +30,10 @@ final class LiveSchool: ObservableObject {
     @Published private(set) var season: SeasonFile?
     /// The record of the school shown; nil until it is read.
     @Published private(set) var record: SchoolRecord?
-    /// Whether the site's directory has no school with the id chosen (it was picked from an
-    /// older one): the Pick screen then comes back (Shell/RootView.swift).
-    @Published private(set) var schoolGone: Bool = false
+    /// What the site's directory says of the saved schools: that it does not have the one shown, or
+    /// that it has one it had lost. The root view hands it to the saved schools
+    /// (Shell/SchoolStore.swift).
+    @Published private(set) var directory = DirectoryWord()
 
     /// Whether the phone is online, for the map's own update line.
     @Published private(set) var online: Bool = true
@@ -60,6 +61,12 @@ final class LiveSchool: ObservableObject {
             watchNetwork()
         }
         look()
+    }
+
+    /// The saved schools the directory had lost: each is looked for once in the next one read. Said
+    /// before the school to show, which takes the next step.
+    func seek(_ lost: [HomeSchool]) {
+        run.look(for: lost)
     }
 
     /// Whether the map of the whole country is seen with no school picked, behind Pick on the open
@@ -120,8 +127,8 @@ final class LiveSchool: ObservableObject {
         if record != run.record {
             record = run.record
         }
-        if schoolGone != run.schoolGone {
-            schoolGone = run.schoolGone
+        if directory != run.directory {
+            directory = run.directory
         }
     }
 

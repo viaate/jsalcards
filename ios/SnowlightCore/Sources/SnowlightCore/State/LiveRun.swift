@@ -26,8 +26,13 @@ import Foundation
 //     at most 30 s (app/tries.ts `TRY_TIMES`), each from the list again: a hashed file that is
 //     gone is most often one a newer deploy has replaced. The three must be of one directory;
 //   - a school the directory does not have, by a list read anew, is looked for again every ten
-//     minutes: it may be in the next edition. Until then `schoolGone` tells the kit, which brings
-//     the Pick screen back; the same one picked there again is looked for at once;
+//     minutes: it may be in the next edition. Until then `schoolGone` says so; the next saved school
+//     is then shown, or with none left the Pick screen (State/ChosenSchools.swift), and the same
+//     one picked again is looked for at once;
+//   - the saved schools a directory has lost before (`look(for:)`) are looked for once in each
+//     directory the shown school's record is read of, in the index that read brought and with at most
+//     one shard each, after that record and never in its way. One that does not come is not asked
+//     for again until the next directory. `directory` tells the kit what was found and lost;
 //   - an edition change: a closings or predictions file of another directory than the record's
 //     says nothing of the school (its place is of one directory only), so the list and the record
 //     are read again at once, then, while the site still serves the record's own directory,
@@ -87,6 +92,8 @@ public struct LiveAsk: Equatable, Sendable {
         case index
         /// The shard of the school with this id.
         case shard(String)
+        /// The shard of a saved school the directory had lost, by its id.
+        case missing(String)
     }
 
     /// What a read's bytes bring, read and checked: the work of the read, to be done off the
@@ -103,7 +110,7 @@ public struct LiveAsk: Equatable, Sendable {
             return SiteFiles.decode(data).map { LiveBrought($0) }
         case .index:
             return parseShardIndex(JSONValue.read(data)).map { LiveBrought(what: .index($0)) }
-        case .shard(let id):
+        case .shard(let id), .missing(let id):
             guard let shard = parseShard(JSONValue.read(data)) else {
                 return nil
             }
@@ -231,6 +238,11 @@ public struct LiveRun {
     private var recordNext: Wait?
     /// Whether the directory last read has no such school.
     private var gone = false
+    /// The saved schools lost before, those looked for in the directory of `lookedIn`, and those it has.
+    private var missing: [HomeSchool] = []
+    private var looked: Set<String> = []
+    private var lookedIn: DirectoryStamp?
+    private var back: [HomeSchool] = []
     /// Whether a live file is of another directory than the record's, and which ones the list
     /// was read again for.
     private var stale = false
@@ -263,6 +275,14 @@ public struct LiveRun {
         return gone
     }
 
+    /// What the site's directory says of the saved schools asked for: nothing until it is read.
+    public var directory: DirectoryWord {
+        guard let shown = school else {
+            return DirectoryWord()
+        }
+        return DirectoryWord(lost: gone ? shown : nil, found: (recordHeld == nil ? [] : [shown]) + back)
+    }
+
     // What happens ----------------------------------------------------------------------------
 
     /// The school My School shows; nil for none, and then nothing is read. One shown already changes
@@ -283,9 +303,19 @@ public struct LiveRun {
         recordNext = nil
         // The list and the index are no school's own: a read of one goes on. A shard is.
         isKept = list != nil || index != nil
-        if case .shard = recordOnWay?.ask.part {
+        switch recordOnWay?.ask.part {
+        case .shard?, .missing?:
             recordOnWay = nil
+        case .live?, .list?, .index?, nil:
+            break
         }
+        back = []
+    }
+
+    /// The saved schools an earlier directory had lost: each is looked for once in the next one read.
+    public mutating func look(for lost: [HomeSchool]) {
+        missing = lost
+        back = back.filter { lost.contains($0) }
     }
 
     /// Whether a map of the whole country is seen, which has its lights with no school picked.
@@ -384,6 +414,10 @@ public struct LiveRun {
             return false
         }
         recordOnWay = nil
+        if case .missing(let id) = ask.part {
+            tookMissing(id, end, wasAway: read.wasAway)
+            return false
+        }
         guard case .brought(let brought) = end else {
             if read.wasAway {
                 recordStartsOver()
@@ -556,6 +590,47 @@ public struct LiveRun {
         }
     }
 
+    /// A look for a saved school lost before ended. Whatever came is the end of it in this directory, but
+    /// for a read the system cut off while the app was away.
+    private mutating func tookMissing(_ id: String, _ end: LiveEnd, wasAway: Bool) {
+        guard case .brought(let brought) = end, case .shard(let directory, let found) = brought.what else {
+            if !wasAway {
+                looked.insert(id)
+            }
+            return
+        }
+        looked.insert(id)
+        if found != nil, let read = lookedIn, sameStamp(directory, read), let school = missing.first(where: { $0.id == id }) {
+            back.append(school)
+        }
+    }
+
+    /// The looks for the schools lost before are of one directory: a new one starts them over.
+    private mutating func lookIn(_ directory: DirectoryStamp) {
+        if let read = lookedIn, sameStamp(directory, read) {
+            return
+        }
+        lookedIn = directory
+        looked = []
+        back = []
+    }
+
+    /// The next look for a saved school lost before: in the index of the record's own directory, once the
+    /// record is there and no newer directory is asked for.
+    private func missingPart() -> (part: LiveAsk.Part, source: LiveSource)? {
+        guard let held = recordHeld, !stale, let shards = index, sameStamp(shards.directory, held.directory) else {
+            return nil
+        }
+        let isAnother = lookedIn.map { !sameStamp($0, held.directory) } ?? true
+        for one in missing where one != school && (isAnother || !looked.contains(one.id)) {
+            // An id before every shard's first is in none, and costs no read.
+            if let shard = shards.shard(of: one.id) {
+                return (LiveAsk.Part.missing(one.id), LiveSource.site(shard))
+            }
+        }
+        return nil
+    }
+
     /// The directory has no such school: the record held, if any, was of an older one. Said only
     /// of a list read anew: the one kept may be older than the search the school was picked from.
     private mutating func recordGone(at now: LiveMoment) {
@@ -567,6 +642,11 @@ public struct LiveRun {
         listAnew = true
         recordHeld = nil
         gone = true
+        if let read = index?.directory, let id = school?.id {
+            // Looked for in this directory: not again there once another school is shown.
+            lookIn(read)
+            looked.insert(id)
+        }
         stale = false
         staleFor = []
         list = nil
@@ -596,6 +676,9 @@ public struct LiveRun {
             return false
         }
         staleFor += untried
+        if case .missing = recordOnWay?.ask.part {
+            recordOnWay = nil
+        }
         list = nil
         index = nil
         recordFailures = 0
@@ -606,7 +689,7 @@ public struct LiveRun {
     /// The next read for the record of `wanted`; nil while none is wanted.
     private func recordPart(_ wanted: HomeSchool) -> (part: LiveAsk.Part, source: LiveSource)? {
         guard recordHeld == nil || stale else {
-            return nil
+            return missingPart()
         }
         if let shard = index?.shard(of: wanted.id) {
             return (LiveAsk.Part.shard(wanted.id), LiveSource.site(shard))
@@ -640,7 +723,9 @@ public struct LiveRun {
         }
         if let read = recordOnWay, left(of: read, at: now) == 0 {
             recordOnWay = nil
-            if read.wasAway {
+            if case .missing(let id) = read.ask.part {
+                tookMissing(id, LiveEnd.failed, wasAway: read.wasAway)
+            } else if read.wasAway {
                 recordStartsOver()
             } else {
                 recordFailed(at: now)
@@ -680,6 +765,9 @@ public struct LiveRun {
         heldFromBefore = heldFromBefore.filter { onWay[$0] != nil || quick[$0] != nil }
         if let wanted = school, recordOnWay == nil, (recordNext?.left(at: now) ?? 0) == 0, let next = recordPart(wanted) {
             recordNext = nil
+            if case .missing = next.part, let read = recordHeld?.directory {
+                lookIn(read)
+            }
             let ask = made(next.source, LivePace.closingsTimeout, next.part)
             recordOnWay = OnWay(ask: ask, began: now)
             asks.append(ask)

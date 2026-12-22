@@ -1931,7 +1931,7 @@ function checkCallers(path, swift, hit) {
   }
   never(makes('SiteFetcher'), 'a site fetcher made outside the root view');
   never(makes('LiveSchool'), 'a live school made outside the root view');
-  never(/(?<![A-Za-z0-9_])live\s*\.\s*(?:show|front|country)\s*\(/, 'the live school started outside the root view');
+  never(/(?<![A-Za-z0-9_])live\s*\.\s*(?:show|front|country|seek)\s*\(/, 'the live school started outside the root view');
 }
 
 /**
@@ -3698,6 +3698,7 @@ SAMPLES.push(
   { name: "the live school told of the country's map in another view", rules: ['net.caller'], files: [[VIEW, view('live.country(true)')]] },
   { name: 'readsLive true on a launch of the tour', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'return TourPlan.ofThisLaunch == nil', 'return true')]] },
   { name: 'the live school shown a school in another view', rules: ['net.caller'], files: [[VIEW, view('live.show(school)')]] },
+  { name: 'the live school asked for lost schools in another view', rules: ['net.caller'], files: [[VIEW, view('live.seek([school])')]] },
   { name: 'the live school named in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet live: LiveSchool? = nil\n#endif\n']] },
   { name: 'the site fetcher made in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet site = SiteFetcher()\n#endif\n']] },
   { name: "the network's word heard in a debug tour file", rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet heard = PhoneOnline.changes()\n#endif\n']] },

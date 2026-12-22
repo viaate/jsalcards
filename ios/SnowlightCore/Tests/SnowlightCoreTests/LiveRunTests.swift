@@ -155,6 +155,8 @@ final class LiveRunTests: XCTestCase {
                 return "index"
             case .shard(let id):
                 return "shard " + id
+            case .missing(let id):
+                return "missing " + id
             }
         }
 
@@ -960,6 +962,166 @@ final class LiveRunTests: XCTestCase {
         XCTAssertTrue(before.run.schoolGone)
         XCTAssertTrue(isCantReach(before.step.model))
         XCTAssertFalse(before.asked.contains { $0.name.hasPrefix("shard") })
+    }
+
+    /// A world whose directory has the first two schools alone, for the saved ones after them.
+    private func worldWithoutTheThird() throws -> World {
+        let world = try closedWorld()
+        world.replies["shard 000000000003"] = Reply(says: .file(shard()))
+        world.replies["shard 000000000004"] = Reply(says: .file(shard()))
+        world.replies["missing 000000000003"] = Reply(says: .file(shard()))
+        world.replies["missing 000000000004"] = Reply(says: .file(shard()))
+        return world
+    }
+
+    /// The saved schools and the run, joined as the root view joins them: what the run hears of the
+    /// directory goes to the saved schools, and which school they show goes to the run.
+    private func follow(_ schools: inout ChosenSchools, _ world: World, until end: Int64) {
+        var shown: HomeSchool?
+        var told: [HomeSchool] = []
+        var at = world.now
+        while at <= end {
+            schools.hear(world.run.directory)
+            if schools.lost != told {
+                told = schools.lost
+                world.run.look(for: told)
+            }
+            if schools.home != shown {
+                shown = schools.home
+                world.run.show(shown)
+            }
+            // In short steps while the first reads come, and in long ones once they have.
+            at += at < 30_000 ? 50 : 20_000
+            world.run(until: min(at, end))
+        }
+    }
+
+    /// The home school leaves the directory: the next saved one that is there is shown, and no
+    /// other read is made for the lost one in this directory.
+    func testALostHomeSchoolMakesWayForTheNextSavedOne() throws {
+        let world = try worldWithoutTheThird()
+        world.run.front(true)
+        var schools = ChosenSchools()
+        for id in ["000000000003", "000000000004", "000000000002"] {
+            schools.add(try school(id))
+        }
+        follow(&schools, world, until: 20_000)
+        XCTAssertEqual(schools.home?.id, "000000000002", "the first that exists, past two that do not")
+        XCTAssertEqual(schools.all.map { $0.id }, ["000000000003", "000000000004", "000000000002"], "and none is forgotten")
+        XCTAssertEqual(schools.lost.map { $0.id }, ["000000000003", "000000000004"])
+        XCTAssertEqual(schools.noLongerListed.count, 2)
+        XCTAssertFalse(schools.allLost)
+        XCTAssertEqual(world.step.model?.header?.name?.drawnString, "Synthetic Middle School B")
+        XCTAssertFalse(world.asked.contains { $0.name.hasPrefix("missing") })
+        // It stays so, with nothing asked for them again.
+        let asked = world.asked.filter { $0.name.hasPrefix("shard") || $0.name.hasPrefix("list") }.count
+        follow(&schools, world, until: 1_300_000)
+        XCTAssertEqual(world.asked.filter { $0.name.hasPrefix("shard") || $0.name.hasPrefix("list") }.count, asked)
+        XCTAssertFalse(world.asked.contains { $0.name.hasPrefix("missing") })
+    }
+
+    /// No saved school is left: all are kept, Pick is back, and the first is looked for as ever: in the
+    /// next edition it is there, and is the home school again.
+    func testEverySavedSchoolLost() throws {
+        let world = try worldWithoutTheThird()
+        world.run.front(true)
+        var schools = ChosenSchools()
+        for id in ["000000000003", "000000000004"] {
+            schools.add(try school(id))
+        }
+        follow(&schools, world, until: 20_000)
+        XCTAssertTrue(schools.allLost)
+        XCTAssertEqual(schools.home?.id, "000000000003")
+        XCTAssertEqual(schools.noLongerListed, [], "Pick says it")
+        world.replies["shard 000000000003"] = Reply(says: .file(shard(ids: ["000000000001", "000000000002", "000000000003"])))
+        follow(&schools, world, until: 700_000)
+        XCTAssertEqual(world.run.record?.index, 2)
+        XCTAssertEqual(schools.home?.id, "000000000003")
+        XCTAssertEqual(schools.lost.map { $0.id }, ["000000000004"])
+        XCTAssertFalse(schools.allLost)
+    }
+
+    /// A lost school that is in the next directory is home again, by one shard read more; one that is
+    /// not is looked for that once, and one whose shard does not come is not said to be there.
+    func testALostSchoolIsLookedForInTheNextDirectory() throws {
+        for (reply, isBack) in [(Reply(says: .file(shard(ids: ["000000000001", "000000000002", "000000000003"]))), true),
+                                (Reply(says: .file(shard())), false), (Reply(says: .nothing), false)] {
+            let world = try worldWithoutTheThird()
+            world.replies["missing 000000000003"] = reply
+            world.replies["shard 000000000003"] = reply
+            world.run.front(true)
+            // Kept so from an earlier run of the app: the home school before, and one after the one
+            // shown.
+            var schools = ChosenSchools()
+            for id in ["000000000003", "000000000002", "000000000004"] {
+                schools.add(try school(id))
+            }
+            schools.hear(DirectoryWord(lost: try school("000000000003")))
+            schools.hear(DirectoryWord(lost: try school("000000000004")))
+            follow(&schools, world, until: 30_000)
+            XCTAssertEqual(world.times("missing 000000000003").count, 1)
+            XCTAssertEqual(schools.home?.id, isBack ? "000000000003" : "000000000002")
+            XCTAssertEqual(schools.isLost(try school("000000000003")), !isBack)
+            XCTAssertTrue(schools.isLost(try school("000000000004")))
+            // Asked for once more where the school come back took the reads over from it.
+            XCTAssertEqual(world.times("missing 000000000004").count, isBack ? 2 : 1)
+            XCTAssertEqual(world.cantReach, 0)
+        }
+    }
+
+    /// A lost school's shard is looked for after the shown school's record and never in its way: a
+    /// newer directory, or another school, gives the look up.
+    func testALookForALostSchoolStandsInNothingsWay() throws {
+        let world = try worldWithoutTheThird()
+        world.replies["missing 000000000003"] = Reply(says: .never)
+        world.run.look(for: [try school("000000000003")])
+        world.run.show(try school("000000000002"))
+        world.run.front(true)
+        world.run(until: 5_000)
+        XCTAssertNotNil(world.run.record)
+        XCTAssertEqual(world.times("missing 000000000003"), [300])
+        world.run.show(try school("000000000001"))
+        world.run(until: 5_500)
+        XCTAssertEqual(world.run.record?.index, 0)
+        XCTAssertEqual(world.run.directory, DirectoryWord(found: [try school("000000000001")]))
+        // Never answered: given up at its timeout, and not asked for again.
+        world.run(until: 400_000)
+        XCTAssertLessThanOrEqual(world.times("missing 000000000003").count, 2)
+        XCTAssertEqual(world.times("shard 000000000001").count, 1)
+    }
+
+    /// A directory that does not load is no lost school: whatever part of it fails, nothing changes in
+    /// the saved schools, however long it lasts.
+    func testADirectoryThatDoesNotLoadChangesNothing() throws {
+        for broken in ["list", "index", "shard 000000000003", "shard 000000000002"] {
+            for how in [Reply(says: .nothing), Reply(says: .page), Reply(says: .half), Reply(says: .never)] {
+                let world = try worldWithoutTheThird()
+                let wanted = broken == "shard 000000000003" ? "000000000003" : "000000000002"
+                world.replies[broken] = how
+                world.run.front(true)
+                var schools = ChosenSchools()
+                for id in [wanted, "000000000001"] {
+                    schools.add(try school(id))
+                }
+                let before = schools
+                follow(&schools, world, until: 90_000)
+                XCTAssertEqual(schools, before, "\(broken)")
+                XCTAssertEqual(world.run.directory, DirectoryWord(), "\(broken)")
+            }
+        }
+        // Nor with a mark kept from before: it stays as it was.
+        let world = try worldWithoutTheThird()
+        world.replies["list"] = Reply(says: .nothing)
+        world.run.front(true)
+        var schools = ChosenSchools()
+        for id in ["000000000003", "000000000002"] {
+            schools.add(try school(id))
+        }
+        schools.hear(DirectoryWord(lost: try school("000000000003")))
+        let before = schools
+        follow(&schools, world, until: 90_000)
+        XCTAssertEqual(schools, before)
+        XCTAssertEqual(schools.home?.id, "000000000002")
     }
 
     /// Pick back for a lost school stands over the country's map on the open Duo: that map coming and

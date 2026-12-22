@@ -108,13 +108,14 @@ public struct SavedSchoolRow: Equatable, Sendable {
     public let school: HomeSchool
     /// Its name as the search showed it when it was picked; nil where none was kept.
     public let name: ShownText?
-    /// The home school's line, or where the school is.
+    /// The home school's line, or where the school is; that it is no longer listed, where the site's
+    /// directory has lost it.
     public let line: ShownText?
     public let isHome: Bool
 }
 
 /// The Saved schools section of Settings, shown once a school is picked: its heading, how many
-/// are saved, the schools, home first, and the row that adds one while there is room.
+/// are saved, the schools in the person's own order, and the row that adds one while there is room.
 public struct SavedSchoolsSection: Equatable, Sendable {
     public let heading: ShownText
     public let aside: ShownText
@@ -132,11 +133,13 @@ public struct SavedSchoolsSection: Equatable, Sendable {
         aside = PickLines.saved(all.count)
         rows = all.map { school in
             let said = schools.said(of: school)
+            let isLost = schools.isLost(school)
+            let line = school == home ? AppWords.homeSchoolOpensFirst : said.flatMap { PickLines.kept($0.place) }
             return SavedSchoolRow(
                 school: school,
                 name: said.flatMap { PickLines.kept($0.name) },
-                line: school == home ? AppWords.homeSchoolOpensFirst : said.flatMap { PickLines.kept($0.place) },
-                isHome: school == home
+                line: isLost ? AppWords.noLongerListed : line,
+                isHome: school == home && !isLost
             )
         }
         add = schools.isFull ? nil : AppWords.addASchool

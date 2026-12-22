@@ -6,7 +6,9 @@
 // The rows are the system's own list, so that they move and go as in every other app: held and
 // dragged, a school changes its place, and the first is the home school; swiped, it offers the
 // system's own Delete. A tap makes a school the home school, for a hand or a VoiceOver user that
-// cannot drag. "Add a school" opens the search tab.
+// cannot drag. "Add a school" opens the search tab. A school the site's directory no longer has keeps
+// its place and says so; a tap has it looked for again, and a tap on the home school after it puts
+// that one first.
 //
 // On the open iPhone Duo the Map tab shows the same section in a short panel over the map
 // (duo/html/land-map-light.html), its heading then the panel's own title. The drawing's status and
@@ -48,9 +50,8 @@ struct SavedSchoolsList: View {
             List {
                 ForEach(section.rows, id: \.school) { row in
                     Button {
-                        if !row.isHome {
-                            actions.makeHome(row.school)
-                        }
+                        // The home school too: it may stand after one that is no longer listed.
+                        actions.makeHome(row.school)
                     } label: {
                         SavedSchoolLabel(row: row)
                             .frame(height: rowHeight)
@@ -58,7 +59,7 @@ struct SavedSchoolsList: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(row.isHome ? .isSelected : [])
                     .overlay(alignment: .top) {
-                        if !row.isHome {
+                        if row.school != section.rows.first?.school {
                             Hairline()
                         }
                     }

@@ -6,7 +6,8 @@
 // made-up list of the search's golden family, so no test reads or sends anything. The schools
 // typed for are that list's: "brackenfell" finds Brackenfell Middle, Brackenfell Elementary and
 // Brackenfell East Elementary (all of Tarnby, MO) and one more; with -tour.schools two the first
-// two are saved, Brackenfell Middle the home school.
+// two are saved, Brackenfell Middle the home school, and with -tour.schools lost the same two, the
+// first of which the site's directory no longer has.
 //
 // Every step waits for the element's own state (there, to be tapped, chosen, gone) and goes on as
 // soon as it holds; no step waits a set time, and none taps a place on the screen. A school taken,
@@ -129,6 +130,29 @@ final class SchoolsTapTests: XCTestCase {
         expect(first, State.gone, "a swipe and Delete remove it")
         expect(saying("1 of 5", in: app), State.there, "one school is saved now")
         expect(second, State.chosen, "the home school")
+        app.terminate()
+    }
+
+    /// A home school that is no longer listed: the next saved one is the home school, with a line that
+    /// names the lost one, which Settings keeps; the line goes once the person puts the other first.
+    @MainActor
+    func testASchoolThatIsNoLongerListed() throws {
+        let app = start("ui-schools-lost", screen: "myschool", schools: "lost", more: ["-tour.fixture", "tour-closed"])
+        let line = saying("Brackenfell Middle is no longer listed.", in: app)
+        expect(line, State.there, "My School names the school that is lost")
+        XCTAssertFalse(saying("Pick your school", in: app).exists, "and Pick does not cover the app")
+
+        press("Settings", in: app)
+        let lost = row("Brackenfell Middle", in: app)
+        let home = row("Brackenfell Elementary", in: app)
+        expect(lost, State.tappable, "Settings keeps it")
+        XCTAssertTrue(lost.label.hasSuffix("No longer listed"), "and says so under its name")
+        XCTAssertFalse(lost.isSelected)
+        expect(home, State.chosen, "the next one is the home school")
+
+        home.tap()
+        press("My School", in: app)
+        expect(line, State.gone, "put first by a tap, it needs no word about the other")
         app.terminate()
     }
 }

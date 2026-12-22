@@ -124,12 +124,22 @@ public struct RootedRun {
         return run.schoolGone
     }
 
+    /// What the site's directory says of the saved schools asked for: nothing until it is read.
+    public var directory: DirectoryWord {
+        return run.directory
+    }
+
     // What happens ----------------------------------------------------------------------------
 
     /// The school My School shows; nil for none, and then nothing is read.
     public mutating func show(_ next: HomeSchool?) {
         run.show(next)
         hasSchool = next != nil
+    }
+
+    /// The saved schools an earlier directory had lost, to look for in the next one read.
+    public mutating func look(for lost: [HomeSchool]) {
+        run.look(for: lost)
     }
 
     /// Whether a map of the whole country is seen, which has its lights with no school picked.

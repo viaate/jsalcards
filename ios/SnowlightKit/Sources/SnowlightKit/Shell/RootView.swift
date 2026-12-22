@@ -37,12 +37,12 @@
 //
 // Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
-// the home school and takes it away. It comes back where the site's directory, read whole, no
-// longer has the home school (it closed, or its id changed): nothing could ever be shown of it,
-// and My School would say for good that it cannot reach its data. The screen then says so, and
-// the school picked takes the lost one's place among the saved. A launch of the picture tour
-// shows it only where it asks (-tour.pick, or -tour.schools with none saved), and never makes a
-// request.
+// the home school and takes it away. Where the site's directory, read whole, no longer has the home
+// school (it closed, or its id changed), nothing could ever be shown of it: the next saved school that
+// is there is shown in its place, with a line that names the lost one (SnowlightCore's
+// ChosenSchools, which keeps it in its place in the list). Pick comes back only where none of the
+// saved schools is there any more, and says so. A launch of the picture tour shows it only where it
+// asks (-tour.pick, or -tour.schools with none saved), and never makes a request.
 //
 // A tap on a school's light or dot opens its card over the map (Map/MapCardView.swift), which offers
 // what Search does: the home school, which goes on to My School, or a saved one.
@@ -149,10 +149,15 @@ public struct RootView: View {
             .onChange(of: schools.chosen, initial: true) {
                 showSchool()
             }
-            // Never the school with it: Pick may be back because the directory has lost the one kept,
-            // which the live school would then look for anew, take Pick away for, and lose again.
+            // Never the school with it: Pick may be back because the directory has lost all of them, the
+            // first of which the live school would then look for anew, sooner than it should.
             .onChange(of: seesCountry) {
                 showCountry()
+            }
+            // The saved schools hear what the site's directory says of them: one that is lost makes way
+            // for the next, one that is back is as it was. A directory that did not come says nothing.
+            .onChange(of: live.directory) {
+                schools.hear(live.directory)
             }
             .onChange(of: scenePhase, initial: true) {
                 noteFront()
@@ -194,7 +199,7 @@ public struct RootView: View {
         PickScreen(
             search: pick,
             query: firstQuery,
-            isBack: live.schoolGone,
+            isBack: schools.chosen.allLost,
             country: countryMap,
             live: countryLive,
             seesCountry: { seen in
@@ -217,10 +222,6 @@ public struct RootView: View {
     /// Pick's Continue: the picked school is the home school, and My School shows it. The live
     /// school is told at once, so the first page drawn is the school's.
     private func take(_ row: PickRow) {
-        if live.schoolGone, let gone = schools.chosen.home {
-            // Nothing can be shown of it any more: it leaves the saved schools too.
-            schools.remove(gone)
-        }
         schools.choose(row)
         if seesCountry {
             maps.expect(row)
@@ -269,7 +270,7 @@ public struct RootView: View {
         sizeClass == .regular
     }
 
-    /// True while no school is picked, or the one picked is no longer in the site's directory; on
+    /// True while no school is picked, or none of the saved is in the site's directory any more; on
     /// a launch of the picture tour, only where it asks, or none of its own is saved.
     private var showsPick: Bool {
         #if DEBUG
@@ -277,7 +278,7 @@ public struct RootView: View {
             return Tour.showsPick
         }
         #endif
-        return schools.chosen.home == nil || live.schoolGone
+        return schools.chosen.home == nil || schools.chosen.allLost
     }
 
     /// What the Pick screen's field holds at first: nothing, but for a picture of the tour.
@@ -366,6 +367,7 @@ public struct RootView: View {
 
     /// Tells the live school which school to show.
     private func showSchool() {
+        live.seek(schools.chosen.lost)
         live.show(RootView.readsLive ? schools.chosen.home : nil)
         showCountry()
     }
@@ -423,7 +425,7 @@ public struct RootView: View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
                 if let shown = school {
-                    MySchoolScreen(model: shown, plain: model.mySchool)
+                    MySchoolScreen(model: shown, plain: model.mySchool, lost: listedSchools?.noLongerListed ?? [])
                         #if DEBUG
                         .modifier(TourFreeFoot())
                         #endif

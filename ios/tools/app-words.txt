@@ -89,6 +89,11 @@ approved	lead R37, the button under it: the app's own page in iOS Settings	Open 
 approved	lead R36d, what VoiceOver says for My School's grey shapes	Loading
 approved	lead R36d, what VoiceOver says while the list of schools is read	Loading schools
 approved	lead R36d, on Pick when the picked school has left the directory	Your school isn’t in the list any more. Pick it again.
+approved	lead R37, a saved school the directory no longer has: after its name, on My School	is no longer listed.
+approved	lead R37, a saved school the directory no longer has: where no name was kept with it	Your school
+approved	lead R37, a saved school the directory no longer has: under its name in Settings	No longer listed
+approved	lead R37, what VoiceOver says of a panel's grabber	Raise the panel
+approved	lead R37, what VoiceOver says of a panel's grabber	Lower the panel
 approved	drawing: the approved draft-3 map (map-full-light.html:59), the key's fourth name	Early
 approved	lead R36, through the drawing the owner approved (draft 3): the badge from 50% (myschool-chance-light.html:53)	High chance
 approved	lead R36, through the drawing the owner approved (draft 3): after how cold it feels (myschool-chance-light.html:57)	°

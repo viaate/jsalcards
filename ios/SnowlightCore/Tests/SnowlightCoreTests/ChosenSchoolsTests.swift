@@ -123,4 +123,98 @@ final class ChosenSchoolsTests: XCTestCase {
         XCTAssertNil(full.left)
         XCTAssertEqual(full.aside, ShownText("5 of 5"))
     }
+
+    /// A lost school keeps its place, its name and a mark, over a launch too; the first with no mark is
+    /// home, and a line names each school passed over for it.
+    func testALostSchoolIsPassedOverAndKept() throws {
+        let store = try self.store()
+        var schools = ChosenSchools()
+        for at in [2, 1, 0] {
+            schools.choose(school(at))
+            schools.learn(row(at))
+        }
+        XCTAssertEqual(schools.noLongerListed, [])
+        schools.hear(DirectoryWord())
+        XCTAssertEqual(schools.lost, [])
+        schools.hear(DirectoryWord(lost: school(0)))
+        XCTAssertEqual(schools.home, school(1))
+        XCTAssertEqual(schools.all, [0, 1, 2].map { school($0) })
+        XCTAssertEqual(schools.noLongerListed.map { $0.drawnString }, ["Synthetic School 0 is no longer listed."])
+        schools.keep(in: store)
+        XCTAssertEqual(store.stringArray(forKey: "schools"), [ids[0], ids[1], ids[2]])
+        XCTAssertEqual(store.stringArray(forKey: "schools.gone"), [ids[0]])
+        XCTAssertEqual(ChosenSchools.kept(in: store), schools)
+        let section = try XCTUnwrap(ShellModel(appearance: .system, schools: schools).settings.savedSchools)
+        XCTAssertEqual(section.rows.map { $0.isHome }, [false, true, false])
+        XCTAssertEqual(section.rows.map { $0.line?.drawnString }, ["No longer listed", "Home school, opens first", "Tarnby, MO"])
+        XCTAssertEqual(section.aside, ShownText("3 of 5"))
+        // The next one lost too: two lines, one a school.
+        schools.hear(DirectoryWord(lost: school(1)))
+        XCTAssertEqual(schools.home, school(2))
+        XCTAssertEqual(schools.noLongerListed.count, 2)
+        // The directory has the first again: it is home again, and no line is left.
+        schools.hear(DirectoryWord(found: [school(2), school(0), school(5)]))
+        XCTAssertEqual(schools.home, school(0))
+        XCTAssertEqual(schools.noLongerListed, [])
+        XCTAssertEqual(schools.lost, [school(1)])
+        // A school that is not saved is no saved school lost.
+        schools.hear(DirectoryWord(lost: school(5)))
+        XCTAssertEqual(schools.lost, [school(1)])
+    }
+
+    /// What a person does with a lost school, or with the one shown in its place.
+    func testTheLineGoesByThePersonsOwnHand() throws {
+        var lost = ChosenSchools()
+        for at in 0..<3 {
+            lost.add(school(at))
+        }
+        lost.hear(DirectoryWord(lost: school(0)))
+        XCTAssertEqual(lost.noLongerListed.map { $0.drawnString }, ["Your school is no longer listed."], "no name was kept with it")
+        // The one shown is made home: it is first, and the lost one is kept after it.
+        var kept = lost
+        kept.makeHome(school(1))
+        XCTAssertEqual(kept.all, [1, 0, 2].map { school($0) })
+        XCTAssertEqual(kept.noLongerListed, [])
+        XCTAssertTrue(kept.isLost(school(0)))
+        // The lost one is dragged down: the same.
+        var moved = lost
+        moved.move(from: IndexSet(integer: 0), to: 3)
+        XCTAssertEqual(moved.home, school(1))
+        XCTAssertEqual(moved.noLongerListed, [])
+        XCTAssertTrue(moved.isLost(school(0)))
+        // It is removed.
+        var removed = lost
+        removed.remove(school(0))
+        XCTAssertEqual(removed.lost, [])
+        XCTAssertEqual(removed.home, school(1))
+        XCTAssertTrue(removed.add(school(0)))
+        XCTAssertFalse(removed.isLost(school(0)))
+        // It is asked for again: home, until the directory says once more that it is not there.
+        var again = lost
+        again.makeHome(school(0))
+        XCTAssertEqual(again.home, school(0))
+        XCTAssertEqual(again.lost, [])
+        again.hear(DirectoryWord(lost: school(0)))
+        XCTAssertEqual(again.home, school(1))
+    }
+
+    /// With none of them left the first stays home, to be looked for, and Pick's school takes its place
+    /// in front; the lost ones are kept as far as there is room.
+    func testEverySavedSchoolLost() throws {
+        XCTAssertFalse(ChosenSchools().allLost)
+        var schools = ChosenSchools()
+        for at in 0..<5 {
+            schools.add(school(at))
+            schools.hear(DirectoryWord(lost: school(at)))
+        }
+        XCTAssertTrue(schools.allLost)
+        XCTAssertEqual(schools.home, school(0))
+        XCTAssertEqual(schools.noLongerListed, [])
+        schools.choose(school(5))
+        XCTAssertFalse(schools.allLost)
+        XCTAssertEqual(schools.home, school(5))
+        XCTAssertEqual(schools.all, [5, 0, 1, 2, 3].map { school($0) })
+        XCTAssertEqual(schools.lost, [0, 1, 2, 3].map { school($0) })
+        XCTAssertEqual(schools.noLongerListed, [], "nothing stands before the one picked")
+    }
 }

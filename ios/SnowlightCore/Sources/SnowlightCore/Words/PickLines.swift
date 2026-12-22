@@ -87,6 +87,12 @@ enum PickLines {
         return text.isEmpty ? nil : ShownText(text)
     }
 
+    /// "Synthetic Middle School B is no longer listed.", said over the school shown in its place; "Your
+    /// school" where no name was kept with it.
+    static func noLongerListed(_ name: ShownText?) -> ShownText {
+        return joined([name ?? AppWords.yourSchool, AppWords.isNoLongerListed])
+    }
+
     /// A small whole number (at most two digits here, so no mark between thousands).
     private static func number(_ value: Int) -> ShownText {
         return ShownText(String(value))

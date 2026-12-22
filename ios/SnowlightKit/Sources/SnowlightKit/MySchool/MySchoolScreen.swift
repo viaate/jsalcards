@@ -44,6 +44,9 @@ struct MySchoolScreen: View {
     let model: MySchoolModel
     /// The plain tab, shown in a window the panel has no place in.
     let plain: PlainScreenModel
+    /// The lines that name the saved schools this one is shown in place of, which the site's directory
+    /// no longer has (SnowlightCore's ChosenSchools); none on most days.
+    var lost: [ShownText] = []
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -206,6 +209,13 @@ struct MySchoolScreen: View {
     /// The panel's content, top to bottom (M1 2.6; route step 8).
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
+            ForEach(lost.indices, id: \.self) { index in
+                ShownLabel(lost[index])
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 6)
+            }
             if loading {
                 LoadingBones()
             } else if let line = cantReach {
