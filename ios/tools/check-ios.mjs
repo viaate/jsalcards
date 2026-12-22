@@ -59,7 +59,8 @@
 //       committed under Map/Styles/ or Map/Fonts/ (map.names); the bundle, a URL or a file
 //       read as text in any kit file but Map/MapResources.swift, and there in one form only
 //       (map.resources); the map host or the map view made outside #if DEBUG (map.host);
-//       and a way to turn location on (map.location, until M4).
+//       and where the phone is asked for anywhere but in Pick/PhoneLocation.swift, and there
+//       other than as one reading after a tap, with the app's one sentence (map.location).
 //
 // It reads code, not comments. It skips itself and ios/README.md: both must be able to
 // name what is banned. The one exception is the values of (a) above, which it reads
@@ -100,6 +101,10 @@ const GOLDEN = 'ios/SnowlightCore/Tests/SnowlightCoreTests/Fixtures/golden/';
 const SHOWN = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/Shown.swift';
 const NAMES = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/Names.swift';
 const WINDOW_STYLE = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/WindowStyle.swift';
+/** The schools picked on the phone (lane PICK): the other view file that holds the settings store, which SnowlightCore reads and writes (ChosenSchools). */
+const SCHOOL_STORE = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/SchoolStore.swift';
+/** The view files that may hold the settings store and hand it to SnowlightCore. */
+const STORE_FILES = new Set([WINDOW_STYLE, SCHOOL_STORE]);
 /**
  * The one view file that knows which phone the app runs on (the iPhone Duo has an outside
  * screen, and no documented call says so). It alone may hold these two names and read
@@ -174,8 +179,30 @@ const MAP_RESOURCES = `${MAP_DIR}MapResources.swift`;
 const RESOURCE_TEXT_FORM = /^String\s*\(\s*contentsOf\s*:\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*encoding\s*:\s*\.\s*utf8\s*\)/;
 /** (g) The map host and the map view, made only inside #if DEBUG in every kit file (rule map.host, V-S3). */
 const MAP_HOST_CALL = /(?<![A-Za-z0-9_])(?:MapHost|SnowlightMapView)\s*(?:\.\s*init\s*)?\(/;
-/** (g) The names that turn location on, refused in the whole kit until M4 (rule map.location, MC-B19). */
+/**
+ * (g) Where the phone is (rule map.location; lane PICK, R36). One file asks for it, once, after
+ * a tap on "Use my location": Pick/PhoneLocation.swift. No other file of the kit or the app, the
+ * tour included, names a type of CoreLocation that asks or answers where the phone is, or turns
+ * the map engine's own location on; the map and the tour import CoreLocation for a point's type
+ * alone (CLLocationCoordinate2D), and no other file imports it. In that file: one permission, while the app is in use; one reading, and never a
+ * stream of them, a region watched, a heading, a place looked up by the system or a reading in
+ * the background; and what is read goes to one place, the ranking on the phone
+ * (SnowlightCore's PhonePlace, whose numbers no other module can read). project.yml holds the
+ * one sentence iOS asks with, and no other location key.
+ */
+const PHONE_LOCATION = 'ios/SnowlightKit/Sources/SnowlightKit/Pick/PhoneLocation.swift';
 const LOCATION_NAMES = /(?<![A-Za-z0-9_])(?:showsUserLocation|locationManager|userTrackingMode|setUserTrackingMode|showsUserHeadingIndicator)(?![A-Za-z0-9_])/;
+const LOCATION_IMPORT = /^[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+(?:[a-z]+[ \t]+)?CoreLocation(?![A-Za-z0-9_])/m;
+const LOCATION_TYPES = /(?<![A-Za-z0-9_])(?:CLLocation(?:Manager[A-Za-z0-9_]*|Update|SourceInformation)?|CLServiceSession|CLMonitor|CLGeocoder|CLBackgroundActivitySession|kCL[A-Za-z0-9_]*)(?![A-Za-z0-9_])/;
+/** What Pick/PhoneLocation.swift holds, each once in its one form. */
+const LOCATION_FORMS = [
+  [/(?<![A-Za-z0-9_])request[A-Za-z]*Authorization(?![A-Za-z0-9_])/, /manager\s*\.\s*requestWhenInUseAuthorization\s*\(\s*\)/, 'the one permission, while the app is in use (manager.requestWhenInUseAuthorization())'],
+  [/(?<![A-Za-z0-9_])requestLocation(?![A-Za-z0-9_])/, /manager\s*\.\s*requestLocation\s*\(\s*\)/, 'the one reading (manager.requestLocation())'],
+  [/(?<![A-Za-z0-9_])coordinate(?![A-Za-z0-9_])/, /PhonePlace\s*\(\s*latitude\s*:\s*last\s*\.\s*coordinate\s*\.\s*latitude\s*,\s*longitude\s*:\s*last\s*\.\s*coordinate\s*\.\s*longitude\s*\)/, 'the reading handed to the ranking on the phone alone (PhonePlace(latitude: last.coordinate.latitude, longitude: last.coordinate.longitude))'],
+];
+const LOCATION_NEVER = /(?<![A-Za-z0-9_])(?:start(?:Updating|Monitoring|Ranging)[A-Za-z]*|liveUpdates|allowsBackgroundLocationUpdates|requestState|requestHistoricalLocations|CLServiceSession|CLMonitor|CLGeocoder|CLBackgroundActivitySession|showsUserLocation|userTrackingMode|setUserTrackingMode|showsUserHeadingIndicator)(?![A-Za-z0-9_])/;
+/** The sentence iOS asks with, whole, on its one line of project.yml (R36). */
+const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your phone. Your location is never sent."';
 
 /**
  * (c) The kit's Net/ folder (route step 3). One file reads the phone's clocks and its zone, in
@@ -892,8 +919,8 @@ const ADDRESS_LITERAL = /[A-Za-z][A-Za-z0-9+.-]*:\/\//;
 /**
  * What else of the device a view could read and turn into words: its zone and language,
  * the app's bundle, the phone's name, the clipboard, the file system, the settings store.
- * Only Shell/WindowStyle.swift may hold the settings store, and it reads the appearance
- * through SnowlightCore. (b)
+ * Only Shell/WindowStyle.swift and Shell/SchoolStore.swift may hold the settings store, and they
+ * read the appearance and the picked schools through SnowlightCore. (b)
  */
 const VIEW_DEVICE = [
   [/(?<![A-Za-z0-9_])TimeZone(?![A-Za-z0-9_])/, 'TimeZone', 'let zone = TimeZone(identifier: name)'],
@@ -905,14 +932,14 @@ const VIEW_DEVICE = [
   [/(?<![A-Za-z0-9_])FileManager(?![A-Za-z0-9_])/, 'the file system', 'let folder = FileManager.default.temporaryDirectory'],
   [/(?<![A-Za-z0-9_])NS(?:HomeDirectory|TemporaryDirectory|UserName|FullUserName|OpenStepRootDirectory|StringFrom[A-Za-z]+)(?![A-Za-z0-9_])/, 'a name the system hands out as text', 'let home = NSHomeDirectory()'],
   [/(?<![A-Za-z0-9_])URL(?![A-Za-z0-9_])/, 'a URL, whose parts are text', 'let folder = URL.documentsDirectory'],
-  [/(?<![A-Za-z0-9_])UserDefaults(?![A-Za-z0-9_])/, 'the settings store (only Shell/WindowStyle.swift holds it)', 'let store = UserDefaults.standard'],
+  [/(?<![A-Za-z0-9_])UserDefaults(?![A-Za-z0-9_])/, 'the settings store (only Shell/WindowStyle.swift and Shell/SchoolStore.swift hold it)', 'let store = UserDefaults.standard'],
   [/(?<![A-Za-z0-9_])(?:string|stringArray|object|array|dictionary|value|url)\s*\(\s*forKey\s*:/, 'a stored value read as it is', 'let kept = store.string(forKey: key)'],
   [/(?<![A-Za-z0-9_])dictionaryRepresentation(?![A-Za-z0-9_])/, 'every stored value at once', 'let all = store.dictionaryRepresentation()'],
   [/(?<![A-Za-z0-9_])UUID(?![A-Za-z0-9_])/, 'a random identifier, whose text form is a word', 'Button(UUID().uuidString) { }'],
   [/(?<![A-Za-z0-9_])CommandLine(?![A-Za-z0-9_])/, "the app's launch arguments, which are text", 'Button(CommandLine.arguments[0]) { }'],
   [/(?<![A-Za-z0-9_])(?:fontName|familyName|familyNames|fontNames|accessibilityName|persistentIdentifier|accessibilityIdentifier|_kvcKeyPathString)(?![A-Za-z0-9_])/, 'a name the system hands out as text', 'Button(UIFont.systemFont(ofSize: 1).fontName) { }'],
 ];
-const SETTINGS_STORE = 'the settings store (only Shell/WindowStyle.swift holds it)';
+const SETTINGS_STORE = 'the settings store (only Shell/WindowStyle.swift and Shell/SchoolStore.swift hold it)';
 /** The two of VIEW_DEVICE that Map/MapResources.swift may name (rule map.resources). */
 const BUNDLE_NAME = "the app's bundle";
 const URL_NAME = 'a URL, whose parts are text';
@@ -1149,10 +1176,8 @@ function checkTree(files, banned) {
       for (const found of matches(swift.code, MAP_HOST_CALL)) {
         if (!debug[found.line]) hit('map.host', path, found.line, `${found.text.replace(/\s+/g, '')}...) outside #if DEBUG: no release build makes a map in M3`);
       }
-      // (g) No way to turn location on, until M4 (rule map.location).
-      for (const found of matches(swift.code, LOCATION_NAMES)) {
-        hit('map.location', path, found.line, `${found.text}: a way to turn location on (location is asked only after a tap, from M4)`);
-      }
+      // (g) Where the phone is: one file asks, once, after a tap (rule map.location).
+      checkLocation(path, swift, hit);
     }
     // (g) Tour code names the network only in its guard (and in part 2's live tour).
     if (isTourCode(path) && !TOUR_NETWORK_FILES.has(path)) {
@@ -1242,7 +1267,7 @@ function checkTree(files, banned) {
       // (c) Net/DeviceClock.swift reads the clocks and the zone in its three forms only.
       const deviceForms = path === DEVICE_CLOCK ? formSpans(swift.code, DEVICE_CLOCK_FORMS) : [];
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
-        if (path === WINDOW_STYLE && what === SETTINGS_STORE) continue;
+        if (STORE_FILES.has(path) && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
         // (c) The live fetcher makes the URLs of its three addresses.
         if (path === LIVE_FETCHER && what === URL_NAME) continue;
@@ -1404,12 +1429,51 @@ function checkTree(files, banned) {
   }
 
   checkIgnored(files, hit);
+  checkLocationSentence(files, hit);
   checkAppWords(files, banned, hit);
   checkFamilies(files, hit);
   checkLiveSite(files, hit);
   checkTestCount(files, hit, TEST_FILES, TEST_COUNT);
   checkTestCount(files, hit, UI_TESTS, UI_TEST_COUNT);
   return hits;
+}
+
+/** (g) Rule map.location in one Swift file of the kit or the app. */
+function checkLocation(path, swift, hit) {
+  if (path !== PHONE_LOCATION) {
+    const drawsMap = path.startsWith(MAP_DIR) || path.startsWith(TOUR_DIR);
+    for (const pattern of [LOCATION_NAMES, LOCATION_TYPES, ...(drawsMap ? [] : [LOCATION_IMPORT])]) {
+      for (const found of matches(swift.code, pattern)) {
+        hit('map.location', path, found.line, `${found.text.trim()}: only Pick/PhoneLocation.swift asks where the phone is, after a tap`);
+      }
+    }
+    return;
+  }
+  for (const found of matches(swift.code, LOCATION_NEVER)) {
+    hit('map.location', path, found.line, `${found.text}: the phone's place is read once, after a tap, and nothing more of it is asked for`);
+  }
+  for (const [name, form, what] of LOCATION_FORMS) {
+    const spans = formSpans(swift.code, [form]);
+    if (spans.length !== 1) hit('map.location', path, 0, `it must hold ${what} once, not ${spans.length} times`);
+    for (const found of matches(swift.code, name)) {
+      const at = found.match.index;
+      if (!spans.some(([from, to]) => at >= from && at < to)) hit('map.location', path, found.line, `${found.text} outside its one form: ${what}`);
+    }
+  }
+}
+
+/** (g) Rule map.location in project.yml: the one sentence, whole and once, and no other location key. */
+function checkLocationSentence(files, hit) {
+  const text = files.get('ios/project.yml');
+  if (typeof text !== 'string') return;
+  const lines = withoutComments('ios/project.yml', text).split('\n');
+  let held = 0;
+  lines.forEach((line, index) => {
+    if (!/NSLocation|UIBackgroundModes/.test(line)) return;
+    if (line.trim() === LOCATION_SENTENCE) held += 1;
+    else hit('map.location', 'ios/project.yml', index + 1, `'${line.trim()}' is not the app's one location line (${LOCATION_SENTENCE})`);
+  });
+  if (held !== 1) hit('map.location', 'ios/project.yml', 0, `the sentence iOS asks for the phone's place with is there ${held} times, not once: ${LOCATION_SENTENCE}`);
 }
 
 /** The modules a test may import; JUDGE_STOPS may import Testing too. */
@@ -2492,6 +2556,26 @@ const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIV
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
+const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n`;
+/** (g) The one file that asks where the phone is, in its forms (rule map.location). */
+const LOCATION_CLEAN = [
+  'import CoreLocation',
+  'import SnowlightCore',
+  'final class PhoneLocation: NSObject, CLLocationManagerDelegate {',
+  '    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {',
+  '        manager.requestWhenInUseAuthorization()',
+  '        manager.requestLocation()',
+  '    }',
+  '    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {',
+  '        guard let last = locations.last else {',
+  '            return',
+  '        }',
+  '        end(with: PhonePlace(latitude: last.coordinate.latitude, longitude: last.coordinate.longitude))',
+  '    }',
+  '}',
+  '',
+].join('\n');
+
 /** A tree that every rule must pass: the allowed forms, side by side. */
 const CLEAN = new Map([
   [SHOWN, 'import SwiftUI\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\n'],
@@ -2525,7 +2609,7 @@ const CLEAN = new Map([
   [UI_TEST_COUNT, '# the UI tests\n1\n'],
   [`${GOLDEN}sample.json`, '{}\n'],
   [WORKFLOW, workflow()],
-  [PROJECT, 'settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n'],
+  [PROJECT, PROJECT_CLEAN],
   ['ios/tools/build.sh', 'xcodebuild build CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES\nPIN_COMMIT=' + 'ab'.repeat(20) + '\n'],
   // (a) M6: the ignore file; the app's settings file; the phone script, whose team is a
   // reference or what it read at run time and whose phone is a variable; the guide, whose
@@ -2543,6 +2627,9 @@ const CLEAN = new Map([
   // Lengths below the size of a screen, and the width class, may be written in a view.
   [LAYOUT_VIEW, view('Color.clear.frame(width: 62, height: 299.5).padding(0.5).opacity(sizeClass == .regular ? 1 : 0x0)')],
   [WINDOW_STYLE, 'import SwiftUI\nfinal class AppearanceStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
+  [SCHOOL_STORE, 'import SwiftUI\n@MainActor final class SchoolStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
+  // (g) The one file that asks where the phone is, once, after a tap.
+  [PHONE_LOCATION, LOCATION_CLEAN],
   // The one view file that knows the phone: its two names and ProcessInfo.
   [THIS_PHONE, 'import Foundation\nimport SnowlightCore\nenum ThisPhone {\n    static let hasOuterScreen: Bool = PhoneModel.hasOuterScreen(machine: ThisPhone.modelBytes())\n    private static func modelBytes() -> [UInt8] {\n        #if targetEnvironment(simulator)\n        guard let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] else {\n            return []\n        }\n        return Array(model.utf8)\n        #else\n        var size = 0\n        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0 else {\n            return []\n        }\n        var bytes = [UInt8](repeating: 0, count: size)\n        _ = sysctlbyname("hw.machine", &bytes, &size, nil, 0)\n        return bytes\n        #endif\n    }\n}\n'],
   // (g) The map engine: the kit's manifest with the pinned line; MapLibre imported and its
@@ -2629,6 +2716,8 @@ const SAMPLES = [
   { name: 'ProcessInfo in a view other than the one that knows the phone', rules: ['view.device'], files: [[VIEW, view('let model = ProcessInfo.processInfo.environment.count')]] },
   { name: 'one of its names in a view other than the one that knows the phone', rules: ['words.literal'], files: [[VIEW, view('let key = "hw.machine"')]] },
   { name: 'a stored value read as it is, in the one file that holds the store', rules: ['view.device'], files: [[WINDOW_STYLE, 'import SwiftUI\nfinal class AppearanceStore {\n    private let store: UserDefaults\n    var said: String? {\n        store.string(forKey: name)\n    }\n}\n']] },
+  { name: 'a stored value read as it is, in the file that holds the picked schools', rules: ['view.device'], files: [[SCHOOL_STORE, 'import SwiftUI\nfinal class SchoolStore {\n    private let store: UserDefaults\n    var said: [String]? {\n        store.stringArray(forKey: name)\n    }\n}\n']] },
+  { name: 'the settings store in the Settings screen', rules: ['view.device'], files: [['ios/SnowlightKit/Sources/SnowlightKit/Settings/SettingsScreen.swift', view('let store = UserDefaults.standard')]] },
   { name: 'a view that names SiteWords', rules: ['words.table'], files: [[VIEW, view('ShownLabel(SiteWords.appName)')]] },
   { name: 'a view that names AppWords', rules: ['words.table'], files: [[APP + 'Sample.swift', view('ShownLabel(AppWords.map)')]] },
   { name: 'a view that names SiteFormat', rules: ['words.table'], files: [[VIEW, view('ShownLabel(SiteFormat.clock(450))')]] },
@@ -3026,6 +3115,16 @@ SAMPLES.push(
   { name: 'map.userTrackingMode = .follow in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.userTrackingMode = .follow\n}\n#endif\n']] },
   { name: 'map.setUserTrackingMode(.follow, animated: false, completionHandler: nil) in Map/SnowlightMapView.swift', rules: ['map.location'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func set(_ map: SnowlightMapView) {\n        map.setUserTrackingMode(.follow, animated: false, completionHandler: nil)\n    }\n}\n']] },
   { name: 'map.showsUserHeadingIndicator = true in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.showsUserHeadingIndicator = true\n}\n#endif\n']] },
+  { name: 'CoreLocation imported in a view', rules: ['map.location'], files: [[VIEW, 'import CoreLocation\nimport SwiftUI\n']], says: 'import CoreLocation: only' },
+  { name: 'a location manager made in the tour', rules: ['map.location'], files: [[TOUR, '#if DEBUG\nlet manager = CLLocationManager()\n#endif\n']], says: 'CLLocationManager: only' },
+  { name: 'a stream of places in Pick/PhoneLocation.swift', rules: ['map.location'], files: [[PHONE_LOCATION, LOCATION_CLEAN.replace('manager.requestLocation()', 'manager.requestLocation()\n        manager.startUpdatingLocation()')]], says: 'startUpdatingLocation: the phone' },
+  { name: 'a second reading in Pick/PhoneLocation.swift', rules: ['map.location'], files: [[PHONE_LOCATION, LOCATION_CLEAN.replace('manager.requestLocation()', 'manager.requestLocation()\n        manager.requestLocation()')]], says: 'once, not 2 times' },
+  { name: 'no reading at all in Pick/PhoneLocation.swift', rules: ['map.location'], files: [[PHONE_LOCATION, LOCATION_CLEAN.replace('        manager.requestLocation()\n', '')]], says: 'once, not 0 times' },
+  { name: 'the permission for the background in Pick/PhoneLocation.swift', rules: ['map.location'], files: [[PHONE_LOCATION, LOCATION_CLEAN.replace('requestWhenInUseAuthorization', 'requestAlwaysAuthorization')]], says: 'requestAlwaysAuthorization outside its one form' },
+  { name: 'the place kept by Pick/PhoneLocation.swift', rules: ['map.location'], files: [[PHONE_LOCATION, LOCATION_CLEAN.replace('        end(with:', '        seen = last.coordinate\n        end(with:')]], says: 'coordinate outside its one form' },
+  { name: 'another sentence for location in project.yml', rules: ['map.location'], files: [[PROJECT, PROJECT_CLEAN.replace('is never sent', 'helps us')]], says: "is not the app's one location line" },
+  { name: 'the location key for always in project.yml', rules: ['map.location'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "x"\n`]], says: "is not the app's one location line" },
+  { name: 'no sentence for location in project.yml', rules: ['map.location'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${LOCATION_SENTENCE}\n`, '')]], says: 'is there 0 times' },
 );
 
 // (c) Route step 3: the kit's Net/ folder and the site's files it is held to.

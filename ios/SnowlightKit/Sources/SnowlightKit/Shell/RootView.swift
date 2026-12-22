@@ -20,6 +20,11 @@
 // -tour.thenTab map); on every other launch, and always in a release build, there is no map
 // view and the Map tab is the plain one (rule map.host).
 //
+// Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
+// the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
+// the home school and takes it away. A launch of the picture tour shows it only where it asks
+// (-tour.pick), and never makes a request.
+//
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
 
@@ -30,10 +35,15 @@ import SwiftUI
 public struct RootView: View {
     @StateObject private var appearance: AppearanceStore
     @StateObject private var outside: OutsideScreenStore
+    /// The schools picked on this phone.
     @StateObject private var schools: SchoolStore
+    /// The home school's day, live (Net/LiveSchool.swift).
     @StateObject private var live: LiveSchool
     /// The one reader of the site's own files, for every screen that reads one.
     @State private var site: SiteFetcher
+    /// The Pick screen's search and the Search tab's, over the one list of schools.
+    @StateObject private var pick: SchoolSearch
+    @StateObject private var find: SchoolSearch
     @State private var selection: ScreenID
     @Environment(\.scenePhase) private var scenePhase
     #if DEBUG
@@ -51,9 +61,23 @@ public struct RootView: View {
         _appearance = StateObject(wrappedValue: AppearanceStore())
         _outside = StateObject(wrappedValue: OutsideScreenStore())
         let reader = SiteFetcher()
+        let list = SchoolList(site: reader)
         _site = State(initialValue: reader)
         _schools = StateObject(wrappedValue: SchoolStore())
         _live = StateObject(wrappedValue: LiveSchool(site: reader))
+        #if DEBUG
+        // A launch of the picture tour, or of a UI test, searches nothing and reads nothing.
+        if TourPlan.ofThisLaunch != nil {
+            _pick = StateObject(wrappedValue: SchoolSearch(standing: Tour.pickState))
+            _find = StateObject(wrappedValue: SchoolSearch(standing: PickState()))
+        } else {
+            _pick = StateObject(wrappedValue: SchoolSearch(list: list))
+            _find = StateObject(wrappedValue: SchoolSearch(list: list))
+        }
+        #else
+        _pick = StateObject(wrappedValue: SchoolSearch(list: list))
+        _find = StateObject(wrappedValue: SchoolSearch(list: list))
+        #endif
         _selection = State(initialValue: RootView.firstScreen())
         #if DEBUG
         _mapHost = State(initialValue: Tour.makesMap ? MapHost(sources: Tour.mapSources) : nil)
@@ -67,9 +91,45 @@ public struct RootView: View {
         // of the shell; on a launch that asks to switch to the Map tab, it makes the switch
         // through the tab's own selection. A release build holds none of it.
         #if DEBUG
-        shell.modifier(TourStage(appearance: appearance, outside: outside, selection: $selection))
+        window.modifier(TourStage(appearance: appearance, outside: outside, selection: $selection))
         #else
-        shell
+        window
+        #endif
+    }
+
+    /// The tabs, and over them the Pick screen while no school is picked.
+    private var window: some View {
+        ZStack {
+            shell
+                .accessibilityHidden(showsPick)
+            if showsPick {
+                PickScreen(search: pick, query: firstQuery) { row in
+                    schools.choose(row)
+                    selection = ScreenID.mySchool
+                }
+                .environment(\.outsideScreen, outsideScreen)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: showsPick)
+    }
+
+    /// True while no school is picked; on a launch of the picture tour, only where it asks.
+    private var showsPick: Bool {
+        #if DEBUG
+        if TourPlan.ofThisLaunch != nil {
+            return Tour.showsPick
+        }
+        #endif
+        return schools.chosen.home == nil
+    }
+
+    /// What the Pick screen's field holds at first: nothing, but for a picture of the tour.
+    private var firstQuery: SearchQuery {
+        #if DEBUG
+        return Tour.pickQuery
+        #else
+        return SearchQuery()
         #endif
     }
 
@@ -118,7 +178,18 @@ public struct RootView: View {
     /// What the shell shows, for the appearance now chosen and, on an iPhone Duo, the
     /// Outside screen layout now chosen.
     private var model: ShellModel {
-        ShellModel(appearance: appearance.choice, outsideScreen: outsideScreen)
+        ShellModel(appearance: appearance.choice, outsideScreen: outsideScreen, schools: listedSchools)
+    }
+
+    /// The schools Settings lists: those picked on this phone, and none on a launch of the
+    /// picture tour, whose pictures are of a phone's first day.
+    private var listedSchools: ChosenSchools? {
+        #if DEBUG
+        if TourPlan.ofThisLaunch != nil {
+            return nil
+        }
+        #endif
+        return schools.chosen
     }
 
     /// The kept Outside screen choice on a phone with an outside screen (Shell/ThisPhone.swift),
@@ -166,14 +237,38 @@ public struct RootView: View {
                     },
                     chooseOutsideScreen: { choice in
                         outside.choose(choice)
-                    }
+                    },
+                    schools: SavedSchoolsActions(
+                        makeHome: { school in
+                            schools.makeHome(school)
+                        },
+                        remove: { school in
+                            schools.remove(school)
+                        },
+                        move: { places, target in
+                            schools.move(from: places, to: target)
+                        },
+                        add: {
+                            selection = ScreenID.search
+                        }
+                    )
                 )
             } label: {
                 tabLabel(model.tabs.settings, ScreenID.settings, GlyphName.gearFill, GlyphName.gearLine)
             }
             // The system gives this tab its own place beside the bar, and its symbol.
             Tab(value: ScreenID.search, role: .search) {
-                SearchTab(model: model.search)
+                SearchTab(
+                    model: model.search,
+                    search: find,
+                    schools: schools.chosen,
+                    makeHome: { row in
+                        schools.choose(row)
+                    },
+                    save: { row in
+                        schools.add(row)
+                    }
+                )
             }
         }
         .tint(Color.token(.ink))

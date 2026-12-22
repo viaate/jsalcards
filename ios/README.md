@@ -65,7 +65,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    `Text(` only in `Shell/Shown.swift`, and there
    only as `Text(verbatim:)` from a `ShownText`; no word table named; no system formatter;
    no value turned into words; nothing of the device read (its clock, zone, language,
-   files, settings; but the clocks and the zone in `Net/DeviceClock.swift`, rule 4). SnowlightCore's public surface holds no text at all but two things:
+   files, settings; but the clocks and the zone in `Net/DeviceClock.swift`, rule 4, and the
+   settings store in `Shell/WindowStyle.swift` and `Shell/SchoolStore.swift`, which hand it
+   whole to SnowlightCore). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
    person typed into search (`SearchQuery.typed`, reachable in a view only as the binding
    `$query.typed`). So SnowlightCore hands a view no other text; what the system itself
@@ -99,8 +101,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    and the one live school, and shows the live school a school in one place and one form, which
    hands it none on a launch of the picture tour or a UI test; the debug tour names none of
    them (`net.caller`). So the app makes a request for My School only with a school chosen and
-   while it is in front, and no picture's launch makes one (LR-17; "My School, live (route
-   steps 7 and 11)" below).
+   while it is in front, and reads the list of schools only while Pick or Search is open; no
+   picture's launch makes one (LR-17; "My School, live (route steps 7 and 11)" and "Pick your
+   school, Search and the saved schools" below).
    The live fetcher reads the three live files the site reads, at the live root the site's build names:
    `https://viaate.github.io/snowlight-live/v1/` and `live/closings.json`,
    `predictions/latest.json`, `live/season.json` (the default of `VITE_SNOWLIGHT_LIVE_ROOT`
@@ -160,7 +163,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 292 today: 291 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 293 today: 292 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
@@ -911,10 +914,10 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   clock there is none. Where it is drawn, the model's next change takes in the
   moment it stops saying "Live", one millisecond on, as the site's `UpdateTime` does
   (`ui/UpdateTime.svelte:62-77`).
-- **No school, no read** (LR-17): `HomeSchool.from` takes the value the app is built with
-  (from step 10, the owner's own `School.xcconfig` through the app's Info) and the site's own
-  check of an id (`parseSchoolId`); with none, or one the check refuses, My School is M0a's
-  plain tab and nothing is read. Every CI build has none. No file of the kit or the app but
+- **No school, no read** (LR-17): the school is picked in the app and kept on the phone
+  (lead ruling R36, which dropped the school built into the app; "Pick your school, Search and
+  the saved schools" below), its id one the site's own check takes (`parseSchoolId`,
+  `HomeSchool`); with none picked no live file is read. No file of the kit or the app but
   `Net/LiveFetcher.swift` and its one caller names the live fetcher, the debug tour's files included
   (`net.caller`), and that file makes none (`net.fetch`). With no school the run of the reads
   asks for nothing (`LiveRunTests`), and a launch of the picture tour or a UI test shows it none.
@@ -1064,6 +1067,64 @@ the status bar at the drafts' times. No Duo picture takes them, since that job h
 (R35), and no UI test reads them yet. The five new type styles (`dayBand`, `cardLine`, `cardNote`,
 `cardNumber`, `cardPercent`) take a measured style's tracking where size, weight and CSS agree and
 an estimate where not, until those pictures fit them; no ink line judges them.
+
+## Pick your school, Search and the saved schools (lane PICK, R36)
+
+Until a school is picked, the app opens to "Pick your school", drawn from approved draft 3
+(`onboarding-pick-light.html`; the dark look by the tokens): a sheet over the map's plain ground
+with the search field, "Use my location", the schools found and Continue. Continue makes the
+picked school the home school. The Search tab shows the same rows under the system's field, and
+Settings lists the saved schools (`settings-light.html`).
+
+**The search is the site's.** The site's own index (`search-index.bin`, about 2.5 MB, named by
+its `files.json`) is read when Pick or Search opens, and never before. `Search/` in SnowlightCore
+is a port of the site's engine, file for file, and gives the site's answers: the same records, in
+the same order, matched at the same letters. Two golden families hold it, both over invented
+schools and towns: `search` (an index the site's own builder wrote, every record of it, 130 and
+more typed texts, the rows as the site's list draws them, and broken files the site refuses) and
+`written-names` (the site's title case and spelled-out shortenings, since the directory writes
+about four in ten names in capitals). The index is untrusted: every length in it is checked, and a
+file out of form is refused whole and asked for again.
+
+**Rules**
+
+- The list is read, taken apart and searched in one actor (`Pick/SchoolList.swift`), never on the
+  main thread; a key pressed only starts a task. Each question has a number and gives up the one
+  before it, and an answer to an older question never takes a newer one's place (`PickState`).
+- Only schools can be picked. Where the text names a place first (a ZIP code, a city), the rows
+  are the schools there whose own name has the words, then the ones nearest it, then other
+  schools of that name; where it finds only a district, the schools nearest it. At most 20 rows.
+- The engine is let go when neither screen is open; the file as it came stays in memory for the
+  run and is never written to the phone.
+- Where the list does not come, the line says so once something is typed, and the list is asked
+  for again after 1, 2, 4, 8 and then every 16 seconds.
+- **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
+  location": one permission (while the app is in use), one reading to about a kilometre, handed to
+  the ranking on the phone and gone. No request ever carries it. `map.location` holds the file to
+  those forms, refuses CoreLocation's asking types everywhere else, and holds the one sentence iOS
+  asks with in `project.yml`. A person who says no sees no line about it: none is approved.
+- What is kept on the phone is the schools' ids, home first, five at most, and each one's name and
+  place as the search showed them when it was picked, so that Settings lists them at once and with
+  no connection (`State/ChosenSchools.swift`). No status or chance is ever kept.
+
+**How it differs from the drawings**: no map picture and no pins behind the sheet, no school
+logos, no grades beside the town (the index holds none), and Settings' Alerts and the last row
+are not there yet. The drawing shows no keyboard: while one is up the sheet rises to the top and
+Continue steps aside. Continue waits, paler, until a school is tapped. On the closed Duo, Continue
+stays in the sheet, not among the system's side controls. The glass, lock, arrow, plus and grip
+are the system's symbols. In Settings a school is held and dragged to change its place, swiped to
+delete it (the system's own word), or tapped to become the home school. In Search a tap offers the
+same two things in Settings' own words; a school's page comes later. A name the directory cut off
+in the middle of its last word is shown as written, where the site, which knows the fix from its
+build, drops the cut word.
+
+**Measured** on the site's real index (198,726 records) on a Linux server, Release: read and taken
+apart in about half a second, a search 0.5 ms at the median and 10 ms at most over 2,695 texts,
+every answer the same as the site's; 141,079 real names, each as the site shows it.
+
+The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
+the first school picked, over the golden family's made-up index); no other tour launch shows the
+screen, and none reads the list.
 
 ## On your iPhone (M6)
 
@@ -1429,10 +1490,11 @@ to the owner's phone (at most 3,750,000 bytes, the route's LR-15 as LEAD-RULINGS
 it, which raised R20's 3,600,000; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
 each family it writes: `chance-view` 60,000, `school-chance` 40,000, `school-states` 60,000,
-`newer` 15,000 and `details-shards` 25,000; and `school-view` stays at its 600,000.
+`newer` 15,000, `details-shards` 25,000, `search` 200,000 and `written-names` 270,000; and
+`school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (12 today, raised by route step 7's details shards) and the sha256 over
+the app's rules version (13 today, raised by the search's two families) and the sha256 over
 every family's cases. `--check` fails when the sha256 differs; writing keeps the number
 while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -1654,12 +1716,19 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings | `ChanceHeroTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
 | `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1318-1321`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`:1258-1260`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
-| `State/HomeSchool.swift` (route, 8) | the app's own: the school the app is built with, through the site's `parseSchoolId`, or none, and with none no read (LR-17) | `MySchoolReadsTests` |
+| `State/HomeSchool.swift` (route, 8) | the app's own: a school of the app, an id the site's `parseSchoolId` takes, or none, and with none no read (LR-17) | `MySchoolReadsTests` |
 | `State/LiveRun.swift` (route, 7 and 11) | the school panel's first reads and their quick tries (`readFirst`, `readAgain`, `app/school.ts`), the tries for its record (`app/tries.ts`), and the app's own rules around them: an edition change, a school that is gone, coming back to the front or online ("My School, live" above) | `LiveRunTests` |
 | `Files/SiteFiles.swift` (route, 7) | the site build's `data/files.json` (`tools/data-files.ts`), a published name by `plainPath` (`data/paths.ts`) | `SiteFilesTests` |
 | `Files/DetailsFiles.swift` (route, 7) | `parseShardIndex`, `parseShard`, the source's `get` (`data/details.ts`); `isDetailRow`, `compareSchoolIds`, `shardOf` (`data/details-format.ts`); S3's `shown` | `DetailsShardsTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
-| `State/SavedSchools.swift` | the app's own: ids only, at most five, each once, the first home | `SavedSchoolsTests` |
+| `State/SavedSchools.swift` | the app's own: the ids, at most five, each once, the first home | `SavedSchoolsTests` |
+| `State/ChosenSchools.swift` (R36) | the app's own: that list as the phone keeps it, with each school's name and place as the search showed them | `ChosenSchoolsTests` |
+| `Search/SearchText.swift`, `SearchStates.swift` (R36) | the search's words and abbreviations (`search/normalize.ts`), the states (`search/states.ts`) | `SearchTests` |
+| `Search/SearchFile.swift`, `SearchTrie.swift` (R36) | the index file and the lists built from it (`search/format.ts`, `decode.ts`), the dictionary and the typo distances (`search/trie.ts`) | `SearchTests` |
+| `Search/SearchReading.swift`, `SearchPhrase.swift`, `SearchEngine.swift` (R36) | what was typed (`search/query.ts`), the order of its words (`search/phrase.ts`), the ranking and where a name matched (`search/engine.ts`) | `SearchTests` |
+| `Search/GzipFile.swift` (R36) | the header and trailer of a gzip file taken off (RFC 1952); the site's browser inflates by itself | `SearchTests` |
+| `Words/WrittenName.swift`, `NameTables.swift` (R36) | a written name as the site shows it (`text/names.ts`, and `stateOfId` of `text/school-names.ts`) | `WrittenNameTests` |
+| `Screens/PickModel.swift`, `Words/PickLines.swift` (R36) | the rows' names as the site's list draws them (`app/search.ts`), and the app's own: which answers are schools to pick, and which answer is shown | `PickModelTests`, `SearchTests` |
 
 A zone is asked one thing only, its offset at an instant, and only a name the app's zone check
 accepts is asked; any other name has no clock (no day, no time, a refused line), never a
@@ -1669,7 +1738,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 292 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 293 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

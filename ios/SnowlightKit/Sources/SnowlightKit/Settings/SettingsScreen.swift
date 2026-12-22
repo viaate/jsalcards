@@ -1,5 +1,6 @@
-// The Settings screen: its title, the Appearance section and, on an iPhone Duo only, the
-// Outside screen section right under it.
+// The Settings screen: its title, the Saved schools section once a school is picked
+// (Settings/SavedSchools.swift), the Appearance section and, on an iPhone Duo only, the Outside
+// screen section right under it. It scrolls where it is taller than its room.
 //
 // Every word on it is a field of the screen's model. Its content keeps to the readable
 // column (Layout/ReadableColumn.swift). The Outside screen section is drawn as Appearance
@@ -15,32 +16,50 @@ struct SettingsScreen: View {
     let choose: (AppearanceChoice) -> Void
     /// Called with the Outside screen tile that was tapped.
     let chooseOutsideScreen: (OutsideScreenChoice) -> Void
+    /// What the Saved schools section asks for.
+    let schools: SavedSchoolsActions
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.token(.page)
                 .ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitle(model.title)
-                SectionHeading(title: model.heading, aside: model.followsPhone)
+            if let saved = model.savedSchools {
+                ScrollView(.vertical) {
+                    content(saved)
+                        .padding(.bottom, 20)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            } else {
+                content(nil)
+            }
+        }
+    }
+
+    private func content(_ saved: SavedSchoolsSection?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageTitle(model.title)
+            if let section = saved {
+                SavedSchoolsList(section: section, actions: schools)
+            }
+            SectionHeading(title: model.heading, aside: model.followsPhone)
+                .padding(.horizontal, 20)
+                .padding(.top, saved == nil ? 24 : 13)
+            AppearanceTiles(options: model.options, choose: choose)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+            if let row = model.outsideScreen {
+                // Draft 3's gap between two sections (13 points), then the same
+                // heading and tiles as Appearance.
+                SectionHeading(title: row.heading, aside: row.aside)
                     .padding(.horizontal, 20)
-                    .padding(.top, 24)
-                AppearanceTiles(options: model.options, choose: choose)
+                    .padding(.top, 13)
+                OutsideScreenTiles(options: row.options, choose: chooseOutsideScreen)
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
-                if let row = model.outsideScreen {
-                    // Draft 3's gap between two sections (13 points), then the same
-                    // heading and tiles as Appearance.
-                    SectionHeading(title: row.heading, aside: row.aside)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 13)
-                    OutsideScreenTiles(options: row.options, choose: chooseOutsideScreen)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 16)
-                }
             }
-            .readableColumn()
         }
+        .readableColumn()
     }
 }
 

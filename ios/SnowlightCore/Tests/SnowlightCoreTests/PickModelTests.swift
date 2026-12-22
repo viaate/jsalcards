@@ -148,4 +148,24 @@ final class PickModelTests: XCTestCase {
         XCTAssertEqual(PickPlace.rest(windowHeight: 640, topInset: 60, outside: false, typing: false), 110)
         XCTAssertEqual(PickPlace.rest(windowHeight: 874, topInset: 62, outside: false, typing: true), 68)
     }
+
+    /// The picture tour's list of schools (Fixtures/tour/tour-search.bin, which the kit's
+    /// Tour/TourPick.swift reads) is search.json's made-up index, and the picture's words are
+    /// those of ios/tools/tour-words/light-pick.txt: the model's, for the name it types.
+    func testTheToursListIsTheMadeUpIndex() throws {
+        let bytes = try FixtureFile.data("tour/tour-search.bin")
+        XCTAssertEqual(bytes, try SearchTests.index())
+        var state = PickState()
+        let rows = try XCTUnwrap(SearchEngine(index: bytes)).schools(for: query("brackenfell"))
+        state.answer(rows, to: state.ask())
+        XCTAssertEqual(shownTexts(in: PickModel(state)).map { $0.drawnString }, [
+            "Snowlight", "Pick your school", "Snowlight opens to it every time.", "Search a school, city, or ZIP",
+            "Use my location", "Never sent to us", "Results", "4 schools",
+            "Brackenfell", " Middle", "Tarnby, MO",
+            "Brackenfell", " Elementary", "Tarnby, MO",
+            "Brackenfell", " East Elementary", "Tarnby, MO",
+            "Brackenfell", " Elementary", "Tarnby, KS",
+            "Continue",
+        ])
+    }
 }

@@ -68,8 +68,9 @@ private func panelOutline() -> UnevenRoundedRectangle {
     )
 }
 
-/// The panel's ground and its shadow, in the look given.
-private struct PanelGround: View {
+/// The panel's ground and its shadow, in the look given. The Pick screen's sheet has the same
+/// (Pick/PickScreen.swift).
+struct PanelGround: View {
     let look: ResolvedAppearance
 
     var body: some View {

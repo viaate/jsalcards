@@ -126,6 +126,18 @@ enum TypeStyle {
     case cardNumber
     /// Its sign: 22 points, bold, CSS tracking -0.3, line box 22 (H:45).
     case cardPercent
+    // Pick, Search and Settings' saved schools (lane PICK): approved draft 3's
+    // onboarding-pick-light.html ("P") and settings-light.html ("S"). Not fitted: the two of 17
+    // points take what the season card's line of 17 points measured (`counts`, 0.04 for the
+    // CSS's -0.41), and the wordmark what the system adds of its own at 19 (-0.45) taken off.
+
+    /// The line under the title, the field, and a school's name where it did not match: 17
+    /// points, regular, CSS tracking -0.41, line box 22 (P:18, :21, :36).
+    case text
+    /// "Use my location", Continue and a saved school's name: the same, semibold (P:26, :41; S:17).
+    case textStrong
+    /// The wordmark over the map: 19 points, bold, CSS tracking -0.3 (P:13).
+    case wordmark
 
     var size: CGFloat {
         switch self {
@@ -173,6 +185,10 @@ enum TypeStyle {
             return 44 // H:44 font: 700 44px/42px
         case .cardPercent:
             return 22 // H:45 font: 700 22px/22px
+        case .text, .textStrong:
+            return 17 // P:18, :26 font: 400 or 600 17px/22px
+        case .wordmark:
+            return 19 // P:13 font: 700 19px/1
         }
     }
 
@@ -204,6 +220,12 @@ enum TypeStyle {
             return .bold // H:44 font: 700 44px/42px
         case .cardPercent:
             return .bold // H:45 font: 700 22px/22px
+        case .text:
+            return .regular
+        case .textStrong:
+            return .semibold
+        case .wordmark:
+            return .bold
         }
     }
 
@@ -255,6 +277,10 @@ enum TypeStyle {
             return -1.77 // estimated, not fitted (the big sign's move, -0.37 at 36 bold); CSS -1.4 (H:44)
         case .cardPercent:
             return -0.56 // the school's name's measured value, the same size, weight and CSS value; CSS -0.3 (H:45)
+        case .text, .textStrong:
+            return 0.04 // estimated, not fitted (the season card's line, the measured style of its size); CSS -0.41 (P:18, :26)
+        case .wordmark:
+            return 0.15 // estimated, not fitted (the system's own -0.45 at 19 taken off); CSS -0.3 (P:13)
         }
     }
 
@@ -293,6 +319,8 @@ enum TypeStyle {
             return .largeTitle
         case .cardPercent:
             return .largeTitle
+        case .text, .textStrong, .wordmark:
+            return .headline
         }
     }
 
@@ -300,7 +328,7 @@ enum TypeStyle {
     /// own (the shell's styles, and the callout's two, whose capsule sets the height).
     var lineBox: CGFloat? {
         switch self {
-        case .titlePage, .titleSection, .meta, .sub, .subStrong, .calloutName, .chip:
+        case .titlePage, .titleSection, .meta, .sub, .subStrong, .calloutName, .chip, .wordmark:
             return nil
         case .statusWord:
             return 66 // H:22
@@ -334,6 +362,8 @@ enum TypeStyle {
             return 42 // H:44 font: 700 44px/42px
         case .cardPercent:
             return 22 // H:45 font: 700 22px/22px
+        case .text, .textStrong:
+            return 22 // P:18, :26
         }
     }
 

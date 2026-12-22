@@ -448,6 +448,13 @@ status_bar_at "6:55"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-season" myschool diff -tour.fixture tour-season
 done
+# Pick your school (lane PICK, R36), light and dark: a name typed, the made-up schools found for
+# it and the first one picked, over the tabs (-tour.pick found), at the draft's 8:02.
+status_bar_at "8:02"
+for mode in light dark; do
+  shoot "$mode" "$mode-pick" myschool diff -tour.pick found
+done
+status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
 # overlapping, the panel scrolls; its words are the closed screen's. The launch argument is

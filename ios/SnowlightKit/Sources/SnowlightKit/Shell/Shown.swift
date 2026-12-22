@@ -1,6 +1,6 @@
 // The one place that turns a ShownText into drawn text.
 //
-// Every string the app draws goes through one of the three things in this file. It is the
+// Every string the app draws goes through one of the four things in this file. It is the
 // only file in SnowlightKit or the app that makes a text view, and the only one that
 // reads a ShownText's characters, so no other view can draw words of its own or hand
 // characters to a control that takes a plain string: controls are given the text view
@@ -29,6 +29,33 @@ extension ShownText {
     /// a tab's label, an accessibility label, value or hint.
     var text: Text {
         Text(verbatim: drawnString)
+    }
+}
+
+/// Draws a school's name on one line of text, stronger where it matched what was typed (Pick,
+/// Search): approved draft 3 draws the matched letters at weight 600 and the rest at 400.
+struct NameLabel: View {
+    private let runs: [NameRun]
+
+    init(_ runs: [NameRun]) {
+        self.runs = runs
+    }
+
+    var body: some View {
+        line
+    }
+
+    private var line: Text? {
+        var drawn: Text?
+        for run in runs {
+            let piece: Text = run.text.text.fontWeight(run.strong ? Font.Weight.semibold : Font.Weight.regular)
+            if let before = drawn {
+                drawn = before + piece
+            } else {
+                drawn = piece
+            }
+        }
+        return drawn
     }
 }
 

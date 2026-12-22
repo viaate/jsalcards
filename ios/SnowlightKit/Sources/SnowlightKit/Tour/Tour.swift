@@ -35,6 +35,9 @@
 //                                 live, the first reads ended, the phone online and the
 //                                 closings file just taken (D6, its update line). Without it
 //                                 the fixture is handed as it is: settled, no update line
+//     -tour.pick found            the Pick screen over the tabs, a name typed and the first
+//                                 school found picked, over the made-up list of schools
+//                                 (TourPick.swift); no other tour launch shows it
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
@@ -670,6 +673,11 @@ enum Tour {
     static func writeWords(for plan: TourPlan, shownWith store: AppearanceStore, layout: OutsideScreenStore) {
         guard let screen = plan.screen else {
             note("the picture " + plan.name + " shows no screen of the shell, so it has no words")
+            return
+        }
+        // The Pick screen (-tour.pick, TourPick.swift): the model it draws.
+        if Tour.showsPick {
+            Tour.write(shownTexts(in: PickModel(Tour.pickState)).map { $0.drawnString }, for: plan)
             return
         }
         // The My School screen drawn from a fixture: the model the root view draws.

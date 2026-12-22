@@ -24,6 +24,21 @@ struct SymbolName {
 
     /// The tick beside the chosen appearance.
     static let tick = SymbolName(name: "checkmark")
+
+    // Pick, Search and Settings' saved schools.
+
+    /// The search field's glass.
+    static let search = SymbolName(name: "magnifyingglass")
+    /// The button that empties the field.
+    static let clear = SymbolName(name: "xmark.circle.fill")
+    /// "Use my location".
+    static let location = SymbolName(name: "location")
+    /// "Never sent to us".
+    static let lock = SymbolName(name: "lock.fill")
+    /// "Add a school".
+    static let plus = SymbolName(name: "plus")
+    /// A saved school's grip.
+    static let grip = SymbolName(name: "line.3.horizontal")
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in

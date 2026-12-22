@@ -93,6 +93,8 @@
 //     And on the pictures of its other states (route steps 9 and 12 to 14: StatePicture and
 //     mySchoolStatePoints below): the same grounds, tab points and grabber, the marker each
 //     draws or the map's ground where it draws none, each card's `fill` and the big word's color.
+//   - Pick your school (<look>-pick, lane PICK): its own points (pickPoints below), and no
+//     page or tab bar point, since it lies over the whole window;
 //   - the iPhone Duo's closed pictures (duo-closed-<look>-<screen>[-<variant>]): their own
 //     points, measured on the Duo, with the Outside screen row and the two layouts, and My
 //     School drawn from a tour fixture in both layouts (see duoPoints below).
@@ -212,6 +214,9 @@ enum Wanted {
     /// `grab`, the grabber: CSS:20, :74.
     static let grabLight = Shade(red: 0xd4, green: 0xd5, blue: 0xda)
     static let grabDark = Shade(red: 0x55, green: 0x57, blue: 0x5f)
+    /// `solid`, an ink-filled control: CSS:21, :75.
+    static let solidLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
+    static let solidDark = Shade(red: 0xf4, green: 0xf5, blue: 0xf7)
     /// `closedChip`, the callout's chip, light: CSS:33 (the -ax5 picture is light only).
     static let chipLight = Shade(red: 0x17, green: 0x91, blue: 0xdc)
 
@@ -984,6 +989,28 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
 }
 
 /// The points to read in a picture, by the picture's name.
+/// The points of Pick your school's pictures (lane PICK, R36), in their look, worked out from
+/// approved draft 3's places on the iPhone 17 Pro (402 x 874 pt; the sheet's top at 302, the
+/// rows from 547, each 58 high, Continue 778 to 834):
+///   - the map's ground at 90%, 23% (361.8, 201.0 pt): `mapBg` within 8;
+///   - the sheet right of its title at 97%, 40% (389.9, 349.6 pt): `sheet` within 8 (at night
+///     the panel's gradient is still in it there);
+///   - the picked row's ground at 3%, 66% (12.1, 576.8 pt, left of the column): `fill` within 8;
+///   - Continue at 15%, 92% (60.3, 804.1 pt, left of its word): `solid` within 8.
+func pickPoints(look dark: Bool) -> [NamedPoint] {
+    let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
+    let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
+    let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
+    let fill = pick(Wanted.fillLight, Wanted.fillDark)
+    let solid = pick(Wanted.solidLight, Wanted.solidDark)
+    return [
+        NamedPoint(x: 90, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 97, y: 40, expect: .near(sheet, 8), what: "the sheet right of its title, sheet " + sheet.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 3, y: 66, expect: .near(fill, 8), what: "the picked row's ground, fill " + fill.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 15, y: 92, expect: .near(solid, 8), what: "Continue, solid " + solid.hex, judged: placesMeasuredHere),
+    ]
+}
+
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
         return duoPoints(for: String(picture.dropFirst(duoClosed.count)))
@@ -996,6 +1023,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     let parts = picture.split(separator: "-").map { String($0) }
     let screen = parts.count > 1 ? parts[1] : ""
+    if screen == "pick" {
+        return pickPoints(look: page.shade.hex == Wanted.pageDark.hex)
+    }
     if screen == "map" && parts.count > 2 {
         return mapPoints(for: picture, page: page.shade)
     }
