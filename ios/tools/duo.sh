@@ -53,6 +53,11 @@
 #      in dark and D6 (the update line, -live) in light and dark wait for route step 2's split
 #      of the Duo's pictures, which this job's 1000 s could not hold; closed() keeps their
 #      launches (loading, cant-reach, live) for it;
+#   4c. then Pick your school with a school picked (-tour.pick found), light only
+#      (duo-closed-light-myschool-pick): Continue must be the phone's own round button in the
+#      column of the system's side controls (the side controls' own pixel line), with no tab bar
+#      there (the app's own geometry line: the tabs wait until a school is picked), and no wide
+#      button at the sheet's foot;
 #   5. then the Outside screen setting, light and dark: Settings with Under the controls
 #      (B) chosen (duo-closed-<look>-settings-under), My School with details known in A
 #      (duo-closed-<look>-myschool-details, the fixture tour-details: S2 in A) and My
@@ -62,8 +67,10 @@
 #   6. that a choice made in Settings is kept across a launch: Under the controls chosen in
 #      code through the tiles' own call (duo-closed-light-settings-chose-under), then the
 #      app stopped and started again without the tour touching the kept layout
-#      (duo-closed-light-settings-kept), 25 pictures in all;
-#   7. pictures the inner screen once with the app running, to say what it holds;
+#      (duo-closed-light-settings-kept), 26 pictures in all;
+#   7. pictures the inner screen once with the app running, to say what it holds, and prints what
+#      this Xcode's devicectl says of a fold (Apple documents only Device Hub's buttons for it).
+#      The open layout is pictured on the map job's iPhone instead (tour.sh, -tour.room open);
 #   8. prints every picture as a grid of colors (tools/grid.swift), because the pictures
 #      of this leg stay in its own artifact, and the band of the Settings pictures that
 #      holds the Outside screen row (y 200 to 352 pt) at one cell per point.
@@ -86,7 +93,7 @@
 # be pictured, a picture's words changed, the app not knowing it is on a Duo, or a tab
 # screen's tab bar not on the right; and, once this image has the Duo's device type and a
 # runtime that makes it, when the Duo does not boot, the app cannot be installed, or fewer
-# than all 25 pictures were taken (out of time included). Only an image with no Duo device
+# than all 26 pictures were taken (out of time included). Only an image with no Duo device
 # type, or no runtime that makes one, is said and ends with 0.
 #
 # Bash 3.2 on macOS: no associative arrays, no mapfile.
@@ -122,7 +129,7 @@ say() { echo "[duo $SECONDS s] $*"; }
 FAILED=0
 fail() { echo "::error::$*"; FAILED=1; }
 # The pictures the tour must take, once the Duo exists.
-TOTAL=25
+TOTAL=26
 # give_up <why>: a failure that ends the Duo's tour here.
 give_up() { fail "$*"; say "the Duo's tour stops: status 1"; exit 1; }
 
@@ -294,6 +301,21 @@ bar_on_right() {
   fi
 }
 
+# bar_gone <name>: on Pick your school the side column is Continue's alone, so the app's last
+# geometry line must name no tab bar in the window.
+bar_gone() {
+  local name=$1 line
+  line=$(geometry "$name")
+  echo "$name: $line"
+  if [ -z "$line" ]; then
+    fail "$name: the app wrote no geometry line."
+  elif echo "$line" | grep -q '[ ,]UITabBar at '; then
+    fail "$name: a tab bar stands behind Pick your school, whose Continue has the side column to itself."
+  else
+    say "$name: no tab bar in the window: ok"
+  fi
+}
+
 TAKEN=0
 MISSES=0
 CHANGED=0
@@ -341,7 +363,8 @@ shot() {
 # (tour-chance-no-delay, Beside the map), chance-under (the same, Under the controls) and
 # chance-delay (tour-chance, Beside the map), route step 6; the first read's loading,
 # cant-reach and live (tour-closed at a point of its reads, -tour.read, Beside the map),
-# route step 8, of which the tour takes the first two in light only until route step 2 (R35).
+# route step 8, of which the tour takes the first two in light only until route step 2 (R35);
+# pick (Pick your school, a name typed and the first school picked).
 # 1 when the tour must
 # stop: no time left (said, not a failure), or two screens in a row that never came up or
 # could not be pictured (a failure, as on the iPhone's tour).
@@ -360,6 +383,7 @@ closed() {
     loading) set -- -tour.outside beside -tour.fixture tour-closed -tour.read loading ;;
     cant-reach) set -- -tour.outside beside -tour.fixture tour-closed -tour.read unreached ;;
     live) set -- -tour.outside beside -tour.fixture tour-closed -tour.read live ;;
+    pick) set -- -tour.outside beside -tour.pick found ;;
     chose-under) set -- -tour.outsideThen under ;;
     kept) set -- -tour.outside kept ;;
   esac
@@ -429,6 +453,10 @@ closed() {
   else
     fail "$name: the app did not say this phone has an outside screen ($(grep -o 'this phone has an outside screen: [a-z]*' "$LOGS/$name.err" 2>/dev/null | head -1))."
   fi
+  if [ "$variant" = pick ]; then
+    bar_gone "$name"
+    return 0
+  fi
   if [ "$screen" = search ]; then judged=no; fi
   bar_on_right "$name" "$judged"
 }
@@ -468,6 +496,10 @@ if [ "$STOPPED" = no ]; then
 fi
 say "the first read: $TAKEN of 17 pictures"
 
+echo "=== Pick your school (R15, R18): Continue among the system's side controls, light"
+if [ "$STOPPED" = no ] && ! closed light myschool pick; then STOPPED=yes; fi
+say "Pick your school: $TAKEN of 18 pictures"
+
 echo "=== The Outside screen setting on the Duo, closed: B chosen, My School with details in A and closed in B"
 if [ "$STOPPED" = no ]; then
   for mode in light dark; do
@@ -478,7 +510,7 @@ if [ "$STOPPED" = no ]; then
     [ "$STOPPED" = no ] || break
   done
 fi
-say "closed with the setting: $TAKEN of 23 pictures"
+say "closed with the setting: $TAKEN of 24 pictures"
 
 echo "=== A choice made in Settings, kept across a launch"
 if [ "$STOPPED" = no ]; then
@@ -497,7 +529,10 @@ if [ $TAKEN -gt 0 ] && room 30 "the picture of the inner screen"; then
     say "no picture of the inner screen: $(tr '\n' ' ' < "$LOGS/duo-shot.txt" | cut -c1-300)"
   fi
 fi
-echo "The phone cannot be opened on this image (no fold command, no Simulator.app): no open picture."
+echo "The phone cannot be opened on this image (no documented command, no Device Hub window): no open picture."
+if [ $TAKEN -gt 0 ] && room 15 "devicectl's words on a fold"; then
+  limit 10 xcrun devicectl help device 2>/dev/null | grep -i -E 'fold|hinge|pose|posture|orient' || echo "devicectl's device commands name no fold, hinge, pose or orientation."
+fi
 
 if grid_ready; then
   for f in "$SHOTS"/*.png "$OUT"/duo/*-island.png; do

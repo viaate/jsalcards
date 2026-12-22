@@ -341,6 +341,10 @@ check_facts() {
 #     of the area between the insets (-tour.camera state, M3 2.3): the bundled city names
 #     drawn in the map's own fonts (Wichita's ink line, pixels.swift).
 # Their words are the tab bar's names and the map's VoiceOver label, the Map model's.
+# And the open iPhone Duo's layout, which no simulator here can be opened to show: My School in the
+# open Duo's room, 951 x 669 pt with its regular size classes, drawn small on this iPhone
+# (-tour.room open, Tour/TourOpen.swift): a closed day in both looks, and the chance. The app's own
+# line must say its panel floats over the map; it is taken here because this list is the shortest.
 if [ "$TOUR_SET" = map ]; then
   shoot dark dark-map-national-quiet map diff -tour.camera national
   check_facts dark-map-national-quiet
@@ -355,6 +359,15 @@ if [ "$TOUR_SET" = map ]; then
   check_facts light-map-lights
   shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
   check_facts dark-map-lights
+  shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
+  shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
+  shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.room open
+  for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance; do
+    grep -h -o -E 'tour: (room|my school floats|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
+    if ! grep -q 'my school floats: the panel at 8.0, 8.0, 400.0 wide, at most 653.0 high' "$LOGS/$name.err" 2>/dev/null; then
+      echo "::warning::$name: the app did not say its panel floats where the open Duo's drawing has it."
+    fi
+  done
   exit $FAILED
 fi
 

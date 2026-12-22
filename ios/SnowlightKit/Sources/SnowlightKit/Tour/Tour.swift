@@ -45,6 +45,8 @@
 //                                 UI tests on them, and one picture of Settings
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
 //                                 (Tour/TourChance.swift)
+//     -tour.room open             the app laid out in the open iPhone Duo's room on this phone
+//                                 (TourOpen.swift)
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
@@ -510,6 +512,10 @@ struct TourStage: ViewModifier {
             // change (TourGeometry.swift).
             content.background {
                 TourGeometry().ignoresSafeArea()
+                if Tour.opensRoom {
+                    TourOpen()
+                        .frame(width: 0, height: 0)
+                }
             }
             .environment(\.placeholderGround, TourPlan.ofThisLaunch?.proofGround == true ? Token.chance : Token.page)
             .onAppear {
@@ -660,6 +666,9 @@ enum Tour {
             shapeName = "outside, under the controls"
         }
         note("my school: window \(window.width) x \(window.height) pt; safe area top \(insets.top) leading \(insets.leading) bottom \(insets.bottom) trailing \(insets.trailing); shape \(shapeName); rest \(place.rest); marker \(place.markerX), \(place.markerY); margin \(place.margin), trailing \(place.trailing); grabber centre \(place.grabberCentre); callout from \(place.calloutFrom) to \(place.calloutTo)")
+        if let floating = place.floating {
+            note("my school floats: the panel at \(floating.x), \(floating.y), \(floating.width) wide, at most \(floating.most) high")
+        }
     }
 
     /// True when Settings shows the Outside screen row on this launch: on a phone with an

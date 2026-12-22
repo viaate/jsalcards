@@ -954,6 +954,24 @@ func duoChancePoints(look dark: Bool, under: Bool, page: Shade) -> [NamedPoint] 
     return points
 }
 
+/// Pick your school on the closed Duo, duo-closed-light-myschool-pick, worked out from the Duo's
+/// drawing (closed-pick-light.html: the sheet's top at 200, the first row at 445, each 58 high):
+///   - the sheet right of its title at 75%, 35% (349.5, 237.3 pt): `sheet` within 8;
+///   - the picked row's ground at 2%, 70% (9.3, 474.6 pt, left of the column): `fill` within 8;
+///   - no wide Continue: at 60%, 93% (279.6, 630.5 pt), in the last row between its name and its
+///     ring, where the wide button was: `sheet` within 8.
+/// Continue's own place is the side controls' run, which every Duo picture has: down x 90%, some
+/// ink, and on this screen nothing else is there, since it covers the tabs.
+func duoPickPoints() -> [NamedPoint] {
+    let sheet = Wanted.sheetLight
+    let fill = Wanted.fillLight
+    return [
+        NamedPoint(x: 75, y: 35, expect: .near(sheet, 8), what: "the sheet right of its title, sheet " + sheet.hex, judged: true),
+        NamedPoint(x: 2, y: 70, expect: .near(fill, 8), what: "the picked row's ground, fill " + fill.hex, judged: true),
+        NamedPoint(x: 60, y: 93, expect: .near(sheet, 8), what: "no wide Continue at the sheet's foot: the sheet " + sheet.hex, judged: true),
+    ]
+}
+
 func duoPoints(for rest: String) -> [NamedPoint] {
     guard let page = pageShade(for: rest) else {
         return []
@@ -967,6 +985,9 @@ func duoPoints(for rest: String) -> [NamedPoint] {
         what: "the system's side controls drawn: an icon or the search glyph somewhere down to 96%", judged: true,
         runTo: 96, run: .someAwayFrom(page.shade, 60)
     )]
+    if screen == "myschool" && variant == "pick" {
+        return drawn + duoPickPoints()
+    }
     if screen == "myschool" {
         let points = duoMySchoolPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: variant, page: page.shade)
         return points.isEmpty ? [] : drawn + points
@@ -1101,6 +1122,29 @@ func pickPoints(look dark: Bool) -> [NamedPoint] {
     ]
 }
 
+/// The points of the open iPhone Duo's layout, <look>-myschool-open-<fixture>: the open Duo's room,
+/// 951 x 669 pt, drawn at 402 / 951 in the middle of the iPhone 17 Pro's 402 x 874 screen
+/// (Tour/TourOpen.swift), so a point x, y of the room is at 0.4227 x, 295.6 + 0.4227 y. Printed and
+/// not judged until a run has shown the room is given as it is asked for:
+///   - the school's marker at 71%, 50% (675, 334.5 of the room; the marker's middle at 679.5,
+///     334.5): its core within 12;
+///   - the map's ground at 60%, 45% (571, 231), beside the panel, and at 21%, 65% (200, 645), under
+///     its foot: `mapBg` within 8;
+///   - the day's big word or the number in the panel: across y 38% (86 of the room), some point
+///     from x 2% to 25% at least 60 from the ground.
+func openPoints(look dark: Bool, chance: Bool) -> [NamedPoint] {
+    let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    let closed = dark ? Wanted.markerDark : Wanted.markerLight
+    let core = chance ? (dark ? Wanted.chanceCoreDark : Wanted.chanceCoreLight) : closed
+    return [
+        NamedPoint(x: 71, y: 50, expect: .near(core, 12), what: "the school's marker in the middle of the free map, " + core.hex, judged: false),
+        NamedPoint(x: 60, y: 45, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: false),
+        NamedPoint(x: 21, y: 65, expect: .near(ground, 8), what: "the map under the panel's foot, mapBg " + ground.hex, judged: false),
+        NamedPoint(x: 2, y: 38, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 25%", judged: false,
+                   runTo: 38, run: .someAwayFrom(ground, 60), runAcrossTo: 25),
+    ]
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -1119,6 +1163,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     if screen == "map" && parts.count > 2 {
         return mapPoints(for: picture, page: page.shade)
+    }
+    if screen == "myschool" && parts.count > 3 && parts[2] == "open" {
+        return openPoints(look: page.shade.hex == Wanted.pageDark.hex, chance: parts[3] == "chance")
     }
     if screen == "myschool" && parts.count > 2 {
         return mySchoolPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: parts[2...].joined(separator: "-"))

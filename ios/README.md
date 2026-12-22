@@ -186,7 +186,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 379 today: 378 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 387 today: 386 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 21 today, since they run on the `ui` job only). A test asks
@@ -221,13 +221,15 @@ Each rule is held by a script, a test or the compiler, named beside it.
    sits inside the safe area, so it stops where the system's
    controls begin; and every screen's content keeps to the readable column
    (`Layout/ReadableColumn.swift`, at most `ContentLayout.readableLimit`, 672 pt, the
-   width of the system's readable content guide at the standard text size). The width
-   class alone picks one column (an iPhone, the closed Duo) or two (the open Duo, the
-   owner's two panes, not drawn yet): `SnowlightCore/State/ContentLayout.swift`, tested as
-   a pure function of the room (`ContentLayoutTests`: the two measured rooms and the open
-   Duo's profile figure; a test of a function, not a proof of a live fold). Only the system's own
+   width of the system's readable content guide at the standard text size). On a window of the
+   regular width class with room enough beside it, the open Duo on its side, a page is a panel
+   that floats over the map ("The open Duo" below): `SnowlightCore/State/FloatingPlace.swift`,
+   tested as a pure function of the room (`FloatingPlaceTests`, and `ContentLayoutTests` for the
+   readable width: tests of functions, not a proof of a live fold). Only the system's own
    tab bar, navigation bars, toolbars and sheets carry the app's controls, so the system
-   moves them to the side on the Duo; no custom bar is ever drawn. `Tour/` is measurement
+   moves them to the side on the Duo; no custom bar is ever drawn. The app stands upright alone
+   on an iPhone and on the closed Duo, by `project.yml`'s one orientation line, and nothing in it
+   asks for the full screen (`duo.window`; why, under "The open Duo"). `Tour/` is measurement
    only, debug code outside this rule: `TourGeometry` reads and logs the window's
    orientation and the bars' places so the pictures can be judged, and nothing it reads
    reaches a layout.
@@ -338,7 +340,9 @@ without the tour touching the kept layout, Settings once more (`duo-closed-light
 which must show Under the controls chosen): 23 pictures; and from route step 8, right after
 the chance's block, the first read on My School Beside the map, light only, from `tour-closed`
 at a point of its reads (`-tour.read`), as the route's LR-11 counts them: D5's loading and
-can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`): 25 pictures. **Four step 8
+can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`), and after them Pick your school
+with a school picked, light only (`duo-closed-light-myschool-pick`), for Continue among the side
+controls (no tab bar may stand there): 26 pictures. **Four step 8
 pictures wait for route step 2** (LEAD-RULINGS R35): D5 in dark
 (`duo-closed-dark-myschool-loading`, `-cant-reach`) and D6 in light and dark
 (`duo-closed-<look>-myschool-live`), because this job's 1000 s cannot hold them: a picture
@@ -347,7 +351,8 @@ slowest pace seen (run 49236784546: its 23 in 833 s, 14.4 s a picture in the cha
 and 12.8 s in the setting's, after one picture that took two to three minutes) the six would
 have put the last one's start past it (about 900 to 909 s), so it would not have been taken and
 the job, which may fail, would have ended red. The two add 26 to 29 s at that pace, so the last picture starts about 850 s; at the
-faster run's pace (8.5 s a picture) all 25 end about 775 s. Their launches (`closed()`'s
+faster run's pace (8.5 s a picture) those 25 end about 775 s. (Pick's one picture adds one more: at the
+slowest pace the last then starts about 865 s, inside the 900.) Their launches (`closed()`'s
 `loading`, `cant-reach` and `live`), their pixel lines and their words files
 (`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
 `light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
@@ -355,10 +360,10 @@ picture reads those four files. Their words are compared with `tools/tour-words/
 there is a file (Settings, with the Outside screen row), else with the iPhone's
 `tools/tour-words/` files; the app must say it is on a phone with an outside screen; and
 the app's own geometry line must show the system's tab bar standing upright on the right on
-the four tab screens. A screen that never comes up or cannot be pictured, a changed word,
+the four tab screens, and none on Pick. A screen that never comes up or cannot be pictured, a changed word,
 the app not knowing it is on a Duo or a tab bar elsewhere fails the job; so do, once the
 image has the Duo's device type and a runtime that makes it, a Duo that does not boot, an
-app that cannot be installed, and fewer than 25 pictures (out of time included). After each
+app that cannot be installed, and fewer than 26 pictures (out of time included). After each
 picture the tour counts the black pixels where the Dynamic Island is (above the time): run
 43204344211 caught a black disc there, drawn by the system in three light pictures in a
 row and gone 4 s later; such a picture is kept aside (`ios/out/duo/<name>-island.png`) and
@@ -374,8 +379,8 @@ and are also printed into the log as colour grids (`tools/grid.swift`, 96 column
 the band of the Settings pictures that holds the Outside screen row (y 200 to 352 pt) at
 one cell per point (`grid <picture>-band`). The
 Duo cannot be opened on GitHub's image (no fold command in simctl and no Simulator.app
-there), so there is no open picture yet; the inner screen (`--display=3`) is pictured
-once and stays black.
+there), so no picture is of the inner screen itself (`--display=3` is pictured once and stays
+black); the open layout is pictured on the `map` job's iPhone instead ("The open Duo" below).
 
 What the Mac job checks: the pinned Xcode exists; the core tests; XcodeGen's checksum; the
 two unsigned builds for the simulator and, on the macos-26 job, one unsigned Release build
@@ -413,7 +418,9 @@ left and the top:
 | the same | four ink lines: the district line, the day line, Posted's words, the season card's line (and the details line on `-details`, printed only) | each line's first and last ink, in points, against the draft's own ink drawn from its HTML with the fixture's words: the edge the line is aligned by within 1 pt, the other within 1 pt or 1% of the line's width, whichever is larger (LEAD-RULINGS R21 B1, R22 F1) |
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line. The rest of the picture is judged by eye: "Tuesday," whole, Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
-| the same | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
+| `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
+| `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words. Printed until a run has shown them |
+| the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
 | `<look>-myschool-why`, `light-myschool-why-calm` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (not on `-calm`) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
@@ -477,8 +484,10 @@ Connect picture size. The owner's own screenshots of the closed phone are 457 pt
   the phone (the outer screen goes to the Home Screen, the app keeps its 466 x 678 pt
   window, the inner screen stays black); and a landscape mode for the inner screen is
   refused ("No mode found"). So the inner screen is pictured once per run and is black,
-  and the open Duo, upright or on its side, has no picture yet. It can be measured on the
-  borrowed Mac's Simulator.app or on the owner's phone.
+  and the open Duo has no picture of its own. Apple documents three buttons for it, in Device Hub's
+  window (Xcode, "Interacting with your app in Device Hub"), and no command: its page on the
+  command line names none. It can be measured there, on a Mac with a screen, or on the owner's
+  phone.
 - **The hinge:** the iOS 27.1 SDK has UIKit's `UIHingeInteraction` (`UIHinge.h`,
   `UIHingeInteraction.h`; status unknown 0, closed 1, partly open 2, fully open 3, and an
   angle in radians). On the closed Duo simulator it reports "status 1 (Closed), angle 0.0
@@ -529,13 +538,21 @@ and the DUO LEG spec), with the piece that builds each:
 - **The Outside screen setting** (built, the DUO LEG; above). **M1 and every later screen
   with a sheet over the map** (My School and its states, Why, Call it, Map, Pick a school)
   applies its layout value.
-- **Continue on Pick a school is the phone's own 48 pt glass circle** with draft 3's
-  chevron (owner's choice 1: "the iphones button is better than continue by far"). The word
-  in a capsule is dropped everywhere. **Not built yet:** Pick a school (R36) still has the
-  draft's capsule at the sheet's foot, on both phones.
-- **The open Duo shows two panes** (R16): My School beside the map, on regular width, with
-  the system's split or column containers; the inner screen in portrait is the one pose
-  with bars along the bottom. Not built yet, and not picturable on GitHub's image.
+- **Continue on Pick a school is the phone's own round glass button** with draft 3's
+  chevron (owner's choice 1), on the Duo in either pose. Built: `Pick/PickScreen.swift` stands in a
+  navigation stack there, with Continue as an item of its bottom bar, and the system places it at
+  the foot of its side controls. The system does so only with an item that has both a symbol and a
+  title (Apple, "Adjusting bar behavior on iPhone Duo"), so it is a label of both, and VoiceOver
+  reads "Continue" as before. It waits, disabled, until a school is picked. Every other iPhone
+  keeps the draft's wide button. The system stands the tab bar and a screen's buttons in one
+  column, and makes room in it by moving buttons into a menu ("Raise the bar with iPhone Duo",
+  developer.apple.com/videos/play/tech-talks/111462), so on the Duo the tabs are not in the window
+  until a school is picked, nor while Pick is back for a school that is gone; the live school, the
+  maps and the game are told what happens by the window itself (`Shell/RootView.swift`). The stack
+  also has an empty bar at the top, 54 high from 24 down on the closed Duo; the screen is laid out
+  from the window's own top, past it.
+- **The open Duo** (R16, and the owner's ruling on round 6b): the map over the whole display and
+  the page in a glass panel with Apple Maps' dimensions. Built: "The open Duo" below.
 - **Band for band** (R17): every Duo screen, closed and open, is built only from mock-ups
   the owner has seen and approved, drawn from draft 3, and every later screen's proof
   pictures come in three shapes: iPhone 17 Pro, Duo closed, Duo open.
@@ -544,6 +561,78 @@ and the DUO LEG spec), with the piece that builds each:
   runner); whether `ThisPhone` moves from the model name to the hinge; the width a real
   closed Duo gives (466 or 457 pt); and the ruled differences between the Duo pictures and
   the mock-ups (in the DUO LEG report).
+
+### The open Duo
+
+The owner approved the side by side of `design/app/duo/html/land-*.html`: Apple Maps' own open
+layout with Apple's own dimensions, measured on the owner's phone. The map runs over the whole
+951 x 669 pt display; the page floats over it at the left in the system's Liquid Glass, 400 pt
+wide, 8 pt from the edges, its corner 46 pt, as tall as what it holds and at most 653 pt (a
+longer page scrolls inside it), with Apple's grabber; the school's marker stands in the middle of
+the map beside it; the tabs, the search button and the time stand at the right, where the system
+puts them. Inside the panel is draft 3's page, band for band; only the grounds change: a card is a
+denser layer over the glass and runs 4 pt past the column on each side, as drawn.
+
+**Who draws what**
+
+| Part | File |
+|---|---|
+| Where a panel floats, or that it does not | `State/FloatingPlace.swift` (`FloatingPlaceTests`): the width class, the window's size and the safe area, never the device |
+| The glass, the grabber, the scroll kept over a fold, the colors on glass | `Panel/GlassPanel.swift` |
+| My School and Call it, on every phone: the map's window, and the panel at its foot or floating | `Panel/PanelStage.swift` |
+| The window and its safe area, measured | `Panel/WindowRoom.swift` |
+
+**The tabs there.** My School and Call it: their panels. Settings: its page in the panel, over My
+School's map and marker. Map: the live map with the saved schools in a short panel at the left
+(Settings' own section, its heading as the panel's title), and the map's home view, its pill and
+its key in what is left beside it. Search: its page as on any phone, in the readable column, since
+it has no drawing. "Why 64%" is pushed inside the panel, with a round back button in its corner,
+and the alert's card on the map beside it. Pick: its sheet as the panel over the plain ground, and
+Continue among the side controls.
+
+**A fold while the app runs.** The tab, the schools and every store live above the pages, so a fold
+touches none of them. Each page is one view in both layouts: it asks for its place again when the
+window's size changes, the map's window in it stays the same view, and the scroll is handed over
+(`KeptScroll`). Why, open over the whole closed screen, moves into the panel and back. The two map
+views stay two: on the open Duo Settings only borrows the one behind My School, by the rule that
+gives it to Call it (`MapSlotView`). A map a person has moved keeps its place (`MapHost`). What is
+under a cover may be out of the window, and is then told of a fold only when it is back, so it is the
+Why page itself that sees the window grow and makes way.
+
+**What an app needs to have the whole inner screen, from Apple's own words** (read on Dec 22, 2026):
+
+- *The iOS 27.1 SDK.* "When you build your app with the iOS 27.1 SDK, your app extends to the edge
+  of the screen"; with the iOS 27 SDK it stops beside the time, and with an older one it is "in the
+  center of the display, with empty space surrounding the window" (Tech Talk "Prepare your app for
+  iPhone Duo", developer.apple.com/videos/play/tech-talks/111461; "Three steps to make your app
+  shine on iPhone Duo", developer.apple.com/iphone-duo/prepare). So the app put on the owner's Duo
+  must be built by Xcode 27.1 or later; `tools/phone.sh` says so where the Mac's Xcode is older.
+- *No landscape entry in the plist.* "The interface orientation on the outer display behaves like
+  any other iPhone", and "The inner display doesn't honor your supported interface orientations"
+  (the same talk). So `project.yml` keeps its one upright orientation: every iPhone and the closed
+  Duo stay upright, and the open Duo gives the app its room on its side by itself.
+- *Not `UIRequiresFullScreen`.* Of that key the talk says: "iPhone Duo respects your supported
+  interface orientations, but your app will scale on the inner display". The app has never had it,
+  and `duo.window` keeps it out.
+- *Layout by size classes*: the inner screen is regular in both, the outer one compact in width
+  when upright (the same talk; "Preparing your app for iPhone Duo", in Apple's Technology Overviews).
+
+Apple also describes the open Duo held upright, with the bars along the bottom; the owner's phone
+does not turn that way. There, and in half of the inner screen beside another app, the window is not
+wide enough for the panel and the map, and the page rests at the window's foot as on an iPhone.
+
+**What proves it, and what does not.** The places and the colors: `FloatingPlaceTests`. The layout
+itself: three pictures of the `map` job, `light-` and `dark-myschool-open-closed` and
+`light-myschool-open-chance`, for which a debug key (`-tour.room open`, `Tour/TourOpen.swift`) gives
+the window of the iPhone 17 Pro the open Duo's room and its regular size classes and draws it
+small; the words are held to `tools/tour-words/`, and the app's own line says where the panel
+floats. What only an open Duo shows: the system's side controls and time there, the glass over the
+live map, and a real fold.
+
+**How it differs from the drawings.** Share, the weather, the crests and the snowfall are not in the
+app yet on any phone, nor the layers button; the map's two round buttons stand on the map beside the
+side controls, as on the closed Duo, not among them; and the saved schools on the Map tab have no
+status or weather, since the app reads the home school's day alone.
 
 ## My School (M1)
 
@@ -574,17 +663,16 @@ season card. Three states are built, on the iPhone and on the closed Duo:
 Where the panel rests and where the dot sits come from the room alone, through
 `SnowlightCore/State/PanelPlace.swift`:
 
-- **`PanelShape`**: `.bottomBar` (the tab bar along the bottom: every iPhone, and the open
-  Duo, not drawn yet), `.outsideBeside` (the closed Duo, Beside the map: the panel stops
+- **`PanelShape`**: `.bottomBar` (the tab bar along the bottom: every iPhone; the open Duo's
+  panel floats instead, above), `.outsideBeside` (the closed Duo, Beside the map: the panel stops
   where the system's side column begins) and `.outsideUnder` (the closed Duo, Under the
   controls: the panel's ground runs on under the column, its content stays in the safe
   area). `panelShape(outsideScreen:widthClass:)` takes the same two inputs as
   `SideControls`.
 - **`PanelPlace.clear(ofTop:)`** keeps the dot and its callout in the window where one is too short for the
   drawn rest: the panel rests as much lower as the callout needs to stand 8 under the safe
-  area's top. On the open Duo on its side (951 x 669 pt), which has no drawing built yet, the dot
-  would else stand above the window (`PanelPlaceTests`); on a 375 x 812 pt iPhone the callout
-  would reach the time. The 17 Pro and the closed Duo keep their places. My School's content keeps
+  area's top: on a 375 x 812 pt iPhone the callout would else reach the time, and in a window 669 pt
+  high whose panel does not float the dot would stand above it (`PanelPlaceTests`). The 17 Pro and the closed Duo keep their places. My School's content keeps
   to the readable column there (rule 10), as Call it's does.
 - **`panelPlace(shape:details:windowHeight:bottomInset:safeWidth:)`** gives the panel's rest,
   the marker's place, the margins, the grabber's centre and the callout's limits. The panel
@@ -798,7 +886,7 @@ the chance ("The chance (route step 6)" below), and from step 8 6 more on the iP
 first read and the update line, and 2 more on the Duo, of the first read in light, the other
 four waiting for route step 2 ("The first read, can't reach and the update line (route step
 8)" below), from step 9 8 more on the iPhone, from step 12 8 more and from steps 13 and 14 2 more each ("My School's
-other states" below): 37 of My School on the iPhone and 25 Duo pictures in all. Each picture's words file
+other states" below): 37 of My School on the iPhone and 26 Duo pictures in all (one of them Pick's). Each picture's words file
 (`tools/tour-words/<picture>.txt`, `tools/tour-words/duo/`) holds the model's words; a line
 may end in a space the draft draws, which `tools/.editorconfig` keeps editors from trimming.
 Under the chance the model hands no season card (it is held), so no view can draw one there
@@ -1194,7 +1282,8 @@ file out of form is refused whole and asked for again.
 - Where the picked school is no longer in the directory, Pick is back with "Your school isn’t in
   the list any more. Pick it again." under its title, in place of the drawing's line, and the school
   picked takes the lost one's place among the saved. While the list is on its way and nothing is typed, no
-  line is drawn, and VoiceOver reads "Loading schools" where the line would be (lead ruling R36d).
+  line is drawn, and VoiceOver reads "Loading schools" where the line would be, which takes no room
+  (lead ruling R36d).
 - "Use my location" takes what a name found off the screen at once, with the school tapped in it.
 - **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
   location": one permission (while the app is in use), one reading to about a kilometre, handed to
@@ -1210,7 +1299,9 @@ file out of form is refused whole and asked for again.
 logos, no app icon beside the wordmark, no grades beside the town (the index holds none), and
 Settings' Alerts and the last row are not there yet. The drawing shows no keyboard: while one is
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
-tapped. On the closed Duo, Continue stays in the sheet, not among the system's side controls. The
+tapped. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
+the Duo, Continue is the phone's own round button among the side controls, as drawn
+("Approved Duo rulings" above), and open, the sheet is the panel over the map's ground. The
 glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one line, as drawn,
 but at the accessibility text sizes, where it takes the lines it needs (two in Settings, whose rows
 are then half as high again, and whose counts go under their headings). In
@@ -1384,7 +1475,8 @@ bash ios/tools/phone.sh --open       # make the project and open it in Xcode (wh
    Xcode, else the App Store's `/Applications/Xcode.app` (no system setting is changed); the
    App Store's current Xcode is expected, not CI's pin. It must run (`xcodebuild -version`),
    have no first-launch work pending, and have an iOS SDK at least the app's deployment target
-   (read from `project.yml`). The dry run walks the same steps and says each.
+   (read from `project.yml`); one before iOS 27.1 is said, since an iPhone Duo then does not give
+   the app its whole screens ("The open Duo"). The dry run walks the same steps and says each.
 2. **The phone:** Xcode's own list (`xcrun devicectl list devices --json-output`), read with
    `plutil`: exactly one physical iPhone connected (others known but unavailable are only
    counted), paired, Developer Mode on, its iOS at least the deployment target and no newer
@@ -1669,7 +1761,8 @@ it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
   map from the other only while it is shown, and news for a page behind the tabs changes nothing on
   the page shown. The map ends just below the panel's top edge, but on the closed Duo Beside the
-  map, where it runs on under the system's side controls to the window's foot.
+  map, where it runs on under the system's side controls to the window's foot, and on the open Duo,
+  where it fills the window.
 - No work over the schools is done on the main thread, which is handed the finished model; and the
   lights are four shapes, one a status, never an object a school. On Linux, a made-up directory
   of 100,000 schools with 20,000 of them listed takes the sorting and counting well under a second
@@ -1688,8 +1781,8 @@ drawn; the locate button has its place, and under it stands the site's own credi
 the map's data asks for. The pill and the key each take a second line where one has no room for
 their words, and the buttons then stand below the pill's second. Every light on the map is a
 round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
-closings, the states' names, the schools' names and the drawing's sheet of saved schools are not
-drawn. On the Map tab the chosen school has its marker and no callout, and a tap on a school
+closings, the states' names, the schools' names and, but on the open Duo, the drawing's sheet of saved
+schools are not drawn. On the Map tab the chosen school has its marker and no callout, and a tap on a school
 opens nothing yet.
 
 **What proves it.** The core tests and golden files on every machine; the two styles, which
@@ -2112,7 +2205,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 379 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 387 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode
