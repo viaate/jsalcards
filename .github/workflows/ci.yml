@@ -82,11 +82,12 @@ jobs:
   # Playwright splits a shard by its count of tests, and a file or describe in mode 'default'
   # or 'serial' runs whole on one worker, so a long one sets its shard's time on its own.
   # A desktop third's tests take 10 to 14 minutes on a typical runner and up to about 17 on
-  # the slowest seen; the limit leaves room for a slower one and a slow setup.
+  # the slowest seen, and the setup 1 minute, or 12 on the day Ubuntu's package mirror was slow;
+  # the limit leaves room for both at once. Each test keeps its own limit.
   e2e:
     name: e2e (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
