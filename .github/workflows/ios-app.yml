@@ -13,7 +13,8 @@ name: iOS app
 # There are five jobs. The first is the one that counts for the app's own screens: the
 # Xcode pinned by its path, on the settled image. The map job takes the map's pictures
 # (M3), from a Debug build alone, and reads their colors; in M3 part 1 its list starts
-# with the map engine's probe. The ui job runs the UI tests, in two groups (My School,
+# with the map engine's probe; then it builds the app's other form, with the proof of a widget
+# in it, unsigned (lead R39). The ui job runs the UI tests, in two groups (My School,
 # then the map), on a simulator of its own for each. The three run side by side on the
 # settled image. The fourth does the app job's steps on the newer image with whatever Xcode
 # is its default, on an iOS 27 simulator, without the iPhone Duo's leg; the last takes the
@@ -179,6 +180,10 @@ jobs:
           path: ios/out/full/
           if-no-files-found: ignore
           retention-days: 7
+      - name: The app with the widget's proof in it, unsigned (lead R39)
+        # Last, and here, for the time this job has left: the other form of the app is every job's.
+        if: ${{ !cancelled() }}
+        run: bash ios/tools/widget-check.sh
 
   ui:
     name: ui (macos-26, Xcode 26.6)

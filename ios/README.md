@@ -16,6 +16,7 @@ below).
 | `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. Its `Net/` folder holds the one file that reads the phone's clocks and zone (rule 4), the two that read the network, the one that hears whether the phone is online, and the loop that keeps My School live (rule 5). Its `Map/` folder holds the live map ("The live map (R36)" below). |
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
+| `Widget/`, `project-widget.yml` | The proof of a widget (lead R39): an extension that shows the app's name and nothing else, and the spec that builds the app with it. `project.yml` names neither ("The widget's proof" below). |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
 | `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6). |
@@ -308,7 +309,7 @@ change rarely.
 - **`ios-core.yml`, iOS core** (Linux, about a minute). On every push or pull request that
   changes `ios/**` or the file itself. Runs `tools/check-ios.mjs`, the fixture check
   (`tools/sync-fixtures.mjs --check`), the golden check under two odd zones
-  (`America/St_Johns`, `Pacific/Kiritimati`), a syntax-only parse of the kit and the app
+  (`America/St_Johns`, `Pacific/Kiritimati`), a syntax-only parse of the kit, the app and the widget's proof
   (`swiftc -frontend -parse`), and the core tests under each of the two zones.
 - **`ios-app.yml`, iOS app** (macOS: about 21 to 25 minutes on macos-26 since M1's UI test,
   up to 26 on xcode-27,
@@ -321,7 +322,8 @@ change rarely.
   picture tour (and, in it, prints the seconds and memory of a read of a predictions file of
   today's size, route step 3), prints the colors at named points, and uploads the small pictures:
   `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 app job also runs the phone
-  script's dry run and proves the path of its settings file, unsigned (M6). The UI tests
+  script's dry run and proves the path of its settings file, unsigned (M6). The map job, last, builds
+  the app's other form, with the widget's proof in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
   086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, which go on with
   the map's simulator, at most 15 minutes each).
@@ -1669,6 +1671,7 @@ System, as a fresh install has it.
 |---|---|
 | `tools/phone.sh` | Checks Xcode and the phone, finds the team, makes the project, builds, installs and starts the app; stops with one plain sentence when the owner has something to do. |
 | `tools/pin.sh` | The map engine's pin check (M3 2.1), shared by `tools/build.sh`, `tools/ui-test.sh` and `tools/phone.sh`: the build that goes onto the phone is held to the same bytes as CI's. |
+| `tools/widget-check.sh` | CI alone: the app with the widget's proof in it, built unsigned for a generic iPhone and looked at. |
 | `open.command` | Double-clicked on the Mac: `tools/phone.sh --open`, which makes the project with the team and the separate identifier, checks them as the install does and opens it in Xcode, where Run puts the app on the phone. |
 | `App.xcconfig` | The app target's settings file, named for Debug and Release in `project.yml`: `SNOWLIGHT_APP_ID = $(SNOWLIGHT_APP_ID_$(CODE_SIGNING_ALLOWED))`, which is `com.snowlightmap.app` only where signing is off and `com.snowlightmap.phone.unset` (no one's app) where Xcode may sign; then `#include? "Local.xcconfig"`. |
 | `Local.xcconfig` | Never committed (`.gitignore` ignores `Local.xcconfig*`; `signing.ignore`, `signing.file`); written by the script on the Mac, first under `ios/out/phone/` and then moved into place: `SNOWLIGHT_TEAM` (the team), `DEVELOPMENT_TEAM = $(SNOWLIGHT_TEAM)`, `SNOWLIGHT_APP_ID` (the separate identifier) and `CODE_SIGN_STYLE = Automatic`. |
@@ -1715,6 +1718,7 @@ bash ios/tools/phone.sh              # Release: build, install on the phone, sta
 bash ios/tools/phone.sh --debug      # the same with Debug
 bash ios/tools/phone.sh --geometry   # Debug, started as the tour starts it: the real width
 bash ios/tools/phone.sh --open       # make the project and open it in Xcode (what open.command runs)
+bash ios/tools/phone.sh --no-widget  # the app alone, the widget's proof not tried
 ```
 
 1. **Xcode:** `DEVELOPER_DIR` if set, else the one `xcode-select` names when it is a whole
@@ -1740,16 +1744,27 @@ bash ios/tools/phone.sh --open       # make the project and open it in Xcode (wh
    and the checksum `ios-app.yml` pins, read from it), then generated.
 5. **Before the build** (and before `--open` opens Xcode): `xcodebuild -showBuildSettings`
    must say the phone identifier and the team, else nothing is built or opened.
-6. **The build:** `xcodebuild build` for the phone (`platform=iOS,id=...`) with
+6. **A new profile:** Xcode keeps the profile it made on the Mac, and would sign with it again, so
+   the day the install stops opening would not move. The script first looks at each profile Xcode
+   holds (`~/Library/Developer/Xcode/UserData/Provisioning Profiles`, and the place before Xcode 16,
+   `~/Library/MobileDevice/Provisioning Profiles`) and moves those of this app's own identifier, the
+   team and the separate identifier letter for letter, into a dated folder beside it
+   (`Provisioning Profiles moved by Snowlight/<day and time>`), which it says. It deletes none and
+   touches no other app's. Where the app does not reach the phone, they go back. Where Xcode gets no
+   new one (Apple not reached, the account's session over), the one moved aside goes back and the app
+   is built with it, and the script says the day did not move. Whether Apple gives a free account a
+   whole new 7 days each time is for the Mac to show: the script reads the end from the built app and
+   says so where it is less than 6 days off.
+7. **The form with the widget's proof, tried first** ("The widget's proof" below).
+8. **The build:** `xcodebuild build` for the phone (`platform=iOS,id=...`) with
    `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`: automatic signing with
    the free team. Release unless `--debug` or `--geometry`. Then the map engine's pin
    (`tools/pin.sh`) on the packages it resolved.
-7. **Install and start:** the built app's own identifier must be the phone one; the end of
+9. **Install and start:** the built app's own identifier must be the phone one; the end of
    the profile Xcode put in it is read (`security cms -D`, its `ExpirationDate`); then
    `xcrun devicectl device install app` and `xcrun devicectl device process launch
-   --terminate-existing`. It ends by saying the day and hour the install stops opening, in
-   the Mac's own time, and that a run before then may reuse the same profile: the install is
-   renewed by a run on or after that day, when Xcode makes a new profile.
+   --terminate-existing`. It ends by saying which form is on the phone and the day and hour the
+   install stops opening, in the Mac's own time: the install is renewed by a run before then.
 
 It asks nothing and waits for no one. Where the owner has something to do it stops with one
 plain sentence: install Xcode; open it once (licence, first-launch parts); get iOS in Xcode's
@@ -1833,6 +1848,36 @@ guesses" and "Privacy policy" (golden family `pages`), in place of the drawing's
 and "Privacy"; `Files/SitePages.swift` makes their addresses. The line and the button have no drawing: they
 are the page's own grey line and row. The picture is `light-settings-install` (`-tour.install ends`,
 `Tour/TourInstall.swift`), in the map job.
+
+### The widget's proof (lead R39)
+
+Whether a free Apple Account signs an extension and an app group on the owner's phone is not known until
+it is tried. Apple's table "Supported capabilities (iOS)" ticks App Groups for a free account, and an
+extension is no capability. So there is a proof, and no more than that: one Lock Screen widget that shows
+the word Snowlight (`Widget/SnowlightWidget.swift`), with an app group named after the app
+(`Widget/AppGroup.entitlements`). It reads and keeps nothing.
+
+**The app is the same with it and without it.** `project.yml` does not know of it. `project-widget.yml` is
+`project.yml` whole (XcodeGen's `include`) with the extension's target, and adds to the app's own target
+two things: the extension, and the entitlements file with the group. It makes a project of its own,
+`ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.proof` holds all of that line by line, and that
+no file of the kit or the app names the widget. The two projects, made on Linux by XcodeGen 2.46.0 built
+from its source, were compared: every line of the plain one is in the other but for the project's own name.
+
+**`tools/phone.sh` tries it and does without it.** It builds the form with the widget first, in a build
+folder of its own, reads back from what was signed that both the app and the extension have the group, and
+installs it. Whatever goes wrong there, a project that is not made, a build, a signature Apple refuses, an
+install the phone refuses, it says why in one line, shows the lines that say error with the private values
+hidden, and then builds and installs the app alone as if the other had never been. Only two causes end the
+run at once, since the app alone would meet them too: a key this Mac does not let `codesign` use, and a
+locked phone. Its last lines say which form is on the phone: "the app is on the iPhone WITH the widget" or
+"WITHOUT the widget", and why. The extension takes a second of the 10 identifiers a free account can make
+in a week, `<phone app id>.widget`, the same every time.
+
+CI builds both forms unsigned on every push: `project.yml`'s in every job, and this one in the map job
+(`tools/widget-check.sh`: Release for a generic iPhone, the identifiers, the extension's kind and its
+version looked at). A Home Screen size needs a drawing first; what a real widget will show and read is a
+later step.
 
 ## My School, live (route steps 7 and 11)
 

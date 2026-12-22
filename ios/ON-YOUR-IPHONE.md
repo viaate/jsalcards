@@ -44,18 +44,23 @@ Do that, then tell the lead to run it again.
 ## Every 7 days
 
 An app put on a phone with a free Apple Account stops opening 7 days after Xcode made its
-signing profile. That is Apple's rule for free accounts, not a fault. Each time the lead runs
-the script, it says the day it stops. When the app stops opening (on that day or later), plug
-the phone in, unlock it and ask the lead to run the script again: Xcode then makes a new
-profile, good for 7 more days. Running it earlier may leave the day as it was. The choices
-you made in the app stay.
+signing profile. That is Apple's rule for free accounts, not a fault. The app says the day and
+time itself: at the foot of its Settings, and at the top of My School in its last two days. Tap
+"Remind me the day before" in Settings and your phone reminds you once, the evening before.
+
+To renew it, plug the phone in, unlock it and ask the lead to run the script again, before that day
+or after it. Each time, Xcode makes a new profile, good for 7 more days, and the script says the new
+day. (To get one, it moves the old profile of this app, and of no other, into a folder beside it on
+the Mac. It deletes nothing.) Your schools and the choices you made in the app stay.
 
 ## Good to know
 
-- Today the app is its plain first version: its tabs, with no real closings or chances yet.
-  Those come in a later step.
+- The script first tries the app with a small test: a Lock Screen widget that only says Snowlight.
+  If Apple does not sign it for a free account, the script puts the app on the phone without it.
+  Either way the app is the same, and the script says which of the two happened.
 - Apple lets a free Apple Account keep at most three apps like this on one phone at a time,
-  and make at most 10 new app identifiers a week. Snowlight uses one, the same one every time.
+  and make at most 10 new app identifiers a week. Snowlight uses one, and the test widget one more,
+  the same ones every time.
 - After you update the iPhone to a new iOS, it may need pairing again (step 3), and Xcode may
   need an update from the App Store.
 - Your free team (Xcode's name for what signs the app) is saved only on the Mac, in a file

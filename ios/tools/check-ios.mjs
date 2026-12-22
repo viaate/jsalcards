@@ -82,7 +82,10 @@
 //       the one that says this copy of the app stops opening (phone.install);
 //   (h) what keeps an ordinary iPhone upright and still gives the open iPhone Duo its whole inner
 //       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
-//       for the full screen, with which the Duo draws the app scaled (duo.window).
+//       for the full screen, with which the Duo draws the app scaled (duo.window);
+//   (i) the proof of a widget (lead R39): its extension shows the app's name and nothing else, and the
+//       project that builds it adds to the app's own target the extension and one app group alone, so
+//       the app is the same with it and without it (widget.proof).
 //
 // It reads code, not comments. It skips itself and ios/README.md: both must be able to
 // name what is banned. The one exception is the values of (a) above, which it reads
@@ -966,8 +969,35 @@ const FORM_PAGE_URL = /return URL\(string: sitePageAsked \+ name\)/;
 const SITE_PAGES_SITE = 'web/src/app/legal.ts';
 const SITE_PAGES_LIST = /^const PAGES: readonly LegalPageName\[\] = \[([^\]\n]*)\];$/m;
 
+/**
+ * (i) The proof of a widget (rule widget.proof; lead R39, V4 item 7). Its folder holds three files
+ * and no other. Its code imports SwiftUI and WidgetKit, holds two texts, the app's name and the
+ * widget's own, one size, the Lock Screen's, and names nothing that reads or keeps anything. Its one
+ * entitlement is an app group named after the app. project-widget.yml is project.yml whole, with the
+ * extension, and to the app's own target it adds PROOF_APP_LINES and nothing else. project.yml, the
+ * kit and the app name none of it.
+ */
+const WIDGET_DIR = 'ios/Widget/';
+const WIDGET_SWIFT = `${WIDGET_DIR}SnowlightWidget.swift`;
+const WIDGET_GROUP = `${WIDGET_DIR}AppGroup.entitlements`;
+const WIDGET_FILES = new Set([WIDGET_SWIFT, WIDGET_GROUP, `${WIDGET_DIR}Info.plist`]);
+const WIDGET_PROJECT = 'ios/project-widget.yml';
+const WIDGET_WORDS = new Set(['Snowlight', 'snowlight.proof']);
+const WIDGET_IMPORTS = new Set(['SwiftUI', 'WidgetKit']);
+const WIDGET_FAMILIES = /\.supportedFamilies\(\[\.accessoryRectangular\]\)/;
+/** What the group's file holds between its tags, whole. */
+const WIDGET_GROUP_HOLDS = 'com.apple.security.application-groups group.$(SNOWLIGHT_APP_ID)';
+/** project-widget.yml up to the extension's own target, whole but for its comments. */
+const PROOF_APP_LINES = [
+  'include:', '  - project.yml', 'name: SnowlightWithWidget', 'targets:', '  Snowlight:', '    dependencies:', '      - target: SnowlightWidget',
+  '    settings:', '      base:', '        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements', '  SnowlightWidget:',
+];
+const WIDGET_NAMES = /(?<![A-Za-z0-9_])(?:Widget(?:Kit|Center|Bundle|Family)|TimelineProvider|forSecurityApplicationGroupIdentifier)(?![A-Za-z0-9_])/;
+/** What names the proof in a project file. */
+const WIDGET_IN_PROJECT = /widget|application-groups|CODE_SIGN_ENTITLEMENTS/i;
+
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
-const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
+const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'SnowlightWithWidget.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
 
 const RUNNERS = ['ubuntu-24.04', 'macos-26', 'xcode-27'];
 const ACTIONS = ['actions/checkout@v7', 'actions/setup-node@v7', 'actions/upload-artifact@v7'];
@@ -1879,6 +1909,7 @@ function checkTree(files, banned) {
 
   checkIgnored(files, hit);
   checkDuoWindow(files, hit);
+  checkWidget(files, hit);
   checkLocationSentence(files, hit);
   checkAppWords(files, banned, hit);
   checkFamilies(files, hit);
@@ -1981,6 +2012,56 @@ function checkDuoWindow(files, hit) {
   const project = files.get('ios/project.yml');
   if (typeof project === 'string' && withoutComments('ios/project.yml', project).split(ORIENTATION_LINE).length !== 2) {
     hit('duo.window', 'ios/project.yml', 0, `the app's orientation line is not there once: ${ORIENTATION_LINE}`);
+  }
+}
+
+/** (i) Rule widget.proof. */
+function checkWidget(files, hit) {
+  for (const [path, text] of files) {
+    if (path.startsWith(WIDGET_DIR) && !WIDGET_FILES.has(path)) hit('widget.proof', path, 0, `the widget's folder holds ${[...WIDGET_FILES].map((one) => one.slice(WIDGET_DIR.length)).join(', ')} and no other file`);
+    if (path.endsWith('.entitlements') && path !== WIDGET_GROUP) hit('widget.proof', path, 0, 'an entitlements file that is not the one of the widget proof: the app alone asks for none');
+    if (typeof text !== 'string') continue;
+    if (path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP))) {
+      for (const found of matches(readSwift(text).code, WIDGET_NAMES)) hit('widget.proof', path, found.line, `${found.text}: the app names nothing of the widget's, so it is the same with it and without it`);
+    }
+  }
+  const swift = files.get(WIDGET_SWIFT);
+  if (typeof swift === 'string') {
+    const read = readSwift(swift);
+    for (const literal of read.literals) {
+      if (literal.interpolated || !WIDGET_WORDS.has(literal.value)) hit('widget.proof', WIDGET_SWIFT, literal.line, `"${literal.value}": the widget's proof shows the app's name and nothing else`);
+    }
+    for (const found of matches(read.code, /^[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+([^\n]*)$/m)) {
+      if (!WIDGET_IMPORTS.has(found.match[1].trim())) hit('widget.proof', WIDGET_SWIFT, found.line, `import ${found.match[1].trim()}: it imports SwiftUI and WidgetKit alone`);
+    }
+    for (const [pattern, what] of [...CLOCK_ZONE, ...ENVIRONMENT, ...NETWORK, ...VIEW_DEVICE]) {
+      for (const found of matches(read.code, pattern)) hit('widget.proof', WIDGET_SWIFT, found.line, `it reads and keeps nothing: ${what}`);
+    }
+    if (formSpans(read.code, [WIDGET_FAMILIES]).length !== 1 || matches(read.code, /supportedFamilies/).length !== 1) {
+      hit('widget.proof', WIDGET_SWIFT, 0, 'it has one size, the Lock Screen\'s, said once (.supportedFamilies([.accessoryRectangular])): a Home Screen size waits for its drawing');
+    }
+  }
+  const group = files.get(WIDGET_GROUP);
+  if (typeof group === 'string') {
+    const holds = group.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' ');
+    if (holds !== WIDGET_GROUP_HOLDS) hit('widget.proof', WIDGET_GROUP, 0, `it holds '${holds}', not one app group named after the app (${WIDGET_GROUP_HOLDS})`);
+  }
+  const project = files.get(WIDGET_PROJECT);
+  if (typeof project === 'string') {
+    const lines = withoutComments(WIDGET_PROJECT, project).split('\n').map((line) => line.trimEnd()).filter((line) => line !== '');
+    PROOF_APP_LINES.forEach((line, index) => {
+      if (lines[index] !== line) hit('widget.proof', WIDGET_PROJECT, 0, `line ${index + 1} without its comments is '${lines[index] ?? ''}', not '${line}': it adds to the app's own target the extension and its app group alone`);
+    });
+    // After them, the extension's own target to the end: nothing at the depth of a target or above it.
+    for (const line of lines.slice(PROOF_APP_LINES.length)) {
+      if (!line.startsWith('    ')) hit('widget.proof', WIDGET_PROJECT, 0, `'${line.trim()}': a second target, a scheme or a setting of the whole project after the extension's`);
+    }
+  }
+  const plain = files.get('ios/project.yml');
+  if (typeof plain === 'string') {
+    withoutComments('ios/project.yml', plain).split('\n').forEach((line, index) => {
+      if (WIDGET_IN_PROJECT.test(line)) hit('widget.proof', 'ios/project.yml', index + 1, `'${line.trim()}': the app alone names nothing of the widget's proof`);
+    });
   }
 }
 
@@ -2682,6 +2763,7 @@ const MUST_IGNORE = [
   { name: 'Local.xcconfig.new', folder: false },
   { name: 'out', folder: true },
   { name: 'Snowlight.xcodeproj', folder: true },
+  { name: 'SnowlightWithWidget.xcodeproj', folder: true },
 ];
 
 /**
@@ -3066,7 +3148,7 @@ const TEAM_WORD = 'team1';
 /** The phone builds' separate identifier, with ten hex characters of a team's digest. */
 const PHONE_APP_ID_LIKE = ['com.snowlightmap.phone', '0a'.repeat(5)].join('.');
 /** A clean ios/.gitignore, which each of its samples changes in one way. */
-const IGNORE_CLEAN = 'Snowlight.xcodeproj/\nout/\nLocal.xcconfig*\n';
+const IGNORE_CLEAN = 'Snowlight.xcodeproj/\nSnowlightWithWidget.xcodeproj/\nout/\nLocal.xcconfig*\n';
 /** M6's files of the self-test: the app's settings file, the phone script, the owner's guide. */
 const APP_CONFIG = 'ios/App.xcconfig';
 const PHONE_SCRIPT = 'ios/tools/phone.sh';
@@ -3405,6 +3487,10 @@ const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  C
 /** Shell/Shown.swift, with the one share sheet. */
 const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\n';
 /** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
+/** The clean files of the widget's proof. */
+const WIDGET_SWIFT_CLEAN = 'import SwiftUI\nimport WidgetKit\n\n@main\nstruct SnowlightWidget: Widget {\n    var body: some WidgetConfiguration {\n        StaticConfiguration(kind: "snowlight.proof", provider: NameProvider()) { _ in\n            Text(verbatim: "Snowlight")\n        }\n        .supportedFamilies([.accessoryRectangular])\n    }\n}\nlet entry = NameEntry(date: Date.distantPast)\n';
+const WIDGET_GROUP_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n\t</array>\n</dict>\n</plist>\n';
+const WIDGET_PROJECT_CLEAN = `# the proof\n${PROOF_APP_LINES.join('\n')}\n    type: app-extension\n    settings:\n      base:\n        PRODUCT_NAME: SnowlightWidget\n`;
 /** The clean Shell/ThisInstall.swift, each of whose forms a sample breaks. */
 const THIS_INSTALL_CLEAN = [
   'import Combine', 'import Foundation', 'import SnowlightCore', 'import UserNotifications', '@MainActor', 'final class ThisInstall: ObservableObject {',
@@ -3498,6 +3584,9 @@ const CLEAN = new Map([
   [PHONE_LOCATION, LOCATION_CLEAN],
   [PHONE_SETTINGS, SETTINGS_CLEAN],
   [THIS_INSTALL, THIS_INSTALL_CLEAN],
+  [WIDGET_SWIFT, WIDGET_SWIFT_CLEAN],
+  [WIDGET_GROUP, WIDGET_GROUP_CLEAN],
+  [WIDGET_PROJECT, WIDGET_PROJECT_CLEAN],
   // The one view file that knows the phone: its two names and ProcessInfo.
   [THIS_PHONE, 'import Foundation\nimport SnowlightCore\nenum ThisPhone {\n    static let hasOuterScreen: Bool = PhoneModel.hasOuterScreen(machine: ThisPhone.modelBytes())\n    private static func modelBytes() -> [UInt8] {\n        #if targetEnvironment(simulator)\n        guard let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] else {\n            return []\n        }\n        return Array(model.utf8)\n        #else\n        var size = 0\n        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0 else {\n            return []\n        }\n        var bytes = [UInt8](repeating: 0, count: size)\n        _ = sysctlbyname("hw.machine", &bytes, &size, nil, 0)\n        return bytes\n        #endif\n    }\n}\n'],
   // (g) The map engine: the kit's manifest with the pinned line; MapLibre imported and its
@@ -4026,6 +4115,31 @@ SAMPLES.push(
   { name: 'no sentence for location in project.yml', rules: ['map.location'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${LOCATION_SENTENCE}\n`, '')]], says: 'is there 0 times' },
 );
 
+// (i) The widget's proof (rule widget.proof; lead R39).
+for (const [name, path, clean, old, made, says] of [
+  ['a status in the widget', WIDGET_SWIFT, WIDGET_SWIFT_CLEAN, 'verbatim: "Snowlight"', 'verbatim: "Closed today"', "shows the app's name and nothing else"],
+  ['a value put into its text', WIDGET_SWIFT, WIDGET_SWIFT_CLEAN, 'verbatim: "Snowlight"', 'verbatim: "Snowlight \\(entry.date)"', "shows the app's name and nothing else"],
+  ['the core imported by the widget', WIDGET_SWIFT, WIDGET_SWIFT_CLEAN, 'import WidgetKit\n', 'import WidgetKit\nimport SnowlightCore\n', 'import SnowlightCore'],
+  ['a request made by the widget', WIDGET_SWIFT, WIDGET_SWIFT_CLEAN, 'let entry', 'let session = URLSession.shared\nlet entry', 'URLSession'],
+  ['the group read by the widget', WIDGET_SWIFT, WIDGET_SWIFT_CLEAN, 'let entry', 'let kept = UserDefaults.standard\nlet entry', 'reads and keeps nothing'],
+  ['the clock read by the widget', WIDGET_SWIFT, WIDGET_SWIFT_CLEAN, 'Date.distantPast', 'Date()', 'reads and keeps nothing'],
+  ['a Home Screen size', WIDGET_SWIFT, WIDGET_SWIFT_CLEAN, '[.accessoryRectangular]', '[.accessoryRectangular, .systemSmall]', 'waits for its drawing'],
+  ['another app group', WIDGET_GROUP, WIDGET_GROUP_CLEAN, 'group.$(SNOWLIGHT_APP_ID)', 'group.com.example.shared', 'not one app group named after the app'],
+  ['a second entitlement', WIDGET_GROUP, WIDGET_GROUP_CLEAN, '</dict>', '\t<key>aps-environment</key>\n\t<string>development</string>\n</dict>', 'not one app group named after the app'],
+  ["another setting for the app's own target", WIDGET_PROJECT, WIDGET_PROJECT_CLEAN, '  SnowlightWidget:\n', '        SWIFT_ACTIVE_COMPILATION_CONDITIONS: WIDGET\n  SnowlightWidget:\n', "adds to the app's own target"],
+  ["another dependency of the app's own target", WIDGET_PROJECT, WIDGET_PROJECT_CLEAN, '      - target: SnowlightWidget\n', '      - target: SnowlightWidget\n      - package: SnowlightKit\n', "adds to the app's own target"],
+  ['a setting of the whole project', WIDGET_PROJECT, WIDGET_PROJECT_CLEAN, '        PRODUCT_NAME: SnowlightWidget\n', '        PRODUCT_NAME: SnowlightWidget\nsettings:\n  SWIFT_VERSION: "6.0"\n', 'a setting of the whole project'],
+  ["the app's entitlements in project.yml", PROJECT, PROJECT_CLEAN, 'settings:\n', 'settings:\n  CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements\n', 'the app alone names nothing'],
+]) {
+  if (!clean.includes(old)) throw new Error(`check-ios: the clean sample of ${path} has no "${old}"`);
+  SAMPLES.push({ name, rules: ['widget.proof'], says, files: [[path, clean.replace(old, () => made)]] });
+}
+SAMPLES.push(
+  { name: "another file in the widget's folder", rules: ['widget.proof'], files: [[`${WIDGET_DIR}Closings.swift`, 'import SwiftUI\n']] },
+  { name: 'an entitlements file of the app alone', rules: ['widget.proof'], files: [['ios/App/Snowlight.entitlements', WIDGET_GROUP_CLEAN]] },
+  { name: 'the widget told to draw again by a view', rules: ['widget.proof'], files: [[VIEW, 'import SwiftUI\nimport WidgetKit\nfunc again() {\n    WidgetCenter.shared.reloadAllTimelines()\n}\n']] },
+);
+
 // (g) The profile inside the app and the one notice (rule phone.install; lead R39): each form of
 // Shell/ThisInstall.swift broken, then the same asked for anywhere else.
 const install = (old, made) => {
@@ -4298,7 +4412,7 @@ const RULES = [
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window', 'widget.proof',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept',
 ];
 

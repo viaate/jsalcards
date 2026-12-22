@@ -8,6 +8,7 @@
 #   bash ios/tools/phone.sh --open           make the project and open it in Xcode (no phone needed)
 #   bash ios/tools/phone.sh --geometry       Debug, started as the tour starts it: its measures
 #   bash ios/tools/phone.sh --prove-include  CI: the path of the settings file, unsigned, no phone
+#   add --no-widget to an install            leave the widget's proof out from the start
 #   add --dry-run to any of the first five   say every command it would run, and run none
 #
 # It asks nothing and waits for no one, so it can run in a Remote Control session on the Mac.
@@ -20,7 +21,16 @@
 # built under a separate identifier, com.snowlightmap.phone.<ten hex characters of the team's
 # sha256>, so the real one (com.snowlightmap.app) is never signed by a free Apple Account; it
 # checks that twice before anything reaches the phone. A free Apple Account's install stops
-# opening when its profile ends, 7 days after Xcode made it; the script says the day.
+# opening when its profile ends, 7 days after Xcode made it; the script says the day. Xcode keeps
+# the profile on the Mac and would sign with it again, and the day would stay where it was: so an
+# install first moves this app's own cached profile, and no other, into a dated folder beside
+# Xcode's (it deletes nothing, and puts it back where the app does not reach the phone).
+#
+# The app goes on the phone in one of two forms: with the proof of a widget in it, an extension that
+# shows the app's name and an app group (project-widget.yml, Widget/), or alone (project.yml). The one
+# with it is tried first. Where it does not build, does not sign or does not install, the app alone is
+# built and installed as if the other had never been: nothing of the widget's can keep the app off the
+# phone. One line at the end says which of the two is on it.
 #
 # Exit status: 0 the app is on the phone and started (or, with --check, --open, --dry-run and
 # --prove-include, all went as said); 1 stopped, with the sentence that says what to do; 2 an
@@ -51,22 +61,25 @@ PROJECT=ios/Snowlight.xcodeproj
 REAL_ID=com.snowlightmap.app
 PHONE_PREFIX=com.snowlightmap.phone
 PROOF_ID=$PHONE_PREFIX.proof
+WIDGET_PROJECT=ios/SnowlightWithWidget.xcodeproj
 TEAM_FORM='^[A-Z0-9]{10}$'
 ID_FORM='^com\.snowlightmap\.phone\.[a-z0-9]+$'
 
 CONFIG=Release
 MODE=install
 DRY=0
+WIDGET=1
 for arg in ${1+"$@"}; do
   case "$arg" in
     --debug) CONFIG=Debug ;;
     --release) CONFIG=Release ;;
     --dry-run) DRY=1 ;;
+    --no-widget) WIDGET=0 ;;
     --check) MODE=check ;;
     --open) MODE=open ;;
     --geometry) MODE=geometry ;;
     --prove-include) MODE=prove ;;
-    -h|--help) sed -n '2,11p' "$ROOT/ios/tools/phone.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$ROOT/ios/tools/phone.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "phone: no such option: $arg (--help lists them)" >&2; exit 2 ;;
   esac
 done
@@ -86,9 +99,16 @@ PHONE_ID=""
 UDID=""
 DEVICE_ID=""
 DEVICE_NAME=""
+# This app's own profiles moved out of Xcode's folder by this run, "from<tab>to" a line; and
+# whether the app has reached the phone since, after which they stay where they were moved.
+MOVED=""
+INSTALLED=0
+TAB=$(printf '\t')
 # The derived data: CI's own folder when there is one (the app job's packages are resolved there).
 DD=${RUNNER_TEMP:+$RUNNER_TEMP/dd}
 DD=${DD:-$WORK/dd}
+# The packages, one copy for both forms of the app: Xcode's own place for them beside the app's build.
+PACKAGES="$DD/SourcePackages"
 
 # The private folder (Xcode's settings, the device list, the profile), made on first use in
 # the Mac's own temporary space; the throwaway settings file of the proof; the app's console
@@ -99,9 +119,22 @@ PROVE_LOCAL=0
 CONSOLE_PID=""
 cleanup() {
   if [ -n "$CONSOLE_PID" ]; then kill "$CONSOLE_PID" 2>/dev/null || true; fi
+  if [ "$INSTALLED" = 0 ]; then put_back; fi
   if [ "$PRIVATE_MADE" = 1 ]; then rm -rf "$PRIVATE"; fi
   if [ "$PROVE_LOCAL" = 1 ]; then rm -f "$LOCAL"; fi
   if [ "$DRY" = 0 ]; then rm -f "$WORK/Local.xcconfig.new"; fi
+}
+# put_back: this app's own profiles, moved aside by this run, back where Xcode had them. One whose
+# place is taken again stays where it is: nothing is written over.
+put_back() {
+  local from="" to=""
+  if [ -z "$MOVED" ]; then return 0; fi
+  while IFS=$TAB read -r from to; do
+    if [ -n "$to" ] && [ -f "$to" ] && [ ! -e "$from" ]; then mv "$to" "$from" || true; fi
+  done <<EOF
+$MOVED
+EOF
+  MOVED=""
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
@@ -125,6 +158,10 @@ UNLOCK="Unlock the iPhone and keep it unlocked while this runs, then run this ag
 BUSY="Keep the iPhone plugged in and unlocked and wait about 5 minutes while the Mac gets it ready, then run this again."
 TRUST_DEVELOPER="On the iPhone, open Settings > General > VPN & Device Management, tap your Apple Account under Developer App, tap Trust and Trust again"
 UPDATE_XCODE="open the App Store on the Mac, click Updates and update Xcode, open it once, then run this again."
+# The words of a build's log that say no profile could be had for the app, so an older one may do.
+PROFILE_WORDS='No Accounts|No account for team|session has expired|account.*expired|sign in with your Apple|provisioning profile|No profiles for|communication with Apple|network connection|request timed out'
+# The words of a log that say this Mac's key could not be used, whatever is signed with it.
+KEYCHAIN_WORDS='errSecInternalComponent|User interaction is not allowed|keychain is locked|unable to access the keychain'
 # The words of a log that say the phone was locked, or that its developer is not trusted yet.
 LOCKED_WORDS='device is locked|device was locked|passcode protected|unlock the device|could not be, unlocked|= Locked'
 UNTRUSTED_WORDS='explicitly trusted|Untrusted Developer|profile has not been'
@@ -196,8 +233,8 @@ private() {
 # redact: stdin to stdout with the private values hidden: the team, the separate identifier,
 # the phone's ids and name, the Mac's home folder and user name; any device's UDID,
 # CoreDevice id, name, ECID or serial number; emails; and the person's name in a signing
-# identity or a personal team's name. The hex forms are spelled out, not counted, so every
-# awk reads them (no {n} interval).
+# identity or a personal team's name, which Xcode also writes as: teams, including "<name>". The
+# hex forms are spelled out, not counted, so every awk reads them (no {n} interval).
 redact() {
   # The right single quote of a device's name (<Name>’s iPhone) is meant (SC1112).
   # shellcheck disable=SC1112
@@ -241,6 +278,7 @@ redact() {
       gsub(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z]+/, "<email>", line)
       gsub(/(Apple Development|iPhone Developer|Apple Distribution|Mac Developer): [^")]*/, "<signing identity>", line)
       gsub(/[^"]*\(Personal Team\)/, "<name> (Personal Team)", line)
+      gsub(/[Tt]eams?,? (including )?"[^"]*"/, "team \"<name>\"", line)
       print line
     }'
 }
@@ -284,7 +322,7 @@ explain() {
   if grep -qiE 'No Accounts|No account for team|Signing for "Snowlight" requires a development team|sign in with your Apple (ID|Account)|session has expired|account.*expired' "$log"; then
     stop "$SIGN_IN"
   fi
-  if grep -qiE 'errSecInternalComponent|User interaction is not allowed|keychain is locked|unable to access the keychain' "$log"; then
+  if grep -qiE "$KEYCHAIN_WORDS" "$log"; then
     stop "Log in to the Mac's own desktop (its screen, or Screen Sharing) and run this from Terminal there, not over SSH; if a box asks to let codesign use a key, type the Mac's password and click Always Allow."
   fi
   if grep -qiE 'maximum App ID limit|App ID limit' "$log"; then
@@ -636,22 +674,27 @@ generate() {
   run "$tools/xcodegen/bin/xcodegen" generate --spec ios/project.yml
 }
 
-# settings <file> [build settings...]: the identifier, the team and the signing style Xcode
+# settings <file> [build settings...]: read_settings, stopping where Xcode does not answer.
+settings() {
+  read_settings "$@" || explain "$1"
+}
+
+# read_settings <file> [build settings...]: the identifier, the team and the signing style Xcode
 # itself will build the app with for a phone, read back from -showBuildSettings into ID_SEEN,
 # TEAM_SEEN and STYLE_SEEN. The build settings given (the proof's CODE_SIGNING_ALLOWED=NO)
 # go on its command line, as a build's would.
 ID_SEEN=""
 TEAM_SEEN=""
 STYLE_SEEN=""
-settings() {
+read_settings() {
   local out=$1 line="" key="" value="" target=""
   shift
   ID_SEEN=""
   TEAM_SEEN=""
   STYLE_SEEN=""
   if ! logged "$out" xcodebuild -showBuildSettings -project "$PROJECT" -scheme Snowlight \
-      -configuration "$CONFIG" -sdk iphoneos -derivedDataPath "$DD" ${1+"$@"}; then
-    explain "$out"
+      -configuration "$CONFIG" -sdk iphoneos -derivedDataPath "$DD" -clonedSourcePackagesDirPath "$PACKAGES" ${1+"$@"}; then
+    return 1
   fi
   if [ "$DRY" = 1 ]; then return 0; fi
   while IFS= read -r line || [ -n "$line" ]; do
@@ -688,27 +731,155 @@ check_settings() {
 # set_or_empty <value>: whether a team was given, never the team itself.
 set_or_empty() { if [ -n "$1" ]; then printf 'set'; else printf 'empty'; fi; }
 
+# --- The cached profile ----------------------------------------------------------------------
+
+# profile_app <profile>: the identifier of the app a profile is for, with the team before it, as the
+# profile's own entitlements say it; empty where it does not read. Read in the private folder and
+# deleted at once.
+profile_app() {
+  local plist="$PRIVATE/cached.plist"
+  rm -f "$plist"
+  if security cms -D -i "$1" -o "$plist" </dev/null >/dev/null 2>&1; then
+    plutil -extract Entitlements.application-identifier raw -o - "$plist" 2>/dev/null || true
+  fi
+  rm -f "$plist"
+}
+
+# fresh_profile: moves this app's own cached profiles into a dated folder beside Xcode's, so that
+# Xcode makes a new one, good for a whole 7 days. This app's own are those whose identifier is the
+# team and the separate identifier, letter for letter; every other profile stays where it is, one for
+# any app (*) too. The two places are Xcode 16's and later, and the one before it.
+fresh_profile() {
+  local place="" file="" app="" stamp="" aside="" to="" count=0
+  stamp=$(date '+%Y-%m-%d %H.%M.%S')
+  private
+  for place in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+    aside="$place moved by Snowlight/$stamp"
+    note "in '$place', move each profile that is for <team>.$PHONE_ID (security cms -D, then plutil, say so), and no other, into '$aside'"
+    if [ "$DRY" = 1 ] || [ ! -d "$place" ]; then continue; fi
+    count=0
+    for file in "$place"/*.mobileprovision; do
+      if [ ! -f "$file" ] || [ -L "$file" ]; then continue; fi
+      app=$(profile_app "$file")
+      if [ "$app" != "$TEAM.$PHONE_ID" ]; then continue; fi
+      to="$aside/${file##*/}"
+      if ! mkdir -p "$aside" || [ -e "$to" ] || ! mv "$file" "$to"; then
+        say "note: this app's cached profile could not be moved aside, so the day this install stops opening may stay as it was."
+        continue
+      fi
+      MOVED="$MOVED$file$TAB$to
+"
+      count=$((count + 1))
+    done
+    if [ "$count" -gt 0 ]; then
+      say "moved this app's own cached profile ($count) aside, so Xcode makes a new one for 7 days: $(hide "$aside")"
+    fi
+  done
+  if [ "$DRY" = 0 ] && [ -z "$MOVED" ]; then say "Xcode holds no cached profile of this app: it makes one."; fi
+}
+
 # --- Build, install, start -------------------------------------------------------------------
 
 # The day the install stops opening: the end of the profile Xcode put in the app, in the
-# Mac's own time, or empty when it cannot be read.
+# Mac's own time, or empty when it cannot be read; and whether that is a new profile's, 6 days off
+# or more (a new one has 7).
 EXPIRES=""
+FRESH=1
 expiry() {
   local app=$1 profile="" end="" secs=""
   private
   profile="$PRIVATE/profile.plist"
   EXPIRES=""
+  FRESH=1
   if logged "$WORK/profile.txt" security cms -D -i "$app/embedded.mobileprovision" -o "$profile"; then
     end=$(ask '<the day its profile ends>' plutil -extract ExpirationDate raw -o - "$profile" || true)
   fi
   if [ "$DRY" = 1 ]; then return 0; fi
   rm -f "$profile"
   secs=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%SZ' "$end" '+%s' 2>/dev/null || true)
-  if [ -n "$secs" ]; then EXPIRES=$(date -r "$secs" '+%A %B %e at %H:%M' 2>/dev/null | tr -s ' ' || true); fi
+  if [ -n "$secs" ]; then
+    EXPIRES=$(date -r "$secs" '+%A %B %e at %H:%M' 2>/dev/null | tr -s ' ' || true)
+    if [ $((secs - $(date '+%s'))) -lt $((6 * 86400)) ]; then FRESH=0; fi
+  fi
 }
 
-# build_install: the build for the phone, the pin, the identifier and the profile's end read
-# from the built app, then the install.
+# build_app <log>: the build for the phone, signed by Xcode with the free team.
+build_app() {
+  logged "$1" xcodebuild build -project "$PROJECT" -scheme Snowlight \
+    -configuration "$CONFIG" -destination "platform=iOS,id=$UDID" -derivedDataPath "$DD" -clonedSourcePackagesDirPath "$PACKAGES" \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration
+}
+
+# with_widget: the app with the widget's proof in it, built, looked at and installed. 0 where it is on
+# the phone. 1 where it is not, for whatever reason, said in WHY; it stops for nothing but a key this
+# Mac does not let codesign use and a phone that is locked, which the app alone would meet too. Its
+# project, its build folder and its logs are its own (PROJECT and DD below reach what it calls), so
+# what it leaves behind is no part of the app built alone.
+WHY=""
+with_widget() {
+  local PROJECT=$WIDGET_PROJECT DD="$WORK/dd-widget" log="$WORK/build-widget.log" appex="" built="" private_text=""
+  WHY=""
+  if ! logged "$WORK/generate-widget.txt" "$WORK/xcodegen/xcodegen/bin/xcodegen" generate --spec ios/project-widget.yml; then
+    WHY="its project could not be made ($WORK/generate-widget.txt)"
+    return 1
+  fi
+  if ! read_settings "$WORK/settings-widget.txt"; then
+    WHY="Xcode does not read its project ($WORK/settings-widget.txt)"
+    return 1
+  fi
+  if [ "$DRY" = 0 ] && { [ "$ID_SEEN" != "$PHONE_ID" ] || [ "$TEAM_SEEN" != "$TEAM" ]; }; then
+    WHY="its project does not take $LOCAL"
+    return 1
+  fi
+  if ! build_app "$log"; then
+    if grep -qiE "$KEYCHAIN_WORDS" "$log"; then explain "$log"; fi
+    WHY="Xcode did not build or sign it ($log)"
+    grep -iE 'error:' "$log" | sort -u | head -4 | redact || true
+    return 1
+  fi
+  if ! logged "$WORK/pin-widget.txt" pin_check "$PACKAGES"; then
+    WHY="the map engine's package beside it is not the pinned one ($WORK/pin-widget.txt)"
+    return 1
+  fi
+  APP="$DD/Build/Products/$CONFIG-iphoneos/Snowlight.app"
+  appex="$APP/PlugIns/SnowlightWidget.appex"
+  built=$(ask "$PHONE_ID" plutil -extract CFBundleIdentifier raw -o - "$APP/Info.plist" || true)
+  if [ "$DRY" = 0 ] && [ "$built" != "$PHONE_ID" ]; then
+    WHY="the app built with it has another identifier"
+    return 1
+  fi
+  built=$(ask "$PHONE_ID.widget" plutil -extract CFBundleIdentifier raw -o - "$appex/Info.plist" || true)
+  if [ "$DRY" = 0 ] && [ "$built" != "$PHONE_ID.widget" ]; then
+    WHY="it is not in the app that was built, or has another identifier"
+    return 1
+  fi
+  # The app group is half of what is to be proved: it is read back from what was signed.
+  private
+  private_text="$PRIVATE/signed.plist"
+  for built in "$APP" "$appex"; do
+    if ! logged "$WORK/signed.txt" codesign -d --entitlements "$private_text" --xml "$built" \
+        || { [ "$DRY" = 0 ] && ! grep -qF "<string>group.$PHONE_ID</string>" "$private_text"; }; then
+      if [ "$DRY" = 0 ]; then rm -f "$private_text"; fi
+      WHY="it was signed without its app group"
+      return 1
+    fi
+    if [ "$DRY" = 0 ]; then rm -f "$private_text"; fi
+  done
+  expiry "$APP"
+  if ! logged "$WORK/install-widget.txt" xcrun devicectl device install app --device "$DEVICE_ID" "$APP"; then
+    if grep -qiE "$LOCKED_WORDS" "$WORK/install-widget.txt"; then explain "$WORK/install-widget.txt"; fi
+    WHY="the iPhone did not take it ($WORK/install-widget.txt)"
+    grep -iE 'error|reason' "$WORK/install-widget.txt" | sort -u | head -4 | redact || true
+    return 1
+  fi
+}
+
+# FORM: which of the two forms is on the phone, the one plain line that says so.
+FORM=""
+
+# build_install: this app's cached profile moved aside; the app with the widget's proof tried; and
+# where that did not come to the phone, the app alone: the build for the phone, the pin, the
+# identifier and the profile's end read from the built app, then the install.
 APP=""
 build_install() {
   xcode
@@ -717,15 +888,33 @@ build_install() {
   generate
   check_settings "nothing was built"
   if [ "$DRY" = 0 ]; then
-    say "building $CONFIG for the phone: about 10 minutes the first time (the map engine is fetched), a few after. The raw log: $WORK/build.log."
+    say "building $CONFIG for the phone: about 10 minutes the first time (the map engine is fetched), a few after; as long again where the widget's proof has to be left out. The raw logs: $WORK/build-widget.log and $WORK/build.log."
     say "if the Mac's screen asks to let codesign use a key, the owner types the Mac's password there and clicks Always Allow."
   fi
-  if ! logged "$WORK/build.log" xcodebuild build -project "$PROJECT" -scheme Snowlight \
-      -configuration "$CONFIG" -destination "platform=iOS,id=$UDID" -derivedDataPath "$DD" \
-      -allowProvisioningUpdates -allowProvisioningDeviceRegistration; then
-    explain "$WORK/build.log"
+  fresh_profile
+  if [ "$WIDGET" = 1 ]; then
+    if with_widget; then
+      INSTALLED=1
+      FORM="the app is on the iPhone WITH the widget: Apple signed it and its app group. It shows the name Snowlight and nothing else: hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
+      if [ "$DRY" = 0 ]; then return 0; fi
+      note "had that form not been built, signed or installed, the app alone would be, as follows"
+      INSTALLED=0
+    else
+      say "the widget is left out: $(hide "$WHY"). Building the app alone."
+      FORM="the app is on the iPhone WITHOUT the widget: $(hide "$WHY"). The app itself is the same."
+    fi
+  else
+    FORM="the app is on the iPhone without the widget, as --no-widget asks."
   fi
-  if ! logged "$WORK/pin.txt" pin_check "$DD/SourcePackages"; then
+  if ! build_app "$WORK/build.log"; then
+    # No new profile could be had (Apple not reached, the account's session over). The one that was
+    # moved aside may have days left: the new version of the app goes on the phone with it.
+    if [ -z "$MOVED" ] || ! grep -qiE "$PROFILE_WORDS" "$WORK/build.log"; then explain "$WORK/build.log"; fi
+    put_back
+    say "Xcode got no new profile: the one moved aside is back in its place, and the app is built with it."
+    if ! build_app "$WORK/build.log"; then explain "$WORK/build.log"; fi
+  fi
+  if ! logged "$WORK/pin.txt" pin_check "$PACKAGES"; then
     sed 's/^::error:://' "$WORK/pin.txt" | while IFS= read -r line; do printf '%s\n' "$(hide "$line")"; done
     stop "The map engine's package is not the pinned one (tools/pin.sh), so nothing was installed: ask the lead."
   fi
@@ -739,16 +928,21 @@ build_install() {
   if ! logged "$WORK/install.txt" xcrun devicectl device install app --device "$DEVICE_ID" "$APP"; then
     explain "$WORK/install.txt"
   fi
+  INSTALLED=1
 }
 
-# ending: the day the install stops opening, and how it is renewed.
+# ending: which form is on the phone, the day the install stops opening, and how it is renewed.
 ending() {
+  say "$FORM"
   if [ -n "$EXPIRES" ]; then
     say "a free Apple Account's install stops opening when its profile ends: $EXPIRES (this Mac's time)."
   else
     say "a free Apple Account's install stops opening 7 days after Xcode made its profile (its end could not be read from the app)."
   fi
-  say "a run before that day may reuse the same profile and leave the day as it is; on or after it, plug the phone in, unlock it and run this again: Xcode then makes a new profile, for 7 days more."
+  if [ "$FRESH" = 0 ]; then
+    say "that is less than 7 days off: Xcode signed with a profile it already had. Run this again before that day."
+  fi
+  say "each run asks Xcode for a new profile, for 7 days from then: before that day, plug the phone in, unlock it and run this again."
 }
 
 # not_started <log>: the app is on the phone and did not start. Where the cause is the

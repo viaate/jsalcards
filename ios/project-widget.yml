@@ -1,0 +1,37 @@
+# The app with the proof of a widget in it (lead R39, V4 item 7): project.yml whole, and what the
+# proof needs on top of it, the extension (Widget/) and one app group for it and the app. XcodeGen
+# makes ios/SnowlightWithWidget.xcodeproj of it, beside project.yml's own ios/Snowlight.xcodeproj,
+# which it does not touch.
+#
+# project.yml never names this file, the extension or the group, so the app everyone builds is the
+# same with it and without it. tools/phone.sh tries this one first and puts the app on the phone
+# without it where Apple does not sign it; CI builds both, unsigned (tools/widget-check.sh), and
+# checks that nothing else of the app differs.
+include:
+  - project.yml
+name: SnowlightWithWidget
+targets:
+  Snowlight:
+    dependencies:
+      - target: SnowlightWidget
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements
+  SnowlightWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget/SnowlightWidget.swift
+    configFiles:
+      Debug: App.xcconfig
+      Release: App.xcconfig
+    settings:
+      base:
+        # An extension's identifier begins with its app's (App.xcconfig gives that).
+        PRODUCT_BUNDLE_IDENTIFIER: $(SNOWLIGHT_APP_ID).widget
+        PRODUCT_NAME: SnowlightWidget
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: Widget/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Snowlight
+        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
