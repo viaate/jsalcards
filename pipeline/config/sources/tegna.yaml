@@ -55,7 +55,8 @@ platform:
     with the TEGNA rows of https://www.nexstar.tv/stations/ (first-hand check 2026-09-26, docs/research/firsthand/nexstar-tegna-scripps.md);
     WTIC/WCCT and WFMY are on tegna.com only and are included. One registry entry per website (50 sites,
     67 full-power call signs). Every site serves https://www.{site}/closings rendered on the server with
-    the TEGNA closings module (read with the tegna adapter), except KGW, whose page frames the FlashAlert
+    the TEGNA closings module (read with the tegna adapter; in all 46 pages read on 2026-12-22 its classes
+    begin with old-closings, the template of December 2026), except KGW, whose page frames the FlashAlert
     Newswire report on content.kgw.com. KMSB/KTTU (Tucson) publish on kold.com, a Gray site already registered
     as gray-kold. WWL and KIII have no closings list the pipeline can read: their /closings pages held
     the module, empty, in every capture read (WWL on the Hurricane Sally and Ida days too), and now redirect,

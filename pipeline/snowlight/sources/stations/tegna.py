@@ -29,6 +29,36 @@ Variants this adapter reads (the ``variant`` of each listing):
     and the module may be cached apart). A page that repeats the module (WHAS on
     2021-02-11 held it twice, 149 rows each) is read from the first.
 
+``tegna-old-closings-module``
+    The same module in the template the sites moved to in December 2026 (all 46 station
+    pages read on 2026-12-22, 42 of them empty), which writes ``old-`` before the names
+    of the template's modules and classes::
+
+        <div data-module="old-closings" class="old-closings">
+          <div class="old-closings__sponsor">...</div>
+          <a class="old-closings__weather-link" href="/weather/alerts">View Weather ...</a>
+          <div class="old-closings__search">...</div>
+          <ul class="old-closings__list">
+            <li class="old-closings__item">
+              <span class="old-closings__title">Example Valley Schools</span>
+              <span class="old-closings__body">Closed Wednesday</span>
+            </li> ...
+          </ul>
+          <p class="old-closings__no-results">No results found containing "".</p>
+        </div>
+
+    Read as ``tegna-closings-module`` is, each class under its new name: the same sentence
+    in ``<p class="old-closings__error">`` with no list is the empty state (the weather
+    link, the search box and the no-results line are then left out), and the "All Alerts"
+    box (``old-all-alerts__link``) gives the declared count. The rows are in the page
+    itself, as before: no page held a second closings module or named another address
+    for its list. The pages' script list also names modules with no ``old-`` (``header``,
+    ``grid``), so a new ``closings`` module may come. A page that holds both is read only
+    when both say the same, and is refused when they differ or the new one is in no known
+    shape: none has been seen, so nothing says which of the two is current. A page that
+    repeats the module is read from the first, unless one of them is in no known shape:
+    it is then refused, whatever the others say.
+
 ``tegna-closings-grid``
     The same module in the template of 2018 to 2020 (archived captures of WUSA,
     WCSH, WFMY, WHAS, KREM, KING and WVEC), inside a grid cell that carries the
@@ -180,12 +210,24 @@ EMPTY_SENTENCE = "No delays or closings."
 LEGACY_EMPTY_SENTENCE = "There are no closings in this category."
 _LEGACY = re.compile(r"<div\s+class=\"closings-wrapper\s+mod-wrapper\"\s*>", re.IGNORECASE)
 _MODULE = re.compile(r"<div\s+data-module=\"closings\"\s+class=\"closings\"\s*>", re.IGNORECASE)
+_OLD_MODULE = re.compile(
+    r"<div\s+data-module=\"old-closings\"\s+class=\"old-closings\"\s*>", re.IGNORECASE
+)
+_ANY_OLD_MODULE = re.compile(r"<\w+\b[^<>]*\sdata-module=\"old-closings\"", re.IGNORECASE)
+_ANY_MODULE = re.compile(r"<\w+\b[^<>]*\sdata-module=\"closings\"", re.IGNORECASE)
+"""An element that carries either module's name, whatever its tag, class and attribute
+order: an old module in no known shape is refused, not passed over for another."""
 _GRID = re.compile(
     r"<div\s+class=\"grid__module\b[^\"]*\"[^>]*\sdata-module=\"closings\"[^>]*>", re.IGNORECASE
 )
 _RAW_HTML = re.compile(r"<div\s+class=\"raw-html\"\s*>", re.IGNORECASE)
 _COUNT = re.compile(
     r"<a\s+class=\"all-alerts__link\"\s+href=\"/closings\"[^>]*>\s*Closures/Delays\s*\((\d+)\)\s*</a>",
+    re.IGNORECASE,
+)
+_OLD_COUNT = re.compile(
+    r"<a\s+class=\"old-all-alerts__link\"\s+href=\"/closings\"[^>]*>"
+    r"\s*Closures/Delays\s*\((\d+)\)\s*</a>",
     re.IGNORECASE,
 )
 _COUNT_ITEM = re.compile(
@@ -226,16 +268,16 @@ def _classes(node: Node) -> list[str]:
     return (node.attributes.get("class") or "").split()
 
 
-def _item_row(item: Node, heading: str | None) -> ParsedRow | None:
+def _item_row(item: Node, heading: str | None, block: str) -> ParsedRow | None:
     name = ""
     status: str | None = None
     extra: dict[str, JsonScalar] = {}
     # css("*") is the item itself, then its descendants in document order.
     for node in item.css("*")[1:]:
         for cls in _classes(node):
-            if not cls.startswith("closings__"):
+            if not cls.startswith(f"{block}__"):
                 continue
-            part = cls.removeprefix("closings__")
+            part = cls.removeprefix(f"{block}__")
             if part == "title":
                 name = node_text(node)
             elif part == "body":
@@ -243,7 +285,7 @@ def _item_row(item: Node, heading: str | None) -> ParsedRow | None:
             elif part not in _KNOWN:
                 extra[part] = node_text(node)
     if status is None:
-        raise ShapeError(f"closing {name!r} has no closings__body status")
+        raise ShapeError(f"closing {name!r} has no {block}__body status")
     if heading is not None:
         extra["heading"] = heading
     if not name:
@@ -251,26 +293,32 @@ def _item_row(item: Node, heading: str | None) -> ParsedRow | None:
     return ParsedRow(name=name, status=status, extra=extra)
 
 
-def _read_module(module: Node, variant: str, declared: int | None) -> Listing:
-    """Read a ``div.closings`` module: its items in page order under their headings."""
+def _read_module(
+    module: Node, variant: str, declared: int | None, block: str = "closings"
+) -> Listing:
+    """Read a closings module: its items in page order under their headings.
+
+    ``block`` is the name its classes start with (``closings``, or ``old-closings`` in the
+    template of December 2026).
+    """
     rows: list[ParsedRow] = []
     skipped = 0
     heading: str | None = None
     # css("*") is the module itself, then its descendants in document order.
     for node in module.css("*")[1:]:
         classes = _classes(node)
-        if "closings__heading" in classes:
+        if f"{block}__heading" in classes:
             heading = node_text(node)
-        elif node.tag == "li" and "closings__item" in classes:
+        elif node.tag == "li" and f"{block}__item" in classes:
             parent = node.parent
-            if parent is None or "closings__list" not in _classes(parent):
+            if parent is None or f"{block}__list" not in _classes(parent):
                 raise ShapeError("a closings item outside a closings list")
-            row = _item_row(node, heading)
+            row = _item_row(node, heading, block)
             if row is None:
                 skipped += 1
             else:
                 rows.append(row)
-    error = module.css_first("p.closings__error")
+    error = module.css_first(f"p.{block}__error")
     if rows:
         if error is not None:
             raise ShapeError("the closings module lists rows and says there are none")
@@ -300,6 +348,33 @@ def parse_module(html: str) -> Listing:
     count = _COUNT.search(html)
     declared = int(count.group(1)) if count is not None else None
     return _read_module(module, "tegna-closings-module", declared)
+
+
+def parse_old_module(html: str) -> Listing:
+    """Read the ``tegna-old-closings-module`` page (the first module when it repeats).
+
+    Raises:
+        ShapeError: the module, or a repeat of it, is in no known shape, or the page also
+            holds a closings module without the ``old-`` that cannot be read or says
+            something else.
+    """
+    match = _OLD_MODULE.search(html)
+    if match is None:
+        raise ShapeError("no old-closings module")
+    if len(_ANY_OLD_MODULE.findall(html)) != len(_OLD_MODULE.findall(html)):
+        raise ShapeError("an old-closings module in no known shape")
+    module_html = html[match.start() : element_end(html, match.start(), "div")]
+    module = parse_html(module_html).css_first("div.old-closings")
+    if module is None:  # pragma: no cover - the pattern matched this element
+        raise ShapeError("no old-closings module")
+    count = _OLD_COUNT.search(html)
+    declared = int(count.group(1)) if count is not None else None
+    listing = _read_module(module, "tegna-old-closings-module", declared, "old-closings")
+    if _ANY_MODULE.search(html):
+        other = parse_grid(html) if _GRID.search(html) else parse_module(html)
+        if other.rows != listing.rows:
+            raise ShapeError("the page's two closings modules differ")
+    return listing
 
 
 def parse_grid(html: str) -> Listing:
@@ -496,10 +571,12 @@ def parse_article(html: str) -> Listing:
     )
 
 
-def parse(body: bytes) -> Listing:
+def parse(body: bytes) -> Listing:  # noqa: PLR0911 - one return per variant
     """Read one TEGNA closings body, live or archived, in whichever known variant it is."""
     raw = decode(body)
     text = text_of(raw)
+    if _ANY_OLD_MODULE.search(text):
+        return parse_old_module(text)
     if _MODULE.search(text):
         return parse_module(text)
     if _GRID.search(text):
