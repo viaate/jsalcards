@@ -354,6 +354,16 @@ shot() {
   sleep 2
   limit 60 xcrun simctl io "$UDID" screenshot --type=png --display="$OUTER" "$SHOTS/$1.png" >"$LOGS/duo-shot.txt" 2>&1
 }
+# again <light|dark> <name> <screen> [arguments]: the app started once more and one last picture, after
+# both tries of shot gave none. Runs 51187756453 and 51193723981 each lost 2 to 3 minutes to one
+# picture (another one each time) before this Xcode's simulator answered again: the first came
+# with the second try, the second just after it was given up.
+again() {
+  room 150 "'$2' once more" || return 1
+  say "no picture of '$2' in two tries; the app starts again for a last one"
+  launch "$@" || return 1
+  shot "$2"
+}
 # closed <light|dark> <screen> [variant]: one picture of the tour, the phone closed. The
 # variant names what the Outside screen setting is for the picture, and on My School the
 # tour fixture it is drawn from: none (a fresh install's, Beside the map), under (Under the
@@ -402,7 +412,7 @@ closed() {
   fi
   # Run 43192616125 once waited past 30 s for a picture that the next screen's took in 3 s:
   # one more try, with longer to answer, before the picture counts as not taken.
-  if ! shot "$name"; then
+  if ! shot "$name" && ! again "$mode" "$name" "$screen" "$@"; then
     fail "No picture of the Duo's outer screen could be taken for '$name': $(tr '\n' ' ' < "$LOGS/duo-shot.txt" | cut -c1-300)"
     rm -f "$SHOTS/$name.png"
     MISSES=$((MISSES + 1))

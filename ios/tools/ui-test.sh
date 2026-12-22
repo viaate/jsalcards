@@ -1,5 +1,5 @@
 #!/bin/bash
-# The on-screen words, read by UI tests (M1 6.3; M3 6.2): the ui job's two steps
+# The on-screen words, read by UI tests (M1 6.3; M3 6.2): the ui job's three steps
 # (ios-app.yml), one group each, after the job has resolved the packages into
 # $RUNNER_TEMP/spm. ios/UITests/MySchoolTextTests.swift starts the app once for each of My
 # School's ten iPhone pictures and reads the label and value of every element on the
@@ -9,25 +9,34 @@
 # Search and Settings, says that the location is refused, and folds the phone with Search open;
 # ios/UITests/MapTapTests.swift (lead R37, R38) taps lights on the map, and
 # ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger.
-# This script makes a simulator for a group, builds the tests (the first group only), runs the
-# group's tests and checks how many ran.
+# This script makes a simulator for a group (the last one goes on with the map's), builds the tests
+# (the first group only), runs the group's tests and checks how many ran.
 #
 #   ui-test.sh my-school   its own simulator; builds for testing; runs MySchoolTextTests
 #                          and CallItTapTests and writes the number run to
 #                          $RUNNER_TEMP/ui-ran.txt.
 #   ui-test.sh map         its own simulator, without building (it runs what my-school
-#                          built); runs MapTextTests, SchoolsTapTests, MapTapTests and
-#                          PanelDragTests (here, since this group took about 6 of its 15
-#                          minutes before the last eleven tests, and my-school 11) when
+#                          built); runs MapTextTests and SchoolsTapTests when
 #                          ios/UITests/MapTextTests.swift
 #                          exists, and otherwise says there are no map reads yet. It adds
-#                          its number to ui-ran.txt's, and the sum must equal
-#                          ui-test-count.txt.
+#                          its number to ui-ran.txt's. When all went well it leaves its
+#                          simulator up for taps.
+#   ui-test.sh taps        on the map group's simulator, or one of its own when that
+#                          group failed (it runs then too, so that one run of the job
+#                          tells of every fault); runs MapTapTests and
+#                          PanelDragTests and adds their number: the sum must equal
+#                          ui-test-count.txt. A group of its own since run 51193723981,
+#                          where the map group with these seven more was stopped at its 15
+#                          minutes; on the same simulator, because a new one takes 2
+#                          minutes to boot and up to 5 more to start its first test.
 #
 # - The my-school group first checks the map engine's pin on the job's resolve (M3 2.1).
-# - Each simulator is made and booted as tools/tour.sh makes the tour's, and deleted on exit.
+# - Each simulator is made and booted as tools/tour.sh makes the tour's, and deleted on exit, but for
+#   the map group's, which taps deletes.
 # - Built for testing, unsigned, exactly as tools/build.sh builds the app: no certificate,
 #   no account, no secret. The project's scheme builds the UI test target for testing only.
+# - Each test's start and end is printed as it happens, so that a group that is stopped at its
+#   limit still says how far it came (the pretty printer holds its lines back to the end).
 # - Every label a test reads is printed (lines that start "ui-read"), from the raw log.
 # - The number of tests run is read from each group's result bundle.
 #
@@ -36,8 +45,9 @@ set -euo pipefail
 GROUP=${1:-}
 case "$GROUP" in
   my-school) CLASSES="MySchoolTextTests CallItTapTests" ;;
-  map) CLASSES="MapTextTests SchoolsTapTests MapTapTests PanelDragTests" ;;
-  *) echo "::error::ui-test.sh takes one group, my-school or map, not '$GROUP'."; exit 1 ;;
+  map) CLASSES="MapTextTests SchoolsTapTests" ;;
+  taps) CLASSES="MapTapTests PanelDragTests" ;;
+  *) echo "::error::ui-test.sh takes one group, my-school, map or taps, not '$GROUP'."; exit 1 ;;
 esac
 OUT=ios/out/ui
 mkdir -p "$OUT"
@@ -45,6 +55,7 @@ LOGS="$(cd "$OUT" && pwd)"
 SPM="$RUNNER_TEMP/spm"
 DD="$RUNNER_TEMP/dd-ui"
 RAN_FILE="$RUNNER_TEMP/ui-ran.txt"
+UDID_FILE="$RUNNER_TEMP/ui-udid.txt"
 BUILD_LOG="$RUNNER_TEMP/xcodebuild-ui-build.log"
 TEST_LOG="$RUNNER_TEMP/xcodebuild-ui-test-$GROUP.log"
 RESULT="$RUNNER_TEMP/ui-$GROUP.xcresult"
@@ -62,11 +73,11 @@ case "$WANTED" in
   ''|*[!0-9]*) echo "::error::ios/tools/ui-test-count.txt must hold one whole number."; exit 1 ;;
 esac
 
-# The map group runs what the my-school group counted and built.
+# The map and taps groups run what the my-school group counted and built.
 BEFORE=0
-if [ "$GROUP" = map ]; then
+if [ "$GROUP" != my-school ]; then
   if [ ! -f "$RAN_FILE" ]; then
-    echo "::error::$RAN_FILE is missing: the my-school group runs first and writes how many tests it ran."
+    echo "::error::$RAN_FILE is missing: the my-school group runs first, and each group writes how many tests ran."
     exit 1
   fi
   BEFORE=$(tr -d '[:space:]' < "$RAN_FILE")
@@ -89,35 +100,49 @@ if [ "$GROUP" = map ]; then
   fi
 fi
 
-# Our own device, from what this image has, addressed by id (as tools/tour.sh does).
-DEVTYPE=$(xcrun simctl list devicetypes -j | jq -r --arg d "$SIM_DEVICE" \
-  '[.devicetypes[] | select(.name == $d) | .identifier] | first // empty')
-if [ -z "$DEVTYPE" ]; then
-  echo "::error::No '$SIM_DEVICE' on this image."
-  xcrun simctl list devicetypes; exit 1
-fi
-echo "device type: $DEVTYPE"
-RUNTIMES=$(xcrun simctl list runtimes -j | jq -r --arg p "$SIM_OS_PREFIX" \
-  '[.runtimes[] | select(.isAvailable and ((.name // "") | startswith($p)))]
-   | sort_by(.version | split(".") | map(tonumber)) | reverse | .[].identifier')
-RUNTIME=""
-UDID=""
-for CANDIDATE in $RUNTIMES; do
-  if UDID=$(xcrun simctl create snowlight-ui "$DEVTYPE" "$CANDIDATE" 2>"$LOGS/simctl-create.txt"); then
-    RUNTIME=$CANDIDATE
-    break
+DONE=0
+# clean_up: the simulator goes with the group, but for the map group's when all went well.
+clean_up() {
+  if [ "$GROUP" = map ] && [ "$DONE" -eq 1 ]; then return 0; fi
+  xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+  xcrun simctl delete "$UDID" >/dev/null 2>&1 || true
+}
+if [ "$GROUP" = taps ] && [ -s "$UDID_FILE" ]; then
+  # The map group's simulator, already up; bootstatus -b below boots it again if it went down.
+  UDID=$(tr -d '[:space:]' < "$UDID_FILE")
+  trap clean_up EXIT
+  echo "device: $UDID, the map group's"
+else
+  # Our own device, from what this image has, addressed by id (as tools/tour.sh does).
+  DEVTYPE=$(xcrun simctl list devicetypes -j | jq -r --arg d "$SIM_DEVICE" \
+    '[.devicetypes[] | select(.name == $d) | .identifier] | first // empty')
+  if [ -z "$DEVTYPE" ]; then
+    echo "::error::No '$SIM_DEVICE' on this image."
+    xcrun simctl list devicetypes; exit 1
   fi
+  echo "device type: $DEVTYPE"
+  RUNTIMES=$(xcrun simctl list runtimes -j | jq -r --arg p "$SIM_OS_PREFIX" \
+    '[.runtimes[] | select(.isAvailable and ((.name // "") | startswith($p)))]
+     | sort_by(.version | split(".") | map(tonumber)) | reverse | .[].identifier')
+  RUNTIME=""
   UDID=""
-  echo "runtime $CANDIDATE did not make a '$SIM_DEVICE': $(tr '\n' ' ' < "$LOGS/simctl-create.txt")"
-done
-if [ -z "$RUNTIME" ] || [ -z "$UDID" ]; then
-  echo "::error::No '$SIM_OS_PREFIX' runtime on this image makes a '$SIM_DEVICE'."
-  xcrun simctl list runtimes; exit 1
+  for CANDIDATE in $RUNTIMES; do
+    if UDID=$(xcrun simctl create snowlight-ui "$DEVTYPE" "$CANDIDATE" 2>"$LOGS/simctl-create.txt"); then
+      RUNTIME=$CANDIDATE
+      break
+    fi
+    UDID=""
+    echo "runtime $CANDIDATE did not make a '$SIM_DEVICE': $(tr '\n' ' ' < "$LOGS/simctl-create.txt")"
+  done
+  if [ -z "$RUNTIME" ] || [ -z "$UDID" ]; then
+    echo "::error::No '$SIM_OS_PREFIX' runtime on this image makes a '$SIM_DEVICE'."
+    xcrun simctl list runtimes; exit 1
+  fi
+  echo "runtime: $RUNTIME"
+  trap clean_up EXIT
+  echo "device: $UDID"
+  xcrun simctl boot "$UDID"
 fi
-echo "runtime: $RUNTIME"
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID" >/dev/null 2>&1 || true' EXIT
-echo "device: $UDID"
-xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b
 echo "[$SECONDS s] the simulator is up"
 
@@ -148,11 +173,11 @@ for CLASS in $CLASSES; do
 done
 rm -rf "$RESULT"
 FAILED=0
-if ! xcodebuild test-without-building -project ios/Snowlight.xcodeproj -scheme Snowlight \
+if ! NSUnbufferedIO=YES xcodebuild test-without-building -project ios/Snowlight.xcodeproj -scheme Snowlight \
   -destination "id=$UDID" -derivedDataPath "$DD" -clonedSourcePackagesDirPath "$SPM" \
   "${ONLY[@]}" \
   -resultBundlePath "$RESULT" \
-  2>&1 | tee "$TEST_LOG" | "$PRETTY"; then
+  2>&1 | tee "$TEST_LOG" >(grep --line-buffered -a "^Test Case .* \(started\|passed\|failed\)" >&2) | "$PRETTY"; then
   echo "::error::The UI test failed (its failures are above and in the summary below)."
   FAILED=1
 fi
@@ -183,11 +208,15 @@ esac
 TOTAL=$((BEFORE + RAN))
 echo "$TOTAL" > "$RAN_FILE"
 echo "UI tests run by $CLASSES: $RAN; $TOTAL in all so far"
-if [ "$GROUP" = map ]; then
+if [ "$GROUP" = taps ]; then
   echo "UI tests run: $TOTAL in all; ios/tools/ui-test-count.txt: $WANTED"
   if [ "$TOTAL" -ne "$WANTED" ]; then
     echo "::error::$TOTAL UI tests ran and ios/tools/ui-test-count.txt says $WANTED."
     FAILED=1
   fi
+fi
+if [ "$GROUP" = map ] && [ "$FAILED" -eq 0 ]; then
+  echo "$UDID" > "$UDID_FILE"
+  DONE=1
 fi
 exit $FAILED

@@ -298,8 +298,8 @@ change rarely.
   `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 app job also runs the phone
   script's dry run and proves the path of its settings file, unsigned (M6). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
-  086baf3 (`tools/ui-test.sh`, two groups, My School's and the map's, each on a simulator of
-  its own, at most 15 minutes each).
+  086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, which go on with
+  the map's simulator, at most 15 minutes each).
 - **`ios-words-watch.yml`, iOS words watch** (Linux, under a minute). On a push that
   changes the site's code (`web/src/**`, `web/scripts/check-copy.mjs`), the pipeline's
   shared fixtures or the file itself: `sync-fixtures.mjs --check` and `gen-golden.mjs

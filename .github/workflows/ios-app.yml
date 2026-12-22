@@ -184,11 +184,12 @@ jobs:
     name: ui (macos-26, Xcode 26.6)
     # The on-screen words, read by the UI tests (M1 6.3; M3 6.2), on the same image and
     # Xcode as the app job: the packages resolved once into a folder of this job's own,
-    # then two groups, each on a simulator of its own, built for testing unsigned once by
-    # the first. The number of tests the two groups ran together is held to
+    # then three groups, the last two on one simulator, built for testing unsigned once by
+    # the first. The number of tests the groups ran together is held to
     # ios/tools/ui-test-count.txt. Also a standard runner, free for this public repository.
+    # The limit is the three groups' own and what comes before them.
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -230,6 +231,11 @@ jobs:
       - name: The on-screen words of the map, read by a UI test
         timeout-minutes: 15
         run: bash ios/tools/ui-test.sh map
+      - name: Taps on the map and drags of the panels, by UI tests
+        # After a map group that failed too: one run then tells of every fault.
+        if: ${{ success() || failure() }}
+        timeout-minutes: 15
+        run: bash ios/tools/ui-test.sh taps
 
   app-27:
     name: app (xcode-27, may fail)
