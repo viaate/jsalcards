@@ -5217,8 +5217,9 @@ gained a named winter storm reason. The committed model is not refit for it: the
 
 **The labeled days read again** (`learn.read_again`, `learn.label_days`). When the rule of what a
 school did changes, the labeled days still within `morning_reads_days` (44) are labeled again
-once, oldest first, at most 5 that need the record a run in each store (`learn.READ_AGAIN_DAYS`;
-the step has five minutes), in both stores: `predictions/learn.json` and the outlook's
+once, oldest first, in both stores (at most 5 days that need the record a run in each, and no other
+begun after a minute, `learn.READ_AGAIN_DAYS` and `learn.READ_AGAIN_SECONDS`: a step cut off at its
+five minutes writes nothing): `predictions/learn.json` and the outlook's
 `predictions/outlook/learn.json`. Each day is labeled twice on what the record holds today, by the
 first rule and by the new one, and only the districts the two label differently change in the
 store. The record is not the one the day was labeled on (the change log and the morning record

@@ -173,6 +173,21 @@ def test_a_day_that_cannot_be_read_again_keeps_its_labels_and_is_tried_again(
     assert MONDAY not in done.days
 
 
+def test_a_slow_run_reads_one_day_again_and_leaves_the_rest_for_the_next(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timelines = {MONDAY: timeline({0: GONE, 1: GONE}, MONDAY), DAY: timeline({0: GONE, 1: GONE})}
+    source = Source(timelines)
+    old = old_labels(source, ADVISORY, monkeypatch)
+    monkeypatch.setattr(learn, "READ_AGAIN_SECONDS", -1.0)
+    done = read_again(old, source)
+    assert (done.days, done.skipped) == ([MONDAY], {learn.LEFT: 1})
+    # The day left keeps what it did, and follows the closing found again on the day before.
+    after = read_again(done.store, source, read=frozenset(done.days))
+    assert (after.days, after.skipped) == ([DAY], {})
+    assert did(after.store, DAY) == {"2900001": ("advisory_after", "closed")}
+
+
 def run_of(host: Host, source: Any) -> cli.LearnRun:
     return replace(learn_run(host, source, NOW, SHORT), snapshots=ADVISORY)
 

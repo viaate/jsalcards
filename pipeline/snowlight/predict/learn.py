@@ -66,6 +66,7 @@ the host as they were, and a learned file is read only when it validates and bui
 """
 
 import math
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -422,11 +423,13 @@ def situated(
 # --- 1b. the labeled days read again by a new rule ----------------------------------------------
 
 READ_AGAIN_DAYS: Final = 5
-"""The most labeled days one run labels again (the live state's days are read once for each, and
-the step has five minutes for both stores): the rest wait for the next run of the chain."""
+READ_AGAIN_SECONDS: Final = 60.0
+"""The most labeled days one run labels again in a store, and the time after which it begins no
+other (the live state's days are read once for each day, and a step cut off at its five minutes
+writes nothing, new days included): the rest wait for the next run of the chain."""
 NO_TIMELINE: Final = "no final timeline of the day reached this run"
 NO_CLASSES: Final = "its weather classes are no longer held, or are of another directory"
-LEFT: Final = f"left for the next run ({READ_AGAIN_DAYS} days a run)"
+LEFT: Final = f"left for the next run (at most {READ_AGAIN_DAYS} days a run)"
 
 type Told = dict[str, tuple[WeatherClass, str]]
 """One day's labeled districts: the class each was labeled under and what it did."""
@@ -476,6 +479,7 @@ def read_again(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
     no longer held, an excluded day) keeps its labels and is tried again while it is in reach."""
     done = ReadAgain(store)
     first = now.astimezone(UTC).date() - timedelta(days=config.learn.morning_reads_days)
+    began = time.monotonic()
     labeled = 0
     for day in sorted(store.labeled() - read):
         if day < first:
@@ -483,7 +487,8 @@ def read_again(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
         if day in config.learn.excluded_days:
             done.skip(EXCLUDED)
             continue
-        if labeled >= READ_AGAIN_DAYS:
+        late = time.monotonic() - began > READ_AGAIN_SECONDS
+        if labeled >= READ_AGAIN_DAYS or (labeled and late):
             done.skip(LEFT)
             continue
         timeline = source.timeline(day)
