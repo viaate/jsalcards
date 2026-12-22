@@ -4,6 +4,8 @@
  * One per Flights start; it stops with the mode. Nothing is read until a panel asks (load), so
  * opening Flights asks the API for nothing.
  */
+import { untrack } from 'svelte';
+
 import { watchAccount, type SharedAccount } from '../../account/shared';
 import { tripsCopy } from '../../copy-trips';
 import { ApiError } from '../../account/api';
@@ -20,6 +22,12 @@ import {
 
 export type TripsStatus = 'none' | 'signedOut' | 'loading' | 'failed' | 'ready';
 
+/**
+ * How long a read of the trips that failed, or has not answered, keeps the next panel that opens
+ * from asking again. The reader need not wait (`retry`).
+ */
+export const RETRY_PAUSE_MS = 30_000;
+
 export class TripsHost {
   /** No accounts on this page (no API, or it did not answer): no trips at all. */
   status = $state<TripsStatus>('none');
@@ -32,6 +40,11 @@ export class TripsHost {
   #client: TripsClient | null = null;
   #user: string | null = null;
   #wanted = false;
+  /** The read of the trips that is out, if any: one at a time, and only its answer is shown. */
+  #reading: object | null = null;
+  /** When the last read was sent, on the page's own clock. */
+  #askedAt = -Infinity;
+  readonly #signal: AbortSignal;
   #stops: (() => void)[] = [];
   /**
    * The Google state's turn (SAFE-R4-B1): every change of it (a finish, a disconnect) starts a
@@ -42,6 +55,7 @@ export class TripsHost {
   #googleHeld = false;
 
   constructor(signal: AbortSignal) {
+    this.#signal = signal;
     const stopAccount = watchAccount((account) => {
       this.#account = account;
       this.#follow();
@@ -65,6 +79,7 @@ export class TripsHost {
     if (account === null) {
       this.#client = null;
       this.#user = null;
+      this.#reading = null;
       this.status = 'none';
       this.trips = [];
       return;
@@ -75,6 +90,7 @@ export class TripsHost {
       if (!state.ready) return;
       if (user === this.#user && this.status !== 'none') return;
       this.#user = user;
+      this.#reading = null;
       this.trips = [];
       this.googleState = null;
       if (user === null) this.status = 'signedOut';
@@ -84,32 +100,48 @@ export class TripsHost {
     this.#stops.push(stop);
   }
 
-  /** Reads the trips (and whether Google is set up), once a panel needs them. */
+  /**
+   * Reads the trips (and whether Google is set up), once a panel needs them. An effect may call
+   * it: nothing it looks at is followed, so a read that fails never starts the next one. A read
+   * already out answers every panel that asks, and one that failed, or never answers, is asked
+   * again by a panel that opens only once RETRY_PAUSE_MS has passed (`retry` is the reader's own).
+   */
   load(): void {
     this.#wanted = true;
-    if (this.#user !== null && (this.status === 'loading' || this.status === 'failed'))
-      void this.#read();
+    untrack(() => {
+      if (this.status !== 'loading' && this.status !== 'failed') return;
+      const first = this.status === 'loading' && this.#reading === null;
+      if (first || performance.now() - this.#askedAt >= RETRY_PAUSE_MS) void this.#read();
+    });
+  }
+
+  /** Try again, pressed after a read that failed: asks at once. */
+  retry(): void {
+    if (this.status === 'failed') void this.#read();
   }
 
   async #read(): Promise<void> {
     const client = this.#client;
     const user = this.#user;
     if (client === null || user === null) return;
-    // A read started before the Google state's turn changed (a return held or finished, a
-    // disconnect) never reads it: two panels can each start a read, and the second can answer
-    // after a finish whose answer is the state (SAFE-R4-B1).
-    const turn = this.#googleTurn;
+    const read = {};
+    this.#reading = read;
+    this.#askedAt = performance.now();
     this.status = 'loading';
     try {
       const [trips, google] = await Promise.all([client.list(), client.googleConfig()]);
-      if (user !== this.#user) return;
+      if (read !== this.#reading) return;
       this.trips = trips;
       this.google = google;
       this.status = 'ready';
-      if (google.configured && !this.#googleHeld && turn === this.#googleTurn)
-        await this.#readGoogle(client, user);
+      // A return is finished only once the trips are read, and only the newest read's answer is
+      // taken: this read of the Google state is never sent after a finish whose answer is the
+      // state (SAFE-R4-B1).
+      if (google.configured && !this.#googleHeld) await this.#readGoogle(client, user);
     } catch {
-      if (user === this.#user) this.status = 'failed';
+      if (read === this.#reading) this.status = 'failed';
+    } finally {
+      if (read === this.#reading) this.#reading = null;
     }
   }
 
@@ -123,6 +155,18 @@ export class TripsHost {
   holdGoogle(): void {
     this.#googleHeld = true;
     this.#googleTurn += 1;
+  }
+
+  /**
+   * The panel that held it closed with the return not yet sent: nothing waits any more, so the
+   * state is read as on any other visit, by the trips' own read if that is still out.
+   */
+  releaseGoogle(): void {
+    this.#googleHeld = false;
+    const client = this.#client;
+    const user = this.#user;
+    if (this.#signal.aborted || client === null || user === null) return;
+    if (this.status === 'ready' && this.google.configured) void this.#readGoogle(client, user);
   }
 
   /**

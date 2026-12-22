@@ -172,6 +172,27 @@ test('signed out, My trips says what trips are for and opens the sign-in', async
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+test('trips that could not be read are asked for once, until the reader tries again', async ({
+  page,
+}) => {
+  const api = new TripsApi();
+  api.trips = [saved()];
+  api.listFails = true;
+  const reads = (): number =>
+    api.sent.filter((s) => s.method === 'GET' && s.path === '/v1/me/trips').length;
+  await open(page, api, '?mode=flights&page=trips');
+  const panel = page.locator('.mode-ui .detail');
+  await expect(panel.getByTestId('trips-retry')).toBeVisible();
+  await expect(panel).toContainText(tripsCopy.failed);
+  // A read that starts itself again does so at once: the page's own time is given to it.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 1500)));
+  expect(reads()).toBe(1);
+  api.listFails = false;
+  await press(page, panel.getByTestId('trips-retry'));
+  await expect(panel.getByTestId('trip-next')).toContainText('MCI');
+  expect(reads()).toBe(2);
+});
+
 test('Google stays dormant until it is set up: no Google option, no Google script, no errors', async ({
   page,
 }) => {

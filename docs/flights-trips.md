@@ -132,7 +132,12 @@ Until both exist `GET /v1/google/config` says not configured, every other Google
   inside the free plan's 10 ms of CPU.
 - Web (`web/src/modes/flights/`): `trips-host.svelte.ts`, `TripsPanel.svelte`,
   `TripTools.svelte`, `BackupPlans.svelte`, `backup.ts`, `ticket.ts`, `found.ts`, `gmail.ts`
-  (lazy), `gmail-read.ts` (lazy); the words in `web/src/copy-trips.ts`.
+  (lazy), `gmail-read.ts` (lazy); the words in `web/src/copy-trips.ts`. The trips are read once
+  a panel that shows them opens, one read for every panel that asks. After a read that failed
+  nothing asks again by itself: My trips offers Try again, and a panel opened 30 seconds or more
+  after the read was sent (`RETRY_PAUSE_MS`), failed or not yet answered, asks once more. A return
+  from Google that My trips had not sent when it closed is let go, and the page reads the Google
+  state as on any other visit.
 - Sender (`pipeline/snowlight/notify/flights.py`, `flights_rules.py`): run after each
   `flights-live.yml` pass that wrote (the live loop, docs/flights.md), `snowlight notify
   flights`. It reads the published files through GitHub's API, works each trip's alerts as the

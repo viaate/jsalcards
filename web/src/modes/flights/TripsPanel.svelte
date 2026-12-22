@@ -95,6 +95,7 @@
     null,
   );
   let looking = $state(false);
+  let panel = $state<HTMLElement>();
 
   onMount(() => {
     try {
@@ -107,7 +108,17 @@
     host.load();
     // A Gmail demo read a reload cut short: its grant is revoked now.
     void revokeLeftover();
+    // Closed before the return was sent: the host is not left waiting for it.
+    return () => {
+      if (returned !== null) host.releaseGoogle();
+    };
   });
+
+  /** The button goes as the trips are read again, so the keyboard's place moves to the panel. */
+  function retry(): void {
+    panel?.focus({ preventScroll: true });
+    host.retry();
+  }
 
   $effect(() => {
     const answer = returned;
@@ -204,7 +215,7 @@
   }
 </script>
 
-<PanelShell label={tripsCopy.title} shows="trips" {onclose} {onsettle}>
+<PanelShell label={tripsCopy.title} shows="trips" {onclose} {onsettle} bind:element={panel}>
   {#snippet head()}
     <h2 class="fl-name">{tripsCopy.title}</h2>
   {/snippet}
@@ -227,6 +238,11 @@
     <p class="fl-note">{tripsCopy.loading}</p>
   {:else if host.status === 'failed'}
     <p class="fl-note">{tripsCopy.failed}</p>
+    <div class="fl-actions">
+      <button class="fl-action" type="button" onclick={retry} data-testid="trips-retry"
+        >{tripsCopy.retry}</button
+      >
+    </div>
   {:else}
     {#if host.note !== null}<p class="fl-small" role="status">{host.note}</p>{/if}
     {#if stale && live !== null}

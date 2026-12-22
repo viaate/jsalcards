@@ -39,6 +39,7 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
   signIn: 'Sign in',
   loading: 'Loading your trips.',
   failed: 'We could not load your trips just now.',
+  retry: 'Try again',
   save: 'Save trip',
   saved: 'Saved',
   added: 'Added to your trips',

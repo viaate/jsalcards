@@ -162,6 +162,8 @@ export class TripsApi {
   connected = false;
   /** When the link was made (ms): an old one until a finish makes a new one. */
   since = Date.UTC(2026, 0, 2, 18);
+  /** The trips cannot be read: the API answers 503 for the list. */
+  listFails = false;
   /** A connect Google refuses (a scope never asked for): the API also ends the old link. */
   finishRefused = false;
   events: Record<string, unknown>[] = [];
@@ -236,7 +238,8 @@ export class TripsApi {
         },
         devices: 0,
       });
-    if (path === '/v1/me/trips' && method === 'GET') return reply(200, { trips: this.trips });
+    if (path === '/v1/me/trips' && method === 'GET')
+      return this.listFails ? reply(503, { error: 'busy' }) : reply(200, { trips: this.trips });
     if (path === '/v1/me/trips' && method === 'POST') {
       const sent = body as Omit<
         StubTrip,
