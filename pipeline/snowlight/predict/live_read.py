@@ -74,7 +74,8 @@ else B.
   record of the day before, and the map did not show that (``listed_unread``, the S7-L rule
   :func:`~snowlight.predict.live_labels.listed_unread`, over the whole day, not only up to
   the window's end), lit in part
-  (``partly_lit``), a status taken back (``retracted``), a likely break (``break``), or,
+  (``partly_lit``), a status taken back (``retracted``: gone dark with none showing at 09:30,
+  :mod:`snowlight.predict.day_status`), a likely break (``break``), or,
   on a storm day, dark while at least ``storm_absence_share`` of the other read districts of
   its market closed (``absent_in_storm``);
 * ``unnamed``: read, no list named it, the map lit none of its schools with any status (one
@@ -2416,7 +2417,10 @@ class _Storms:
     """Each day's closing districts (:data:`ClosingDistricts`, lead ruling C2): the districts
     in a warning-or-above class at that day's snapshot that our map lit closed, remote or
     delayed that morning (``lit``: the day's map; ``None``, or no snapshot, gives none).
-    Each day is found once a run."""
+    Each day is found once a run, and past days' maps are read again on every run: since Dec 22,
+    2026 by the rule that keeps a line showing at 09:30 that went dark later in the day
+    (:mod:`snowlight.predict.day_status`), so a past day can count for a list it did not before.
+    A day already labeled stays as it was."""
 
     snapshots: Mapping[str, object]
     directory: Directory
@@ -2431,12 +2435,12 @@ class _Storms:
     _closing: dict[date, frozenset[str]] = field(default_factory=dict)
 
     def _lit(self, when: date) -> Lit | None:
-        if self.timeline is None:
+        if self.timeline is None or self.settings is None:
             return self.lit(when)
         timeline = self.timeline(when)
         if timeline is not None and not self.directory.indexes(timeline):
             return None
-        return lit_of(timeline)
+        return lit_of(timeline, self.settings)
 
     def __call__(self, when: date) -> frozenset[str]:
         if when not in self._closing:
@@ -2496,7 +2500,7 @@ def _after(  # noqa: PLR0913 - the day before and how to read it
         snapshots, before, content=directory.content, zones=directory.zones,
         window=window, slack=slack,
     )  # fmt: skip
-    return lit_no_school(lit_of(timeline), directory, classes, settings)
+    return lit_no_school(lit_of(timeline, settings), directory, classes, settings)
 
 
 def closing_of(  # noqa: PLR0913 - the rule and the day's inputs
@@ -2602,7 +2606,7 @@ def read_new_days(  # noqa: PLR0912, PLR0913, PLR0915 - the record, the inputs a
             morning=morning,
             coverage=coverage,
             weather=classes,
-            lit=lit_of(timeline),
+            lit=lit_of(timeline, rule.labels),
             directory=directory,
             rule=rule,
             recent=source.captures(candidate, rule.recent_days, closing).days,

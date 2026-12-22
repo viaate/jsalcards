@@ -1,7 +1,11 @@
 """What each district did on a live day, from the live host's public day timelines.
 
 The day timeline (``live/days/<day>.json``) holds every school whose status the map showed that
-day; a school's last status is what it did. A district's outcome follows the labels' shares
+day; a school's last status is what it did. One that went dark before the day ended keeps the
+last status it showed if one was showing at 09:30 local, and was taken back otherwise: the labels'
+own rule, from the one place both read it (:mod:`snowlight.predict.day_status`; since Dec 22,
+2026, before which every school that went dark was left out, so a closed district whose lines all
+went read as open where a list carries it). A district's outcome follows the labels' shares
 (:mod:`snowlight.predict.labels`), over its eligible schools (public, not a charter, not wholly
 virtual):
 
@@ -21,7 +25,8 @@ and a quiet list says nothing about the weather (:func:`scored`).
 **Which districts a list carries.** The private record of which lists were read each morning
 never leaves the live job, so this uses the archive's audience rule on the public record: a
 district is carried from the first live day the map showed one of its schools, once the map has
-shown it on two or more live days. A district never shown is unknown, never open: the
+shown it on two or more live days (a status taken back does not count as shown; one that went
+dark later in the day does). A district never shown is unknown, never open: the
 comparison scores only places some list is known to report.
 """
 
@@ -36,6 +41,8 @@ import numpy.typing as npt
 
 from snowlight.competitor.places import Directory
 from snowlight.predict.calendar import likely_break
+from snowlight.predict.config import LabelSettings
+from snowlight.predict.day_status import last_statuses
 from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.vocab import Reason, Status
 
@@ -69,17 +76,14 @@ class Shown:
         return self.reason is None or self.reason in WINTER_REASONS
 
 
-def last_shown(timeline: DayTimeline) -> dict[int, Shown]:
-    """Each school's last status on the timeline's day; a school whose last change took its
-    status back is left out."""
+def last_shown(timeline: DayTimeline, settings: LabelSettings) -> dict[int, Shown]:
+    """Each school's last status on the timeline's day; a school whose status was taken back
+    (:func:`~snowlight.predict.day_status.last_statuses`) is left out."""
     found: dict[int, Shown] = {}
-    start = 0
-    for school, count in zip(timeline.schools(), timeline.counts, strict=True):
-        last = start + count - 1
-        status = timeline.statuses[last]
-        if status is not None:
-            found[school] = Shown(Status(status), timeline.reasons[last])
-        start += count
+    for school, at in last_statuses(timeline, settings):
+        status = None if at is None else timeline.statuses[at]
+        if at is not None and status is not None:
+            found[school] = Shown(Status(status), timeline.reasons[at])
     return found
 
 

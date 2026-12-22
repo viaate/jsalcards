@@ -9,10 +9,12 @@ raw text:
   (``live/days/<day>.json``, S8-D), final only (the day is over everywhere), built from the
   directory content the deployed directory has (its school indexes are read against it). A
   status the emergency stop darkened is already left out of the timeline, and a day the stop
-  held dark labels nothing. A school whose last change took its status back (a retraction, or
-  a status the gate withheld) leaves its district unknown that day (``retracted``). The host
-  holding no timeline for a day is read as "no school showed a status" only once the host's
-  day index, written after the day was over everywhere, does not list the day.
+  held dark labels nothing. A school whose status went dark before the day ended keeps the last
+  one it showed if a status was showing at 09:30 local (``labels.read_until``); otherwise it was
+  taken back (a retraction, or a status the gate withheld) and leaves its district unknown that
+  day (``retracted``): one rule with the boards' truth (:mod:`snowlight.predict.day_status`).
+  The host holding no timeline for a day is read as "no school showed a status" only once the
+  host's day index, written after the day was over everywhere, does not list the day.
 * **What the lists said that morning**: the live ingest's morning record
   (:mod:`snowlight.live.morning`, read only from its private state) and its change log.
 
@@ -90,6 +92,7 @@ from snowlight.predict import dark_reads, host_files
 from snowlight.predict.calendar import is_school_day, likely_break, season_of
 from snowlight.predict.config import LabelSettings
 from snowlight.predict.dark_reads import ChangeDays, DarkChanges
+from snowlight.predict.day_status import READING, last_statuses
 from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.labels import (
     LABEL_SCHEMA,
@@ -588,27 +591,26 @@ def markets_of(stations: Iterable[tuple[str, str]]) -> dict[str, str]:
 @dataclass(frozen=True, slots=True)
 class Lit:
     """What the timeline showed: each school's last status, and the schools whose status was
-    taken back (the last change shows none)."""
+    taken back (:mod:`snowlight.predict.day_status`: the last change shows none, and none was
+    showing at 09:30)."""
 
     statuses: Mapping[int, LitStatus]
     retracted: frozenset[int]
 
 
-def lit_of(timeline: DayTimeline | None) -> Lit:
-    """Each school's last shown status on the timeline's day."""
+def lit_of(timeline: DayTimeline | None, settings: LabelSettings, reading: int = READING) -> Lit:
+    """Each school's last shown status on the timeline's day, and the schools whose status was
+    taken back (:func:`~snowlight.predict.day_status.last_statuses`, ``reading`` its rule)."""
     if timeline is None:
         return Lit({}, frozenset())
     statuses: dict[int, LitStatus] = {}
     retracted: set[int] = set()
-    start = 0
-    for school, count in zip(timeline.schools(), timeline.counts, strict=True):
-        last = start + count - 1
-        status = timeline.statuses[last]
-        if status is None:
+    for school, at in last_statuses(timeline, settings, reading):
+        status = None if at is None else timeline.statuses[at]
+        if at is None or status is None:
             retracted.add(school)
         else:
-            statuses[school] = LitStatus(status, named_reason(timeline.reasons[last]))
-        start += count
+            statuses[school] = LitStatus(status, named_reason(timeline.reasons[at]))
     return Lit(statuses, frozenset(retracted))
 
 

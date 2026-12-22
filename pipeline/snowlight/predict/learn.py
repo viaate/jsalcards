@@ -360,7 +360,7 @@ def label_new_days(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
         )
         rows = label_live_day(
             candidate,
-            lit=lit_of(timeline),
+            lit=lit_of(timeline, config.labels),
             morning=morning,
             classes=classes,
             directory=directory,

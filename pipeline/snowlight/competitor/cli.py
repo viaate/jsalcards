@@ -52,6 +52,7 @@ from snowlight.competitor.places import Directory, Zctas, ZipPlaces
 from snowlight.competitor.rows import rows_of
 from snowlight.predict import nbm
 from snowlight.predict import trial as trial_model
+from snowlight.predict.config import PredictConfig
 from snowlight.schemas.live import DayTimeline
 
 LIVE_ROOT: Final = "https://viaate.github.io/snowlight-live/"
@@ -294,6 +295,15 @@ def live_days(
     )
 
 
+def _shown_by_day(days: LiveDays) -> dict[date, dict[int, truth.Shown]]:
+    """What each school did on every day that is over, by the labels' own rule and settings
+    (:func:`truth.last_shown`)."""
+    settings = PredictConfig.load().labels
+    return {
+        day: truth.last_shown(t, settings) for day, t in days.timelines.items() if day in days.final
+    }
+
+
 def scored_rows(
     found: Sequence[PairFile],
     days: LiveDays,
@@ -306,9 +316,7 @@ def scored_rows(
     a day still in progress never changes an earlier day's rows; a pair of another directory
     edition than ``directory`` is left out."""
     schools = truth.district_schools(directory)
-    shown_by_day = {
-        day: truth.last_shown(t) for day, t in days.timelines.items() if day in days.final
-    }
+    shown_by_day = _shown_by_day(days)
     lit_days = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
     audience = truth.carried(lit_days)
     rows: list[dict[str, Any]] = []
@@ -456,9 +464,7 @@ def trial_outcomes(
     C file of an earlier edition still reads); on a day over in an earlier edition, from the
     board's rows kept in that edition, where the C file is of it too."""
     schools = truth.district_schools(directory)
-    shown_by_day = {
-        day: truth.last_shown(t) for day, t in days.timelines.items() if day in days.final
-    }
+    shown_by_day = _shown_by_day(days)
     lit_days = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
     audience = truth.carried(lit_days)
     at = {leaid: k for k, leaid in enumerate(directory.district_ids)}

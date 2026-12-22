@@ -206,7 +206,7 @@ def label(
     return labels_by_district(
         label_live_day(
             found.day,
-            lit=lit_of(world.timeline()) if lit is None else lit,
+            lit=lit_of(world.timeline(), CFG.labels) if lit is None else lit,
             morning=found,
             classes=classes_all(weather),
             directory=learn.directory_of(built()),
@@ -358,7 +358,7 @@ def test_a_record_that_stops_inside_the_window_reads_nothing() -> None:
 def test_a_held_break_unclassed_or_retracted_day_stays_unknown() -> None:
     directory = learn.directory_of(built())
     common: dict[str, Any] = {"directory": directory, "settings": CFG.labels}
-    lit = lit_of(world.timeline())
+    lit = lit_of(world.timeline(), CFG.labels)
     snow = classes_all(WeatherClass.SNOW_WARNING)
     held = morning_of({"tv": [WHOLE]}, held=True)
     assert label_live_day(DAY, lit=lit, morning=held, classes=snow, **common) == []
@@ -375,8 +375,8 @@ def test_a_held_break_unclassed_or_retracted_day_stays_unknown() -> None:
         update={"gaps": (2,), "counts": (2,), "minutes": (300, 360),
                 "statuses": (Status.CLOSED, None), "reasons": (Reason.WINTER_STORM, None)}
     )  # fmt: skip
-    rows = label_live_day(DAY, lit=lit_of(taken_back), morning=morning_of({"tv": [WHOLE]}),
-                          classes=snow, **common)  # fmt: skip
+    lit = lit_of(taken_back, CFG.labels)
+    rows = label_live_day(DAY, lit=lit, morning=morning_of({"tv": [WHOLE]}), classes=snow, **common)
     assert {r["district"]: r["unknown_why"] for r in rows}["2900002"] == "retracted"
 
 

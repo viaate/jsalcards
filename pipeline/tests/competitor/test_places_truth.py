@@ -2,19 +2,22 @@
 
 import gzip
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date
 
 import numpy as np
 import pytest
 
-from snowlight.competitor import places, served, truth
+from snowlight.competitor import cli, places, served, truth
 from snowlight.competitor.truth import Outcome
 from snowlight.directory.points import NO_DISTRICT, encode
 from snowlight.predict.calendar import likely_break
+from snowlight.predict.config import PredictConfig
 from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.vocab import Reason, Status
 
+LABELS = PredictConfig.load().labels
 ZCTA_CSV = "zcta,lat,lon\n10001,40.75,-73.99\n55401,44.98,-93.27\n80202,39.75,-104.99\n"
 
 
@@ -188,7 +191,8 @@ def test_a_school_s_last_status_counts_and_a_status_taken_back_does_not() -> Non
                 (1, [(Status.CLOSED, None), (None, None)]),
                 (4, [(Status.CLOSED, int(Reason.POWER_OUTAGE))]),
             ],
-        )
+        ),
+        LABELS,
     )
     assert found[0] == truth.Shown(Status.CLOSED, 0)
     assert 1 not in found
@@ -229,7 +233,7 @@ def test_a_planned_break_day_gives_no_outcome_as_the_labels_read_none() -> None:
     schools = truth.district_schools(directory)
     audience = {0: date(2026, 11, 2), 1: date(2026, 11, 2)}
     shown = truth.last_shown(
-        _timeline("2026-11-24", [(k, [(Status.CLOSED, None)]) for k in (0, 1, 2)])
+        _timeline("2026-11-24", [(k, [(Status.CLOSED, None)]) for k in (0, 1, 2)]), LABELS
     )
     assert all(lit.winter for lit in shown.values())
     assert truth.outcomes(shown, schools, date(2026, 11, 24), audience) == {}
@@ -238,6 +242,61 @@ def test_a_planned_break_day_gives_no_outcome_as_the_labels_read_none() -> None:
         0: Outcome.OPEN,
         1: Outcome.NO_SCHOOL,
     }
+
+
+def _dark(entries: Mapping[int, Sequence[tuple[int, Status | None]]], day: str) -> DayTimeline:
+    """A day of these schools' changes, each with its minute."""
+    base = _timeline(
+        day, [(s, [(status, None) for _, status in run]) for s, run in entries.items()]
+    )
+    minutes = tuple(minute for run in entries.values() for minute, _ in run)
+    return base.model_copy(update={"minutes": minutes})
+
+
+def test_a_carried_district_whose_lines_all_went_at_10_55_is_no_school_and_not_open() -> None:
+    # The board's rows end to end (cli's own reading of the days that are over). District 1 was
+    # shown on Nov 9 and closed on Dec 7 until 10:55. Before Dec 22, 2026 its schools were left
+    # out of Dec 7, so a district a list carries read as OPEN on the day it was closed.
+    directory = _directory()
+    schools = truth.district_schools(directory)
+    first, second, closed = date(2026, 11, 9), date(2026, 11, 10), date(2026, 12, 7)
+    lit = {k: [(300, Status.CLOSED)] for k in (0, 1, 2)}
+    gone = {k: [(300, Status.CLOSED), (655, None)] for k in (0, 1, 2)}
+    timelines = {
+        first: _dark(lit, "2026-11-09"),
+        second: _dark(lit, "2026-11-10"),
+        closed: _dark(gone, "2026-12-07"),
+    }
+    days = cli.LiveDays(timelines=timelines, final=frozenset(timelines))
+    shown = cli._shown_by_day(days)
+    audience = truth.carried({d: truth.districts_shown(s, directory) for d, s in shown.items()})
+    assert audience == {1: first}
+    assert truth.outcomes(shown[closed], schools, closed, audience) == {1: Outcome.NO_SCHOOL}
+
+
+def test_a_day_a_line_went_dark_counts_toward_who_is_carried_and_one_taken_back_does_not() -> None:
+    directory = _directory()
+
+    def audience(gone_at: int) -> dict[int, date]:
+        days = {
+            date(2026, 11, 9): _dark({0: [(300, Status.CLOSED)]}, "2026-11-09"),
+            date(2026, 11, 10): _dark(
+                {0: [(300, Status.CLOSED), (gone_at, None)]}, "2026-11-10"
+            ),
+        }  # fmt: skip
+        shown = {d: truth.last_shown(t, LABELS) for d, t in days.items()}
+        return truth.carried({d: truth.districts_shown(s, directory) for d, s in shown.items()})
+
+    assert audience(570) == {1: date(2026, 11, 9)}
+    assert audience(569) == {}
+
+
+def test_an_early_dismissal_whose_line_went_later_is_unknown_and_not_open() -> None:
+    schools = truth.district_schools(_directory())
+    day = date(2026, 12, 7)
+    dismissed = {k: [(500, Status.EARLY_DISMISSAL), (1020, None)] for k in (0, 1, 2)}
+    shown = truth.last_shown(_dark(dismissed, "2026-12-07"), LABELS)
+    assert truth.outcomes(shown, schools, day, {1: date(2026, 11, 9)}) == {}
 
 
 def test_the_truth_skips_exactly_the_days_the_labels_skip() -> None:

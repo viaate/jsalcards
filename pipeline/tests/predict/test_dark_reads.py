@@ -30,6 +30,7 @@ OPENS, CLOSINGS = "v1/live/opens.json", "v1/live/closings.json"
 DAY = date(2026, 1, 6)
 DAY_FILE = f"v1/live/days/{DAY.isoformat()}.json"
 W = Reason.WINTER_STORM
+LABELS = world.CONFIG.labels
 
 
 @pytest.fixture(autouse=True)
@@ -130,12 +131,12 @@ def test_the_labels_and_the_call_times_read_the_head_as_the_base(tmp_path: Path)
     read = source.timeline(DAY)
     assert read == day_file(head=False)
     assert read is not None
-    assert lit_of(read) == lit_of(day_file(head=False))
+    assert lit_of(read, LABELS) == lit_of(day_file(head=False), LABELS)
     assert call_time._runs(read) == call_time._runs(day_file(head=False))
     # Mutation check: read raw, the head does not give the base (and its codes cannot be
     # named as a weather reason at all).
     with pytest.raises(ValueError, match="is not a valid Reason"):
-        lit_of(day_file(head=True))
+        lit_of(day_file(head=True), LABELS)
     with pytest.raises(ValueError, match="is not a valid Reason"):
         call_time._runs(day_file(head=True))
 
