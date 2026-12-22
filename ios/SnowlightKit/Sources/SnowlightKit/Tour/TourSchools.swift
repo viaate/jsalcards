@@ -1,0 +1,69 @@
+// The schools of the UI tests on Pick, Search and Settings (ios/UITests/SchoolsTapTests.swift),
+// and of one picture of Settings (R36d). Debug builds only.
+//
+//     -tour.schools none   no school is saved, so the app opens to the Pick screen
+//     -tour.schools two    two are saved, the first of them the home school
+//
+// The screens work as on any launch, and only what they stand on is made up: the schools are kept
+// in a settings store of the tour's own, emptied and filled again at each launch, so the app's
+// own are never touched; and Pick and Search search the made-up list the search's golden family
+// is made over (Fixtures/tour/tour-search.bin, as TourPick.swift does) in place of the site's.
+// It is a launch of the tour like every other: no live file and no file of the site is read, and
+// My School shows the fixture the launch names, or its plain tab, whichever school is picked.
+
+#if DEBUG
+
+import Foundation
+import SnowlightCore
+
+enum TourSchools {
+    /// The settings store the launch keeps its schools in; nil on every other launch.
+    static let store: UserDefaults? = TourSchools.made()
+
+    /// The made-up list Pick and Search search on such a launch; nil on every other.
+    static let list: SchoolList? = {
+        guard TourSchools.store != nil, let bytes = TourSchools.bytes else {
+            return nil
+        }
+        return SchoolList(madeUp: bytes)
+    }()
+
+    /// The schools as they are now kept, for the words of a picture; nil on every other launch.
+    static var kept: ChosenSchools? {
+        TourSchools.store.map { store in ChosenSchools.kept(in: store) }
+    }
+
+    private static var bytes: Data? {
+        TourFixtures.bytes(named: "tour-search.bin")
+    }
+
+    private static func made() -> UserDefaults? {
+        guard let plan = TourPlan.ofThisLaunch, let state = UserDefaults.standard.string(forKey: "tour.schools") else {
+            return nil
+        }
+        guard state == "none" || state == "two" else {
+            Tour.note("there is no tour schools state named " + state)
+            return nil
+        }
+        let suite = "tour.schools.kept"
+        guard let bytes = TourSchools.bytes, let engine = SearchEngine(index: bytes), let store = UserDefaults(suiteName: suite) else {
+            Tour.note("the tour's list of schools does not read")
+            return nil
+        }
+        store.removePersistentDomain(forName: suite)
+        if state == "two" {
+            var query = SearchQuery()
+            query.typed = "brackenfell"
+            var schools = ChosenSchools.kept(in: store)
+            for row in engine.schools(for: query).prefix(2) {
+                schools.add(row.school)
+                schools.learn(row)
+            }
+            schools.keep(in: store)
+        }
+        Tour.note("the schools saved on this launch are the tour's own, " + state + ", for " + plan.name)
+        return store
+    }
+}
+
+#endif

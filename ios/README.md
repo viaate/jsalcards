@@ -189,7 +189,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    in `tools/test-count.txt` (`tests.count`, 379 today: 378 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 18 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 21 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -383,8 +383,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 63 iPhone pictures equal
-`tools/tour-words/` (64 pictures with the probe, whose file is printed only); the pixel
+it is ready; the words of 64 iPhone pictures equal
+`tools/tour-words/` (65 pictures with the probe, whose file is printed only); the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -401,8 +401,9 @@ left and the top:
 |---|---|---|
 | all but the probe and My School drawn from a fixture | 50%, 60% | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
 | the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass) |
-| settings | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
-| settings | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
+| settings but `-saved` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
+| settings but `-saved` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
+| `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
 | `light-settings-forced-row` | the same run | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
 | `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60%; on the four tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
@@ -821,9 +822,9 @@ callout (the name, then the chance's chip, "62%"; the pie is decoration), the di
 the name, and the chance as one element: "62%" (the site's own reading of the number and its
 sign, `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and,
 under D1b, the late start. The number of UI tests run must equal
-`tools/ui-test-count.txt` (18, with the map's UI test of M3, the chance's four, step 8's
-six and Call it's tap). Under step 8's loading only the tab bar's names are read (the bones are a drawing, as the
-site's skeleton is `aria-hidden`); under can't reach, the owner's line alone; under the update
+`tools/ui-test-count.txt` (21, with the map's UI test of M3, the chance's four, step 8's
+six, Call it's tap and the three on Pick, Search and Settings' saved schools). Under step 8's loading the tab bar's
+names and "Loading" are read (the bones draw no word; lead ruling R36d); under can't reach, the owner's line alone; under the update
 line, the closed screen's elements and the line as one more.
 
 ### The chance (route step 6)
@@ -1228,8 +1229,19 @@ them picked again by a second check, with typos, marks, other scripts and long r
 each of 141,079 real names read as the site shows it.
 
 The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
-the first school picked, over the golden family's made-up index); no other tour launch shows the
-screen, and none reads the list.
+the first school picked, over the golden family's made-up index) and `light-settings-saved`
+(`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
+
+**The UI tests** (`UITests/SchoolsTapTests.swift`, three, on the `ui` job, in the map's group, which
+has the time for them) do it by hand: Pick opens,
+a made-up name is typed, its school tapped, Continue lands on My School and Settings lists it as
+home; Search offers a school as home or saved, then, saved, as home only; and Settings lists two,
+makes the other one home by a tap and removes one by a swipe and Delete. They start the app with
+`-tour.schools none` or `two` (`Tour/TourSchools.swift`, debug builds only): the real Pick, Search
+and Settings, with the schools kept in a settings store of the tour's own, emptied at each launch,
+and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list with no reader), so
+nothing is asked of the network and the app's own schools are never touched. Every step waits for
+the element's own state, never for a set time, and taps an element, never a place.
 
 ## Call it (R36)
 

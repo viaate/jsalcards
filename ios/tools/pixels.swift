@@ -1138,7 +1138,21 @@ func namedPoints(for picture: String) -> [NamedPoint] {
             }
         }
     }
-    if screen == "settings" {
+    if picture == "light-settings-saved" {
+        // Settings with two schools saved (R36d). Places worked out from the plain Settings
+        // pictures', whose tiles lie from 175 to 237 pt: with the Saved schools section over
+        // them (its heading, two rows of 58 from 150 pt, "Add a school" of 52) they lie from
+        // 372 to 434. The two rows' words are drawn, each somewhere left of the middle.
+        for (from, end, name) in [(18, 22, "home"), (25, 29, "second")] {
+            points.append(NamedPoint(
+                x: 5, y: from, expect: .awayFrom(page.shade, 60),
+                what: "the " + name + " school's row drawn: ink somewhere across to x 50%", judged: placesMeasuredHere,
+                runTo: end, run: .someAwayFrom(page.shade, 60), runAcrossTo: 50
+            ))
+        }
+        points.append(NamedPoint(x: 40, y: 46, expect: .near(Wanted.pageLight, 8), what: "the Light tile " + Wanted.pageLight.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 72, y: 46, expect: .near(Wanted.pageDark, 8), what: "the Dark tile " + Wanted.pageDark.hex, judged: placesMeasuredHere))
+    } else if screen == "settings" {
         points.append(NamedPoint(x: 40, y: 22, expect: .near(Wanted.pageLight, 8), what: "the Light tile " + Wanted.pageLight.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 72, y: 22, expect: .near(Wanted.pageDark, 8), what: "the Dark tile " + Wanted.pageDark.hex, judged: placesMeasuredHere))
         // No Outside screen row on an iPhone: under the Appearance row, which ends at about

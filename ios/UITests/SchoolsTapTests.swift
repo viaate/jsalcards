@@ -1,0 +1,197 @@
+// Picking, saving and removing a school, by hand (R36d): the Pick screen, the Search tab and
+// Settings' Saved schools, each tapped and typed in as a person does.
+//
+// Each test starts the app once with -tour.schools (Tour/TourSchools.swift): the schools are kept
+// in a settings store of the tour's own, emptied at each launch, and Pick and Search search the
+// made-up list of the search's golden family, so no test reads or sends anything. The schools
+// typed for are that list's: "brackenfell" finds Brackenfell Middle, Brackenfell Elementary and
+// Brackenfell East Elementary (all of Tarnby, MO) and one more; with -tour.schools two the first
+// two are saved, Brackenfell Middle the home school.
+//
+// Every step waits for the element's own state (there, to be tapped, chosen, gone) and goes on as
+// soon as it holds; no step waits a set time, and none taps a place on the screen. A school taken,
+// saved or home has the "selected" trait, as VoiceOver says it. What each step found is printed,
+// starting "ui-read".
+
+import XCTest
+
+final class SchoolsTapTests: XCTestCase {
+    /// How long a step waits before the test gives up: a cold simulator starts the app slowly.
+    private static let patience: TimeInterval = 60
+
+    override func setUp() {
+        super.setUp()
+        // Each step stands on the one before it.
+        continueAfterFailure = false
+    }
+
+    /// Pick: a name typed, its school tapped, Continue, and My School is there with it.
+    @MainActor
+    func testPickASchool() throws {
+        // My School's fixture stands at the first reads on their way, as after a real Continue.
+        let app = start("ui-schools-pick", screen: "myschool", schools: "none", more: ["-tour.fixture", "tour-closed", "-tour.read", "loading"])
+        let title = saying("Pick your school", in: app)
+        let goOn = button("Continue", in: app)
+        expect(title, State.there, "with no school saved the app opens to Pick")
+        expect(goOn, State.there, "Continue is there")
+        XCTAssertFalse(goOn.isEnabled, "Continue waits until a school is tapped")
+
+        fill(app.textFields.firstMatch, with: "brackenfell", in: app)
+        let school = row("Brackenfell Middle", in: app)
+        expect(school, State.tappable, "the name typed finds its school")
+        school.tap()
+        expect(school, State.chosen, "a tap takes it")
+        expect(app.keyboards.firstMatch, State.gone, "and puts the keyboard away")
+        expect(goOn, State.tappable, "Continue can be tapped")
+
+        goOn.tap()
+        expect(title, State.gone, "Continue leaves Pick")
+        expect(button("My School", in: app), State.chosen, "for the My School tab")
+        expect(saying("Loading", in: app), State.there, "which shows its shapes, read as Loading")
+        press("Settings", in: app)
+        expect(row("Brackenfell Middle", in: app), State.chosen, "Settings lists it as the home school")
+        app.terminate()
+    }
+
+    /// Search: a tap on a school offers to save it or to make it the home school.
+    @MainActor
+    func testSearchOffersHomeOrSaved() throws {
+        let app = start("ui-schools-search", screen: "search", schools: "two")
+        fill(app.searchFields.firstMatch, with: "brackenfell", in: app)
+        let school = row("Brackenfell East Elementary", in: app)
+        let asHome = button("Home school, opens first", in: app)
+        let asSaved = button("Add a school", in: app)
+        expect(school, State.tappable, "the name typed finds a school that is not saved")
+        XCTAssertFalse(school.isSelected, "its ring is empty")
+
+        school.tap()
+        expect(asHome, State.tappable, "a tap offers it as the home school")
+        expect(asSaved, State.tappable, "and as a saved one")
+        asSaved.tap()
+        expect(asSaved, State.gone, "the offer is taken")
+        expect(school, State.chosen, "and the school is saved")
+
+        expect(school, State.tappable, "it can be tapped again")
+        school.tap()
+        expect(asHome, State.tappable, "a saved school is offered as the home school")
+        XCTAssertFalse(asSaved.exists, "and no more as a saved one")
+        asHome.tap()
+        expect(button("My School", in: app), State.chosen, "a new home school opens My School")
+        press("Settings", in: app)
+        expect(row("Brackenfell East Elementary", in: app), State.chosen, "Settings lists it as the home school")
+        app.terminate()
+    }
+
+    /// Settings: the saved schools are listed; a tap makes one home, a swipe removes one.
+    @MainActor
+    func testSavedSchoolsInSettings() throws {
+        let app = start("ui-schools-saved", screen: "settings", schools: "two")
+        let first = row("Brackenfell Middle", in: app)
+        let second = row("Brackenfell Elementary", in: app)
+        expect(first, State.chosen, "the home school is listed")
+        expect(second, State.tappable, "and the other saved one")
+        XCTAssertFalse(second.isSelected, "which is not the home school")
+
+        second.tap()
+        expect(second, State.chosen, "a tap makes it the home school")
+        expect(first, State.tappable, "the first is still listed")
+        XCTAssertFalse(first.isSelected, "and is home no more")
+
+        first.swipeLeft()
+        // The system's own button. A swipe that ran the whole way across removes with no tap.
+        let delete = button("Delete", in: app)
+        if delete.waitForExistence(timeout: 10) {
+            delete.tap()
+        }
+        expect(first, State.gone, "a swipe and Delete remove it")
+        expect(saying("1 of 5", in: app), State.there, "one school is saved now")
+        expect(second, State.chosen, "the home school")
+        app.terminate()
+    }
+}
+
+/// What a step waits for an element to be, in the words of the element's own attributes. Each asks
+/// first that it is there: the others cannot be read off an element that is not.
+private enum State: String {
+    case there = "exists == true"
+    case gone = "exists == false"
+    case tappable = "exists == true AND enabled == true AND hittable == true"
+    case chosen = "exists == true AND selected == true"
+
+    /// Whether an element is so now.
+    @MainActor
+    func holds(for element: XCUIElement) -> Bool {
+        switch self {
+        case .there:
+            return element.exists
+        case .gone:
+            return !element.exists
+        case .tappable:
+            return element.exists && element.isEnabled && element.isHittable
+        case .chosen:
+            return element.exists && element.isSelected
+        }
+    }
+}
+
+extension SchoolsTapTests {
+    @MainActor
+    private func start(_ name: String, screen: String, schools: String, more: [String] = []) -> XCUIApplication {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", screen, "-tour.name", name, "-tour.schools", schools] + more
+        app.launch()
+        return app
+    }
+
+    /// Waits until an element is as said, and stops the test where it never is.
+    @MainActor
+    private func expect(_ element: XCUIElement, _ state: State, _ what: String) {
+        // Read at once, and only where it is not so yet waited for: the wait looks once a second.
+        var holds = state.holds(for: element)
+        if !holds {
+            let held = XCTNSPredicateExpectation(predicate: NSPredicate(format: state.rawValue), object: element)
+            holds = XCTWaiter().wait(for: [held], timeout: SchoolsTapTests.patience) == XCTWaiter.Result.completed
+        }
+        print("ui-read\tschools\t\(what): \(holds ? "yes" : "no")")
+        XCTAssertTrue(holds, "not so: \(what)")
+    }
+
+    /// Taps a tab once it can be tapped: the tab bar is covered by Pick, and folded away while
+    /// Search is shown, and comes back a moment after either.
+    @MainActor
+    private func press(_ tab: String, in app: XCUIApplication) {
+        let one = button(tab, in: app)
+        expect(one, State.tappable, "the tab \(tab) can be tapped")
+        one.tap()
+    }
+
+    /// Taps a field and types into it.
+    @MainActor
+    private func fill(_ field: XCUIElement, with text: String, in app: XCUIApplication) {
+        expect(field, State.tappable, "the field is there")
+        field.tap()
+        // The keyboard says that the field has the focus. Not required: a simulator with a
+        // keyboard of its own attached shows none.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 10)
+        // Into whatever has the focus: the system may draw the search field in use as another.
+        app.typeText(text)
+    }
+
+    /// A school's row: the button whose label starts with its name.
+    @MainActor
+    private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    @MainActor
+    private func button(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// Whatever has this label.
+    @MainActor
+    private func saying(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+}

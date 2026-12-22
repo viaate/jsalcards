@@ -26,9 +26,10 @@
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
 // the home school and takes it away. It comes back where the site's directory, read whole, no
 // longer has the home school (it closed, or its id changed): nothing could ever be shown of it,
-// and My School would say for good that it cannot reach its data. A launch of the picture tour
-// shows it only where it asks
-// (-tour.pick), and never makes a request.
+// and My School would say for good that it cannot reach its data. The screen then says so, and
+// the school picked takes the lost one's place among the saved. A launch of the picture tour
+// shows it only where it asks (-tour.pick, or -tour.schools with none saved), and never makes a
+// request.
 //
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
@@ -71,12 +72,16 @@ public struct RootView: View {
         let reader = SiteFetcher()
         let list = SchoolList(site: reader)
         _site = State(initialValue: reader)
-        _schools = StateObject(wrappedValue: SchoolStore())
+        _schools = StateObject(wrappedValue: RootView.savedSchools())
         _live = StateObject(wrappedValue: LiveSchool(site: reader))
         _maps = StateObject(wrappedValue: MapFeed())
         #if DEBUG
-        // A launch of the picture tour, or of a UI test, searches nothing and reads nothing.
-        if TourPlan.ofThisLaunch != nil {
+        // A launch of the picture tour, or of a UI test, searches nothing and reads nothing, but
+        // for the UI tests on the schools, which search a made-up list (Tour/TourSchools.swift).
+        if let madeUp = TourSchools.list {
+            _pick = StateObject(wrappedValue: SchoolSearch(list: madeUp))
+            _find = StateObject(wrappedValue: SchoolSearch(list: madeUp))
+        } else if TourPlan.ofThisLaunch != nil {
             _pick = StateObject(wrappedValue: SchoolSearch(standing: Tour.pickState))
             _find = StateObject(wrappedValue: SchoolSearch(standing: PickState()))
         } else {
@@ -129,10 +134,10 @@ public struct RootView: View {
     }
 
     /// True while no school is picked, or the one picked is no longer in the site's directory; on
-    /// a launch of the picture tour, only where it asks.
+    /// a launch of the picture tour, only where it asks, or none of its own is saved.
     private var showsPick: Bool {
         #if DEBUG
-        if TourPlan.ofThisLaunch != nil {
+        if TourPlan.ofThisLaunch != nil && TourSchools.store == nil {
             return Tour.showsPick
         }
         #endif
@@ -176,6 +181,16 @@ public struct RootView: View {
             record: live.record,
             settled: shown.lead != MySchoolModel.Lead.loading
         )
+    }
+
+    /// The schools kept on the phone, or those a UI test keeps apart from them.
+    private static func savedSchools() -> SchoolStore {
+        #if DEBUG
+        if let apart = TourSchools.store {
+            return SchoolStore(store: apart)
+        }
+        #endif
+        return SchoolStore()
     }
 
     /// The Call it game kept on the phone, or the one a tour launch asks for.
@@ -241,10 +256,10 @@ public struct RootView: View {
     }
 
     /// The schools Settings lists: those picked on this phone, and none on a launch of the
-    /// picture tour, whose pictures are of a phone's first day.
+    /// picture tour, whose pictures are of a phone's first day, but where it names its own.
     private var listedSchools: ChosenSchools? {
         #if DEBUG
-        if TourPlan.ofThisLaunch != nil {
+        if TourPlan.ofThisLaunch != nil && TourSchools.store == nil {
             return nil
         }
         #endif

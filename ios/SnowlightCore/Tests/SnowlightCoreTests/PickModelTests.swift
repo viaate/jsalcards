@@ -190,4 +190,23 @@ final class PickModelTests: XCTestCase {
             "Continue",
         ])
     }
+
+    /// The tour's picture of Settings with two schools saved (the kit's Tour/TourSchools.swift: the
+    /// first two of the same name typed): its words are those of ios/tools/tour-words/
+    /// light-settings-saved.txt, and the UI tests tap these rows (ios/UITests/SchoolsTapTests.swift).
+    func testTheToursSavedSchools() throws {
+        let rows = try SearchTests.engine().schools(for: query("brackenfell"))
+        XCTAssertEqual(names(rows), ["Brackenfell Middle", "Brackenfell Elementary", "Brackenfell East Elementary", "Brackenfell Elementary"])
+        var schools = ChosenSchools()
+        for row in rows.prefix(2) {
+            schools.add(row.school)
+            schools.learn(row)
+        }
+        let model = ShellModel(appearance: .system, schools: schools).screen(.settings)
+        XCTAssertEqual(shownTexts(in: model).map { $0.drawnString }, [
+            "My School", "Map", "Call it", "Settings", "Settings",
+            "Saved schools", "2 of 5", "Brackenfell Middle", "Home school, opens first", "Brackenfell Elementary", "Tarnby, MO",
+            "Add a school", "3 left", "Appearance", "Follows your iPhone", "System", "Light", "Dark",
+        ])
+    }
 }

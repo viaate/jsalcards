@@ -17,7 +17,8 @@ import Foundation
 import SnowlightCore
 
 actor SchoolList {
-    private let site: SiteFetcher
+    /// The one reader of the site's files; nil only for a made-up list, which reads nothing.
+    private let site: SiteFetcher?
     /// The file as the site sent it, and its published name.
     private var file: Data?
     private var named: SiteFileName?
@@ -39,6 +40,15 @@ actor SchoolList {
     init(site: SiteFetcher) {
         self.site = site
     }
+
+    #if DEBUG
+    /// The made-up list of a UI test (Tour/TourSchools.swift): its bytes stand for the file as it
+    /// came, and it has no reader, so it makes no request.
+    init(madeUp bytes: Data) {
+        site = nil
+        file = bytes
+    }
+    #endif
 
     /// A screen that searches opened.
     func opened() {
@@ -75,8 +85,8 @@ actor SchoolList {
     private func read() async -> Bool {
         // The list kept is asked first, and costs no read: a newer deploy it was read again for
         // (an edition change, State/LiveRun.swift) names another index.
-        if let files = await site.files(again: isAnother), let name = files.searchIndex, name != named,
-           let data = await site.read(name, within: SchoolList.longest) {
+        if let reader = site, let files = await reader.files(again: isAnother), let name = files.searchIndex, name != named,
+           let data = await reader.read(name, within: SchoolList.longest) {
             file = data
             named = name
         }

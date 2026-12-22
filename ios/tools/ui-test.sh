@@ -4,15 +4,18 @@
 # $RUNNER_TEMP/spm. ios/UITests/MySchoolTextTests.swift starts the app once for each of My
 # School's ten iPhone pictures and reads the label and value of every element on the
 # screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab, and
-# ios/UITests/CallItTapTests.swift (R36) taps a tile of the Call it game. This
-# script makes a simulator for a group, builds the tests (the first group only), runs the
-# group's tests and checks how many tests ran.
+# ios/UITests/CallItTapTests.swift (R36) taps a tile of the Call it game, and
+# ios/UITests/SchoolsTapTests.swift (R36d) picks, saves and removes made-up schools on Pick,
+# Search and Settings. This script makes a simulator for a group, builds the tests (the first
+# group only), runs the group's tests and checks how many tests ran.
 #
 #   ui-test.sh my-school   its own simulator; builds for testing; runs MySchoolTextTests
 #                          and CallItTapTests and writes the number run to
 #                          $RUNNER_TEMP/ui-ran.txt.
 #   ui-test.sh map         its own simulator, without building (it runs what my-school
-#                          built); runs MapTextTests when ios/UITests/MapTextTests.swift
+#                          built); runs MapTextTests and SchoolsTapTests (here, since this
+#                          group takes about 6 of its 15 minutes and my-school 11) when
+#                          ios/UITests/MapTextTests.swift
 #                          exists, and otherwise says there are no map reads yet. It adds
 #                          its number to ui-ran.txt's, and the sum must equal
 #                          ui-test-count.txt.
@@ -29,7 +32,7 @@ set -euo pipefail
 GROUP=${1:-}
 case "$GROUP" in
   my-school) CLASSES="MySchoolTextTests CallItTapTests" ;;
-  map) CLASSES="MapTextTests" ;;
+  map) CLASSES="MapTextTests SchoolsTapTests" ;;
   *) echo "::error::ui-test.sh takes one group, my-school or map, not '$GROUP'."; exit 1 ;;
 esac
 OUT=ios/out/ui
@@ -113,6 +116,13 @@ echo "device: $UDID"
 xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b
 echo "[$SECONDS s] the simulator is up"
+
+if [ "$GROUP" = map ]; then
+  # A new phone shows a page on typing by sliding over its first keyboard, with a Continue of its
+  # own; SchoolsTapTests types, so the page is marked as seen.
+  xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true \
+    || echo "::warning::The keyboard's first page could not be marked as seen."
+fi
 
 if [ "$GROUP" = my-school ]; then
   # The job's one resolve was its own step, into $SPM.

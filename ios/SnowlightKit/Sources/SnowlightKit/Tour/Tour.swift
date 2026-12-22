@@ -38,7 +38,11 @@
 //                                 the fixture is handed as it is: settled, no update line
 //     -tour.pick found            the Pick screen over the tabs, a name typed and the first
 //                                 school found picked, over the made-up list of schools
-//                                 (TourPick.swift); no other tour launch shows it
+//                                 (TourPick.swift); no other tour launch shows it, but
+//                                 -tour.schools none
+//     -tour.schools <state>       schools saved in a store of the tour's own, none or two, and
+//                                 Pick and Search over the made-up list (TourSchools.swift): the
+//                                 UI tests on them, and one picture of Settings
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
 //                                 (Tour/TourChance.swift)
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
@@ -700,7 +704,7 @@ enum Tour {
         // The same model the root view draws: with the Outside screen row only on a phone
         // that has an outside screen.
         let outsideScreen: OutsideScreenChoice? = Tour.showsOutsideScreenRow ? layout.choice : nil
-        let model = ShellModel(appearance: store.choice, outsideScreen: outsideScreen).screen(screen)
+        let model = ShellModel(appearance: store.choice, outsideScreen: outsideScreen, schools: TourSchools.kept).screen(screen)
         let lines = shownTexts(in: model).map { $0.drawnString }
         Tour.write(lines, for: plan)
     }

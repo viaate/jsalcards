@@ -494,6 +494,9 @@ shoot dark dark-settings-forced-light settings diff -tour.appearance light
 # Started on a stored Dark with the simulator light, then switched back to System in code
 # after the first frame. The picture must be light.
 shoot light light-settings-dark-then-system settings diff -tour.appearance dark -tour.then system
+# Settings with schools saved (R36d): the first two schools of a made-up name, kept in a store of
+# the tour's own (-tour.schools two, Tour/TourSchools.swift), the first the home school.
+shoot light light-settings-saved settings diff -tour.schools two
 # The negative sample of the pixel step's "no Outside screen row" run on an iPhone: the row
 # forced on for this one picture (tour.row shown, debug only). That run must find the row
 # here, so a picture known to be wrong is shown to fail it; its words are those of the
