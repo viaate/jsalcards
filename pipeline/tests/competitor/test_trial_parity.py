@@ -726,3 +726,128 @@ def test_after_a_switch_a_file_scores_what_it_showed_whatever_its_record_says(
     # Before a switch nothing changes: C the job computes (or what a served record says).
     before = _check(world, pair, found, inputs, cycle, body, setup=_setup())
     assert [r.c for r in before.rows] == [row.a if record == "says C" else row.c_job]
+
+
+# --- the A that C reads (Dec 22, 2026) --------------------------------------------------------
+
+
+SINCE = datetime(2026, 12, 1, tzinfo=UTC)
+"""A ``serving.reads_from`` before the made-up files' day."""
+
+
+def _reading(fits: tuple[trial.Fit, ...] = ()) -> trial_issue.Setup:
+    """The setup whose files are all made since the A that C reads was recorded."""
+    setup = _setup(fits)
+    serving = setup.settings.serving.model_copy(update={"reads_from": SINCE})
+    return replace(setup, settings=setup.settings.model_copy(update={"serving": serving}))
+
+
+def _alone(pair: Any, reads: list[list[int]], **changed: Any) -> dict[str, Any]:
+    """The record of a file the pass made no C of its own for."""
+    body: dict[str, Any] = {
+        "schema_version": 3,
+        "generated_at": pair.predictions_at,
+        "day": pair.day.isoformat(),
+        "morning": 1,
+        "why": "not at an issue",
+        "model": _setup().model_id,
+        "read": {"ready": False},
+        "directory": {},
+        "reads": reads,
+    }
+    body.update(changed)
+    return body
+
+
+def test_c_is_made_on_the_a_it_reads_and_compared_with_a_as_published() -> None:
+    # The file shows A at 70% and C reads 62%, the A it was fitted on: C is what it was when A
+    # was published at 62%, and the row keeps both (A as published is what C is scored against).
+    world, pair, before, inputs, cycle = _base()
+    was = trial_issue.c_file(
+        _setup(), pair, before, world.directory, _zips(world), inputs, cycle
+    ).rows
+    assert [(r.a, r.a_read) for r in was] == [(62, 62)]
+    moved = _predictions(p_no_school=0.70, p_delay=0.2)
+    own = trial_issue.c_file(_setup(), pair, moved, world.directory, _zips(world), inputs, cycle)
+    reads = [[r.k, 62] for r in was]
+    for body, verdict in (
+        (_alone(pair, reads), "none"),
+        (_record(pair, own, reads=reads, **_v2(schema_version=3, held=[r.k for r in was])), None),
+    ):
+        made = _check(world, pair, moved, inputs, cycle, body, setup=_reading())
+        assert [(r.a, r.a_read, r.c, r.c_job) for r in made.rows] == [
+            (70, 62, r.c, r.c_job) for r in was
+        ]
+        assert verdict is None or made.passed["verdict"] == verdict
+        # The file keeps the A it read, and reads back.
+        assert trial_issue.from_bytes(trial_issue.to_bytes(made)).rows == made.rows
+    assert [r.c_job for r in own.rows] != [r.c_job for r in was]  # on A as published: another C
+
+
+def test_the_pass_s_c_is_checked_on_the_a_its_record_says_it_read() -> None:
+    world, pair, before, inputs, cycle = _base()
+    was = trial_issue.c_file(_setup(), pair, before, world.directory, _zips(world), inputs, cycle)
+    moved = _predictions(p_no_school=0.70, p_delay=0.2)
+    own = trial_issue.c_file(_setup(), pair, moved, world.directory, _zips(world), inputs, cycle)
+    held = _v2(schema_version=3, held=[r.k for r in was.rows])
+    body = _record(pair, own, reads=[[r.k, 62] for r in was.rows], **held)
+    body["districts"] = [[r.k, 70, r.c_job, r.snow, r.ice] for r in was.rows]
+    made = _check(world, pair, moved, inputs, cycle, body, setup=_reading())
+    assert (made.passed["verdict"], made.passed["exact"]) == ("compared", len(was.rows))
+    # A pass that made C on A as published is a fault: another C.
+    body["districts"] = [[r.k, 70, r.c_job, r.snow, r.ice] for r in own.rows]
+    made = _check(world, pair, moved, inputs, cycle, body, setup=_reading())
+    assert made.passed["verdict"] == "fault"
+    assert any("another C" in f["why"] for f in made.passed["faults"])
+
+
+@pytest.mark.parametrize("schema", [1, 2])
+def test_an_older_record_s_file_showed_the_a_that_c_reads(schema: int) -> None:
+    # Every record before Dec 22, 2026 stays readable: its file's own A is the A C read, at any
+    # time (a rollback of the code writes such records again).
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    more = _v2(held=[r.k for r in plain.rows]) if schema == 2 else {}
+    for setup in (_setup(), _reading()):
+        made = _check(world, pair, found, inputs, cycle, _record(pair, plain, **more), setup=setup)
+        assert made.passed["verdict"] == "compared"
+        assert made.rows == plain.rows
+
+
+def test_with_no_record_of_the_a_that_c_reads_no_c_is_made_and_none_is_made_up() -> None:
+    world, pair, found, inputs, cycle = _base()
+    plain = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    ks = [r.k for r in plain.rows]
+    bad = (
+        None,  # no record
+        _alone(pair, [[k, 62] for k in ks], generated_at="2026-12-07T02:37:00Z"),  # another file's
+        _alone(pair, [[k, 62] for k in ks], day="2026-12-08"),  # another day's
+        _alone(pair, [[k, 62] for k in ks], schema_version=9),  # a schema not known
+        {"schema_version": 3, "generated_at": pair.predictions_at, "day": pair.day.isoformat()},
+        _alone(pair, []),  # without a district C applies to
+        _alone(pair, [[k + 100, 62] for k in ks]),
+    )
+    for body in bad:
+        with pytest.raises(trial_issue.NoReadsError):
+            _check(world, pair, found, inputs, cycle, body, setup=_reading())
+        if body is None:
+            # A file made before the levels moved shows the A that C reads.
+            made = _check(world, pair, found, inputs, cycle, body)
+            assert made.rows == plain.rows
+    # Never asked (no pass block): the same rule.
+    with pytest.raises(trial_issue.NoReadsError):
+        trial_issue.c_file(_reading(), pair, found, world.directory, _zips(world), inputs, cycle)
+
+
+def test_a_c_file_from_before_dec_22_reads_its_a_as_the_a_it_was_made_on() -> None:
+    world, pair, found, inputs, cycle = _base()
+    made = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    body = json.loads(trial_issue.to_bytes(made))
+    assert body["columns"][-1] == "a_read"
+    old = {
+        **body,
+        "columns": body["columns"][:-1],
+        "districts": [row[:-1] for row in body["districts"]],
+    }
+    assert old["columns"] == list(trial_issue.FIRST_COLUMNS)
+    assert trial_issue.from_bytes(json.dumps(old).encode()).rows == made.rows

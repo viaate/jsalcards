@@ -34,7 +34,10 @@ record of the class has level support, the list sensitivities and the plausibili
   under a second.
 * The **level** of a unit with offset ``o`` is ``E_e[sigmoid(alpha_bar + o + e)]``, the marginal
   mean over the market-day effect at the posterior mean ``alpha_bar``: with no live label it is
-  exactly the registered target (10% advisory and cold, 45% warning at the reference district).
+  exactly the registered target (advisory 25%, warning 57%, cold 10% at the reference district).
+  The levels until Dec 22, 2026 (10%, 45% and 10%) stay registered beside it
+  (``live_score.earlier_levels``) for the two parts built on them: the no-alert days, and the A
+  that C, the trial, reads (:func:`snowlight.predict.anchor_labels.earlier_anchor`).
 * The **live update** (Addendum B2) is this posterior over the per-class label counts of the
   outcome-blind record (:mod:`snowlight.predict.anchor_labels`), refreshed each day; with no
   record the level is the prior's. The registered live region and state deviations
@@ -86,6 +89,9 @@ type RampRule = Literal["capped_storms", "off"]
 
 CHAIN: Final = "chain"
 """A situation ``live_score.classes`` leaves on the served chain."""
+EARLIER_READERS: Final = ("no_alert", "trial")
+"""What still reads ``live_score.earlier_levels`` (its ``read_by``): the no-alert days, whose
+rise is capped at the district's advisory chance, and the A that C, the trial, was fitted on."""
 STANDINGS: Final[tuple[Standing, ...]] = ("usual", "more", "fewer")
 STANDING_ODDS: Final = 0.1
 """A unit's exposure moves its odds by more than this (on the log scale) for its sentence to
@@ -231,14 +237,7 @@ class AnchorSettings:
                 raise ValueError(f"live_score {key} is not a pair: {found!r}")
             return float(found[0]), float(found[1])
 
-        priors: dict[str, Prior] = {}
-        for klass in CLASSES:
-            entry = prior[klass]
-            if not isinstance(entry, dict):
-                raise ValueError(f"live_score prior {klass} is not a mapping")
-            priors[klass] = Prior(
-                float(entry["target"]), float(entry["alpha_mean"]), float(entry["alpha_sd"])
-            )
+        priors = _priors(prior, "prior")
         grid = prior["alpha_grid"]
         choices = prior["tau_choices"]
         if not isinstance(grid, list) or not isinstance(choices, list):
@@ -278,6 +277,39 @@ class AnchorSettings:
             storm_gap=storm_gap,
             date_cap=date_cap,
         )
+
+
+def _priors(block: Mapping[str, object], name: str) -> dict[str, Prior]:
+    """Each class's prior in a registered block (``live_score.<name>``).
+
+    Raises:
+        ValueError: a class is missing or not a mapping of its three numbers.
+    """
+    priors: dict[str, Prior] = {}
+    for klass in CLASSES:
+        entry = block.get(klass)
+        if not isinstance(entry, dict):
+            raise ValueError(f"live_score {name} {klass} is not a mapping")
+        priors[klass] = Prior(
+            float(entry["target"]), float(entry["alpha_mean"]), float(entry["alpha_sd"])
+        )
+    return priors
+
+
+def earlier_priors(config: PredictConfig) -> dict[str, Prior] | None:
+    """The levels ``live_score.earlier_levels`` keeps for :data:`EARLIER_READERS`, or ``None``
+    where there is no such block or it holds the served levels (one model then serves all).
+
+    Raises:
+        ValueError: the block does not name its readers, or a class is missing.
+    """
+    block = config.live_score.get("earlier_levels")
+    if block is None:
+        return None
+    if block.get("read_by") != list(EARLIER_READERS):
+        raise ValueError(f"live_score earlier_levels read_by is not {list(EARLIER_READERS)}")
+    found = _priors(block, "earlier_levels")
+    return None if found == _priors(config.live_score["prior"], "prior") else found
 
 
 def _ramp_settings(
@@ -1368,6 +1400,13 @@ class Plausible:
     def quiet(self) -> bool:
         """Nothing beyond the registered pull toward the class level was needed."""
         return self.passes and not self.pull.capped and not self.shrunk
+
+    def warns(self, capped_most: int) -> bool:
+        """Whether a pass warns of it: a clause fails, a class was shrunk toward its prior, or
+        more districts than ``capped_most`` (``serve.capped_most``, the limit the levels of Dec
+        22, 2026 were admitted under) are held at ``district_max``; some are at every build
+        since."""
+        return not self.passes or bool(self.shrunk) or self.pull.capped > capped_most
 
     def summary(self) -> dict[str, object]:
         """The private report's numbers (``anchor.json``)."""

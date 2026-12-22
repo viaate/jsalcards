@@ -80,7 +80,7 @@ def make_pass(  # noqa: PLR0913 - every input a test may swap
     mode: Mode = Mode.ON,
     alerts: ActiveFeed | None = None,
     directory: DeployedDirectory | None = None,
-    config: PredictConfig = world.CONFIG,
+    config: PredictConfig | None = None,
     now: datetime = NOW,
 ) -> cli.Pass:
     lon, lat = world.lon_lat()
@@ -91,7 +91,7 @@ def make_pass(  # noqa: PLR0913 - every input a test may swap
         return directory
 
     return cli.Pass(
-        config=config,
+        config=world.CONFIG if config is None else config,
         mode=mode,
         host=host,
         directory=read_directory,

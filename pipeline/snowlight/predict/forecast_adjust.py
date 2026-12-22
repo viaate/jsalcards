@@ -46,7 +46,7 @@ Snow, timing and ice together are one log, ``a ln((W + k i + c) / (u + c))``, so
 any period at any deciding school, more ice or more cold never lowers the chance (PHYS-R2-B1:
 each school's hours are weighed before the district's 50% value is taken). The sum is bounded
 per class (``bounds_<class>``): an advisory day moves at most 0.7 down, to about half its
-level, and about 7 times its odds up (10% to 5% or 45%); a warning day at most 0.4 down, 1.5
+level, and about 7 times its odds up (25% to 14% or 71%); a warning day at most 0.4 down, 1.5
 up: a 9 PM read cannot see a storm's snow already on the ground (SF-R5-1 counts only the snow
 still to come), so no snow ahead lowers a day only so far (PHYS-R3-S2, the lead's ruling of
 Nov 1, 2026). An advisory day is never over the same district's winter warning days for the

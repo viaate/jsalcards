@@ -106,7 +106,13 @@ from snowlight.predict.live_labels import (
     snapshot_classes,
 )
 from snowlight.predict.outlook import OutlookMode, chance
-from snowlight.predict.serve import DeployedDirectory, ServeError, ServeModel, build_model
+from snowlight.predict.serve import (
+    DeployedDirectory,
+    ServeError,
+    ServeModel,
+    build_model,
+    with_earlier,
+)
 from snowlight.predict.situations import Situation, WeatherClass, Window
 
 LEARN_PATH: Final = "predictions/learn.json"
@@ -817,19 +823,27 @@ def serving_model(  # noqa: PLR0913 - the model's inputs, as build_model's
     *,
     anchor: Anchor | None = None,
     full: Mapping[str, Mapping[str, FullRow]] | None = None,
+    earlier: Anchor | None = None,
 ) -> tuple[ServeModel, str | None]:
     """The serving model with the learned file, or the committed model alone when that one
     does not build (and why): a learned file never darkens a pass the committed model can
     serve. ``anchor``: the storm classes' levels (:mod:`snowlight.predict.anchor`), either way;
-    ``full``: the complete records the standing file shows (``build_model``'s)."""
+    ``full``: the complete records the standing file shows (``build_model``'s); ``earlier``: the
+    levels before Dec 22, 2026, from which the model's own second model is built the same way
+    (:func:`snowlight.predict.serve.with_earlier`; ``None``: no second model)."""
+
+    def built_with(taught: Learned | None) -> ServeModel:
+        named = () if taught is None else (taught,)
+        built = build_model(
+            directory, artifact, config, zone_fallback, *named, anchor=anchor, full=full
+        )
+        with_earlier(built, earlier, config, zone_fallback, taught)
+        return built
+
     if learned is not None:
         try:
-            return build_model(
-                directory, artifact, config, zone_fallback, learned, anchor=anchor, full=full
-            ), None
+            return built_with(learned), None
         except ServeError as error:
             reason = f"the learned file does not build ({error}); serving the committed model"
-            return build_model(
-                directory, artifact, config, zone_fallback, anchor=anchor, full=full
-            ), reason
-    return build_model(directory, artifact, config, zone_fallback, anchor=anchor, full=full), None
+            return built_with(None), reason
+    return built_with(None), None

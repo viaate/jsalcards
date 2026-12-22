@@ -11,6 +11,14 @@ then C is computed for every active district of ``D*`` in one vector call
 (:func:`snowlight.predict.trial.c_whole`, the job's own call), so the pass and the job agree to
 the bit (T-N1). Dry, C is only noted; served, a district whose C is not A gets the trial's step.
 
+**The A that C reads** (docs/predict.md, "The A that C reads"): C was fitted on A at the class
+levels before Dec 22, 2026, so it still reads that A
+(:class:`snowlight.predict.serve.TrialReads`, made beside the file by its own steps), never the
+published one; it is compared with, and where it serves takes the place of, A as published. The
+beside record carries it (``reads``) for every file the pairs job may pair, a plan or none, so
+the job reads the same A, and the private state keeps what a failed forecast read needs of it
+(:func:`kept_state`). Where it cannot be made there is no C, and the trial is off for the run.
+
 **Serving A is the default, and any doubt serves A** (:meth:`TrialRun.plan`, DESIGN2 3.1): C is
 served only when the trial loaded, the kill switch is ``auto`` (at the run's start and at the
 branch head this pass), publishing is on, no trial step failed this run, this pass's
@@ -48,16 +56,26 @@ import numpy.typing as npt
 from snowlight.predict import blendwin, trial
 from snowlight.predict.anchor import implied_summary
 from snowlight.predict.calendar import is_school_day
+from snowlight.predict.reasons import Moved
+from snowlight.predict.serve import Kept, TrialReads
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
-from snowlight.schemas.predictions import Forecast, PredictionsFile, TrialReason
+from snowlight.schemas.directory import DirectoryStamp
+from snowlight.schemas.predictions import (
+    Forecast,
+    PredictionsFile,
+    SnowTotalReason,
+    TrialReason,
+)
 
 type Floats = npt.NDArray[np.float64]
 type Ints = npt.NDArray[np.int64]
 
 RECORD_NAME: Final = "trial-pass.json"
-RECORD_SCHEMA: Final = 2
-"""Stage 3: the record also carries the gate's settings, the held rows and each state's verdict
-(the job reads 1 and 2)."""
+RECORD_SCHEMA: Final = 3
+"""2 (stage 3): the record also carries the gate's settings, the held rows and each state's
+verdict. 3 (Dec 22, 2026): and ``reads``, the A that C reads for every active district of its
+day (``a`` stays A as published); a file the pass made no C of its own for carries the reads
+alone (``read.ready`` false). The job reads 1, 2 and 3."""
 RECORD_COLUMNS: Final = ("k", "a", "c", "snow", "ice")
 """A record row: the district's index in the file's directory edition, A and C in whole percent,
 the snow in hundredths of an inch and the ice in thousandths (the C files' own rounding)."""
@@ -117,6 +135,18 @@ def issue_of(made: datetime, lead: timedelta) -> tuple[date, str] | None:
     return None
 
 
+def reads_day(made: datetime, days: Sequence[date], lead: timedelta) -> date | None:
+    """The school day whose issue the pairs job may pair a file made at ``made`` with while
+    C's phase is open (:func:`snowlight.predict.trial.phase`): ``made``'s own UTC day, from
+    ``lead`` before its evening issue to its morning issue. A pass that found nothing newer leaves
+    that file up, so the job may pair it well after it was made (its own phase holds)."""
+    at = made.astimezone(UTC)
+    start, end = (datetime.combine(at.date(), moment, tzinfo=UTC) for moment in (EVENING, MORNING))
+    if at.date() in days and is_school_day(at.date()) and start - lead <= at <= end:
+        return at.date()
+    return None
+
+
 def school_days_between(start: date, end: date) -> int:
     """School days strictly after ``start`` and strictly before ``end``."""
     count, day = 0, start + timedelta(days=1)
@@ -167,6 +197,21 @@ def parity_gate(
 
 
 # --- the plan -----------------------------------------------------------------------------------
+
+
+def active_input(item: Forecast) -> float | None:
+    """A file's day's warning input where C applies (:func:`trial.active_of`), else ``None``."""
+    base = item.why.base
+    weather = getattr(base, "weather", None)
+    alert = getattr(base, "alert", None)
+    return trial.active_of(
+        item.state,
+        base.kind,
+        getattr(base, "of", None),
+        None if weather is None else str(weather),
+        None if alert is None else str(alert),
+        [str(reason.kind) for reason in item.why.reasons],
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,21 +268,12 @@ class Plan:
         )
 
     def active(self, item: Forecast) -> float | None:
-        """The day's warning input where C applies (:func:`trial.active_of`), else ``None``."""
-        base = item.why.base
-        weather = getattr(base, "weather", None)
-        alert = getattr(base, "alert", None)
-        return trial.active_of(
-            item.state,
-            base.kind,
-            getattr(base, "of", None),
-            None if weather is None else str(weather),
-            None if alert is None else str(alert),
-            [str(reason.kind) for reason in item.why.reasons],
-        )
+        """The day's warning input where C applies (:func:`active_input`), else ``None``."""
+        return active_input(item)
 
     def chances(self, index: Ints, a: Ints, warning: Floats) -> Ints:
-        """C in whole percent for every given district (one vector call, the job's)."""
+        """C in whole percent for every given district (one vector call, the job's), from ``a``,
+        the A it reads."""
         rows = np.asarray(index, dtype=np.int64)
         keys = np.array(
             [self.keys.get(f"{self.states[k]}|{self.winter}", 0.0) for k in rows.tolist()],
@@ -400,9 +436,9 @@ def _everything(plan: Plan, rows: Sequence[int], why: str) -> Held:
 
 def _c_means(plan: Plan, a_mean: Floats, rows: Sequence[int]) -> Floats:
     """C's class means per district (the centred approximation of C's winter mean, DECISIONS2
-    8): each class's adjusted mean as A, snow and ice at the model's centring, the warning flag
-    on the warning class only, the two phases' mean morning, the state's key and the fit's
-    globals; A where C does not apply."""
+    8): each class's adjusted mean of the A that C reads, snow and ice at the model's centring,
+    the warning flag on the warning class only, the two phases' mean morning, the state's key
+    and the fit's globals; A where C does not apply."""
     c_mean = a_mean.copy()
     if not rows:
         return c_mean
@@ -472,12 +508,30 @@ def _clauses_why(  # noqa: PLR0913, PLR0917 - the clauses, the means, the days a
     )
 
 
-def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in order
+def _whole(check: AdjustCheckLike | None) -> bool:
+    """Whether a check holds the means C can be judged with."""
+    return (
+        check is not None
+        and check.mean is not None
+        and check.level is not None
+        and check.days is not None
+    )
+
+
+def _means_of(check: AdjustCheckLike) -> Floats:
+    """A check's adjusted class means, its class level where a district has none."""
+    mean, level = np.asarray(check.mean), np.asarray(check.level)
+    return np.where(np.isfinite(mean), mean, np.nan_to_num(level))
+
+
+def held_of(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915 - each step of the order, in order
     plan: Plan,
     check: AdjustCheckLike | None,
     judge: Judge,
     serving: trial.ServingSettings,
     districts: int,
+    *,
+    read: AdjustCheckLike | None = None,
 ) -> Held:
     """Where C serves (DECISIONS3, in this order; each step only adds to the held set, and
     any doubt holds everything):
@@ -492,23 +546,25 @@ def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in ord
        can take C (known days), before any district hold; a state that fails is held whole;
     7. ``district_max`` per district inside a state that passes (as A's own cap);
     8. the national backstop: the clauses on the mix actually served; a failure holds all.
+
+    ``check`` is A's as published, which C is judged against and which serves elsewhere;
+    ``read`` that of the A that C reads (:attr:`snowlight.predict.serve.ServeModel.
+    earlier_model`'s), which C's own means are made from (``None``: the same A).
     """
     rows = candidates(plan)
-    if (
-        check is None
-        or check.mean is None
-        or check.level is None
-        or check.days is None
-        or judge.bars is None
-    ):
+    read = check if read is None else read
+    if check is None or read is None or not (_whole(check) and _whole(read)) or judge.bars is None:
         return _everything(plan, rows, NOT_JUDGED)
     days = np.asarray(check.days, dtype=np.float64)
     if not (
         len(plan.states) == districts == days.shape[0] == len(plan.read.schools_d)
-        and check.mean.shape == check.level.shape == days.shape
+        and all(
+            found is not None and found.shape == days.shape
+            for found in (check.mean, check.level, read.mean, read.level)
+        )
     ):
         return _everything(plan, rows, OTHER_ARRAYS)
-    if check.failing:
+    if check.failing or read.failing:
         return _everything(plan, rows, A_FAILS)
     if not judge.adjusting:
         return _everything(plan, rows, A_NOT_ADJUSTED)
@@ -516,7 +572,7 @@ def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in ord
     if fit is None:
         return _everything(plan, rows, NO_FIT)
     bars = judge.bars
-    a_mean = np.where(np.isfinite(check.mean), check.mean, np.nan_to_num(check.level))
+    a_mean = _means_of(check)
     known = np.isfinite(days).all(axis=1)
     by_state: dict[str, list[int]] = {}
     for k in rows:
@@ -539,7 +595,7 @@ def held_of(  # noqa: PLR0911, PLR0912, PLR0915 - each step of the order, in ord
             continue
         live[state] = mine
     # Each live state on its own C, before any district hold (DECISIONS3 6).
-    c_mean = _c_means(plan, a_mean, [k for ks in live.values() for k in ks])
+    c_mean = _c_means(plan, _means_of(read), [k for ks in live.values() for k in ks])
     level = np.nan_to_num(a_mean)
     known_days = np.nan_to_num(days)
     served: list[int] = []
@@ -657,11 +713,11 @@ class TrialRun:
     pending: Pending | None = None
     health: dict[str, Any] = field(default_factory=dict)
     said: set[str] = field(default_factory=set)
-    held_set: tuple[tuple[object, ...], AdjustCheckLike, Held] | None = None
+    held_set: tuple[tuple[object, ...], AdjustCheckLike, AdjustCheckLike | None, Held] | None = None
     """The last held set (stage 3): its key (the fit, the model, the serving model's directory
-    content, the gate's settings, the bars and whether A adjusts), the check it was judged on
-    (held by reference: a hit needs the same object, so a freed check's reused id is never a
-    hit) and the set."""
+    content, the gate's settings, the bars and whether A adjusts), the checks it was judged on
+    (A's as published, and that of the A that C reads; held by reference: a hit needs the same
+    objects, so a freed check's reused id is never a hit) and the set."""
     sizes: tuple[int, int] | None = None
     """The raw and gzip size of the last file this process published."""
     dry_built: set[tuple[date, int]] = field(default_factory=set)
@@ -930,6 +986,8 @@ class TrialRun:
         content, the gate's settings, the bars, A adjusting, the check object): the morning
         phase and the pass's snow values are not in it (:func:`held_of` reads neither)."""
         check = getattr(model, "adjust_check", None)
+        earlier = getattr(model, "earlier_model", None)
+        read = None if earlier is None else earlier.adjust_check
         setup, serving = self.setup, self.serving
         if setup is None or serving is None:
             raise RuntimeError("the trial did not load")
@@ -945,11 +1003,14 @@ class TrialRun:
             judge.adjusting,
         )
         found = self.held_set
-        if found is not None and found[0] == key and found[1] is check:
-            return found[2]
-        held = held_of(plan, check, judge, serving, count)
+        if found is not None and found[0] == key and found[1] is check and found[2] is read:
+            return found[3]
+        if earlier is not None and read is None:  # C's own means cannot be made
+            held = _everything(plan, candidates(plan), NOT_JUDGED)
+        else:
+            held = held_of(plan, check, judge, serving, count, read=read)
         if check is not None:
-            self.held_set = (key, check, held)
+            self.held_set = (key, check, read, held)
         return held
 
     def _note(  # noqa: PLR0913, PLR0917 - what the pass's health says of the trial
@@ -991,9 +1052,44 @@ class TrialRun:
     def record(
         self,
         made: PredictionsFile,
+        plan: Plan | None,
+        out: Sequence[tuple[int, int, int]],
+        content: str,
+        reads: Mapping[tuple[int, date], int],
+    ) -> bytes | None:
+        """The beside record for the file: :meth:`_full` where it holds C, else the A that C
+        reads alone (``read.ready`` false), for a file the job may pair (:func:`reads_day`) with
+        an active district that day: it then makes C itself, on that A; else ``None``.
+        ``reads``: the A that C reads, by district and day."""
+        full = None if plan is None else self._full(made, plan, out, content, reads)
+        setup = self.setup
+        if full is not None or setup is None:
+            return full
+        lead = timedelta(minutes=setup.settings.model.lead_minutes)
+        day = reads_day(made.generated_at, made.days, lead)
+        rows = [] if day is None else _reads_of(made, day, reads)
+        if day is None or not rows:
+            return None
+        body = {
+            "schema_version": RECORD_SCHEMA,
+            "generated_at": _zulu(made.generated_at),
+            "day": day.isoformat(),
+            "morning": trial.phase(made.generated_at, day, lead),
+            "why": str(self.health.get("why") or "") if plan is None else "not at an issue",
+            "model": setup.model_id,
+            "read": {"ready": False},
+            "directory": {**made.directory.model_dump(mode="json"), "content": content},
+            "reads": rows,
+        }
+        return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
+
+    def _full(
+        self,
+        made: PredictionsFile,
         plan: Plan,
         out: Sequence[tuple[int, int, int]],
         content: str,
+        reads: Mapping[tuple[int, date], int],
     ) -> bytes | None:
         """The beside record (``predictions/trial-pass.json``) for a file the pairs job can
         pair (:func:`issue_of`) whose ``D*`` is the issue's own day (T-N3), else ``None``: what
@@ -1001,7 +1097,9 @@ class TrialRun:
         it did, so the job can recompute C from the record's own inputs (T-B1). Schema 2 (stage
         3) adds the held set: the gate's settings (``least``), the rows held at A (``held``:
         every row where the plan has none), those held inside a state that serves (``inside``)
-        and each state's verdict (``states``, the record's states only)."""
+        and each state's verdict (``states``, the record's states only). Schema 3 adds
+        ``reads``: the A that C read, for every active district of the day (a row's ``a`` is A
+        as published)."""
         setup = self.setup
         if setup is None:
             return None
@@ -1054,6 +1152,7 @@ class TrialRun:
             "held": held_rows(plan, ks),
             "inside": sorted(k for k in ks if k in plan.inside),
             "states": {s: verdicts.get(s, unjudged) for s in states},
+            "reads": _reads_of(made, plan.day, reads),
         }
         return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
 
@@ -1085,6 +1184,68 @@ class TrialRun:
             return
         self.health["held"] = sum(1 for k, _a, _c in out if plan.held_at(k))
         self.health["states"] = sorted(s for s, v in plan.verdicts.items() if v == SERVES)
+
+
+def _reads_of(
+    made: PredictionsFile, day: date, reads: Mapping[tuple[int, date], int]
+) -> list[list[int]]:
+    """The record's ``reads``: ``[k, a]`` for every district of the file C applies to on
+    ``day`` (the job's own predicate, :func:`trial.active_of`), ``a`` the A it reads."""
+    d = made.days.index(day)
+    found = []
+    for entry in made.districts:
+        item = entry.days[d]
+        if isinstance(item, Forecast) and active_input(item) is not None:
+            found.append([int(entry.district), int(reads[(entry.district, day)])])
+    return sorted(found)
+
+
+def kept_state(reads: TrialReads | None, stamp: DirectoryStamp) -> dict[str, object]:
+    """What the private state keeps of the A that C reads (``State.trial_reads``): the days its
+    forecast moved, each district's chance under the class level it moved from (points, alert,
+    weather), of the directory ``stamp``; empty where none was made."""
+    if reads is None:
+        return {}
+    days: dict[str, dict[tuple[int, str | None, str | None], list[list[int]]]] = {}
+    for (k, day), (named, moved_by, _read) in sorted(reads.moved.items()):
+        cells = days.setdefault(day.isoformat(), {}).setdefault(named, [])
+        cells.append([k, round(moved_by.p_no_school * 100)])
+    return {
+        "directory": stamp.model_dump(mode="json"),
+        "days": {
+            day: [[*named, cells] for named, cells in by_level.items()]
+            for day, by_level in days.items()
+        },
+    }
+
+
+def kept_reads(state: Mapping[str, object], stamp: DirectoryStamp) -> Kept | None:
+    """:func:`kept_state` read back, as :attr:`TrialReads.kept` takes it: none of another
+    directory's, ``None`` where nothing was kept.
+
+    Raises:
+        KeyError, TypeError, ValueError: it does not read (the pass then has none).
+    """
+    if not state:
+        return None
+    if state["directory"] != stamp.model_dump(mode="json"):
+        return {}
+    found: Kept = {}
+    days = state["days"]
+    if not isinstance(days, dict):
+        raise TypeError("the kept days are not a mapping")
+    for text, by_level in days.items():
+        day = date.fromisoformat(text)
+        for points, alert, weather, cells in by_level:
+            for k, percent in cells:
+                # One step that states nothing, so the day's steps add up as a file's must: only
+                # its chance is ever read.
+                step = SnowTotalReason(
+                    kind="snow_total", points=int(percent) - int(points), overnight=False
+                )
+                moved_by = Moved(p_no_school=percent / 100, p_delay=0.0, reasons=(step,))
+                found[(int(k), day)] = ((int(points), alert, weather), moved_by, None)
+    return found
 
 
 def held_rows(plan: Plan, ks: Sequence[int]) -> list[int]:

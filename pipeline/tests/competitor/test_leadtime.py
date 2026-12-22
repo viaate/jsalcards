@@ -373,7 +373,7 @@ def _c_file(
     day: date, issue: Issue, chances: Mapping[int, int], edition: Mapping[str, Any]
 ) -> trial_issue.CFile:
     rows = tuple(
-        trial_issue.CRow(k, f"36000{k}", "NY", 1, 1, c, c, 0, 0, 0) for k, c in chances.items()
+        trial_issue.CRow(k, f"36000{k}", "NY", 1, 1, c, c, 0, 0, 0, 1) for k, c in chances.items()
     )
     moment = pairs.issued_at(day, issue)
     return trial_issue.CFile(

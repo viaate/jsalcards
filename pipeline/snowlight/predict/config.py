@@ -181,6 +181,9 @@ class ServeSettings(_Settings):
     neighbor_miles: float = Field(gt=0)
     min_district_share: float = Field(gt=0, le=1)
     alerts_max_age_minutes: int = Field(ge=1)
+    capped_most: int = Field(ge=0)
+    """The districts one model build may hold at the plausibility check's ``district_max`` with
+    no warning in the pass's log (:meth:`snowlight.predict.anchor.Plausible.warns`)."""
     collapse_from: int = Field(ge=1)
     collapse_drop: float = Field(gt=0, lt=1)
     budget_raw_bytes: int = Field(ge=1)
@@ -410,7 +413,7 @@ def each_school_sha256(config: "PredictConfig") -> str:
     ).hexdigest()
 
 
-LIVE_SCORE_SHA256: Final = "ab8fd0139c625c3f70f9bb3c765c13b06e8048ffcdd549e49567c43fb2148df6"
+LIVE_SCORE_SHA256: Final = "69a690bffb9179a59af6054b4e9e2b8f310e88f686d00553ddb9f72b1e030eba"
 """The sha256 of the pre-registered scoring rules (:func:`live_score_sha256`: the
 ``live_score`` block, the ``labels`` and ``weather`` blocks and ``learn.snapshot_slack_minutes``),
 as S7 addendum h records it (and addendum i, for the forecast adjustment of advisory-sane L5;
@@ -432,7 +435,11 @@ served value changed: no class row was in use, so it is for every row there will
 2026 by snow follow: ``snow_follow`` on and its ``snow_follow_*`` values added, so alert days take
 one precipitation measure (offset 1, an inch of ice as 10 of snow, slopes 1.25 and 3.0, the usual
 snow re-solved on it) and a no-alert day rises with its forecast snow and ice, capped at its
-advisory day's chance, for rows after it).
+advisory day's chance, for rows after it; revised Dec 22, 2026 by the levels of Dec 22
+(docs/predict.md): ``prior.advisory`` 0.25 for 0.10 and ``prior.warning`` 0.57 for 0.45, so
+advisory and warning days start higher, for rows after it; ``earlier_levels`` added, the levels
+before it, which the no-alert days and the A that C, the trial, reads keep, so no no-alert chance
+and no C changed).
 A test holds the two equal, so none of them changes without this."""
 
 

@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from predict import world
 from predict.test_learn import DAY, built, snapshots_for
 from snowlight.live import morning
 from snowlight.live.d1 import Answer, Statement
@@ -284,8 +285,24 @@ def test_the_live_scoring_rules_are_pre_registered() -> None:
     # S7 addendum h records this sha256; the block changes only with it, by a reviewed commit
     assert live_score_sha256(CONFIG) == LIVE_SCORE_SHA256
     score = CONFIG.live_score
-    assert score["prior"]["advisory"] == {"target": 0.10, "alpha_mean": -2.953, "alpha_sd": 0.85}
-    assert score["prior"]["warning"] == {"target": 0.45, "alpha_mean": -0.284, "alpha_sd": 1.20}
+    # the class levels of Dec 22, 2026 (advisory and warning; cold as before)
+    assert score["prior"]["advisory"] == {
+        "target": 0.25, "alpha_mean": -1.530973, "alpha_sd": 0.85,
+    }  # fmt: skip
+    assert score["prior"]["warning"] == {"target": 0.57, "alpha_mean": 0.398293, "alpha_sd": 1.20}
+    assert score["prior"]["cold"] == {"target": 0.10, "alpha_mean": -2.953, "alpha_sd": 1.00}
+    # ... and those before it, whole, for the no-alert days and the A that C reads
+    assert score["earlier_levels"] == {
+        "advisory": {"target": 0.10, "alpha_mean": -2.953, "alpha_sd": 0.85},
+        "cold": {"target": 0.10, "alpha_mean": -2.953, "alpha_sd": 1.00},
+        "warning": {"target": 0.45, "alpha_mean": -0.284, "alpha_sd": 1.20},
+        "read_by": ["no_alert", "trial"],
+    }
+    # nothing else of the block changed that day: with those levels back in their place it is the
+    # block as snow follow left it on Dec 9, 2026, to the hash
+    assert live_score_sha256(world.before_dec_22(CONFIG)) == (
+        "ab8fd0139c625c3f70f9bb3c765c13b06e8048ffcdd549e49567c43fb2148df6"
+    )
     assert score["shrink"] == {
         "ece_above": 0.10,
         "nights": 3,
@@ -296,6 +313,7 @@ def test_the_live_scoring_rules_are_pre_registered() -> None:
     }
     assert score["plausibility"]["advisory_mean"] == 1.0
     assert score["plausibility"]["district_max"] == 6.0
+    assert CONFIG.serve.capped_most == 100
     assert score["read"]["open_if_unnamed"] is True
     assert score["scoring"]["bootstrap_seed"] == 20261101
     # every weather class has its scored class: ice and blizzard inside warning, under its

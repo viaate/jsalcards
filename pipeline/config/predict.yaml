@@ -121,6 +121,7 @@ serve:
   neighbor_miles: 10
   min_district_share: 0.99    # fewer deployed districts than this in the model: dark
   alerts_max_age_minutes: 20  # the feed's updated older than this: dark
+  capped_most: 100            # a model build that holds more districts than this at 6 closings a winter (live_score plausibility district_max) warns; up to it, its log line says how many (88 at the levels of Dec 22, 2026 with no live label)
   collapse_from: 50           # a pass with more winter alerts than this ...
   collapse_drop: 0.8          # ... followed by one with this much fewer: confirm first
   budget_raw_bytes: 16500000  # asserted worst cases (tests/predict/test_loop.py, counts from the committed model plus 5%): with no record days or previous chances and 9,000 private outlooks 16,326,296 bytes raw; with no record days and 2,000 outlooks 15,108,482; the committed model's whole file 16,446,182. A file over it steps down serve.Fit (docs/predict.md, Size)
@@ -332,9 +333,10 @@ live_score:
     min_live_dates: 5             # ...once it has this many distinct live dates...
     prior: warning                # ...starting from the warning prior
   prior:                          # capture-corrected class levels (k about 26), never an archive closure share
-    advisory: {target: 0.10, alpha_mean: -2.953, alpha_sd: 0.85}
+                                  # advisory and warning: Dec 22, 2026 (docs/predict.md, "The levels of Dec 22"), 0.10 and 0.45 before
+    advisory: {target: 0.25, alpha_mean: -1.530973, alpha_sd: 0.85}
     cold: {target: 0.10, alpha_mean: -2.953, alpha_sd: 1.00}
-    warning: {target: 0.45, alpha_mean: -0.284, alpha_sd: 1.20}
+    warning: {target: 0.57, alpha_mean: 0.398293, alpha_sd: 1.20}
     capture_k: 26.4
     delay_beta: [1.1, 8.9]        # the delay share q's prior (mean 11%)
     alpha_grid: [-8, 4, 801]
@@ -343,6 +345,11 @@ live_score:
     tau_choices: [1.0, 1.5, 2.0, 2.5]
     tau_free_market_days: 30      # tau is chosen by marginal likelihood from this many live market-days; with live_update.ramp "capped_storms", only once the class's ramp is full
     quadrature_points: 20
+  earlier_levels:                 # the class levels until Dec 22, 2026: what two parts were built on, so they still read them...
+    advisory: {target: 0.10, alpha_mean: -2.953, alpha_sd: 0.85}
+    cold: {target: 0.10, alpha_mean: -2.953, alpha_sd: 1.00}
+    warning: {target: 0.45, alpha_mean: -0.284, alpha_sd: 1.20}
+    read_by: [no_alert, trial]    # ...the no-alert days (whose rise is capped at the district's advisory chance) and the A that C, the trial, was fitted on; from the same live labels as prior's (anchor_labels.earlier_anchor)
   standing:                       # the district's own standing within its class
     exposure_beta: 0.5            # x = -ln((f + 0.5) / (f_ref + 0.5)), f the district's class days a season
     exposure_offset: 0.5

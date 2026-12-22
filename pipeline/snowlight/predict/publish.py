@@ -234,6 +234,10 @@ class State:
     """The last pass's trial (stage 2, :mod:`snowlight.predict.trial_serve`): the day and
     phase, whether C served and why not, the fit, the blend cycle and when the read was ready;
     empty while the trial has never run (nothing else of the state changes with it)."""
+    trial_reads: dict[str, object] = field(default_factory=dict)
+    """The last pass's A as C reads it (docs/predict.md, "The A that C reads"), on the days the
+    forecast moved only: what a pass whose forecast read fails keeps, as it keeps the last file's
+    A (:func:`snowlight.predict.trial_serve.kept_state`); empty where it is not known."""
     evidence: dict[str, object] = field(default_factory=dict)
     """What the evidence databases are known to hold of the snapshots and their district
     tables (:class:`snowlight.live.kept.PredictKept`), written by ``predict evidence`` only:
@@ -288,6 +292,8 @@ class State:
             found["outlook_health"] = self.outlook_health
         if self.trial_health:
             found["trial_health"] = self.trial_health
+        if self.trial_reads:
+            found["trial_reads"] = self.trial_reads
         if self.evidence:
             found["evidence"] = self.evidence
         if self.tables:
@@ -322,6 +328,7 @@ class State:
         outlook = value.get("outlook")
         health = value.get("outlook_health")
         trial_health = value.get("trial_health")
+        trial_reads = value.get("trial_reads")
         evidence = value.get("evidence")
         tables = value.get("tables")
         chart = value.get("chart_health")
@@ -363,6 +370,7 @@ class State:
             outlook=dict(outlook) if isinstance(outlook, dict) else {},
             outlook_health=dict(health) if isinstance(health, dict) else {},
             trial_health=dict(trial_health) if isinstance(trial_health, dict) else {},
+            trial_reads=dict(trial_reads) if isinstance(trial_reads, dict) else {},
             evidence=dict(evidence) if isinstance(evidence, dict) else {},
             tables={
                 str(content): [str(leaid) for leaid in table]

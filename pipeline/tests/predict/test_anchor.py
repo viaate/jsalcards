@@ -80,17 +80,17 @@ EMPTY = Exposure((), {}, {}, {}, {}, {})
 
 def test_with_no_label_each_class_serves_its_registered_target() -> None:
     found = an.fit(SETTINGS, EMPTY, an.NO_LABELS, {})
-    assert abs(float(found.fits["advisory"].level(0.0)) - 0.100) <= 0.002
+    assert abs(float(found.fits["advisory"].level(0.0)) - 0.250) <= 0.002
     assert abs(float(found.fits["cold"].level(0.0)) - 0.100) <= 0.002
-    assert abs(float(found.fits["warning"].level(0.0)) - 0.449) <= 0.003
+    assert abs(float(found.fits["warning"].level(0.0)) - 0.569) <= 0.003
     low, high = found.fits["advisory"].band
-    assert 0.03 < low < 0.06  # the registered 80% band, 4.3% to 20.6%
-    assert 0.18 < high < 0.23
+    assert 0.11 < low < 0.14  # the registered 80% band, 12.7% to 42.3%
+    assert 0.40 < high < 0.45
     assert found.fits["advisory"].q == pytest.approx(0.11, abs=0.002)  # Beta(1.1, 8.9)
 
 
 def test_three_hundred_unnamed_rows_bring_the_advisory_level_down() -> None:
-    assert level(rows(10, 30), SURE) < 0.03
+    assert level(rows(10, 30), SURE) < 0.04  # from 0.25
 
 
 def test_the_market_day_effect_absorbs_two_all_closed_days() -> None:
@@ -466,7 +466,7 @@ def test_more_of_the_class_closes_less_on_each_and_county_days_say_nothing() -> 
     assert unknown_standing == (0, 0, 0)
     assert none is None
     rates = found.rates([an.Unit("0000001", None, None), an.Unit("0000002", None, None)])
-    assert rates.p[0, 0] < 0.1 < rates.p[1, 0]
+    assert rates.p[0, 0] < 0.25 < rates.p[1, 0]
 
 
 def test_the_class_anchor_reads_no_archive_closure_share() -> None:
@@ -635,11 +635,20 @@ def test_a_class_level_the_national_clauses_refuse_is_shrunk_toward_its_prior() 
     assert found.summary()["shrunk"] == dict(found.shrunk)
 
 
-def test_with_no_label_the_committed_exposure_needs_no_more_than_the_registered_pull() -> None:
+def test_with_no_label_the_committed_exposure_holds_some_districts_and_does_not_warn() -> None:
+    # At the levels of Dec 22, 2026 some of the most exposed districts are held at six a winter
+    # with no live label at all; nothing else is needed, and a pass warns only over the
+    # registered count.
     anchor, units = committed_units()
+    most = world.CONFIG.serve.capped_most
     found = anchor.rates(units).plausible
-    assert found.quiet
-    assert found.pull.capped == 0
+    assert found.passes
+    assert (found.pull.pulled, found.pull.capped, dict(found.shrunk)) == (0, 89, {})
+    assert most == 100
+    assert not found.warns(most)
+    assert found.warns(88)  # more held than allowed: said
+    assert replace(found, shrunk={"advisory": 0.5}).warns(most)  # a class shrunk: said
+    assert replace(found, pull=replace(found.pull, failing=("advisory_mean",))).warns(most)
     assert found.after["district_max"] <= 6.0
     assert found.after["advisory_day"] < found.levels["advisory"]  # S4: day-weighted
 
@@ -690,7 +699,7 @@ def test_with_no_record_the_labels_are_empty_and_the_level_is_the_prior(tmp_path
     assert not found.found
     anchor = serving_anchor(world.CONFIG, world.model(), folder=tmp_path / "reads")
     assert anchor is not None
-    assert float(anchor.fits["advisory"].level(0.0)) == pytest.approx(0.1, abs=0.002)
+    assert float(anchor.fits["advisory"].level(0.0)) == pytest.approx(0.25, abs=0.002)
 
 
 def test_the_record_gives_its_labeled_read_rows_and_trials(tmp_path: Path) -> None:
@@ -726,7 +735,7 @@ def test_the_record_gives_its_labeled_read_rows_and_trials(tmp_path: Path) -> No
     assert anchor.fits["warning"].rows == 1
     assert anchor.fits["warning"].closed == 1
     assert anchor.fits["cold"].rows == 0  # tier B, too few trials
-    assert float(anchor.fits["advisory"].level(0.0)) < 0.1
+    assert float(anchor.fits["advisory"].level(0.0)) < 0.25
 
 
 def test_the_adapter_reads_the_record_l1_writes_with_its_own_models(tmp_path: Path) -> None:
@@ -1012,7 +1021,7 @@ def test_every_storm_class_is_served_from_its_class_level_and_none_from_the_chai
         assert not built.own[:, k].any()
     assert built.private is not None
     advisory = SITUATION_POSITION["advisory"]
-    assert built.private.p[:, advisory].tolist() == [0.1] * len(built.private)
+    assert built.private.p[:, advisory].tolist() == [0.25] * len(built.private)
     assert built.private.classed[advisory]
 
 
@@ -1025,12 +1034,12 @@ def test_an_advisory_day_says_its_class_base_and_adds_up() -> None:
     for entry in made.districts:
         for found in entry.days:
             assert isinstance(found, Forecast)
-            assert found.p_no_school == 0.1
-            assert found.p_delay == 0.1  # (1 - 0.1) x 0.11, rounded
+            assert found.p_no_school == 0.25
+            assert found.p_delay == 0.08  # (1 - 0.25) x 0.11, rounded
             assert isinstance(found.why.base, ClassBase)
             assert found.why.base.weather == "advisory"
             assert found.why.base.alert is None
-            assert found.why.total() == 10
+            assert found.why.total() == 25
             assert found.record is None
     assert PredictionsFile.from_json_bytes(made.to_json_bytes()) == made
 
@@ -1283,34 +1292,34 @@ def test_a_refit_that_moves_no_level_keeps_the_previous_chance() -> None:
 
 def test_a_take_back_shows_no_down_from() -> None:
     # A level that fell (a take-back, a refit) shows no "Down from": the weather did not ease.
-    high = file_at(model_at(advisory=0.2), WeatherClass.ADVISORY, "2026-11-03T01:00:00", None)
+    high = file_at(model_at(advisory=0.35), WeatherClass.ADVISORY, "2026-11-03T01:00:00", None)
     low = file_at(model_at(), WeatherClass.ADVISORY, "2026-11-03T02:00:00", high)
-    assert {p for p, _ in chances(high)} == {0.2}
-    assert {p for p, _ in chances(low)} == {0.1}
+    assert {p for p, _ in chances(high)} == {0.35}
+    assert {p for p, _ in chances(low)} == {0.25}
     assert all(previous is None for _, previous in chances(low))
-    # A warning day at 45% that carried "Up from 44% at 3 AM": kept while the chance stays
-    # above it, dropped where the level took the chance to it or across it ("Down from 44%"
+    # A warning day at 57% that carried "Up from 56% at 3 AM": kept while the chance stays
+    # above it, dropped where the level took the chance to it or across it ("Down from 56%"
     # would read as the storm easing).
-    at45 = file_at(model_at(), WeatherClass.SNOW_WARNING, "2026-11-03T08:00:00", None)
-    assert {p for p, _ in chances(at45)} == {0.45}
-    carried = carrying(at45, 0.44, "2026-11-03T07:00:00")
-    for level, kept in ((0.47, 0.44), (0.38, None), (0.44, None), (0.45, 0.44)):
+    at57 = file_at(model_at(), WeatherClass.SNOW_WARNING, "2026-11-03T08:00:00", None)
+    assert {p for p, _ in chances(at57)} == {0.57}
+    carried = carrying(at57, 0.56, "2026-11-03T07:00:00")
+    for level, kept in ((0.59, 0.56), (0.50, None), (0.56, None), (0.57, 0.56)):
         now = file_at(
             model_at(warning=level), WeatherClass.SNOW_WARNING, "2026-11-03T09:00:00", carried
         )
         assert set(chances(now)) == {(level, kept)}, level
-    # ... and one carried from above ("Down from 52%") the other way round.
-    carried = carrying(at45, 0.52, "2026-11-03T07:00:00")
-    for level, kept in ((0.47, 0.52), (0.52, None), (0.60, None)):
+    # ... and one carried from above ("Down from 64%") the other way round.
+    carried = carrying(at57, 0.64, "2026-11-03T07:00:00")
+    for level, kept in ((0.59, 0.64), (0.64, None), (0.72, None)):
         now = file_at(
             model_at(warning=level), WeatherClass.SNOW_WARNING, "2026-11-03T09:00:00", carried
         )
         assert set(chances(now)) == {(level, kept)}, level
     # The next file compares as before: a change in the weather after the refit is said.
-    moved = file_at(model_at(warning=0.38), WeatherClass.SNOW_WARNING, "2026-11-03T09:00:00",
+    moved = file_at(model_at(warning=0.50), WeatherClass.SNOW_WARNING, "2026-11-03T09:00:00",
                     carried)  # fmt: skip
-    eased = file_at(model_at(warning=0.38), WeatherClass.ADVISORY, "2026-11-03T10:00:00", moved)
-    assert set(chances(eased)) == {(0.1, 0.38)}
+    eased = file_at(model_at(warning=0.50), WeatherClass.ADVISORY, "2026-11-03T10:00:00", moved)
+    assert set(chances(eased)) == {(0.25, 0.5)}
 
 
 def test_a_day_with_forecast_lines_makes_no_new_previous_chance_when_its_level_moved() -> None:
@@ -1391,9 +1400,9 @@ def test_a_district_whose_class_changed_keeps_its_previous_chance_though_a_level
         for item in entry.days:
             assert isinstance(item, Forecast)
             if entry.district == 0:
-                assert (item.p_no_school, item.previous is not None) == (0.45, True)
+                assert (item.p_no_school, item.previous is not None) == (0.57, True)
                 assert item.previous is not None
-                assert item.previous.p_no_school == 0.1
+                assert item.previous.p_no_school == 0.25
             else:
                 assert (item.p_no_school, item.previous) == (0.2, None)
 
@@ -1453,14 +1462,14 @@ def test_a_trial_line_that_does_not_read_leaves_its_day_out(tmp_path: Path) -> N
 def test_the_log_line_and_the_private_report(tmp_path: Path) -> None:
     found = an.fit(SETTINGS, EMPTY, an.NO_LABELS, {})
     line = anchor_labels.anchor_line(found)
-    assert line.startswith("anchor: advisory 0.100 (0.043-0.206) q 0.110 rows 0 on 0 dates;")
+    assert line.startswith("anchor: advisory 0.250 (0.127-0.423) q 0.110 rows 0 on 0 dates;")
     assert line.endswith("; no read record")
     path = tmp_path / "anchor.json"
     anchor_labels.write_report(found, path)
     report = json.loads(path.read_text())
-    assert report["classes"]["advisory"]["level"] == 0.1
+    assert report["classes"]["advisory"]["level"] == 0.25
     assert report["labels"] == {"found": False, "days": 0, "rows": 0, "through": None}
-    assert report["classes"]["advisory"]["predictive"] == pytest.approx(0.1146, abs=0.0005)
+    assert report["classes"]["advisory"]["predictive"] == pytest.approx(0.2644, abs=0.0005)
     assert "plausibility" not in report
     built, anchor = anchored_model()
     assert built.plausible is not None
@@ -1579,7 +1588,8 @@ def test_the_committed_exposure_file_passes_the_plausibility_check_at_the_priors
     )
     found = prior_plausible(SETTINGS, known, districts)
     assert found.passes
-    assert found.quiet  # nothing beyond the registered pull
+    assert (found.pull.pulled, found.pull.capped, dict(found.shrunk)) == (0, 89, {})
+    assert not found.warns(world.CONFIG.serve.capped_most)
 
 
 def test_the_exposure_command_is_registered_and_reads_the_registered_winters(
@@ -1648,11 +1658,14 @@ def test_a_lifted_level_on_the_serve_path_serves_no_implausible_district_and_say
     warning = SITUATION_POSITION["snow_warning"]
     assert built.usual[warning] == pytest.approx(found.levels["warning"])
     assert built.p_rate[0, warning] < built.usual[warning]
-    said_plausible(built, report=None)
+    said_plausible(built, capped_most=1, report=None)
     out, err = capsys.readouterr()
     assert out.startswith("predict: anchor plausibility: ")
-    assert "pulled 0, capped 1, shrunk 0" in out
-    assert "anchor plausibility" in err  # a warning, never silent
+    assert "pulled 0, capped 1, shrunk 0" in out  # never silent
+    assert err == ""  # as many held as a build may hold with no warning
+    said_plausible(built, capped_most=0, report=None)
+    _out, err = capsys.readouterr()
+    assert "anchor plausibility" in err  # over the registered count: a warning
 
 
 def most_exposed(count: int) -> list[tuple[float, float, float]]:
@@ -1720,9 +1733,9 @@ def test_a_national_clause_even_the_priors_fail_is_said_as_a_failure(
     assert not found.passes
     assert found.pull.over == 0  # every district still held to six
     assert found.shrunk == {"advisory": 0.0, "warning": 0.0}
-    said_plausible(built, report=None)
+    said_plausible(built, capped_most=100, report=None)
     _out, err = capsys.readouterr()
-    assert "FAILS advisory_warning_mean" in err
+    assert "FAILS advisory_mean, advisory_warning_mean" in err
     assert ", shrunk 2; shrunk toward the prior: advisory to 0.00" in err
 
 
@@ -1931,11 +1944,11 @@ def test_with_no_class_row_the_ramped_fit_is_the_fit_as_built_bit_for_bit(tmp_pa
             assert off.fits[key].ramp is None
     path = tmp_path / "a.json"
     anchor_labels.write_report(an.fit(RAMPED, EMPTY, an.NO_LABELS, {}), path)
-    assert json.loads(path.read_text())["classes"]["warning"]["level"] == 0.4498
+    assert json.loads(path.read_text())["classes"]["warning"]["level"] == 0.5691
 
 
 def test_one_lone_closed_row_barely_moves_a_level() -> None:
-    for key, most, as_built in (("advisory", 0.1, 4.0), ("warning", 0.2, 8.6), ("cold", 0.1, 5.7)):
+    for key, most, as_built in (("advisory", 0.1, 5.3), ("warning", 0.2, 6.6), ("cold", 0.1, 5.7)):
         found = storm(key, 0, 1, 1, 1)
         base = points(ramp_fit(key, []))
         assert 0 < points(ramp_fit(key, found)) - base < most
@@ -1945,8 +1958,8 @@ def test_one_lone_closed_row_barely_moves_a_level() -> None:
 GRID_SIZES = ((1, 1), (100, 1), (100, 4), (1000, 4), (30, 100))
 """Rows a market and markets a morning."""
 GRID_PINS = {
-    "advisory": (2.58, -1.13, 2.66),
-    "warning": (6.62, -6.59, 3.47),
+    "advisory": (4.07, -2.66, 2.45),
+    "warning": (5.52, -7.23, 3.04),
     "cold": (4.46, -1.82, 4.29),
 }
 """The design's largest rise and fall of the level and rise of the delay chance over the grid."""
@@ -2005,12 +2018,12 @@ def test_the_worst_first_storms_of_the_wide_grid_move_a_level_as_designed() -> N
         return points(ramp_fit(key, found, trials)) - points(ramp_fit(key, [], trials))
 
     lone = {key: storm(key, 0, 100, 1, 1, offset=-3.0) for key in ("advisory", "cold")}
-    assert moved("advisory", lone["advisory"], SURE) == pytest.approx(3.79, abs=0.1)
+    assert moved("advisory", lone["advisory"], SURE) == pytest.approx(3.87, abs=0.1)
     assert moved("cold", lone["cold"], SURE) == pytest.approx(5.62, abs=0.1)
     closed = storm("warning", 0, 2, 1000, 1000, offset=-3.0)
-    assert moved("warning", closed, NO_TRIALS) == pytest.approx(7.30, abs=0.1)
+    assert moved("warning", closed, NO_TRIALS) == pytest.approx(6.02, abs=0.1)
     late = storm("warning", 0, 4, 1000, 0, 1000, mornings=5, offset=2.0)
-    assert moved("warning", late, SURE) == pytest.approx(-6.95, abs=0.1)
+    assert moved("warning", late, SURE) == pytest.approx(-7.62, abs=0.1)
 
 
 def test_mornings_of_one_storm_are_one_storm() -> None:
@@ -2030,7 +2043,7 @@ def test_mornings_of_one_storm_are_one_storm() -> None:
     assert count(monday, monday + timedelta(days=2), gap=0) == 2
     assert an.storms_of([thursday, monday, thursday], 1) == {monday: monday, thursday: thursday}
     # However many mornings it lasts, one storm serves the same level.
-    for closed, level in ((100, 0.493), (0, 0.410)):
+    for closed, level in ((100, 0.606), (0, 0.5245)):
         levels = [
             float(ramp_fit("warning", storm("warning", 0, 3, 100, closed, mornings=n)).level(0.0))
             for n in (1, 2, 3, 5)
@@ -2183,7 +2196,7 @@ def test_tier_b_leaving_on_the_newest_date_lowers_the_ramp_weight() -> None:
 
 
 def test_two_days_taken_back_from_the_middle_split_a_storm() -> None:
-    for closed, whole, split in ((100, 0.493, 0.619), (0, 0.410, 0.271)):
+    for closed, whole, split in ((100, 0.606, 0.703), (0, 0.524, 0.359)):
         found = storm("warning", 0, 3, 100, closed, mornings=4)  # Monday to Thursday
         fitted = ramp_fit("warning", found)
         assert ramp_of(fitted).w == pytest.approx(0.125)
@@ -2201,8 +2214,8 @@ def test_the_ramp_weight_is_the_smallest_of_rows_storms_and_market_days() -> Non
         assert (ramp.w, ramp.bound, ramp.storms) == (0.125, "storms", 1.0)
     ramp = ramp_of(ramp_fit("advisory", storm("advisory", 0, 1, 100, 10)))
     assert ramp.bound == "market_days"
-    assert ramp.w == pytest.approx(0.0626, abs=1e-4)
-    assert ramp.market_days == pytest.approx(0.939, abs=1e-3)
+    assert ramp.w == pytest.approx(0.0645, abs=1e-4)
+    assert ramp.market_days == pytest.approx(0.968, abs=1e-3)
     ramp = ramp_of(ramp_fit("warning", storm("warning", 0, 1, 1, 1)))
     assert (ramp.w, ramp.bound) == (0.01, "rows")
     # A full ramp serves the fit as built itself: no arithmetic, no weight under 1.
@@ -2245,17 +2258,17 @@ def test_a_storm_over_its_share_is_tempered_to_the_cap_and_no_other() -> None:
 
     small = [*storm("advisory", 7, 1, 100), *storm("advisory", 14, 1, 100)]
     _table, weights, after = shares([*storm("advisory", 0, 3, 100), *small])
-    assert weights == pytest.approx([0.5907, 1.0, 1.0], abs=1e-4)
-    assert after == pytest.approx([0.2500, 0.1411, 0.1411], abs=1e-4)
+    assert weights == pytest.approx([0.5798, 1.0, 1.0], abs=1e-4)
+    assert after == pytest.approx([0.2500, 0.1437, 0.1437], abs=1e-4)
     _table, weights, after = shares(storm("advisory", 0, 3, 100))
-    assert weights == pytest.approx([0.3685], abs=1e-4)
+    assert weights == pytest.approx([0.3576], abs=1e-4)
     assert after == pytest.approx([0.25])
     table, weights, after = shares([*storm("advisory", 0, 3, 100, mornings=2), *small])
-    assert table.information[MONDAY] == pytest.approx(5.6338, abs=1e-4)
+    assert table.information[MONDAY] == pytest.approx(5.8057, abs=1e-4)
     known = table.start + sum(table.information.values())
-    assert table.information[MONDAY] / known == pytest.approx(0.5302, abs=1e-4)
-    assert weights == pytest.approx([0.2954, 1.0, 1.0], abs=1e-4)
-    assert after == pytest.approx([0.2500, 0.1411, 0.1411], abs=1e-4)
+    assert table.information[MONDAY] / known == pytest.approx(0.5348, abs=1e-4)
+    assert weights == pytest.approx([0.2899, 1.0, 1.0], abs=1e-4)
+    assert after == pytest.approx([0.2500, 0.1437, 0.1437], abs=1e-4)
     # the weights are found from the row counts alone: no label moves them
     assert an.storm_weights({MONDAY: 0.0}, 3.0, 0.25) == {MONDAY: 1.0}
     assert an.storm_weights({}, 3.0, 0.25) == {}
@@ -2273,9 +2286,9 @@ def test_lone_row_storms_do_not_buy_a_full_ramp_for_one_big_storm() -> None:
 
 def test_the_delay_share_is_held_to_its_own_cap() -> None:
     for key, open_rows, was, now in (
-        ("advisory", 3.3333, 9.9, 12.5),
+        ("advisory", 3.3333, 8.2, 10.5),
         ("cold", 6.6667, 9.9, 14.0),
-        ("warning", 6.6667, 6.0, 9.1),
+        ("warning", 6.6667, 4.7, 7.3),
     ):
         found = storm(key, 0, 3, 100, 0, 100)
         start, fitted = ramp_fit(key, []), ramp_fit(key, found)
@@ -2316,8 +2329,8 @@ def test_the_ramp_off_serves_the_fit_as_built() -> None:
         built = an.fit_class(key, mine, lambda _d: 0.0, SURE, SETTINGS)
         assert off.fits[key].ramp is None
         assert served(off.fits[key]) == served(built)
-    assert float(off.fits["warning"].level(0.0)) == pytest.approx(0.906, abs=1e-3)
-    assert float(on.fits["warning"].level(0.0)) == pytest.approx(0.493, abs=1e-3)
+    assert float(off.fits["warning"].level(0.0)) == pytest.approx(0.917, abs=1e-3)
+    assert float(on.fits["warning"].level(0.0)) == pytest.approx(0.606, abs=1e-3)
     assert off.summary()["ramp"] == "off"
     assert off.summary()["classes"]["warning"]["ramp"] is None  # type: ignore[index]
 
@@ -2397,13 +2410,13 @@ def test_the_fit_as_built_is_reported_beside_the_served_one() -> None:
     ramp = ramp_of(fitted)
     built = built_fit("warning", found)
     assert ramp.built is not None
-    assert ramp.built.level == float(built.level(0.0)) == pytest.approx(0.906, abs=1e-3)
+    assert ramp.built.level == float(built.level(0.0)) == pytest.approx(0.917, abs=1e-3)
     assert (ramp.built.q, ramp.built.tau, ramp.built_error) == (built.q, built.tau, None)
-    assert ramp.raw.level == pytest.approx(0.772, abs=1e-3)  # the tempered posterior: not that
-    assert float(fitted.level(0.0)) == pytest.approx(0.493, abs=1e-3)
+    assert ramp.raw.level == pytest.approx(0.822, abs=1e-3)  # the tempered posterior: not that
+    assert float(fitted.level(0.0)) == pytest.approx(0.606, abs=1e-3)
     empty = ramp_of(ramp_fit("warning", []))
     assert empty.built == empty.raw == empty.start
-    assert empty.start.level == pytest.approx(0.4498, abs=1e-4)
+    assert empty.start.level == pytest.approx(0.5691, abs=1e-4)
 
 
 def record_row(
@@ -2458,7 +2471,7 @@ def test_a_fit_as_built_that_raises_leaves_the_served_fit_and_says_so(
     assert ramp_of(whole.fits["warning"]).built is not None
     assert said == ["anchor: the fit as built of warning: ArithmeticError: not in the line"]
     line = anchor_labels.anchor_line(found)
-    assert "warning w 0.125 by storms 1.00 of 8 raw 0.771 q 0.110 built unavailable, cold" in line
+    assert "warning w 0.125 by storms 1.00 of 8 raw 0.822 q 0.110 built unavailable, cold" in line
     report = found.summary()["classes"]["warning"]["ramp"]  # type: ignore[index]
     assert (report["built"], report["built_error"]) == (None, "ArithmeticError")
 
@@ -2474,7 +2487,7 @@ def test_the_plausibility_check_judges_the_ramped_level() -> None:
         assert rates.plausible.levels[key] == pytest.approx(level, abs=1e-12)
         assert rates.p[0, j] == pytest.approx(level, abs=1e-12)
         assert rates.q[j] == anchor.fits[key].q
-    assert rates.plausible.levels["warning"] == pytest.approx(0.493, abs=1e-3)
+    assert rates.plausible.levels["warning"] == pytest.approx(0.606, abs=1e-3)
 
 
 # --- the take-back ---------------------------------------------------------------------------
@@ -2599,25 +2612,25 @@ def test_the_log_line_says_the_ramp_the_tempered_storms_and_the_take_back() -> N
     labels = an.LiveLabels(rows=tuple(found), trials=SURE, days=11, found=True, left_out=left_out)
     anchor = an.fit(RAMPED, EMPTY, labels, {})
     assert anchor_labels.anchor_line(anchor) == (
-        "anchor: advisory 0.102 (0.044-0.207) q 0.112 rows 600 on 2 dates; "
-        "warning 0.450 (0.212-0.710) q 0.110 rows 0 on 0 dates; "
+        "anchor: advisory 0.247 (0.127-0.416) q 0.112 rows 600 on 2 dates; "
+        "warning 0.569 (0.307-0.802) q 0.110 rows 0 on 0 dates; "
         "cold 0.100 (0.036-0.231) q 0.110 rows 0 on 0 dates; "
-        "ramp advisory w 0.125 by storms 1.00 of 8 raw 0.114 q 0.124 built 0.138 q 0.166, "
+        "ramp advisory w 0.125 by storms 1.00 of 8 raw 0.226 q 0.124 built 0.191 q 0.166, "
         "warning w 0.000 no rows, cold w 0.000 no rows; "
-        "tempered advisory 2026-12-02 x2 level 0.644 to 0.250 delays 0.982 to 0.250; "
+        "tempered advisory 2026-12-02 x2 level 0.651 to 0.250 delays 0.982 to 0.250; "
         "take-back 1 day listed (1 in the record), 3 rows listed (2 in the record); "
         "11 labeled days"
     )
     quiet = an.LiveLabels(rows=(), trials={}, days=9, found=True)
     assert anchor_labels.anchor_line(an.fit(RAMPED, EMPTY, quiet, {})) == (
-        "anchor: advisory 0.100 (0.043-0.206) q 0.110 rows 0 on 0 dates; "
-        "warning 0.450 (0.212-0.710) q 0.110 rows 0 on 0 dates; "
+        "anchor: advisory 0.250 (0.127-0.423) q 0.110 rows 0 on 0 dates; "
+        "warning 0.569 (0.307-0.802) q 0.110 rows 0 on 0 dates; "
         "cold 0.100 (0.036-0.231) q 0.110 rows 0 on 0 dates; "
         "ramp advisory w 0.000 no rows, warning w 0.000 no rows, cold w 0.000 no rows; "
         "tempered none; take-back none listed; 9 labeled days"
     )
     off = anchor_labels.anchor_line(an.fit(AS_BUILT, EMPTY, labels, {}))
-    assert off.startswith("anchor: advisory 0.138 (")
+    assert off.startswith("anchor: advisory 0.191 (")
     assert off.endswith(
         "rows 0 on 0 dates; ramp off; take-back 1 day listed (1 in the record), 3 rows listed "
         "(2 in the record); 11 labeled days"

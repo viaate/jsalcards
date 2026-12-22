@@ -1619,8 +1619,9 @@ def store_past(store: Any, capability: object) -> dict[str, bytes]:
 
 
 def exposure_of(days: Mapping[str, Sequence[float]], classes: Sequence[str]) -> dict[str, float]:
-    """M5y's ``E``: each district's advisory and warning days a winter weighed by the classes'
-    registered levels (10% and 45%; only the ratio between districts counts)."""
+    """M5y's ``E``: each district's advisory and warning days a winter weighed by that rule's own
+    fixed levels (10% and 45%, as it was registered: they do not follow the levels served, and
+    only the ratio between districts counts)."""
     levels = {"advisory": 0.10, "warning": 0.45}
     return {
         leaid: sum(levels.get(k, 0.0) * d for k, d in zip(classes, found, strict=True))

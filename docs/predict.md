@@ -207,33 +207,35 @@ Missouri's own record in place of the class's level, with no standing and no reg
   level until a kind has 5 live dates).
 - **The level** is `E_e[sigmoid(alpha + o + e)]`, the mean over a market-day effect `e ~ N(0,
   1.5^2)` (20-point Gauss-Hermite), at the posterior mean of `alpha` (the plug-in level). The
-  prior on `alpha` is normal, its mean set so a reference district's level is the
-  capture-corrected target: 10% for advisory (80% band 4.3% to 20.6%), 10% for cold (3.6% to
-  23.1%), 45% for warning (21.2% to 71.0%), from the capture-odds correction (k about 26.4) and
-  the sampling bound. The delay chance is `(1 - p) x q`, `q` from Beta(1.1, 8.9) (11%) updated
-  on the rows not closed. *Lead ruling (Oct 31): serve the plug-in level (registered).* The
-  spec's words ("posterior mean of the marginal") would serve the Bayes predictive chance,
-  which with no live label is 11.5% advisory, 12.0% cold and 45.6% warning; its prior table
-  and the registered L0 comment ("mean solved so the level at the prior mean is the target")
-  give the plug-in. The predictive (advisory 0.1146) is reported in `anchor.json`
-  (`predictive`), not served; L4's frozen scorer judges calibration, and its shrink fallback
-  acts on misfit.
+  prior on `alpha` is normal, its mean set so a reference district's level is the registered
+  target. Since Dec 22, 2026 that is **25% for advisory** (80% band 12.7% to 42.3%), 10% for
+  cold (3.6% to 23.1%) and **57% for warning** (30.7% to 80.2%), from Missouri's record and a
+  registered test ("The levels of Dec 22", below). Before, it was the capture-corrected target:
+  10% for advisory (4.3% to 20.6%), 10% for cold and 45% for warning (21.2% to 71.0%), from the
+  capture-odds correction (k about 26.4) and the sampling bound; the days with no alert and the
+  A that C reads are still worked out from those. The delay chance is `(1 - p) x q`, `q` from
+  Beta(1.1, 8.9) (11%) updated on the rows not closed. *Lead ruling (Oct 31): serve the plug-in
+  level (registered).* The spec's words ("posterior mean of the marginal") would serve the Bayes
+  predictive chance, which with no live label is 26.4% advisory, 12.0% cold and 56.1% warning
+  (11.5%, 12.0% and 45.6% at the levels before Dec 22); its prior table and the registered L0
+  comment ("mean solved so the level at the prior mean is the target") give the plug-in. The
+  predictive (advisory 0.2644) is reported in `anchor.json` (`predictive`), not served; L4's frozen
+  scorer judges calibration, and its shrink fallback acts on misfit.
 - **The district's standing.** `o = delta_region + 0.5 x`, `x = -ln((f + 0.5) / (f_ref + 0.5))`
   with `f` the district's school days of the class a winter (2015-16 to 2024-25) and `f_ref`
   the national median over districts with at least one (advisory 4.0, warning 1.4, cold 0.3):
   a district that gets many advisories closes on a smaller share of them (Methow Valley, 9.4 a
-  winter: 7%), one that rarely gets any on a larger share (at most 3 times the odds). A share,
-  never a count: with the exposure weight 0.5, the closures a winter (`f x p`) still rise with
-  `f`. A district with no history
-  of its own (no eligible schools: charter and virtual districts) takes its county's median
-  days and says nothing of its standing. The region delta is half the archive's log odds ratio
-  of the region against the nation, clipped to 1, only for the advisory class (the spec's G7:
-  "today only the advisory Northeast qualifies") and only where the region's archive record
-  has level support (30 days, 3 dates, no date over half): today advisory Northeast, -0.415.
-  The warning class's region shares sit at the archive's ceiling (Ohio Valley 106 of 107 closed
-  against 1,027 of 1,071 nationally, a log odds ratio resting on one open day), so warning and
-  cold take no region delta. A delta moves the level relatively; the archive's own share never
-  sets one.
+  winter: 7% at the 10% level), one that rarely gets any on a larger share (at most 3 times the
+  odds). A share, never a count: with the exposure weight 0.5, the closures a winter (`f x p`) still
+  rise with `f`. A district with no history of its own (no eligible schools: charter and virtual
+  districts) takes its county's median days and says nothing of its standing. The region delta is
+  half the archive's log odds ratio of the region against the nation, clipped to 1, only for the
+  advisory class (the spec's G7: "today only the advisory Northeast qualifies") and only where the
+  region's archive record has level support (30 days, 3 dates, no date over half): today advisory
+  Northeast, -0.415. The warning class's region shares sit at the archive's ceiling (Ohio Valley 106
+  of 107 closed against 1,027 of 1,071 nationally, a log odds ratio resting on one open day), so
+  warning and cold take no region delta. A delta moves the level relatively; the archive's own share
+  never sets one.
 - **The live update** (Addendum B2). The posterior of `alpha` is refit, every process, on the
   outcome-blind live labels of `predict read-labels` (L1's private record
   `out/internal/predict/reads/`: `no_school`, `delayed`, and `unnamed` counted open, owner O5),
@@ -244,7 +246,7 @@ Missouri's own record in place of the class's level, with no standing and no reg
   over 20 trials on 5 dates. With 30 live market-days `tau` is chosen from 1, 1.5, 2 and 2.5 by
   marginal likelihood, and with the ramp below only once the class's ramp is full: until then
   it is the registered 1.5 (at an unchanged `alpha` another `tau` alone would move the advisory
-  level from 10.0% to 7.2% or 16.7%, and one date of 30 markets would free it). With no
+  level from 25.0% to 21.7% or 30.8%, and one date of 30 markets would free it). With no
   record (L1 not on the head, or no day labeled) the level is the
   prior's, which is correct. The record is kept forever, so the adapter skips a day file
   before 2026-10-27 by its name, unread (its trials too): a process reads only the days the
@@ -298,7 +300,9 @@ Missouri's own record in place of the class's level, with no standing and no reg
 - **The ramp, the storm and the cap** (predict-next ONE-STORM, `live_update.ramp:
   "capped_storms"`). One storm is far too little to know a class's level (3 market-days cannot
   tell a true 45% warning level from anything between 20% and 71%), so one storm cannot move a
-  level far, and each later storm adds to it.
+  level far, and each later storm adds to it. (The two tables below, and the numbers said with
+  them, were made in November at the levels then served, 10%, 45% and 10%; the ramp itself has
+  not changed, and the other numbers are at today's levels.)
   - *A storm* is a class's mornings with at most one weekday between them
     (`ramp_storm_gap: 1`). Monday, Tuesday and Wednesday are one storm. Monday and Wednesday
     are one: a morning the record lost, or one taken back, does not split a storm. Friday and
@@ -311,35 +315,34 @@ Missouri's own record in place of the class's level, with no standing and no reg
     neighbouring days are one storm, as markets on one date are.
   - *What a storm may count for.* Each market-day counts its information about the level,
     from its row count alone, never from a label: `n / (n + c)` whole market-days for `n`
-    rows (`c` 6.50 for advisory and cold, 2.58 for warning). A lone row counts 0.13 (0.28
-    for warning); a market-day of hundreds of rows counts almost 1, because it fixes the
-    level only to that day's own spread. The start (the level with no live row) counts 3.11
-    market-days for advisory, 1.56 for warning and 2.25 for cold. No storm may hold more than
-    the class's registered share (`supply.<class>.max_date_share`: 25% advisory, 40% warning
-    and cold) of all of it, the start counted in: a storm over its share is tempered to it,
-    whether it has one morning or five. Because the start is counted the cap acts from the
-    first storm on, and it never lowers an earlier storm when a storm is added. The delay
-    share has the same cap of its own: a storm's rows not labeled closed against that
-    start's 10 rows, so a first storm's open rows count 3.33 rows (advisory) or 6.67
-    (warning, cold) there, however many they are.
+    rows (`c` 3.35 for advisory, 6.50 for cold, 2.61 for warning). A lone row counts 0.23 for
+    advisory, 0.13 for cold and 0.28 for warning; a market-day of hundreds of rows counts almost 1,
+    because it fixes the level only to that day's own spread. The start (the level with no live row)
+    counts 3.11 market-days for advisory, 1.56 for warning and 2.25 for cold. No storm may hold more
+    than the class's registered share (`supply.<class>.max_date_share`: 25% advisory, 40% warning
+    and cold) of all of it, the start counted in: a storm over its share is tempered to it, whether
+    it has one morning or five. Because the start is counted the cap acts from the first storm on,
+    and it never lowers an earlier storm when a storm is added. The delay share has the same cap of
+    its own: a storm's rows not labeled closed against that start's 10 rows, so a first storm's open
+    rows count 3.33 rows (advisory) or 6.67 (warning, cold) there, however many they are.
   - *The ramp.* The served level, both ends of its band and the delay share go from the
     start toward that tempered posterior by a weight `w`: the least of the class's rows,
     storms and market-days over their registered full counts (`ramp_advisory: {rows: 300,
     storms: 8, market_days: 15}`, `ramp_warning` and `ramp_cold: {rows: 100, storms: 8}`),
     never over 1. A storm counts as one once it holds a whole market-day of information
-    after the cap (a lone-row storm counts 0.13 or 0.28), and the market-days are counted by
+    after the cap (a lone-row storm counts 0.13 to 0.28), and the market-days are counted by
     their information. With no row in use the served numbers are the start itself, the same
     as before this piece; at `w` 1 they are the tempered posterior itself, with `tau` chosen
     as built.
   - *What it does.* A first storm, whatever it holds (1 to 5 mornings, 1 to 1,000 rows a
-    market, 1 to 100 markets, any labels), moves a warning from 45% to at most about 52% or
-    down to about 38%, an advisory or cold level by at most 6 points, and the chance of a
-    delay by at most 5. As built, one storm of 3 markets of 100 rows moved a warning to 6%
-    (none closed) or 91% (all closed). Counted as one storm, three mornings of such a storm
-    serve what one morning serves (49.3% all closed, 41.0% none closed). Later storms that
-    agree are not bounded: storms of 3 markets all closed, a week apart, move a warning 45.0%
-    to 49.3%, 61.9%, 70.7% (as built 90.6%, 93.9%, 94.7%), and two storms labeled in one
-    refit move a level by both (a warning by up to about 17 points).
+    market, 1 to 100 markets, any labels), moves a warning from 57% to at most about 63% or
+    down to about 49%, an advisory or cold level by at most 6 points, and the chance of a
+    delay by at most 5. As built, one storm of 3 markets of 100 rows would move a warning to 8%
+    (none closed) or 92% (all closed). Counted as one storm, three mornings of such a storm
+    serve what one morning serves (60.6% all closed, 52.4% none closed). Later storms that
+    agree are not bounded: storms of 3 markets all closed, a week apart, move a warning 56.9%
+    to 60.6%, 70.3%, 76.8% (as built 91.7%, 94.1%, 94.8%), and two storms labeled in one
+    refit move a level by both (a warning by up to about 21 points).
   - *What lowers the weight.* While the newest date's rows are the only change to the rows
     in use, `w` cannot fall, and `tau`, once free, stays free. It can fall when rows leave
     or storms join: a take-back ("To drop a misread day"), tier B leaving (it is judged anew
@@ -380,7 +383,7 @@ Missouri's own record in place of the class's level, with no standing and no reg
     | cold 5 | 2.7, 2.1, 1.8, 1.3 | 4.7, 3.0, 1.7, 1.3 |
     | cold 25 | 9.1, 6.7, 4.4, 3.3 | 14.5, 11.6, 4.4, 3.3 |
 
-    In plain numbers: if the true warning level were 25% or 65% and not 45%, we would be
+    In plain numbers, at the 45% start: if the true warning level were 25% or 65%, we would be
     about 19 points off after the first storm where the fit as built would be 10 to 12,
     about 13 to 14 against 7 to 8 after three, and the same from eight on (about 4 to 5, then
     3 to 4). Where the start is right it is the other way round: under 1 point off after the
@@ -402,19 +405,17 @@ Missouri's own record in place of the class's level, with no standing and no reg
   Three edits in one commit: (1) `config/predict.yaml`: `ramp: "off"`, quotes kept (a bare
   `off` is YAML's false: the config loads, the settings refuse it with the way to write it,
   and every predict run would stop at its start); (2) `predict/config.py`: `LIVE_SCORE_SHA256`
-  recomputed, with a dated sentence in its docstring (with nothing else changed since landing
-  it is `e69d3c72...`), and its sentence in the dated history below; (3)
-  `tests/predict/test_retention.py`: the one assert of the committed `ramp`. Before pushing,
-  `cd pipeline && uv run python -c "from snowlight.predict.config import PredictConfig as C;
-  from snowlight.predict.anchor import AnchorSettings as A; print(A.of(C.load()).ramp)"`
-  prints `off`. It acts at the next process start. What families see on the first file
-  after: each class with rows goes from its ramped level to its as-built one, the `built`
-  figure of the last line before (after a first warning storm of 3 markets of 100 rows, all
-  closed, 49.3% to 90.6%), with no new "Up from" on those days on that file; a chance carried
-  across a person's 30, 50 or 70% line sends that push. A class with no row does not move.
-  The line then says `ramp off`, the take-back still works, the bus switch does not restart,
-  and the frozen rows after it carry the new sha256. Turning it on again is the same three
-  edits back.
+  recomputed, with a dated sentence in its docstring, and its sentence in the dated history below;
+  (3) `tests/predict/test_retention.py`: the one assert of the committed `ramp`. Before pushing, `cd
+  pipeline && uv run python -c "from snowlight.predict.config import PredictConfig as C; from
+  snowlight.predict.anchor import AnchorSettings as A; print(A.of(C.load()).ramp)"` prints `off`. It
+  acts at the next process start. What families see on the first file after: each class with rows
+  goes from its ramped level to its as-built one, the `built` figure of the last line before (after
+  a first warning storm of 3 markets of 100 rows, all closed, 60.6% to 91.7%), with no new "Up from"
+  on those days on that file; a chance carried across a person's 30, 50 or 70% line sends that push.
+  A class with no row does not move. The line then says `ramp off`, the take-back still works, the
+  bus switch does not restart, and the frozen rows after it carry the new sha256. Turning it on
+  again is the same three edits back.
 - **Deferred** (Addendum B2 makes the live update a pure posterior over per-class label
   counts): the registered live region and state deviations (`standing.live_region_sd` 0.5,
   `live_state_sd` 0.4, from 5 live dates) and the warning split by alert kind (`split`, from 5
@@ -432,9 +433,9 @@ Missouri's own record in place of the class's level, with no standing and no reg
      exposed ones, whose exposure already puts them under their class level, so pulling them
      toward it adds closures and the registered rule cannot reach 6. Such a district takes the
      `s` with the fewest closures, then one downward shift of every class's log-odds, the least
-     that brings it to 6. Raised class levels well inside the prior's own bands would need it:
-     on the served path (18,227 deployed districts, county exposure and region deltas
-     included), advisory 12% and warning 50% cap 12 districts, advisory 21% and warning 71%
+     that brings it to 6. The levels of Dec 22 need it with no live label: on the served path
+     (18,227 deployed districts, county exposure and region deltas included) advisory 25% and
+     warning 57% cap 88 districts. Before it was none; advisory 21% and warning 71% would cap
      150, advisory 15% and warning 85% 336.
   3. *The registered national steps.* While a national clause fails (advisory mean at most 1.0
      and p99 at most 3.0, advisory and warning mean at most 2.0), the districts with the most
@@ -457,17 +458,22 @@ Missouri's own record in place of the class's level, with no standing and no reg
   the one rounding raised most, the hundredth under its raw chance instead, and the national
   steps check the published chances throughout; the log line and `anchor.json` report the
   published figures, which publishing then keeps.
-  The pass logs `predict: anchor plausibility: advisory mean 0.31 p99 0.87, advisory and warning
-  mean 0.97, most 5.51; pulled 0, capped 0, shrunk 0` (districts pulled and capped, classes
-  shrunk) for every serving model it builds (the outlook's
-  too), warns (an Actions annotation) whenever a district was capped, a class shrunk or a clause
-  still fails, and writes it to `anchor.json` (`plausibility`: before and after, pulled, capped,
-  rounds, failing, shrunk, the served levels). Today, on the served path, nothing is pulled or
-  capped: advisory mean 0.31 and p99 0.87, advisory and warning mean 0.97, the most of any
-  district 5.51, all as published.
-- **What it serves** (dry run of the live head's directory, no live label). Advisory: 0.80
-  mean before (p10 0.56, p50 0.74, p90 0.97), 0.116 after (p10 0.07, p50 0.10, p90 0.21);
-  warning 0.95 before, 0.46 after (0.27 to 0.57); cold 0.77 before, 0.11 after. The exposure
+  The pass logs `predict: anchor plausibility: advisory mean 0.79 p99 2.52, advisory and warning
+  mean 1.64, most 5.99; pulled 0, capped 88, shrunk 0` (districts pulled and capped, classes
+  shrunk) for every serving model it builds (the outlook's too, and the one at the levels before
+  Dec 22, its line opening `earlier levels:`), warns (an Actions annotation) where more
+  districts are capped than `serve.capped_most` (100, the limit the levels were admitted under),
+  a class is shrunk or a clause still fails, and writes it to `anchor.json` (`plausibility`:
+  before and after, pulled, capped, rounds, failing, shrunk, the served levels). Those are
+  today's numbers on the served path with no live label, all as published. Until Dec 22, 2026
+  nothing was pulled or capped (advisory mean 0.31 and p99 0.87, advisory and warning mean 0.97,
+  most 5.51), and any capped district warned.
+- **What it serves** since Dec 22, 2026 (the live head's directory, no live label, before any
+  forecast term). Advisory 0.272 on average (p10 0.18, p50 0.25, p90 0.42), warning 0.58 (0.26 to
+  0.68), cold 0.11; averaged over the days districts actually get, 22.0%, 53.2% and 8.6%.
+- **What it served at first** (dry run of the live head's directory, no live label, at the levels
+  before Dec 22). Advisory: 0.80 mean on the chain, 0.116 from the class (p10 0.07, p50 0.10, p90
+  0.21); warning 0.95, then 0.46 (0.27 to 0.57); cold 0.77, then 0.11. The exposure
   term centres on the median district, not on the day-weighted mean, so averaged over the
   advisory days districts actually get the served chance is 8.6% (warning 41.5%, cold 8.6%).
   *Lead ruling (Oct 31): no re-centring on the day-weighted mean now*: about 8.6% over the
@@ -479,7 +485,7 @@ Missouri's own record in place of the class's level, with no standing and no reg
 - **The sentence.** The base is `class` (`ClassBase`): "Districts like Yosemite-Wawona close or
   go remote on 1 in 8 winter advisory days." The share is true to the whole percent by the
   record sentences' own rule (`shareOf`: an exact plain share, else "more than" the largest
-  under it, "more than 2 in 5" for 45%), never hedged. Where the district's standing holds of
+  under it, "more than 1 in 2" for 57%), never hedged. Where the district's standing holds of
   the number shown (its exposure says it gets more of the class's alerts than most districts
   and its chance is under the class level by a published point, or fewer and over it) and the
   two read as different shares: "Methow Valley gets more winter advisories than most, so it
@@ -546,15 +552,15 @@ Missouri's own record in place of the class's level, with no standing and no reg
   from `weather.parquet`, `districts.parquet` and `labels.parquet`; the same inputs give the
   same bytes. The command refuses to write a file whose class levels at the priors (no live
   label) fail G6 over the districts it holds, after the pull and the backstop, so such a file
-  never reaches a pass (the committed one passes with nothing beyond the registered pull). A
+  never reaches a pass (the committed one passes, with 89 of its districts held at 6). A
   file without the tropical list does not read (the pass then serves the class levels alone,
-  with no standing). A pass logs one line, `predict: anchor: advisory 0.100 (0.043-0.206) q 0.110 rows
-  0 on 0 dates; warning 0.450 (0.212-0.710) q 0.110 rows 0 on 0 dates; cold 0.100 (0.036-0.231)
+  with no standing). A pass logs one line, `predict: anchor: advisory 0.250 (0.127-0.423) q 0.110
+  rows 0 on 0 dates; warning 0.569 (0.307-0.802) q 0.110 rows 0 on 0 dates; cold 0.100 (0.036-0.231)
   q 0.110 rows 0 on 0 dates; ramp advisory w 0.000 no rows, warning w 0.000 no rows, cold w
   0.000 no rows; tempered none; take-back none listed; 9 labeled days` (counts and numbers
   only). After a first advisory storm of two mornings of 3 markets of 100 rows it reads
-  `...; ramp advisory w 0.125 by storms 1.00 of 8 raw 0.114 q 0.124 built 0.138 q 0.166,
-  warning w 0.000 no rows, cold w 0.000 no rows; tempered advisory 2026-12-02 x2 level 0.644
+  `...; ramp advisory w 0.125 by storms 1.00 of 8 raw 0.226 q 0.124 built 0.191 q 0.166,
+  warning w 0.000 no rows, cold w 0.000 no rows; tempered advisory 2026-12-02 x2 level 0.651
   to 0.250 delays 0.982 to 0.250; take-back 1 day listed (1 in the record), 3 rows listed (2
   in the record); 11 labeled days`: per class the ramp weight and the count that holds it
   under 1 (`by rows 212 of 300`, `by storms 1.00 of 8`, `by market_days 0.94 of 15`, or
@@ -578,14 +584,16 @@ Missouri's own record in place of the class's level, with no standing and no reg
   the cap and the class shrink beyond the registered pull are kept as the G6 backstop on
   published chances, acting only when a published value would break G6 (with them the
   effective ceiling of about 29% on the advisory reference level), and the log line counts
-  pulled, capped and shrunk; (2) the plug-in level serves (registered), the predictive mean
-  (0.1146) is reported, not served, and L4's frozen scorer judges calibration, its shrink
-  fallback acting on misfit; (3) no re-centring on the day-weighted mean now (8.6% over the
-  advisory days districts get is near 1 in 10), L4 reports the day-weighted served mean per
-  class and the lead revisits with scored nights; (4) accepted: the grid market-day integral
-  for each market-day's likelihood, with the registered 20-point quadrature for the served
-  level; (5) one list's sensitivity per unnamed row is kept (registered), `anchor.json`
-  reports the multi-list rows, and the lead revisits once L1's real record shows their share.
+  pulled, capped and shrunk (since Dec 22, 2026 the cap acts on 88 districts at every build, and
+  the pass warns past `serve.capped_most`, 100); (2) the plug-in level serves (registered), the
+  predictive mean (0.1146 then, 0.2644 now) is reported, not served, and L4's frozen scorer judges
+  calibration, its shrink fallback acting on misfit; (3) no re-centring on the day-weighted mean now
+  (8.6% over the advisory days districts got was near 1 in 10; 22.0% since Dec 22), L4 reports the
+  day-weighted served mean per class and the lead revisits with scored nights; (4) accepted: the
+  grid market-day integral for each market-day's likelihood, with the registered 20-point quadrature
+  for the served level; (5) one list's sensitivity per unnamed row is kept (registered),
+  `anchor.json` reports the multi-list rows, and the lead revisits once L1's real record shows their
+  share.
 
 Not yet here: the
 nightly scorer with its shrink toward the prior (L4). With L2's held record cancelled, nothing
@@ -607,6 +615,12 @@ snapshot, adds transparent terms on the log-odds scale, each with a physical rea
 counts its snow and ice from the snapshot. (Until Dec 21, 2026 only the snapshot's read did: "The
 forecast from the day's first pass", below.) It is our own method; nothing in it reads a closure
 share.
+
+**The numbers in this section and the next** (usual snows, chances at an amount of snow, the
+class averages and the grids) were measured in November 2026 at the levels then served, advisory
+10% and warning 45%. The method has not changed. Since Dec 22, 2026 the start is 25% and 57% and
+each usual snow is solved again at it ("The levels of Dec 22", below), so an alert day's chance
+at the same snow is higher than these tables say.
 
 - **Snow against the district's own climate** (both ways): `1.0 x ln((s + 0.5) / (u + 0.5))`,
   `s` the window's snow from the snapshot on (the periods ending 06, 12 and 18 UTC on the day, the
@@ -681,7 +695,7 @@ share.
   values only name the hours, and only where they add up to at least half of `s`: where the
   deciding schools' snow falls at different hours no one period stands for them, and the
   timing's points are said with the snow line instead (the chance is the same; PHYS-R2-S3).
-- **Bounds** on the terms together: advisory -0.7 to +2.0 (10% moves between about 5% and 45%);
+- **Bounds** on the terms together: advisory -0.7 to +2.0 (25% moves between about 14% and 71%);
   warning -0.4 to +1.5. A 9 PM read cannot see snow already down (SF-R5-1 counts only the snow
   still to come), so a forecast of no new snow lowers a warning day only a little and an
   advisory day to about half its level, no less (PHYS-R3-S2, the lead's ruling of Nov 1: round
@@ -697,8 +711,9 @@ share.
   and the advisory's `u` is solved with the cap in, so the advisory class still averages its
   level. The cap only lowers, and is the lowest of chances that each only rise with snow, ice
   and cold, so the direction rules hold. On the deployed directory every warning level at its
-  -0.4 bound is still over the advisory level (the least gap 0.56 log-odds), so the cap never
-  takes an advisory day under its level. Round 3 put an advisory day over the warning day in
+  -0.4 bound is still over the advisory level (the least gap 0.56 log-odds; since Dec 22, 2026 in
+  all but one district, "The levels of Dec 22"), so the cap never takes an advisory day under its
+  level. Round 3 put an advisory day over the warning day in
   279 of 255,178 district-forecasts (0 to 8 in, with and without 0.1 in of ice; Arkansas mostly)
   and over a blizzard warning day in 36,429; now none: 0 of 2,150,786 for each warning
   situation through `serve._order_cap` (the grid of the One log above). Tests hold it over
@@ -987,7 +1002,12 @@ Revised Nov 10, 2026 (predict-next ONE-STORM, "The storm-class levels" above):
 added, `LIVE_SCORE_SHA256` 7707b6ec...: the served level and delay share ramp from the start
 by the class's rows, storms and market-days, no storm holds more than its registered share,
 and `tau` stays registered until the ramp is full; no served value changed: no class row was
-in use, so it is for every row there will be.
+in use, so it is for every row there will be. Revised Dec 9, 2026 ("Snow follow", below), for rows
+after it: `snow_follow` on and its `snow_follow_*` values added, `LIVE_SCORE_SHA256`
+ab8fd013...: alert days take one precipitation measure and a no-alert day rises with its forecast.
+Revised Dec 22, 2026 ("The levels of Dec 22", below), for rows after it: `prior.advisory` 0.25
+for 0.10 and `prior.warning` 0.57 for 0.45, and `earlier_levels` added (the levels before, which
+the no-alert days and the A that C reads keep), `LIVE_SCORE_SHA256` 69a690bf....
 Turning it off (`serve.forecast_adjust: "off"`) serves the class levels alone, as L3 did, with
 no previous chance on a day the forecast had moved.
 
@@ -1255,7 +1275,9 @@ winter's rows.
   the day, whatever tenths the read has. `b` = `snow_follow_no_alert_slope` 2.64 (a weighted
   logistic fit of closings on the forecast history's 9 PM codes of every no-alert district-day
   since 2018), and p_adv the same district's chance as a winter advisory day (`advisory_after`
-  after a day off) with the same read (`serve._no_alert` asks `serve._adjusted`, which writes
+  after a day off) with the same read, at the levels it was scored at (since Dec 22, 2026 the
+  model at the levels before that day, `ServeModel.earlier_model`: "The levels of Dec 22",
+  below) (`serve._no_alert` asks `serve._adjusted`, which writes
   nothing for it, only where the uncapped ramp rises), so the classes keep their order: no
   alert, then advisory, then warning (`forecast_adjust.no_alert_chance`). This order holds for
   A's chain only: the cap is A's advisory chance, and after a switch an active advisory day shows
@@ -1289,8 +1311,9 @@ winter's rows.
   alert-day chances, and that a day the national check fails leaves the forecast out of
   every chance. (A failing check fills the usual snow with NaN at full shape, so
   `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
-  chain's chance, a kept raise included. A district held out alone by `district_max` still takes
-  its no-alert raise, capped at its advisory class level.)
+  chain's chance, a kept raise included; the served model's check, though the raise's cap comes
+  from the model at the levels before Dec 22. A district held out alone by `district_max` still
+  takes its no-alert raise, capped at its advisory class level.)
 
 **The evidence** (C before tuning against A, the same rows each time; scratch harness, no live
 label fitted anything; ECE the expected calibration error, a false alarm a row at 50% or more
@@ -2251,6 +2274,194 @@ the pass 19, only an earlier run's (where the newest has no code) 1, and the liv
 where to count from 1; alert lines kept only from a file since 9 PM 4, a raise on a day with no alert
 4, and that raise kept from any start 1; the cap at the bare advisory level 10, and no cap 27; a
 forecast that arrives said as a change 3; and a failed read dropping its lines 9.
+
+## The levels of Dec 22 (Dec 22, 2026: served, the result of a registered test)
+
+**What changed.** An advisory day now starts at **25%** and a warning day at **57%** at a usual
+district (`live_score.prior`; 10% and 45% before). A cold day still starts at 10%. The start is all
+that moved: the slopes on the forecast's snow and ice, the bounds, the class order, the reads, each
+district's standing and region, Missouri's record levels and the rule of 6 closings a winter are as
+they were, and each district's usual snow is solved again so its days still average its new level.
+No chance of a day with no alert moved, and no C.
+
+| Class | Start before | Start now | 80% band of the start | Late start at the usual district |
+|---|---|---|---|---|
+| Advisory | 10% | 25% | 12.7% to 42.3% | 8% (10% before) |
+| Warning | 45% | 57% | 30.7% to 80.2% | 5% (6% before) |
+| Cold | 10% | 10% | 3.6% to 23.1% | 10% |
+
+**What still reads the levels before it** (`live_score.earlier_levels`, all three classes at 10%,
+45% and 10%, with `read_by` naming both readers). Two parts were built on the old levels, so they
+keep them. The model is built a second time from those starts (`anchor_labels.earlier_anchor`,
+`serve.with_earlier`, `ServeModel.earlier_model`): the same rates, live labels, exposure, forecast
+climate and code, only the starts differ, so what the live labels teach moves both.
+
+- **Every day with no alert** is worked out on it. Its rise by the forecast is capped at the chance
+  the same district's advisory day would have with the same read, and that cap was scored at the old
+  levels; at the new ones it would let such days rise far more, which no test looked at. An advisory
+  day only went up, so a day with no alert is still never over it.
+- **The A that C reads** (below).
+
+It is one more build a process and directory, on its first pass: 39 s more on a builder's machine
+(95 s against 57 s) and under 100 MB more memory at the most (1,436 MB against 1,348 MB). Later
+passes cost the same as before, with a storm over 37% of the districts too (42 to 47 s of CPU
+against 48 to 53). The pass's log says its plausibility lines too, as `predict: earlier levels:
+anchor plausibility: ...`. Where it does not build, the pass serves all the same, with a warning:
+the days with no alert take the served model's cap, and the trial is off for the run. Where the
+served model's own national check fails, the forecast is out of every chance, the days with no alert
+included, as before.
+
+**The rule, and its result.** The candidates, their order, the sets, every gate and the ladder of
+levels were written down and hashed before the first score, and nothing moved after it. Three
+changes were judged in turn, each on top of what was already in:
+
+| Candidate | What it was | Verdict |
+|---|---|---|
+| The whole window | the forecast period under way counted whole, as the climate was fitted | out: its primary bound was +0.0024 against +0.002; every guard held |
+| **The levels** | advisory 25%, warning 57% | **in**: every gate and guard held |
+| A steeper advisory day | more rise for more snow than usual | out: it moved 2 warning chances, where none was allowed, so it was never scored |
+
+The levels against the code of that morning, on the same district-days (A before is that code; a
+Brier score is lower when better; the interval is 90%, by storm on the live board and by date in the
+states' records):
+
+| Set | District-days | Closed | A said before, now | Change in Brier |
+|---|---|---|---|---|
+| The live board this winter, Missouri out (the gate) | 1,106 at two issues, 2,192 rows | 489 rows | | -0.044 (-0.094 to -0.008) |
+| Rhode Island, ten winters (the second gate: at most +0.005) | 1,662 on 63 dates | | | -0.020 (-0.039 to -0.001) |
+| ... its warning days | 614 on 22 dates | 67.1% | 39.9%, 52.3% | -0.054 (-0.085 to -0.017) |
+| ... its advisory days | 1,048 on 52 dates | 11.7% | 7.3%, 19.6% | -0.0004 (-0.019 to +0.018) |
+| Missouri's record at the class levels (the evidence itself, no gate) | 9,848 on 53 dates | 43.1% advisory, 80.9% warning | 9.7%, 24.2% and 46.9%, 59.7% | -0.079 (-0.101 to -0.057) |
+| Ohio's closing file, ten winters (looked at after, report only) | 23,290 | 37.5% advisory, 66.9% warning | 10.0%, 24.9% and 43.1%, 55.2% | -0.068 advisory, -0.047 warning |
+
+Said plainly:
+
+- **The live board's gain is three storms.** The Upper Midwest and the South from Dec 14 and the
+  Ohio Valley from Dec 11 carry 99% of it. The interval holds with any one of them out, barely.
+- **Rhode Island supports the warning level and not the advisory one.** Its advisory days closed
+  12% of the time, and A now says 20% on average, over the truth by 8 points (it was under it by 4);
+  the change in Brier there is nil and the log loss is a little worse. The advisory level rests on
+  Missouri's record and the December storms; Ohio agrees with both levels, and was not in the test.
+- Ohio's and Missouri's days with no record count as open, so their closed shares are floors.
+
+**What it does not fix.** It raises a class's level and hardly ranks the days inside it. On the
+live board without Missouri the score goes from 0.183 to 0.139 (the competitor's is 0.103), but at
+50% A still misses nearly every closing: 18 of 489 rows caught, from 2 (the competitor catches 349,
+with 177 false alarms; A has none). Among advisory rows alone the chance that A puts a day that
+closed over one that did not is 0.54, from 0.52 (the competitor 0.72). On Dec 15 it ranks the
+advisory districts backwards, before and after (0.36 and 0.38).
+
+**What else it does**, each known and ruled on before it was served:
+
+- **Missouri's advisory days follow the forecast.** The record's level stays 39%, and the same cap
+  rule holds (an advisory day is never over the district's warning day with the same forecast). But
+  the ice storm, lake effect snow and blizzard warnings are now at the higher class level, so the
+  cap sits higher, and 545 more Missouri districts find a usual snow that balances ("Missouri's
+  alert days from its own record", above, said they had none): all 566 now follow the forecast
+  around the same 39% average. Over this season's alert days the median is 48%, 36% to 59%, where
+  370 of 380 cells had read 39%.
+- **One Montana district's advisory day can stand over its light-snow warning day**, 29% against
+  27%: it has no usual snow for advisory days, so its advisory day does not move, while its warning
+  day falls on a light forecast. The registered grid did not hold it; a check of every district
+  after the test did. It ships as scored, with no new rule for it.
+- **An alert that ends overnight now takes more with it.** Where a warning ended between the evening
+  and the morning file (85 district-days this season) A went from 30% on average to 5%; it now goes
+  from 41% to 5%. Where an advisory ended (653), from 5% to 3%, now from 14% to 3%. The drop was
+  there before and is wider now. On the live board it is not harmless: of 31 such district-days 14
+  closed and 17 opened late, and A said 28% in the evening and 7% in the morning.
+- **Warning days with almost no snow in the forecast read too high.** In Rhode Island and Ohio 403
+  warning district-days had no snow or ice in the forecast. 21% closed; A said 34% on them and now
+  says 46%. This season 75 district-days under a warning or an advisory with less than an inch
+  forecast show 40% or more, most of them in California and Idaho, whose outcomes are not known.
+- **More open warning days read 50% or more**, which is where the "high chance" push starts unless
+  a person moved it: 152 of Rhode Island's 202 open warning days (2 before), 169 of 255 in
+  Missouri's record. Of the warning days said at 50% or more, 70% closed in Rhode Island, 82% in
+  Missouri and 79% in Ohio.
+- **Private schools take their class's new level with no forecast behind it**, as they took the old
+  one: 25% on an advisory day and 57% on a warning day at a usual county, whatever the forecast has.
+- **88 districts are held at 6 closings a winter** with no live label (none before): the most
+  exposed ones, whose warning and cold levels come down a little with the hold (cold in 61 of them
+  by up to 5 points, warning in 7 by 1). The registered limit is 100 (`serve.capped_most`): the pass
+  warns past it, and up to it the log line says how many. With the advisory level at 25% the
+  national check leaves the live labels little room above: it holds that level to about 29%.
+- **The second day of the file and the outlook** (in shadow) take the same levels. Nothing here
+  tested the second day.
+- **The shadow parts start from it too.** Each district's own part is fitted from the frozen
+  chance, which is higher on alert days from here on, so its rows before and after are not alike.
+  `lines.exposure_of` keeps 10% and 45%: they belong to that part's own registered rule.
+
+**The first file at the new levels.** The levels move between two files with nothing changed in the
+weather, and what a family reads says so, by the rules a refit has followed since November
+("Previous chances on the morning a level moves", above): no day served from an advisory or warning
+level in both files gets a new "Up from" on that file, private schools' days too, and one already
+carried ("Up from 3% at 5 PM") stays only while the chance is still on the same side of it. Two gaps
+in that rule were closed with this change. A Missouri record day keeps its 39% start while the
+forecast begins to move it, so it is now held to the same rule (`serve._forecast`'s `follow`, and
+the standing file's stamp where the day already followed the forecast). And a private school's level
+is now seen to move from the schools' own days (`serve._moved_private`), for a storm in Missouri
+alone, where no public district is served from a class level. What does react is a person's own
+line: a school whose chance for tomorrow goes over 30, 50 or 70% that way sends its "high chance"
+push once, by day only (the push waits out the person's quiet hours, 10 PM to 5 AM unless changed),
+and a second one only where the first was already sent and the chance is 20 points higher. Its words
+give tomorrow's chance and nothing about why.
+
+**The A that C reads.** C was fitted on A at the levels before Dec 22, so it still reads that A, the
+whole chain of it on alert days: the start, the usual snow solved at it, the class order, Missouri's
+record days and floors, and the forecast's terms. The pass makes it beside the file by the file's
+own steps (`serve.TrialReads`, one `day_call` for both), for every alert district-day, and never
+publishes it. What C is compared with, on the board, by the switch rule and where the pass judges
+where C may serve, and what it would take the place of, is A as published. C's fit, its rule, its
+thresholds and its switch are untouched, and C on a pass's inputs is what it was before the change,
+to the whole percent.
+
+- The beside record is schema 3: `reads` lists `[k, a]` for every active district of the day, `a`
+  the A that C read, beside each row's `a`, A as published. A file the pass made no C of its own for
+  (the blend not ready, or made between the two issues' half hours) that the pairs job may still
+  pair carries the reads alone, with `read.ready` false.
+- The job makes C from the same `reads`, and each C file's row keeps it as its last value,
+  `a_read`, which the in-season fits read; the rule and the boards read `a`. A C file from before
+  has no `a_read`: C read its `a`. A record of schema 1 or 2 is of a file made at the old levels, so
+  its `a` is what C read.
+- A file made since `serving.reads_from` (Dec 22, 18:00 UTC) with no `reads` for it makes no C: it
+  would otherwise read A as published, which it was not fitted on. It is asked for again and given
+  up after two days, as any C that does not compute. A file made before the evening phase opens
+  still gives C the file's own A.
+- A pass whose forecast read fails keeps the last read's A for C as it does for the file. The last
+  file holds only A as published, so the state keeps the other (`trial_reads`: the days the forecast
+  moved, by the level they moved from). The first pass at the new levels takes it from the last
+  file, which was made at the old ones.
+
+**Going back.** Each Monday from Jan 11, 2027 the served levels and the ones before are scored on
+the live board from Jan 4 on, Missouri out, with the same measures. Nothing is decided before 3
+storms, 30 closings under an alert and 100 open alert district-days. The levels go back when the 90%
+interval of the change in Brier is wholly above 0, or fewer than 70% of 20 or more days said at 50%
+closed, or the plausibility check fails on a live build. On April 1, 2027, or after 30 dates with a
+closing under an alert, the test is done once more on those days alone and said here. Going back is
+one commit of three edits: `live_score.prior` takes the values `earlier_levels` holds (one model
+then serves everything: `anchor.earlier_priors` gives none), `LIVE_SCORE_SHA256` with its dated
+sentence, and the tests that pin today's levels. It is not a revert of the code: the C files made
+since carry `a_read`, which the code before does not read.
+
+**Proof.** The code as committed, run by its own pass (`cli._pass_file`, nothing patched) on the
+stored inputs of four issues, two evenings and two mornings (Dec 11, 14, 15 and 17, 2026), beside
+the code before it on the same inputs:
+
+- all 72,908 chances of the issues' days, with their late starts, are the ones the test scored: 0
+  differ. 2,292 of those cells have an alert and 2,205 of them moved.
+- all 143,309 district-days with no alert in the four files are the same in every field: 0 differ.
+- C on all 1,949 active districts is what it was: 0 differ in the pass, in its record and in the
+  file the competitor job makes from them, where A as published moved on 1,862. The job's own C
+  equals the pass's on every one.
+
+**Tests.** `tests/predict/test_levels.py` holds the two readers of the earlier levels against models
+the config of the day before builds: the days with no alert in every field, and the A that C reads
+on every storm class, Missouri's record days, floors and days off, after failed reads and on the
+first pass after the change, and that no alert day says it moved on that file. `test_trial_pass.py`
+holds C the same on every pass of a story, `test_drill.py` that the storm drill's days with no alert
+are the same, and `tests/competitor/test_trial_parity.py` the job's side. The stage-1 bytes still
+hold: `world.before_dec_22` puts the levels back, and the drill's story and the trial's passes then
+publish and freeze, byte for byte, what the code before stage 2 did. A test that pinned the old
+levels pins the new ones as strictly.
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
@@ -4581,6 +4792,16 @@ line, and at 8 PM, under the warning, exactly what they read at 9:30 PM (29% to 
 91%). B2 still shows: Wednesday starts at Missouri's 32% and its 10 inches raise it to 44% to 47%.
 Every other row shows as before.
 
+**Since Dec 22, 2026 the story starts from the levels of that day** ("The levels of Dec 22",
+above). No verdict changed, and no day with no alert did. The `watch` districts under the warning
+read 40% to 51% (3 in) and 90% to 95% (20 in), `cancel` 52% to 78% before its warning goes (then 17%
+to 32%, as before), `blizzard` 47% to 54%, `extcold` 6% to 11%, and `overnight` 9% to 11% from its
+advisory. The story's 38 districts are picked for their storms, about 1.5 times the nation's
+advisory days a winter and twice its warning days, so the plausibility check's three national
+clauses are held at 1.5 times their limits there (`drill.story_anchor`); each district's own limit
+of 6 stays. Judged as the nation they would fail, and every pass would leave Missouri's record out,
+which no live pass does.
+
 On the commit it landed on, every row shows, and the run line reads `drill: 96 passes (0
 dark), 96 uploads, the largest file 18,149 bytes`. The table then, for Tuesday (the last column
 for Wednesday):
@@ -6171,8 +6392,8 @@ says the day's own class level).
 
 On Monday Dec 14, 2026, southern Missouri closed under advisories and a winter storm warning:
 at least 59% of the advisory-zone districts and 65% of the warning-zone districts had no school,
-while A showed a median 16% and 60%. A's alert-class levels are one national number (the
-registered prior targets, advisory 10% and warning 45%, "The storm-class levels"), while
+while A showed a median 16% and 60%. A's alert-class levels were one national number (the
+registered prior targets, then advisory 10% and warning 45%, "The storm-class levels"), while
 Missouri's own record says its districts close far more often. The lead's ruling of Dec 15
 (the owner approved a same-day push of checked model fixes; it overrules LR-9 and the region
 delta's clip for Missouri only): a Missouri district's advisory and snow warning days take
@@ -6219,25 +6440,28 @@ districts not on the record, and from a Missouri district's days off the record.
   its own class's late-start share, no forecast line, and a base that names its own alert with
   `floor: "advisory"` (the days counted are advisory days); the panel says the chance comes from
   Missouri's own list of advisory days and that the day starts no lower. Missouri's class levels
-  for those warnings are 44% to 52%, so in practice the floor binds on later days (and on a first
-  day the forecast lowers under 39%). Lake effect snow warnings do not come to Missouri. The snow
+  for those warnings are 56% to 63% (44% to 52% before Dec 22, 2026), so in practice the floor
+  binds on later days. Lake effect snow warnings do not come to Missouri. The snow
   warning (75% and 98%) and cold days are over the advisory's already. In the record, the 136
   ice storm item-2 days (one date, 2018-19, 134 closed) score Brier 0.2831 and log loss 0.7594 at
   A's class level as served and 0.0959 and 0.3691 floored at the advisory later level held out.
 - **C (the trial)** applies to Missouri's record days as to class days (the lead's ruling of
   Dec 15, option A: `trial.alert_base`, the one predicate the pass and the job read), with A the
-  record's chance as served: a day's warning input is 1 on a snow warning, ice storm or blizzard
-  warning, so the trial's Missouri rows, closing storms and Brier, and the national switch rule's
-  Missouri clauses, read Missouri's alert days as before (docs/competitor.md). The record's day
-  after a closing names no alert and stays outside C.
+  record's chance (as served until Dec 22, 2026; since then with the forecast's step as it was
+  before that day, "The A that C reads"): a day's warning input is 1 on a snow warning, ice storm or
+  blizzard warning, so the trial's Missouri rows, closing storms and Brier, and the national switch
+  rule's Missouri clauses, read Missouri's alert days as before (docs/competitor.md). The record's
+  day after a closing names no alert and stays outside C.
 
 - **The forecast.** An advisory day keeps A's snow shift from the record's share: the forecast
   moves it as on any advisory day, its usual snow solved at the record's level, under the class
   order's cap (never over the same district's warning day with the same forecast, the ice storm
-  and blizzard warnings at their class levels). At the served 39% the cap leaves no usual snow
+  and blizzard warnings at their class levels). At the served 39% the cap left no usual snow
   that balances the climate for 545 of Missouri's 566 districts (the why's `fc` 9): their
-  advisory days keep the record's share, and 21 follow the forecast. A later advisory day (66%)
-  is over the cap and keeps its share. Snow warning and cold days take no forecast term.
+  advisory days kept the record's share, and 21 followed the forecast. Since Dec 22, 2026 those
+  warnings' class level is higher, so the same cap sits higher and **all 566 follow the
+  forecast** around the same 39% average ("The levels of Dec 22", below). A later advisory day
+  (66%) is over the cap and keeps its share. Snow warning and cold days take no forecast term.
 - **No day with no alert class moves.** A no-alert day's raise by the forecast (snow follow), and
   the day after a closing's (the record's 32% or the chain's), is capped at the district's
   advisory chance with the same forecast: for a Missouri district, still the class's (the model
@@ -6251,7 +6475,8 @@ districts not on the record, and from a Missouri district's days off the record.
   (advisory 43.1%, cold 82.4%; the warning class at the larger of the snow warning's 80.9% and
   the district's class level), and every clause is held over the deployed districts
   (`RecordCheck`; the pass logs `predict: state record plausibility: 566 districts; advisory
-  mean 0.349 p99 1.852, advisory and warning mean 1.022, most 5.51`). Where a clause fails, no
+  mean 0.815 p99 2.520, advisory and warning mean 1.672, most 5.99`; 0.349, 1.852, 1.022 and 5.51
+  before Dec 22). Where a clause fails, no
   district takes the record (the class levels serve) and the pass warns. The forecast's own
   check (`AdjustCheck`) now leaves a class's day after a closing out of its class's highest
   situation for the districts the record serves only (their later days are the record's
@@ -7816,7 +8041,8 @@ and archive figures in view (the disclosure, below).
   Missouri day after a winter closing takes Missouri's record instead, and since Dec 15 every
   state's does: "The day after a winter closing in Missouri", "The day after a winter closing in
   every state".)
-- **Advisory and warning days** start from the class level (priors 10% and 45%, 0 live rows),
+- **Advisory and warning days** start from the class level (then priors 10% and 45%, 0 live rows;
+  25% and 57% since Dec 22, 2026),
   moved by the forecast adjustment with the snow amount term from 9 PM local the evening
   before (`serve.left_out`, `serve._adjusted`): `cli._pass_file` reads the forecast in its
   `elif adjust:` branch whenever the adjustment is on, while `serve.reasons` (off) gates only
@@ -8168,8 +8394,13 @@ day, the school day whose phase is open at the pass. Every other day of the file
 applies is `trial.active_of`, the one predicate the job uses: a district's own storm-class day
 (advisory, cold, lake snow, snow warning, ice storm or blizzard; never tropical), or such a day
 from a state's own record (`trial.alert_base`: a `state_record` base that names the alert or the
-weather, Missouri's since Dec 15, with A the record's chance as served), no said-open or outlook
-line, an eligible school on the blend's grid, a state of the 48 or DC.
+weather, Missouri's since Dec 15), no said-open or outlook line, an eligible school on the
+blend's grid, a state of the 48 or DC.
+
+**The A it reads.** Since Dec 22, 2026 A as published is at higher levels than the ones C was
+fitted on, so C reads A at those earlier levels, made beside the file by the file's own steps
+("The A that C reads", in "The levels of Dec 22"), and is compared with A as published. C itself
+did not change.
 
 **One computation for the dry run and for serving.** The pass makes the file as A, then computes C
 for every active district of the open day in one vector call (`trial.c_whole`, the job's own, so
@@ -8191,7 +8422,10 @@ can take C" for a state none of whose active districts can). A count under the g
 and a key over the bound rounded up, so a held state's verdict never reads as passing (19.97 of 20
 says 19.9, +1.0001 says +1.01). It is
 public, as every file on the live host is. The competitor job reads it at the paired commit and
-recomputes C from the record's own inputs (docs/competitor.md, "Parity").
+recomputes C from the record's own inputs (docs/competitor.md, "Parity"). Schema 3 (Dec 22, 2026)
+adds `reads`, the A that C reads for every active district (`[k, a]`; a row's own `a` stays A as
+published), and is written for every file the job may pair while a phase is open: one the pass
+made no C of its own for holds the reads alone, with `read.ready` false.
 
 **The serving conditions**, in order, each with its own line: the trial loaded; the kill switch is
 `auto` (at the run's start and at the branch head this pass); the pass publishes; no trial step
@@ -8280,7 +8514,9 @@ everything:
 6. **Each state on its own C.** The three clauses (advisory mean, its 99th percentile, advisory and
    warning mean), the serving model's own `_adjust_check`, unchanged, on C over the state's own
    districts that can take C (known days), before any district hold: a clause fails only where C
-   breaks its bar (1, 3, 2) and comes to more than A's means there. A state that fails is held
+   breaks its bar (1, 3, 2) and comes to more than A's means there. (Since Dec 22, 2026 C's means
+   are made from the A it reads, and A's are A's as published: C, unchanged, is judged against a
+   higher A.) A state that fails is held
    whole. This reading is monotone in the key: raising a state's key never turns a held district
    of it into a served one (a test holds it from -4 to +4 in five state shapes; on the real serve
    model's arrays every one of the 49 states is monotone). The national backstop (8) is not
@@ -8346,8 +8582,8 @@ can take C, is 1.135 at key 0 and 1.73 at the pre-season +0.66; judged with the 
 cannot take C at A it would read 0.894 at key 0). In the 2025-26 pre-season keys MO is +1.02:
 over the bound.
 
-The beside record is schema 2 (below), the trial line names each state's verdict, and the pass's
-health counts the held rows and names the states that serve.
+The beside record holds the held set (schema 2 on, above), the trial line names each state's
+verdict, and the pass's health counts the held rows and names the states that serve.
 
 **The size rule.** Before the build, the last published file's sizes plus `row_bytes` (64) raw and
 `row_gzip_bytes` (16) gzip for each cell C would serve must leave `trial_margin_raw` (100,000) and
@@ -8375,10 +8611,11 @@ held set's parts and the step read inside the served build). A dry C that raises
 file's making changes nothing; a served one that raises makes that pass A. The line and the
 health's counts are said about a file already made: one that raises on a served pass leaves that
 pass's C file (as stage 2's line did) and latches the trial, so later passes serve A. The run's
-`state.json` carries `trial_health` (when, why, the read's readiness). Each pass logs one line:
-`predict: trial (dry|served): <day> <phase>: C on N active districts, M would move, H held at A
-(MO serves, or MO would serve on a dry line; KY held: advisory_mean ...; ...); fit ..., cycle ...
-(stepped s), read ... s, ready at +... s, built at +... s; would serve A (<why>)`.
+`state.json` carries `trial_health` (when, why, the read's readiness) and, since Dec 22, 2026,
+`trial_reads` (the A that C reads on the days the forecast moved, for a pass whose read fails). Each
+pass logs one line: `predict: trial (dry|served): <day> <phase>: C on N active districts, M would
+move, H held at A (MO serves, or MO would serve on a dry line; KY held: advisory_mean ...; ...); fit
+..., cycle ... (stepped s), read ... s, ready at +... s, built at +... s; would serve A (<why>)`.
 
 **The storm drill** runs its story with the trial dry (every upload byte-identical to a story with
 no trial) and once more with a synthetic `switch.json` saying C and every check holding (C served,

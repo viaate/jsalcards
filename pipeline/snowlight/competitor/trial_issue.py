@@ -8,9 +8,11 @@ the LEAID's state, its eligible schools, A (the paired file's chance less any tr
 the pass that made the paired file would have had it (``c_job``: that file's phase, the newest fit
 committed before it was made, and the snow and ice of the newest blend cycle posted by the time it
 was made, :func:`c_cycle`, never the newer cycle the pair reads at the issue moment), the published
-C where one was served (``c`` is ``c_job`` where none was), the snow and ice and the warning
-flag. A calm issue writes an empty list, so "no C made" differs from "nothing active", and reads
-no blend of C's own (:func:`any_active`).
+C where one was served (``c`` is ``c_job`` where none was), the snow and ice, the warning
+flag, and the A that C read (``a_read``: at the class levels C was fitted on, from the pass's
+beside record, :func:`reads_for`; A itself in every file made before ``serving.reads_from``). C is
+compared with A as published and fitted on the A it reads. A calm issue writes an empty list, so
+"no C made" differs from "nothing active", and reads no blend of C's own (:func:`any_active`).
 
 Every file here is kept for good: nothing deletes or rewrites one, and the prune note of the docs
 leaves ``trial/`` alone (:data:`snowlight.competitor.pairs.KEPT_FOR_GOOD`). The index, the fits
@@ -45,10 +47,15 @@ FITS_KEY: Final = f"{ROOT}/fits.json"
 SWITCH_KEY: Final = f"{ROOT}/switch.json"
 THROUGH_WRITER: Final = frozenset({INDEX_KEY, FITS_KEY, SWITCH_KEY})
 """The trial's files that change (read through the publisher, never the public copy)."""
-COLUMNS: Final = ("k", "leaid", "state", "weight", "a", "c", "c_job", "snow", "ice", "warning")
+FIRST_COLUMNS: Final = (
+    "k", "leaid", "state", "weight", "a", "c", "c_job", "snow", "ice", "warning",
+)  # fmt: skip
+"""The columns of the C files made before Dec 22, 2026 (no ``a_read``: C read ``a``)."""
+COLUMNS: Final = (*FIRST_COLUMNS, "a_read")
 """A C file row's values, in order: the district's index in the file's directory edition, its
 LEAID and the LEAID's state, its eligible schools, A, C and the job's C in whole percent, the snow
-in hundredths of an inch, the ice in thousandths, and 1 on a warning class."""
+in hundredths of an inch, the ice in thousandths, 1 on a warning class, and the A that C read in
+whole percent."""
 GIVE_UP_AFTER: Final = timedelta(days=2)
 C_FIELDS: Final = (
     blend.Field.FREEZING_TYPE,
@@ -100,6 +107,8 @@ class CRow:
     snow: int
     ice: int
     warning: int
+    a_read: int
+    """The A that C read (:func:`reads_for`)."""
 
     def values(self) -> list[Any]:
         """The row as stored, in :data:`COLUMNS` order."""
@@ -114,6 +123,7 @@ class CRow:
             self.snow,
             self.ice,
             self.warning,
+            self.a_read,
         ]
 
 
@@ -170,22 +180,24 @@ def to_bytes(found: CFile) -> bytes:
 
 
 def from_bytes(data: bytes) -> CFile:
-    """A stored C file.
+    """A stored C file (one made before Dec 22, 2026 has no ``a_read``: C read its ``a``).
 
     Raises:
-        TrialFileError: it does not read, or its columns are not :data:`COLUMNS`.
+        TrialFileError: it does not read, or its columns are not :data:`COLUMNS` or
+            :data:`FIRST_COLUMNS`.
     """
     try:
         body = json.loads(data)
         if not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION:
             raise TrialFileError("the C file does not read: not an object of this schema")
-        if tuple(body["columns"]) != COLUMNS:
+        columns = tuple(body["columns"])
+        if columns not in {COLUMNS, FIRST_COLUMNS}:
             raise TrialFileError(f"the C file holds columns {body['columns']!r}")
         rows = []
         for item in body["districts"]:
-            if len(item) != len(COLUMNS):
+            if len(item) != len(columns):
                 raise TrialFileError("a C row does not hold every column")
-            k, leaid, state, weight, a, c, c_job, snow, ice, warning = item
+            k, leaid, state, weight, a, c, c_job, snow, ice, warning = item[: len(FIRST_COLUMNS)]
             rows.append(
                 CRow(
                     int(k),
@@ -198,6 +210,7 @@ def from_bytes(data: bytes) -> CFile:
                     int(snow),
                     int(ice),
                     int(warning),
+                    int(item[-1]) if columns == COLUMNS else int(a),
                 )
             )
         morning = body["morning"]
@@ -451,8 +464,10 @@ class _NotAsked:
 NOT_ASKED: Final = _NotAsked()
 RECORD_COLUMNS: Final = ("k", "a", "c", "snow", "ice")
 """The predict pass's beside record's columns (``snowlight.predict.trial_serve``)."""
-RECORD_SCHEMAS: Final = frozenset({1, 2})
-"""The beside record's schemas this job reads: 1 (stage 2) and 2 (stage 3, the held set)."""
+RECORD_SCHEMAS: Final = frozenset({1, 2, 3})
+"""The beside record's schemas this job reads: 1 (stage 2), 2 (stage 3, the held set) and 3 (Dec
+22, 2026: ``reads``, the A that C reads; alone, with ``read.ready`` false, where the pass made no C
+of its own for the file)."""
 FAULT_ROWS: Final = 20
 
 
@@ -474,6 +489,9 @@ class PassRecord:
     ready: bool
     rows: Mapping[int, tuple[int, int, int, int]]
     """Each district's (a, c, snow in hundredths, ice in thousandths)."""
+    reads: Mapping[int, int] | None = None
+    """Schema 3: the A that C reads for every active district of the day, in whole percent
+    (``None``: an older record, whose file's own A C read)."""
     schema: int = 1
     least: tuple[int, float, float] | None = None
     """Schema 2: the gate's settings the pass used (alert days, effective count, key bound)."""
@@ -493,17 +511,24 @@ def _ks(value: Any, rows: Mapping[int, Any], what: str) -> frozenset[int]:
     return frozenset(value)
 
 
+READS_SCHEMA: Final = 3
+"""The first schema whose record holds the A that C reads."""
+
+
 def record_of(data: bytes) -> PassRecord:
-    """A beside record (schema 1 or 2).
+    """A beside record (schema 1, 2 or 3) of a file the pass made C for.
 
     Raises:
-        TrialFileError: it does not read, its columns are not :data:`RECORD_COLUMNS`, or (schema
-            2) its held set does not read or names a row it does not hold.
+        TrialFileError: it does not read, it holds the reads alone (the pass made no C for the
+            file), its columns are not :data:`RECORD_COLUMNS`, or (schema 2 on) its held set
+            does not read or names a row it does not hold.
     """
     try:
         body = json.loads(data)
         if not isinstance(body, dict) or body.get("schema_version") not in RECORD_SCHEMAS:
             raise TrialFileError("the record does not read: not an object of this schema")
+        if body["schema_version"] >= READS_SCHEMA and body["read"]["ready"] is False:
+            raise TrialFileError("the pass made no C of its own for this file")
         if tuple(body["columns"]) != RECORD_COLUMNS:
             raise TrialFileError(f"the record holds columns {body['columns']!r}")
         fit = body.get("fit")
@@ -543,11 +568,69 @@ def record_of(data: bytes) -> PassRecord:
             held=held,
             inside=inside,
             states=states,
+            reads=_reads(body),
         )
     except (KeyError, TypeError, ValueError) as error:
         if isinstance(error, TrialFileError):
             raise
         raise TrialFileError(f"the record does not read: {type(error).__name__}") from error
+
+
+def _reads(body: Mapping[str, Any]) -> dict[int, int] | None:
+    """A record's A that C reads, by district (``None``: a schema before it)."""
+    if int(body["schema_version"]) < READS_SCHEMA:
+        return None
+    return {int(k): int(a) for k, a in body["reads"]}
+
+
+class NoReadsError(TrialFileError):
+    """The A that C reads is not known for a file, and never will be: no C is made of it."""
+
+
+def reads_for(
+    since: datetime,
+    made: datetime,
+    day: date,
+    picked: Sequence[tuple[int, trial.Active]],
+    data: bytes | _NotAsked | None,
+) -> dict[int, int]:
+    """The A that C reads for each active district of our file made at ``made``, in whole
+    percent (docs/predict.md, "The A that C reads"): what the pass's beside record of that very
+    file says; the file's own A where that record is of an older schema, or the file was made
+    before ``since`` (``serving.reads_from``), when A was the A C was fitted on.
+
+    Raises:
+        NoReadsError: a file made since then with no such record, or one without a district C
+            applies to.
+    """
+    own = {k: round(act.a * 100) for k, act in picked}
+    if not own:
+        return {}
+    found: dict[int, int] | None = None
+    if isinstance(data, bytes):
+        try:
+            body = json.loads(data)
+            if (
+                isinstance(body, dict)
+                and body.get("schema_version") in RECORD_SCHEMAS
+                and datetime.fromisoformat(str(body["generated_at"])).astimezone(UTC) == made
+                and str(body["day"]) == day.isoformat()
+            ):
+                found = _reads(body)
+                if found is None:
+                    return own
+        except (KeyError, TypeError, ValueError):
+            found = None
+    if found is None:
+        if made < since:
+            return own
+        raise NoReadsError("the pass kept no record of the A that C reads for our file")
+    missing = sorted(set(own) - set(found))
+    if missing:
+        raise NoReadsError(
+            f"the pass's record has no A that C reads for {len(missing)} active districts"
+        )
+    return {k: found[k] for k in own}
 
 
 type Keep = list[tuple[int, trial.Active, str, str, float, float, int]]
@@ -585,15 +668,22 @@ def _keep_of(
     return keep
 
 
-def _c_of(
-    setup: Setup, keep: Keep, morning: int | None, winter: str, fit: trial.Fit | None
+def _c_of(  # noqa: PLR0913, PLR0917 - the model, the districts, their A and what C is made with
+    setup: Setup,
+    keep: Keep,
+    reads: Mapping[int, int],
+    morning: int | None,
+    winter: str,
+    fit: trial.Fit | None,
 ) -> npt.NDArray[np.int64]:
-    """C for each kept district (A where the file was made before the evening phase): the one
-    vector call the pass makes too (:func:`trial.c_whole`)."""
+    """C for each kept district from the A it reads (``reads``; A as published where the file was
+    made before the evening phase: that file shows A): the one vector call the pass makes too
+    (:func:`trial.c_whole`)."""
     settings = setup.settings.model
-    a = np.array([x[1].a for x in keep])
     if morning is None or not keep:
-        return trial.whole_percent(a, settings.floor, settings.ceiling)
+        shown = np.array([x[1].a for x in keep])
+        return trial.whole_percent(shown, settings.floor, settings.ceiling)
+    a = np.array([reads[x[0]] for x in keep], dtype=np.int64) / 100
     beta = setup.model.beta if fit is None else np.array(fit.beta)
     keys: Mapping[str, float] = {} if fit is None else fit.keys
     return trial.c_whole(
@@ -632,10 +722,12 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
     own: tuple[mapping.Inputs | None, datetime],
     data: bytes | None,
     read: Read | None,
+    reads: Mapping[int, int],
 ) -> tuple[dict[str, Any], dict[int, int]]:
     """The parity block (DECISIONS2 1, T-B1): the pass's record of the paired file against C
-    recomputed here from the record's own inputs (its fit by sha256, its blend cycle read here
-    by this job's own reader, its phase, day and directory), tolerance 0; and, once the record
+    recomputed here from the record's own inputs (``reads``, the A that C reads, its fit by
+    sha256, its blend cycle read here by this job's own reader, its phase, day and directory),
+    tolerance 0; A itself is compared as published; and, once the record
     is of this file and says C was served, the chance each of its districts showed, whatever
     the verdict (T-N2: what the public saw, :func:`_seen`).
 
@@ -713,7 +805,7 @@ def parity(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, PLR0917 - every class o
             return _block(unread, record, cause=f"the bucket gave {zulu(got)}", **shown), seen
         inputs = mapping.inputs_of(hourly)
     keep = _keep_of(picked, directory, zips, inputs)
-    c_rec = _c_of(setup, keep, record.morning, trial.winter_of(pair.day), fit)
+    c_rec = _c_of(setup, keep, reads, record.morning, trial.winter_of(pair.day), fit)
     job = {
         x[0]: (round(x[1].a * 100), int(c), round(x[4] * 100), round(x[5] * 1000))
         for x, c in zip(keep, c_rec.tolist(), strict=True)
@@ -900,7 +992,8 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     Raises:
         TrialFileError: the file's time does not read, ``cycle`` is newer than :func:`c_cycle`
             (a forecast the pass that made the file could not have read), or a district is active
-            and there are no ``inputs``.
+            and there are no ``inputs``; :class:`NoReadsError` where the A that C reads is not
+            known (:func:`reads_for`).
         served.ServedError: our file does not hold the day.
     """
     day = pair.day
@@ -916,19 +1009,24 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     ]
     if picked and inputs is None:
         raise TrialFileError(f"{len(picked)} districts are active and C read no blend")
-    settings = setup.settings.model
+    settings, settings_from = setup.settings.model, setup.settings.serving.reads_from
     morning = trial.phase(made, day, timedelta(minutes=settings.lead_minutes))
     winter = trial.winter_of(day)
     fit = trial.fit_for(
         setup.fits, made, timedelta(minutes=settings.fit_commit_minutes), winter, setup.model_id
     )
+    reads = (
+        {k: round(act.a * 100) for k, act in picked}
+        if morning is None  # made before the evening phase: C is A, whatever it would read
+        else reads_for(settings_from, made, day, picked, record)
+    )
     keep = _keep_of(picked, directory, zips, inputs)
-    c_job = _c_of(setup, keep, morning, winter, fit)
+    c_job = _c_of(setup, keep, reads, morning, winter, fit)
     passed: dict[str, Any] | None = None
     seen: dict[int, int] = {}
     if not isinstance(record, _NotAsked):
         passed, seen = parity(
-            setup, pair, entries, picked, directory, zips, (inputs, cycle), record, read
+            setup, pair, entries, picked, directory, zips, (inputs, cycle), record, read, reads
         )
     rows: list[CRow] = []
     any_served = False
@@ -952,6 +1050,7 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
                 snow=round(s * 100),
                 ice=round(i * 1000),
                 warning=int(act.warning),
+                a_read=reads[k],
             )
         )
     return CFile(

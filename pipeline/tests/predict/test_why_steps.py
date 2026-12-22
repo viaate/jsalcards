@@ -45,16 +45,17 @@ WEB = Path(__file__).resolve().parents[3] / "web" / "src"
 EXPOSURE = Exposure(
     seasons=("2015-16", "2024-25"),
     districts={
-        "2000004": (5.0, 0.5, 0.0),
-        "2900001": (8.0, 3.2, 1.0),
-        "2900002": (2.0, 0.0, 0.0),
+        "2000004": (2.5, 0.2, 0.0),
+        "2900001": (4.0, 1.6, 0.5),
+        "2900002": (1.0, 0.0, 0.0),
     },
-    counties={"29095": (5.0, 0.5, 0.0)},
-    f_ref={"advisory": 4.0, "warning": 1.4, "cold": 0.3},
+    counties={"29095": (2.5, 0.2, 0.0)},
+    f_ref={"advisory": 2.0, "warning": 0.7, "cold": 0.2},
     nation={"advisory": Tally(495, 667, 200, 20), "warning": Tally(1027, 1071, 200, 20)},
     regions={"advisory": {"ohio_valley": Tally(160, 180, 60, 6)}},
 )
-"""Own days for three districts, a county's middle for the fourth, none for Utah's; an
+"""Own days for three districts, a county's middle for the fourth, none for Utah's (few enough
+that five districts pass the plausibility check's national means at the class levels); an
 advisory region delta for Missouri's districts."""
 CLIMATE = replace(NATION, districts={"2900001": {"advisory": (3, 4, 2) + (0,) * 10}}, counties={})
 DAYS = (date(2026, 1, 14), date(2026, 1, 15))
@@ -262,7 +263,7 @@ def test_each_winter_ref_and_record_is_the_model_s(model: ServeModel) -> None:
         days, borrowed = EXPOSURE.of(leaid, artifact.districts[leaid].county)
         assert found.winter[i] == (None if days is None else tuple(days))
         assert bool(found.flags[i] & FLAG_BORROWED) == (borrowed and days is not None)
-    assert (found.ref.advisory, found.ref.warning, found.ref.cold) == (4.0, 1.4, 0.3)
+    assert (found.ref.advisory, found.ref.warning, found.ref.cold) == (2.0, 0.7, 0.2)
     assert found.winters == (2015, 2024)
     assert found.climate_winters == (2018, 2025)
     assert found.record_winters == (2023, 2024)

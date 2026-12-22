@@ -70,3 +70,9 @@ serving:
   min_state_days: 3            # alert days of this winter with a labeled row the fit counted (state_days)
   min_state_neff: 20           # and an effective count of labeled district-days, (sum w)^2 / sum w^2 by school weight (state_neff)
   max_state_key: 1.0           # a state whose key is above this is held at A whole (C itself never changes)
+  # The A that C reads (docs/predict.md, "The A that C reads"): C was fitted on A at the class
+  # levels before Dec 22, 2026 (predict.yaml live_score.earlier_levels) and still reads that one.
+  # A file made from this moment on says it in the pass's beside record; one with no such record
+  # makes no C (it would read A as published, which C was not fitted on). Before it, the file's own
+  # A is the one C reads. Set before the new levels' first file and after the last old issue's.
+  reads_from: "2026-12-22T18:00:00Z"

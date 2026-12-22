@@ -65,6 +65,7 @@ def test_the_trial_score_of_many_storm_days_stays_inside_its_step_perf(tmp_path:
                     300,
                     0,
                     k % 2,
+                    int(a[k]),
                 )
                 for k in range(DISTRICTS)
             )

@@ -669,8 +669,12 @@ schools.
 
 **Its inputs at an issue**, as the pass that made the paired file would have had them:
 
-- A: the paired file's chance read through `without_trial` (less the trial step's points, its
-  late start before the step), so A is that file's A whether or not C was served;
+- A: the A that C reads (docs/predict.md, "The A that C reads"). A file made since
+  `serving.reads_from` (Dec 22, 2026, 18:00 UTC) shows A at higher levels than the ones C was
+  fitted on, so its pass keeps the A at the earlier levels in the beside record (`reads`), and C
+  is made from that. A file from before shows that A itself: its own chance read through
+  `without_trial` (less the trial step's points, its late start before the step), so A is that
+  file's A whether or not C was served. Whatever C read, it is compared with A as published;
 - the snow and ice: the competitor mapping's 24-hour window totals from the newest blend cycle
   posted (2 hours old, the pair's own rule) when the paired file was made, the C file's `cycle`
   (DECISIONS 4, L-B1), as the school-weighted means over the district's eligible schools' ZIP
@@ -688,7 +692,7 @@ schools.
 - morning: the paired file's phase. The evening phase opens `model.lead_minutes` (30) before 03:00
   UTC on the day and the morning phase 30 minutes before 11:00 UTC, so the 02:37 and 10:37 passes
   the issues pair carry the phase of their issue (DECISIONS 12). A file made before the evening
-  phase would show A, so its C is A.
+  phase would show A, so its C is A, as published.
 - The pass reads the blend at its own moment, the newest cycle posted then, which is the cycle
   `c_job` takes for the file that pass makes; "Parity" below compares the two.
 
@@ -701,13 +705,14 @@ the earlier winters' state keys and the TX and KY censoring rates, marginalised 
 complement; analytic, checked against central differences). Each in-season fit (`trial.refit`)
 jointly maximises that Gaussian, this winter's state keys under N(0, 0.3^2) and the in-season
 rows' plain likelihood at half their schools (each district-day is a row at both issues, the
-frame's convention). Each row enters with the inputs its C was made with: its C file's snow and
-ice, and the paired file's phase as morning (not the issue's, which differs on a stale file); a
-row whose C was A (a file made before the evening phase) enters no fit. Live rows of every state
-use the plain likelihood: the live truth calls a district open only when its schools are carried
-and shown with nothing, so a live TX or KY negative is as good as any other. A state with no
-labeled row keeps no key (0, its parent). A fit that is not finite, does not converge, or puts a
-key outside +-4 (`model.refit_key_bound`, 13 prior spreads) is not added; the last good fit stays.
+frame's convention). Each row enters with the inputs its C was made with: its C file's `a_read`
+(the A that C read), snow and ice, and the paired file's phase as morning (not the issue's, which
+differs on a stale file); a row whose C was A (a file made before the evening phase) enters no fit.
+Live rows of every state use the plain likelihood: the live truth calls a district open only when
+its schools are carried and shown with nothing, so a live TX or KY negative is as good as any other.
+A state with no labeled row keeps no key (0, its parent). A fit that is not finite, does not
+converge, or puts a key outside +-4 (`model.refit_key_bound`, 13 prior spreads) is not added; the
+last good fit stays.
 
 `competitor score` adds one fit per new labeled day through the checked-through day (below), in
 day order, each made at the run's own clock, never backdated, to `v1/competitor/trial/fits.json`
@@ -747,12 +752,12 @@ when there are any): the pass serves C only in a state with 3 alert days and an 
 
 | key on the live host | written by | content |
 |---|---|---|
-| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning; an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
+| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A as published, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning and `a_read`, the A that C read (files from before Dec 22, 2026 have no `a_read`: C read their A); an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
 | `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
 | `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history, and the newest parity verdicts (`parity`, never part of the rule) |
 | `v1/competitor/scoreboard.json` | `competitor score` | gains the `trial` key (aggregates only), with `parity`, `serving`, `serving_why` and `note` |
-| `v1/predictions/trial-pass.json` | the predict pass, in the same commit as `latest.json` | the beside record of a file made in an issue's window for the issue's own day, schema 2 with its held set since stage 3 (docs/predict.md, "The trial on the passes") |
+| `v1/predictions/trial-pass.json` | the predict pass, in the same commit as `latest.json` | the beside record of a file made in an issue's window for the issue's own day, schema 2 with its held set since stage 3, schema 3 with `reads`, the A that C reads, since Dec 22, 2026 (docs/predict.md, "The trial on the passes"); from then on also for a file the job may pair that the pass made no C of its own for, with the reads alone |
 
 - The index, the fits and the switch state are read through the publisher, as the pair index is;
   the per-issue files never change and are read from the public copy.
@@ -776,20 +781,22 @@ when there are any): the pass serves C only in a state with 3 alert days and an 
 At each paired commit the job reads the pass's beside record from that commit
 (`raw.githubusercontent.com/<live>/<sha>/v1/predictions/trial-pass.json`, the sha cached): a 404 is
 "no record"; any other failure raises, so the C file is made next run (DECISIONS2 1). It reads
-records of schema 1 (stage 2) and 2 (stage 3, with the held set); a schema-2 record whose held or
-inside list is not a list of its own rows, or that has no gate, does not read. The C file gains a
-`pass` block with one verdict:
+records of schema 1 (stage 2), 2 (stage 3, with the held set) and 3 (with the A that C reads); a
+record of schema 2 or 3 whose held or inside list is not a list of its own rows, or that has no
+gate, does not read. A file made since `serving.reads_from` with no `reads` for it, or with an
+active district missing from them, makes no C: it is asked for again and given up two days after
+the issue, as any C that does not compute. The C file gains a `pass` block with one verdict:
 
 - `none`: no record of this file (a 404, or a record of another file, its `generated_at` compared
-  as a time);
+  as a time), or one that holds the reads alone (its `cause` says the pass made no C of its own);
 - `not_ready`: the pass's read was not ready;
 - `explained`: the record is of another model (its `cause`);
 - `unchecked`: the record's blend cycle cannot be read here now, and every leg that needs no blend
   read passed (the steps against what the record served and held, the evidence, the key bound and
   the gate's settings run before the cycle is read: a failure there is a `fault`);
-- `compared`: C recomputed here from the record's own inputs (its fit by sha256, its blend cycle
-  read by this job's own reader, its phase, day and directory) equals the record's, with
-  tolerance 0, as do A and the districts; snow and ice agree to the stored rounding (input
+- `compared`: C recomputed here from the record's own inputs (its fit by sha256, the A it read,
+  its blend cycle read by this job's own reader, its phase, day and directory) equals the record's,
+  with tolerance 0, as do A and the districts; snow and ice agree to the stored rounding (input
   parity);
 - `fault`, with its rows (`k`, `a`, `c`, `c_job`): another day, phase or directory (its stamp,
   and its content digest, which the record names `content`, where both sides know one); a fit
@@ -856,7 +863,8 @@ states' rows alone, and storms from before the switch in its window still score 
 
 On every board A stays A's chain: `served.ours_on` takes a trial step off (its points and its
 late start) before scoring "ours", so the pairs' A, the live board, the leaderboard's A and the C
-files' `a` are the chance without the test step whatever was served.
+files' `a` are the chance without the test step whatever was served. (`a_read`, the A that C reads,
+is on no board and in no rule: it is C's input alone.)
 
 ### A and C on the same rows
 

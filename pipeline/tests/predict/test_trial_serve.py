@@ -493,13 +493,23 @@ def test_the_parity_gate_needs_four_recent_compared_issues_and_no_fault() -> Non
     assert "only 0" in str(trial_serve.parity_gate(none, day, serving))
 
 
+def _reads(file: PredictionsFile) -> dict[tuple[int, date], int]:
+    """A made-up A that C reads, 5 points under A as published, on every storm-class day."""
+    return {
+        (entry.district, day): round(item.p_no_school * 100) - 5
+        for entry in file.districts
+        for day, item in zip(file.days, entry.days, strict=True)
+        if isinstance(item, Forecast)
+    }
+
+
 def test_the_record_is_written_for_the_issue_s_own_day_only(model: ServeModel) -> None:
     run = trial_serve.TrialRun(SETUP, "", None, clock=lambda: 0.0)
     at = world.utc("2026-01-14T02:37:00")
     dry = plan(model, served=False, made=at)
     out: list[tuple[int, int, int]] = []
     file = made(model, trial_plan=dry, at=at, out=out)
-    record = run.record(file, dry, out, "content-1")
+    record = run.record(file, dry, out, "content-1", _reads(file))
     assert record is not None
     body = json.loads(record)
     assert (body["day"], body["issue"], body["served"], body["morning"]) == (
@@ -511,11 +521,54 @@ def test_the_record_is_written_for_the_issue_s_own_day_only(model: ServeModel) -
     assert body["columns"] == ["k", "a", "c", "snow", "ice"]
     assert [row[:3] for row in body["districts"]] == [list(x) for x in sorted(out)]
     assert body["generated_at"] == "2026-01-14T02:37:00Z"
-    # On a day before (Dec 24's evening: D* is the day before), or out of the window: none.
-    other = replace(dry, day=DAYS[1])
-    assert run.record(file, other, out, "content-1") is None
+    # The A that C reads beside A as published, for every district C applies to.
+    assert body["reads"] == [[k, a - 5] for k, a, _c in sorted(out)]
+
+
+def test_a_file_the_job_may_pair_with_no_c_of_its_own_records_what_c_reads(
+    model: ServeModel,
+) -> None:
+    """The pairs job pairs the newest file at the issue, which may be one the pass made no C
+    for: its record holds the A that C reads and nothing else, and the job makes its C on it."""
+    run = trial_serve.TrialRun(SETUP, "", None, clock=lambda: 0.0)
+    at = world.utc("2026-01-14T02:37:00")
+    dry = plan(model, served=False, made=at)
+    out: list[tuple[int, int, int]] = []
+    file = made(model, trial_plan=dry, at=at, out=out)
     late = made(model, trial_plan=dry, at=EVENING)
-    assert run.record(late, dry, out, "content-1") is None
+    morning = made(model, at=MORNING)
+    cases = (
+        # On a day before (Dec 24's evening: D* is the day before), out of the window, no plan.
+        (file, replace(dry, day=DAYS[1]), "not at an issue", 0),
+        (late, dry, "not at an issue", 0),
+        (morning, None, "", 1),
+    )
+    for one, found, why, phase in cases:
+        record = run.record(one, found, out, "content-1", _reads(one))
+        assert record is not None
+        body = json.loads(record)
+        assert body == {
+            "schema_version": 3,
+            "generated_at": trial_issue.zulu(one.generated_at),
+            "day": "2026-01-14",
+            "morning": phase,
+            "why": why,
+            "model": MODEL_ID,
+            "read": {"ready": False},
+            "directory": {**one.directory.model_dump(mode="json"), "content": "content-1"},
+            "reads": [[k, a] for (k, day), a in sorted(_reads(one).items()) if day == DAYS[0]],
+        }
+        # The job's reader of a pass's own C says so; it is no record of one.
+        with pytest.raises(trial_issue.TrialFileError, match="made no C of its own"):
+            trial_issue.record_of(record)
+    # Out of C's phase, on a day no district is active, with no setup: no record at all.
+    for moment in ("2026-01-14T01:37:00", "2026-01-14T12:07:00"):
+        early = made(model, at=world.utc(moment))
+        assert run.record(early, None, out, "content-1", _reads(early)) is None
+    calm = made(model, at=at, weather=WeatherClass.NONE)
+    assert run.record(calm, None, (), "content-1", _reads(calm)) is None
+    unloaded = trial_serve.TrialRun(None, "", None, clock=lambda: 0.0)
+    assert unloaded.record(file, dry, out, "content-1", _reads(file)) is None
 
 
 def test_a_step_is_a_trial_reason_of_the_district_s_state(model: ServeModel) -> None:
@@ -735,7 +788,7 @@ def test_a_plan_whose_read_is_of_another_directory_than_the_serving_model_s_serv
     assert all(found.held_at(k) for k in range(len(found.states)))
 
 
-def test_the_record_is_schema_2_with_its_held_rows_least_and_state_verdicts(
+def test_the_record_is_schema_3_with_its_held_rows_least_and_state_verdicts(
     model: ServeModel,
 ) -> None:
     run, found = _run_plan(model, "C", (fit(keys={"MO|2025-26": -2.0}, **EVIDENCE),))
@@ -745,10 +798,11 @@ def test_the_record_is_schema_2_with_its_held_rows_least_and_state_verdicts(
     found = replace(found, held=frozenset({0, 4, 2}), inside=frozenset({2}))
     out: list[tuple[int, int, int]] = []
     file = made(model, trial_plan=found, at=at, out=out)
-    record = run.record(file, found, out, "content-1")
+    reads = _reads(file)
+    record = run.record(file, found, out, "content-1", reads)
     assert record is not None
     body = json.loads(record)
-    assert body["schema_version"] == trial_serve.RECORD_SCHEMA == 2
+    assert body["schema_version"] == trial_serve.RECORD_SCHEMA == 3
     assert body["least"] == {"days": 3, "neff": 20.0, "key": 1.0}
     ks = [row[0] for row in body["districts"]]
     assert body["held"] == sorted(k for k in ks if k in {0, 2, 4})
@@ -757,13 +811,16 @@ def test_the_record_is_schema_2_with_its_held_rows_least_and_state_verdicts(
     # The job reads it back as it was written.
     read = trial_issue.record_of(record)
     assert (read.schema, read.least, read.held, read.inside) == (
-        2,
+        3,
         (3, 20.0, 1.0),
         frozenset(body["held"]),
         frozenset({2}),
     )
+    assert read.reads == {k: reads[(k, DAYS[0])] for k in ks}
     # No held set (it failed, or another directory): every row is held, under the settings.
-    none = run.record(file, replace(found, held=None, least=None, inside=frozenset()), out, "c")
+    none = run.record(
+        file, replace(found, held=None, least=None, inside=frozenset()), out, "c", reads
+    )
     assert none is not None
     whole = json.loads(none)
     assert whole["held"] == ks
@@ -772,6 +829,6 @@ def test_the_record_is_schema_2_with_its_held_rows_least_and_state_verdicts(
     assert set(whole["states"].values()) == {trial_serve.NOT_JUDGED_HERE}
     assert "held" not in trial_serve.NOT_JUDGED_HERE
     # A state none of whose active districts can take C has no verdict of its own.
-    other = run.record(file, replace(found, verdicts={}), out, "c")
+    other = run.record(file, replace(found, verdicts={}), out, "c", reads)
     assert other is not None
     assert set(json.loads(other)["states"].values()) == {"no district that can take C"}

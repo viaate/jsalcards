@@ -329,7 +329,7 @@ def _c_file(
         fit=None,
         served="A",
         rows=tuple(
-            trial_issue.CRow(k, f"36{k:05d}", "NY", 3, 50, c, c, 300, 0, 1) for k, c in rows
+            trial_issue.CRow(k, f"36{k:05d}", "NY", 3, 50, c, c, 300, 0, 1, 50) for k, c in rows
         ),
     )
 

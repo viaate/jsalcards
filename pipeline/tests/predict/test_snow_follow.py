@@ -15,6 +15,7 @@ from predict import world
 from predict.test_forecast_adjust import DAY, EAST, NATION, RUN, SNAPSHOT, forecast
 from snowlight.predict import anchor as an
 from snowlight.predict import forecast_adjust as fa
+from snowlight.predict.anchor_labels import earlier_anchor
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.exposure import Exposure
 from snowlight.predict.forecast_values import Forecasts
@@ -25,6 +26,7 @@ from snowlight.predict.serve import (
     build_model,
     follow_note,
     forecast_file,
+    with_earlier,
 )
 from snowlight.predict.situations import WeatherClass
 from snowlight.schemas.predictions import (
@@ -171,13 +173,19 @@ def test_a_no_alert_day_s_line_names_the_snow_or_the_ice() -> None:
 
 
 def model_with(settings: fa.AdjustSettings) -> ServeModel:
+    """The world's model as a pass builds it: with its model at the earlier levels, which its
+    no-alert days are worked out on."""
     anchor = an.fit(
         an.AnchorSettings.of(CONFIG), Exposure((), {}, {}, {}, {}, {}), an.NO_LABELS, {}
     )
     anchor = replace(anchor, climate=NATION, adjust=replace(settings, timing_bus=False))
-    return build_model(
+    built = build_model(
         world.directory(), world.model(), world.CONFIG, lambda _x, _y: None, anchor=anchor
     )
+    earlier = earlier_anchor(CONFIG, world.model(), anchor)
+    with_earlier(built, earlier, world.CONFIG, lambda _x, _y: None)
+    assert built.earlier_model is not None
+    return built
 
 
 DAYS = (date(2026, 1, 14), date(2026, 1, 15))
@@ -240,8 +248,11 @@ def test_a_snowy_no_alert_morning_reads_higher_and_names_the_snow() -> None:
     assert later.why.reasons == ()
     # No hour starts the raise (the lead's ruling of Dec 21, 2026): in the day's first file (2 AM
     # CST the day before), at 3:59 PM and at 7:59 PM the same read gives the same file, the raise
-    # past the district's bare advisory class level, since the advisory day follows the read too.
-    level = round(float(model.p[1, SITUATION_POSITION["advisory"]]), 2)
+    # past the bare advisory level it is capped by (the one before Dec 22, 2026), since the
+    # advisory day follows the read too.
+    assert model.earlier_model is not None
+    level = round(float(model.earlier_model.p[1, SITUATION_POSITION["advisory"]]), 2)
+    assert level == 0.1
     assert p0 < level < snowy.p_no_school
     for when in (
         world.utc("2026-01-13T08:00:00"),

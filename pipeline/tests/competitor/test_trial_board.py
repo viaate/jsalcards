@@ -369,7 +369,7 @@ def _item(leaid: str, day: date, issue: str, schools: int, state: str = "MO") ->
         a=0.1,
         c=0.2,
     )
-    return trial_board.Item(row, 3.0, 0.0, 0.0, 0.0)
+    return trial_board.Item(row, 3.0, 0.0, 0.0, 0.0, a_read=0.1)
 
 
 def test_state_neff_counts_district_days_by_their_school_weight() -> None:

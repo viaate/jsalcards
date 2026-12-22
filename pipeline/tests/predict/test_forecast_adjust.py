@@ -1049,25 +1049,25 @@ def test_a_pass_moves_an_advisory_day_by_its_forecast_and_keeps_the_rest() -> No
         assert early.districts == made.districts
     first = by[1][0]
     assert isinstance(first, Forecast)
-    assert first.p_no_school > 0.1
+    assert first.p_no_school > 0.25
     assert isinstance(first.why.base, ClassBase)
     assert first.why.total() == round(first.p_no_school * 100)
     assert any(isinstance(r, SnowTotalReason) and r.against == "here" for r in first.why.reasons)
     quiet = by[2][0]
     assert isinstance(quiet, Forecast)
-    assert quiet.p_no_school < 0.1
+    assert quiet.p_no_school < 0.25
     for index in (0, 3, 4):  # no forecast read: the class level, no line
         found = by[index][0]
         assert isinstance(found, Forecast)
-        assert (found.p_no_school, found.why.reasons) == (0.1, ())
+        assert (found.p_no_school, found.why.reasons) == (0.25, ())
     later = by[1][1]  # the next day has no forecast
     assert isinstance(later, Forecast)
-    assert later.p_no_school == 0.1
+    assert later.p_no_school == 0.25
     assert PredictionsFile.from_json_bytes(made.to_json_bytes()) == made
     off = forecast_file(built, classes, days, world.utc("2026-01-14T03:00:00"),
                         closed_on=lambda _d: None, last=None, forecasts=forecasts)  # fmt: skip
     assert all(
-        isinstance(d, Forecast) and d.p_no_school == 0.1 for e in off.districts for d in e.days
+        isinstance(d, Forecast) and d.p_no_school == 0.25 for e in off.districts for d in e.days
     )
 
 
@@ -1125,9 +1125,9 @@ def test_every_plausibility_clause_is_held_on_the_adjusted_chances_or_the_levels
     # pass warns.
     exposure = Exposure(
         ("2018-19", "2025-26"),
-        dict.fromkeys(world.DISTRICTS, (6.0, 1.5, 0.5)),
+        dict.fromkeys(world.DISTRICTS, (3.0, 0.75, 0.25)),
         {},
-        {"advisory": 6.0, "warning": 1.5, "cold": 0.5},
+        {"advisory": 3.0, "warning": 0.75, "cold": 0.25},
         {},
         {},
     )
@@ -1145,7 +1145,7 @@ def test_every_plausibility_clause_is_held_on_the_adjusted_chances_or_the_levels
     assert set(check.summary) >= {"advisory_mean", "advisory_p99", "advisory_warning_mean"}
     assert check.summary["advisory_mean"] <= anchor.settings.plausibility.advisory_mean
     assert np.isfinite(passing.usual_snow[:, SITUATION_POSITION["advisory"]]).all()
-    cli.said_plausible(passing)
+    cli.said_plausible(passing, capped_most=world.CONFIG.serve.capped_most)
     said = capsys.readouterr()
     assert "forecast adjustment plausibility: advisory mean" in said.out
     assert "forecast adjustment" not in said.err  # no warning
@@ -1163,7 +1163,7 @@ def test_every_plausibility_clause_is_held_on_the_adjusted_chances_or_the_levels
     assert "advisory_mean" in check.failing
     assert np.isnan(failing.usual_snow).all()
     assert np.isnan(failing.snow_usual).all()
-    cli.said_plausible(failing)
+    cli.said_plausible(failing, capped_most=world.CONFIG.serve.capped_most)
     said = capsys.readouterr()
     assert "FAILS advisory_mean" in said.out
     assert "forecast adjustment plausibility" in said.err  # the warning
@@ -1572,10 +1572,10 @@ def test_a_previous_chance_is_shown_only_between_two_reads_of_the_forecast() -> 
     heavy = Forecasts({days[0]: {1: forecast(6.0)}})
     heavier = Forecasts({days[0]: {1: forecast(9.0)}})
     level = made(before, NO_FORECASTS, None)
-    assert day_one(level).p_no_school == 0.1  # no read: the class level
+    assert day_one(level).p_no_school == 0.25  # no read: the class level
     # The forecast arriving after passes that had none is not the storm worsening.
     on = made(later, heavy, level)
-    assert day_one(on).p_no_school > 0.1
+    assert day_one(on).p_no_school > 0.25
     assert day_one(on).previous is None
     # PHYS-S7: a read that fails the next pass keeps the same snapshot's chance and lines,
     # never a swing to the class level and back.
@@ -1595,7 +1595,7 @@ def test_a_previous_chance_is_shown_only_between_two_reads_of_the_forecast() -> 
     usual = float(built.usual_snow[1, SITUATION_POSITION["advisory"]])
     quiet = Forecasts({days[0]: {1: forecast(usual)}})
     calm = made(later + timedelta(hours=2), quiet, more)
-    assert day_one(calm).p_no_school == 0.1
+    assert day_one(calm).p_no_school == 0.25
     assert day_one(calm).why.reasons == ()
     calmed = day_one(calm).previous
     assert calmed is not None
@@ -1603,17 +1603,17 @@ def test_a_previous_chance_is_shown_only_between_two_reads_of_the_forecast() -> 
     # S8: and from a read that moved it under a point to one that moves it, the change is said,
     # where the pass that made the last file is known to have read it.
     back = made(later + timedelta(hours=3), heavy, calm, read=frozenset({(1, days[0])}))
-    assert day_one(back).p_no_school > 0.1
+    assert day_one(back).p_no_school > 0.25
     rose = day_one(back).previous
     assert rose is not None
-    assert rose.p_no_school == 0.1
+    assert rose.p_no_school == 0.25
     # S-R2-3: where it is not known (a restart), or that pass's read failed with no lines to
     # keep, the class level was no read's: the forecast read now is no change in the weather.
     assert day_one(made(later + timedelta(hours=3), heavy, calm)).previous is None
     unread = made(later, NO_FORECASTS, None)
-    assert (day_one(unread).p_no_school, day_one(unread).why.reasons) == (0.1, ())
+    assert (day_one(unread).p_no_school, day_one(unread).why.reasons) == (0.25, ())
     read_now = made(later + timedelta(minutes=30), heavy, unread, read=frozenset())
-    assert day_one(read_now).p_no_school > 0.1
+    assert day_one(read_now).p_no_school > 0.25
     assert day_one(read_now).previous is None
 
 
@@ -1653,7 +1653,7 @@ def test_an_alert_day_s_first_read_is_no_change_and_each_later_move_is_said() ->
         shown.append(item)
         last = made
     first, same, less, more, most = (item.p_no_school for item in shown)
-    assert 0.1 < less < first == same == more < most
+    assert 0.25 < less < first == same == more < most
 
 
 def test_a_failed_read_keeps_the_last_lines_only_at_the_same_class_level() -> None:
@@ -1669,7 +1669,7 @@ def test_a_failed_read_keeps_the_last_lines_only_at_the_same_class_level() -> No
     kept = serve._kept(on, built)
     assert set(kept) == {(1, days[0])}
     level, moved, said = kept[(1, days[0])]
-    assert level == (10, None, "advisory")
+    assert level == (25, None, "advisory")
     # What the last file's why said its forecast step read is kept with its lines.
     assert said is not None
     assert said.snow is not None
@@ -1730,7 +1730,7 @@ def test_a_failed_read_keeps_the_last_lines_only_at_the_same_class_level() -> No
     )  # fmt: skip
     first = lost.districts[1].days[0]
     assert isinstance(first, Forecast)
-    assert (first.p_no_school, first.previous) == (0.1, None)
+    assert (first.p_no_school, first.previous) == (0.25, None)
 
 
 def test_a_class_s_situations_are_each_solved_at_their_own_level() -> None:
@@ -1805,7 +1805,7 @@ def test_a_stalled_forecast_host_holds_a_pass_no_longer_than_its_time_limit(
     for entry in made.districts:
         for day in entry.days:
             assert isinstance(day, Forecast)
-            assert (day.p_no_school, day.why.reasons, day.previous) == (0.1, (), None)
+            assert (day.p_no_school, day.why.reasons, day.previous) == (0.25, (), None)
 
 
 NIGHT = date(2025, 1, 6)  # a Monday; Chicago's class snapshot is 03:00Z
@@ -1922,7 +1922,7 @@ def test_a_run_read_that_fails_part_way_is_a_failed_read_kept_lines_and_no_previ
         return item
 
     on = made(at, whole, None)
-    assert day_one(on).p_no_school > 0.1
+    assert day_one(on).p_no_school > 0.25
     assert day_one(on).why.reasons
     # A restart (the cache is per process), then a pass whose time runs out mid run read.
     feed.cache.clear()
@@ -1954,7 +1954,7 @@ def test_a_run_read_that_fails_part_way_is_a_failed_read_kept_lines_and_no_previ
     )  # fmt: skip
     assert day_one(warned).why.reasons
     lost = made(later, short, warned)
-    assert (day_one(lost).p_no_school, day_one(lost).previous) == (0.1, None)
+    assert (day_one(lost).p_no_school, day_one(lost).previous) == (0.25, None)
     # The next pass has its own time: it reads the run again and serves the adjusted chance.
     again = feed.read(built, later + timedelta(minutes=30))
     assert feed.reads == full
@@ -2278,7 +2278,7 @@ def test_each_pass_notes_the_mean_shift_off_the_class_levels() -> None:
     assert isinstance(first, Forecast)
     note = fa.shift_note(made)
     assert note is not None
-    shift = (first.p_no_school - 0.1) / (len(world.DISTRICTS) * 2)
+    shift = (first.p_no_school - 0.25) / (len(world.DISTRICTS) * 2)
     assert note == f"forecast adjustment: advisory 10 days, 1 moved, mean {shift:+.4f}"
 
 

@@ -544,10 +544,10 @@ def test_an_alert_day_right_after_a_winter_closing_starts_no_lower_than_the_day_
 
 def test_an_alert_day_not_right_after_a_winter_closing_keeps_its_class_chance() -> None:
     # Open the school day before, or closed with no winter alert class then: an advisory or
-    # cold day in a borrowing state keeps its class's chance (10% here), never the record; right
+    # cold day in a borrowing state keeps its class's chance (25% or 10%), never the record; right
     # after a winter closing, the same day starts at the record (32%).
     on = anchored(ON)
-    for weather in (WeatherClass.ADVISORY, WeatherClass.COLD):
+    for weather, level in ((WeatherClass.ADVISORY, 0.25), (WeatherClass.COLD, 0.1)):
         classes = _classes(weather, weather)
         for closed, alerted in (
             (frozenset(), frozenset()),
@@ -567,7 +567,7 @@ def test_an_alert_day_not_right_after_a_winter_closing_keeps_its_class_chance() 
                         assert item.p_no_school == 0.32
                     else:
                         assert isinstance(item.why.base, ClassBase)
-                        assert item.p_no_school == 0.1
+                        assert item.p_no_school == level
 
 
 def test_missouri_s_alert_days_after_a_winter_closing_are_unchanged_by_the_day_after_floor() -> (
@@ -575,7 +575,8 @@ def test_missouri_s_alert_days_after_a_winter_closing_are_unchanged_by_the_day_a
 ):
     # Missouri's alert days on its record start at 66% (advisory, the forecast moving it down to
     # about half its odds at most), 98% (snow warning) and 96% (cold) the day after a closing, its
-    # ice storm and blizzard warnings no lower than 66%: all over its record of the day after
+    # ice storm and blizzard warnings no lower than 66% (6 inches take an ice storm warning's class
+    # chance over that, so its base is the class's own): all over its record of the day after
     # (32%), so the floor moves no Missouri day, whatever the class and the forecast's snow, while
     # Kansas and Utah, closed the same day, take it on their advisory and cold days.
     def closed(day: date) -> frozenset[int]:
@@ -607,9 +608,13 @@ def test_missouri_s_alert_days_after_a_winter_closing_are_unchanged_by_the_day_a
                     assert made.districts[i] == plain.districts[i]
                     item = made.districts[i].days[0]
                     assert isinstance(item, Forecast)
-                    assert isinstance(item.why.base, StateRecordBase)
-                    assert item.why.base.floor != "day_after"
-                    assert item.p_no_school >= 0.32
+                    if weather is WeatherClass.ICE and snow == 6.0 and model.usual_snow.size:
+                        assert isinstance(item.why.base, ClassBase)
+                        assert item.p_no_school > 0.66
+                    else:
+                        assert isinstance(item.why.base, StateRecordBase)
+                        assert item.why.base.floor != "day_after"
+                        assert item.p_no_school >= 0.32
                 if snow == 0.0 and weather in (WeatherClass.ADVISORY, WeatherClass.COLD):
                     for i in (0, 4):
                         lent = made.districts[i].days[0]

@@ -201,6 +201,17 @@ class ServingSettings(_Settings):
     """Stage 3: and this effective count of labeled district-days (``Fit.state_neff``)."""
     max_state_key: float = Field(ge=-10, le=10)
     """Stage 3: a state whose key is above this is held at A whole (C itself never changes)."""
+    reads_from: datetime
+    """A predictions file made from then on needs the pass's record of the A that C reads
+    (docs/predict.md, "The A that C reads"): with none, no C is made of it. An older file's own A
+    is the one C reads."""
+
+    @field_validator("reads_from")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        if value.utcoffset() != timedelta(0):
+            raise ValueError("serving.reads_from is a UTC moment")
+        return value.astimezone(UTC)
 
 
 class Settings(_Settings):

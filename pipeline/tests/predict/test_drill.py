@@ -33,7 +33,7 @@ import pytest
 import shapely
 
 from predict import nine_pm
-from predict.world import before_alert_out, says_alert_out
+from predict.world import before_alert_out, before_dec_22, says_alert_out
 from snowlight.cli import main
 from snowlight.live import evidence
 from snowlight.predict import (
@@ -534,24 +534,24 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
     late = _cells(result, "watch", "d1_2130")
     # The warning of 5 PM starts each at its class's points, the forecast on it from its first
     # pass on: by 8 PM the chance the 9 PM read keeps, up from the no-alert day's raised one.
-    assert [c.points for c in eight] == [49, 45, 44, 41, 38, 29]
+    assert [c.points for c in eight] == [61, 57, 56, 53, 50, 36]
     assert all(c.alert and c.forecast and c.said == "up" for c in eight)
     assert [c.prev for c in eight] == [c.p for c in four]
     assert eight == late
     picks = world.of("watch")
     assert [c.p for i, c in zip(picks, late, strict=True) if world.inches[i] == 20.0] == [
+        94,
+        95,
         90,
-        91,
-        87,
     ]
     assert [c.p for i, c in zip(picks, late, strict=True) if world.inches[i] == 3.0] == [
-        39,
-        34,
-        29,
+        51,
+        46,
+        40,
     ]
     cancel = _cells(result, "cancel", "d0_0500")
     nine = _cells(result, "cancel", "d1_2130")
-    assert [c.p for c in nine] == [65, 46, 47, 38]
+    assert [c.p for c in nine] == [78, 60, 60, 52]
     # With the warning gone (or not reaching its class's share, or starting after the morning),
     # the day is a no-alert day: with the snow-follow switch on its forecast's snow raises it
     # from 1% by a forecast line, never as the warning (docs/predict.md, "Snow follow").
@@ -587,13 +587,13 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
         if world.stories[i].key != "daytwo"
     )
     blizzard = _cells(result, "blizzard", "d1_2130")
-    assert [c.p for c in blizzard] == [42, 39, 38, 35]
+    assert [c.p for c in blizzard] == [54, 51, 50, 47]
     assert [c.p for c in blizzard] == [
         drill.level(model, i, WeatherClass.SNOW_WARNING) for i in world.of("blizzard")
     ]
     assert not any(c.forecast for c in blizzard)
     cold = _cells(result, "extcold", "d1_2130")
-    assert [c.p for c in cold] == [6, 10, 10, 12]
+    assert [c.p for c in cold] == [6, 10, 10, 11]  # the last held at 6 closings a winter
     assert [c.p for c in cold] == [
         drill.level(model, i, WeatherClass.COLD) for i in world.of("extcold")
     ]
@@ -606,7 +606,7 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
             assert drill.level(model, i, weather) == drill.percent(p)
     assert "the cold class starts at 0.10" in result.verdicts[8].line
     over = _cells(result, "overnight", "d0_0500")
-    assert [(c.points, c.p) for c in over] == [(7, 4), (7, 4), (7, 4), (6, 3)]
+    assert [(c.points, c.p) for c in over] == [(20, 11), (20, 11), (19, 10), (16, 9)]
     assert all(c.forecast for c in over)
 
 
@@ -1673,12 +1673,17 @@ def _story_off(
     tmp_path_factory: pytest.TempPathFactory,
     off: dict[str, object],
     name: str,
+    *,
+    levels: str = "today",
 ) -> tuple[Uploads, Standings]:
     """The uploads of the dry story once more with the ``model`` settings in ``off`` emptied,
-    and the standing files it wrote (by key)."""
+    and the standing files it wrote (by key); ``levels`` ``"before"``: at the class levels before
+    Dec 22, 2026 (:func:`predict.world.before_dec_22`)."""
 
     def build() -> tuple[Uploads, Standings]:
         config = world_inputs.config
+        if levels == "before":
+            config = before_dec_22(config)
         emptied = config.model_copy(update={"model": config.model.model_copy(update=off)})
         temp = tmp_path_factory.mktemp(f"drill-{name}")
         labels = temp / "labels"
@@ -1703,9 +1708,19 @@ def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -
 
 
 @pytest.fixture(scope="module")
+def record_off_before(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
+    """:func:`record_off` at the class levels before Dec 22, 2026."""
+    return _story_off(
+        world_inputs, tmp_path_factory, {"day_after": {}, "alert_levels": {}},
+        "record_off_before", levels="before",
+    )[0]  # fmt: skip
+
+
+@pytest.fixture(scope="module")
 def record_off_nine(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
-    """The uploads of the dry story with Missouri's records off and every day's forecast first
-    read at its 9 PM snapshot, as the code before Dec 20, 2026 served (:mod:`predict.nine_pm`)."""
+    """The uploads of the dry story with Missouri's records off, at the class levels before Dec
+    22, 2026, and every day's forecast first read at its 9 PM snapshot, as the code before Dec 20,
+    2026 served (:mod:`predict.nine_pm`)."""
     with pytest.MonkeyPatch.context() as patch:
         nine_pm.put_back(patch)
         return _story_off(
@@ -1713,6 +1728,7 @@ def record_off_nine(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFacto
             tmp_path_factory,
             {"day_after": {}, "alert_levels": {}},
             "record_off_nine",
+            levels="before",
         )[0]
 
 
@@ -1735,11 +1751,12 @@ def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(
     record_off_nine: Uploads,
 ) -> None:
     # Every upload of the dry story is, byte for byte, what the code before stage 2 uploaded
-    # (golden/stage1_trial_off.json, written once with that code), with Missouri's records off
-    # and the forecast first read at 9 PM: they came later and change A on purpose, on the
-    # story's Missouri days alone (test_missouri_s_record_changes_only_its_day_after and
-    # _only_its_alert_days) and on its days before their 9 PM alone
-    # (test_the_read_from_the_first_pass_changes_only_days_before_their_9_pm).
+    # (golden/stage1_trial_off.json, written once with that code), with Missouri's records off,
+    # the class levels before Dec 22, 2026 and the forecast first read at 9 PM: they came later
+    # and change A on purpose, on the story's Missouri days alone
+    # (test_missouri_s_record_changes_only_its_day_after and _only_its_alert_days), on its alert
+    # days alone (test_the_levels_of_dec_22_change_only_days_with_an_alert) and on its days before
+    # their 9 PM alone (test_the_read_from_the_first_pass_changes_only_days_before_their_9_pm).
     record_off = record_off_nine
     golden = json.loads(
         (Path(__file__).parent / "golden" / "stage1_trial_off.json").read_text(encoding="utf-8")
@@ -1754,9 +1771,45 @@ def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(
     assert found == golden["story_uploads"]
 
 
-def test_the_read_from_the_first_pass_changes_only_days_before_their_9_pm(
-    record_off: Uploads, record_off_nine: Uploads
+def test_the_levels_of_dec_22_change_only_days_with_an_alert(
+    record_off: Uploads, record_off_before: Uploads
 ) -> None:
+    # The story at the levels of Dec 22, 2026 uploads at the same moments as at the ones before,
+    # and every day with no alert class is the same in every field but the previous chance, which
+    # names what an alert day showed before its alert ended. An advisory or warning day starts
+    # higher and never falls; a cold day is the same, or a point lower in a district now held at 6
+    # closings a winter.
+    assert [when for when, _ in record_off] == [when for when, _ in record_off_before]
+    calm = risen = cold = 0
+    for (when, now), (_same, then) in zip(record_off, record_off_before, strict=True):
+        new, old = json.loads(now), json.loads(then)
+        for mine, theirs in zip(new.pop("districts"), old.pop("districts"), strict=True):
+            for a, b in zip(mine.pop("days"), theirs.pop("days"), strict=True):
+                base = b["why"]["base"]
+                a.pop("previous", None)
+                b.pop("previous", None)
+                if base["kind"] != "class":
+                    assert a == b, when
+                    calm += 1
+                elif base.get("weather") == "cold" or "cold" in (base.get("alert") or ""):
+                    under = b["why"]["base"]["points"] - a["why"]["base"]["points"]
+                    assert under in {0, 1}, when
+                    assert under == 1 or a == b, when
+                    cold += 1
+                else:
+                    assert a["why"]["base"]["points"] > base["points"], when
+                    assert a["p_no_school"] >= b["p_no_school"], when
+                    risen += a["p_no_school"] > b["p_no_school"]
+            assert mine == theirs
+    assert calm > 0
+    assert cold > 0
+    assert risen > 0
+
+
+def test_the_read_from_the_first_pass_changes_only_days_before_their_9_pm(
+    record_off_before: Uploads, record_off_nine: Uploads
+) -> None:
+    record_off = record_off_before  # both at the levels the golden bytes were written at
     # The forecast from each day's first pass (the lead's ruling of Dec 21, 2026) uploads at the
     # same moments, and each file differs from the one with the read at 9 PM only in
     # district-days before their 9 PM snapshot on the school's clock, each from the first file

@@ -40,6 +40,7 @@ from snowlight.predict.anchor import (
     Ramp,
     Tier,
     Trials,
+    earlier_priors,
     fit,
 )
 from snowlight.predict.artifact import ModelArtifact
@@ -273,11 +274,7 @@ def serving_anchor(  # noqa: PLR0913 - the config, the model and where each file
         warn(f"anchor: the exposure file: {type(error).__name__}: serving the class levels alone")
         exposure = Exposure((), {}, {}, {}, {}, {})
     labels = read_labels(folder, since=settings.fit_from, warn=warn, excluded=config.learn)
-    places = {
-        leaid: (entry.county, REGION_OF.get(entry.state) if entry.state else None)
-        for leaid, entry in artifact.districts.items()
-    }
-    anchor = fit(settings, exposure, labels, places)
+    anchor = fit(settings, exposure, labels, _places(artifact))
     for key, found in anchor.fits.items():
         if found.ramp is not None and found.ramp.built_error is not None:
             warn(f"anchor: the fit as built of {key}: {found.ramp.built_error}: not in the line")
@@ -290,6 +287,35 @@ def serving_anchor(  # noqa: PLR0913 - the config, the model and where each file
         warn(f"anchor: the forecast climate: {type(error).__name__}: the class levels alone")
         return anchor
     return replace(anchor, climate=climate, adjust=adjust)
+
+
+def _places(artifact: ModelArtifact) -> dict[str, tuple[str | None, str | None]]:
+    """Each modeled district's county and climate region (each live row's offset)."""
+    return {
+        leaid: (entry.county, REGION_OF.get(entry.state) if entry.state else None)
+        for leaid, entry in artifact.districts.items()
+    }
+
+
+def earlier_anchor(
+    config: PredictConfig, artifact: ModelArtifact, served: Anchor | None
+) -> Anchor | None:
+    """The class anchor at the levels before Dec 22, 2026 (``live_score.earlier_levels``), which
+    the no-alert days and the A that C, the trial, reads are still worked out from: ``served``
+    fitted again from those starts, on the same live labels, exposure and forecast climate, so
+    only the starts differ. ``None`` where nothing keeps other levels.
+
+    Raises:
+        ValueError: the registered block does not read.
+    """
+    if served is None:
+        return None
+    priors = earlier_priors(config)
+    if priors is None:
+        return None
+    settings = replace(served.settings, priors=priors)
+    found = fit(settings, served.exposure, served.labels, _places(artifact))
+    return replace(found, climate=served.climate, adjust=served.adjust)
 
 
 TEMPERED_SAID: Final = 6

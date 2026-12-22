@@ -33,6 +33,7 @@ from snowlight.predict import (
     trial_serve,
 )
 from snowlight.predict.config import PredictConfig
+from snowlight.predict.forecast_values import NO_FORECASTS
 from snowlight.predict.trial_read import BlendRead, Files, PassDirectory
 from snowlight.schemas.predictions import (
     Forecast,
@@ -170,6 +171,7 @@ def _frozen(folder: Path) -> dict[str, bytes]:
 def _state(run: cli.Pass) -> dict[str, Any]:
     found = run.state.as_json()
     found.pop("trial_health", None)
+    found.pop("trial_reads", None)  # the A that C reads, kept for a failed read: the trial's own
     return found
 
 
@@ -228,7 +230,108 @@ def read_at_nine(monkeypatch: pytest.MonkeyPatch) -> None:
     nine_pm.put_back(monkeypatch)
 
 
-@pytest.mark.usefixtures("read_at_nine")
+@pytest.fixture
+def before_the_levels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The class levels before Dec 22, 2026, as the stage-1 code served them
+    (:func:`world.before_dec_22`): since then an alert day starts higher, on purpose."""
+    monkeypatch.setattr(world, "CONFIG", world.before_dec_22(world.CONFIG))
+    monkeypatch.setattr(fa_test, "CONFIG", world.before_dec_22(fa_test.CONFIG))
+
+
+def _c_of_each_pass(
+    monkeypatch: pytest.MonkeyPatch, *, unread: frozenset[str]
+) -> tuple[list[dict[int, tuple[int, int]]], list[dict[str, Any] | None], cli.Pass]:
+    """What each of the :data:`TIMES`' passes made C of: {district: (A as published, C)}, and the
+    beside record it wrote; the passes at ``unread`` read no forecast."""
+    seen: list[dict[int, tuple[int, int]]] = []
+    records: list[dict[str, Any] | None] = []
+    real = trial_serve.TrialRun.record
+
+    def kept(run: trial_serve.TrialRun, made: Any, plan: Any, out: Any, *rest: Any) -> Any:
+        seen.append({k: (a, c) for k, a, c in out})
+        found = real(run, made, plan, out, *rest)
+        records.append(None if found is None else json.loads(found))
+        return found
+
+    with monkeypatch.context() as patch:
+        patch.setattr(trial_serve.TrialRun, "record", kept)
+        clock = fz.Clock(TIMES[0])
+        run = known_pass(None, clock, MemoryHost())
+        read = run.forecast
+        assert read is not None
+
+        def sometimes(model: Any, days: Any, now: datetime) -> Any:
+            assert read is not None
+            return NO_FORECASTS if f"{now:%Y-%m-%dT%H:%M:%S}" in unread else read(model, days, now)
+
+        run.forecast = sometimes
+        run.trial = trial_run(lambda: trial_serve.files_of(switch("A"), (FIT,)))
+        for at in TIMES:
+            clock.to(at)
+            assert cli.one_pass(run, grid=True) == 0
+    return seen, records, run
+
+
+@pytest.mark.parametrize("unread", [frozenset(), frozenset(TIMES[2:4])], ids=["read", "failed"])
+def test_the_levels_of_dec_22_change_no_c_on_any_pass(
+    monkeypatch: pytest.MonkeyPatch, unread: frozenset[str]
+) -> None:
+    # The same passes at the levels before that day and at today's: C on every active district of
+    # every pass is the same, two failed forecast reads in a row included, while A as published
+    # moved; the record holds the A C read, which is A as published was.
+    with monkeypatch.context() as patch:
+        patch.setattr(world, "CONFIG", world.before_dec_22(world.CONFIG))
+        patch.setattr(fa_test, "CONFIG", world.before_dec_22(fa_test.CONFIG))
+        before, old_records, old = _c_of_each_pass(monkeypatch, unread=unread)
+    now, records, run = _c_of_each_pass(monkeypatch, unread=unread)
+    assert [{k: c for k, (_a, c) in one.items()} for one in now] == [
+        {k: c for k, (_a, c) in one.items()} for one in before
+    ]
+    assert sum(len(one) for one in now) > 0
+    moved = [k for a, b in zip(now, before, strict=True) for k in a if a[k][0] != b[k][0]]
+    assert moved
+    compared = 0
+    for one, was in zip(records, old_records, strict=True):
+        assert (one is None) == (was is None)
+        if one is None or was is None:
+            continue
+        assert one["reads"] == was["reads"]
+        if one["read"]["ready"]:
+            assert [row[2:] for row in one["districts"]] == [row[2:] for row in was["districts"]]
+            compared += 1
+    assert compared > 0
+    # The A that C reads is kept in the private state for the next read that fails.
+    assert run.state.trial_reads["days"]
+    assert run.trial is not None
+    assert run.trial.latched is None
+    assert old.trial is not None
+    assert old.trial.latched is None
+
+
+def test_a_model_at_the_earlier_levels_that_does_not_build_serves_a_and_latches_the_trial(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real = serve.build_model
+
+    def broken(*args: Any, **named: Any) -> Any:
+        if named.get("steps") is False:
+            raise MemoryError("made up")
+        return real(*args, **named)
+
+    plain, _plain_run, _host = passes(None, lambda: None, known=True)
+    monkeypatch.setattr(serve, "build_model", broken)
+    files = trial_serve.files_of(switch("C"), (FIT,))
+    served, run, host = passes(None, lambda: trial_run(lambda: files), known=True)
+    assert run.trial is not None
+    assert run.trial.latched is not None
+    assert RECORD not in host.files  # the A that C reads is not known: nothing said of it
+    assert not any(_lined(data) for data in served)
+    assert len(served) == len(plain) == len(TIMES)
+    said = capsys.readouterr().err
+    assert "the model at the earlier levels: MemoryError" in said
+
+
+@pytest.mark.usefixtures("read_at_nine", "before_the_levels")
 def test_a_dry_run_publishes_and_freezes_the_stage_1_bytes(tmp_path: Path) -> None:
     # Byte for byte what the code before stage 2 published and froze on these passes, while the
     # dry run computes C on every one of them in its phases.
@@ -342,7 +445,7 @@ def test_every_trial_step_that_fails_serves_a_and_freezes(
     assert run.trial.latched is not None
 
 
-@pytest.mark.usefixtures("read_at_nine")
+@pytest.mark.usefixtures("read_at_nine", "before_the_levels")
 @pytest.mark.parametrize(
     ("module", "name", "where"),
     [
@@ -998,7 +1101,7 @@ def test_a_held_set_that_fails_serves_a_and_its_record_holds_every_row(
     assert record["held"]
 
 
-@pytest.mark.usefixtures("read_at_nine")
+@pytest.mark.usefixtures("read_at_nine", "before_the_levels")
 def test_a_switch_saying_c_with_no_live_state_publishes_and_freezes_the_stage_1_bytes(
     tmp_path: Path,
 ) -> None:

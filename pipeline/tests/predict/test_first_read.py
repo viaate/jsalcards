@@ -353,7 +353,7 @@ def test_a_new_run_moves_the_day_and_says_so_until_9_pm(zone: str) -> None:
     classes[0, :] = int(WeatherClass.ADVISORY)
     nine = fa.snapshot(day, zone)
     changes = nine - timedelta(hours=2)
-    feed = Issued(zone, lambda at: (6.0, 2.4, 0.6) if at < changes else (6.0, 6.0, 1.0))
+    feed = Issued(zone, lambda at: (6.0, 1.0, 0.2) if at < changes else (6.0, 3.0, 0.5))
     last: PredictionsFile | None = None
     chances = []
     for at in (changes - timedelta(hours=1), changes + timedelta(hours=1, minutes=37)):

@@ -114,6 +114,7 @@ from snowlight.predict.anchor import Anchor, Grid
 from snowlight.predict.anchor_labels import (
     ANCHOR_REPORT,
     anchor_line,
+    earlier_anchor,
     serving_anchor,
     write_report,
 )
@@ -212,6 +213,7 @@ from snowlight.predict.serve import (
     ServeModel,
     TableError,
     TrialLast,
+    TrialReads,
     _adjust_check,
     alerts_out,
     build_model,
@@ -1487,18 +1489,26 @@ class Pass:
         """The rates for this directory (built once per directory), with the reasons' terms
         when they were fit over this committed model."""
         if self._built is None or self._built[0] != directory.stamp:
+            artifact = self.model()
+            earlier, failed = self._earlier_levels(artifact)
             built, why = learn.serving_model(
                 directory,
-                self.model(),
+                artifact,
                 self.learned,
                 self.config,
                 self.zone_fallback,
                 anchor=self.anchor,
                 full=standing_full_records(_warn),
+                earlier=earlier,
             )
             if why is not None:
                 _warn(why)
-            said_plausible(built, report=self.anchor_report)
+            most = self.config.serve.capped_most
+            said_plausible(built, capped_most=most, report=self.anchor_report)
+            built.earlier_error = failed or built.earlier_error
+            if built.earlier_model is not None:
+                said_plausible(built.earlier_model, capped_most=most, prefix="earlier levels: ")
+            self._earlier_failed(built)
             if self.terms is not None and self.config.serve.reasons:
                 override = self.config.serve.reasons_gate_override
                 refused = terms_refused(
@@ -1516,6 +1526,31 @@ class Pass:
                     _warn(refused)
             self._built = (directory.stamp, built)
         return self._built[1]
+
+    def _earlier_levels(
+        self, artifact: artifact_module.ModelArtifact
+    ) -> tuple[Anchor | None, str | None]:
+        """The class anchor at the levels before Dec 22, 2026 (:func:`snowlight.predict.
+        anchor_labels.earlier_anchor`), for the no-alert days and the A that C reads; ``None``
+        where nothing keeps other levels, or with why where it could not be made. Never
+        raises: the second model never darkens a pass."""
+        try:
+            return earlier_anchor(self.config, artifact, self.anchor), None
+        except Exception as error:  # the served model stands alone
+            return None, type(error).__name__
+
+    def _earlier_failed(self, built: ServeModel) -> None:
+        """Where the model at the earlier levels could not be made: the trial off for the run
+        (the A that C reads is not known), and a warning that the no-alert days take the served
+        model's cap."""
+        if built.earlier_error is None:
+            return
+        _warn(
+            f"predict: the model at the earlier levels: {built.earlier_error}: the no-alert days"
+            " take the served levels' cap"
+        )
+        if self.trial is not None:
+            self.trial.fault(f"the A that C reads: {built.earlier_error}")
 
     def outlook_serve(self, directory: DeployedDirectory) -> OutlookServe:
         """The outlook's v3 rates and ``T`` on this directory (built once per directory).
@@ -1538,7 +1573,8 @@ class Pass:
             )
             if why is not None:
                 _warn(f"outlook: v3 rates: {why}")
-            said_plausible(built, prefix="outlook: ")
+            most = self.config.serve.capped_most
+            said_plausible(built, capped_most=most, prefix="outlook: ")
             self._outlook = (directory.stamp, OutlookServe.of(built, found))
         return self._outlook[1]
 
@@ -1559,20 +1595,27 @@ class Pass:
         return self._heights[1]
 
 
-def said_plausible(built: ServeModel, *, prefix: str = "", report: Path | None = None) -> None:
+def said_plausible(
+    built: ServeModel,
+    *,
+    capped_most: int,
+    prefix: str = "",
+    report: Path | None = None,
+) -> None:
     """Say what the plausibility check (G6) did on this model's deployed districts: one
-    ``predict: anchor plausibility:`` line, and a warning (an annotation in Actions) whenever
-    more than the registered pull toward the class level was needed (a district capped, a class
-    shrunk toward its prior) or a clause still fails; never silent. Where the forecast
-    adjustment is built, one ``predict: forecast adjustment plausibility:`` line too, a warning
-    where a clause fails (then the class levels serve: PHYS-R3-S3). ``report``: the private
-    ``anchor.json`` is rewritten with it."""
+    ``predict: anchor plausibility:`` line, and a warning (an annotation in Actions) where a
+    class was shrunk toward its prior, more districts are capped than ``capped_most``
+    (``serve.capped_most``, :meth:`~snowlight.predict.anchor.Plausible.warns`), or a clause still
+    fails; never silent. Where the forecast adjustment is built, one ``predict: forecast
+    adjustment plausibility:`` line too, a warning where a clause fails (then the class levels
+    serve: PHYS-R3-S3). ``prefix``: which levels, where not the served ones. ``report``: the
+    private ``anchor.json`` is rewritten with it."""
     found = built.plausible
     if found is None or built.anchor is None:
         return
     line = f"{prefix}{found.line()}"
     _out(f"predict: {line}")
-    if not found.quiet:
+    if found.warns(capped_most):
         _warn(line)
     check = built.adjust_check
     if check is not None:
@@ -1865,6 +1908,9 @@ class _Made:
     """Stage 3: A's own day of each cell of the published build that took the trial's step, as
     the pass made it before the step (empty while switch.json says A): the readers of A of this
     file take A from here."""
+    trial_reads: TrialReads | None = None
+    """The A that C reads on every alert district-day of the published build (``None``: not
+    made)."""
     trial_record: bytes | None = None
     """The beside record (``predictions/trial-pass.json``), for a file the pairs job can pair."""
     trial_after: Callable[[], None] | None = None
@@ -2069,6 +2115,13 @@ def _trial_after(run: Pass, built: _Made, *, published: bool = True) -> None:
         return
     if built.trial_after is not None and published:
         trial_run.guarded("the dry build", built.trial_after, None)
+    if published:
+        # The days the forecast moved in the A that C reads, for a pass whose read fails.
+        run.state.trial_reads = trial_run.guarded(
+            "the A that C reads, kept",
+            lambda: trial_serve.kept_state(built.trial_reads, built.made.directory),
+            {},
+        )
     if trial_run.health:
         run.state.trial_health = dict(trial_run.health)
 
@@ -2777,12 +2830,25 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     trial_run = run.trial
     plan = _trial_plan(run, model, now) if outlook is None else None
     current: list[trial_serve.Plan | None] = [plan]
+    # The A that C reads (at the class levels it was fitted on), on every pass with a trial: the
+    # pairs job needs it for each file it may pair, a plan or none. The outlook on, there is none.
+    reading = trial_run is not None and trial_run.setup is not None and outlook is None
+    kept_reads = (
+        trial_run.guarded(
+            "the A that C reads, last",
+            lambda: trial_serve.kept_reads(run.state.trial_reads, model.directory.stamp),
+            None,
+        )
+        if trial_run is not None and reading
+        else None
+    )
     outs: dict[
         int,
         tuple[
             list[tuple[int, int, int]],
             trial_serve.Plan | None,
             dict[tuple[int, date], ServedForecast],
+            TrialReads | None,
         ],
     ] = {}
     if outlook is not None:
@@ -2800,6 +2866,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         noted_here: dict[tuple[int, date], Noted],
         out: list[tuple[int, int, int]],
         kept: dict[tuple[int, date], ServedForecast],
+        reads: TrialReads | None,
     ) -> PredictionsFile:
         return forecast_file(
             model,
@@ -2827,6 +2894,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             trial_last=trial_run.last if trial_run is not None else None,
             trial_out=out if used is not None else None,
             trial_a=kept,
+            trial_reads=reads,
             closed_alerted=closed_alerted,
             alert_out=alert_now,
         )
@@ -2835,10 +2903,15 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         out: list[tuple[int, int, int]] = []
         kept: dict[tuple[int, date], ServedForecast] = {}
         used = current[0]
-        found = make_with(fit, nights, used, noted, out, kept)
+        reads = TrialReads(kept=kept_reads) if reading else None
+        found = make_with(fit, nights, used, noted, out, kept, reads)
         fits[id(found)] = fit
-        outs[id(found)] = (out, used, kept)
+        outs[id(found)] = (out, used, kept, reads)
         return found
+
+    def kept_a(made: PredictionsFile) -> dict[tuple[int, date], ServedForecast]:
+        found = outs.get(id(made))
+        return {} if found is None else found[2]
 
     def recorded(made: PredictionsFile) -> dict[str, Any]:
         fit = fits.get(id(made))
@@ -2851,14 +2924,20 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         }
 
     def trial_of(made: PredictionsFile, built: _Made, nights: Nights) -> _Made:
-        out, used, kept = outs.get(id(made), ([], None, {}))
+        out, used, kept, reads = outs.get(id(made), ([], None, {}, None))
         built.trial_plan, built.trial_out, built.trial_a = used, out, kept
-        if trial_run is None or used is None:
+        if trial_run is None:
             return built
-        content = learn.content_key(model.directory)
-        built.trial_record = trial_run.guarded(
-            "the record", lambda: trial_run.record(made, used, out, content), None
-        )
+        if reads is not None and reads.failed is not None:
+            trial_run.fault(f"the A that C reads: {reads.failed}")
+        elif reads is not None and model.earlier_error is None:
+            built.trial_reads = reads
+            content = learn.content_key(model.directory)
+            built.trial_record = trial_run.guarded(
+                "the record", lambda: trial_run.record(made, used, out, content, reads.a), None
+            )
+        if used is None:
+            return built
 
         def said() -> None:
             trial_run.counted(used, out)
@@ -2869,7 +2948,9 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 served = replace(used, served=True, why="", held=frozenset())
 
                 def dry_build() -> None:
-                    _trial_dry_build(run, served, make_with, serve, nights)
+                    _trial_dry_build(
+                        run, served, make_with, serve, nights, TrialReads(kept=kept_reads)
+                    )
 
                 built.trial_after = dry_build
 
@@ -2880,7 +2961,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         stage = _nights(run, model, days, now, classes)
         started = time.monotonic()
         made, data, packed, more = _ladder(run, current, make, serve, stage.nights, last)
-        _adjust_note(made, adjust and not reasons, model, outs.get(id(made), ([], None, {}))[2])
+        _adjust_note(made, adjust and not reasons, model, kept_a(made))
         _follow_note(made, adjust and not reasons, model, forecasts)
         _day_after_note(run, model, made, after, timelines)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
@@ -2892,7 +2973,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             stage.nights,
         )
     made, data, packed, _none = _ladder(run, current, make, serve, NO_NIGHTS, last)
-    _adjust_note(made, adjust and not reasons, model, outs.get(id(made), ([], None, {}))[2])
+    _adjust_note(made, adjust and not reasons, model, kept_a(made))
     _follow_note(made, adjust and not reasons, model, forecasts)
     _day_after_note(run, model, made, after, timelines)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
@@ -2921,9 +3002,10 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
 
 def _trial_plan(run: Pass, model: ServeModel, now: datetime) -> trial_serve.Plan | None:
     """This pass's trial plan (:meth:`snowlight.predict.trial_serve.TrialRun.plan`), or
-    ``None``; any failure latches the trial off and serves A (S3)."""
+    ``None``; any failure latches the trial off and serves A (S3). ``None`` too where the model
+    at the earlier levels did not build: the A that C reads is not known, so no C is made."""
     trial_run = run.trial
-    if trial_run is None:
+    if trial_run is None or model.earlier_error is not None:
         return None
     publishing = run.mode is Mode.ON and run.host is not None and run.mode.key is not None
 
@@ -3017,7 +3099,7 @@ def _dry_build_due(trial_run: trial_serve.TrialRun, plan: trial_serve.Plan) -> b
     )
 
 
-def _trial_dry_build(
+def _trial_dry_build(  # noqa: PLR0913, PLR0917 - the pass, the plan, the maker and its inputs
     run: Pass,
     plan: trial_serve.Plan,
     make_with: Callable[
@@ -3028,11 +3110,13 @@ def _trial_dry_build(
             dict[tuple[int, date], Noted],
             list[tuple[int, int, int]],
             dict[tuple[int, date], ServedForecast],
+            TrialReads | None,
         ],
         PredictionsFile,
     ],
     serve: ServeSettings,
     nights: Nights,
+    reads: TrialReads,
 ) -> None:
     """The dry build (DESIGN2 2.3, S-N2): the file C would serve, built in memory at A's own
     first step with its own noted and fits, after publishing and the frozen record; it proves
@@ -3047,7 +3131,7 @@ def _trial_dry_build(
     first, carried = next(_fit_steps(nights, keep_records=serve.reasons))
     out: list[tuple[int, int, int]] = []
     made, data, _carry, _failed = _made(
-        lambda fit, wanted: make_with(fit, wanted, plan, {}, out, {}), first, carried
+        lambda fit, wanted: make_with(fit, wanted, plan, {}, out, {}, reads), first, carried
     )
     PredictionsFile.from_json_bytes(data)  # the strict parse the pass gives its file
     steps = sum(

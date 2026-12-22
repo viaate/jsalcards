@@ -41,6 +41,19 @@ def alert_levels_off(config: PredictConfig) -> PredictConfig:
     return config.model_copy(update={"model": config.model.model_copy(update={"alert_levels": {}})})
 
 
+def before_dec_22(config: PredictConfig) -> PredictConfig:
+    """``config`` as the code before Dec 22, 2026 read it: the class levels
+    ``live_score.earlier_levels`` keeps back in ``prior``, and that block gone (one model then
+    serves the alert days, the no-alert days and the A that C reads). The live scoring rules'
+    sha256 is then the one those days' records name (test_retention.py holds it). For the tests
+    that hold bytes written with the older code, and those that say what the levels changed."""
+    score = {key: dict(block) for key, block in config.live_score.items()}
+    kept = score.pop("earlier_levels")
+    del kept["read_by"]
+    score["prior"].update(kept)
+    return config.model_copy(update={"live_score": score})
+
+
 CONFIG = alert_levels_off(PredictConfig.load())
 """The world's config: the committed one, Missouri's alert record off (:func:`alert_levels_off`)."""
 

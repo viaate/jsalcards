@@ -69,6 +69,7 @@ from snowlight.predict import (
 )
 from snowlight.predict import frozen as frozen_record
 from snowlight.predict.alerts_live import LiveEvent, UgcIndex
+from snowlight.predict.anchor import Anchor
 from snowlight.predict.artifact import ModelArtifact
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.config import PIPELINE_ROOT, PredictConfig, live_score_sha256
@@ -942,6 +943,27 @@ def drill_trial(world: "World", mode: str) -> trial_serve.TrialRun:
     return trial_serve.TrialRun(setup, "", reader, clock=time.monotonic)
 
 
+STORY_STORMS: Final = 1.5
+"""How many times the nation's limits the story's world is held to (:func:`story_anchor`)."""
+
+
+def story_anchor(anchor: Anchor) -> Anchor:
+    """``anchor`` with the three national clauses of the plausibility check (G6) at
+    :data:`STORY_STORMS` times their limits. They judge the nation's 18,227 districts, and the
+    story's world is 38 picked for their storms: 1.5 times the nation's advisory days a winter and
+    twice its warning days. At the levels of Dec 22, 2026 the nation passes them and such a world,
+    held to the same means, would not: every pass would then leave Missouri's record out, which no
+    live pass does. ``district_max`` is each district's own, and stays."""
+    rules = anchor.settings.plausibility
+    held = replace(
+        rules,
+        advisory_mean=rules.advisory_mean * STORY_STORMS,
+        advisory_p99=rules.advisory_p99 * STORY_STORMS,
+        advisory_warning_mean=rules.advisory_warning_mean * STORY_STORMS,
+    )
+    return replace(anchor, settings=replace(anchor.settings, plausibility=held))
+
+
 def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the trial
     config: PredictConfig,
     committed: ModelArtifact,
@@ -965,6 +987,8 @@ def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the t
             raise ValueError(f"{day} is not a school day")
     world = build_world(committed, exposure)
     anchor = anchor_labels.serving_anchor(config, committed, folder=labels)
+    if anchor is not None:
+        anchor = story_anchor(anchor)
     lost = split_unknown(world) if unknown is None and trial_mode == "split" else unknown or ()
     if lost and anchor is not None:
         known = anchor.exposure
@@ -2900,7 +2924,7 @@ def run_split_story(
     records = [data for _when, key, data in story.host.log if key.endswith("trial-pass.json")]
     newest = json.loads(records[-1]) if records else {}
     trial_run = story.run.trial
-    held = None if trial_run is None or trial_run.held_set is None else trial_run.held_set[2]
+    held = None if trial_run is None or trial_run.held_set is None else trial_run.held_set[3]
     return SplitStory(
         passes=story.passes,
         dark=story.dark,

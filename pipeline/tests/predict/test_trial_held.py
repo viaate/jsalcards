@@ -320,6 +320,48 @@ def test_c_is_not_judged_unless_a_s_own_check_passes_on_the_means_a_serves(
     assert found.states == {"MO": why}
 
 
+def test_c_is_judged_on_the_a_it_reads_against_a_as_published() -> None:
+    """Since the levels of Dec 22, 2026 C's own means are made from the A it reads, at the levels
+    before, and A's are A's as published, higher: C, the same, is held where it breaks a bar and
+    comes to more closures than the A it would take the place of."""
+    served, reads = World([], [], [], []), World([], [], [], [])
+    high = (0.22, 0.53, 0.086)
+    served.add("MO", 30, a=high)
+    reads.add("MO", 30)
+    key = 0.2
+    c = c_of(A_DAY[0], 0.0, key) * DAYS[0]
+    # C's advisory days: over the bar (1), over the A it reads, under A as published at 0.45.
+    assert BARS.advisory_mean < c
+    assert A_DAY[0] * DAYS[0] < c
+    plan = served.plan({"MO": key})
+
+    def verdict(check: Check, read: Check | None) -> str:
+        found = trial_serve.held_of(plan, check, JUDGE, SERVING, 30, read=read)
+        return found.states["MO"]
+
+    before = verdict(reads.check(), None)
+    assert before.startswith("advisory_mean ")
+    assert "> A 0.31" in before
+    now = verdict(served.check(), reads.check())
+    assert now.startswith("advisory_mean ")
+    assert "> A 0.79" in now
+    assert now.split(" > ")[0] == before.split(" > ")[0]  # the same C
+    # A as published over C there: C comes to less, and the state's own clauses pass.
+    above = World([], [], [], [])
+    above.add("MO", 30, a=(0.45, 0.9, 0.086))
+    assert verdict(above.check(), reads.check()) == trial_serve.SERVES
+    # C read from A as published would be another C, held.
+    assert verdict(above.check(), None) != trial_serve.SERVES
+    # Either check failing, or the read's arrays another directory's: C is not judged.
+    fails = ("advisory_mean",)
+    assert verdict(served.check(fails), reads.check()) == trial_serve.A_FAILS
+    assert verdict(served.check(), reads.check(fails)) == trial_serve.A_FAILS
+    other = World([], [], [], [])
+    other.add("MO", 29)
+    assert verdict(served.check(), other.check()) == trial_serve.OTHER_ARRAYS
+    assert verdict(served.check(), Check((), None, None, None)) == trial_serve.NOT_JUDGED
+
+
 def test_arrays_not_of_the_model_s_directory_hold_everything() -> None:
     # DECISIONS3 1: the held set holds everything unless every array's length agrees with the
     # serving model's directory.
@@ -621,11 +663,14 @@ def _run() -> trial_serve.TrialRun:
     return trial_serve.TrialRun(setup, "", None, clock=lambda: 0.0)
 
 
-def _model(world: World, check: Check | None = None) -> Any:
+def _model(world: World, check: Check | None = None, read: Any = None) -> Any:
+    """A serving model; ``read``: the check of its model at the earlier levels (none: C reads
+    the served one's A)."""
     ids = tuple(f"29{k:05d}" for k in range(len(world.states)))
     return SimpleNamespace(
         adjust_check=world.check() if check is None else check,
         directory=SimpleNamespace(district_ids=ids),
+        earlier_model=None if read is None else SimpleNamespace(adjust_check=read),
     )
 
 
@@ -637,9 +682,9 @@ def test_the_held_set_is_computed_once_per_fit_model_directory_and_check(
     calls: list[int] = []
     real = trial_serve.held_of
 
-    def counted(*args: Any) -> trial_serve.Held:
+    def counted(*args: Any, **named: Any) -> trial_serve.Held:
         calls.append(1)
-        return real(*args)
+        return real(*args, **named)
 
     monkeypatch.setattr(trial_serve, "held_of", counted)
     run = _run()
@@ -673,9 +718,9 @@ def test_a_new_check_object_recomputes_the_held_set_even_at_a_reused_id(
     calls: list[int] = []
     real = trial_serve.held_of
 
-    def counted(*args: Any) -> trial_serve.Held:
+    def counted(*args: Any, **named: Any) -> trial_serve.Held:
         calls.append(1)
-        return real(*args)
+        return real(*args, **named)
 
     monkeypatch.setattr(trial_serve, "held_of", counted)
     run = _run()

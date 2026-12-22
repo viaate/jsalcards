@@ -50,6 +50,8 @@ class Item:
     morning: float | None
     """The phase C was made with (the C file's: the paired file's own, not the issue's), or
     ``None`` where C was A (a file made before the evening phase): such a row enters no fit."""
+    a_read: float
+    """The A that C read (the C file's ``a_read``): what the fit reads, never the row's ``a``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +146,9 @@ def items_of(
                 a=r.a / 100,
                 c=r.c / 100,
             )
-            found.append(Item(row, r.snow / 100, r.ice / 1000, float(r.warning), morning))
+            found.append(
+                Item(row, r.snow / 100, r.ice / 1000, float(r.warning), morning, r.a_read / 100)
+            )
     return found
 
 
@@ -209,7 +213,7 @@ def fits_to_add(  # noqa: PLR0913, PLR0917 - the model, the rows, the evaluation
         part = [it for it in labeled if it.row.day <= day]
         rows = trial.Rows(
             key=tuple(trial.key_of(it.row.state, it.row.day) for it in part),
-            a=np.array([it.row.a for it in part]),
+            a=np.array([it.a_read for it in part]),  # the A that C reads, never A as published
             snow=np.array([it.snow for it in part]),
             ice=np.array([it.ice for it in part]),
             warning=np.array([it.warning for it in part]),
