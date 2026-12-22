@@ -346,25 +346,16 @@ final class MapFeed: ObservableObject {
         days.ask()
     }
 
-    /// The first reads have ended once My School has left its shapes; with no school picked, once there is
-    /// a closings file.
+    /// Whether the first reads have ended is the live school's own word, since My School may be told from the
+    /// phone's copies before they have; with no school picked, they have once there is a closings file.
     private func toSay() -> Said {
-        guard let shown = school?.model else {
+        guard let reads = school, let shown = reads.model else {
             return Said(settled: closings != nil, nothing: false)
         }
-        var nothing: Bool = false
-        // With no live file had, My School may draw something else than the first reads' end: only its own
-        // word that the data cannot be reached, or the time both reads may take, says that they have ended.
-        var isOver: Bool = closings != nil || predictions != nil || before.untilSaid(at: MapFeed.moment()) == 0
-        switch shown.lead {
-        case .nothing:
-            nothing = true
-        case .cantReach:
-            isOver = true
-        case .posted, .chance, .other, .loading, .held:
-            break
+        guard case .nothing = shown.lead else {
+            return Said(settled: reads.settled, nothing: false)
         }
-        return Said(settled: isOver && shown.lead != MySchoolModel.Lead.loading, nothing: nothing)
+        return Said(settled: reads.settled, nothing: true)
     }
 
     private func files() -> SchoolPageInput {

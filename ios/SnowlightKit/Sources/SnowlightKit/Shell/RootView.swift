@@ -320,7 +320,7 @@ public struct RootView: View {
 
     /// What the live school's reads have brought, as the game is told it; nil with no school.
     private var gameReads: CallItReads? {
-        guard let shown = live.model else {
+        guard live.model != nil else {
             return nil
         }
         return CallItReads(
@@ -328,7 +328,7 @@ public struct RootView: View {
             predictions: live.predictions,
             season: live.season,
             record: live.record,
-            settled: shown.lead != MySchoolModel.Lead.loading
+            settled: live.settled
         )
     }
 
@@ -392,6 +392,9 @@ public struct RootView: View {
         days.see(schools.chosen)
         live.seek(schools.chosen.lost)
         live.show(RootView.readsLive ? schools.chosen.home : nil)
+        if RootView.readsLive {
+            live.saved(schools.chosen.all)
+        }
         showCountry()
     }
 

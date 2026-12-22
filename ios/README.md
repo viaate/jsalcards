@@ -2046,7 +2046,8 @@ could do, so:
 
 **While the chance is on its way.** With the closings file read and no row in it for the day, a page that waits only for the
 predictions file has the school's name, how new the closings file is, and a shape where the number goes. It does not
-say that nothing is posted: that is said by the page that follows.
+say "Not posted yet" (lead ruling R40): on a day with no chance those words would be taken back seconds
+later by the page that follows, which says that nothing is on file.
 
 **The predictions file, the tags and the roots.** The largest of the files (8.9 MB, 739 KB as sent, on Dec 22, 2026)
 is kept whole, read and written off the main thread.

@@ -31,14 +31,14 @@ struct WaitingDay: View {
     var body: some View {
         if let header = model.header {
             VStack(alignment: .leading, spacing: 0) {
-                SchoolHeader(header: header)
+                SchoolHeader(header: header, share: nil)
                 // One column, so the gap over it is over its first line alone.
                 VStack(alignment: .leading, spacing: 0) {
                     if let line = cantReach {
                         CantReachLine(line: line)
-                    } else if let update = model.update {
+                    } else if let freshness = model.freshness {
                         NumberBones()
-                        UpdateLine(line: update)
+                        UpdateLine(line: freshness)
                     } else {
                         NextBones()
                     }

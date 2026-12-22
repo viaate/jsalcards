@@ -848,6 +848,9 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(world.step.model?.lead, .loading)
         XCTAssertEqual(name(world), "Synthetic Middle School B")
         XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:36 AM")
+        // The closings file has no row for the day and is live, and still "Not posted yet" waits (lead ruling
+        // R40): the page that follows may have no chance to say it under.
+        XCTAssertNil(world.step.model?.posting)
         XCTAssertNil(world.step.model?.callout)
         XCTAssertNil(world.step.model?.season)
         // Twenty minutes after 11:36:02 is 11:56:02, 2 s into this launch.

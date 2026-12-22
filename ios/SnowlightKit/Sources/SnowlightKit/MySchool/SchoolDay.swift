@@ -27,10 +27,8 @@ struct SchoolDay: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 6)
             }
-            if loading {
-                LoadingBones()
-            } else if let line = cantReach {
-                CantReachLine(line: line)
+            if loading || cantReach != nil {
+                WaitingDay(model: model)
             } else {
                 if let header = model.header {
                     SchoolHeader(header: header, share: model.share)

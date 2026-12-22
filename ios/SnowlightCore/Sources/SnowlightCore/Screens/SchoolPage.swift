@@ -46,13 +46,13 @@ public struct SchoolPageInput: Sendable {
             if case .posted = early.lead {
                 return early
             }
-            return model
+            return waitingModel(record, settled: false, read: early)
         case .nothing:
-            return files.saysNothing ? model : mySchoolModel(settled: false)
+            return files.saysNothing ? model : waitingModel(record, settled: false)
         case .cantReach:
             // Its record of the new directory is on its way.
             let isStale = files.closings.map { !sameStamp($0.directory, record.directory) } ?? false
-            return isStale && !isOut ? mySchoolModel(settled: false) : model
+            return waitingModel(record, settled: !isStale || isOut)
         case .posted, .chance, .other, .held:
             return model
         }
@@ -94,7 +94,7 @@ public func schoolPage(_ school: HomeSchool, row: PickRow?, record: SchoolRecord
         let name = row?.whole ?? schools.said(of: school).flatMap { PickLines.kept($0.name) }
         return SchoolPage(school: school, model: nil, lost: [PickLines.noLongerListed(name)], row: nil, offers: MapCardOffers(nil, in: schools), nextChange: nil)
     }
-    let model = record.map { input.model(of: $0, isOut: isOut) } ?? mySchoolModel(settled: isOut)
+    let model = record.map { input.model(of: $0, isOut: isOut) } ?? waitingModel(nil, settled: isOut)
     let known = record.flatMap { PickLines.row($0, at: row?.spot) } ?? row ?? schools.row(of: school)
     return SchoolPage(
         school: school,

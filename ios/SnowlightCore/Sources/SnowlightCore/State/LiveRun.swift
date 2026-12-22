@@ -1045,13 +1045,7 @@ public struct LiveRun {
         guard page.update != nil, KeptRules.mayLead(page.lead, settled: hold.settled(at: now), closings: closings != nil) else {
             return nil
         }
-        // The Why page says "Not posted yet" where a closings file is had: not from a copy.
-        guard closings != nil, page.lead == MySchoolModel.Lead.chance else {
-            return page
-        }
-        var without = hold.input(school: record.index, record: record, viewerZone: viewerZone, at: now, predictions: predictions, zones: zones)
-        without.reads = input.reads
-        return copyModel(page, details: mySchoolModel(without).chance)
+        return page
     }
 
     /// How long until the next step: the first of the next read, a read's timeout, the first

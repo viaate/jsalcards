@@ -171,7 +171,7 @@ public struct CallItReads: Equatable, Sendable {
 /// the first reads have ended without it, that the data cannot be reached.
 public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel {
     return CallItModel(
-        tabs: mySchoolModel(settled: reads.settled).tabs,
+        tabs: waitingModel(nil, settled: reads.settled).tabs,
         callout: nil,
         title: AppWords.callIt,
         flakes: count(book.flakes, CallItLines.flakes),
