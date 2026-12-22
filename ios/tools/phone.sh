@@ -285,7 +285,7 @@ explain() {
     stop "$SIGN_IN"
   fi
   if grep -qiE 'errSecInternalComponent|User interaction is not allowed|keychain is locked|unable to access the keychain' "$log"; then
-    stop "Log in to the Mac at its own screen, and if a box asks to let codesign use a key, type the Mac's password and click Always Allow, then run this again."
+    stop "Log in to the Mac's own desktop (its screen, or Screen Sharing) and run this from Terminal there, not over SSH; if a box asks to let codesign use a key, type the Mac's password and click Always Allow."
   fi
   if grep -qiE 'maximum App ID limit|App ID limit' "$log"; then
     stop "A free Apple Account can make only 10 app identifiers in 7 days: wait a few days, then run this again."
@@ -407,8 +407,10 @@ phone() {
     return 0
   fi
   field() { plutil -extract "$1" raw -o - "$json" 2>/dev/null || true; }
-  local i=0 found=0 away=0 at="" chosen="" platform="" reality="" kind="" tunnel=""
-  while plutil -extract "result.devices.$i" xml1 -o - "$json" >/dev/null 2>&1; do
+  # Whether a device is there is asked as json: Xcode 27.2's list holds nulls, which a property
+  # list cannot, so plutil refuses to write such a device as xml.
+  local i=0 found=0 wired=0 away=0 at="" chosen="" cabled="" platform="" reality="" kind="" tunnel=""
+  while plutil -extract "result.devices.$i" json -o - "$json" >/dev/null 2>&1; do
     at="result.devices.$i"
     i=$((i + 1))
     platform=$(field "$at.hardwareProperties.platform")
@@ -421,15 +423,25 @@ phone() {
     if [ "$tunnel" = unavailable ]; then away=$((away + 1)); continue; fi
     found=$((found + 1))
     chosen=$at
+    if [ "$(field "$at.connectionProperties.transportType")" = wired ]; then
+      wired=$((wired + 1))
+      cabled=$at
+    fi
   done
-  if [ "$i" -eq 0 ] && ! plutil -extract result.devices xml1 -o - "$json" >/dev/null 2>&1; then
+  if [ "$i" -eq 0 ] && ! plutil -extract result.devices json -o - "$json" >/dev/null 2>&1; then
     stop "Xcode's list of devices could not be read: ask the lead (xcrun devicectl list devices on the Mac shows it)."
   fi
   if [ "$found" -eq 0 ]; then
     stop "$PLUG_IN"
   fi
-  if [ "$found" -gt 1 ]; then
-    stop "More than one iPhone is connected to this Mac: unplug the others (or turn off their Wi-Fi) so only the one to install on is left, then run this again."
+  # The phone on the cable is the one meant; another that this Mac knows may answer over Wi-Fi.
+  if [ "$wired" -gt 1 ]; then
+    stop "More than one iPhone is plugged into this Mac: unplug the others so only the one to install on is left, then run this again."
+  fi
+  if [ "$wired" -eq 1 ]; then
+    chosen=$cabled
+  elif [ "$found" -gt 1 ]; then
+    stop "This Mac reaches more than one iPhone over Wi-Fi and none by cable: plug the one to install on into the Mac, unlock it, then run this again."
   fi
   UDID=$(field "$chosen.hardwareProperties.udid")
   DEVICE_ID=$(field "$chosen.identifier")
