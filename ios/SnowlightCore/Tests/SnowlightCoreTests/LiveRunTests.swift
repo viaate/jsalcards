@@ -609,6 +609,28 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.step.model?.lead, .chance)
     }
 
+    /// Two servers of the site, one behind the other, answer in turn while the live files are of
+    /// both editions: the list is read less and less often all the same, never in a loop.
+    func testTwoEditionsServedInTurnAreNotReadInALoop() throws {
+        let world = try closedWorld()
+        var next = try tour("tour-closed", "closings")
+        next["directory"] = LiveRunTests.nextEdition
+        world.replies["closings"] = Reply(after: 0, says: .file(bytes(next)))
+        world.run.show(try school("000000000002"))
+        world.run.front(true)
+        var edition = LiveRunTests.edition
+        for minute: Int64 in 1...600 {
+            edition = minute % 2 == 0 ? LiveRunTests.edition : LiveRunTests.nextEdition
+            world.replies["list"] = Reply(after: 10, says: .file(list(edition)))
+            world.replies["index"] = Reply(after: 10, says: .file(index(edition)))
+            world.replies["shard 000000000002"] = Reply(after: 10, says: .file(shard(edition)))
+            world.run(until: minute * 6_000)
+        }
+        XCTAssertNotNil(world.run.record)
+        XCTAssertLessThanOrEqual(world.times("list again").count, 14)
+        XCTAssertGreaterThanOrEqual(world.times("list again").count, 6)
+    }
+
     /// The three reads of the record must be of one directory: a deploy between two of them
     /// starts the try again from the list.
     func testADeployBetweenTheRecordsReads() throws {

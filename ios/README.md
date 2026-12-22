@@ -160,7 +160,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 269 today: 268 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 270 today: 269 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
@@ -1266,7 +1266,10 @@ had at once on coming back to the front, which the page leaves to its next poll.
 Combine and Network and run against the real live files and a local copy of the site's own staged
 data (Dec 22, 2026): all 118,211 schools of the 462 shards read back at their own places with a
 shown name, and 40 schools picked one after another each showed their day within 1.2 s in a debug
-build. What only the Mac proves: that the same files and the root view compile against the iOS
+build. The live host answered the tags of the files held with 304s. That day's predictions file
+is 8.7 MB, twice the size step 3 measured: read in 0.2 s in a release build on Linux, about 80 MB
+held in memory while it is shown and as much again while the next one is read. What only the Mac
+proves: that the same files and the root view compile against the iOS
 SDK. What only a phone proves: the path monitor and the return from the background.
 
 ## The live files and the phone's clocks (route step 3)
@@ -1663,7 +1666,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 269 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 270 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

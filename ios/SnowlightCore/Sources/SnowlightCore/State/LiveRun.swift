@@ -372,6 +372,11 @@ public struct LiveRun {
     /// A try for the record brought nothing: the next one starts from the list again.
     private mutating func recordFailed(at now: LiveMoment) {
         recordTried = true
+        waitForRecord(at: now)
+    }
+
+    /// The wait before the next try, twice as long each time; it starts from the list again.
+    private mutating func waitForRecord(at now: LiveMoment) {
         list = nil
         index = nil
         let first = recordHeld == nil ? LiveRun.recordWait : LiveRun.editionWait
@@ -416,12 +421,18 @@ public struct LiveRun {
                 recordGone(at: now)
                 return
             }
+            if recordHeld == nil {
+                recordFailures = 0
+            }
             recordHeld = record
             gone = false
             recordTried = true
-            recordFailures = 0
             recordNext = nil
-            lookForEdition()
+            if !lookForEdition(), stale {
+                // Read again for every directory a live file is of, and one is still another:
+                // wait, so two editions served in turn are never read in a loop.
+                waitForRecord(at: now)
+            }
         default:
             recordFailed(at: now)
         }
@@ -441,22 +452,31 @@ public struct LiveRun {
     }
 
     /// Whether a live file held is of another directory than the record's: then the list is
-    /// read again, at once for a directory it was not yet read again for.
-    private mutating func lookForEdition() {
+    /// read again, at once (and true) for a directory it was not yet read again for.
+    @discardableResult
+    private mutating func lookForEdition() -> Bool {
         guard let held = recordHeld else {
-            return
+            return false
         }
         let others = [hold.closings?.directory, hold.predictions?.directory]
             .compactMap { $0 }
             .filter { !sameStamp($0, held.directory) }
         stale = !others.isEmpty
-        if others.contains(where: { !staleFor.contains($0) }) {
-            staleFor = others
-            list = nil
-            index = nil
+        guard stale else {
+            staleFor = []
             recordFailures = 0
-            recordNext = nil
+            return false
         }
+        let untried = others.filter { !staleFor.contains($0) }
+        guard !untried.isEmpty else {
+            return false
+        }
+        staleFor += untried
+        list = nil
+        index = nil
+        recordFailures = 0
+        recordNext = nil
+        return true
     }
 
     /// The next read for the record of `wanted`; nil while none is wanted.
