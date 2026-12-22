@@ -102,6 +102,9 @@ public struct MySchoolModel: Equatable, Sendable {
     /// The season card; nil where the site's panel has no season line, and where the chance
     /// leads, since the approved chance page draws none (held: `HeldPart.season`).
     public let season: Season?
+    /// The school's phone and address, at the page's foot (lead R39): each where the directory gives it;
+    /// empty where the lead draws no header.
+    public internal(set) var facts: [Fact] = []
     /// "Not posted yet": where the chance leads and a live closings file of the school's own
     /// directory has no row for its day. Nil wherever that is not known.
     public internal(set) var posting: ShownText? = nil
@@ -111,6 +114,9 @@ public struct MySchoolModel: Equatable, Sendable {
     /// school, but under the chance where that leads (`freshness`). Nil with no reads (a fixture as
     /// it is), no closings file, no viewer's clock or a stamp the site's line refuses.
     public let update: ShownText?
+    /// What the share button at the page's top hands over (lead R39); nil where the lead draws no header.
+    /// It is drawn nowhere on the page, so its words are none of the page's (Words/ShareLines.swift).
+    public internal(set) var share: SchoolShare? = nil
     /// Which of the draft's rests the panel takes.
     public let rest: PanelRest
     /// Every site line, note part or name part the screen does not draw.
@@ -146,6 +152,21 @@ public struct MySchoolModel: Equatable, Sendable {
         /// The night, the alert, the cold and the why (Screens/ChanceDetails.swift), where the
         /// chance leads; nil beside a status.
         public internal(set) var details: ChanceDetails? = nil
+    }
+
+    /// A fact of the school under its day, as the site has it under its panel.
+    public struct Fact: Equatable, Sendable {
+        public let kind: FactKind
+        /// "Phone", "Address".
+        public let title: ShownText
+        /// "(404) 555-0100"; "12 Sample St", "Sampleton, GA 00501".
+        public let lines: [ShownText]
+    }
+
+    /// Which fact it is; the phone's comes with the call a tap asks iOS for.
+    public enum FactKind: Equatable, Sendable {
+        case phone(SchoolCall)
+        case address
     }
 
     /// The callout over the marker: the school's name, as the header gives it, and its chip:
@@ -634,8 +655,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         chanceCard: chanceCard,
         cards: cards,
         season: season,
+        facts: ShareLines.facts(record),
         posting: posting,
         update: update,
+        share: ShareLines.share(input, lines: lines, chance: told),
         rest: rest,
         held: held,
         // The line is shown again when it stops calling the file live, where it is handed.

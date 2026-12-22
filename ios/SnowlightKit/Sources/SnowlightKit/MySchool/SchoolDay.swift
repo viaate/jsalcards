@@ -33,7 +33,7 @@ struct SchoolDay: View {
                 CantReachLine(line: line)
             } else {
                 if let header = model.header {
-                    SchoolHeader(header: header)
+                    SchoolHeader(header: header, share: model.share)
                 }
                 ForEach(model.bands.indices, id: \.self) { index in
                     OtherDayBand(band: model.bands[index])
@@ -50,6 +50,9 @@ struct SchoolDay: View {
                 if hasCards {
                     cards
                         .padding(.top, CGFloat(Bands.length(cardGap)))
+                }
+                if !model.facts.isEmpty {
+                    SchoolFacts(facts: model.facts)
                 }
                 // Where the chance leads, the line stands under it instead (ChanceBlock).
                 if let update = model.update, model.leadingChance == nil {

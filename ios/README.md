@@ -70,7 +70,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    files, settings; but the clocks and the zone in `Net/DeviceClock.swift`, rule 4, and the
    settings store in `Shell/WindowStyle.swift` and `Shell/SchoolStore.swift`, which hand it
    whole to SnowlightCore; and the app's own page in iOS Settings, whose address
-   `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`). SnowlightCore's public surface holds no text at all but two things:
+   `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`). The share sheet is
+   opened by `Shell/Shown.swift` alone, over the one text SnowlightCore made for it (`view.share`). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
    person typed into search (`SearchQuery.typed`, reachable in a view only as the binding
    `$query.typed`). So SnowlightCore hands a view no other text; what the system itself
@@ -127,7 +128,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    read: where it names others, by the repository variables the guard does not see, the app
    reads those from its next read on. It takes one only where the site's own rule for a root does
    (`liveRootOf`: https, a folder, no query, fragment or credentials), and only in its plainest
-   form; `core.address` holds that no other text becomes a root.
+   form; `core.address` holds that no other text becomes a root. Two addresses the app reads nothing from
+   are made in `Files/SchoolLink.swift`: the site's link to a school, which is only ever text, for the
+   share sheet, and the call to a school's phone, which iOS opens after a tap (`core.link`: each in one
+   form, from an id the site's check takes or ten digits; no other text of the app calls or mails).
    Each read is one GET with no body, from one ephemeral session with no cache, cookie
    store or credential store, no cookie sent or accepted and every redirect refused; with a
    User-Agent (`Snowlight`) and an Accept-Language (`en`) of its own in place of the system's,
@@ -191,7 +195,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 462 today: 461 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 467 today: 466 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 32 today, since they run on the `ui` job only). A test asks
@@ -426,6 +430,8 @@ left and the top:
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
 | `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
 | `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick` | a line of the country under the short panel; the wordmark; the panel's words |
+| `light-myschool-facts` (the `map` job: the school's phone and address) | `light-myschool-closed`'s points; across y 67% from x 62% to 95%, and y 77% from x 13% to 40% | as on `-closed`; some point of each at least 60 from `sheet`: the phone's number, and the address's second line |
+| every `<look>-myschool-*` with the school's name but `-ax5`, on the iPhone | 87%, 34% (32% with details or a note, 38% under the chance) | the round share button's `fill` within 8 |
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words |
 | `light-map-card` (the `map` job: a tapped school's card) | 10%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8; the ring round the school's light, in ink, at least 150 from the map |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
@@ -647,7 +653,7 @@ has nothing. So in this room My School has no tab bar and Continue is in the bar
 country behind Pick has the whole height it has on a Duo. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
 
-**How it differs from the drawings.** Share, the weather, the crests and the snowfall are not in the
+**How it differs from the drawings.** The weather, the crests and the snowfall are not in the
 app yet on any phone, nor the layers button; the map's two round buttons stand on the map beside the
 side controls, as on the closed Duo, not among them; the drawing's Continue stands 24 pt from the
 display's foot, and the app's where the system puts it; and the saved schools on the Map tab have no
@@ -943,8 +949,7 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
   tour's override: 6:55, or 4:15 for tomorrow), the scroll edge effect above the tab bar
   (a faint neutral grey over the panel near the bar), the home indicator (never in a
   simulator picture); on the closed Duo the system's side column, icons only. The panel is
-  our own scroll view, not a system sheet, and does not snap in M1. Share waits for M7 on
-  both shapes.
+  our own scroll view, not a system sheet, and does not snap in M1.
 - **The system's font:** with the whole line's width held to the draft's, the letters of the
   system's font still sit a little apart from the draft's own (R21 B1, R22 R3-S1).
 - **The closed Duo's width:** the simulator's closed Duo is 466 pt wide (382 pt of content),
@@ -955,8 +960,8 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
 
 The draft's own glyphs, never system symbols, for the four tabs (filled when chosen, line
 when not) and the clock beside Posted: 9 files in `SnowlightKit/Glyphs.xcassets`, each the
-draft's SVG flattened to one filled path, template images that keep their vectors. Share is
-left out until M7, and search keeps the system's magnifier.
+draft's SVG flattened to one filled path, template images that keep their vectors. Search
+keeps the system's magnifier, and the share button has Apple's own drawing, which the draft's is after.
 
 | Asset | File | `viewBox` | sha256 starts |
 |---|---|---|---|
@@ -1139,7 +1144,7 @@ How it differs from the drawing: no "Bus hour" (no bus time is known; the chart 
 the site's does); no "Nights like this" (the site says it from its standing file, which the app
 does not read) and in its place on the Why page the sum itself; the forecast's time is never said
 (the owner's ruling, Nov 1); the site's words for the snow and the alert in place of the draft's
-("Snow", "Winter storm warning"); no share button and no school badge, as everywhere yet; Apple's
+("Snow", "Winter storm warning"); no school badge, as everywhere yet; Apple's
 symbols in place of the draft's small drawings. How it differs from the site: the district is
 named whole, as the app's header names it; districts next door are counted, not named; and a
 night-before outlook's line, which the pipeline has switched off, would leave the why out.
@@ -1166,6 +1171,29 @@ from any closings file of the right directory, however old. `MySchoolModel` hold
 `posting` and `update`, and `freshness` joins them (`MySchoolPostingTests`, and a sweep over
 `school-chance`'s cases). The pictures of the chance are taken with their files just read (`-tour.read
 live`), so that they show the line.
+
+### Share, and the school's phone and address (lead R39)
+
+**The share button.** At the end of the page's top row, as every drawing has it (36 round on the card's
+color, 44 for a finger). It opens iOS's own share sheet over one text: what the site's share card says of
+the school's day, then the site's link to it. "Synthetic Middle School B: Closed today · Tuesday, Jan 12.
+As of 6:50 AM ET. https://snowlightmap.com/?school=..." The words are the site's, whole
+(`Words/ShareLines.swift`, held to it letter for letter by `school-share`): each day by its date, and when
+the older of the files it comes from was made, so a message read tomorrow is not wrong. Where the site
+offers no card, since nothing is said of the school's day, the link goes alone; so it does where this
+phone and the school have no clock the app can name. It is one text and not a link with a note, for two
+reasons: every app a person may pick then gets both, and the sheet asks no server for a picture of the
+link. The app sends nothing itself and is told nothing of what was picked. None of it is drawn on the page,
+so the words files do not hold it. The link opens the site: a free Apple account cannot have a link open
+the app.
+
+**Phone and address.** At the page's foot, over the update line, in the chance's own row style
+(`MySchool/SchoolFacts.swift`; no drawing has them): two of the facts the site has under its panel, each
+only where the directory gives it, the phone first. A tap on the phone has iOS ask, and then call; a number
+that is not ten digits gives no row. Both come from the school's record, so nothing more is read.
+
+Held by `SchoolShareTests` and, on the screen, by `light-myschool-facts` (`tour-facts`: `tour-closed` with
+both), taken in the `map` job, the shortest.
 
 ### The first read, can't reach and the update line (route step 8)
 
@@ -2160,6 +2188,7 @@ shape.
 | `newer` (route, 1c) | `newerClosings`, `newerPredictions` (pairs of stamped files), the pace (`LIVE_POLL_MS`, `LIVE_READ_TIMEOUT_MS`, `LIVE_SIDE_POLL_MS`, `PREDICTIONS_READ_TIMEOUT_MS`, `SEASON_READ_MS`), and `turnTimer`'s wait (the site's own timer, `setTimeout` a stand-in that notes the wait) | 85 |
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
 | `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`) | 108 |
+| `school-share` (lead R39) | the text of the site's own share card (`app/share-card.ts` `cardModel`, `copy-share.ts` `alt`) for the panel as `school-chance` restates it, `factsOf`'s address and phone, `format.phone`, and the link (`state/url.ts` `shareHref` at `pages/render.ts` `SITE`), over the tour's My School fixtures and nine changed ones, five viewers and a day of moments | 341 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
 | `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, the run before at eight distances, days a day ahead, and six days whose alert is over | 403 |
 
@@ -2198,11 +2227,11 @@ route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
 each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-chance` 40,000,
-`school-states` 60,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `search`
+`school-states` 60,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (19 today, raised by the map's taps) and
+the app's rules version (20 today, raised by what the share button says) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -2419,6 +2448,8 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/SiteFormat.swift` | `format.number`, `clock`, `time`, `day`, `dayWithYear`, `liveAt`, `updatedAt`, `offline`, `posted`, `statusOn`, `delay`, `dismissal`, `chance`, `grades` (`copy-format.ts`); `weekday`, `chanceOn`, `chanceNumber`, `delayInstead` (`copy-chance.ts`); `dotted` | `ClockAndTimeTests`, `DaysTests`, `StampsTests`, `StatusOnTests`, `ShiftTests`, `ChanceWordsTests`, `GradesTests` |
 | `Words/DetailsWords.swift` | `detailsFormat.said` (`copy-details.ts`) | `DetailsWordsTests` |
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
+| `Words/ShareLines.swift` (lead R39) | the share card's text (`copy-share.ts` `alt`, `asOf`, `cardDay`; `app/share-card.ts` `cardModel`; `app/share-offer.ts`) and the panel's address and phone (`app/school.ts` `factsOf`) | `SchoolShareTests` |
+| `Files/SchoolLink.swift` (lead R39) | the site's link to a school (`state/url.ts` `shareHref`) and the call to its phone | `SchoolShareTests` |
 | `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:227-249`), the pace (`:179`, `:212`, `:257`, `:606`), `turnTimer`'s wait (`data/live.ts:1150-1202`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:268-288`, `:338-415`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:386-392`; `closingsReader`'s `renew`, `:574-581`), while the predictions file keeps its own five-minute gate (`app/school.ts:1256-1272`, `data/live.ts:715-719`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1301-1303`) | `LiveScheduleTests` |
 | `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1124-1134`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyTurn` and `earlier` (`app/school.ts:603-622`), and the panel's next turn (`app/school.ts:1181-1182`) | `MySchoolChanceTests`, `MySchoolClockTests` |
 | `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings | `ChanceHeroTests` |

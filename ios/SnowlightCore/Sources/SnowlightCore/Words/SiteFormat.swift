@@ -92,6 +92,17 @@ enum SiteFormat {
         return clockString(minute / 60, minute % 60)
     }
 
+    /// A telephone number from its ten digits: "(404) 555-0100" (`phone`). It throws for anything else.
+    static func phone(_ digits: String) throws -> ShownText {
+        guard isTenDigits(digits) else {
+            throw SiteRefusal()
+        }
+        let area = digits.prefix(3)
+        let last = digits.suffix(4)
+        let middle = digits.dropFirst(3).prefix(3)
+        return ShownText("(\(area))\(noBreakSpace)\(middle)-\(last)")
+    }
+
     /// An instant as a time of day on a zone's clock: "6:42 AM" (`time`). It throws for a
     /// clock not known.
     static func time(_ instant: Int64, zone: String) throws -> ShownText {

@@ -52,6 +52,9 @@ final class SiteWordsTests: XCTestCase {
             (SiteWords.navLive, ["nav", "live"]),
             (SiteWords.detailPosted, ["detail", "posted"]),
             (SiteWords.detailConfirmed, ["detail", "confirmed"]),
+            (SiteWords.detailPhone, ["detail", "phone"]),
+            (SiteWords.detailAddress, ["detail", "address"]),
+            (SiteWords.share, ["actions", "share"]),
         ]
         for (word, path) in words {
             XCTAssertEqual(word.drawnString, try siteCopy(path), "copy.\(path.joined(separator: "."))")

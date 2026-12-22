@@ -117,6 +117,12 @@ enum SiteWords {
     static let detailPosted = ShownText("Posted")
     /// `copy.detail.confirmed`
     static let detailConfirmed = ShownText("Confirmed by our team")
+    /// `copy.detail.phone`
+    static let detailPhone = ShownText("Phone")
+    /// `copy.detail.address`
+    static let detailAddress = ShownText("Address")
+    /// `copy.actions.share`
+    static let share = ShownText("Share")
 
     /// `chanceCopy.noSchool` (copy-chance.ts)
     static let chanceNoSchool = ShownText("Chance of no school")

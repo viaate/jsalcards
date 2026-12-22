@@ -2,9 +2,8 @@
 // (design/app/premium/d3t/myschool-closed-light.html and its details form), band for band.
 // Each length is a band of SnowlightCore's Bands.swift, each color a token or a line of its
 // Shadows.swift, each word a ShownText of the screen's model (MySchoolModel). The parts the
-// app cannot draw yet are left out, each as the lead ruled it (M1 section 3): the map
-// picture, the snowfall, the weather, the crests, the share button, the chance card and the
-// season card's strip.
+// app cannot draw yet are left out, each as the lead ruled it (M1 section 3): the snowfall, the
+// weather, the crests and the season card's strip.
 //
 // The screen is laid out from the room the window gives and nothing about the device
 // (README rule 10). From that room, the kept Outside screen choice and the width class,

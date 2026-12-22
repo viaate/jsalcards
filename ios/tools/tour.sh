@@ -402,6 +402,9 @@ if [ "$TOUR_SET" = map ]; then
       FAILED=1
     fi
   done
+  # The school's phone and address at the foot of its page (lead R39), on tour-closed with both, its files
+  # just read, so the update line stands under them. Taken here because this list is the shortest.
+  shoot light light-myschool-facts myschool diff -tour.fixture tour-facts -tour.read live
   # -tour.row shown: the app then takes this iPhone for a phone with an outside screen, whose Pick has
   # Continue in the system's own bar, as the Duo's.
   shoot light light-myschool-open-first myschool diff -tour.pick first -tour.room open -tour.row shown -tour.lights storm

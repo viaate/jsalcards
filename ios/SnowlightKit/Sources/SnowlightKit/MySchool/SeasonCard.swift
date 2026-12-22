@@ -87,12 +87,14 @@ struct PanelCard: ViewModifier {
 }
 
 /// The card's ground, `fill` or the glass panel's denser layer, and the shadow drawn inside its top edge in the look given.
-private struct CardGround: View {
+struct CardGround: View {
     let look: ResolvedAppearance
     let onGlass: Bool
+    /// The round share button's is half its side.
+    var radius: CGFloat = CGFloat(Bands.length(Band.cardRadius))
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.cardRadius)), style: RoundedCornerStyle.circular)
+        let shape = RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
         let inner: [DrawnShadow] = DrawnShadow.layers(Shadows.card(in: look)).filter { layer in layer.inset }
         ZStack {
             shape.fill(Color.panelFill(onGlass: onGlass))

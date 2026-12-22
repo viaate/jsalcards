@@ -3058,6 +3058,107 @@ const FAMILIES = [
     },
   },
   {
+    // What the share button hands over and the school's phone and address (lead R39): the site's own
+    // share card for the panel as watchSchool shows it (watchedPanel), its text alone (app/share-card.ts
+    // `cardModel`, copy-share.ts `alt`), over the tour fixtures, each at its own moment and over a sweep
+    // of days and viewers, and over changed copies of some: a campus, a private school, a file of the
+    // night before, another directory's, no predictions file and one made before the closings file; the
+    // facts under the panel; the phone's form; and the link the site shares. The kinds of case:
+    // ["variant", key, path, changes]: as school-states names one;
+    // ["answer", index, text]: every distinct text once, null where the site offers no card;
+    // ["case", variant, now, viewer, answer];
+    // ["facts", row, [[label, lines, href], ...]]: the panel's Address and Phone facts for a details
+    //   row, in the site's order;
+    // ["phone", digits, format.phone(digits)]; ["link", id, the site's link to the school].
+    family: 'school-share',
+    minCases: 120,
+    maxBytes: 60_000,
+    modules: [...WATCH_MODULES, 'app/share-card.ts', 'copy.ts', 'copy-format.ts', 'state/url.ts', 'pages/render.ts'],
+    cases: (site) => {
+      const { cardModel } = site['app/share-card.ts'];
+      const { copy } = site['copy.ts'];
+      const { format } = site['copy-format.ts'];
+      const { shareHref } = site['state/url.ts'];
+      const { SITE } = site['pages/render.ts'];
+      restatedWatch();
+      const at = (text) => Date.parse(text);
+      const linkOf = (id) => shareHref(`${SITE}/`, { selection: { kind: 'school', id }, view: null });
+      const FIXTURES = [
+        'tour-closed', 'tour-details', 'tour-tomorrow', 'tour-delayed', 'tour-remote', 'tour-early', 'tour-nothing', 'tour-beside', 'tour-days',
+        'tour-evening', 'tour-early-posted', 'tour-note', 'tour-season', 'tour-chance', 'tour-chance-no-delay', 'tour-night', 'tour-calm',
+      ];
+      const variants = new Map(FIXTURES.map((key) => [key, { base: key, changes: [] }]));
+      const variant = (key, base, changes) => variants.set(key, { base, changes });
+      const ROW = ['record', 'row'];
+      variant('campus', 'tour-closed', [[[...ROW, 1], 'Synthetic Middle School B - North Campus']]);
+      variant('campus-chance', 'tour-chance', [[[...ROW, 1], 'Synthetic Middle School B - North Campus']]);
+      variant('full-stop', 'tour-closed', [[[...ROW, 1], 'Synthetic School No. 2.']]);
+      const PRIVATE = [[[...ROW, 0], '0000000A'], [[...ROW, 1], 'Synthetic Private School E'], [[...ROW, 2], 1], [[...ROW, 3], null], [[...ROW, 4], null], [[...ROW, 5], null], [['school'], 4]];
+      variant('private', 'tour-chance', PRIVATE);
+      variant('night-before', 'tour-delayed', [[['closings', 'generated_at'], '2027-01-12T03:20:00Z']]);
+      variant('another-directory', 'tour-closed', [[['closings', 'directory', 'generated_on'], '2026-10-01']]);
+      variant('no-chances', 'tour-chance', [[['predictions'], null]]);
+      variant('status-first', 'tour-beside', [[['closings', 'generated_at'], '2027-01-12T11:40:00Z'], [['predictions', 'generated_at'], '2027-01-12T11:45:00Z']]);
+      variant('chance-first', 'tour-beside', [[['closings', 'generated_at'], '2027-01-12T11:50:00Z'], [['predictions', 'generated_at'], '2027-01-12T11:30:00Z']]);
+
+      const answers = answerTable();
+      const caseLines = [];
+      let offered = 0;
+      const one = (key, now, viewer) => {
+        const { base, changes } = variants.get(key);
+        const file = withChanges(tourFixture(base), changes);
+        const { closings, view } = watchedPanel(site, {
+          closings: file.closings, season: file.season, predictions: file.predictions ?? null, row: file.record.row, school: file.school, now, viewer,
+        });
+        if (closings === null) throw new Stop(EXIT_CANNOT_LOAD, `school-share: the site refuses ${key}'s closings`);
+        const card = cardModel({ view, url: linkOf(view.id), now: new Date(now), timeZone: viewer });
+        if (card !== null) offered += 1;
+        caseLines.push(['case', key, now, viewer, answers.index(card === null ? null : card.alt)]);
+      };
+      const VIEWERS = ['America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Phoenix', 'Pacific/Honolulu'];
+      for (const [key, { base }] of variants) {
+        const own = tourFixture(base);
+        const now = at(own.now);
+        for (const viewer of VIEWERS) one(key, now, viewer);
+        // Two hours, eight and a day on: a file of an hour before, of the day before, and none that says the day.
+        for (const later of [2 * HOUR_MS, 8 * HOUR_MS, DAY_MS]) one(key, now + later, own.viewer_zone);
+      }
+
+      const tourRow = tourFixture('tour-closed').record.row;
+      const rows = [
+        [], [[6, '12 SAMPLE ST'], [7, 'SAMPLETON'], [9, '00000'], [14, '4045550100']], [[6, '12 Sample Street NW'], [7, 'Sampleton'], [14, '4045550100']],
+        [[6, "9 O'SAMPLE RD, STE 4B"], [9, '00000']], [[7, 'ST SAMPLE']], [[7, 'MCSAMPLE'], [9, '00000']], [[9, '00000'], [14, '2125550199']], [[14, '8005550142']],
+      ].map((changes) => {
+        const row = copyOf(tourRow);
+        for (const [column, value] of changes) row[column] = value;
+        return row;
+      });
+      const wanted = new Set([copy.detail.address, copy.detail.phone]);
+      const tour = tourFixture('tour-closed');
+      const facts = rows.map((row) => {
+        const { view } = watchedPanel(site, {
+          closings: tour.closings, season: tour.season, predictions: null, row, school: tour.school, now: at(tour.now), viewer: tour.viewer_zone,
+        });
+        return ['facts', row, view.facts.filter((fact) => wanted.has(fact.label)).map((fact) => [fact.label, fact.lines, fact.href])];
+      });
+      const PHONES = ['4045550100', '0000000000', '404555010', '40455501000', '404-555-0100', ' 4045550100', '4045550100 ', '+14045550100', '404555010x', ''];
+      for (const [, trap] of TEXT_TRAPS) PHONES.push(trap('4045550100'));
+      const phones = [...new Set(PHONES)].map((digits) => ['phone', digits, answer(() => format.phone(digits))]);
+      const links = [tourRow[0], '0000000A', 'A1900000'].map((id) => ['link', id, linkOf(id)]);
+
+      if (offered < 60 || offered === caseLines.length) throw new Stop(EXIT_DIFFERS, `school-share: ${offered} of ${caseLines.length} cases offer a card`);
+      say(`school-share: ${caseLines.length} cases, ${offered} with a card, ${answers.size} distinct texts`);
+      return [
+        ...[...variants].map(([key, { base, changes }]) => ['variant', key, `tour/${base}.json`, changes]),
+        ...answers.lines(),
+        ...caseLines,
+        ...facts,
+        ...phones,
+        ...links,
+      ];
+    },
+  },
+  {
     // Which live file the screen keeps, how often it reads each and when it shows again by
     // the clock (route-to-phone step 1c): the site's own rules and numbers, for the app's
     // LiveSchedule. The kinds of case:

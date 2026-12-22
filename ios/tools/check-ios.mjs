@@ -37,7 +37,11 @@
 //       only a file SnowlightCore named below the site's data folder, each by GET, with no body, cookie, credential,
 //       cache or redirect and only its own headers, each setting written once in its one form
 //       and the request sent as set, the only tag sent the caller's own, of a struct whole that
-//       only that file makes or reads; Net/ logs nothing and each of its files imports only the
+//       only that file makes or reads; the two addresses a person may take out of a school's page,
+//       the site's link to it and the call to its phone, made only in Files/SchoolLink.swift, each in
+//       one form and from a checked id or ten digits, and no other text that calls, writes or mails
+//       anywhere (core.link), and the share sheet opened only by Shell/Shown.swift, over the one text
+//       SnowlightCore made for it (view.share); Net/ logs nothing and each of its files imports only the
 //       modules named for it, none that draws; and the readers are made and started in one
 //       place each, never by the tour (route steps 3 and 11, rules device.clock and net.*);
 //       and in the tests: the clock, the zone, the environment or the network
@@ -764,6 +768,61 @@ const LIVE_ADDRESS_FORMS = [
   },
 ];
 
+/**
+ * (c) The two addresses a person may take out of a school's page (lead R39), and how (rule core.link):
+ * the site's link to the school, text alone, made of an id the site's check takes, and the call to its
+ * phone, one URL made of ten digits. No other text of the app may start a call, a message or a mail.
+ */
+const SCHOOL_LINK = 'ios/SnowlightCore/Sources/SnowlightCore/Files/SchoolLink.swift';
+const SCHOOL_PAGE = 'https://snowlightmap.com/?school=';
+const SCHOOL_CALL = 'tel:+1';
+const FORM_SCHOOL_PAGE = new RegExp(`private\\s+let\\s+schoolPage\\s*=\\s*"${exactly(SCHOOL_PAGE)}"`);
+const FORM_SCHOOL_CALL = new RegExp(`private\\s+let\\s+schoolCall\\s*=\\s*"${exactly(SCHOOL_CALL)}"`);
+const FORM_LINK_MADE = /init\s*\?\s*\(\s*school\s+id\s*:\s*String\s*\)\s*\{\s*guard\s+isSchoolId\s*\(\s*id\s*\)\s*else\s*\{\s*return\s+nil\s*\}\s*text\s*=\s*schoolPage\s*\+\s*id\s*\}/;
+const FORM_CALL_MADE = /init\s*\?\s*\(\s*phone\s+digits\s*:\s*String\s*\)\s*\{\s*guard\s+isTenDigits\s*\(\s*digits\s*\)\s*,\s*let\s+address\s*=\s*URL\s*\(\s*string\s*:\s*schoolCall\s*\+\s*digits\s*\)\s*else\s*\{\s*return\s+nil\s*\}\s*self\s*\.\s*address\s*=\s*address\s*\}/;
+const FORM_TEN_DIGITS = /func\s+isTenDigits\s*\(\s*_\s+text\s*:\s*String\s*\)\s*->\s*Bool\s*\{\s*let\s+units\s*=\s*Array\s*\(\s*text\s*\.\s*utf16\s*\)\s*return\s+units\s*\.\s*count\s*==\s*10\s*&&\s*units\s*\.\s*allSatisfy\s*\{\s*\$0\s*>=\s*0x30\s*&&\s*\$0\s*<=\s*0x39\s*\}\s*\}/;
+/** Its names, each in its forms and as often as it may be, and a change to the clean sample that breaks it. */
+const SCHOOL_LINK_FORMS = [
+  {
+    name: /(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_CALL_MADE], count: [1, 1],
+    what: 'one URL, the call to ten digits (guard isTenDigits(digits), let address = URL(string: schoolCall + digits) else { return nil })',
+    breaks: [
+      ['guard isTenDigits(digits), let address', 'guard let address'],
+      ['URL(string: schoolCall + digits)', 'URL(string: digits)'],
+      ['        text = schoolPage + id\n', '        text = schoolPage + id\n        let page = URL(string: text)\n', "a URL made of the site's link, which something could read"],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])schoolPage(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_SCHOOL_PAGE, FORM_LINK_MADE], count: [2, 2],
+    what: `the site's page, written once (private let schoolPage = "${SCHOOL_PAGE}") and followed only by an id the site's check takes`,
+    breaks: [
+      [`"${SCHOOL_PAGE}"`, '"https://example.com/?school="'],
+      [`"${SCHOOL_PAGE}"`, '"http://snowlightmap.com/?school="'],
+      ['guard isSchoolId(id) else', 'guard !id.isEmpty else'],
+      ['text = schoolPage + id', 'text = schoolPage + id + "&from=app"'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])schoolCall(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_SCHOOL_CALL, FORM_CALL_MADE], count: [2, 2],
+    what: `the call, written once (private let schoolCall = "${SCHOOL_CALL}") and followed only by ten digits`,
+    breaks: [[`"${SCHOOL_CALL}"`, '"telprompt:+1"'], [`"${SCHOOL_CALL}"`, '"sms:+1"']],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])isTenDigits(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_TEN_DIGITS, FORM_CALL_MADE], count: [2, 2],
+    what: 'ten digits and nothing else (units.count == 10 && units.allSatisfy { $0 >= 0x30 && $0 <= 0x39 })',
+    breaks: [['units.count == 10 && ', ''], ['$0 <= 0x39', '$0 <= 0x7A']],
+  },
+];
+/** Text that starts a call, a message or a mail when it is opened. */
+const CONTACT_LITERAL = /^(?:tel|telprompt|sms|mailto|facetime|facetime-audio):/i;
+
+/**
+ * (c) The share sheet (rule view.share): the kit's one file that reads a ShownText's characters opens it,
+ * once, over the text SnowlightCore made for it. No view may hand it anything else, nor open the older one.
+ */
+const FORM_SHARE = /ShareLink\s*\(\s*item\s*:\s*share\s*\.\s*text\s*\.\s*drawnString\s*,\s*subject\s*:\s*share\s*\.\s*title\s*\?\s*\.\s*text\s*\)/;
+const SHARE_NAMES = /(?<![A-Za-z0-9_])(?:ShareLink|SharePreview|UIActivityViewController|UIActivityItemSource|UIActivity|Transferable|shareLink)(?![A-Za-z0-9_])/;
+
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
 
@@ -1410,6 +1469,7 @@ function checkTree(files, banned) {
 
     // (c) Who may read the live files and the site's, the debug tour's files included (rule net.caller).
     if (isViewCode(path) || isTourCode(path)) checkCallers(path, swift, hit);
+    if (isViewCode(path) || isTourCode(path) || path.startsWith(CORE)) checkSharing(path, swift, hit);
 
     if (isViewCode(path)) {
       // (b) No text in quotes in a view; in the names file, names only.
@@ -1595,9 +1655,10 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) hit('core.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'core.device', hit);
-      // (c) Two files of SnowlightCore make addresses, each in its one form.
+      // (c) Three files of SnowlightCore make addresses, each in its own forms.
       if (path === SITE_FILES) checkSiteFiles(path, swift, hit);
       else if (path === LIVE_ADDRESS) checkLiveAddress(path, swift, hit);
+      else if (path === SCHOOL_LINK) checkSchoolLink(path, swift, hit);
       else checkNetwork(path, swift, 'core.network', hit);
       checkUnsafe(path, swift, hit);
       for (const [pattern, what] of CORE_FORMATTER) {
@@ -1825,6 +1886,40 @@ function checkLiveAddress(path, swift, hit) {
   const paths = swift.literals.map((literal) => literal.value).filter((value) => value.endsWith('.json'));
   if (paths.join(' ') !== LIVE_PATHS.join(' ')) hit('core.address', path, 0, `the live files' paths written here (${paths.join(', ')}) are not the three the site reads (${LIVE_PATHS.join(', ')})`);
   checkForms(path, swift, LIVE_ADDRESS_FORMS, [], 'core.address', hit);
+}
+
+/**
+ * (c) Files/SchoolLink.swift: every rule of the network but the site's page and the one call it makes a
+ * URL of (rule core.link, SCHOOL_LINK_FORMS).
+ */
+function checkSchoolLink(path, swift, hit) {
+  for (const [pattern, what] of NETWORK) {
+    if (what === 'a URL made from text') continue;
+    for (const found of matches(swift.code, pattern)) hit('core.network', path, found.line, `the network: ${what}`);
+  }
+  for (const literal of swift.literals) {
+    if (literal.value !== SCHOOL_PAGE && literal.value !== SCHOOL_CALL) {
+      hit('core.link', path, literal.line, `"${literal.value}" is neither the site's page (${SCHOOL_PAGE}) nor the call (${SCHOOL_CALL})`);
+    }
+  }
+  checkForms(path, swift, SCHOOL_LINK_FORMS, [], 'core.link', hit);
+}
+
+/** (c) Whatever else would start a call, a message or a mail, and the share sheet (rules core.link, view.share). */
+function checkSharing(path, swift, hit) {
+  if (path !== SCHOOL_LINK) {
+    for (const literal of swift.literals) {
+      if (CONTACT_LITERAL.test(literal.value)) hit('core.link', path, literal.line, `"${literal.value}" outside Files/SchoolLink.swift, which makes the one call`);
+    }
+  }
+  const spans = path === SHOWN ? formSpans(swift.code, [FORM_SHARE]) : [];
+  if (spans.length > 1) hit('view.share', path, 0, `the share sheet is opened ${spans.length} times in Shell/Shown.swift, not once`);
+  for (const found of matches(swift.code, SHARE_NAMES)) {
+    const at = found.match.index;
+    if (!spans.some(([from, to]) => at >= from && at < to)) {
+      hit('view.share', path, found.line, `${found.text} outside its one form in Shell/Shown.swift, ShareLink(item: share.text.drawnString, subject: share.title?.text)`);
+    }
+  }
 }
 
 /** Where each match of the given forms lies in a text: [from, to) pairs. */
@@ -2888,6 +2983,34 @@ const LIVE_FETCHER_CLEAN = [
   '',
 ].join('\n');
 /** The clean file that makes the live files' addresses. */
+const SCHOOL_LINK_CLEAN = [
+  'import Foundation',
+  `private let schoolPage = "${SCHOOL_PAGE}"`,
+  `private let schoolCall = "${SCHOOL_CALL}"`,
+  'struct SchoolLink: Equatable, Sendable {',
+  '    let text: String',
+  '    init?(school id: String) {',
+  '        guard isSchoolId(id) else {',
+  '            return nil',
+  '        }',
+  '        text = schoolPage + id',
+  '    }',
+  '}',
+  'public struct SchoolCall: Equatable, Hashable, Sendable {',
+  '    public let address: URL',
+  '    init?(phone digits: String) {',
+  '        guard isTenDigits(digits), let address = URL(string: schoolCall + digits) else {',
+  '            return nil',
+  '        }',
+  '        self.address = address',
+  '    }',
+  '}',
+  'func isTenDigits(_ text: String) -> Bool {',
+  '    let units = Array(text.utf16)',
+  '    return units.count == 10 && units.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }',
+  '}',
+  '',
+].join('\n');
 const LIVE_ADDRESS_CLEAN = [
   'import Foundation',
   `private let firstLiveRoot = "${LIVE_ROOT}"`,
@@ -2989,6 +3112,8 @@ const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/clo
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
+/** Shell/Shown.swift, with the one share sheet. */
+const SHOWN_CLEAN = 'import SwiftUI\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\n';
 const SETTINGS_CLEAN = 'import Foundation\nimport UIKit\nenum PhoneSettings {\n    @MainActor static var page: URL? {\n        URL(string: UIApplication.openSettingsURLString)\n    }\n}\n';
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
 const LOCATION_CLEAN = [
@@ -3015,7 +3140,7 @@ const MAP_HOST_CLEAN = 'import MapLibre\nfinal class MapHost {\n    func view(_ 
 
 /** A tree that every rule must pass: the allowed forms, side by side. */
 const CLEAN = new Map([
-  [SHOWN, 'import SwiftUI\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\n'],
+  [SHOWN, SHOWN_CLEAN],
   [NAMES, 'import SwiftUI\nstruct SymbolName {\n    fileprivate let name: String\n    static let map = SymbolName(name: "map")\n    static let done = SymbolName(name: "checkmark.square")\n}\nstruct GlyphName {\n    fileprivate let name: String\n    var tabImage: Image {\n        Image(name, bundle: .module)\n    }\n    static let clock = GlyphName(name: "glyph.clock")\n}\n'],
   // A flat glyph: one path filled #000 (its fill-rule is not a fill).
   [GLYPH, glyph(FLAT_PATH)],
@@ -3100,6 +3225,7 @@ const CLEAN = new Map([
   [LIVE_SCHOOL, LIVE_SCHOOL_CLEAN],
   [SITE_FILES, SITE_FILES_CLEAN],
   [LIVE_ADDRESS, LIVE_ADDRESS_CLEAN],
+  [SCHOOL_LINK, SCHOOL_LINK_CLEAN],
   // (g) The map a build a person installs has: its addresses beside the site's, the one link,
   // the engine's settings, the two hosts and a host's one view.
   ['web/src/map/basemap/openfreemap.ts', MAP_ADDRESSES.filter((one) => one.site !== null && one.site[0].endsWith('openfreemap.ts')).map((one) => one.site[1]).join('\n')],
@@ -3725,6 +3851,23 @@ for (const entry of LIVE_ADDRESS_FORMS) {
     SAMPLES.push({ name: `in Files/LiveAddress.swift, ${said ?? made.trim().split('\n').pop().trim()}`, rules: ['core.address'], says: entry.what, files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, old, made)]] });
   }
 }
+// (c) Each form of Files/SchoolLink.swift, broken in its clean sample, and what else calls or shares.
+for (const entry of SCHOOL_LINK_FORMS) {
+  for (const [old, made, said] of entry.breaks) {
+    SAMPLES.push({ name: `in Files/SchoolLink.swift, ${said ?? (made === '' ? `no ${old.trim()}` : made.trim())}`, rules: ['core.link'], says: entry.what, files: [[SCHOOL_LINK, altered(SCHOOL_LINK_CLEAN, old, made)]] });
+  }
+}
+SAMPLES.push(
+  { name: 'a third address in Files/SchoolLink.swift', rules: ['core.link'], files: [[SCHOOL_LINK, altered(SCHOOL_LINK_CLEAN, 'struct SchoolLink:', 'private let other = "https://snowlightmap.com/?zip="\nstruct SchoolLink:')]] },
+  { name: 'a session in Files/SchoolLink.swift', rules: ['core.network'], files: [[SCHOOL_LINK, altered(SCHOOL_LINK_CLEAN, '        self.address = address\n', '        self.address = address\n        URLSession.shared.dataTask(with: address).resume()\n')]] },
+  { name: "the site's page for a school in another file of SnowlightCore", rules: ['core.network'], files: [[CORE_FILE, core(`let page = "${SCHOOL_PAGE}"`)]] },
+  { name: 'a call in another file of SnowlightCore', rules: ['core.link'], files: [[CORE_FILE, core('let call = "tel:+1" + digits')]] },
+  { name: 'a mail in the names file', rules: ['core.link', 'words.names'], files: [[NAMES, 'enum MailName {\n    static let ours = "mailto:someone"\n}\n']] },
+  { name: 'the share sheet opened by another view', rules: ['view.share'], files: [[VIEW, view('ShareLink(item: image, preview: preview)')]] },
+  { name: 'the older share sheet', rules: ['view.share'], files: [[VIEW, view('let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)')]] },
+  { name: 'another text shared from Shell/Shown.swift', rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'share.text.drawnString', 'share.text.drawnString + more')]] },
+  { name: 'a second share sheet in Shell/Shown.swift', rules: ['view.share'], files: [[SHOWN, SHOWN_CLEAN + 'struct More: View {\n    var body: some View { ShareLink(item: share.text.drawnString, subject: share.title?.text) { label } }\n}\n']] },
+);
 // (c) Each form of the site's fetcher, those it shares with the live one among them, broken in its clean sample too.
 for (const entry of SITE_FETCHER_FORMS) {
   for (const [old, made, said] of entry.breaks) {
@@ -3768,13 +3911,13 @@ const RULES = [
   'view.device', 'view.layout', 'view.network', 'view.import', 'code.unsafe',
   'core.showntext', 'core.screenliteral', 'core.publicstring', 'language.file',
   'appwords.list', 'appwords.format', 'appwords.banned', 'appwords.style', 'appformat.literal',
-  'core.import', 'core.device', 'core.network', 'core.address', 'core.formatter', 'core.pattern', 'core.crash',
+  'core.import', 'core.device', 'core.network', 'core.address', 'core.link', 'core.formatter', 'core.pattern', 'core.crash',
   'tests.device', 'tests.network', 'tests.import', 'tests.skip', 'tests.count',
   'families.unnamed', 'families.missing',
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'duo.window',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'duo.window',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online',
 ];
 

@@ -275,7 +275,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     }
     // The update line's picture (route step 8, D6) is the closed screen with one more line at
     // the panel's foot: the closed screen's points, and a run across that line.
-    guard ["closed", "details", "tomorrow", "closed-ax5", "live"].contains(variant) else {
+    guard ["closed", "details", "tomorrow", "closed-ax5", "live", "facts"].contains(variant) else {
         return []
     }
     // At the largest text size (closed-ax5, M1 6.4) the panel rests and the marker sits where
@@ -321,6 +321,17 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if !details {
         points.append(NamedPoint(x: 50, y: 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
     }
+    points.append(shareButtonPoint(y: details ? 32 : 34, fill: fill))
+    if variant == "facts" {
+        // Under the season card, whose foot is at 547: the phone's row from 561 to 617, its number at the
+        // row's end across y 67% (585.6 pt), and the address's under it, its second line across y 77%
+        // (673.0 pt); each some point at least 60 from the panel's sheet. Worked out from the lengths,
+        // measured on no picture yet.
+        points.append(NamedPoint(x: 62, y: 67, expect: .awayFrom(sheet, 60), what: "the phone's number drawn: ink somewhere across to x 95%", judged: placesMeasuredHere,
+                                 runTo: 67, run: .someAwayFrom(sheet, 60), runAcrossTo: 95))
+        points.append(NamedPoint(x: 13, y: 77, expect: .awayFrom(sheet, 60), what: "the address's second line drawn: ink somewhere across to x 40%", judged: placesMeasuredHere,
+                                 runTo: 77, run: .someAwayFrom(sheet, 60), runAcrossTo: 40))
+    }
     if variant == "live" {
         // D6:74, :96: the update line, 564 to 579 pt, centred (its ink 163.2 to 238.8 in the
         // draft's renderer): across y 65% (568.1 pt), from x 38% to 62% (152.8 to 249.2 pt),
@@ -333,6 +344,13 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         ))
     }
     return points
+}
+
+/// The round share button at the end of the top row (lead R39; CSS:292, 36 round, `fill`), its middle at
+/// 364 across and 40 under the panel's top: read at 87% (349.7 pt), 14 left of the middle, inside the
+/// round and clear of the drawing in it.
+func shareButtonPoint(y: Int, fill: Shade) -> NamedPoint {
+    NamedPoint(x: 87, y: y, expect: .near(fill, 8), what: "the share button, fill " + fill.hex, judged: placesMeasuredHere)
 }
 
 /// What a picture of one of My School's other states shows (route steps 9 and 12 to 14: sheet
@@ -447,6 +465,7 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     for card in state.cards {
         points.append(NamedPoint(x: 8, y: card, expect: .near(fill, 8), what: "a card, fill " + fill.hex, judged: placesMeasuredHere))
     }
+    points.append(shareButtonPoint(y: state.marker.isChance ? 38 : (state.raised ? 32 : 34), fill: fill))
     let word = pick(state.word.light, state.word.dark)
     points.append(NamedPoint(x: 6, y: state.word.y, expect: .near(word, 12), what: state.word.what + " " + word.hex, judged: placesMeasuredHere))
     return points
@@ -564,6 +583,7 @@ func mySchoolChancePoints(look dark: Bool, calm: Bool = false, line: Int? = nil)
         NamedPoint(x: 40, y: 17, expect: .near(track, 12), what: "the chance ring's track " + track.hex, judged: placesMeasuredHere),
         NamedPoint(x: 50, y: 34, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
     ]
+    points.append(shareButtonPoint(y: 38, fill: pick(Wanted.fillLight, Wanted.fillDark)))
     if let down = line {
         points.append(NamedPoint(
             x: 5, y: down, expect: .awayFrom(sheet, 60),

@@ -58,6 +58,11 @@ struct SymbolName {
     static let cold = SymbolName(name: "thermometer.snowflake")
     static let onward = SymbolName(name: "chevron.right")
     static let back = SymbolName(name: "chevron.left")
+
+    // The school's page: the share button (Apple's own drawing for it, as the draft's is) and its facts.
+    static let share = SymbolName(name: "square.and.arrow.up")
+    static let phone = SymbolName(name: "phone.fill")
+    static let address = SymbolName(name: "mappin")
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in

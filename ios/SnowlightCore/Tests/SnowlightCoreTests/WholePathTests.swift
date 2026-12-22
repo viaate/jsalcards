@@ -177,6 +177,7 @@ final class WholePathTests: XCTestCase {
             "Closed", "Tuesday, January 12", "Posted 5:46\u{00A0}AM", "Closed today",
             "22", "%", "Chance of no school Wednesday", "31% chance of a late start instead", "22%", "Wednesday", "Chance of no school",
             "This school year", "2 closed · 1 delayed ", "since Oct 27",
+            "Address", "Tarnby, MO",
             "Live · 6:54\u{00A0}AM",
         ])
         // The record's reads came one after the other, each named by the one before.

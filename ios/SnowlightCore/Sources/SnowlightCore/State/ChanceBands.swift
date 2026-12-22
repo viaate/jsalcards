@@ -22,6 +22,14 @@ public enum ChanceBands {
     /// Between the late start's line and the one that says whether the day is posted and how new the file is.
     public static let freshnessGap: Double = 4
 
+    // The share button at the end of the page's top row.
+    /// CSS:292 .btn-round { width: 36px; height: 36px }
+    public static let shareSide: Double = 36
+    /// H:17 .toprow { gap: 9px }
+    public static let shareGap: Double = 9
+    /// How far a tap reaches past the round on every side: 44 in all.
+    public static let shareReach: Double = 4
+
     // The line with Why at its end, and the chart.
     /// HC:24 .status { margin-top: 12px }
     public static let statusGap: Double = 12
