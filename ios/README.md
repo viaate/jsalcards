@@ -1041,6 +1041,13 @@ the name, the season card, the update line) is that page's.
   "This school year" ("since Oct 27: closed 2 days, delayed 1, remote 1."), one run in the counts'
   type in `ink`, wrapping (`d7-season-site-form`).
 
+At the accessibility text sizes, which no sheet draws, they follow LEAD-RULINGS R24 as the closed
+screen does: no word is broken inside itself and nothing is cut. "Delayed", "Remote" and "dismissal"
+are wider than "Closed", and at the largest sizes wider than an iPhone's column, so such a big word
+is drawn as wide as the column (`MySchool/StatusBlock.swift`), the two words of "Early dismissal" at
+one size; and the words beside the chance's number in its card go under it (`MySchool/DayCards.swift`).
+No picture takes them at those sizes yet.
+
 Made-up fixtures draw them (`Fixtures/tour/tour-delayed.json`, `tour-remote`, `tour-early`,
 `tour-nothing`, from step 12 `tour-beside`, `tour-days`, `tour-evening` and
 `tour-early-posted`, from step 13 `tour-note` and from step 14 `tour-season`: `tour-closed` with

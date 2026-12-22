@@ -11,6 +11,8 @@
 //   and the weekday; then the number, 44 points, and its sign, and 12 beside them, their foot 3
 //   above the number's, "Chance of no school" and, where the site gives one, the late start. (The
 //   approved card's "Why", its reason and its night wait for their own pages.)
+//   At the accessibility text sizes, which no draft draws, the words go under the number, so none
+//   is broken in the narrow room beside it (LEAD-RULINGS R24).
 // - A line a day under the school's name where the chance leads (D4c:
 //   d4c-evening-after-closed-light.html): the shape, 9 across, and 6 beside it the site's line,
 //   semibold in the status's ink, and what the site says of it in `ink2` after a dot.
@@ -58,6 +60,8 @@ struct OtherChanceCard: View {
     let card: MySchoolModel.ChanceCard
     let chance: MySchoolModel.Chance
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: CGFloat(Bands.length(Band.keyGap))) {
@@ -65,26 +69,39 @@ struct OtherChanceCard: View {
                     .frame(width: CGFloat(Bands.length(Band.keyMark)), height: CGFloat(Bands.length(Band.keyMark)))
                 CardKey(word: card.weekday)
             }
-            HStack(alignment: .bottom, spacing: 0) {
-                number
+            if textSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 0) {
-                    ShownLabel(card.line)
-                        .typeStyle(.cardLine)
-                        .foregroundStyle(Color.token(.ink))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let delay = chance.delay {
-                        ShownLabel(delay)
-                            .typeStyle(.cardNote)
-                            .foregroundStyle(Color.token(.ink2))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    number
+                    says
                 }
-                .padding(.leading, CGFloat(Bands.length(Band.cardTextGap)))
-                .padding(.bottom, CGFloat(Bands.length(Band.cardTextBottom)))
+                .padding(.top, CGFloat(Bands.length(Band.cardLineGap)))
+            } else {
+                HStack(alignment: .bottom, spacing: 0) {
+                    number
+                    says
+                        .padding(.leading, CGFloat(Bands.length(Band.cardTextGap)))
+                        .padding(.bottom, CGFloat(Bands.length(Band.cardTextBottom)))
+                }
+                .padding(.top, CGFloat(Bands.length(Band.cardLineGap)))
             }
-            .padding(.top, CGFloat(Bands.length(Band.cardLineGap)))
         }
         .modifier(PanelCard())
+    }
+
+    /// The words of the number: the line, and the late start under it.
+    private var says: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ShownLabel(card.line)
+                .typeStyle(.cardLine)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize(horizontal: false, vertical: true)
+            if let delay = chance.delay {
+                ShownLabel(delay)
+                    .typeStyle(.cardNote)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// The number and its sign, read as "41%" (the site's reading), as the leading chance's are.

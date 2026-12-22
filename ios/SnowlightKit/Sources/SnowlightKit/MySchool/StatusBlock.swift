@@ -34,6 +34,9 @@
 //   size). The day wraps only at its spaces, so no word is broken.
 // - X3: the clock grows with Posted's text (the same system style, subheadline), and stays
 //   14 at the standard size; its centre stays half the clock above the day's baseline.
+// - The big word is never broken inside itself: "Delayed", "Remote" and "dismissal" are wider than
+//   "Closed", and at the largest sizes wider than an iPhone's column, so such a word is drawn as
+//   wide as the column. At the standard size every one of them fits, and nothing changes.
 //
 // VoiceOver reads the whole block as one element: the site's own line for the status
 // ("Closed today", the model's `spoken`) in place of the word, then the fact line, the day,
@@ -66,7 +69,8 @@ struct StatusBlock: View {
     }
 
     /// The status word: one text, or the two words of "Early dismissal" one under the other
-    /// where they do not fit side by side. Read once, as the site's line.
+    /// where they do not fit side by side, both at one size (up to the size at which the longer
+    /// one still fits an iPhone's column). Read once, as the site's line.
     @ViewBuilder private var word: some View {
         let words: [ShownText] = posted.word.words
         if words.count > 1 {
@@ -78,21 +82,29 @@ struct StatusBlock: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(words.indices, id: \.self) { index in
                         if index == 0 {
-                            ShownLabel(words[index])
-                                .typeStyle(.statusWord)
+                            StatusBlock.whole(words[index])
                                 .accessibilityLabel(posted.spoken.text)
                         } else {
-                            ShownLabel(words[index])
-                                .typeStyle(.statusWord)
+                            StatusBlock.whole(words[index])
                                 .accessibilityHidden(true)
                         }
                     }
                 }
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         } else {
-            ShownLabel(posted.word)
-                .typeStyle(.statusWord)
+            StatusBlock.whole(posted.word)
                 .accessibilityLabel(posted.spoken.text)
         }
+    }
+
+    /// One word in the big word's type, on one line and never broken inside itself (R24): where
+    /// the reader's text size makes it wider than the column, it is drawn as wide as the column.
+    private static func whole(_ word: ShownText) -> some View {
+        ShownLabel(word)
+            .typeStyle(.statusWord)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
