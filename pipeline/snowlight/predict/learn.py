@@ -8,13 +8,15 @@ takes the day in). Each run:
    the last ``morning_reads_days`` that is over everywhere, whose morning record reads and
    reaches past every read window, with a final timeline (or none, while the host's index
    does not list the day), and not yet in the store. A labeled day is frozen: it is never
-   labeled again, so a rerun changes nothing; a day that is not ready is skipped, not frozen,
-   and waits. The store (``predictions/learn.json`` on the live host, :class:`LearnStore`)
-   keeps every labeled live district-day as the district's position in its LEAID table, by
-   situation and by what the district did. Unknown district-days are counted, never kept as
-   labels. A day in ``excluded_days`` (found misread) is never labeled, fit or held out; a
-   day one row of which is taken back (``excluded_rows``) is labeled, and never fit or held
-   out here: this learner drops it whole.
+   labeled again but once for each new rule of what a school did
+   (:data:`snowlight.predict.day_status.READING`; :func:`read_again`), so a rerun changes
+   nothing; a day that is not ready is skipped, not frozen, and waits. The store
+   (``predictions/learn.json`` on the live host, :class:`LearnStore`) keeps every labeled live
+   district-day as the district's position in its LEAID table, by situation and by what the
+   district did. Unknown district-days are counted, never kept as labels. A day in
+   ``excluded_days`` (found misread) is never labeled, fit or held out; a day one row of which
+   is taken back (``excluded_rows``) is labeled, and never fit or held out here: this learner
+   drops it whole.
    A day waits while its previous school day waits (not labeled yet but still able to be):
    which districts it follows a closing of is told only from that day's labels, so a day
    is never frozen with its day-after districts missing. A previous school day that can
@@ -88,6 +90,7 @@ from snowlight.predict.artifact import (
 from snowlight.predict.backtest import Bin, brier, ece, reliability
 from snowlight.predict.calendar import is_school_day, previous_school_day
 from snowlight.predict.config import PredictConfig
+from snowlight.predict.day_status import FIRST_READING, READING
 from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.habit_record import FullRow
 from snowlight.predict.labels import Outcome
@@ -116,6 +119,8 @@ from snowlight.predict.serve import (
 from snowlight.predict.situations import Situation, WeatherClass, Window
 
 LEARN_PATH: Final = "predictions/learn.json"
+READING_PATH: Final = "predictions/learn-reading.json"
+"""Which days of :data:`LEARN_PATH` were labeled by which rule (:class:`Readings`)."""
 LEARNED_PATH: Final = "predictions/learned.json"
 EXIT_KEPT: Final = 4
 """``predict learn`` kept the model served now because the refit was worse (the workflow
@@ -244,7 +249,8 @@ class LearnStore(_Model):
     def with_day(
         self, day: date, labels: Mapping[str, Mapping[str, Sequence[str]]], unknown: int
     ) -> "LearnStore":
-        """The store with one more day: ``labels`` by situation key and did, as LEAIDs."""
+        """The store with one more day, or with ``day`` in place of its entry: ``labels`` by
+        situation key and did, as LEAIDs."""
         table = list(self.districts)
         position = {leaid: i for i, leaid in enumerate(table)}
         packed: dict[str, dict[str, tuple[int, ...]]] = {}
@@ -257,10 +263,44 @@ class LearnStore(_Model):
                         position[leaid] = len(table)
                         table.append(leaid)
                 packed.setdefault(key, {})[did] = tuple(sorted(position[d] for d in leaids))
+        kept = [d for d in self.days if d.day != day]
         days = sorted(
-            [*self.days, LiveDay(day=day, labels=packed, unknown=unknown)], key=lambda d: d.day
+            [*kept, LiveDay(day=day, labels=packed, unknown=unknown)], key=lambda d: d.day
         )
         return LearnStore(schema_version=1, districts=tuple(table), days=tuple(days))
+
+
+class Readings(_Model):
+    """Which of a store's days were labeled by the rule numbered ``reading``
+    (:data:`snowlight.predict.day_status.READING`), kept in a file beside the store
+    (``predictions/learn-reading.json``, and one beside the outlook's own store).
+
+    A file of its own, never a field of the store: a run on an earlier commit (the predict job's
+    chain, or a revert) refuses a store with a field it does not know and would then label
+    nothing. Such a run reads and writes the store as before; the days it adds are not listed
+    here, so the next run on this code reads them again. A store with no such file beside it (or
+    one that does not read) has no day of this rule."""
+
+    schema_version: Literal[1]
+    reading: int = Field(ge=FIRST_READING)
+    days: tuple[date, ...]
+
+    def to_bytes(self) -> bytes:
+        """Key-sorted JSON."""
+        return dumps_json(self.model_dump(mode="json"))
+
+    @classmethod
+    def from_bytes(cls, data: bytes | None) -> "Readings":
+        """Read a ``learn-reading.json``: no day of this rule when there is none, when it does
+        not read, or when it is of an earlier rule. One of a later rule is given as it is."""
+        nothing = cls(schema_version=1, reading=READING, days=())
+        if data is None:
+            return nothing
+        try:
+            found = cls.model_validate_json(data, strict=False)
+        except ValueError:
+            return nothing
+        return nothing if found.reading < READING else found
 
 
 # --- 1. labeling the new days -----------------------------------------------------------------
@@ -315,9 +355,6 @@ def label_new_days(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
     """The store with every new live day that can be labeled now (see the module docstring)."""
     done = Labeling(store)
     settings = config.learn
-    weather = config.weather
-    window = Window(weather.window_from, weather.window_until, weather.snapshot_hour)
-    slack = timedelta(minutes=settings.snapshot_slack_minutes)
     today = now.astimezone(UTC).date()
     first = today - timedelta(days=settings.morning_reads_days)
     index = None
@@ -350,14 +387,7 @@ def label_new_days(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
         if timeline is not None and timeline.gaps and not directory.indexes(timeline):
             done.skip(candidate, ANOTHER_DIRECTORY)
             continue
-        classes = snapshot_classes(
-            snapshots,
-            candidate,
-            content=directory.content,
-            zones=directory.zones,
-            window=window,
-            slack=slack,
-        )
+        classes = _classes(snapshots, candidate, directory, config)
         rows = label_live_day(
             candidate,
             lit=lit_of(timeline, config.labels),
@@ -387,6 +417,261 @@ def situated(
         key = Situation.of(WeatherClass(int(row["weather"])), row["district"] in after).key
         labels.setdefault(key, {}).setdefault(str(row["did"]), []).append(str(row["district"]))
     return labels, unknown
+
+
+# --- 1b. the labeled days read again by a new rule ----------------------------------------------
+
+READ_AGAIN_DAYS: Final = 5
+"""The most labeled days one run labels again (the live state's days are read once for each, and
+the step has five minutes for both stores): the rest wait for the next run of the chain."""
+NO_TIMELINE: Final = "no final timeline of the day reached this run"
+NO_CLASSES: Final = "its weather classes are no longer held, or are of another directory"
+LEFT: Final = f"left for the next run ({READ_AGAIN_DAYS} days a run)"
+
+type Told = dict[str, tuple[WeatherClass, str]]
+"""One day's labeled districts: the class each was labeled under and what it did."""
+
+
+@dataclass(slots=True)
+class ReadAgain:
+    """What reading the labeled days again by :data:`~snowlight.predict.day_status.READING`
+    changed."""
+
+    store: LearnStore
+    days: list[date] = field(default_factory=list)
+    """The days read again."""
+    changed: int = 0
+    """District-days the rule changed."""
+    after: int = 0
+    """District-days of which only the day-after-a-closing mark moved: the day before changed."""
+    other: int = 0
+    """District-days that labeling the day today by the first rule would change (the record of
+    the reads has grown or lost days since). They stay as they were labeled."""
+    skipped: dict[str, int] = field(default_factory=dict)
+
+    def skip(self, why: str) -> None:
+        self.skipped[why] = self.skipped.get(why, 0) + 1
+
+
+def read_again(  # noqa: PLR0913, PLR0917 - the store, the inputs and when
+    store: LearnStore,
+    read: frozenset[date],
+    source: LiveSource,
+    directory: Directory,
+    snapshots: Mapping[str, object],
+    config: PredictConfig,
+    now: datetime,
+) -> ReadAgain:
+    """The store with the labeled days of the last ``morning_reads_days`` that are not in
+    ``read`` labeled again, oldest first, by the rule of what a school did that holds now
+    (:mod:`snowlight.predict.day_status`).
+
+    The day is labeled twice on what the record holds today, by the first rule and by this one,
+    and only the districts the two label differently change in the store. The lists' usual size
+    and the districts they carry come from the record as it stands, not as it stood when the day
+    was labeled, so a district the first rule itself would label differently today is counted
+    (:attr:`ReadAgain.other`) and left as it was. The next school day's day-after marks follow
+    a day whose closings changed. A day both rules read alike is read again without its record;
+    one that cannot be read (its timeline gone or of another directory, its classes or its record
+    no longer held, an excluded day) keeps its labels and is tried again while it is in reach."""
+    done = ReadAgain(store)
+    first = now.astimezone(UTC).date() - timedelta(days=config.learn.morning_reads_days)
+    labeled = 0
+    for day in sorted(store.labeled() - read):
+        if day < first:
+            continue
+        if day in config.learn.excluded_days:
+            done.skip(EXCLUDED)
+            continue
+        if labeled >= READ_AGAIN_DAYS:
+            done.skip(LEFT)
+            continue
+        timeline = source.timeline(day)
+        if timeline is None or not timeline.final:
+            done.skip(NO_TIMELINE)
+            continue
+        if timeline.gaps and not directory.indexes(timeline):
+            done.skip(ANOTHER_DIRECTORY)
+            continue
+        lits = [lit_of(timeline, config.labels, rule) for rule in (FIRST_READING, READING)]
+        if lits[0] == lits[1]:
+            done.days.append(day)
+            continue
+        classes = _classes(snapshots, day, directory, config)
+        if all(found is None for found in classes):
+            done.skip(NO_CLASSES)
+            continue
+        morning = source.morning(day)
+        if isinstance(morning, str):
+            done.skip(morning)
+            continue
+        labeled += 1
+        was, new = (
+            _told(
+                finish_labels(
+                    label_live_day(
+                        day, lit=lit, morning=morning, classes=classes,
+                        directory=directory, settings=config.labels,
+                    ),
+                    config.labels.storm_absence_share,
+                )
+            )
+            for lit in lits
+        )  # fmt: skip
+        _take(done, day, was, new)
+        done.days.append(day)
+    return done
+
+
+def _classes(
+    snapshots: Mapping[str, object], day: date, directory: Directory, config: PredictConfig
+) -> list[WeatherClass | None]:
+    """Each district's class of ``day`` at the training snapshot."""
+    weather = config.weather
+    return snapshot_classes(
+        snapshots,
+        day,
+        content=directory.content,
+        zones=directory.zones,
+        window=Window(weather.window_from, weather.window_until, weather.snapshot_hour),
+        slack=timedelta(minutes=config.learn.snapshot_slack_minutes),
+    )
+
+
+def _told(frame: pl.DataFrame) -> Told:
+    """The labeled districts of one day's label rows."""
+    return {
+        str(row["district"]): (WeatherClass(int(row["weather"])), str(row["did"]))
+        for row in frame.iter_rows(named=True)
+        if row["outcome"] != Outcome.UNKNOWN.value and row["did"] is not None
+    }
+
+
+def _take(done: ReadAgain, day: date, was: Told, new: Told) -> None:
+    """Put what the rule changed on ``day`` (``was`` to ``new``, both labeled today) into the
+    store, and move the next labeled school day's day-after marks when its closings changed."""
+    item = next(found for found in done.store.days if found.day == day)
+    held = {
+        done.store.districts[p]: (Situation.from_key(key), did)
+        for key, by_did in item.labels.items()
+        for did, positions in by_did.items()
+        for p in positions
+    }
+    stored = {leaid: (situation.weather, did) for leaid, (situation, did) in held.items()}
+    done.other += sum(stored.get(d) != was.get(d) for d in stored.keys() | was.keys())
+    moved = {d for d in was.keys() | new.keys() if was.get(d) != new.get(d)}
+    changed = {d for d in moved if stored.get(d) != new.get(d)}
+    if not changed:
+        return
+    done.changed += len(changed)
+    closed_before = done.store.no_school(day)
+    after = done.store.no_school(previous_school_day(day))
+    unknown = item.unknown
+    for leaid in changed:
+        told = new.get(leaid)
+        unknown += (leaid in held) - (told is not None)
+        if told is None:
+            del held[leaid]
+        else:
+            held[leaid] = (Situation.of(told[0], leaid in after), told[1])
+    done.store = _with_held(done.store, day, held, unknown)
+    if done.store.no_school(day) != closed_before:
+        _mark_after(done, day)
+
+
+def _with_held(
+    store: LearnStore, day: date, held: Mapping[str, tuple[Situation, str]], unknown: int
+) -> LearnStore:
+    """The store with ``day`` holding ``held``."""
+    labels: dict[str, dict[str, list[str]]] = {}
+    for leaid, (situation, did) in sorted(held.items()):
+        labels.setdefault(situation.key, {}).setdefault(did, []).append(leaid)
+    return store.with_day(day, labels, max(0, unknown))
+
+
+def _mark_after(done: ReadAgain, day: date) -> None:
+    """Mark the districts of the school day after ``day`` again by who closed on ``day``."""
+    later = next((d for d in done.store.days if previous_school_day(d.day) == day), None)
+    if later is None:
+        return
+    after = done.store.no_school(day)
+    held: dict[str, tuple[Situation, str]] = {}
+    moved = 0
+    for key, by_did in later.labels.items():
+        situation = Situation.from_key(key)
+        for did, positions in by_did.items():
+            for p in positions:
+                leaid = done.store.districts[p]
+                marked = Situation.of(situation.weather, leaid in after)
+                moved += marked != situation
+                held[leaid] = (marked, did)
+    if moved:
+        done.after += moved
+        done.store = _with_held(done.store, later.day, held, later.unknown)
+
+
+@dataclass(frozen=True, slots=True)
+class Labeled:
+    """What a run did to one store (:func:`label_days`)."""
+
+    labeling: Labeling
+    readings: Readings
+    """The days labeled by the rule that holds now, to keep beside the store."""
+    again: ReadAgain
+    lines: tuple[str, ...]
+    """What the labeled days read again changed, and why others were not, in counts."""
+
+    @property
+    def store(self) -> LearnStore:
+        return self.labeling.store
+
+    def files(self, store: LearnStore, held: bytes | None) -> list[bytes | None]:
+        """The store's and the readings' bytes to write, each ``None`` when it did not change
+        (``store``, ``held``: what the host holds)."""
+        listed = self.readings.to_bytes()
+        same = Readings.from_bytes(held) == self.readings
+        return [
+            self.store.to_bytes() if self.store != store else None,
+            None if same else listed,
+        ]
+
+
+def label_days(  # noqa: PLR0913, PLR0917 - the store, its readings, the inputs and when
+    store: LearnStore,
+    held: bytes | None,
+    source: LiveSource,
+    directory: Directory,
+    snapshots: Mapping[str, object],
+    config: PredictConfig,
+    now: datetime,
+) -> Labeled:
+    """One store's labels this run: the labeled days a new rule reads again
+    (:func:`read_again`), then the new live days (:func:`label_new_days`). ``held``: the bytes
+    of the :class:`Readings` beside the store. One of a later rule than this code's (a run on an
+    earlier commit) is left as it is, and no day is read again."""
+    kept = Readings.from_bytes(held)
+    again = ReadAgain(store)
+    if kept.reading == READING:
+        read = frozenset(kept.days)
+        again = read_again(store, read, source, directory, snapshots, config, now)
+    labeling = label_new_days(again.store, source, directory, snapshots, config, now)
+    readings = kept
+    if kept.reading == READING:
+        days = {*kept.days, *again.days, *labeling.added} & labeling.store.labeled()
+        readings = Readings(schema_version=1, reading=READING, days=tuple(sorted(days)))
+    lines = []
+    if again.days:
+        lines.append(
+            f"read {len(again.days)} labeled days again by rule {READING} of what a school did "
+            f"({', '.join(day.isoformat() for day in again.days)}): {again.changed} "
+            f"district-days changed, {again.after} more moved only their day-after mark, "
+            f"{again.other} would change for another reason and stay as labeled"
+        )
+    lines += [
+        f"{count} labeled days stay as labeled: {why}"
+        for why, count in sorted(again.skipped.items())
+    ]
+    return Labeled(labeling, readings, again, tuple(lines))
 
 
 # --- 2-4. the held-out check and the refit ----------------------------------------------------

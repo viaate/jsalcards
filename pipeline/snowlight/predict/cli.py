@@ -5243,9 +5243,11 @@ def learn_once(run: LearnRun) -> int:
     gave the bytes written, or a read that failed; with ``learned.json`` among them,
     :data:`LEARNED_UNCONFIRMED` goes to :attr:`LearnRun.output`)."""
     store_key = f"{run.prefix}/{learn.LEARN_PATH}"
+    reading_key = f"{run.prefix}/{learn.READING_PATH}"
     learned_key = f"{run.prefix}/{learn.LEARNED_PATH}"
     try:
         stored = run.host.read(store_key)
+        held = run.host.read(reading_key)
         store = learn.LearnStore.empty() if stored is None else learn.LearnStore.from_bytes(stored)
     except (PublishError, ValueError) as error:
         _err(f"predict learn: error: {store_key} cannot be read ({type(error).__name__}): "
@@ -5259,13 +5261,17 @@ def learn_once(run: LearnRun) -> int:
     if why is not None:
         _out(f"predict learn: {why}; the served model is the committed one")
     try:
-        labeling = learn.label_new_days(
-            store, run.source, learn.directory_of(run.model), run.snapshots, run.config, run.now
-        )
+        labeled = learn.label_days(
+            store, held, run.source, learn.directory_of(run.model), run.snapshots, run.config,
+            run.now,
+        )  # fmt: skip
     except (PublishError, sqlite3.Error, ValueError, OSError) as error:
         _err(f"predict learn: error: the live days cannot be read ({type(error).__name__}): "
              "nothing is changed")  # fmt: skip
         return 1
+    labeling = labeled.labeling
+    for line in labeled.lines:
+        _out(f"predict learn: {line}")
     for reason, count in sorted(labeling.skipped.items()):
         _out(f"predict learn: {count} school days not labeled: {reason}")
     if labeling.added:
@@ -5274,9 +5280,11 @@ def learn_once(run: LearnRun) -> int:
     decision = learn.decide(
         labeling.store, current, run.build, run.archive_sha256, run.config, run.now
     )
-    files: dict[str, bytes] = {}
-    if labeling.added:
-        files[store_key] = labeling.store.to_bytes()
+    files: dict[str, bytes] = {
+        key: data
+        for key, data in zip((store_key, reading_key), labeled.files(store, held), strict=True)
+        if data is not None
+    }
     if decision.kind in ("swap", "reset") and decision.learned is not None:
         files[learned_key] = decision.learned.to_bytes()
     if files and not _written(run, files, learned_key):
@@ -5373,13 +5381,15 @@ def _learn_v3_rates(
     run: LearnRun, record: Record, sha: str, step: ol.Step
 ) -> learn.LearnStore | None:
     """The v3 rates' S7-L (spec-f s. 10, (1)): the live days labeled under the 05:00 record's
-    class (``predictions/outlook/learn.json``) and the refit swapped in under S7-L's own
-    no-worse check (``predictions/outlook/learned-rates.json``, over ``model-f.json.gz``).
-    Returns the store, or ``None`` when its file does not read (then nothing of it is
-    written)."""
+    class (``predictions/outlook/learn.json``, with which rule read each day beside it, as the
+    served model's store: :func:`snowlight.predict.learn.label_days`) and the refit swapped in
+    under S7-L's own no-worse check (``predictions/outlook/learned-rates.json``, over
+    ``model-f.json.gz``). Returns the store, or ``None`` when its file does not read (then
+    nothing of it is written)."""
     if run.outlook_build is None:
         return None
     store_key = f"{run.prefix}/{ol.RATES_STORE_PATH}"
+    reading_key = f"{run.prefix}/{ol.RATES_READING_PATH}"
     learned_key = f"{run.prefix}/{ol.RATES_LEARNED_PATH}"
     try:
         stored = run.host.read(store_key)
@@ -5387,20 +5397,26 @@ def _learn_v3_rates(
     except ValueError:
         step.lines.append("outlook: the v3 rates' labels do not read: nothing of them changes")
         return None
+    held = run.host.read(reading_key)
     current, why = learn.read_learned(run.host.read(learned_key), sha)
     if why is not None:
         step.lines.append(f"outlook: v3 rates: {why}; the committed v3 rates")
     model = run.outlook_build(None)
-    labeling = learn.label_new_days(
+    labeled = learn.label_days(
         store,
+        held,
         run.source,
         learn.directory_of(model),
         ol.morning_snapshots(record),
         run.config,
         run.now,
     )
+    labeling = labeled.labeling
+    step.lines.extend(f"outlook: v3 rates: {line}" for line in labeled.lines)
+    for key, data in zip((store_key, reading_key), labeled.files(store, held), strict=True):
+        if data is not None:
+            step.files[key] = data
     if labeling.added:
-        step.files[store_key] = labeling.store.to_bytes()
         step.lines.append(
             "outlook: v3 rates labeled " + ", ".join(day.isoformat() for day in labeling.added)
         )

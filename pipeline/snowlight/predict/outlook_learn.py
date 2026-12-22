@@ -74,6 +74,8 @@ from snowlight.predict.serve import ServeModel
 CASES_PATH: Final = "predictions/outlook/cases.json"
 RATES_STORE_PATH: Final = "predictions/outlook/learn.json"
 """The live labels counted under the 05:00 record's class (the v3 rates' own store)."""
+RATES_READING_PATH: Final = "predictions/outlook/learn-reading.json"
+"""Which of its days were labeled by which rule (:class:`snowlight.predict.learn.Readings`)."""
 RATES_LEARNED_PATH: Final = "predictions/outlook/learned-rates.json"
 """The v3 rates' learned file (made over ``model-f.json.gz``), as S7-L's ``learned.json``."""
 LEARNED_PATH: Final = "predictions/outlook/learned.json"

@@ -789,7 +789,9 @@ def test_the_s7_l_labels_and_learn_json_are_the_same_with_the_read_step(tmp_path
     )  # fmt: skip
     assert cli.learn_once(replace(learn_run(beside, source, now, SHORT), snapshots=snapshots)) == 0
     assert plain.files == beside.files
-    assert set(plain.files) == {"v1/predictions/learn.json"}
+    assert set(plain.files) == {
+        "v1/predictions/learn.json", "v1/predictions/learn-reading.json",
+    }  # fmt: skip
     store = learn.LearnStore.from_bytes(plain.files["v1/predictions/learn.json"])
     assert [d.day for d in store.days] == [MONDAY, DAY]
     assert KC_CARRIED  # the S7-L fixtures this file reuses are the S7-L tests' own

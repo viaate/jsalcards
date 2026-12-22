@@ -1385,21 +1385,22 @@ class StaggeredHost(Host):
 
 
 STORE = "v1/predictions/learn.json"
+READINGS = "v1/predictions/learn-reading.json"
 LEARNED = "v1/predictions/learned.json"
 
 
 def two_file_learn(
     host: Host, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, misread: bool = False
 ) -> tuple[cli.LearnRun, list[float]]:
-    """A run that labels a new live day and so writes ``learn.json`` first, then
-    ``learned.json`` (its refit swapped in; with ``misread`` kept out, so ``learn.json``
-    alone), its read-back's waits recorded instead of slept."""
+    """A run that labels a new live day and so writes ``learn.json`` and which rule read its
+    days first, then ``learned.json`` (its refit swapped in; with ``misread`` kept out, so the
+    labels alone), its read-back's waits recorded instead of slept."""
     slept: list[float] = []
     monkeypatch.setattr(time, "sleep", slept.append)
     store = store_of([MISREAD if misread and 2 <= j < 22 else honest(j) for j in range(30)])
 
     def labeled(*_args: object) -> learn.Labeling:
-        return learn.Labeling(store, added=[DAY])
+        return learn.Labeling(store, added=[sorted(store.labeled())[-1]])
 
     monkeypatch.setattr(learn, "label_new_days", labeled)
     run = learn_run(host, NoLiveSource(), world.utc("2026-01-07T09:00:00"))
@@ -1417,8 +1418,8 @@ def test_a_second_file_that_lags_is_read_again_after_the_first_reads_back_at_onc
     said = capsys.readouterr()
     assert "error" not in said.err
     assert said.out.splitlines()[-1].startswith("predict learn: swapped in the refit")
-    # learn.json confirmed by its first read; learned.json read again until it caught up
-    assert host.reads == [STORE] + [LEARNED] * (behind + 1)
+    # The labels confirmed by their first read; learned.json read again until it caught up
+    assert host.reads == [STORE, READINGS] + [LEARNED] * (behind + 1)
     assert slept == waits
     assert not (tmp_path / "output").exists()
 
@@ -1432,11 +1433,12 @@ def test_a_second_file_that_never_catches_up_is_an_error_naming_it_and_both_writ
     said = capsys.readouterr()
     sent = blob_etag(host.files[LEARNED]).strip('"')[:12]
     assert said.err == (
-        f"predict learn: error: wrote {STORE} and {LEARNED} but {LEARNED} did not read back as "
-        f"written (4 reads, none the blob {sent} sent: no file, no file, no file, no file)\n"
+        f"predict learn: error: wrote {STORE}, {READINGS} and {LEARNED} but {LEARNED} did not "
+        f"read back as written (4 reads, none the blob {sent} sent: no file, no file, no file, "
+        "no file)\n"
     )
     assert "swapped in the refit" not in said.out
-    assert host.reads == [STORE] + [LEARNED] * 4
+    assert host.reads == [STORE, READINGS] + [LEARNED] * 4
     assert slept == [2.0, 4.0, 8.0]
     assert (tmp_path / "output").read_text(encoding="utf-8") == f"{cli.LEARNED_UNCONFIRMED}\n"
 
@@ -1456,14 +1458,15 @@ def test_a_step_output_that_cannot_be_written_is_a_warning_and_the_error_stands(
 def test_labels_alone_unconfirmed_leave_the_model_kept_and_say_so(
     monkeypatch: pytest.MonkeyPatch, capsys: Any, tmp_path: Path
 ) -> None:
-    # A refit kept out writes learn.json alone: its read-back not confirming it is an error,
+    # A refit kept out writes the labels alone: their read-back not confirming it is an error,
     # and the served model did keep its last version (no unconfirmed output).
     host = StaggeredHost({STORE: 4})
     run, _slept = two_file_learn(host, monkeypatch, tmp_path, misread=True)
     assert cli.learn_once(run) == 1
     said = capsys.readouterr()
     assert said.err.startswith(
-        f"predict learn: error: wrote {STORE} but it did not read back as written (4 reads, "
+        f"predict learn: error: wrote {STORE} and {READINGS} but {STORE} did not read back as "
+        "written (4 reads, "
     )
     assert LEARNED not in host.files
     assert not (tmp_path / "output").exists()
