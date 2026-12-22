@@ -444,6 +444,10 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-note" myschool diff -tour.fixture tour-note
 done
 status_bar_at "6:55"
+# The season card's other form, the site's own line (route step 14, sheet D's D7), light and dark.
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-season" myschool diff -tour.fixture tour-season
+done
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
 # overlapping, the panel scrolls; its words are the closed screen's. The launch argument is

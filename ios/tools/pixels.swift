@@ -368,6 +368,8 @@ struct StatePicture {
         // D8: the panel at 240, the campus under the name, so the big word where it is at 260;
         // the note under the day and the season card at 498 to 570.
         "note": StatePicture(marker: .closed, raised: true, cards: [61], word: closedWord),
+        // D7: the season card at 475 to 569, its line on two.
+        "season": StatePicture(marker: .closed, cards: [60], word: closedWord),
     ]
 }
 

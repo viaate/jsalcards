@@ -7,8 +7,8 @@
 // (H:100): the counts, "2 closed · 1 delayed " with the space before "since" in the same
 // run, semibold in `ink`, then "since Oct 27" regular in `ink2`. Where the season takes the
 // site's own line (RD-10, as the lead ruled), the rest of that line is drawn in the line's
-// own style, semibold in `ink`, wrapping if it must: the spec's interim look, which no M1
-// picture reaches.
+// own style, semibold in `ink`, wrapping if it must, as sheet D's D7 draws it (route step 14:
+// design/app/sheet-d/html/d7-season-site-form-light.html; approved, LEAD-RULINGS R28).
 //
 // The draft's strip of school days and its month names are left out: the season file has
 // counts only (RD-10), so the card is 54 points shorter. The card sits 17 below the day row,

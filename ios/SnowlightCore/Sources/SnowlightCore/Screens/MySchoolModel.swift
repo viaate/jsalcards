@@ -23,8 +23,7 @@
 // decides and that is not under way, from the predictions file. What leads the screen, first
 // match wins (PLAN section 4): the big status; else the chance; else the other posted day;
 // else the line that nothing is posted; else, with no closings file, that the data cannot be
-// reached. The chance is drawn where it
-// leads (route step 6): its number, its sign, its line and its late start's line, as sheet
+// reached. The chance is drawn where it leads (route step 6): its number, its sign, its line and its late start's line, as sheet
 // D's D1 and D1b draw them (the owner approved both, LEAD-RULINGS R28), with the chance's own
 // marker and chip over the map; the model hands no season card under it, as the approved
 // chance page draws none (R27 Q2 (b)), and holds it. A chance that does not lead (another
@@ -68,8 +67,8 @@ public enum StatusKey: Equatable, Hashable, Sendable, CaseIterable {
 public struct MySchoolModel: Equatable, Sendable {
     /// The four tab titles, first to last.
     public let tabs: [ShownText]
-    /// The name over the school's marker on the map, and its status chip; nil where the
-    /// record has no shown name or the map lights the school with nothing.
+    /// The name over the school's marker on the map, and its status chip, if it has one; nil where
+    /// the record has no shown name, and where the lead draws no header.
     public let callout: Callout?
     /// The panel's header; nil where the lead draws none: while the first reads are on their
     /// way (`loading`) and where the app cannot reach its data (`cantReach`), as sheet D's D5

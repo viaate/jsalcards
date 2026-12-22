@@ -245,6 +245,8 @@ final class BandsTests: XCTestCase {
         XCTAssertEqual(name, 382)
         XCTAssertEqual(name + Bands.length(.bandLine), 400)
         XCTAssertEqual(name + sum([.bandLine, .chanceHeroGap, .chancePillRow, .chanceNumberGap]), 448)
+        // D7 (route step 14): the season card with its line on two, 475 to 569.
+        XCTAssertEqual(card + sum([.cardTop, .keyLine, .countsGap, .countsLine, .countsLine, .cardBottom]), 569)
         // D8 (route step 13), the panel at 240: the campus 334 to 354, so the big word 362 again;
         // the note 464 to 484 and the season card 498.
         let campus = 240 + sum([.contentTop, .topRow, .nameGap, .nameLine])

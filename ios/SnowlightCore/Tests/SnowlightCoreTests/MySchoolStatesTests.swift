@@ -9,8 +9,9 @@ import XCTest
 ///   (1) the school's zone, its map day and its light are the site's;
 ///   (2) every site line is drawn once, whole (its headline, its fact, its note and its
 ///       details), by what leads, by a card or by a line under the name, and nothing else is;
-///   (3) the chance is the site's; the line of the next chance is drawn exactly where the site
-///       gives it, and only where nothing is posted.
+///   (3) the chance is the site's, and the season card, in the form D7 draws, its season line; the
+///       line of the next chance is drawn exactly where the site gives it, and only where nothing
+///       is posted.
 /// And each fixture's words, as the picture tour's words files hold them.
 final class MySchoolStatesTests: XCTestCase {
     private struct Family {
@@ -67,6 +68,7 @@ final class MySchoolStatesTests: XCTestCase {
         var cards = 0
         var bands = 0
         var chanceCards = 0
+        var siteSeasons = 0
         for (variant, now, number) in read.cases {
             differences.compared()
             let here = "\(variant) at \(now)"
@@ -148,6 +150,18 @@ final class MySchoolStatesTests: XCTestCase {
             } else if model.chanceCard != nil {
                 differences.note("\(here): a chance's card with no chance beside a status")
             }
+            // The season card: where the site has a season line, but under a leading chance (held);
+            // in its other form (D7) the site's own line, cut after its key.
+            if (model.season != nil || model.held.contains(.season)) != (answer[4] != .null) {
+                differences.note("\(here): the site's season line \(answer[4]), the app's card \(String(describing: model.season))")
+            }
+            if case .site(let key, let rest) = model.season {
+                siteSeasons += 1
+                let line = answer[4].text
+                if line != key.drawnString + ", " + rest.drawnString, line != key.drawnString + ": " + rest.drawnString {
+                    differences.note("\(here): the season card says '\(key.drawnString)' and '\(rest.drawnString)', the site \(answer[4])")
+                }
+            }
             var wait: ShownText?
             if case .nothing(let shown) = model.lead {
                 wait = shown.wait
@@ -172,6 +186,7 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertGreaterThan(cards, 0, "another day has a card somewhere (D4a, D4b)")
         XCTAssertGreaterThan(bands, 0, "another day has a line under the name somewhere (D4c)")
         XCTAssertGreaterThan(chanceCards, 0, "a chance stands in its card somewhere (D1c)")
+        XCTAssertGreaterThan(siteSeasons, 0, "the season card takes the site's own line somewhere (D7)")
     }
 
     private func words(_ name: String) throws -> [String] {
@@ -209,5 +224,10 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertEqual(model.rest, .details, "the approved details page's rest")
         XCTAssertEqual(model.callout?.name.drawnString, school, "the callout has the name alone")
         XCTAssertEqual(model.held, [])
+    }
+
+    /// Step 14's fixture (sheet D's D7: the season card's other form), word for word.
+    func testStepFourteensFixtureWords() throws {
+        XCTAssertEqual(try words("tour-season"), tabs + [school, "Closed", district, school, "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today", "This school year", "since Oct 27: closed 2 days, delayed 1, remote 1."])
     }
 }
