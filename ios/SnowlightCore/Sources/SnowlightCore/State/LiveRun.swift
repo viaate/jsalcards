@@ -21,9 +21,9 @@ import Foundation
 //     Until one try brings it the tries go on, 1 s after one fails, then twice as long each time,
 //     at most 30 s (app/tries.ts `TRY_TIMES`), each from the list again: a hashed file that is
 //     gone is most often one a newer deploy has replaced. The three must be of one directory;
-//   - a school the directory does not have is looked for again every ten minutes: it may be in
-//     the next edition. Until then the screen says what it says with no data (`schoolGone` tells
-//     the kit apart, so a screen may offer to pick again);
+//   - a school the directory does not have, by a list read anew, is looked for again every ten
+//     minutes: it may be in the next edition. Until then `schoolGone` tells the kit, which brings
+//     the Pick screen back;
 //   - an edition change: a closings or predictions file of another directory than the record's
 //     says nothing of the school (its place is of one directory only), so the list and the record
 //     are read again at once, then, while the site still serves the record's own directory,
@@ -38,7 +38,20 @@ import Foundation
 //     had, begun before the app left the front and brought to nothing since, says nothing of the
 //     network: it is no try, and starts over the moment the app is in front (the app's rule), so
 //     a person who opens the app, puts it away and comes back is not told the data cannot be
-//     reached before it was asked for again.
+//     reached before it was asked for again;
+//   - a status posted for the school's day is shown as soon as the closings file and the record
+//     have it, and does not wait for the predictions file, by far the larger of the two: on a
+//     slow network the person sees "Closed" and not up to a minute of shapes (the app's rule; the
+//     site's panel waits for both). The day is then the one that is every contiguous US clock's
+//     (`unreadZone`), so what the predictions file brings never changes it;
+//   - back after longer away than a file counts as live (a night), what is held says nothing of
+//     today, so the app never says from it that nothing is on file: the shapes stand in that
+//     line's place until the first reads since have ended, as when the app is opened (and where
+//     one was lost at once with the phone online, the one a second after it). What was posted for
+//     today is shown meanwhile;
+//   - a read made on coming back, of a file held, that brings nothing is tried again 1, 2, 4, 8
+//     and 16 s after as one never had is: a phone just woken often loses its first reads with the
+//     connections of the night before, and a minute is long when the school may have closed.
 //
 // Memory only (LR-7).
 
@@ -144,6 +157,8 @@ public struct LiveStep: Equatable, Sendable {
 public struct LiveRun {
     /// The waits of a live file still not had (school.ts `readAgain`).
     static let quickWaits: [Int64] = [1_000, 2_000, 4_000, 8_000, 16_000]
+    /// How soon a read fails that was lost with its connection, and not given up or kept waiting.
+    static let lostWithin: Int64 = 3_000
     /// The first and the longest wait between tries for the record (tries.ts `TRY_TIMES`).
     static let recordWait: Int64 = 1_000
     static let recordWaitMost: Int64 = 30_000
@@ -175,6 +190,15 @@ public struct LiveRun {
     private var hold = LiveHold()
     private var schedule = LiveSchedule()
     private var inFront = false
+    /// The app has come to the front since the last step.
+    private var returned = false
+    /// When a step last found the app in front.
+    private var lastInFront: LiveMoment?
+    /// Back after longer away than a closings file counts as live: the files held from before
+    /// whose first read since has not ended.
+    private var heldFromBefore: Set<LiveFile> = []
+    /// The files held that were asked for on coming back, with no answer yet.
+    private var unanswered: Set<LiveFile> = []
     private var tickets = 0
     private var onWay: [LiveFile: OnWay] = [:]
     /// The next quick read of a file not had, and how many were made.
@@ -191,6 +215,9 @@ public struct LiveRun {
     /// Whether the list is to be read anew: a list the kit kept, or has on its way, will do only
     /// for a school's first try, never after a failure, a change or a read given up.
     private var listAnew = false
+    /// Whether the list or the index held was read for a school shown before this one: a newer
+    /// deploy may have replaced the files they name since.
+    private var isKept = false
     /// The tries that brought nothing since the last that did, and the wait before the next.
     private var recordFailures = 0
     private var recordNext: Wait?
@@ -245,6 +272,7 @@ public struct LiveRun {
         recordFailures = 0
         recordNext = nil
         // The list and the index are no school's own: a read of one goes on. A shard is.
+        isKept = list != nil || index != nil
         if case .shard = recordOnWay?.ask.part {
             recordOnWay = nil
         }
@@ -255,6 +283,7 @@ public struct LiveRun {
         let returns = now && !inFront
         inFront = now
         if returns {
+            returned = true
             startAgain(givingUp: false)
         }
         if !now {
@@ -278,9 +307,10 @@ public struct LiveRun {
         }
     }
 
-    /// The first tries again, for whatever was never had.
+    /// The first tries again, for whatever was never had, and with the network back, for what was
+    /// asked for on coming back to the app and not answered.
     private mutating func startAgain(givingUp: Bool) {
-        for file in LiveFile.allCases where !has(file) {
+        for file in LiveFile.allCases where givingUp ? isWanted(file) : !has(file) {
             quick[file] = nil
             quickMade[file] = 0
             if givingUp {
@@ -300,7 +330,7 @@ public struct LiveRun {
         }
     }
 
-    /// A read of a live file never had, cut off while the app was away, is no try: it is owed
+    /// A read of a live file wanted, cut off while the app was away, is no try: it is owed
     /// again at once, and the screen waits for that one as it did for this.
     private mutating func startsOver(_ file: LiveFile) {
         onWay[file] = nil
@@ -315,6 +345,7 @@ public struct LiveRun {
         list = nil
         index = nil
         listAnew = true
+        isKept = false
     }
 
     /// A read ended. True where the tag its host gave the file now stands for the file held:
@@ -371,7 +402,7 @@ public struct LiveRun {
         if how == ReadEnd.newer {
             lookForEdition()
         }
-        if asked, how == ReadEnd.failed, !has(file), onWay[file]?.wasAway == true {
+        if asked, how == ReadEnd.failed, isWanted(file), onWay[file]?.wasAway == true {
             startsOver(file)
             return false
         }
@@ -385,11 +416,21 @@ public struct LiveRun {
     /// the file's pace.
     private mutating func close(_ file: LiveFile, _ how: ReadEnd, asked: Bool, at now: LiveMoment) {
         if asked {
+            // A read lost at once with the phone online was most often lost with its connection:
+            // the one a second later is waited for too.
+            let isLost = how == ReadEnd.failed && hold.online && (quickMade[file] ?? 0) == 0
+                && (onWay[file].map { Wait(since: $0.began, ms: LiveRun.lostWithin).left(at: now) > 0 } ?? false)
+            if !isLost {
+                heldFromBefore.remove(file)
+            }
             onWay[file] = nil
             schedule.end(file, how)
+            if how == ReadEnd.newer || how == ReadEnd.unchanged {
+                unanswered.remove(file)
+            }
         }
         hold.ended(file)
-        if has(file) {
+        if !isWanted(file) {
             quick[file] = nil
             quickMade[file] = 0
         } else if asked, let ms = element(LiveRun.quickWaits, quickMade[file] ?? 0) {
@@ -408,10 +449,21 @@ public struct LiveRun {
         }
     }
 
+    /// Whether a file is read again soon after a read that brought nothing: one never had, or one
+    /// held that was asked for on coming back to the app and not answered since.
+    private func isWanted(_ file: LiveFile) -> Bool {
+        return !has(file) || unanswered.contains(file)
+    }
+
     // The record ------------------------------------------------------------------------------
 
-    /// A try for the record brought nothing: the next one starts from the list again.
+    /// A try for the record brought nothing: the next one starts from the list again. One made
+    /// with what was read for another school is no try: it starts over at once.
     private mutating func recordFailed(at now: LiveMoment) {
+        if isKept {
+            recordStartsOver()
+            return
+        }
         recordTried = true
         waitForRecord(at: now)
     }
@@ -470,6 +522,7 @@ public struct LiveRun {
             gone = false
             recordTried = true
             listAnew = true
+            isKept = false
             recordNext = nil
             if !lookForEdition(), stale {
                 // Read again for every directory a live file is of, and one is still another:
@@ -481,8 +534,13 @@ public struct LiveRun {
         }
     }
 
-    /// The directory has no such school: the record held, if any, was of an older one.
+    /// The directory has no such school: the record held, if any, was of an older one. Said only
+    /// of a list read anew: the one kept may be older than the search the school was picked from.
     private mutating func recordGone(at now: LiveMoment) {
+        guard listAnew, !isKept else {
+            recordStartsOver()
+            return
+        }
         recordTried = true
         listAnew = true
         recordHeld = nil
@@ -551,7 +609,7 @@ public struct LiveRun {
     private mutating func begin(at now: LiveMoment) -> [LiveAsk] {
         for file in LiveFile.allCases {
             if let read = onWay[file], left(of: read, at: now) == 0 {
-                if read.wasAway, !has(file) {
+                if read.wasAway, isWanted(file) {
                     startsOver(file)
                 } else {
                     close(file, ReadEnd.failed, asked: true, at: now)
@@ -566,11 +624,27 @@ public struct LiveRun {
                 recordFailed(at: now)
             }
         }
-        guard inFront, let wanted = school else {
+        // Away for longer than a closings file counts as live, on either clock.
+        let wasLongAway = lastInFront.map { Wait(since: $0, ms: liveFreshMs).left(at: now) == 0 } ?? false
+        if wasLongAway {
+            heldFromBefore = Set(LiveHold.settling.filter { has($0) })
+        }
+        guard inFront else {
+            return []
+        }
+        lastInFront = now
+        let isBack = returned
+        returned = false
+        guard let wanted = school else {
             return []
         }
         var asks: [LiveAsk] = []
         for file in LiveFile.allCases where onWay[file] == nil && untilRead(file, at: now) == 0 {
+            if isBack, has(file) {
+                unanswered.insert(file)
+                quick[file] = nil
+                quickMade[file] = 0
+            }
             if quick[file]?.left(at: now) == 0 {
                 quickMade[file] = (quickMade[file] ?? 0) + 1
             }
@@ -581,6 +655,9 @@ public struct LiveRun {
             onWay[file] = OnWay(ask: ask, began: now)
             asks.append(ask)
         }
+        // Only a read on its way, or about to be tried again, is waited for (a host that said "too
+        // many" may be left alone for longer).
+        heldFromBefore = heldFromBefore.filter { onWay[$0] != nil || quick[$0] != nil }
         if recordOnWay == nil, (recordNext?.left(at: now) ?? 0) == 0, let next = recordPart(wanted) {
             recordNext = nil
             let ask = made(next.source, LivePace.closingsTimeout, next.part)
@@ -617,7 +694,26 @@ public struct LiveRun {
             return mySchoolModel(settled: recordTried && hold.settled(at: now))
         }
         let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
-        return mySchoolModel(hold.input(school: record.index, record: record, viewerZone: viewer, at: now))
+        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now)
+        let model = mySchoolModel(input)
+        switch model.lead {
+        case .loading:
+            // The predictions file is still on its way: a status posted for the day waits for
+            // nothing of it, and every other lead waits.
+            let early = mySchoolModel(input.reading(hold.reads(at: now).asSettled))
+            if case .posted = early.lead {
+                return early
+            }
+            return model
+        case .nothing:
+            // What is held is of before the app was away: it says nothing of the day yet.
+            return heldFromBefore.isEmpty ? model : mySchoolModel(settled: false)
+        case .cantReach:
+            // The record of the new directory is on its way for the first time.
+            return stale && recordFailures == 0 ? mySchoolModel(settled: false) : model
+        case .posted, .chance, .other, .held:
+            return model
+        }
     }
 
     /// How long until the next step: the first of the next read, a read's timeout, the first

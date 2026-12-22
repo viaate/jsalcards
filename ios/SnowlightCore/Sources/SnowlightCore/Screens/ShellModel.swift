@@ -71,6 +71,11 @@ public struct SearchQuery: Equatable, Sendable {
     public init() {
         typed = String()
     }
+
+    /// Whether it asks nothing: nothing typed, or spaces alone.
+    public var isBlank: Bool {
+        return typed.utf16.allSatisfy(isSiteSpace)
+    }
 }
 
 /// One of the three appearance tiles.

@@ -10,7 +10,8 @@
 // skeleton (`loadingView`, :787, :883; ui/DetailPanel.svelte:259-264). The app does the same: until
 // the first read of both files has ended, with an answer, a failure or its timeout, the model
 // leads with `loading` (sheet D's D5, approved in R28); the record is the input's own until
-// route step 7 reads it.
+// route step 7 reads it. One page does not wait for the predictions file: a status posted for the
+// day, which State/LiveRun.swift shows as soon as the closings file and the record are had.
 //
 // After that, a read that fails keeps what was read before, as the site's does ("A read that
 // fails keeps what was read before", "it is still true as of its own time", school.ts:1258-1260):
@@ -49,6 +50,12 @@ public struct LiveReads: Equatable, Sendable {
         self.settled = settled
         self.online = online
         self.closingsHeldMs = max(0, closingsHeldMs)
+    }
+
+    /// The same reads as if the first ones had ended (State/LiveRun.swift: a status posted for the
+    /// day is shown without waiting for the predictions file).
+    var asSettled: LiveReads {
+        return LiveReads(settled: true, online: online, closingsHeldMs: closingsHeldMs)
     }
 }
 

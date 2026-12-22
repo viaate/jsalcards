@@ -22,7 +22,10 @@
 //
 // Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
-// the home school and takes it away. A launch of the picture tour shows it only where it asks
+// the home school and takes it away. It comes back where the site's directory, read whole, no
+// longer has the home school (it closed, or its id changed): nothing could ever be shown of it,
+// and My School would say for good that it cannot reach its data. A launch of the picture tour
+// shows it only where it asks
 // (-tour.pick), and never makes a request.
 //
 // Every word on screen is a field of the shell's model: a view never names a word table
@@ -116,14 +119,15 @@ public struct RootView: View {
         .animation(.easeOut(duration: 0.25), value: showsPick)
     }
 
-    /// True while no school is picked; on a launch of the picture tour, only where it asks.
+    /// True while no school is picked, or the one picked is no longer in the site's directory; on
+    /// a launch of the picture tour, only where it asks.
     private var showsPick: Bool {
         #if DEBUG
         if TourPlan.ofThisLaunch != nil {
             return Tour.showsPick
         }
         #endif
-        return schools.chosen.home == nil
+        return schools.chosen.home == nil || live.schoolGone
     }
 
     /// What the Pick screen's field holds at first: nothing, but for a picture of the tour.
@@ -266,7 +270,10 @@ public struct RootView: View {
                     search: find,
                     schools: schools.chosen,
                     makeHome: { row in
+                        // Its day is what was asked for, as after Pick's Continue; the search
+                        // itself would show no change for a school already saved.
                         schools.choose(row)
+                        selection = ScreenID.mySchool
                     },
                     save: { row in
                         schools.add(row)

@@ -5,19 +5,22 @@
 //
 // The engine over the list takes some tens of megabytes, so it is let go when neither screen is
 // open. The file as it came stays in memory for the run of the app, so opening a screen again
-// reads nothing; it is never written to the phone.
+// reads nothing while the site's list still names it; it is never written to the phone.
 //
 // The file is gzip inside: SnowlightCore takes the header and trailer off (`gzipBody`) and
 // Foundation inflates the rest; SnowlightCore then checks all of it as it reads it, and a file
-// that does not read is asked for again.
+// that does not read is asked for again. After a try that brought nothing the site's list of its
+// files is read anew too, never the one kept: it may name no index, or one a newer deploy took
+// away.
 
 import Foundation
 import SnowlightCore
 
 actor SchoolList {
     private let site: SiteFetcher
-    /// The file as the site sent it.
+    /// The file as the site sent it, and its published name.
     private var file: Data?
+    private var named: SiteFileName?
     private var engine: SearchEngine?
     /// How many screens are open.
     private var open = 0
@@ -25,6 +28,13 @@ actor SchoolList {
     private var wasOpened = false
     /// The read on its way, which every asker meanwhile waits for.
     private var reading: Task<Bool, Never>?
+    /// Whether the last try brought nothing.
+    private var isAnother = false
+
+    /// How long the file may take, in seconds: no other the app reads is as large, and a phone
+    /// slowed down by its plan (128 kbit/s) needs two minutes and a half for it. With the usual
+    /// minute it would be cut off and begun again for ever.
+    private static let longest = 180.0
 
     init(site: SiteFetcher) {
         self.site = site
@@ -58,21 +68,24 @@ actor SchoolList {
         reading = task
         let done = await task.value
         reading = nil
+        isAnother = !done
         return done
     }
 
     private func read() async -> Bool {
-        if file == nil {
-            guard let files = await site.files(), let name = files.searchIndex else {
-                return false
-            }
-            file = await site.read(name)
+        // The list kept is asked first, and costs no read: a newer deploy it was read again for
+        // (an edition change, State/LiveRun.swift) names another index.
+        if let files = await site.files(again: isAnother), let name = files.searchIndex, name != named,
+           let data = await site.read(name, within: SchoolList.longest) {
+            file = data
+            named = name
         }
         guard let data = file else {
             return false
         }
         guard let made = SchoolList.engine(over: data) else {
             file = nil
+            named = nil
             return false
         }
         if open > 0 || !wasOpened {

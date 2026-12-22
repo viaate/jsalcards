@@ -28,8 +28,7 @@ final class LiveSchool: ObservableObject {
     /// The record of the school shown; nil until it is read.
     @Published private(set) var record: SchoolRecord?
     /// Whether the site's directory has no school with the id chosen (it was picked from an
-    /// older one): the screen then says it cannot reach its data, and another school may be
-    /// picked.
+    /// older one): the Pick screen then comes back (Shell/RootView.swift).
     @Published private(set) var schoolGone: Bool = false
 
     private let site: SiteFetcher

@@ -163,7 +163,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 298 today: 297 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 303 today: 302 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
@@ -888,7 +888,8 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   predictions file has ended, with an answer, a failure or its timeout (20 s and 60 s, the
   pace of step 1c), on either of the phone's two clocks. Until then the model leads with
   `Lead.loading` and hands the tabs alone (`header` is nil): the shape of what is coming,
-  without words, as the site's skeleton is (`ui/DetailPanel.svelte:259-264`, `aria-hidden`).
+  without words, as the site's skeleton is (`ui/DetailPanel.svelte:259-264`, `aria-hidden`). Live,
+  one page does not wait: a status posted for the day ("My School, live" below).
   `LiveHold` keeps the files the reads brought (only a newer closings or predictions file,
   `newerClosings`, `newerPredictions`), when the closings file shown was first taken on both
   clocks (the site's `heldSince`, `heldFor`, `state/freshness.ts:102-128`), and which first
@@ -925,8 +926,8 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   `Net/LiveFetcher.swift` and its one caller names the live fetcher, the debug tour's files included
   (`net.caller`), and that file makes none (`net.fetch`). With no school the run of the reads
   asks for nothing (`LiveRunTests`), and a launch of the picture tour or a UI test shows it none.
-  LR-17's plain tab for an id not in its shard is not kept: that school shows the can't-reach
-  line ("My School, live" below).
+  LR-17's plain tab for an id not in its shard is not kept: that school brings the Pick screen
+  back ("My School, live" below).
 
 | Part | As drawn | The app |
 |---|---|---|
@@ -1074,7 +1075,8 @@ an estimate where not, until those pictures fit them; no ink line judges them.
 
 ## Pick your school, Search and the saved schools (lane PICK, R36)
 
-Until a school is picked, the app opens to "Pick your school", drawn from approved draft 3
+Until a school is picked, and again where the site's directory no longer has the one picked, the
+app opens to "Pick your school", drawn from approved draft 3
 (`onboarding-pick-light.html`; the dark look by the tokens): a sheet over the map's plain ground
 with the search field, "Use my location", the schools found and Continue. Continue makes the
 picked school the home school. The Search tab shows the same rows under the system's field, and
@@ -1100,9 +1102,12 @@ file out of form is refused whole and asked for again.
   schools of that name; where it finds only a district, the schools nearest it. At most 20 rows.
 - The engine is let go when neither screen is open; the file as it came stays in memory for the
   run and is never written to the phone.
-- Where the list does not come, the line says so once something is typed, and the list is asked
-  for again after 1, 2, 4, 8 and then every 16 seconds, by one task a screen: typing with no
-  connection never asks for it more often.
+- Where the list does not come, the line says so once something is typed (spaces alone ask
+  nothing), and the list is asked for again after 1, 2, 4, 8 and then every 16 seconds, by one task
+  a screen: typing with no connection never asks for it more often. A try after a failed one reads
+  the site's list of its files anew. The index may take three minutes, not the usual one: on a phone
+  its plan has slowed to 128 kbit/s it takes two and a half, and would never come whole otherwise.
+- "Use my location" takes what a name found off the screen at once, with the school tapped in it.
 - **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
   location": one permission (while the app is in use), one reading to about a kilometre, handed to
   the ranking on the phone and gone. No request ever carries it. `map.location` holds the file to
@@ -1122,7 +1127,8 @@ glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one 
 but at the accessibility text sizes, where it takes the lines it needs (two in Settings). In
 Settings a school is held and dragged to change its place, swiped to delete it (the system's own
 word), or tapped to become the home school. In Search a tap offers, at the row, to make the school
-the home school or to save it, in Settings' own words; a school's page comes later. A name the
+the home school, which goes on to My School, or to save it, in Settings' own words; a school's page
+comes later. A name the
 directory cut off in the middle of its last word is shown as written, where the site, which knows
 the fix from its build, drops the cut word.
 
@@ -1317,9 +1323,20 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 - A live file that has never come is read again 1, 2, 4, 8 and 16 s after a failure, and from the
   start when the app comes back to the front or the phone back online. A file held stays through
   any failure, half file or older copy, and its update line says how old it is.
+- A status posted for the school's day is on the screen as soon as the closings file and the record
+  are had. It does not wait for the predictions file, by far the larger (718 KB as sent on Dec 22,
+  2026), which on a slow network can take its whole minute. Every other page waits for both,
+  and so does a posted status in the hours when the day is not one and the same on every clock of
+  the contiguous US, since the school's own clock comes with the predictions file.
 - After a night in the background every file is due at once, by whichever of the two clocks
   counted the night; a read that was on its way is given up. The day shown is the clock's own, so
   yesterday's closing is never said of today. A clock set back holds no read off.
+- Back after more than twenty minutes away (as long as a file counts as live), "No closing or
+  delay on file" is not said from what was read before: the shapes of what is coming stand there
+  until the first reads since have ended. What was posted for today before is shown meanwhile. With
+  the phone offline the page stands as it was, its update line saying of when.
+- A read made on coming back that brings nothing is tried again 1, 2, 4, 8 and 16 s after, and not
+  a minute after: a phone just woken often loses its first reads with last night's connections.
 - The system may end a read when the app is put away. One for something never had is then no
   try: it starts over the moment the app is back in front, and the screen shows what is coming
   meanwhile, not that the data cannot be reached.
@@ -1329,9 +1346,12 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
   two, four, eight and then every ten minutes later. Until then a closings file of the other
   edition is not shown: a school is its place in one edition, so not even "nothing is posted" can
   be said from it.
-- A school the directory does not have (it closed, and the directory dropped it) shows the
-  can't-reach line and is looked for again every ten minutes. `LiveSchool.schoolGone` says so to
-  the kit, so a screen may offer to pick another; no drawing has words for it.
+- A school the directory does not have (it closed, and the directory dropped it), by a list read
+  anew, is looked for again every ten minutes. `LiveSchool.schoolGone` says so to the root view,
+  which brings the Pick screen back: My School could only say for good that it cannot reach its
+  data. No drawing has words for it, so the screen gives no reason.
+- When the school is changed after a deploy, the index read for the one before may name files that
+  are gone or that do not have the new school: the list is then read anew at once.
 
 **The whole path** is held by `WholePathTests`, on the same fake clocks and made-up files, in the
 pieces the root view joins (`Shell/RootView.swift`): with nothing kept, no live file is read and
@@ -1342,7 +1362,19 @@ afternoon, night and morning with the app open; and another school chosen in Set
 second of the first minute and every minute after, the screen is the shapes of what is coming,
 the can't-reach line, or the school's page by its name with its update line.
 
-**How it differs from the site.** The site starts a second try beside a slow one after 2 s; the
+**Against the site's own code** (Dec 22, 2026, 03:36Z's live files and the site's real directory,
+outside CI): 200 schools picked at random and the 103 the closings file then had, at 26 moments
+(the live files as they were, the day's turns, a made-up storm over the same schools with every
+status, shift, reason, note and detail, older, missing and other editions' predictions, a weekend).
+Each went through `LiveRun` from the files' bytes: all 7,878 pages say what the site's panel says,
+line for line (name, campus, what the school is, status lines, chance, wait line, season, update
+line and the map's light), and shows itself again no later than the site's next turn. By its shown
+name, 302 of the 303 are among the search's twenty rows; the other is listed twice at one place,
+and its twin is there, as on the site.
+
+**How it differs from the site.** The site's panel shows a posted status only once the predictions
+file has been read or given up, and shows what it holds from the day before while it reads; the app
+does as the rules above say. The site starts a second try beside a slow one after 2 s; the
 app waits for the first to end or for its 20 s. The page reads the live files through the site's
 second root where a network blocks the first; the app does not (N4). The app reads what was never
 had at once on coming back to the front, which the page leaves to its next poll.
@@ -1759,7 +1791,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 298 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 303 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

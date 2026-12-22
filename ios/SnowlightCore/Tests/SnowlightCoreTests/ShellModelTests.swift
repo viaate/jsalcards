@@ -126,7 +126,11 @@ final class ShellModelTests: XCTestCase {
     func testWhatWasTypedIntoSearchIsNeverOneOfTheScreensWords() {
         var query = SearchQuery()
         XCTAssertEqual(query.typed, "")
+        XCTAssertTrue(query.isBlank)
+        query.typed = " \u{00A0} "
+        XCTAssertTrue(query.isBlank, "spaces alone ask nothing, so no line says that nothing was found")
         query.typed = "typed by a person"
+        XCTAssertFalse(query.isBlank)
         XCTAssertEqual(shownTexts(in: query), [])
     }
 }

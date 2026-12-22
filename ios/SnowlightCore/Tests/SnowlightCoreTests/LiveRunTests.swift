@@ -425,7 +425,7 @@ final class LiveRunTests: XCTestCase {
             world.look()
             XCTAssertEqual(world.asked.suffix(3).map { $0.name }, ["closings", "predictions", "season"])
             XCTAssertNil(world.step.model?.posted, "Tuesday's closing is not Wednesday's")
-            XCTAssertNotEqual(world.step.model?.lead, .loading, "what was read before is shown meanwhile")
+            XCTAssertEqual(world.step.model?.lead, .loading, "last night's files say nothing of today")
             let back = world.now
             world.run(until: back + 61_000)
             XCTAssertEqual(world.times("closings").suffix(2), [back, back + 60_000])
@@ -569,6 +569,183 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.times("predictions"), [0], "the predictions file keeps its pace")
     }
 
+    /// The closings file with no row for the day it is asked about: nothing is on file for it.
+    private func nothingPosted(_ made: String) throws -> Data {
+        var file = try tour("tour-closed", "closings")
+        file["generated_at"] = made
+        file["days"] = [Any]()
+        return bytes(file)
+    }
+
+    private func isNothing(_ model: MySchoolModel?) -> Bool {
+        if case .nothing = model?.lead {
+            return true
+        }
+        return false
+    }
+
+    /// A status posted for the day is on the screen as soon as the closings file and the record
+    /// are, however long the predictions file takes; what that one brings is put under it. Every
+    /// other lead waits for both, and so does a posted status in the hours when the day is not
+    /// the same on every clock of the contiguous US.
+    func testAPostedStatusDoesNotWaitForThePredictions() throws {
+        let world = try closedWorld()
+        world.replies["predictions"] = Reply(after: 45_000, says: .file(bytes(try tour("tour-chance", "predictions"))))
+        world.run.show(try school("000000000002"))
+        world.run.front(true)
+        world.run(until: 299)
+        XCTAssertEqual(world.step.model?.lead, .loading, "the record is on its way")
+        world.run(until: 300)
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        XCTAssertEqual(world.step.model?.header?.name?.drawnString, "Synthetic Middle School B")
+        XCTAssertNil(world.step.model?.chance)
+        XCTAssertEqual(world.step.model?.update?.drawnString.hasPrefix("Live"), true)
+        let early = world.step.model?.posted
+        world.run(until: 45_000)
+        XCTAssertEqual(world.step.model?.posted, early)
+        XCTAssertNotNil(world.step.model?.chanceCard, "tomorrow's chance, when it comes")
+
+        // Nothing on file: that waits for the chance, and is said when its minute is up.
+        let nothing = try closedWorld()
+        nothing.replies["closings"] = Reply(says: .file(try nothingPosted("2027-01-12T11:50:00Z")))
+        nothing.replies["predictions"] = Reply(says: .never)
+        nothing.run.show(try school("000000000002"))
+        nothing.run.front(true)
+        nothing.run(until: 59_999)
+        XCTAssertEqual(nothing.step.model?.lead, .loading)
+        nothing.run(until: 60_000)
+        XCTAssertTrue(isNothing(nothing.step.model))
+
+        // 4 PM in New York and 3 PM in Chicago: whose day it is waits for the school's clock.
+        let afternoon = try closedWorld()
+        afternoon.wallFrom = try XCTUnwrap(parseInstant("2027-01-12T21:00:00Z"))
+        afternoon.replies["predictions"] = Reply(after: 45_000, says: .file(bytes(try tour("tour-chance", "predictions"))))
+        afternoon.run.show(try school("000000000002"))
+        afternoon.run.front(true)
+        afternoon.run(until: 44_999)
+        XCTAssertEqual(afternoon.step.model?.lead, .loading)
+        afternoon.run(until: 45_000)
+        XCTAssertEqual(afternoon.step.model?.posted?.status, .closed)
+    }
+
+    /// Back in the morning, whichever clock counted the night: what was read the evening before
+    /// never says that nothing is on file for today. The shapes stand until the first reads have
+    /// ended; what was posted for today the evening before is there at once.
+    func testBackInTheMorningNothingIsSaidFromTheNightBefore() throws {
+        for forward in [true, false] {
+            // 10 PM in New York on January 11, and 6 AM the next morning.
+            let evening = try XCTUnwrap(parseInstant("2027-01-12T03:00:00Z"))
+            for way in ["quiet", "closed", "posted before", "no network", "lost once", "never answered"] {
+                let world = try closedWorld()
+                world.wallFrom = evening
+                let before = try nothingPosted("2027-01-12T02:58:00Z")
+                world.replies["closings"] = Reply(says: .file(before))
+                if way == "posted before" {
+                    var file = try tour("tour-closed", "closings")
+                    file["generated_at"] = "2027-01-12T02:58:00Z"
+                    world.replies["closings"] = Reply(says: .file(bytes(file)))
+                }
+                world.replies["predictions"] = Reply(says: .unchanged)
+                world.run.show(try school("000000000002"))
+                world.run.front(true)
+                world.run(until: 70_000)
+                world.run.front(false)
+                world.look()
+                let left = world.step.model
+                world.sleep(8 * 3_600_000, forward: forward)
+                // The moment before the app is in front again draws the page anew too.
+                world.look()
+                let isPosted = way == "posted before"
+                if isPosted {
+                    XCTAssertEqual(world.step.model?.posted?.status, .closed)
+                } else {
+                    XCTAssertNotEqual(world.step.model?.lead, left?.lead)
+                    XCTAssertEqual(world.step.model?.lead, .loading, way)
+                }
+                switch way {
+                case "quiet":
+                    world.replies["closings"] = Reply(after: 700, says: .file(try nothingPosted("2027-01-12T10:58:00Z")))
+                case "closed":
+                    world.replies["closings"] = Reply(after: 700, says: .file(bytes(try tour("tour-closed", "closings"))))
+                case "posted before":
+                    world.replies["closings"] = Reply(after: 700, says: .unchanged)
+                case "never answered":
+                    world.replies["closings"] = Reply(says: .never)
+                default:
+                    world.replies["closings"] = Reply(after: 50, says: .nothing)
+                    world.replies["predictions"] = Reply(after: 50, says: .nothing)
+                }
+                if way == "no network" {
+                    world.run.online(false)
+                }
+                let back = world.now
+                world.run.front(true)
+                world.look()
+                XCTAssertEqual(world.times("closings").last, back)
+                XCTAssertEqual(world.step.model?.lead == .loading, !isPosted, way)
+                switch way {
+                case "quiet", "closed":
+                    world.run(until: back + 699)
+                    XCTAssertEqual(world.step.model?.lead, .loading, way)
+                    world.run(until: back + 700)
+                    XCTAssertEqual(isNothing(world.step.model), way == "quiet", way)
+                    XCTAssertEqual(world.step.model?.posted?.status, way == "closed" ? .closed : nil)
+                case "posted before":
+                    world.run(until: back + 5_000)
+                    XCTAssertEqual(world.step.model?.posted?.status, .closed)
+                case "no network":
+                    // The phone itself says there is none: what is held is all there is, by its age.
+                    world.run(until: back + 50)
+                    XCTAssertTrue(isNothing(world.step.model))
+                    XCTAssertEqual(world.step.model?.update?.drawnString.hasPrefix("Offline"), true)
+                case "lost once":
+                    world.run(until: back + 60)
+                    XCTAssertEqual(world.step.model?.lead, .loading, "the read a second later is waited for")
+                    world.replies["closings"] = Reply(says: .file(bytes(try tour("tour-closed", "closings"))))
+                    world.replies["predictions"] = Reply(says: .unchanged)
+                    world.run(until: back + 1_150)
+                    XCTAssertEqual(world.step.model?.posted?.status, .closed)
+                default:
+                    world.run(until: back + 19_999)
+                    XCTAssertEqual(world.step.model?.lead, .loading)
+                    world.run(until: back + 20_000)
+                    XCTAssertTrue(isNothing(world.step.model), "its time is up: what is held, by its age")
+                }
+            }
+        }
+    }
+
+    /// A read made on coming back that brings nothing is tried again 1, 2, 4, 8 and 16 s after,
+    /// then at its own pace; one answered, or never made since, is not.
+    func testAReadLostOnComingBackIsTriedAgainSoon() throws {
+        let world = try closedWorld()
+        world.run.show(try school("000000000002"))
+        world.run.front(true)
+        world.run(until: 10_000)
+        world.run.front(false)
+        world.look()
+        world.sleep(290_000, forward: true)
+        world.replies["closings"] = Reply(after: 0, says: .nothing)
+        world.replies["predictions"] = Reply(says: .unchanged)
+        world.run.front(true)
+        world.run(until: 455_000)
+        XCTAssertEqual(world.times("closings"), [0, 300_000, 301_000, 303_000, 307_000, 315_000, 331_000, 391_000, 451_000])
+        XCTAssertEqual(world.times("predictions"), [0, 300_000])
+        XCTAssertEqual(world.times("season"), [0], "not due when the app came back")
+        XCTAssertEqual(world.step.model?.posted?.status, .closed, "what is held stays")
+        // Put away while a read is on its way, and back: that one was no try, and it starts over.
+        world.replies["closings"] = Reply(after: 400, says: .nothing)
+        world.run(until: 511_100)
+        world.run.front(false)
+        world.run(until: 512_000)
+        world.replies["closings"] = Reply(says: .unchanged)
+        world.run.front(true)
+        world.look()
+        XCTAssertEqual(world.times("closings").suffix(2), [511_000, 512_000])
+        world.run(until: 600_000)
+        XCTAssertEqual(world.times("closings").last, 572_000, "answered: its own pace again")
+    }
+
     // Another school ----------------------------------------------------------------------------
 
     /// The school changed while the first one's shard is on its way: its late record changes
@@ -606,8 +783,36 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.asked.count, before)
     }
 
-    /// The directory has no school with the id: the screen says no more than that it cannot
-    /// reach its data, `schoolGone` says why, and it is looked for again ten minutes on.
+    /// The school changed after a deploy: the index read for the one before names a shard that is
+    /// gone, or one that has not the new school. The list is read anew at once, and the screen
+    /// shows what is coming until the record is there.
+    func testAnotherSchoolAfterADeployIsLookedForAnew() throws {
+        for isGone in [true, false] {
+            let world = try closedWorld()
+            world.run.show(try school("000000000002"))
+            world.run.front(true)
+            world.run(until: 10_000)
+            XCTAssertNotNil(world.run.record)
+            let all = ["000000000001", "000000000002", "000000000003"]
+            world.replies["shard 000000000003"] = isGone ? Reply(says: .nothing) : Reply(says: .file(shard()))
+            world.run.show(try school("000000000003"))
+            world.run(until: 10_100)
+            XCTAssertEqual(world.times("shard 000000000003"), [10_000])
+            XCTAssertEqual(world.times("list again"), [10_100])
+            world.replies["shard 000000000003"] = Reply(says: .file(shard(ids: all)))
+            world.run(until: 10_399)
+            XCTAssertEqual(world.step.model?.lead, .loading)
+            XCTAssertFalse(world.run.schoolGone)
+            world.run(until: 10_400)
+            XCTAssertEqual(world.run.record?.index, 2)
+            XCTAssertEqual(world.cantReach, 0)
+            world.run(until: 60_000)
+            XCTAssertEqual(world.times("list again").count, 1)
+        }
+    }
+
+    /// The directory has no school with the id, by a list read anew: `schoolGone` says so, for
+    /// the Pick screen to come back, and it is looked for again ten minutes on.
     func testASchoolTheDirectoryDoesNotHave() throws {
         let world = try closedWorld()
         world.replies["shard 000000000003"] = Reply(says: .file(shard()))
@@ -616,10 +821,10 @@ final class LiveRunTests: XCTestCase {
         world.run(until: 599_000)
         XCTAssertTrue(world.run.schoolGone)
         XCTAssertTrue(isCantReach(world.step.model))
-        XCTAssertEqual(world.times("list again"), [])
+        XCTAssertEqual(world.times("list again"), [300], "looked for once more, from a list read anew")
         world.replies["shard 000000000003"] = Reply(says: .file(shard(ids: ["000000000001", "000000000002", "000000000003"])))
         world.run(until: 601_000)
-        XCTAssertEqual(world.times("list again").count, 1)
+        XCTAssertEqual(world.times("list again"), [300, 600_600])
         XCTAssertFalse(world.run.schoolGone)
         XCTAssertEqual(world.run.record?.index, 2)
         // An id before every shard's first is none either, with no shard read for it.
@@ -663,6 +868,36 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.times("list again").count, 4)
         XCTAssertEqual(world.times("index").count, 2)
         XCTAssertEqual(world.step.model?.posted?.status, .closed)
+    }
+
+    /// The live files both of a new directory: while its record is read for the first time the
+    /// screen shows what is coming, and that the data cannot be reached only once that brought none.
+    func testAnEditionChangeShowsTheShapesWhileItsRecordIsRead() throws {
+        for isServed in [true, false] {
+            let world = try closedWorld()
+            world.run.show(try school("000000000002"))
+            world.run.front(true)
+            world.run(until: 299_000)
+            var next = try tour("tour-closed", "closings")
+            next["generated_at"] = "2027-01-12T11:59:40Z"
+            next["directory"] = LiveRunTests.nextEdition
+            var chances = try tour("tour-chance", "predictions")
+            chances["generated_at"] = "2027-01-12T11:59:30Z"
+            chances["directory"] = LiveRunTests.nextEdition
+            world.replies["closings"] = Reply(says: .file(bytes(next)))
+            world.replies["predictions"] = Reply(says: .file(bytes(chances)))
+            if isServed {
+                world.replies["list"] = Reply(says: .file(list(LiveRunTests.nextEdition)))
+                world.replies["index"] = Reply(says: .file(index(LiveRunTests.nextEdition)))
+                world.replies["shard 000000000002"] = Reply(after: 1_000, says: .file(shard(LiveRunTests.nextEdition)))
+            }
+            world.run(until: 300_150)
+            XCTAssertEqual(world.times("list again"), [300_100])
+            XCTAssertEqual(world.step.model?.lead, .loading)
+            world.run(until: 302_000)
+            XCTAssertEqual(world.step.model?.posted?.status, isServed ? .closed : nil)
+            XCTAssertEqual(isCantReach(world.step.model), !isServed)
+        }
     }
 
     /// While the site still serves the old directory, the list is read again a minute later and

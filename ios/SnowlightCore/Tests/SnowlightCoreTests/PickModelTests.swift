@@ -97,6 +97,15 @@ final class PickModelTests: XCTestCase {
         state.withdraw()
         state.answer([row("A0000005", "Late")], to: late)
         XCTAssertEqual(state.found, .nothing)
+        // "Use my location" after a name: what the name found goes at once, with the school tapped.
+        state.answer([row("A0000006", "Six")], to: state.ask())
+        state.choose(row("A0000006", "Six"))
+        state.withdraw()
+        let place = state.ask()
+        XCTAssertEqual(state.found, .looking)
+        XCTAssertNil(state.chosen)
+        state.answer([row("A0000007", "Near")], to: place)
+        XCTAssertEqual(state.found, .rows([row("A0000007", "Near")]))
     }
 
     func testTheLinesUnderTheField() throws {

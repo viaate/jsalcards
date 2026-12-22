@@ -70,7 +70,7 @@ import SnowlightCore
         guard let list = self.list else {
             return
         }
-        if query == SearchQuery() {
+        if query.isBlank {
             if !asksPlace {
                 asking?.cancel()
                 state.withdraw()
@@ -98,6 +98,9 @@ import SnowlightCore
         }
         asksPlace = true
         asking?.cancel()
+        // What was found for a name says nothing of the phone's place, which can take the system
+        // some seconds: it goes at once, with the school tapped among it.
+        state.withdraw()
         let number = state.ask()
         let ready = loading
         let phone = self.phone
