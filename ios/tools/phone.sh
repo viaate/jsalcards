@@ -370,6 +370,11 @@ xcode() {
     stop "This Mac's Xcode (iOS $SDK) is too old for the app (iOS $least): $UPDATE_XCODE"
   fi
   say "Xcode builds for iOS $SDK."
+  # Apple gives an app both whole screens of an iPhone Duo only from this SDK on (README, "The
+  # open Duo"): with an older one the app stands in a part of the open display.
+  if [ "$(major "$SDK")" -lt 27 ] || { [ "$(major "$SDK")" -eq 27 ] && [ "$(minor "$SDK")" -lt 1 ]; }; then
+    say "note: on an iPhone Duo the app fills both screens only when Xcode builds for iOS 27.1 or later: $UPDATE_XCODE"
+  fi
 }
 
 # --- The phone -------------------------------------------------------------------------------

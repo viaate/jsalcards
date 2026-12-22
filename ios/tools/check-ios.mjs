@@ -68,7 +68,10 @@
 //       Map/MapHost.swift, once (each also in debug code), or the feed started on a launch of
 //       the picture tour (map.host);
 //       and where the phone is asked for anywhere but in Pick/PhoneLocation.swift, and there
-//       other than as one reading after a tap, with the app's one sentence (map.location).
+//       other than as one reading after a tap, with the app's one sentence (map.location);
+//   (h) what keeps an ordinary iPhone upright and still gives the open iPhone Duo its whole inner
+//       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
+//       for the full screen, with which the Duo draws the app scaled (duo.window).
 //
 // It reads code, not comments. It skips itself and ios/README.md: both must be able to
 // name what is banned. The one exception is the values of (a) above, which it reads
@@ -1642,6 +1645,7 @@ function checkTree(files, banned) {
   }
 
   checkIgnored(files, hit);
+  checkDuoWindow(files, hit);
   checkLocationSentence(files, hit);
   checkAppWords(files, banned, hit);
   checkFamilies(files, hit);
@@ -1688,6 +1692,25 @@ function checkLocationSentence(files, hit) {
     else hit('map.location', 'ios/project.yml', index + 1, `'${line.trim()}' is not the app's one location line (${LOCATION_SENTENCE})`);
   });
   if (held !== 1) hit('map.location', 'ios/project.yml', 0, `the sentence iOS asks for the phone's place with is there ${held} times, not once: ${LOCATION_SENTENCE}`);
+}
+
+/** The app's one orientation line in project.yml: upright alone. The Duo's inner screen does not
+ * follow it (Apple, "Prepare your app for iPhone Duo"), so it needs no other. */
+const ORIENTATION_LINE = 'INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait';
+
+/** (h) Rule duo.window. */
+function checkDuoWindow(files, hit) {
+  for (const [path, text] of files) {
+    if (typeof text !== 'string' || !/\.(?:yml|plist|xcconfig)$/.test(path)) continue;
+    withoutComments(path, text).split('\n').forEach((line, index) => {
+      if (/UIRequiresFullScreen/.test(line)) hit('duo.window', path, index + 1, `'${line.trim()}': with it the open iPhone Duo draws the app scaled, not on its whole inner screen`);
+      if (/UISupportedInterfaceOrientations/.test(line) && line.trim() !== ORIENTATION_LINE) hit('duo.window', path, index + 1, `'${line.trim()}' is not the app's one orientation line (${ORIENTATION_LINE})`);
+    });
+  }
+  const project = files.get('ios/project.yml');
+  if (typeof project === 'string' && withoutComments('ios/project.yml', project).split(ORIENTATION_LINE).length !== 2) {
+    hit('duo.window', 'ios/project.yml', 0, `the app's orientation line is not there once: ${ORIENTATION_LINE}`);
+  }
 }
 
 /** The modules a test may import; JUDGE_STOPS may import Testing too. */
@@ -2930,7 +2953,7 @@ const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIV
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
-const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n`;
+const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
 const LOCATION_CLEAN = [
   'import CoreLocation',
@@ -3522,6 +3545,9 @@ SAMPLES.push(
   { name: 'the place kept by Pick/PhoneLocation.swift', rules: ['map.location'], files: [[PHONE_LOCATION, LOCATION_CLEAN.replace('        end(with:', '        seen = last.coordinate\n        end(with:')]], says: 'coordinate outside its one form' },
   { name: 'another sentence for location in project.yml', rules: ['map.location'], files: [[PROJECT, PROJECT_CLEAN.replace('is never sent', 'helps us')]], says: "is not the app's one location line" },
   { name: 'the location key for always in project.yml', rules: ['map.location'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "x"\n`]], says: "is not the app's one location line" },
+  { name: 'the app turned on its side on every iPhone', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(ORIENTATION_LINE, `${ORIENTATION_LINE} UIInterfaceOrientationLandscapeRight`)]], says: "is not the app's one orientation line" },
+  { name: 'no orientation line in project.yml', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${ORIENTATION_LINE}\n`, '')]], says: 'is not there once' },
+  { name: 'the full screen asked for in project.yml', rules: ['duo.window'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_UIRequiresFullScreen: "YES"\n`]], says: 'draws the app scaled' },
   { name: 'no sentence for location in project.yml', rules: ['map.location'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${LOCATION_SENTENCE}\n`, '')]], says: 'is there 0 times' },
 );
 
@@ -3700,7 +3726,7 @@ const RULES = [
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'duo.window',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online',
 ];
 

@@ -46,6 +46,10 @@ targets:
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your phone. Your location is never sent."
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        # Upright alone: an iPhone and the closed iPhone Duo hold to it, and the Duo's inner screen
+        # does not (README, "The open Duo"), so the open app is on its side on the whole display.
+        # Never beside it: UIRequiresFullScreen, which makes the open Duo draw the app scaled
+        # (tools/check-ios.mjs, rule duo.window).
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         TARGETED_DEVICE_FAMILY: "1"
   # The on-screen words, read by a UI test (M1 6.3): run on the macos-26 job only, by
