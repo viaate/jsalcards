@@ -7,6 +7,16 @@ Test modules import eccodes before snowlight (third-party imports sort first), s
 own guard in ``snowlight/__init__.py`` cannot help them. This file sits above tests/ so pytest loads
 it before any test module, and outside the folders mypy checks, which would take it for a second
 module named conftest beside tests/places/conftest.py.
+
+It also has the interpreters the tests start keep a run's own choice to write no bytecode: ``python
+-B`` is not handed on to a child, so a run with it still filled the source tree with __pycache__
+folders, and the drill's import check, which lists the files a child opens, failed on the run that
+wrote them and passed on the next.
 """
 
+import os
 import sqlite3  # noqa: F401 - bind the system's SQLite first
+import sys
+
+if sys.dont_write_bytecode:
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
