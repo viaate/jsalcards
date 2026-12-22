@@ -1659,18 +1659,19 @@ def settle(
     if grid is None:
         return p.copy()
     published = grid.round(p)
-    over = guard & ((published * days).sum(axis=1) > limit)
-    if not over.any():
+    over = np.flatnonzero(guard & ((published * days).sum(axis=1) > limit))
+    if not over.size:
         return published
-    lowered = grid.down(p)
-    order = np.argsort(-(published - p), axis=1, kind="stable")
+    mine, raw = published[over], p[over]
+    lowered = grid.down(raw)
+    order = np.argsort(-(mine - raw), axis=1, kind="stable")
     for rank in range(p.shape[1]):
-        still = np.flatnonzero(over)
+        still = np.flatnonzero((mine * days[over]).sum(axis=1) > limit)
         if not still.size:
             break
         column = order[still, rank]
-        published[still, column] = lowered[still, column]
-        over = guard & ((published * days).sum(axis=1) > limit)
+        mine[still, column] = lowered[still, column]
+    published[over] = mine
     return published
 
 
@@ -1682,14 +1683,14 @@ def _national_step(  # noqa: PLR0913, PLR0917 - the chances, days, whom, rules, 
     rules: Plausibility,
     pulled: tuple[Floats, Floats, Floats],
     published: Callable[[Floats], Floats],
-) -> bool:
+) -> bool | None:
     """One national round, in place: the ``mask`` units (not the ``capped``) with the most
     implied closures take one step each toward their level until the clauses pass (bisection
     over how many; a step must lower a unit's closures and add none of advisory, or of
     advisory and warning).
     ``pulled``: the levels' log-odds, each unit's own offset from them and its ``s``;
     ``published``: the chances as served (:func:`settle`), which the clauses are judged on.
-    Returns whether any unit stepped."""
+    Returns whether a clause still fails after it (``None``: no unit could step)."""
     base, own, scale = pulled
     lower = np.maximum(np.round(scale - rules.step, 10), 0.0)
     stepped = sigmoid(base + lower[:, None] * own)
@@ -1704,7 +1705,7 @@ def _national_step(  # noqa: PLR0913, PLR0917 - the chances, days, whom, rules, 
         & (new_b <= now_b + _EPS)
     )
     if not order.size:
-        return False
+        return None
     order = order[np.argsort(-now_t[order], kind="stable")]
 
     def fails_with_first(k: int) -> bool:
@@ -1713,7 +1714,8 @@ def _national_step(  # noqa: PLR0913, PLR0917 - the chances, days, whom, rules, 
         return bool(failing(published(moved), days, mask, rules))
 
     take = order.size
-    if not fails_with_first(order.size):
+    still = fails_with_first(order.size)
+    if not still:
         low, high = 0, order.size  # failing with the first low, passing with the first high
         while high - low > 1:
             middle = (low + high) // 2
@@ -1725,7 +1727,7 @@ def _national_step(  # noqa: PLR0913, PLR0917 - the chances, days, whom, rules, 
     chosen = order[:take]
     p[chosen] = stepped[chosen]
     scale[chosen] = lower[chosen]
-    return True
+    return still
 
 
 def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, whom, rules
@@ -1793,9 +1795,12 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     district_stage = p.copy()
     first = failing(published(p), days, mask, rules)
     rounds = 0
-    while failing(published(p), days, mask, rules) and rounds < count:
-        if not _national_step(p, days, mask, capped, rules, (base, own, scale), published):
+    fails = bool(first)
+    while fails and rounds < count:
+        still = _national_step(p, days, mask, capped, rules, (base, own, scale), published)
+        if still is None:
             break
+        fails = still
         rounds += 1
     national_stage = p.copy()
     p[:] = published(p)
