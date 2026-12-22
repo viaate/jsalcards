@@ -1,0 +1,70 @@
+// The phone's copies of the live files while the app runs (lead ruling R39): each stands here, apart from
+// what this launch's reads brought (State/LiveHold.swift), until the network has answered for that
+// file. Then it is either the newest there is, and goes into the hold as if it had been read at the
+// moment the phone first had it, or it is gone.
+//
+// So whatever is in the hold is this launch's own, and only that is handed to the map, the game, the rows
+// of the saved schools and the look for a new directory: a copy speaks on My School alone, and there
+// by State/KeptRules.swift, with its age. State/LiveRun.swift keeps the one there is.
+
+struct KeptHold: Equatable {
+    /// A copy of a file, with when the phone first had it.
+    struct Copy<File: Equatable & Sendable>: Equatable, Sendable {
+        let file: File
+        /// When it was made, where it says so.
+        let made: Int64?
+        /// When it was first had, on both clocks: the wall clock's is the one kept.
+        let since: LiveMoment
+    }
+
+    private(set) var closings: Copy<ClosingsFile>?
+    private(set) var season: Copy<SeasonFile>?
+    /// Whether the copies may speak (`KeptRules.maySpeak`): from then on they may, for this launch.
+    private(set) var maySpeak = false
+
+    /// A copy came from the phone at `now`.
+    mutating func take(_ brought: KeptBrought, at now: LiveMoment) {
+        let since = KeptRules.since(held: brought.copy.held, now: now)
+        switch brought.what {
+        case .closings(let file):
+            closings = Copy(file: file, made: file.generatedAtMs, since: since)
+        case .season(let file):
+            season = Copy(file: file, made: nil, since: since)
+        case .predictions, .record:
+            break
+        }
+    }
+
+    /// The network has answered for a file: its copy is taken out, to be held or not.
+    mutating func takeClosings() -> Copy<ClosingsFile>? {
+        defer { closings = nil }
+        return closings
+    }
+
+    mutating func takeSeason() -> Copy<SeasonFile>? {
+        defer { season = nil }
+        return season
+    }
+
+    /// Where the first read of the closings file stands: `began` for one on its way.
+    mutating func listen(ended: Bool, began: LiveMoment?, at now: LiveMoment) {
+        maySpeak = maySpeak || KeptRules.maySpeak(ended: ended, began: began, now: now)
+    }
+
+    /// How long until the copies may speak by the clock alone; nil where they may, or there is none.
+    func untilSpeaks(began: LiveMoment?, at now: LiveMoment) -> Int64? {
+        guard !maySpeak, closings != nil, let since = began else {
+            return nil
+        }
+        return max(0, KeptRules.wait - (now.monotonic - since.monotonic))
+    }
+
+    /// The closings file a page of this directory may be told from; nil for none.
+    func saidClosings(_ directory: DirectoryStamp, at now: LiveMoment) -> ClosingsFile? {
+        guard maySpeak, let kept = closings, sameStamp(kept.file.directory, directory),
+              !KeptRules.isAhead(held: kept.since.wall, made: kept.made, now: now.wall) else {
+            return nil
+        }
+        return kept.file
+    }
+}

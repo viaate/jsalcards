@@ -26,7 +26,7 @@ import Foundation
 // What is kept: the flakes, the streak, the picks waiting and the last ones settled, by school
 // id and day. A pick belongs to the school it was made for: it keeps that school's place in the
 // directory and its zone, so it is settled while another school is shown. No name and no live
-// file is kept (LR-7).
+// file is kept here (what the phone keeps of those is State/KeptRules.swift's).
 //
 // The moment is always a parameter (README rule 4). Held by CallItTests, on made-up files.
 

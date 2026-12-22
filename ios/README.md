@@ -199,7 +199,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 508 today: 507 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 524 today: 523 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1604,7 +1604,7 @@ it when its own school is. The rows are the shown school's; the flakes and the s
 person's.
 
 **What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the
-waiting picks and the last 40 settled, by school id and day. No name and no live file (LR-7).
+waiting picks and the last 40 settled, by school id and day. No name and no live file ("What the phone keeps" above has those).
 
 **What it says.** The chance and its bar are the site's, for its day, and go when it gives none.
 A pick says what the person called and what it brought, never what a school will do or did; the
@@ -1888,7 +1888,8 @@ network, something at all. LR-7 ("memory only") held until version 4.
 |---|---|
 | `State/KeptRules.swift` | every rule of the copies, each a function with its own test (`KeptRulesTests`) |
 | `State/KeptFile.swift` | a copy as it is written: the file's own bytes as they came, and before them which file it is, the moment the app first held it, when it was made, and a sum over all of it. A copy cut short or with one byte turned does not read (`KeptFileTests`): JSON alone would read, and name another day |
-| `State/LiveRun.swift` | what a copy changes in the run of the reads (`opens`, `opened`, `copy(of:)`), on the same fake clocks (`KeptRunTests`, several runs of the app one after another) |
+| `State/KeptHold.swift` | the copies of the live files while the app runs, apart from what its own reads brought, until the network has answered for each |
+| `State/LiveRun.swift` | what a copy changes in the run of the reads (`opens`, `opened`, `copyPage`, `copy(of:)`), on the same fake clocks (`KeptRunTests`, several runs of the app one after another) |
 | `Screens/WaitingModel.swift`, `MySchool/FirstRead.swift` | the page while it waits, under the school's name |
 | `Net/KeptFiles.swift` | the one file that touches the disk: one folder below Application Support, left out of the phone's backup; a copy written whole or not at all, one thing after another in the order asked for |
 
@@ -1906,6 +1907,28 @@ has said nothing for 2 s. A copy is no word of the directory's: it does not brin
 listed", and the record of a school the directory is found not to have is deleted. So is one whose
 school is taken off the list. Where the record is had and the data cannot be reached, the line that says
 so stands under the school's name.
+
+**The closings and season files.** With no network the last closings file still says what was posted, with its age: "Offline ·
+Updated 6:50 AM". A status told from a copy that is wrong on a school morning is the worst this app
+could do, so:
+
+- No status comes from a copy until this launch's first read of the closings file has ended, or has gone on for
+  4 s on the clock that only moves forward. The site's worker does the same with its copy (`LIVE_TIMEOUT_SECONDS`).
+  Until then the page waits, under the school's name.
+- The age is on the screen in the same frame and is never "Live"; where no age can be told (the phone's zone
+  has no clock here), nothing is.
+- A copy never says that nothing is posted, which is stricter than the site: the page says that the data
+  cannot be reached. The Why page beside one does not say "Not posted yet" either. "Closed tomorrow", where it
+  would lead, waits for the chance's first read, as it does on any page.
+- A status is of its own day, by the same functions as ever: at midnight yesterday's is gone.
+- A copy made, or first had, more than two minutes later than the phone's clock now says is as none: that clock
+  was set back, or was ahead then.
+- When the network answers for the file, by the word that nothing changed or by a file, the copy is the file held
+  where it is still the newest, from the moment the phone first had it, and only then may its line say
+  "Live". Else it is gone, from the phone too: a newer file with nothing in it clears everything.
+- A copy speaks on My School alone. The map, the game, the other saved schools' rows and the look for a new
+  directory are handed only what this launch read.
+- A copy that cannot be written takes the old one with it.
 
 ## A network that blocks the live host (R36d)
 

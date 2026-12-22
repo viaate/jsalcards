@@ -24,8 +24,8 @@ public enum KeptItem: Hashable, Sendable {
     /// The record of a saved school.
     case record(HomeSchool)
 
-    /// The three live files.
-    public static let files: [KeptItem] = LiveFile.allCases.map { KeptItem.live($0) }
+    /// The live files kept, in the order they are read from the phone.
+    public static let files: [KeptItem] = [KeptItem.live(.closings), KeptItem.live(.season)]
 
     private static let recordStart = "record-"
 
@@ -56,8 +56,8 @@ public enum KeptItem: Hashable, Sendable {
     /// The copy a file of the folder is; nil for a file that is none.
     public init?(file: URL) {
         let name = file.lastPathComponent
-        if let known = KeptItem.files.first(where: { $0.name == name }) {
-            self = known
+        if let known = LiveFile.allCases.first(where: { KeptItem.live($0).name == name }) {
+            self = KeptItem.live(known)
             return
         }
         guard name.hasPrefix(KeptItem.recordStart),

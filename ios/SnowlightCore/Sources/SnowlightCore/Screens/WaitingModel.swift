@@ -34,3 +34,27 @@ private func waitingHeader(_ record: SchoolRecord) -> MySchoolModel.Header? {
     }
     return MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named.name, campus: named.campus)
 }
+
+/// A page that leads with the chance and was told from the phone's copy of the closings file: its details
+/// are `other`'s, the same chance told with no closings file, which says of no day that it is not posted yet
+/// (`KeptRules`, rule 5).
+func copyModel(_ page: MySchoolModel, details other: MySchoolModel.Chance?) -> MySchoolModel {
+    let isSameDay = other?.day == page.chance?.day
+    var chance = page.chance
+    chance?.details = isSameDay ? other?.details : nil
+    return MySchoolModel(
+        tabs: page.tabs,
+        callout: page.callout,
+        header: page.header,
+        bands: page.bands,
+        lead: page.lead,
+        chance: chance,
+        chanceCard: page.chanceCard,
+        cards: page.cards,
+        season: page.season,
+        update: page.update,
+        rest: page.rest,
+        held: page.held,
+        nextChange: page.nextChange
+    )
+}

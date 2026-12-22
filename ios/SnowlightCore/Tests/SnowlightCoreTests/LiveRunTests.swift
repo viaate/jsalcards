@@ -127,6 +127,10 @@ final class LiveRunTests: XCTestCase {
         var phone: Phone?
         private var opening: [(at: Int64, item: KeptItem)] = []
         private var shown: HomeSchool?
+        /// The zone the phone is set to.
+        var zone = LiveRunTests.newYork
+        /// Told of every step, right after it.
+        var watch: ((World) -> Void)?
         var run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil))
         /// The clock that only moves forward, from 0, and how far the wall clock is from it.
         private(set) var now: Int64 = 0
@@ -202,10 +206,11 @@ final class LiveRunTests: XCTestCase {
 
         func look() {
             steps += 1
-            step = run.step(at: moment, zone: LiveRunTests.newYork)
+            step = run.step(at: moment, zone: zone)
             if case .cantReach = step.model?.lead {
                 cantReach += 1
             }
+            watch?(self)
             for id in step.stops {
                 XCTAssertNotNil(open[id], "a request stopped was on its way")
                 stopped.append((open.removeValue(forKey: id) ?? "", now))
@@ -306,7 +311,7 @@ final class LiveRunTests: XCTestCase {
 
     /// The copies the kit reads as a school is shown.
     static func kept(_ school: HomeSchool, isFirst: Bool) -> [KeptItem] {
-        return [KeptItem.record(school)]
+        return [KeptItem.record(school)] + (isFirst ? KeptItem.files : [])
     }
 
     /// A world where every file answers: Synthetic Middle School B closed today.

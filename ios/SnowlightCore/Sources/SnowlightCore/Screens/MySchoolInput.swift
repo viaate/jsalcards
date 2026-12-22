@@ -60,8 +60,8 @@ extension MySchoolInput {
     }
 
     /// The same input with no live file: what the screen has when no read of the closings,
-    /// predictions or season file brought one, each failed or ran past its timeout (and,
-    /// memory only, LR-7, nothing is kept from an earlier launch). Its record, zones and
+    /// predictions or season file brought one, each failed or ran past its timeout, and
+    /// the phone keeps no copy that may speak. Its record, zones and
     /// moment are kept; the school's zone is the one the panel tells with no predictions file
     /// read (`toldSchoolZone`).
     public func withNoLiveFile() -> MySchoolInput {

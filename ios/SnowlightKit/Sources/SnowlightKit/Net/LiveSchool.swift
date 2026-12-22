@@ -49,8 +49,9 @@ final class LiveSchool: ObservableObject {
     private var sleeping: Task<Void, Never>?
     /// The copies the phone keeps, for the school chosen alone.
     private let phone = KeptFiles()
-    /// The school last shown.
+    /// The school last shown, and whether the live files kept have been read from the phone, once a run.
     private var shown: HomeSchool?
+    private var hasOpened = false
     /// The watch of the phone's network, from the first school on.
     private var watching: Task<Void, Never>?
 
@@ -64,7 +65,8 @@ final class LiveSchool: ObservableObject {
         if let next = school {
             watchNetwork()
             if next != shown {
-                open([KeptItem.record(next)])
+                open([KeptItem.record(next)] + (hasOpened ? [] : KeptItem.files))
+                hasOpened = true
             }
         }
         shown = school

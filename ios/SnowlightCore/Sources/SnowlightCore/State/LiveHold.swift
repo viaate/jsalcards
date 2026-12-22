@@ -57,6 +57,12 @@ public struct LiveReads: Equatable, Sendable {
     var asSettled: LiveReads {
         return LiveReads(settled: true, online: online, closingsHeldMs: closingsHeldMs)
     }
+
+    /// The reads of a page told from the phone's own copy, which no read of this launch has brought
+    /// (`KeptRules.heldMs`).
+    var asCopy: LiveReads {
+        return LiveReads(settled: true, online: online, closingsHeldMs: KeptRules.heldMs(closingsHeldMs, isCopy: true))
+    }
 }
 
 /// What the screen holds of the live files, in memory only, and where its first reads stand.
@@ -67,8 +73,8 @@ struct LiveHold: Equatable {
     private(set) var predictions: PredictionsFile?
     /// The last season file read, or none.
     private(set) var season: SeasonFile?
-    /// When the closings file held was first taken, on both clocks (freshness.ts `heldSince`).
-    private(set) var closingsSince: LiveMoment?
+    /// When each file held was first taken, on both clocks (freshness.ts `heldSince`).
+    private(set) var since: [LiveFile: LiveMoment] = [:]
     /// When each file's first read began.
     private(set) var firstBegan: [LiveFile: LiveMoment] = [:]
     /// The files whose first read has ended: an answer, the file or not, a failure, or the read
@@ -110,8 +116,24 @@ struct LiveHold: Equatable {
             return false
         }
         closings = file
-        closingsSince = now
+        since[.closings] = now
         return true
+    }
+
+    /// The phone's own copies, which the network's answer has shown to be the newest so far (State/
+    /// KeptHold.swift): held from when the phone first had them.
+    mutating func hold(_ copy: KeptHold.Copy<ClosingsFile>) {
+        if closings == nil {
+            closings = copy.file
+            since[.closings] = copy.since
+        }
+    }
+
+    mutating func hold(_ copy: KeptHold.Copy<SeasonFile>) {
+        if season == nil {
+            season = copy.file
+            since[.season] = copy.since
+        }
     }
 
     /// A predictions file a read brought, checked: taken when it was made later than the one
@@ -132,12 +154,13 @@ struct LiveHold: Equatable {
     /// directory whose counts end earlier is an older copy, and is not taken (the app's rule: it
     /// reads from two live roots). True when it was taken.
     @discardableResult
-    mutating func take(season file: SeasonFile) -> Bool {
+    mutating func take(season file: SeasonFile, at now: LiveMoment? = nil) -> Bool {
         if let held = season, file.contentSha256 != nil, file.season == held.season, file.directory == held.directory,
            file.through.utf8.lexicographicallyPrecedes(held.through.utf8) {
             return false
         }
         season = file
+        since[.season] = now ?? since[.season]
         return true
     }
 
@@ -201,7 +224,7 @@ struct LiveHold: Equatable {
     /// How long the closings file held has been held at `now` (freshness.ts `heldFor`): the
     /// larger of what the two clocks say has passed, never less than 0; 0 with none.
     func closingsHeld(at now: LiveMoment) -> Int64 {
-        guard let since = closingsSince else {
+        guard let since = since[.closings] else {
             return 0
         }
         return max(0, now.monotonic - since.monotonic, now.wall - since.wall)
@@ -219,11 +242,14 @@ struct LiveHold: Equatable {
     /// model is told is the wall clock's, as every model reads it. A closings file of another
     /// directory than the record's says nothing of the school, not even that nothing is posted
     /// for it, so it is had as none (an edition change, State/LiveRun.swift).
-    mutating func input(school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment) -> MySchoolInput {
+    /// `copies` are the phone's own, told where this launch's reads have brought none.
+    mutating func input(
+        school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment, closings kept: ClosingsFile? = nil, season keptSeason: SeasonFile? = nil
+    ) -> MySchoolInput {
         var input = MySchoolInput(
-            closings: closings.flatMap { sameStamp($0.directory, record.directory) ? $0 : nil },
+            closings: (closings ?? kept).flatMap { sameStamp($0.directory, record.directory) ? $0 : nil },
             predictions: predictions,
-            season: season,
+            season: season ?? keptSeason,
             school: school,
             record: record,
             schoolZone: toldSchoolZone(predictions, record: record),

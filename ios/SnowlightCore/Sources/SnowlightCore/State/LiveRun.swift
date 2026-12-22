@@ -204,6 +204,10 @@ public struct LiveRun {
     }
 
     private var hold = LiveHold()
+    /// The phone's copies of the live files, each until the network has answered for it.
+    private var copies = KeptHold()
+    /// The read that last brought each file held.
+    private var stood: [LiveFile: Int] = [:]
     private var schedule = LiveSchedule()
     private var inFront = false
     /// The app has come to the front since the last step.
@@ -372,6 +376,12 @@ public struct LiveRun {
             recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
             lookForEdition()
             return true
+        case (.live(let file), .closings), (.live(let file), .predictions), (.live(let file), .season):
+            guard !has(file) else {
+                return false
+            }
+            copies.take(found, at: now)
+            return true
         default:
             return false
         }
@@ -385,9 +395,47 @@ public struct LiveRun {
                 return nil
             }
             return KeptCopy(item: KeptItem.record(HomeSchool(id: id)), held: now.wall, made: nil, tag: nil, body: body)
-        case .live, .list, .index, .missing:
+        case .live(let file):
+            guard stood[file] == ask.ticket, KeptItem.files.contains(KeptItem.live(file)), let since = hold.since[file] else {
+                return nil
+            }
+            return KeptCopy(item: KeptItem.live(file), held: since.wall, made: made(file), tag: nil, body: body)
+        case .list, .index, .missing:
             return nil
         }
+    }
+
+    /// When the file held was made, where it says so.
+    private func made(_ file: LiveFile) -> Int64? {
+        switch file {
+        case .closings:
+            return hold.closings?.generatedAtMs
+        case .predictions:
+            return hold.predictions?.generatedAtMs
+        case .season:
+            return nil
+        }
+    }
+
+    /// The network has answered for a file, with one or with the word that the one it was told of has not
+    /// changed: the phone's copy is held as any file read before would be (`KeptRules`, rule 8), so that
+    /// one brought is taken only where it is newer. True where there was one.
+    private mutating func holdCopy(of file: LiveFile, unchanged: Bool, at now: LiveMoment) -> Bool {
+        switch file {
+        case .closings:
+            guard let copy = copies.takeClosings(), unchanged || !KeptRules.isAhead(held: copy.since.wall, made: copy.made, now: now.wall) else {
+                return false
+            }
+            hold.hold(copy)
+        case .season:
+            guard let copy = copies.takeSeason() else {
+                return false
+            }
+            hold.hold(copy)
+        case .predictions:
+            return false
+        }
+        return true
     }
 
     /// How long a read still waits for the phone's own copy.
@@ -498,8 +546,10 @@ public struct LiveRun {
         let asked = onWay[file]?.ask.ticket == ask.ticket
         var how = ReadEnd.failed
         var stands = false
+        var wasCopy = false
         switch end {
         case .brought(let brought):
+            wasCopy = holdCopy(of: file, unchanged: false, at: now)
             switch brought.what {
             case .closings(let next):
                 stands = next.generatedAt == hold.closings?.generatedAt
@@ -508,19 +558,23 @@ public struct LiveRun {
                 stands = next.generatedAt == hold.predictions?.generatedAt
                 how = hold.take(predictions: next) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
-                how = hold.take(season: next) ? ReadEnd.newer : ReadEnd.unchanged
+                how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .list, .index, .shard:
                 break
             }
         case .unchanged:
+            wasCopy = holdCopy(of: file, unchanged: true, at: now)
             how = has(file) ? ReadEnd.unchanged : ReadEnd.failed
         case .tooMany:
             how = ReadEnd.tooMany
         case .failed:
             break
         }
-        if how == ReadEnd.newer {
+        if how == ReadEnd.newer || wasCopy {
             lookForEdition()
+        }
+        if stands || how == ReadEnd.newer {
+            stood[file] = ask.ticket
         }
         if asked, how == ReadEnd.failed, isWanted(file), onWay[file]?.wasAway == true {
             startsOver(file)
@@ -812,7 +866,7 @@ public struct LiveRun {
         let isBack = returned
         returned = false
         var asks: [LiveAsk] = []
-        for file in kept where onWay[file] == nil && untilRead(file, at: now) == 0 {
+        for file in kept where onWay[file] == nil && untilRead(file, at: now) == 0 && opensIn(KeptItem.live(file), at: now) == 0 {
             if isBack, has(file) {
                 unanswered.insert(file)
                 quick[file] = nil
@@ -872,6 +926,10 @@ public struct LiveRun {
             return waitingModel(nil, settled: recordTried && hold.settled(at: now))
         }
         let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
+        copies.listen(ended: hold.firstEnded.contains(.closings), began: hold.firstBegan[.closings], at: now)
+        if let page = copyPage(record, viewerZone: viewer, at: now) {
+            return page
+        }
         let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now)
         let model = mySchoolModel(input)
         switch model.lead {
@@ -894,6 +952,28 @@ public struct LiveRun {
         }
     }
 
+    /// The page told from the phone's copy of the closings file, while this launch's reads have brought none:
+    /// by the very model of every page, with an age that is never "Live"; nil where a copy may say nothing
+    /// (`KeptRules`, rules 3 to 5 and 7), and then the page is as if there were none.
+    private mutating func copyPage(_ record: SchoolRecord, viewerZone: String?, at now: LiveMoment) -> MySchoolModel? {
+        guard hold.closings == nil, let closings = copies.saidClosings(record.directory, at: now) else {
+            return nil
+        }
+        var input = hold.input(school: record.index, record: record, viewerZone: viewerZone, at: now, closings: closings, season: copies.season?.file)
+        input.reads = hold.reads(at: now).asCopy
+        let page = mySchoolModel(input)
+        guard page.update != nil, KeptRules.mayLead(page.lead, settled: hold.settled(at: now)) else {
+            return nil
+        }
+        // The Why page says "Not posted yet" where a closings file is had: not from a copy.
+        guard page.lead == MySchoolModel.Lead.chance else {
+            return page
+        }
+        var without = hold.input(school: record.index, record: record, viewerZone: viewerZone, at: now)
+        without.reads = input.reads
+        return copyModel(page, details: mySchoolModel(without).chance)
+    }
+
     /// How long until the next step: the first of the next read, a read's timeout, the first
     /// reads' end and the model's own next change; nil with nothing to wait for.
     private func wake(at now: LiveMoment, nextChange: Int64?) -> Int64? {
@@ -902,7 +982,7 @@ public struct LiveRun {
         }
         var waits: [Int64] = []
         for file in kept {
-            waits.append(onWay[file].map { left(of: $0, at: now) } ?? untilRead(file, at: now))
+            waits.append(onWay[file].map { left(of: $0, at: now) } ?? max(untilRead(file, at: now), opensIn(KeptItem.live(file), at: now)))
         }
         guard let wanted = school else {
             return max(waits.min() ?? 0, 1)
@@ -913,6 +993,9 @@ public struct LiveRun {
             waits.append(max(recordNext?.left(at: now) ?? 0, opensIn(KeptItem.record(wanted), at: now)))
         }
         if !hold.settled(at: now), let left = hold.untilSettled(at: now) {
+            waits.append(left)
+        }
+        if let left = copies.untilSpeaks(began: hold.firstBegan[.closings], at: now) {
             waits.append(left)
         }
         if let turn = turnWait(nextChange, now: now.wall) {
