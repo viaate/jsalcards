@@ -36,7 +36,10 @@
 // file" (owner question 2c), never "open", with the day the map is about under it, and, exactly
 // where the site gives it, the site's own line on when the next chance shows (`waitLine`,
 // app/school.ts schoolView: no chance, no row for any day and `waitsForNextDay`). Over the map
-// stands the marker of a school nothing lights, with its name and no chip.
+// stands the marker of a school nothing lights, with its name and no chip. Where the school's day
+// cannot be told at all (`Lead.held`: its zone is not known in the hours when that matters), the
+// screen is D3's page without its claim: the name, the season card and the update line, as the
+// site's panel then stands with no status line, never a tab with nothing on it.
 //
 // The first read and the update line (route step 8, sheet D's D5 and D6, approved in R28):
 // until the first read of both the closings and the predictions file has ended (the site's
@@ -72,7 +75,7 @@ public struct MySchoolModel: Equatable, Sendable {
     public let callout: Callout?
     /// The panel's header; nil where the lead draws none: while the first reads are on their
     /// way (`loading`) and where the app cannot reach its data (`cantReach`), as sheet D's D5
-    /// draws them.
+    /// draws them. Every other lead has it, a held one too, so no lead leaves the screen empty.
     public let header: Header?
     /// The lines of the other posted days, under the school's name, where the chance leads
     /// (sheet D's D4c), earliest first; empty under every other lead, which draws `cards`.
@@ -96,7 +99,7 @@ public struct MySchoolModel: Equatable, Sendable {
     /// freshness.ts:70-86: "Live · 6:55 AM", "Updated 6:42 AM", "Offline · Updated 6:42 AM"),
     /// drawn at the foot of the panel, where sheet D's D6 draws it, on every page that draws the
     /// school. Nil with no reads (a fixture as it is), no closings file, no viewer's clock or a
-    /// stamp the site's line refuses, and under a held lead (the plain tab).
+    /// stamp the site's line refuses.
     public let update: ShownText?
     /// Which of the draft's rests the panel takes.
     public let rest: PanelRest
@@ -287,13 +290,14 @@ public struct MySchoolModel: Equatable, Sendable {
         case site(key: ShownText, rest: ShownText)
     }
 
-    /// Why nothing of the school's day is drawn: the plain tab shows.
+    /// Why nothing of the school's day is said: its page stands without a status (D3's, but for
+    /// its line and its day).
     public enum HeldLead: Equatable, Sendable {
         /// Nothing can be said of the day: the school has no day now (its clock is not known,
         /// or no file has told it yet and the day is not the same everywhere), the closings
         /// file is for another edition of the directory than the school's record, or the file
         /// has a row whose line the site's own formatters refuse, so the site shows none. The
-        /// app then says nothing, never that nothing is posted.
+        /// app then says nothing of the day, never that nothing is posted.
         case unsaid
     }
 
@@ -539,10 +543,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     }
     var unlit = false
     switch lead {
-    case .nothing, .other:
+    case .nothing, .other, .held:
         // D3's and D4d's marker: nothing lights the school.
         unlit = lit == nil
-    case .posted, .chance, .loading, .cantReach, .held:
+    case .posted, .chance, .loading, .cantReach:
         break
     }
     if unlit, let name = named?.name {
@@ -579,10 +583,6 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // Another day's, beside a status: D1c's card.
             chanceCard = MySchoolModel.ChanceCard(weekday: weekday, line: SiteWords.chanceNoSchool)
         }
-    }
-    // Under a held lead nothing of the panel is drawn, its update line neither.
-    if case .held = lead {
-        update = nil
     }
 
     return MySchoolModel(

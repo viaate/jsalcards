@@ -252,13 +252,14 @@ final class MySchoolModelTests: XCTestCase {
             // (2) The chip and the big status are the map's light.
             var unlit = false
             switch model.lead {
-            case .nothing, .other:
+            case .nothing, .other, .held:
                 unlit = true
-            case .posted, .chance, .loading, .cantReach, .held:
+            case .posted, .chance, .loading, .cantReach:
                 break
             }
             if let callout = model.callout, unlit {
-                // D3, D4d: nothing lights the school, so the name stands with no chip.
+                // D3, D4d, a day that can't be told: nothing lights the school, so the name
+                // stands with no chip.
                 if light != nil || callout.chip != nil || callout.form != .unlit || callout.name != model.header?.name {
                     differences.note("\(here): nothing lights the school, and the callout is \(callout), the map's light \(String(describing: light))")
                 }

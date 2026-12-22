@@ -343,7 +343,8 @@ final class MySchoolReadsTests: XCTestCase {
     /// every part real data can reach is drawn; the owner's answer to question 15): on D6's own
     /// page, on the details form, on the tomorrow form (after 3:30 PM) and where nothing is
     /// posted, its words last, after the fixture's own; and its turn is the model's where it
-    /// comes first. Under a held lead (the plain tab) it is not handed.
+    /// comes first. A day nothing can be said of has it too, on the school's page with no
+    /// status: no lead but the loading's and the can't-reach line's leaves the name out.
     func testTheUpdateLineOnEveryPageThatDrawsTheSchool() throws {
         let settled = LiveReads(settled: true, online: true, closingsHeldMs: 0)
         let own = try closedInput()
@@ -377,7 +378,11 @@ final class MySchoolReadsTests: XCTestCase {
         let nowhere = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: own.record, schoolZone: unknownZone, viewerZone: own.viewerZone, now: own.now)
         let unsaid = mySchoolModel(nowhere.reading(settled))
         XCTAssertEqual(unsaid.lead, .held(.unsaid))
-        XCTAssertNil(unsaid.update, "the plain tab carries no update line")
+        XCTAssertEqual(unsaid.callout, MySchoolModel.Callout(name: ShownText("Synthetic Middle School B"), chip: nil, form: .unlit))
+        XCTAssertEqual(words(unsaid), tabs + [
+            "Synthetic Middle School B", "Synthetic District One · Grades 6–8", "Synthetic Middle School B",
+            "This school year", "2 closed · 1 delayed ", "since Oct 27", "Live · 6:50\u{00A0}AM",
+        ], "the school's page, with nothing said of its day")
         // The closings file of another edition of the directory than the record's: the same.
         let edition = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: try XCTUnwrap(recordOf(FixtureFile.json("tour/tour-closed.json").fields?["record"]?.fields?["row"], index: own.school, directory: DirectoryStamp(generatedOn: "2026-10-01", schools: 6, districts: 2), shown: "Synthetic Middle School B", districtShown: nil)), schoolZone: own.schoolZone, viewerZone: own.viewerZone, now: own.now)
         XCTAssertEqual(mySchoolModel(edition.reading(settled)).lead, .held(.unsaid), "never that nothing is posted")

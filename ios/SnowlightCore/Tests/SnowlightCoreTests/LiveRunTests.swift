@@ -6,15 +6,15 @@ import XCTest
 /// and a fake network: what is read and when, what an answer changes, what the screen shows and
 /// when it looks again. Every file is a made-up one, read from bytes by the reads' own readers.
 final class LiveRunTests: XCTestCase {
-    private typealias Object = [String: Any]
+    typealias Object = [String: Any]
 
     // The made-up files -------------------------------------------------------------------------
 
     private static let edition: Object = ["generated_on": "2026-09-24", "schools": 6, "districts": 2]
     private static let nextEdition: Object = ["generated_on": "2026-12-01", "schools": 6, "districts": 2]
-    private static let newYork = Data("America/New_York".utf8)
+    static let newYork = Data("America/New_York".utf8)
     /// 2027-01-12T11:55:00Z: 6:55 AM in New York, 5:55 AM in Chicago.
-    private static let start: Int64 = parseInstant("2027-01-12T11:55:00Z") ?? 0
+    static let start: Int64 = parseInstant("2027-01-12T11:55:00Z") ?? 0
 
     private func tour(_ name: String, _ part: String) throws -> Object {
         let file = try XCTUnwrap(JSONSerialization.jsonObject(with: FixtureFile.data("tour/\(name).json")) as? Object)
@@ -46,8 +46,10 @@ final class LiveRunTests: XCTestCase {
 
     // The world the run is driven in ------------------------------------------------------------
 
+    // Also the world WholePathTests runs in.
+
     /// What the fake network says to a read: after how long, and with what.
-    private struct Reply {
+    struct Reply {
         var after: Int64 = 100
         var says: Says = .nothing
 
@@ -65,7 +67,7 @@ final class LiveRunTests: XCTestCase {
     }
 
     /// A run with its clock, its network and a note of every read it asked for.
-    private final class World {
+    final class World {
         var run = LiveRun()
         /// The clock that only moves forward, from 0, and how far the wall clock is from it.
         private(set) var now: Int64 = 0

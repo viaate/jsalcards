@@ -27,8 +27,8 @@
 // panel rested 83 points low), so the insets come from the frame of a view that keeps to
 // the safe area: on the iPhone 17 Pro, 62 at the top and 83 at the bottom, the tab bar's.
 //
-// In M1 the screen is shown only when the debug tour hands it a model (Shell/RootView.swift);
-// every other launch shows the plain tab.
+// The model is the live school's (Net/LiveSchool.swift), or on a launch of the debug tour the
+// fixture's (Shell/RootView.swift).
 //
 // What it draws is what leads (route-to-phone LR-5): a posted status (M1's drawing of a closing;
 // from route step 9 a delay, remote learning and an early dismissal, sheet D's D2, with no marker
@@ -42,15 +42,16 @@
 // step 8 it also draws the first read on its way and the line that says the data cannot be
 // reached (sheet D's D5: MySchool/FirstRead.swift; no name, no marker, no callout, at the
 // status page's rest), and the update line at the foot of the panel, where D6 draws it, on
-// every page that draws the school. A held lead (a day nothing can be said of) shows the plain
-// tab, never a look nobody approved (LR-5 rule 1).
+// every page that draws the school. A held lead (a day nothing can be said of) is D3's page
+// without its line and its day: the school's name, its season card and the update line, so the
+// tab is never empty.
 
 import SnowlightCore
 import SwiftUI
 
 struct MySchoolScreen: View {
     let model: MySchoolModel
-    /// The plain tab, shown under a held lead.
+    /// The plain tab, shown in a window the panel has no place in.
     let plain: PlainScreenModel
 
     @Environment(\.outsideScreen) private var outsideScreen
@@ -73,7 +74,7 @@ struct MySchoolScreen: View {
             GeometryReader { window in
                 let insets = MySchoolScreen.insets(of: safe, in: window.size)
                 let shape = panelShape(outsideScreen: outsideScreen, widthClass: widthClass)
-                if drawsALead, let place = panelPlace(
+                if let place = panelPlace(
                     shape: shape,
                     rest: model.rest,
                     windowHeight: Double(window.size.height),
@@ -156,22 +157,23 @@ struct MySchoolScreen: View {
         model.lead == MySchoolModel.Lead.loading
     }
 
-    /// True when what leads has a drawing: a posted status, the other day's, nothing posted, the
-    /// chance, the first read on its way or the line that says the data cannot be reached (LR-5
-    /// rule 1).
-    private var drawsALead: Bool {
-        let status = posted != nil || other != nil || nothing != nil
-        return status || leadingChance != nil || loading || cantReach != nil
+    /// True where nothing can be said of the school's day.
+    private var unsaid: Bool {
+        if case .held = model.lead {
+            return true
+        }
+        return false
     }
 
     /// The school's marker over the map: the closing's, the chance's, or the plain one where
-    /// nothing lights the school (nothing is posted for the map's day). A delay, remote learning and an early dismissal have none in the draft
-    /// (sheet D's D2; LEAD-RULINGS R27 Q5).
+    /// nothing lights the school (nothing is posted for the map's day, or the day can't be told).
+    /// A delay, remote learning and an early dismissal have none in the draft (sheet D's D2;
+    /// LEAD-RULINGS R27 Q5).
     private var marker: MySchoolModel.CalloutForm? {
         if let shown = posted {
             return shown.status == StatusKey.closed ? MySchoolModel.CalloutForm.status : nil
         }
-        if nothing != nil || other != nil {
+        if nothing != nil || other != nil || unsaid {
             return MySchoolModel.CalloutForm.unlit
         }
         if let chance = leadingChance {
@@ -285,7 +287,8 @@ struct MySchoolScreen: View {
 
     /// The gap above the cards: 17 under the day row, 14 under a grey line below it.
     private var cardGap: Band {
-        let underALine = posted?.note != nil || posted?.details != nil || other?.note != nil || other?.details != nil || nothing?.wait != nil
+        let lines: [ShownText?] = [posted?.note, posted?.details, other?.note, other?.details, nothing?.wait]
+        let underALine: Bool = lines.contains { line in line != nil }
         return underALine ? Band.cardGapAfterDetails : Band.cardGap
     }
 }

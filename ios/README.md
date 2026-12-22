@@ -163,7 +163,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 293 today: 292 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 298 today: 297 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
@@ -360,8 +360,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 32 iPhone pictures equal
-`tools/tour-words/` (33 pictures with the probe, whose file is printed only); the pixel
+it is ready; the words of 54 iPhone pictures equal
+`tools/tour-words/` (55 pictures with the probe, whose file is printed only); the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -506,8 +506,8 @@ and the DUO LEG spec), with the piece that builds each:
   applies its layout value.
 - **Continue on Pick a school is the phone's own 48 pt glass circle** with draft 3's
   chevron (owner's choice 1: "the iphones button is better than continue by far"). The word
-  in a capsule is dropped everywhere. Built with Pick a school in **M4**; nothing for it
-  exists yet.
+  in a capsule is dropped everywhere. **Not built yet:** Pick a school (R36) still has the
+  draft's capsule at the sheet's foot, on both phones.
 - **The open Duo shows two panes** (R16): My School beside the map, on regular width, with
   the system's split or column containers; the inner screen in portrait is the one pose
   with bars along the bottom. Not built yet, and not picturable on GitHub's image.
@@ -526,9 +526,9 @@ M1 turns approved draft 3's "My School, closed" into the app's first real screen
 band for band (LEAD-RULINGS R17): the same order, sizes, gaps, type, colours in light and
 dark, and words. Every value is the build spec's (`design/app/build/m1-my-school.md`, SPEC
 r5, in the lead's notes, not in this repository), each traced to a line of the draft or
-written as a difference the lead ruled. Until M5 the app has no data, so the screen is shown
-only when the debug tour hands it a model (`Shell/RootView.swift`, inside `#if DEBUG`); a
-Release build, and every ordinary launch, shows M0a's plain My School tab.
+written as a difference the lead ruled. The screen is handed its model by the live school ("My
+School, live" below), or by the debug tour, whose fixtures the pictures here are made of
+(`Shell/RootView.swift`); a tour launch with no fixture still shows M0a's plain My School tab.
 
 ### The screen
 
@@ -660,7 +660,9 @@ a trace.
   `loading` until step 8 (no closings file the site accepts is had) is drawn from step 8 as
   two leads of their own, `Lead.loading` (the first reads on their way, D5) and
   `Lead.cantReach` (the first reads ended with no closings file and no chance to lead, D5);
-  on the screen a held lead shows the plain tab (LR-5 rule 1), never a look nobody approved.
+  a held lead is D3's page without its line and its day: the plain marker, the name, the season
+  card and the update line, as the site's panel then stands with no status line. Until the lanes
+  were joined it showed the plain tab (LR-5 rule 1), a page with nothing on it but its title.
 - **`MySchoolModel.HeldPart`**, the parts of what the site says that the screen does not
   draw: `name` (the record has no shown name) and `season` (the season card under a leading
   chance: the approved chance page draws none, LEAD-RULINGS R27 Q2 (b), so the model hands none
@@ -674,8 +676,10 @@ a trace.
 
 So with route step 14 every lead and every part of a day the site tells is drawn (the build
 spec's A12, as LEAD-RULINGS R36 holds it), each from a drawing the owner approved. What is still
-held on a phone: `unsaid`, a day the app itself cannot tell, which shows the plain tab; `name`, a
-school whose record has no shown name (server piece S3 gives it); and one ruled omission,
+held on a phone: `unsaid`, a day the app itself cannot tell (the school's zone comes with the
+predictions file, so where that file was not had, from 3:30 PM until the whole country is on one
+day again), whose page stands without a status; `name`, a school whose record has no shown name
+(server piece S3 gives it); and one ruled omission,
 `season` under a leading chance, which real data reaches on every day the chance leads and which
 is never drawn, since the owner approved the chance page without a season card (R27 Q2 (b), R28).
 LR-18's neighbour reason stays out of the app altogether.
@@ -909,9 +913,9 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   D6 in the side by side). It stands at the foot of the panel on every page that draws the
   school, under the chance too: the site shows it beside every panel, the owner's answer to
   question 15 (R28) is that this line shows the screen is current, and R36 draws every part
-  real data can reach (until route step 9 it was drawn on D6's own page alone, R35 (b)). Under a
-  held lead (the plain tab), with no reads (a fixture as it is), no closings file or no viewer's
-  clock there is none. Where it is drawn, the model's next change takes in the
+  real data can reach (until route step 9 it was drawn on D6's own page alone, R35 (b)). With
+  no reads (a fixture as it is), no closings file or no viewer's clock there is none. Where it is
+  drawn, the model's next change takes in the
   moment it stops saying "Live", one millisecond on, as the site's `UpdateTime` does
   (`ui/UpdateTime.svelte:62-77`).
 - **No school, no read** (LR-17): the school is picked in the app and kept on the phone
@@ -1140,7 +1144,8 @@ mini, signed by the owner's free Apple Account (its personal team): no paid acco
 bought, no sign-up. The lead runs one script on the Mac in a Remote Control session; the
 owner's part (Xcode from the App Store, signing in to Xcode, Trust and pairing, Developer
 Mode, and again when the install ends) is in `ON-YOUR-IPHONE.md`, one page in plain words.
-Until M5 what goes on the phone is the current app, the plain tabs of a Release build. The
+What goes on the phone is a Release build: Pick your school, My School live, Search and Settings
+(the Map and Call it tabs are plain until their steps join). The
 install itself settles the phone's model name: the script prints it (`iPhone19,4` on the
 simulator; rule 11). The closed Duo's real width (466 or 457 pt, "Its sizes") is read with
 `--geometry`: a Debug build, installed and started as the picture tour starts it, whose own
@@ -1327,6 +1332,15 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 - A school the directory does not have (it closed, and the directory dropped it) shows the
   can't-reach line and is looked for again every ten minutes. `LiveSchool.schoolGone` says so to
   the kit, so a screen may offer to pick another; no drawing has words for it.
+
+**The whole path** is held by `WholePathTests`, on the same fake clocks and made-up files, in the
+pieces the root view joins (`Shell/RootView.swift`): with nothing kept, no live file is read and
+the app opens to Pick; the list names the search index, a name is typed and tapped, and Continue
+keeps the school; the shapes of what is coming, then its real day, word for word; a changed file
+on the screen within its minute; the app closed and opened with no network, then back; an
+afternoon, night and morning with the app open; and another school chosen in Settings. At every
+second of the first minute and every minute after, the screen is the shapes of what is coming,
+the can't-reach line, or the school's page by its name with its update line.
 
 **How it differs from the site.** The site starts a second try beside a slow one after 2 s; the
 app waits for the first to end or for its 20 s. The page reads the live files through the site's
@@ -1745,7 +1759,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 293 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 298 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

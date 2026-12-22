@@ -210,7 +210,8 @@ public struct RootView: View {
         #endif
     }
 
-    private var shell: some View {
+    /// The system's tab view: the four tabs and the search tab.
+    private var tabs: some View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
                 if let shown = school {
@@ -273,6 +274,12 @@ public struct RootView: View {
                 )
             }
         }
+    }
+
+    /// The tabs, with what every one of them reads and what the app tells the live school. Apart
+    /// from the tab view itself, so that the compiler reads each on its own.
+    private var shell: some View {
+        tabs
         .tint(Color.token(.ink))
         // Every screen reads the Outside screen layout from here (Layout/SideControls.swift).
         .environment(\.outsideScreen, outsideScreen)
