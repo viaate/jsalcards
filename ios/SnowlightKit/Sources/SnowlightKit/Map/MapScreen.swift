@@ -95,27 +95,34 @@ struct MapScreen: View {
                 controls(live)
             }
             if let live = live, let saved = days.days, let place = sheet {
-                UnderMapCard(page: MapHost.Place.tab) {
-                    MapSheet(
-                        days: saved,
-                        place: place,
-                        window: window,
-                        insets: insets,
-                        key: live.key,
-                        kept: kept,
-                        open: open,
-                        add: add
-                    )
+                // In a reader, which takes the room it is given: the sheet's place counts from the window's
+                // top, so on its own it is as tall as the window, and this whole screen, whose safe area is
+                // measured here, could grow with it (as it did with the card, version 3's first Mac run).
+                GeometryReader { _ in
+                    UnderMapCard(page: MapHost.Place.tab) {
+                        MapSheet(
+                            days: saved,
+                            place: place,
+                            window: window,
+                            insets: insets,
+                            key: live.key,
+                            kept: kept,
+                            open: open,
+                            add: add
+                        )
+                    }
                 }
                 .ignoresSafeArea()
             }
             if let place = floating, let saved = days.days {
-                GlassPanel(floating: place, kept: kept) {
-                    SavedDaysColumn(days: saved, open: open, add: add)
-                        .padding(.horizontal, CGFloat(Bands.length(Band.marginBottomBar)))
-                        .padding(.bottom, CGFloat(FloatingPlace.foot))
+                GeometryReader { _ in
+                    GlassPanel(floating: place, kept: kept) {
+                        SavedDaysColumn(days: saved, open: open, add: add)
+                            .padding(.horizontal, CGFloat(Bands.length(Band.marginBottomBar)))
+                            .padding(.bottom, CGFloat(FloatingPlace.foot))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
             }
             if live != nil, let place = card {
