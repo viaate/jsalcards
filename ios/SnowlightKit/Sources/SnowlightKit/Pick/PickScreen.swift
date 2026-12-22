@@ -5,9 +5,18 @@
 //
 // Left out of the drawing, each as the lead ruled it (R36): the map picture and its pins (the
 // ground is M1's plain one; the map engine is the Map tab's), the school logos and the grades; and
-// the app's icon beside the wordmark, which no asset of the kit holds. On
-// the closed Duo, Continue stays at the sheet's foot: the drawing puts it among the system's own
-// side controls, which the app does not draw.
+// the app's icon beside the wordmark, which no asset of the kit holds.
+//
+// On an iPhone Duo, Continue is the phone's own round glass button with the draft's chevron (the
+// owner's ruling, duo/ROUND7-BRIEF.md 1), in place of the wide one at the sheet's foot: an item of
+// the bottom bar of a navigation stack, which the system stands among its side controls, at their
+// foot. The system draws an item there only with a symbol and a title (Apple, "Adjusting bar
+// behavior on iPhone Duo"), so it is a label of both; its title, "Continue", is what VoiceOver
+// reads, as on every other phone. The stack also has a navigation bar at the top, with nothing in
+// it; the screen is laid out from the window's own top, as if it were not there. Open, the sheet is
+// the panel that floats over the map's ground (Panel/GlassPanel.swift), as every page there
+// (duo/NOTES.md, "Open display: the other tabs"). Closed, with Under the controls chosen, the
+// sheet's ground runs on under the side controls, as My School's.
 //
 // The drawing shows no keyboard. While one is up, the sheet rises to the top of the screen and
 // Continue steps out of its way, so the results have the room between the field and the keys; a
@@ -32,6 +41,10 @@ struct PickScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// How far the results are scrolled, kept over a fold.
+    @State private var kept = KeptScroll()
+    /// The safe area's top on an iPhone Duo, without the navigation stack's own bar.
+    @State private var clearTop: CGFloat = 0
 
     /// `query` is what the field holds at first: nothing, but for a picture of the tour.
     init(search: SchoolSearch, query: SearchQuery = SearchQuery(), isBack: Bool = false, choose: @escaping (PickRow) -> Void) {
@@ -42,41 +55,115 @@ struct PickScreen: View {
     }
 
     var body: some View {
+        stage
+            .animation(.easeOut(duration: 0.25), value: typing)
+            .onChange(of: query) {
+                search.ask(query)
+            }
+            .onAppear {
+                search.open()
+            }
+            .onDisappear {
+                search.close()
+            }
+    }
+
+    /// On an iPhone Duo, open or closed, the screen is in a navigation stack, whose bar holds
+    /// Continue; on any other phone it stands alone. A phone never goes from one to the other.
+    @ViewBuilder private var stage: some View {
+        if hasSideControls {
+            NavigationStack {
+                screen
+                    // From the window's top edge: the stack's bar has nothing in it (on the closed
+                    // Duo it is 54 high, from 24 down: the search tab's, duo job of run 50971930374).
+                    .ignoresSafeArea(.container, edges: Edge.Set.top)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .bottomBar) {
+                            goOnAtTheSide(PickModel(search.state, gone: isBack))
+                        }
+                    }
+            }
+            .tint(Color.token(.mapInk))
+            .background {
+                // Outside the stack and in the safe area: its top is the window's own.
+                Color.clear
+                    .accessibilityHidden(true)
+                    .onGeometryChange(for: CGFloat.self) { room in
+                        room.frame(in: .global).minY
+                    } action: { top in
+                        clearTop = top
+                    }
+            }
+        } else {
+            screen
+        }
+    }
+
+    private var screen: some View {
         let model = PickModel(search.state, gone: isBack)
-        GeometryReader { room in
-            let top = room.safeAreaInsets.top
-            let height = room.size.height + top + room.safeAreaInsets.bottom
-            let rest = PickPlace.rest(windowHeight: Double(height), topInset: Double(top), outside: isOutside, typing: typing)
+        return GeometryReader { room in
+            // How far down the window this room starts, and where the window's safe area does.
+            let start = room.safeAreaInsets.top
+            let top = hasSideControls ? clearTop : start
+            let foot = room.safeAreaInsets.bottom
+            let height = room.size.height + start + foot
+            // The draft's wordmark is centred 75 down the window, and on the closed Duo, whose safe
+            // area starts at its top edge, 37.
+            let brand: CGFloat = top - start + (isOutside ? 26 : 2)
             ZStack(alignment: .topLeading) {
                 ground
-                if !typing {
+                if let floating = floats(in: room.size, top: top, foot: foot) {
                     ShownLabel(model.brand)
                         .typeStyle(.wordmark)
                         .foregroundStyle(Color.token(.mapInk))
-                        .padding(.leading, margin)
-                        // The draft's wordmark is centred 75 down the window, and on the closed
-                        // Duo 21 below the top inset.
-                        .padding(.top, isOutside ? 10 : 2)
+                        .padding(.leading, CGFloat(floating.end) + margin)
+                        .padding(.top, top + CGFloat(FloatingPlace.beside))
+                    GlassPanel(floating: floating, kept: kept) {
+                        column(model)
+                            .padding(.bottom, CGFloat(FloatingPlace.foot))
+                    }
+                } else {
+                    if !typing {
+                        ShownLabel(model.brand)
+                            .typeStyle(.wordmark)
+                            .foregroundStyle(Color.token(.mapInk))
+                            .padding(.leading, margin)
+                            .padding(.top, brand)
+                    }
+                    let rest = PickPlace.rest(windowHeight: Double(height), topInset: Double(top), outside: isOutside, typing: typing)
+                    sheet(model, foot: foot)
+                        .padding(.top, CGFloat(rest) - start)
                 }
-                sheet(model)
-                    .padding(.top, CGFloat(rest) - top)
             }
         }
-        .animation(.easeOut(duration: 0.25), value: typing)
-        .onChange(of: query) {
-            search.ask(query)
+    }
+
+    /// Where the panel floats on the open Duo, in a room that starts at the window's top edge and
+    /// stops at the side controls: down to the window's foot or, while a name is typed, to the
+    /// keyboard; nil on the closed Duo and on every other phone.
+    private func floats(in room: CGSize, top: CGFloat, foot: CGFloat) -> FloatingPlace? {
+        if !hasSideControls {
+            return nil
         }
-        .onAppear {
-            search.open()
-        }
-        .onDisappear {
-            search.close()
-        }
+        return floatingPlace(
+            widthClass: sizeClass == .regular ? WidthClass.regular : WidthClass.compact,
+            windowWidth: Double(room.width),
+            windowHeight: Double(typing ? room.height : room.height + foot),
+            top: Double(top),
+            leading: 0,
+            trailing: 0
+        )
+    }
+
+    /// An iPhone Duo, whose controls the system stands at the side of its screens.
+    private var hasSideControls: Bool {
+        outsideScreen != nil
     }
 
     /// The closed iPhone Duo's outer screen: a phone with one, in the compact width.
     private var isOutside: Bool {
-        outsideScreen != nil && sizeClass != .regular
+        hasSideControls && sizeClass != .regular
     }
 
     /// The column's margin: 20, and 16 on the closed Duo, as drawn.
@@ -99,37 +186,51 @@ struct PickScreen: View {
         .accessibilityHidden(true)
     }
 
-    private func sheet(_ model: PickModel) -> some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 0) {
-                ShownLabel(model.title)
-                    .typeStyle(.titlePage)
-                    .foregroundStyle(Color.token(.ink))
-                    .accessibilityAddTraits(.isHeader)
-                ShownLabel(model.lede)
-                    .typeStyle(.text)
-                    .foregroundStyle(Color.token(.ink2))
-                    .padding(.top, 3)
-                field(model)
-                    .padding(.top, 14)
-                place(model)
-                PickResultsList(
-                    results: model.results,
-                    isOn: { row in
-                        row.school == search.state.chosen?.school
-                    },
-                    tap: PickTap.takes { row in
-                        search.choose(row)
-                        typing = false
-                    }
-                )
-            }
-            .padding(.horizontal, margin)
-            .padding(.top, 24)
-            // The last row clears Continue and its fade.
-            .padding(.bottom, typing ? 16 : 116)
-            .readableColumn()
+    /// The sheet's words, its field, the schools found and their rings, on the column's margin.
+    private func column(_ model: PickModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ShownLabel(model.title)
+                .typeStyle(.titlePage)
+                .foregroundStyle(Color.token(.ink))
+                .accessibilityAddTraits(.isHeader)
+            ShownLabel(model.lede)
+                .typeStyle(.text)
+                .foregroundStyle(Color.token(.ink2))
+                .padding(.top, 3)
+            PickField(query: $query, typing: $typing, words: model)
+                .padding(.top, 14)
+            place(model)
+            PickResultsList(
+                results: model.results,
+                isOn: { row in
+                    row.school == search.state.chosen?.school
+                },
+                tap: PickTap.takes { row in
+                    search.choose(row)
+                    typing = false
+                }
+            )
         }
+        .padding(.horizontal, margin)
+        .padding(.top, 24)
+    }
+
+    /// The room under the last row: it clears Continue and its fade, where Continue lies over the
+    /// sheet; at the side, only the window's foot, which the sheet runs on to.
+    private func under(foot: CGFloat) -> CGFloat {
+        if typing {
+            return 16
+        }
+        return hasSideControls ? 16 + foot : 116
+    }
+
+    private func sheet(_ model: PickModel, foot: CGFloat) -> some View {
+        ScrollView(.vertical) {
+            column(model)
+                .padding(.bottom, under(foot: foot))
+                .readableColumn()
+        }
+        .modifier(KeepsScroll(kept))
         .scrollDismissesKeyboard(.interactively)
         .clipShape(outline)
         .background(alignment: .top) {
@@ -143,10 +244,13 @@ struct PickScreen: View {
                 .accessibilityHidden(true)
         }
         .overlay(alignment: .bottom) {
-            if !typing {
+            if !typing && !hasSideControls {
                 goOn(model)
             }
         }
+        // At the side Continue leaves the sheet's foot free, so the rows run on to the window's.
+        // Last, on the whole sheet: a clip set after it would cut the rows at the safe area.
+        .ignoresSafeArea(.container, edges: hasSideControls ? Edge.Set.bottom : [])
     }
 
     /// The sheet's shape: its two top corners rounded 38, as My School's panel's.
@@ -160,48 +264,12 @@ struct PickScreen: View {
         )
     }
 
-    /// The sheet's ground and its shadow, My School's panel's own, down to the window's edge.
+    /// The sheet's ground and its shadow, My School's panel's own, down to the window's edge; and
+    /// on the closed Duo with Under the controls chosen, out to it under the side controls.
     private var sheetGround: some View {
-        PanelGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light)
-            .ignoresSafeArea(.all, edges: Edge.Set.bottom)
-    }
-
-    /// The field: a glass, what is typed, and the button that empties it.
-    private func field(_ model: PickModel) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            SymbolName.search.image
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color.token(.ink2))
-                .accessibilityHidden(true)
-            TextField(text: $query.typed, prompt: model.prompt.text) {
-                ShownLabel(model.prompt)
-            }
-            .typeStyle(.text)
-            .foregroundStyle(Color.token(.ink))
-            .focused($typing)
-            .autocorrectionDisabled()
-            .submitLabel(.search)
-            if query != SearchQuery() {
-                Button {
-                    query = SearchQuery()
-                } label: {
-                    SymbolName.clear.image
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(Color.token(.ink4))
-                        .frame(width: 30, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(PickModel.clear.text)
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .frame(minHeight: 46)
-        .background {
-            Capsule()
-                .fill(Color.token(.fill))
-        }
+        let isUnder: Bool = isOutside && outsideScreen == OutsideScreenChoice.underTheControls
+        return PanelGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light)
+            .ignoresSafeArea(.all, edges: isUnder ? [Edge.Set.bottom, Edge.Set.trailing] : Edge.Set.bottom)
     }
 
     /// "Use my location", and that it is never sent. The one tap that asks for it. Where the
@@ -258,6 +326,24 @@ struct PickScreen: View {
         .foregroundStyle(Color.token(.ink2))
     }
 
+    /// Continue on an iPhone Duo: the system's own round button among its side controls.
+    private func goOnAtTheSide(_ model: PickModel) -> some View {
+        let picked: PickRow? = search.state.chosen
+        return Button {
+            if let row = picked {
+                choose(row)
+            }
+        } label: {
+            Label {
+                model.goOn.text
+            } icon: {
+                SymbolName.onward.image
+            }
+        }
+        .accessibilityLabel(model.goOn.text)
+        .disabled(picked == nil)
+    }
+
     /// Continue, over the fade the last rows run under. It waits for a school to be picked.
     private func goOn(_ model: PickModel) -> some View {
         let picked: PickRow? = search.state.chosen
@@ -296,6 +382,52 @@ struct PickScreen: View {
             )
             .ignoresSafeArea(.all, edges: Edge.Set.bottom)
             .allowsHitTesting(false)
+        }
+    }
+}
+
+/// The field: a glass, what is typed, and the button that empties it.
+private struct PickField: View {
+    @Binding var query: SearchQuery
+    var typing: FocusState<Bool>.Binding
+    let words: PickModel
+
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            SymbolName.search.image
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Color.token(.ink2))
+                .accessibilityHidden(true)
+            TextField(text: $query.typed, prompt: words.prompt.text) {
+                ShownLabel(words.prompt)
+            }
+            .typeStyle(.text)
+            .foregroundStyle(Color.token(.ink))
+            .focused(typing)
+            .autocorrectionDisabled()
+            .submitLabel(.search)
+            if query != SearchQuery() {
+                Button {
+                    query = SearchQuery()
+                } label: {
+                    SymbolName.clear.image
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(Color.token(.ink4))
+                        .frame(width: 30, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(PickModel.clear.text)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .frame(minHeight: 46)
+        .background {
+            Capsule()
+                .fill(Color.panelFill(onGlass: onGlass))
         }
     }
 }

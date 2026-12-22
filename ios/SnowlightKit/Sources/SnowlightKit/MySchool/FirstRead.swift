@@ -42,10 +42,12 @@ private struct LoadingBone: View {
     let share: BandShare
     let height: CGFloat
 
+    @Environment(\.onGlass) private var onGlass
+
     var body: some View {
         GeometryReader { column in
             RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.boneRadius)), style: RoundedCornerStyle.circular)
-                .fill(Color.token(.fill))
+                .fill(Color.panelFill(onGlass: onGlass))
                 .frame(width: column.size.width * CGFloat(Bands.share(share)), height: height)
         }
         .frame(height: height)

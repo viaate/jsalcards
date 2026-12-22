@@ -7,6 +7,10 @@
 // dragged, a school changes its place, and the first is the home school; swiped, it offers the
 // system's own Delete. A tap makes a school the home school, for a hand or a VoiceOver user that
 // cannot drag. "Add a school" opens the search tab.
+//
+// On the open iPhone Duo the Map tab shows the same section in a short panel over the map
+// (duo/html/land-map-light.html), its heading then the panel's own title. The drawing's status and
+// weather of each school are left out there: the app reads the home school's day alone.
 
 import SnowlightCore
 import SwiftUI
@@ -23,6 +27,10 @@ struct SavedSchoolsActions {
 struct SavedSchoolsList: View {
     let section: SavedSchoolsSection
     let actions: SavedSchoolsActions
+    /// True where the section is a panel of its own: its heading is then the panel's title.
+    var asPage: Bool = false
+
+    @Environment(\.onGlass) private var onGlass
 
     /// A row's height at the standard text size, as drawn; it grows with the text.
     @ScaledMetric(relativeTo: .headline) private var drawnHeight: CGFloat = 58
@@ -36,10 +44,7 @@ struct SavedSchoolsList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeading(title: section.heading, aside: section.aside)
-                .padding(.horizontal, 20)
-                .padding(.top, 13)
-                .padding(.bottom, 2)
+            heading
             List {
                 ForEach(section.rows, id: \.school) { row in
                     Button {
@@ -59,7 +64,7 @@ struct SavedSchoolsList: View {
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                     .listRowSeparator(Visibility.hidden)
-                    .listRowBackground(Color.token(.page))
+                    .listRowBackground(onGlass ? Color.clear : Color.token(.page))
                 }
                 .onMove { places, target in
                     actions.move(places, target)
@@ -84,6 +89,45 @@ struct SavedSchoolsList: View {
         }
     }
 
+    @ViewBuilder private var heading: some View {
+        if asPage {
+            // On one line, as drawn; the count goes under the title where the text is too large for it.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    pageTitle
+                    Spacer(minLength: 12)
+                    pageCount
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    pageTitle
+                    pageCount
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, CGFloat(Bands.length(Band.contentTop)))
+            .padding(.bottom, 8)
+        } else {
+            SectionHeading(title: section.heading, aside: section.aside)
+                .padding(.horizontal, 20)
+                .padding(.top, 13)
+                .padding(.bottom, 2)
+        }
+    }
+
+    private var pageTitle: some View {
+        ShownLabel(section.heading)
+            .typeStyle(.titlePage)
+            .foregroundStyle(Color.token(.ink))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var pageCount: some View {
+        ShownLabel(section.aside)
+            .typeStyle(.meta)
+            .foregroundStyle(Color.token(.ink2))
+    }
+
     private func addRow(_ title: ShownText) -> some View {
         Button {
             actions.add()
@@ -94,7 +138,7 @@ struct SavedSchoolsList: View {
                     .frame(width: 34, height: 34)
                     .background {
                         Circle()
-                            .fill(Color.token(.fill))
+                            .fill(Color.panelFill(onGlass: onGlass))
                     }
                     .accessibilityHidden(true)
                 // Side by side, as drawn; how many are left goes under at the accessibility sizes.

@@ -15,6 +15,11 @@
 // first is measured. The measuring views are clear, hidden from accessibility and take no
 // touches, so the map's gestures reach it. In debug builds the same measure goes to the
 // picture tour.
+//
+// On the open iPhone Duo, whose window is wide enough for a panel to float over the map, the saved
+// schools stand in one at the left (duo/html/land-map-light.html). It takes that part of the
+// window from the map's room: the map opens, and the pill and the key stand, in what is left
+// between the panel and the system's side controls; and the drawing's fades are left out there.
 
 import SnowlightCore
 import SwiftUI
@@ -24,20 +29,27 @@ struct MapScreen: View {
     let host: MapHost
     /// What the live files put on the map; nil on a tour launch that shows the bare map.
     let live: MapLive?
+    /// The saved schools and what their rows ask for, for the panel of a wide window; nil on a
+    /// tour launch and with no school picked.
+    var saved: SavedSchoolsSection? = nil
+    var schools: SavedSchoolsActions? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The safe area, in the window's points: measured by a view that keeps to it.
     @State private var safe = CGRect.zero
     /// The window, in points: measured by a view that fills it.
     @State private var window = CGSize.zero
+    /// How far the panel's list is scrolled.
+    @State private var kept = KeptScroll()
 
     var body: some View {
         ZStack {
             MapSlot(host: host)
                 .ignoresSafeArea()
-            if live != nil {
+            if live != nil && floating == nil {
                 fades
                     .ignoresSafeArea()
             }
@@ -66,7 +78,37 @@ struct MapScreen: View {
             if let live = live {
                 controls(live)
             }
+            if let place = floating, let saved = saved, let schools = schools {
+                GlassPanel(floating: place, kept: kept) {
+                    SavedSchoolsList(section: saved, actions: schools, asPage: true)
+                        .padding(.bottom, CGFloat(FloatingPlace.foot))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .ignoresSafeArea()
+            }
         }
+        // The panel comes and goes with the window and with the schools: the map's room with it.
+        .onChange(of: floating) {
+            report()
+        }
+    }
+
+    /// The panel's place, where the window is wide enough for one and there is something in it.
+    private var floating: FloatingPlace? {
+        if saved == nil || schools == nil || safe.width <= 0 || window.width <= 0 {
+            return nil
+        }
+        return floatingPanel(sizeClass: sizeClass, window: window, insets: insets)?.floating
+    }
+
+    /// The safe area's insets in the window, both measured.
+    private var insets: EdgeInsets {
+        EdgeInsets(
+            top: safe.minY,
+            leading: safe.minX,
+            bottom: max(0, window.height - safe.maxY),
+            trailing: max(0, window.width - safe.maxX)
+        )
     }
 
     /// The drawing's two fades, behind the system's time and pill and behind the key and the
@@ -120,6 +162,8 @@ struct MapScreen: View {
             .padding(.bottom, CGFloat(MapBands.length(MapBand.keyAboveBar)))
         }
         .padding(.top, top)
+        // Beside the panel, where one floats over the map.
+        .padding(.leading, floating.map { place in max(0, CGFloat(place.end) - safe.minX) } ?? 0)
     }
 
     /// Hands on the window and its insets, once both are measured.
@@ -127,18 +171,13 @@ struct MapScreen: View {
         if safe.width <= 0 || safe.height <= 0 || window.width <= 0 || window.height <= 0 {
             return
         }
-        let insets = EdgeInsets(
-            top: safe.minY,
-            leading: safe.minX,
-            bottom: max(0, window.height - safe.maxY),
-            trailing: max(0, window.width - safe.maxX)
-        )
+        let insets = self.insets
         host.measured(
             MapLayout(
                 width: Double(window.width),
                 height: Double(window.height),
                 top: Double(insets.top),
-                leading: Double(insets.leading),
+                leading: floating?.end ?? Double(insets.leading),
                 bottom: Double(insets.bottom),
                 trailing: Double(insets.trailing)
             )

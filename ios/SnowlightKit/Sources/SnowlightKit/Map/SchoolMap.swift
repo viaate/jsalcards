@@ -1,12 +1,13 @@
 // The map behind My School's panel and Call it's, which draws the same window
-// (CallIt/CallItPage.swift): the app's second map view (Map/MapHost.swift), the same styles and
+// (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's second map view (Map/MapHost.swift), the same styles and
 // the same lights as the Map tab's, standing with the chosen school where the panel's drawing
 // puts its marker (SnowlightCore's PanelPlace). The one view is handed from page to page: the
 // page shown holds it and says where it stands (MapSlotView). It is a picture there: it takes
 // no touch and VoiceOver passes over it. It reaches a little below the panel's top edge, so the
 // panel's round corners have map behind them, and no farther: what the panel covers is never
 // drawn. On the closed iPhone Duo Beside the map, where the panel stops at the system's side
-// controls, it runs on under them to the window's foot, as the Duo's drawings have it.
+// controls, it runs on under them to the window's foot, as the Duo's drawings have it; and on the
+// open one, where the panel floats over it, it fills the window.
 //
 // The root view hands it down through the environment once the school's place is known; until
 // then, and on every launch of the picture tour, both pages keep the map's plain ground
@@ -38,6 +39,9 @@ struct SchoolMap: View {
 
     /// How far down the map reaches; nil for the whole window.
     private var height: CGFloat? {
+        if place.floating != nil {
+            return nil
+        }
         let widthClass: WidthClass = sizeClass == .regular ? WidthClass.regular : WidthClass.compact
         if panelShape(outsideScreen: outsideScreen, widthClass: widthClass) == PanelShape.outsideBeside {
             return nil

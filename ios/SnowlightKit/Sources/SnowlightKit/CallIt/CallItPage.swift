@@ -5,8 +5,9 @@
 // the crest are left out.
 //
 // The panel, the map's window and the school's marker and callout are My School's own
-// (Panel/Panel.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
-// draft rests this panel 14 points lower). The content scrolls over the map where it is longer
+// (Panel/PanelStage.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
+// draft rests this panel 14 points lower), and on the open iPhone Duo floating over the map as
+// My School's does. The content scrolls over the map where it is longer
 // than the room. Every word is the model's (SnowlightCore's CallItModel); the lengths are the
 // draft's, each beside its line.
 //
@@ -55,98 +56,48 @@ struct CallItScreen: View {
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// The safe area, in the window's points, measured by a view that keeps to it (as
-    /// MySchoolScreen does: the screen lays itself out over the whole window).
-    @State private var safe = CGRect.zero
+    /// How far the page is scrolled, kept over a fold.
+    @State private var kept = KeptScroll()
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.clear
-                .accessibilityHidden(true)
-                .onGeometryChange(for: CGRect.self) { room in
-                    room.frame(in: .global)
-                } action: { rect in
-                    safe = rect
-                }
-            GeometryReader { window in
-                let insets = CallItScreen.insets(of: safe, in: window.size)
-                let shape = panelShape(outsideScreen: outsideScreen, widthClass: widthClass)
-                if let place = panelPlace(
+        WindowRoom { size, insets in
+            let shape = panelShape(outsideScreen: outsideScreen, widthClass: widthClass)
+            if let place = placed(shape: shape, size: size, insets: insets) {
+                PanelStage(
+                    place: place,
                     shape: shape,
-                    rest: MySchoolModel.PanelRest.chance,
-                    windowHeight: Double(window.size.height),
-                    bottomInset: Double(insets.bottom),
-                    safeWidth: Double(window.size.width - insets.leading - insets.trailing)
-                )?.clear(ofTop: Double(insets.top)) {
-                    drawn(place: place, shape: shape, size: window.size, insets: insets)
-                } else {
-                    EmptyTab(model: plain)
-                        .safeAreaPadding(insets)
+                    size: size,
+                    insets: insets,
+                    callout: model.callout,
+                    marker: model.callout?.form,
+                    kept: kept,
+                    foot: CallItLength.foot
+                ) {
+                    content
                 }
+            } else {
+                EmptyTab(model: plain)
+                    .safeAreaPadding(insets)
             }
-            .ignoresSafeArea()
         }
     }
 
-    private static func insets(of safe: CGRect, in window: CGSize) -> EdgeInsets {
-        if safe.width <= 0 || safe.height <= 0 {
-            return EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
+    /// Where the panel goes in the window, as My School's.
+    private func placed(shape: PanelShape, size: CGSize, insets: EdgeInsets) -> PanelPlace? {
+        if let floating = floatingPanel(sizeClass: sizeClass, window: size, insets: insets) {
+            return floating
         }
-        return EdgeInsets(
-            top: safe.minY,
-            leading: safe.minX,
-            bottom: max(0, window.height - safe.maxY),
-            trailing: max(0, window.width - safe.maxX)
-        )
+        return panelPlace(
+            shape: shape,
+            rest: MySchoolModel.PanelRest.chance,
+            windowHeight: Double(size.height),
+            bottomInset: Double(insets.bottom),
+            safeWidth: Double(size.width - insets.leading - insets.trailing)
+        )?.clear(ofTop: Double(insets.top))
     }
 
     private var widthClass: WidthClass {
         sizeClass == .regular ? WidthClass.regular : WidthClass.compact
-    }
-
-    private func drawn(place: PanelPlace, shape: PanelShape, size: CGSize, insets: EdgeInsets) -> some View {
-        let rest = CGFloat(place.rest)
-        // As on My School: the ground stops at the closed Duo's side column Beside the map.
-        let width = shape == PanelShape.outsideBeside ? size.width - insets.trailing : size.width
-        let trailing = width - (size.width - insets.trailing) + CGFloat(place.trailing)
-        return ZStack(alignment: .topLeading) {
-            MapWindow(place: place, callout: model.callout, marker: model.callout?.form)
-            CallItScreen.panelBacking()
-                .frame(width: width, height: max(0, size.height - rest))
-                .padding(.top, rest)
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear
-                        .frame(height: rest)
-                        .accessibilityHidden(true)
-                    Panel(width: width, minHeight: size.height - rest, grabberCentre: CGFloat(place.grabberCentre)) {
-                        content
-                            .readableColumn()
-                            .padding(.top, CGFloat(Bands.length(Band.contentTop)))
-                            .padding(.leading, insets.leading + CGFloat(place.margin))
-                            .padding(.trailing, trailing)
-                            .padding(.bottom, insets.bottom + CallItLength.foot)
-                    }
-                }
-                .frame(width: size.width, alignment: .topLeading)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .ignoresSafeArea()
-        }
-    }
-
-    /// The panel's ground behind the scroll view, under the tab bar's edge, as My School's.
-    private static func panelBacking() -> some View {
-        let corner = CGFloat(Bands.length(Band.panelCorner))
-        return UnevenRoundedRectangle(
-            topLeadingRadius: corner,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: corner,
-            style: RoundedCornerStyle.circular
-        )
-        .fill(Color.token(.sheet))
-        .accessibilityHidden(true)
     }
 
     private var content: some View {

@@ -86,6 +86,38 @@ public enum Shadows {
         }
     }
 
+    /// A card, and every control drawn on the card's color, on the open Duo's glass panel
+    /// (design/app/duo/html/duo.css, `.gpanel` --card): a denser layer over the glass.
+    public static func glassCard(in look: ResolvedAppearance) -> TokenColor {
+        switch look {
+        case .light:
+            return TokenColor(0xFFFFFF, alpha: 153) // rgba(255, 255, 255, 0.60)
+        case .dark:
+            return TokenColor(0xFFFFFF, alpha: 20) // rgba(255, 255, 255, 0.08)
+        }
+    }
+
+    /// What stands in for the glass panel's own color where a drawing cuts a line behind a dot or
+    /// a ring (duo.css, `.gpanel` --panel-solid): the panel's glass as measured over the map.
+    public static func glassGround(in look: ResolvedAppearance) -> TokenColor {
+        switch look {
+        case .light:
+            return TokenColor(0xF3F6FA)
+        case .dark:
+            return TokenColor(0x161616)
+        }
+    }
+
+    /// The glass panel's grabber (duo.css, `.gpanel .ggrab`).
+    public static func glassGrabber(in look: ResolvedAppearance) -> TokenColor {
+        switch look {
+        case .light:
+            return TokenColor(0x0D0E12, alpha: 46) // rgba(13, 14, 18, 0.18)
+        case .dark:
+            return TokenColor(0xFFFFFF, alpha: 84) // rgba(255, 255, 255, 0.33)
+        }
+    }
+
     /// The color at the top edge of a sheet over the map. The dark sheet's ground is a
     /// gradient from it down to the token `sheet` (CSS:222: linear-gradient(180deg,
     /// #202127 0, var(--sheet) 120px)); the light sheet is `sheet` all through, so nil.

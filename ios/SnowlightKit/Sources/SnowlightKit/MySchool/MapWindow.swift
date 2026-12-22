@@ -18,6 +18,25 @@
 import SnowlightCore
 import SwiftUI
 
+extension MySchoolModel {
+    /// The school's marker over the map: the closing's, the chance's, or the plain one where
+    /// nothing lights the school (nothing is posted for the map's day, or the day can't be told).
+    /// A delay, remote learning and an early dismissal have none in the draft (sheet D's D2;
+    /// LEAD-RULINGS R27 Q5), and neither has a first read.
+    var marker: CalloutForm? {
+        switch lead {
+        case .posted(let shown):
+            return shown.status == StatusKey.closed ? CalloutForm.status : nil
+        case .nothing, .other, .held:
+            return CalloutForm.unlit
+        case .chance:
+            return chance.map { shown in CalloutForm.chance(shown.fraction) }
+        case .loading, .cantReach:
+            return nil
+        }
+    }
+}
+
 struct MapWindow: View {
     let place: PanelPlace
     /// The callout, drawn only over a drawn marker.
@@ -43,13 +62,17 @@ struct MapWindow: View {
             if let host = mapBehind {
                 SchoolMap(host: host, place: place)
             }
-            LinearGradient(
-                colors: [Color.token(.mapFade, in: MapWindow.look(of: map)), Color.token(.mapFade0, in: MapWindow.look(of: map))],
-                startPoint: UnitPoint.top,
-                endPoint: UnitPoint.bottom
-            )
-            .frame(height: CGFloat(Bands.length(Band.topFade)))
-            .accessibilityHidden(true)
+            // Under the system's time at the top; on the open Duo, whose time stands at the side
+            // and whose panel floats, there is none (duo/NOTES.md, round 6b, change 9).
+            if place.floating == nil {
+                LinearGradient(
+                    colors: [Color.token(.mapFade, in: MapWindow.look(of: map)), Color.token(.mapFade0, in: MapWindow.look(of: map))],
+                    startPoint: UnitPoint.top,
+                    endPoint: UnitPoint.bottom
+                )
+                .frame(height: CGFloat(Bands.length(Band.topFade)))
+                .accessibilityHidden(true)
+            }
             if let form = marker {
                 switch form {
                 case .status:

@@ -9,23 +9,14 @@
 // The screen is laid out from the room the window gives and nothing about the device
 // (README rule 10). From that room, the kept Outside screen choice and the width class,
 // SnowlightCore's PanelPlace gives the panel's rest, the marker's place, the margins, the
-// grabber and the callout's limits (M1 2.0). Behind everything is the map's window, the
-// one full-bleed surface; over it the system's own scroll view holds the panel, which
-// rests where the draft draws it and runs on to the window's bottom edge under the tab
-// bar. The content never fills the room at the standard text size, so the scroll view does
-// not move (`.scrollBounceBehavior(.basedOnSize)`); at larger sizes it scrolls (RD-22).
-// Between the map and the scroll view lies the panel's ground once more, `sheet` in the
-// panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
-// the system's scroll edge effect under the tab bar (RD-16) dissolves the panel onto what
-// lies behind the scroll view, and so onto the sheet's color, as the draft draws it (rows 8
-// and 16d), never onto the map's ground.
+// grabber and the callout's limits (M1 2.0), and Panel/PanelStage.swift draws the panel there
+// over the map: at the window's foot under the tab bar, or, on a window wide enough for it (the
+// open iPhone Duo on its side), floating at the left. The places are from the window's top
+// leading corner, so the screen lays itself out over the whole window (Panel/WindowRoom.swift).
 //
-// The places are from the window's top leading corner, so the screen lays itself out over
-// the whole window and sets the safe area's insets itself: the content keeps inside the
-// safe area, and its bottom keeps clear of the tab bar when it scrolls. A view laid out over
-// the whole window sees no safe area (run 43656288039: its reader gave insets of 0, and the
-// panel rested 83 points low), so the insets come from the frame of a view that keeps to
-// the safe area: on the iPhone 17 Pro, 62 at the top and 83 at the bottom, the tab bar's.
+// The chance's Why page opens over the whole screen, and on the wide window inside the panel; a
+// fold while it is open moves it from the one to the other. It closes by itself where the day has
+// no why any more.
 //
 // The model is the live school's (Net/LiveSchool.swift), or on a launch of the debug tour the
 // fixture's (Shell/RootView.swift).
@@ -56,59 +47,59 @@ struct MySchoolScreen: View {
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// The safe area, in the window's points: measured by a view that keeps to it.
-    @State private var safe = CGRect.zero
+    /// How far the page is scrolled, and its Why page, kept over a fold.
+    @State private var kept = KeptScroll()
+    @State private var keptWhy = KeptScroll()
+    /// Whether the chance's Why page is open.
+    @State private var showsWhy = false
+    /// True once the Why page that covers the screen has the room for the panel to float: the cover
+    /// then makes way for the page in the panel. The page says so, not this screen's own window:
+    /// what is under a cover may be out of the window, and hears of a fold only when it is back.
+    @State private var whyMoves = false
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // A view of no look that keeps to the safe area, so its frame in the window is
-            // the safe area's: the screen below lays itself out over the whole window, where
-            // no safe area is seen, and takes its insets from this.
-            Color.clear
-                .accessibilityHidden(true)
-                .onGeometryChange(for: CGRect.self) { room in
-                    room.frame(in: .global)
-                } action: { rect in
-                    safe = rect
-                }
-            GeometryReader { window in
-                let insets = MySchoolScreen.insets(of: safe, in: window.size)
-                let shape = panelShape(outsideScreen: outsideScreen, widthClass: widthClass)
-                if let place = panelPlace(
-                    shape: shape,
-                    rest: model.rest,
-                    windowHeight: Double(window.size.height),
-                    bottomInset: Double(insets.bottom),
-                    safeWidth: Double(window.size.width - insets.leading - insets.trailing)
-                )?.clear(ofTop: Double(insets.top)) {
-                    drawn(place: place, shape: shape, size: window.size, insets: insets)
-                    #if DEBUG
-                        .onChange(of: place, initial: true) {
-                            Tour.notePanel(window: window.size, insets: insets, shape: shape, place: place)
-                        }
-                    #endif
-                } else {
-                    // The plain tab, given back the safe area this screen lays itself out over.
-                    EmptyTab(model: plain)
-                        .safeAreaPadding(insets)
-                }
+        WindowRoom { size, insets in
+            let shape = panelShape(outsideScreen: outsideScreen, widthClass: widthClass)
+            if let place = placed(shape: shape, size: size, insets: insets) {
+                drawn(place: place, shape: shape, size: size, insets: insets)
+                #if DEBUG
+                    .onChange(of: place, initial: true) {
+                        Tour.notePanel(window: size, insets: insets, shape: shape, place: place)
+                    }
+                #endif
+            } else {
+                // The plain tab, given back the safe area this screen lays itself out over.
+                EmptyTab(model: plain)
+                    .safeAreaPadding(insets)
             }
-            .ignoresSafeArea()
         }
+        .onChange(of: leadingChance?.details?.why == nil) {
+            if leadingChance?.details?.why == nil {
+                showsWhy = false
+            }
+        }
+        #if DEBUG
+        .task {
+            if Tour.opensWhy {
+                showsWhy = true
+            }
+        }
+        #endif
     }
 
-    /// The safe area's insets in a window of this size, from the safe area's frame in it;
-    /// none until that frame is measured.
-    private static func insets(of safe: CGRect, in window: CGSize) -> EdgeInsets {
-        if safe.width <= 0 || safe.height <= 0 {
-            return EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
+    /// Where the panel goes in the window: floating over the map where it is wide enough, else
+    /// where the draft rests it.
+    private func placed(shape: PanelShape, size: CGSize, insets: EdgeInsets) -> PanelPlace? {
+        if let floating = floatingPanel(sizeClass: sizeClass, window: size, insets: insets) {
+            return floating
         }
-        return EdgeInsets(
-            top: safe.minY,
-            leading: safe.minX,
-            bottom: max(0, window.height - safe.maxY),
-            trailing: max(0, window.width - safe.maxX)
-        )
+        return panelPlace(
+            shape: shape,
+            rest: model.rest,
+            windowHeight: Double(size.height),
+            bottomInset: Double(insets.bottom),
+            safeWidth: Double(size.width - insets.leading - insets.trailing)
+        )?.clear(ofTop: Double(insets.top))
     }
 
     private var widthClass: WidthClass {
@@ -157,78 +148,59 @@ struct MySchoolScreen: View {
         model.lead == MySchoolModel.Lead.loading
     }
 
-    /// True where nothing can be said of the school's day.
-    private var unsaid: Bool {
-        if case .held = model.lead {
-            return true
-        }
-        return false
-    }
-
-    /// The school's marker over the map: the closing's, the chance's, or the plain one where
-    /// nothing lights the school (nothing is posted for the map's day, or the day can't be told).
-    /// A delay, remote learning and an early dismissal have none in the draft (sheet D's D2;
-    /// LEAD-RULINGS R27 Q5).
-    private var marker: MySchoolModel.CalloutForm? {
-        if let shown = posted {
-            return shown.status == StatusKey.closed ? MySchoolModel.CalloutForm.status : nil
-        }
-        if nothing != nil || other != nil || unsaid {
-            return MySchoolModel.CalloutForm.unlit
-        }
-        if let chance = leadingChance {
-            return MySchoolModel.CalloutForm.chance(chance.fraction)
-        }
-        return nil
-    }
-
     private func drawn(place: PanelPlace, shape: PanelShape, size: CGSize, insets: EdgeInsets) -> some View {
-        let rest = CGFloat(place.rest)
-        // The panel's ground stops at the side column Beside the map, and runs on under it
-        // everywhere else (M1 2.5, D8); its content keeps inside the safe area either way.
-        let width = shape == PanelShape.outsideBeside ? size.width - insets.trailing : size.width
-        let trailing = width - (size.width - insets.trailing) + CGFloat(place.trailing)
+        let why: ChanceDetails.Why? = showsWhy ? leadingChance?.details?.why : nil
+        let pushed: ChanceDetails.Why? = place.floating == nil ? nil : why
         return ZStack(alignment: .topLeading) {
-            MapWindow(place: place, callout: model.callout, marker: marker)
-            MySchoolScreen.panelBacking()
-                .frame(width: width, height: max(0, size.height - rest))
-                .padding(.top, rest)
-            ScrollView(.vertical) {
-                // Leading: the panel starts at the window's leading edge on every shape. Beside
-                // the map it is narrower than the window and would sit centred otherwise.
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear
-                        .frame(height: rest)
-                        .accessibilityHidden(true)
-                    Panel(width: width, minHeight: size.height - rest, grabberCentre: CGFloat(place.grabberCentre)) {
-                        content
-                            .readableColumn()
-                            .padding(.top, CGFloat(Bands.length(Band.contentTop)))
-                            .padding(.leading, insets.leading + CGFloat(place.margin))
-                            .padding(.trailing, trailing)
-                            .padding(.bottom, insets.bottom)
-                    }
+            PanelStage(
+                place: place,
+                shape: shape,
+                size: size,
+                insets: insets,
+                callout: model.callout,
+                marker: model.marker,
+                kept: pushed == nil ? kept : keptWhy
+            ) {
+                if let page = pushed, let chance = leadingChance {
+                    WhyPanel(why: page, chance: chance, close: { showsWhy = false })
+                } else {
+                    content
                 }
-                .frame(width: size.width, alignment: .topLeading)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .ignoresSafeArea()
+            if let alert = pushed?.alert, let chance = leadingChance, let floating = place.floating {
+                // On the map beside the panel, level with the panel's own top row.
+                let gap = CGFloat(FloatingPlace.beside)
+                WhyAlert(alert: alert, fraction: chance.fraction, onMap: true)
+                    .frame(maxWidth: min(CGFloat(floating.width), size.width - insets.trailing - CGFloat(floating.end) - 2 * gap))
+                    .padding(.leading, CGFloat(floating.end) + gap)
+                    .padding(.top, insets.top + gap)
+            }
+        }
+        .fullScreenCover(isPresented: covers(floating: place.floating != nil)) {
+            // Not `why`, which is gone the moment it is closed: the page is drawn until it is away.
+            if let chance = leadingChance, let page = chance.details?.why {
+                WhyPage(why: page, chance: chance, kept: keptWhy, widened: { whyMoves = true }, close: { showsWhy = false })
+            }
+        }
+        // Folded again, the page covers the screen again.
+        .onChange(of: place.floating == nil) {
+            if place.floating == nil {
+                whyMoves = false
+            }
         }
     }
 
-    /// The panel's ground behind the scroll view (R21, B2): `sheet` in the panel's outline,
-    /// its two top corners rounded (CSS:220, border-radius: 38px 38px 0 0). A drawing only.
-    private static func panelBacking() -> some View {
-        let corner = CGFloat(Bands.length(Band.panelCorner))
-        return UnevenRoundedRectangle(
-            topLeadingRadius: corner,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: corner,
-            style: RoundedCornerStyle.circular
+    /// Whether the Why page covers the screen: where it is open and the panel does not float. A
+    /// fold takes the cover away without closing the page.
+    private func covers(floating: Bool) -> Binding<Bool> {
+        Binding(
+            get: { showsWhy && !floating && !whyMoves },
+            set: { shown in
+                if !shown && !floating && !whyMoves {
+                    showsWhy = false
+                }
+            }
         )
-        .fill(Color.token(.sheet))
-        .accessibilityHidden(true)
     }
 
     /// The panel's content, top to bottom (M1 2.6; route step 8).
@@ -252,7 +224,11 @@ struct MySchoolScreen: View {
                 } else if let shown = nothing {
                     NothingBlock(nothing: shown)
                 } else if let chance = leadingChance {
-                    ChanceBlock(chance: chance)
+                    ChanceBlock(chance: chance) {
+                        keptWhy = KeptScroll()
+                        whyMoves = false
+                        showsWhy = true
+                    }
                 }
                 if hasCards {
                     cards

@@ -13,9 +13,14 @@
 // shows the live school none, so such a launch makes no request and its pictures are its own
 // fixtures' (`readsLive`, rule net.caller).
 //
+// On the open iPhone Duo on its side every tab but Search is its page in a glass panel over the map
+// (Panel/GlassPanel.swift). That is asked of the window's size and width class alone, by each page
+// for itself, so a fold changes no tab, no school and no store here.
+//
 // The map (R36) is two map views, each made once and kept, so a tab switch never makes one
 // again: the Map tab's (Map/MapScreen.swift, which places it under the tab bar and measures the
-// tab's window and insets for it) and the one behind My School's panel and Call it's, handed
+// tab's window and insets for it) and the one behind My School's panel, Call it's and, on the open
+// Duo, Settings', handed
 // down through the environment (Map/SchoolMap.swift). The map feed held here
 // (Map/MapFeed.swift) makes both and gives them what the live school's files put on them. It is
 // started once a school is chosen, and never on a launch of the picture tour, whose own
@@ -115,10 +120,31 @@ public struct RootView: View {
         #endif
     }
 
-    /// The tabs, and over them the Pick screen while no school is picked.
+    /// The pages, and what the app tells the live school, the maps and the game. Here and not on the
+    /// tabs, which are not always there: Pick may be back on an iPhone Duo with a school still kept.
     private var window: some View {
+        pages
+            // The live school: which school, and whether the app is in front (it reads only then).
+            .onChange(of: schools.chosen, initial: true) {
+                showSchool()
+            }
+            .onChange(of: scenePhase, initial: true) {
+                noteFront()
+            }
+            // The game hears every read, whichever tab is shown, so a pick settles.
+            .onChange(of: gameReads, initial: true) {
+                callIt.see(gameReads)
+            }
+    }
+
+    /// The tabs, and over them the Pick screen while no school is picked. On an iPhone Duo the
+    /// tabs wait until one is: the system stands the tab bar and a screen's own buttons in one
+    /// column at the side, and Pick's Continue has it to itself, as drawn.
+    private var pages: some View {
         ZStack {
-            shell
+            if !showsPick || outsideScreen == nil {
+                shell
+            }
             if showsPick {
                 PickScreen(search: pick, query: firstQuery, isBack: live.schoolGone) { row in
                     take(row)
@@ -131,6 +157,11 @@ public struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: showsPick)
+        .background {
+            WindowStyle(choice: appearance.choice)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
     }
 
     /// True while no school is picked, or the one picked is no longer in the site's directory; on
@@ -313,20 +344,8 @@ public struct RootView: View {
                     chooseOutsideScreen: { choice in
                         outside.choose(choice)
                     },
-                    schools: SavedSchoolsActions(
-                        makeHome: { school in
-                            schools.makeHome(school)
-                        },
-                        remove: { school in
-                            schools.remove(school)
-                        },
-                        move: { places, target in
-                            schools.move(from: places, to: target)
-                        },
-                        add: {
-                            selection = ScreenID.search
-                        }
-                    )
+                    schools: savedActions,
+                    behind: school
                 )
             } label: {
                 tabLabel(model.tabs.settings, ScreenID.settings, GlyphName.gearFill, GlyphName.gearLine)
@@ -351,8 +370,26 @@ public struct RootView: View {
         }
     }
 
-    /// The tabs, with what every one of them reads and what the app tells the live school. Apart
-    /// from the tab view itself, so that the compiler reads each on its own.
+    /// What the rows of the saved schools ask for: Settings', and the Map tab's on the open Duo.
+    private var savedActions: SavedSchoolsActions {
+        SavedSchoolsActions(
+            makeHome: { school in
+                schools.makeHome(school)
+            },
+            remove: { school in
+                schools.remove(school)
+            },
+            move: { places, target in
+                schools.move(from: places, to: target)
+            },
+            add: {
+                selection = ScreenID.search
+            }
+        )
+    }
+
+    /// The tabs, with what every one of them reads. Apart from the tab view itself, so that the
+    /// compiler reads each on its own.
     private var shell: some View {
         tabs
         .tint(Color.token(.ink))
@@ -360,22 +397,6 @@ public struct RootView: View {
         .environment(\.outsideScreen, outsideScreen)
         // The map behind My School's panel and Call it's, once the school's place on it is known.
         .environment(\.mapBehind, maps.live.school == nil ? nil : maps.panel)
-        // The live school: which school, and whether the app is in front (it reads only then).
-        .onChange(of: schools.chosen, initial: true) {
-            showSchool()
-        }
-        .onChange(of: scenePhase, initial: true) {
-            noteFront()
-        }
-        // The game hears every read, whichever tab is shown, so a pick settles.
-        .onChange(of: gameReads, initial: true) {
-            callIt.see(gameReads)
-        }
-        .background {
-            WindowStyle(choice: appearance.choice)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        }
         #if DEBUG
         // The tab shown, for a map picture's facts (Tour/Tour.swift).
         .onChange(of: selection, initial: true) {
@@ -402,7 +423,7 @@ public struct RootView: View {
 
     @ViewBuilder private var liveMap: some View {
         if let host = maps.tab {
-            MapScreen(host: host, live: maps.live)
+            MapScreen(host: host, live: maps.live, saved: model.settings.savedSchools, schools: savedActions)
         } else if RootView.readsLive && schools.chosen.home != nil {
             Color.token(.mapBg)
                 .ignoresSafeArea()

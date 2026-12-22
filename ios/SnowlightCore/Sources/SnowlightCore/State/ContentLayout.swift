@@ -12,7 +12,8 @@
 // The kit holds every screen's content to a readable column (`readableLimit`) and lays it
 // out inside the safe area, so the content stops where the system's controls begin. The
 // width class picks one column or two: one on an iPhone and on the closed Duo (compact),
-// two on the open Duo (regular), the owner's two panes. Nothing draws two columns yet.
+// two on the open Duo (regular), the owner's two panes. The kit draws the second as the map: a
+// page floats over it at the left, where FloatingPlace.swift finds the window wide enough.
 
 /// The system's width class, as the screens use it.
 public enum WidthClass: Equatable, Hashable, Sendable, CaseIterable {

@@ -8,9 +8,10 @@
 // behind My School's panel and Call it's (MySchool/MapWindow.swift), which takes no touch and
 // stands where the school's marker is drawn. Those two pages each have a slot for it, and the
 // slot of the page shown last holds it, and alone says its look and where it stands
-// (MapSlotView). The debug tour makes only the first, and only on a launch that asks for a map
-// (-tour.camera, or -tour.thenTab map). A tour launch that asks for none, and every launch with
-// no school chosen, makes no map view.
+// (MapSlotView); on the open iPhone Duo, Settings has a third slot for that same view. The debug
+// tour makes only the first, and only on a launch that asks for a map (-tour.camera, or
+// -tour.thenTab map). A tour launch that asks for none, and every launch with no school chosen,
+// makes no map view.
 //
 // What the host sets on the view, before the view's first layout:
 //
@@ -254,8 +255,8 @@ struct MapSlot: UIViewRepresentable {
 
 /// The slot's own view: what it holds fills it.
 ///
-/// Two pages have a slot of the same host (My School and Call it), and one view cannot be in
-/// both. So the slot whose page came into the window last holds it, and only the slot that holds
+/// Two pages have a slot of the same host (My School and Call it; Settings too on the open Duo),
+/// and one view cannot be in both. So the slot whose page came into the window last holds it, and only the slot that holds
 /// it says the map's look and where it stands: news for a page behind the tabs changes nothing on
 /// the page shown.
 final class MapSlotView: UIView {

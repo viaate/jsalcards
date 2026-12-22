@@ -23,6 +23,10 @@
 // Outside screen choice says (PanelShape). It scrolls under the bar where it is longer than the
 // window. On a wide window its words keep to the readable width.
 //
+// On the open Duo, whose panel floats over the map, the page is pushed inside that panel instead
+// (WhyPanel; design/app/duo/NOTES.md, "Open display: the other tabs"): the same words, the button
+// that goes back in the panel's corner, and the alert's card on the map beside the panel, in glass.
+//
 // VoiceOver: the button is "Back" (the site's own word), each row is one element, and the
 // two-finger scrub goes back too. Every word is the model's (ChanceDetails.Why), every length
 // a band of SnowlightCore's ChanceBands.swift.
@@ -33,6 +37,11 @@ import SwiftUI
 struct WhyPage: View {
     let why: ChanceDetails.Why
     let chance: MySchoolModel.Chance
+    /// How far the page is scrolled, kept over a fold.
+    let kept: KeptScroll
+    /// Called when the window has grown wide enough for the page's place in the panel that floats
+    /// over the map: an iPhone Duo opened with the page up.
+    let widened: () -> Void
     let close: () -> Void
 
     @Environment(\.outsideScreen) private var outsideScreen
@@ -45,8 +54,14 @@ struct WhyPage: View {
             // It keeps to the safe area, so it is told the safe area's insets, the bar's with
             // them; what is in it is laid out over the whole window.
             GeometryReader { room in
+                let floats: Bool = isWide(room: room.size, insets: room.safeAreaInsets)
                 page(room: room.size, insets: room.safeAreaInsets)
                     .ignoresSafeArea()
+                    .onChange(of: floats) {
+                        if floats {
+                            widened()
+                        }
+                    }
             }
             .background {
                 Color.token(.mapBg)
@@ -62,7 +77,7 @@ struct WhyPage: View {
                     .accessibilityLabel(why.back.text)
                 }
                 ToolbarItem(placement: .principal) {
-                    title
+                    WhyTitle(why: why, ink: Token.mapInk, ink2: Token.mapInk2)
                 }
             }
         }
@@ -72,25 +87,13 @@ struct WhyPage: View {
         }
     }
 
-    /// The school's name over the day, in the bar: one line each, so a long name ends in an
-    /// ellipsis (it is whole on My School), and no larger than the bar has room for.
-    private var title: some View {
-        VStack(alignment: .center, spacing: 0) {
-            if let school = why.school {
-                ShownLabel(school)
-                    .typeStyle(.counts)
-                    .foregroundStyle(Color.token(.mapInk))
-                    .lineLimit(1)
-            }
-            why.day.text
-                .fontWeight(.regular)
-                .typeStyle(.tick)
-                .foregroundStyle(Color.token(.mapInk2))
-                .lineLimit(1)
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+    /// True in a window where My School's panel floats over the map (Panel/WindowRoom.swift).
+    private func isWide(room: CGSize, insets: EdgeInsets) -> Bool {
+        let window = CGSize(
+            width: insets.leading + room.width + insets.trailing,
+            height: insets.top + room.height + insets.bottom
+        )
+        return floatingPanel(sizeClass: sizeClass, window: window, insets: insets) != nil
     }
 
     /// How the panel meets the system's controls: the phone's own rule (SnowlightCore's PanelShape).
@@ -127,6 +130,7 @@ struct WhyPage: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .modifier(KeepsScroll(kept))
             .ignoresSafeArea()
         }
     }
@@ -135,7 +139,7 @@ struct WhyPage: View {
     private func card(insets: EdgeInsets, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let alert = why.alert {
-                WhyAlert(alert: alert, fraction: chance.fraction)
+                WhyAlert(alert: alert, fraction: chance.fraction, onMap: false)
                     .padding(.horizontal, CGFloat(ChanceBands.pageSide))
                     .padding(.bottom, CGFloat(ChanceBands.alertToPanel))
             }
@@ -150,19 +154,91 @@ struct WhyPage: View {
         }
     }
 
-    // The panel ---------------------------------------------------------------------------------
-
     /// The panel's words, in from its edges and out of the safe area's insets.
     private func inset(insets: EdgeInsets, under: CGFloat) -> some View {
         let margin = CGFloat(Bands.length(shape == PanelShape.bottomBar ? Band.marginBottomBar : Band.marginOutside))
-        return content
+        return WhyContent(why: why, chance: chance)
             .padding(.top, CGFloat(ChanceBands.pageTop))
             .padding(.leading, insets.leading + margin)
             .padding(.trailing, under + margin)
             .padding(.bottom, insets.bottom + CGFloat(ChanceBands.pageBottom))
     }
+}
 
-    private var content: some View {
+/// The school's name over the day: one line each, so a long name ends in an ellipsis (it is
+/// whole on My School), and no larger than the bar has room for.
+private struct WhyTitle: View {
+    let why: ChanceDetails.Why
+    let ink: Token
+    let ink2: Token
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 0) {
+            if let school = why.school {
+                ShownLabel(school)
+                    .typeStyle(.counts)
+                    .foregroundStyle(Color.token(ink))
+                    .lineLimit(1)
+            }
+            why.day.text
+                .fontWeight(.regular)
+                .typeStyle(.tick)
+                .foregroundStyle(Color.token(ink2))
+                .lineLimit(1)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The page inside the panel that floats over the map: its bar's button and name in the panel's
+/// top row, Apple's 48 round button 16 in from the corner, and the page's words under them.
+struct WhyPanel: View {
+    let why: ChanceDetails.Why
+    let chance: MySchoolModel.Chance
+    let close: () -> Void
+
+    var body: some View {
+        let button = CGFloat(FloatingPlace.button)
+        let inset = CGFloat(FloatingPlace.buttonInset)
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .leading) {
+                WhyTitle(why: why, ink: Token.ink, ink2: Token.ink2)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, button)
+                Button(action: close) {
+                    SymbolName.back.image
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(Color.token(.ink))
+                        .frame(width: button, height: button)
+                        .background {
+                            Circle()
+                                .fill(Color.panelFill(onGlass: true))
+                        }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(why.back.text)
+                // The panel's column is 20 in from its sides and 22 from its top.
+                .padding(.leading, inset - CGFloat(Bands.length(Band.marginBottomBar)))
+            }
+            .padding(.top, inset - CGFloat(Bands.length(Band.contentTop)))
+            WhyContent(why: why, chance: chance)
+                .padding(.top, inset)
+        }
+        .accessibilityAction(.escape) {
+            close()
+        }
+    }
+}
+
+/// The page's words, from its question to what the chance adds up to.
+private struct WhyContent: View {
+    let why: ChanceDetails.Why
+    let chance: MySchoolModel.Chance
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ShownLabel(why.title)
                 .typeStyle(.cantReach)
@@ -207,9 +283,12 @@ struct WhyPage: View {
 
 /// The day's alert over the map's ground (WHY:24-42): its title in the alert's color, who gave
 /// it, and under a hairline that it counts toward the chance, with the chance's pie.
-private struct WhyAlert: View {
+struct WhyAlert: View {
     let alert: ChanceDetails.Alert
     let fraction: Double
+    /// True beside the panel that floats over the map: the card is then glass, as all that
+    /// floats on the map is.
+    let onMap: Bool
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -253,9 +332,14 @@ private struct WhyAlert: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             let shape = RoundedRectangle(cornerRadius: CGFloat(ChanceBands.alertRadius), style: RoundedCornerStyle.circular)
-            shape
-                .fill(Color.token(.sheet))
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.5 : 0.16), radius: 14, x: 0, y: 10)
+            if onMap {
+                Color.clear
+                    .glassEffect(Glass.regular, in: shape)
+            } else {
+                shape
+                    .fill(Color.token(.sheet))
+                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.5 : 0.16), radius: 14, x: 0, y: 10)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -289,6 +373,8 @@ private struct WhyTimeline: View {
 private struct WhyMoment: View {
     let moment: ChanceDetails.Moment
 
+    @Environment(\.onGlass) private var onGlass
+
     var body: some View {
         WordsAndValue(alignment: VerticalAlignment.center) {
             WhyWords(title: moment.title, line: moment.line, quiet: moment.kind == ChanceDetails.MomentKind.present)
@@ -310,7 +396,7 @@ private struct WhyMoment: View {
         .background {
             if moment.kind == ChanceDetails.MomentKind.call {
                 RoundedRectangle(cornerRadius: CGFloat(ChanceBands.callRadius), style: RoundedCornerStyle.circular)
-                    .fill(Color.token(.fill))
+                    .fill(Color.panelFill(onGlass: onGlass))
                     .padding(.horizontal, -CGFloat(ChanceBands.callReach))
             }
         }
@@ -339,7 +425,7 @@ private struct WhyMoment: View {
                 .frame(width: CGFloat(ChanceBands.nowDot), height: CGFloat(ChanceBands.nowDot))
         case .ahead:
             Circle()
-                .fill(Color.token(.sheet))
+                .fill(Color.panelGround(onGlass: onGlass))
                 .overlay {
                     Circle()
                         .strokeBorder(Color.token(.ink4), lineWidth: CGFloat(ChanceBands.nodeLine))

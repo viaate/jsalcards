@@ -65,9 +65,12 @@ struct SeasonCard: View {
 }
 
 /// A card of the panel (H:36): its padding, its ground across the column, and its words read as
-/// one element. The season card's, and the other days' (MySchool/DayCards.swift).
+/// one element. The season card's, and the other days' (MySchool/DayCards.swift). On the open
+/// iPhone Duo's glass panel a card is a denser layer over the glass and runs a little past the
+/// column, to Apple's 16 from the panel's edge.
 struct PanelCard: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.onGlass) private var onGlass
 
     func body(content: Content) -> some View {
         content
@@ -76,21 +79,23 @@ struct PanelCard: ViewModifier {
             .padding(.bottom, CGFloat(Bands.length(Band.cardBottom)))
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                CardGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light)
+                CardGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light, onGlass: onGlass)
             }
+            .padding(.horizontal, onGlass ? -CGFloat(FloatingPlace.cardReach) : 0)
             .accessibilityElement(children: .combine)
     }
 }
 
-/// The card's ground, `fill`, and the shadow drawn inside its top edge in the look given.
+/// The card's ground, `fill` or the glass panel's denser layer, and the shadow drawn inside its top edge in the look given.
 private struct CardGround: View {
     let look: ResolvedAppearance
+    let onGlass: Bool
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.cardRadius)), style: RoundedCornerStyle.circular)
         let inner: [DrawnShadow] = DrawnShadow.layers(Shadows.card(in: look)).filter { layer in layer.inset }
         ZStack {
-            shape.fill(Color.token(.fill))
+            shape.fill(Color.panelFill(onGlass: onGlass))
             ForEach(inner.indices, id: \.self) { index in
                 shape
                     .subtracting(shape.offset(x: inner[index].x, y: inner[index].y))

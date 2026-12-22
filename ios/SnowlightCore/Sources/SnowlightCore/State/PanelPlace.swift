@@ -21,7 +21,8 @@
 
 /// How the panel meets the system's controls.
 public enum PanelShape: Equatable, Hashable, Sendable, CaseIterable {
-    /// The tab bar runs along the bottom: every iPhone, and the open Duo (not drawn in M1).
+    /// The tab bar runs along the bottom: every iPhone. On the open Duo the panel floats over the
+    /// map instead (FloatingPlace.swift), where the window is wide enough for it.
     case bottomBar
     /// The closed Duo, Beside the map (A): the panel stops where the system's side column begins.
     case outsideBeside
@@ -65,9 +66,25 @@ public struct PanelPlace: Equatable, Sendable {
     /// The callout is kept inside [calloutFrom, calloutTo], from the window's leading edge.
     public let calloutFrom: Double
     public let calloutTo: Double
+    /// Where the panel floats over the map, on a wide window alone (FloatingPlace.swift); nil
+    /// where it rests at the window's foot.
+    public let floating: FloatingPlace?
 
-    /// The same place in a window too short for the drawn rest (the open Duo on its side, which
-    /// has no drawing of this page yet, or a small iPhone): the panel rests as much lower as the
+    init(rest: Double, markerX: Double, markerY: Double, margin: Double, trailing: Double, grabberCentre: Double,
+         calloutFrom: Double, calloutTo: Double, floating: FloatingPlace? = nil) {
+        self.rest = rest
+        self.markerX = markerX
+        self.markerY = markerY
+        self.margin = margin
+        self.trailing = trailing
+        self.grabberCentre = grabberCentre
+        self.calloutFrom = calloutFrom
+        self.calloutTo = calloutTo
+        self.floating = floating
+    }
+
+    /// The same place in a window too short for the drawn rest (a small iPhone, or an open Duo's
+    /// window that is wide but too narrow to float the panel): the panel rests as much lower as the
     /// school's callout needs to stand clear of `top`, the safe area's, and its content scrolls;
     /// so the marker and its words are never above the window. The windows the draft and the
     /// Duo's mock-ups draw have that room, and keep their place.

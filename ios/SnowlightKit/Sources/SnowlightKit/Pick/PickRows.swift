@@ -43,11 +43,17 @@ struct PickResultsList: View {
         case .nothing:
             EmptyView()
         case .unseen(let line):
-            // Where the line would be drawn: an empty place for VoiceOver to stop at.
+            // Where the line would be drawn: an empty place for VoiceOver to stop at. It takes no
+            // room, so the panel on the open iPhone Duo, which is as tall as what it holds, has no
+            // empty glass at its foot and keeps its height as the list comes.
             Color.clear
-                .frame(height: 44)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(line.text)
+                .frame(height: 0)
+                .overlay(alignment: .top) {
+                    Color.clear
+                        .frame(height: 44)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(line.text)
+                }
         case .line(let line):
             ShownLabel(line)
                 .typeStyle(.text)
@@ -140,6 +146,7 @@ struct PickRowLabel: View {
     let hasLine: Bool
 
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.onGlass) private var onGlass
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -163,7 +170,7 @@ struct PickRowLabel: View {
         .background {
             if isOn {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.token(.fill))
+                    .fill(Color.panelFill(onGlass: onGlass))
                     .padding(.horizontal, -12)
             }
         }

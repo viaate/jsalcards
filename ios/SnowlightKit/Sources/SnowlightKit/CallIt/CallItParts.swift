@@ -57,6 +57,8 @@ private struct CountChip<Mark: View>: View {
     let count: CallItModel.Count
     let mark: Mark
 
+    @Environment(\.onGlass) private var onGlass
+
     init(count: CallItModel.Count, @ViewBuilder mark: () -> Mark) {
         self.count = count
         self.mark = mark()
@@ -77,7 +79,7 @@ private struct CountChip<Mark: View>: View {
         .frame(minHeight: CallItLength.chip)
         .background {
             Capsule()
-                .fill(Color.token(.fill))
+                .fill(Color.panelFill(onGlass: onGlass))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count.spoken.text)
@@ -201,6 +203,8 @@ private struct PickTile: View {
     /// True beside the other tile: it then fills the height the two are given.
     let asTall: Bool
 
+    @Environment(\.onGlass) private var onGlass
+
     var body: some View {
         HStack(spacing: CallItLength.tileInside) {
             VStack(alignment: .leading, spacing: CallItLength.payGap) {
@@ -237,7 +241,7 @@ private struct PickTile: View {
         .frame(maxWidth: .infinity, minHeight: CallItLength.tile, maxHeight: asTall ? CGFloat.infinity : nil, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.circular)
-                .fill(Color.token(tile.isPicked ? Token.solid : Token.fill))
+                .fill(tile.isPicked ? Color.token(.solid) : Color.panelFill(onGlass: onGlass))
         }
         .contentShape(Rectangle())
     }
@@ -278,6 +282,8 @@ struct CallItRow: View {
     /// True under another row: a hairline from the words' edge.
     let ruled: Bool
 
+    @Environment(\.onGlass) private var onGlass
+
     var body: some View {
         HStack(spacing: CallItLength.rowGap) {
             PickMark(side: row.side, onSolid: false)
@@ -285,7 +291,7 @@ struct CallItRow: View {
                 .frame(width: CallItLength.rowMark, height: CallItLength.rowMark)
                 .background {
                     Circle()
-                        .fill(Color.token(.fill))
+                        .fill(Color.panelFill(onGlass: onGlass))
                 }
             // At the accessibility text sizes what it brought goes under its words, as in the
             // chance's rows (MySchool/ChanceBlock.swift), so neither breaks inside a word.

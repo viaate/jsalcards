@@ -6,6 +6,9 @@
 // column (Layout/ReadableColumn.swift). The Outside screen section is drawn as Appearance
 // is: the same heading and grey line beside it, the same tiles, ring and tick. It exists
 // only when the model has it, so on any other iPhone Settings is as it was.
+//
+// On the open iPhone Duo the page is in the panel that floats over the map, over My School's own
+// map with the school's marker (duo/html/land-settings-light.html; Panel/GlassPanel.swift).
 
 import SnowlightCore
 import SwiftUI
@@ -18,8 +21,45 @@ struct SettingsScreen: View {
     let chooseOutsideScreen: (OutsideScreenChoice) -> Void
     /// What the Saved schools section asks for.
     let schools: SavedSchoolsActions
+    /// My School's day, for the map behind the panel on the open iPhone Duo; nil with no school.
+    let behind: MySchoolModel?
+
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// How far the page is scrolled, kept over a fold.
+    @State private var kept = KeptScroll()
 
     var body: some View {
+        if sizeClass == .regular {
+            WindowRoom { size, insets in
+                if let place = floatingPanel(sizeClass: sizeClass, window: size, insets: insets) {
+                    floats(place: place)
+                } else {
+                    page
+                        .safeAreaPadding(insets)
+                }
+            }
+        } else {
+            page
+        }
+    }
+
+    /// The page in the panel over the map.
+    private func floats(place: PanelPlace) -> some View {
+        ZStack(alignment: .topLeading) {
+            MapWindow(place: place, callout: behind?.callout, marker: behind?.marker)
+            if let floating = place.floating {
+                GlassPanel(floating: floating, kept: kept) {
+                    // The title's line starts 14 down the panel, clear of the grabber, as drawn.
+                    content(model.savedSchools)
+                        .padding(.top, 6)
+                        .padding(.bottom, CGFloat(FloatingPlace.foot))
+                }
+            }
+        }
+    }
+
+    /// The page over the whole window.
+    private var page: some View {
         ZStack(alignment: .topLeading) {
             Color.token(.page)
                 .ignoresSafeArea()
@@ -30,6 +70,7 @@ struct SettingsScreen: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .modifier(KeepsScroll(kept))
             } else {
                 content(nil)
             }

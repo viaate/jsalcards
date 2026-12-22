@@ -17,6 +17,7 @@ struct ChanceChart: View {
     let night: ChanceDetails.Night
 
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.onGlass) private var onGlass
 
     var body: some View {
         VStack(alignment: .leading, spacing: CGFloat(ChanceBands.tickGap)) {
@@ -49,7 +50,7 @@ struct ChanceChart: View {
             }
             .stroke(Color.token(.ink).opacity(0.5), style: ChanceChart.dashed(ChanceBands.endDash))
             Circle()
-                .fill(Color.token(.sheet))
+                .fill(Color.panelGround(onGlass: onGlass))
                 .frame(width: CGFloat(ChanceBands.nowRing), height: CGFloat(ChanceBands.nowRing))
                 .position(x: start, y: height)
             Circle()

@@ -16,8 +16,8 @@
 //
 // A calm day has the number, its line, Why and one row; nothing is drawn for what is not there.
 //
-// Why opens the Why page (WhyPage.swift) over the whole screen, with a back button. It closes by
-// itself where the day has no why any more.
+// Why opens the Why page (WhyPage.swift): My School's screen shows it, over the whole screen or, on
+// the open iPhone Duo, inside the panel that floats over the map.
 //
 // VoiceOver reads the hero as one element, "62%" (the site's own reading of the number and its
 // sign, ui/ChanceSection.svelte:129-133) in place of the two; then the line, Why, the chart in
@@ -29,8 +29,8 @@ import SwiftUI
 
 struct ChanceBlock: View {
     let chance: MySchoolModel.Chance
-
-    @State private var showsWhy = false
+    /// Called when "Why 64%" is tapped.
+    let openWhy: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -46,23 +46,6 @@ struct ChanceBlock: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showsWhy) {
-            if let why = chance.details?.why {
-                WhyPage(why: why, chance: chance, close: { showsWhy = false })
-            }
-        }
-        .onChange(of: chance.details?.why == nil) {
-            if chance.details?.why == nil {
-                showsWhy = false
-            }
-        }
-        #if DEBUG
-        .task {
-            if Tour.opensWhy {
-                showsWhy = true
-            }
-        }
-        #endif
     }
 
     // The hero ------------------------------------------------------------------------------
@@ -197,7 +180,7 @@ struct ChanceBlock: View {
 
     private func whyLink(_ why: ChanceDetails.Why) -> some View {
         Button {
-            showsWhy = true
+            openWhy()
         } label: {
             HStack(alignment: .center, spacing: CGFloat(ChanceBands.whyGap)) {
                 why.link.text
