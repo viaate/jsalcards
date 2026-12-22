@@ -191,10 +191,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 438 today: 437 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 440 today: 439 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 29 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 30 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -740,7 +740,10 @@ the panel waits for, so the two never move at once; one that runs across is a ro
 grabber is also a button: a tap turns the panel over, and VoiceOver reads it by what that does,
 "Lower the panel" or "Raise the panel". For a person who asked for less motion the panel is at its
 height at once. `UITests/PanelDragTests.swift` drags My School's panel and the glass one in the open
-Duo's room, throws one, and taps the grabber. How it feels under a thumb only a phone shows.
+Duo's room, throws one, taps the grabber, and folds the phone while a finger holds the panel
+(`-tour.room folds` folds it under a finger that stays two seconds): a panel that goes away lets go of
+the drag, so the next one stands as drawn and its grabber answers. How it feels under a thumb only a
+phone shows.
 
 ## My School (M1)
 
@@ -1016,11 +1019,11 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (26, with the map's
-UI test of M3, the chance's four, step 8's six, Call it's tap, the five on Pick, Search and the
-saved schools and the three that drag the panels). Under step 8's loading the tab bar's names,
-"Loading" and the grabber are read (the bones draw no word; lead ruling R36d); under can't reach,
-the owner's line and the grabber alone; under the update line, the closed screen's elements and the
+the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (30: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the six on Pick,
+Search and the saved schools, the two that tap the map and the four that drag the panels). Under
+step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
+lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
 line as one more.
 
 ### The chance (route step 6)
@@ -1465,8 +1468,9 @@ Continue lands on My School and Settings lists it as home; Search offers a schoo
 then, saved, as home only; and Settings lists two, makes the other one home by a tap and removes one
 by a swipe and Delete; on a phone that keeps its place to itself (`-tour.location refused`, which asks
 the phone nothing) a tap on "Use my location" says so and offers the page in Settings, and the search
-goes on; a school that is no longer listed gives way to the next, with its line, and
-is still in Settings; and a fold with Search open, and back, leaves one search field each time, with
+goes on (VoiceOver says the line at every such tap, a second one too, which changes nothing on the
+screen: `PickState.refuse` hands it the line); a school that is no longer listed gives way to the
+next, with its line, and is still in Settings; and a fold with Search open, and back, leaves one search field each time, with
 the name typed in it (`-tour.room folds`: no simulator folds by a command, so the window is given
 the closed phone's room and the open one's by turns, as the app comes back to the front). They start
 the app with `-tour.schools none`, `two` or `lost` (`Tour/TourSchools.swift`, debug builds only):
@@ -1958,12 +1962,14 @@ listed, it offers the home school alone: a school saved there would be the home 
   iPhone 17 Pro and both screens of the Duo). The map moves up where the light would be under it. A
   ring marks the light.
 - *It closes* with its button, the two-finger scrub, a tap where no school is, or by leaving the page.
-  VoiceOver goes to it as it opens and says its words once they are had.
+  VoiceOver goes to it as it opens and says its words once they are had, and once more where what is
+  known of its day comes after its name; a card that is only renewed says nothing (`MapCard.aloud`).
 - *On the open Duo* the map fills the display on every page, so there a tap works behind the panels of
   My School, Call it, Settings, Pick and Search too; that map is still moved by no hand, and the home
-  school opens no card where the map stands at it, whose page then lies beside it; on the whole
-  country behind Search it does, with "My School". On every other phone the map behind My
-  School is a picture.
+  school opens no card where the map stands at it, whose page then lies beside it: a tap that means it
+  opens nothing, and a neighbor on the same campus opens only by its own mark. On the whole
+  country behind Search the home school opens its card, with "My School". On every other phone the map
+  behind My School is a picture.
 
 **What proves it.** The core tests and golden files on every machine; the two styles, which
 `export-style.mjs --check` holds to the site's; and two pictures of the `map` job,

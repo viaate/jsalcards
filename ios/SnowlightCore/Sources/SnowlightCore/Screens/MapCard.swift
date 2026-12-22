@@ -98,6 +98,17 @@ public struct MapCard: Equatable, Sendable {
         return SiteFormat.dotted(words.compactMap { $0 })
     }
 
+    /// What VoiceOver is to say of this card, which stood before as `last`: its words once the school's
+    /// name is had, and once more where what is known of its day comes after the name. Nil for any
+    /// other change: a card that is renewed while it is open does not talk again.
+    public func aloud(after last: MapCard) -> ShownText? {
+        if last.name != name {
+            return spoken
+        }
+        let hadNoDay: Bool = last.says == Says.loading && says != Says.loading
+        return hadNoDay && spoken != last.spoken ? spoken : nil
+    }
+
     /// The close button's VoiceOver label: the site's own for its map's popup.
     public static var close: ShownText {
         return SiteWords.mapClosePopup

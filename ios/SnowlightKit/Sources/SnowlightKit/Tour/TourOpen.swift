@@ -3,8 +3,9 @@
 //
 //     -tour.room open    lay the whole app out as on the open Duo on its side, and draw it small
 //                        enough for this phone's screen
-//     -tour.room folds   the same, and each time the app comes back from the background the phone is
-//                        folded: closed, whose window is this phone's own, and then open again
+//     -tour.room folds   the same, and each time the app comes back from the background, or a finger
+//                        has stayed on the screen for two seconds, the phone is folded: closed, whose
+//                        window is this phone's own, and then open again
 //
 // No documented command opens the simulated Duo: Apple gives three buttons in Device Hub (Xcode,
 // "Interacting with your app in Device Hub"), and GitHub's image runs no such app. So the window
@@ -37,7 +38,8 @@ extension Tour {
         return true
     }()
 
-    /// True where that room is folded and opened again by the app's going away and coming back.
+    /// True where that room is folded and opened again by the app's going away and coming back, and
+    /// under a finger that stays.
     static let foldsRoom: Bool = Tour.opensRoom && UserDefaults.standard.string(forKey: "tour.room") == "folds"
 }
 
@@ -67,7 +69,10 @@ struct TourOpen: UIViewRepresentable {
 
 /// The view behind `TourOpen`: it gives its window the room once, just after it joins it, and where the
 /// launch folds, takes it back and gives it again by turns.
-final class TourOpenView: UIView {
+final class TourOpenView: UIView, UIGestureRecognizerDelegate {
+    /// How long a finger stays on the screen before the phone is folded under it: longer than any
+    /// touch of the UI tests that is not made for this.
+    private static let stay: TimeInterval = 2
     private var given = false
     /// The window as this phone gives it, for the fold.
     private var phone: CGRect?
@@ -93,6 +98,14 @@ final class TourOpenView: UIView {
                     self?.cameBack()
                 }
             }
+            // It hears every touch beside whatever else does, wherever the finger goes, and takes none.
+            let finger = UILongPressGestureRecognizer(target: self, action: #selector(TourOpenView.stayed(_:)))
+            finger.minimumPressDuration = TourOpenView.stay
+            finger.allowableMovement = CGFloat.greatestFiniteMagnitude
+            finger.cancelsTouchesInView = false
+            finger.delaysTouchesEnded = false
+            finger.delegate = self
+            window?.addGestureRecognizer(finger)
         }
         // Not inside the layout that is under way.
         DispatchQueue.main.async { [weak self] in
@@ -105,6 +118,28 @@ final class TourOpenView: UIView {
             return
         }
         wasAway = false
+        turn()
+    }
+
+    /// A finger has stayed: the phone is folded, or opened, with the finger still down.
+    @objc private func stayed(_ finger: UILongPressGestureRecognizer) {
+        guard finger.state == UIGestureRecognizer.State.began else {
+            return
+        }
+        // Not inside the touch that is under way.
+        DispatchQueue.main.async { [weak self] in
+            self?.turn()
+        }
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+
+    private func turn() {
         if isOpen {
             fold()
         } else {

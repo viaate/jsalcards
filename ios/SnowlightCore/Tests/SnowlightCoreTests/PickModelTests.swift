@@ -26,7 +26,7 @@ final class PickModelTests: XCTestCase {
         var state = PickState()
         let place = state.ask()
         XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school\u{2026}")))
-        state.refuse()
+        XCTAssertEqual(state.refuse(), ShownText("Location is off for Snowlight."), "what VoiceOver says")
         XCTAssertTrue(state.isRefused)
         XCTAssertEqual(PickResults(state), .refused(ShownText("Location is off for Snowlight."), open: ShownText("Open Settings")))
         // No answer to the question withdrawn takes the line's place.
@@ -37,12 +37,12 @@ final class PickModelTests: XCTestCase {
         _ = state.ask()
         XCTAssertFalse(state.isRefused)
         XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school\u{2026}")))
-        state.refuse()
+        XCTAssertEqual(state.refuse(), ShownText("Location is off for Snowlight."), "at the second tap too")
         // Allowed meanwhile in iOS Settings: the line would not be true any more.
         state.allowed()
         XCTAssertEqual(PickResults(state), .nothing)
         // A name typed is answered as ever.
-        state.refuse()
+        _ = state.refuse()
         let name = state.ask()
         state.answer([row("999999000001", "Synthetic School")], to: name)
         XCTAssertFalse(state.isRefused)
@@ -50,7 +50,7 @@ final class PickModelTests: XCTestCase {
             return XCTFail("the schools found are shown")
         }
         XCTAssertEqual(rows.count, 1)
-        state.refuse()
+        _ = state.refuse()
         state.withdraw()
         XCTAssertEqual(PickResults(state), .nothing)
     }

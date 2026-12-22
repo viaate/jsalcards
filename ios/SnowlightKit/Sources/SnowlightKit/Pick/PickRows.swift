@@ -87,7 +87,7 @@ struct PickResultsList: View {
 
 /// The line that says the phone does not let the app know where it is, and the button that opens the
 /// app's own page in iOS Settings, where that can be changed (lead R37; no drawing has it). VoiceOver
-/// says the line as it comes: it answers the tap before it.
+/// says the line at each tap that is refused (SchoolSearch.askPlace), and not as it is drawn.
 private struct RefusedPlace: View {
     let line: ShownText
     let open: ShownText
@@ -120,9 +120,6 @@ private struct RefusedPlace: View {
             .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            sayAloud(line)
-        }
     }
 }
 

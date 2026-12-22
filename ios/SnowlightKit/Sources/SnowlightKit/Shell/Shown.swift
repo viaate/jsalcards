@@ -60,7 +60,8 @@ struct NameLabel: View {
 }
 
 /// Has VoiceOver say a `ShownText`'s characters, where it is on: the words of a card that has just
-/// had them (Map/MapCardView.swift). Without VoiceOver it does nothing.
+/// had them (Map/MapCardView.swift), and that the phone keeps its place to itself, at each tap that asks
+/// for it (Pick/SchoolSearch.swift). Without VoiceOver it does nothing.
 @MainActor func sayAloud(_ text: ShownText) {
     UIAccessibility.post(notification: UIAccessibility.Notification.announcement, argument: text.drawnString)
 }

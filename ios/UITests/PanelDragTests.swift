@@ -81,6 +81,31 @@ final class PanelDragTests: XCTestCase {
         XCTAssertFalse(grabber(pick, low: true).exists)
         pick.terminate()
     }
+
+    /// An iPhone Duo folded while a finger holds its panel (-tour.room folds: the phone is folded under
+    /// a finger that stays two seconds): the closed phone's panel stands as drawn, with nothing left of
+    /// the drag, and its grabber answers the next tap.
+    @MainActor
+    func testAFoldUnderAFingerLeavesNoHold() throws {
+        let app = start("ui-panel-fold", ["-tour.screen", "myschool", "-tour.fixture", "tour-closed", "-tour.room", "folds", "-tour.row", "shown"])
+        _ = stands(app, low: false, "open, the panel is as drawn")
+        let open: CGFloat = grabber(app, low: false).frame.width
+        let from = grabber(app, low: false).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(
+            forDuration: 0.1,
+            thenDragTo: from.withOffset(CGVector(dx: 0, dy: 100)),
+            withVelocity: XCUIGestureVelocity.default,
+            thenHoldForDuration: 4
+        )
+        let rest = stands(app, low: false, "folded under the finger, the panel is as drawn")
+        XCTAssertGreaterThan(grabber(app, low: false).frame.width, open * 1.5, "it is the closed phone's, which is not drawn small")
+
+        grabber(app, low: false).tap()
+        XCTAssertGreaterThan(stands(app, low: true, "the next tap lets it down"), rest + 200)
+        grabber(app, low: true).tap()
+        XCTAssertEqual(stands(app, low: false, "and another brings it back"), rest, accuracy: 1)
+        app.terminate()
+    }
 }
 
 extension PanelDragTests {

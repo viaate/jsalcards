@@ -118,7 +118,10 @@ import SnowlightCore
                 here = place
             case .refused:
                 self?.asksPlace = false
-                self?.state.refuse()
+                if let line = self?.state.refuse() {
+                    // Here and not where the line is drawn: a second tap finds it on the screen already.
+                    sayAloud(line)
+                }
                 return
             case .none:
                 self?.asksPlace = false

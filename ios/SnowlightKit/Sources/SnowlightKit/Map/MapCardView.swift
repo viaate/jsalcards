@@ -9,8 +9,9 @@
 // Where it stands and how tall it may be are SnowlightCore's (State/MapCardPlace.swift): it never
 // covers the map's round buttons, and longer words, as at the largest text sizes, scroll inside it.
 //
-// VoiceOver goes to the card when it opens and says its words once they are had; it has a close
-// button, and the two-finger scrub closes it too.
+// VoiceOver goes to the card when it opens and says its words once they are had, and once more where
+// what is known of its day comes after its name (SnowlightCore's `aloud`); it has a close button, and
+// the two-finger scrub closes it too.
 //
 // The pages hand it down what it asks for through the environment (Shell/RootView.swift). On a page
 // with none, as on every launch of the picture tour that shows no lights, no tap opens anything.
@@ -162,8 +163,8 @@ private struct MapCardView: View {
         .onAppear {
             isRead = true
         }
-        .onChange(of: card.name) {
-            if let words = card.spoken {
+        .onChange(of: card) { last, now in
+            if let words = now.aloud(after: last) {
                 sayAloud(words)
             }
         }

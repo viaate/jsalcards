@@ -103,10 +103,39 @@ final class MapTapTests: XCTestCase {
         let near = place(from: middle, dx: 5, dy: 0, zoom: zoom)
         let map = live([(.closed, [(1, near)])], home: (2, middle))
         XCTAssertEqual(map.tapped(at: middle, zoom: zoom, among: nil)?.index, 2, "its marker is drawn over every light")
-        XCTAssertEqual(map.tapped(at: middle, zoom: zoom, among: nil, skipsHome: true)?.index, 1)
+        XCTAssertNil(map.tapped(at: middle, zoom: zoom, among: nil, skipsHome: true), "behind its own page it opens nothing, and no neighbor's card")
         let lit = live([(.closed, [(2, middle)])], home: (2, middle))
         XCTAssertNil(lit.tapped(at: middle, zoom: zoom, among: nil, skipsHome: true), "nor its light, behind its own page")
         XCTAssertNil(lit.tapped(at: middle, zoom: 12, among: points([place(from: middle, dx: 90, dy: 0, zoom: 12), place(from: middle, dx: 90, dy: 0, zoom: 12), middle]), skipsHome: true))
+    }
+
+    /// Behind the home school's own page (`skipsHome`) a tap means exactly what it means anywhere
+    /// else, but for the home school, which opens nothing: a neighbor, lit or a dot, opens only where its
+    /// own mark is the better answer, never from the home school's marker, light or dot.
+    func testANeighborOfTheHomeSchoolOpensOnlyByItsOwnMark() {
+        let zoom = 12.5
+        let edge = MapMarks.radius(MapMarks.chosen, at: zoom)
+        let beside = place(from: middle, dx: 30, dy: 0, zoom: zoom)
+        let held = points([middle, beside])
+        let dark = live([], home: (0, middle))
+        let lit = live([(.closed, [(0, middle), (1, beside)])], home: (0, middle))
+        for (name, map) in [("dark", dark), ("lit", lit)] {
+            func tapped(_ dx: Double) -> Int? {
+                return map.tapped(at: place(from: middle, dx: dx, dy: 0, zoom: zoom), zoom: zoom, among: held, skipsHome: true)?.index
+            }
+            XCTAssertNil(tapped(0), name)
+            XCTAssertNil(tapped(edge - 0.5), "\(name): still on the marker, with the neighbor in reach")
+            XCTAssertEqual(tapped(30), 1, "\(name): on the neighbor's own mark")
+            XCTAssertEqual(tapped(44), 1, "\(name): beyond it, the marker out of reach")
+            XCTAssertNil(tapped(-20), "\(name): in reach of the marker alone")
+        }
+        for dx in stride(from: -40.0, through: 60.0, by: 0.5) {
+            for map in [dark, lit] {
+                let spot = place(from: middle, dx: dx, dy: 3, zoom: zoom)
+                let meant = map.tapped(at: spot, zoom: zoom, among: held)
+                XCTAssertEqual(map.tapped(at: spot, zoom: zoom, among: held, skipsHome: true), meant?.index == 0 ? nil : meant, "\(dx)")
+            }
+        }
     }
 
     func testNoTapMeansASchoolThatIsNotKnown() {
@@ -279,6 +308,40 @@ final class MapTapTests: XCTestCase {
         XCTAssertEqual(card.row?.spot, place)
         let home = try XCTUnwrap(shown.school)
         XCTAssertEqual(shown.tapped(at: home.place, zoom: 2.2911058, among: map.points)?.index, 0)
+    }
+
+    /// What VoiceOver is told of a card as it changes: its words once the name is had, once more where
+    /// the day's word comes after the name, and nothing when a card is only renewed.
+    func testWhatVoiceOverIsToldOfACard() throws {
+        let map = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        let tapped = TappedSchool(index: 1, directory: DirectoryStamp(generatedOn: "2027-01-10", schools: 430, districts: 0), place: middle)
+        let record = try XCTUnwrap(tapped.record(in: try FixtureFile.data("tour/tour-map-shard.json")))
+        func card(_ closings: ClosingsFile?, settled: Bool) -> MapCard {
+            return mapCard(record, at: middle, MapCardInput(
+                closings: closings, predictions: nil, zone: Data("America/New_York".utf8), now: map.now, settled: settled))
+        }
+        let waiting = MapCard.waiting(failed: false)
+        let named = card(nil, settled: false)
+        let known = card(map.closings, settled: true)
+        XCTAssertEqual(named.says, .loading)
+        XCTAssertNotEqual(known.says, .loading)
+        XCTAssertNotEqual(named.spoken, known.spoken)
+
+        // All at once, or the name first and then the day: nothing of either goes unsaid.
+        XCTAssertEqual(known.aloud(after: waiting), known.spoken)
+        XCTAssertEqual(named.aloud(after: waiting), named.spoken)
+        XCTAssertEqual(known.aloud(after: named), known.spoken)
+        XCTAssertNotNil(known.spoken)
+        // Renewed, the same or with another word of the day; not known any more; not had at all.
+        let other = card(nil, settled: true)
+        XCTAssertNotEqual(other.says, known.says)
+        XCTAssertNil(known.aloud(after: known))
+        XCTAssertNil(other.aloud(after: known))
+        XCTAssertNil(named.aloud(after: known))
+        XCTAssertNil(MapCard.waiting(failed: true).aloud(after: waiting))
+        // Where the day turns out to have no word, the name is not said twice.
+        let unsaid = MapCard(name: named.name, campus: named.campus, place: named.place, says: .unsaid, row: named.row, nextChange: nil)
+        XCTAssertNil(unsaid.aloud(after: named))
     }
 
     func testACardWithNoRecord() {

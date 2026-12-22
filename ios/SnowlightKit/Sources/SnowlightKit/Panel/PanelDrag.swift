@@ -137,6 +137,19 @@ struct MovesPanel: ViewModifier {
                     }
                 )
             )
+            // A fold under the finger takes this panel away, and the drag's own end may go with it: what
+            // outlives the panel, the page's `kept` and Pick's `dragged`, is let go of here.
+            .onAppear {
+                letGo()
+            }
+            .onDisappear {
+                letGo()
+            }
+    }
+
+    private func letGo() {
+        kept.isHeld = false
+        dragged = nil
     }
 
     /// How a panel let go comes to rest; nil, at once, for less motion.

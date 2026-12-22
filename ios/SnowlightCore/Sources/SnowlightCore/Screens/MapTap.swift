@@ -54,7 +54,8 @@ private struct TapAnswer {
 extension MapLive {
     /// The school a tap means, or nil where none is in reach. `spot` is what the map shows under the
     /// finger and `zoom` how close it is; `points` is every school's place, for the dots. Behind My
-    /// School's panel the home school is left out (`skipsHome`): its own page lies beside it.
+    /// School's panel a tap that means the home school opens nothing (`skipsHome`), since its own page
+    /// lies beside it. Its marks still count there, so that a tap on them never means a neighbor's.
     public func tapped(at spot: MapPlace, zoom: Double, among points: SchoolPoints?, skipsHome: Bool = false) -> TappedSchool? {
         guard let directory = directory, spot.lat.isFinite, spot.lon.isFinite, zoom.isFinite else {
             return nil
@@ -83,16 +84,14 @@ extension MapLive {
         func across(_ radius: Double) -> Double {
             return (MapMarks.reach + radius) / scale * 360
         }
-        let home = school?.index
-
-        if let own = school, !skipsHome {
+        if let own = school {
             look(own.index, at: own.place, radius: MapMarks.radius(MapMarks.chosen, at: zoom), isLight: true, rank: 0)
         }
         let light = MapMarks.radius(MapMarks.light, at: zoom)
         let near = across(light)
         // The last group is drawn over the others.
         for (rank, group) in lights.reversed().enumerated() {
-            for (place, index) in zip(group.places, group.schools) where abs(place.lon - spot.lon) <= near && !(skipsHome && index == home) {
+            for (place, index) in zip(group.places, group.schools) where abs(place.lon - spot.lon) <= near {
                 look(index, at: place, radius: light, isLight: true, rank: rank + 1)
             }
         }
@@ -100,10 +99,13 @@ extension MapLive {
             let dot = MapMarks.radius(MapMarks.dot, at: zoom)
             let reach = across(dot)
             for index in 0..<held.count {
-                if let place = held.place(of: index), abs(place.lon - spot.lon) <= reach, !(skipsHome && index == home) {
+                if let place = held.place(of: index), abs(place.lon - spot.lon) <= reach {
                     look(index, at: place, radius: dot, isLight: false, rank: 0)
                 }
             }
+        }
+        if skipsHome, let own = school, found?.school.index == own.index {
+            return nil
         }
         return found?.school
     }

@@ -177,9 +177,11 @@ public struct PickState: Equatable, Sendable {
 
     /// "Use my location" was tapped, and the phone does not let the app have it: the question is
     /// withdrawn, and the screen says so until the next one, or until the phone does (`allowed`).
-    public mutating func refuse() {
+    /// Gives the line it says, for VoiceOver to say at each tap: a second one changes nothing seen.
+    public mutating func refuse() -> ShownText {
         withdraw()
         refused = true
+        return AppWords.locationOff
     }
 
     /// The phone may let the app know where it is now: what said that it does not goes.
