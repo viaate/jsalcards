@@ -45,7 +45,7 @@ public struct PlainScreenModel: Equatable, Sendable {
 }
 
 /// The search screen: the prompt in its empty field, and the words of what a tap on a school
-/// offers (Settings' own words for the same: the drawing has no other). What is found is its own
+/// offers there (Settings' own words for the same: the drawing has no other). What is found is its own
 /// value (PickResults), since it changes as one types.
 public struct SearchModel: Equatable, Sendable {
     public let prompt: ShownText

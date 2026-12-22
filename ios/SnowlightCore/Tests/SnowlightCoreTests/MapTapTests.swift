@@ -592,7 +592,8 @@ final class MapTapTests: XCTestCase {
         XCTAssertEqual(try offered(1, schools), ["Home school, opens first"], "the first one saved is the home school")
         schools.choose(HomeSchool(id: "999999000001"))
         XCTAssertEqual(try offered(0, schools), ["My School"])
-        XCTAssertEqual(try offered(1, schools), ["Home school, opens first", "Add a school"])
+        XCTAssertEqual(try offered(1, schools), ["Home school, opens first", "Save this school"])
+        XCTAssertEqual(SearchModel.asSaved, ShownText("Add a school"), "Search's own offer keeps its word")
         schools.add(HomeSchool(id: "999999000002"))
         XCTAssertEqual(try offered(1, schools), ["Home school, opens first"])
         for number in 3...5 {
@@ -612,7 +613,7 @@ final class MapTapTests: XCTestCase {
         lost.add(HomeSchool(id: "999999000002"))
         XCTAssertEqual(try offered(1, lost), ["My School"])
         XCTAssertEqual(try offered(0, lost), ["Home school, opens first"])
-        XCTAssertEqual(try offered(2, lost), ["Home school, opens first", "Add a school"])
+        XCTAssertEqual(try offered(2, lost), ["Home school, opens first", "Save this school"])
     }
 
     // Its place --------------------------------------------------------------------------------

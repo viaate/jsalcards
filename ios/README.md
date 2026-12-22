@@ -1936,8 +1936,9 @@ schools are not drawn. On the Map tab the chosen school has its marker and no ca
 
 **A tap on a school** (lead ruling R37). A tap on a school's light, or near it, opens its card over the
 map's foot: its name, its town and its district, its status for the day the map shows or its chance,
-that day, and what Search offers for it in the same words, the home school (which goes on to My
-School) or a saved one; for the home school itself, "My School". Over Pick, with no school picked or every saved one no longer
+that day, and what can be done with it: "Home school, opens first", in Search's words, which goes on to
+My School, or "Save this school", the card's own word (lead ruling R38), while it is not saved and
+there is room; for the home school itself, "My School". Over Pick, with no school picked or every saved one no longer
 listed, it offers the home school alone: a school saved there would be the home school. The rules:
 
 - *Which school*, as the site finds it (`web/src/map/school-taps.ts`): a mark is in reach within 16

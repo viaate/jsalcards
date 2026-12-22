@@ -37,7 +37,7 @@ final class MapTapTests: XCTestCase {
         let app = start("ui-map-tap")
         let card = openCard(in: app)
         let asHome = button("Home school, opens first", in: app)
-        let asSaved = button("Add a school", in: app)
+        let asSaved = button("Save this school", in: app)
         XCTAssertFalse(card.exists, "no card before a tap")
 
         tap(MapTapTests.light, in: app)

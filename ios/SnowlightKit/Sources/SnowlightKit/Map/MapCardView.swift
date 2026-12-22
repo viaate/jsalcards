@@ -385,7 +385,8 @@ private struct MapCardButton: View {
                 .foregroundStyle(Color.token(isFirst ? Token.onSolid : Token.ink))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: onOneLine, vertical: true)
-                .padding(.horizontal, 14)
+                // As close to the ends as lets both stand on one line on an iPhone 17 Pro.
+                .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: CGFloat(MapCardPlace.action))
                 .background {

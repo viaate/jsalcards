@@ -120,16 +120,16 @@ public struct MapCard: Equatable, Sendable {
     }
 }
 
-/// What a card offers for its school, in the words the app already has for the same: the home
-/// school opens My School; any other can be made the home school, and saved while it is not and
-/// there is room. With no school picked yet, or with every saved one lost from the directory, Pick is
+/// What a card offers for its school: the home school opens My School; any other can be made the home
+/// school, in Search's own words, and saved while it is not and there is room, in the card's own
+/// ("Save this school", lead ruling R38: the card is of one school, already found). With no school picked yet, or with every saved one lost from the directory, Pick is
 /// what is seen and the first one saved would be the home school, so only that is offered.
 public struct MapCardOffers: Equatable, Sendable {
     /// Opens My School: the school is the home school.
     public let opens: ShownText?
     /// Makes it the home school.
     public let asHome: ShownText?
-    /// Saves it.
+    /// "Save this school".
     public let asSaved: ShownText?
 
     public init(_ card: MapCard, in schools: ChosenSchools) {
@@ -143,7 +143,7 @@ public struct MapCardOffers: Equatable, Sendable {
         let isHome = school == home
         opens = isHome ? AppWords.mySchool : nil
         asHome = isHome ? nil : SearchModel.asHome
-        asSaved = isHome || home == nil || schools.holds(school) || schools.isFull ? nil : SearchModel.asSaved
+        asSaved = isHome || home == nil || schools.holds(school) || schools.isFull ? nil : AppWords.saveThisSchool
     }
 }
 

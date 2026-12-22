@@ -94,6 +94,7 @@ approved	lead R37, a saved school the directory no longer has: where no name was
 approved	lead R37, a saved school the directory no longer has: under its name in Settings	No longer listed
 approved	lead R37, what VoiceOver says of a panel's grabber	Raise the panel
 approved	lead R37, what VoiceOver says of a panel's grabber	Lower the panel
+approved	lead R38, on the card of a school tapped on the map: saves that school	Save this school
 approved	drawing: the approved draft-3 map (map-full-light.html:59), the key's fourth name	Early
 approved	lead R36, through the drawing the owner approved (draft 3): the badge from 50% (myschool-chance-light.html:53)	High chance
 approved	lead R36, through the drawing the owner approved (draft 3): after how cold it feels (myschool-chance-light.html:57)	°
