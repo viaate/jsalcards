@@ -83,8 +83,12 @@ Each rule is held by a script, a test or the compiler, named beside it.
    `view.device`). SnowlightCore reads
    nothing else of the machine either (its files, the app's bundle, a process, a random
    value, a path such as the zone file), and no test starts a process or names a path of
-   the machine: the fixtures come from the tests' own bundle. (`core.device`,
-   `tests.device`.)
+   the machine: the fixtures come from the tests' own bundle. One test file may start a
+   process, `JSONReadTestsAppleStops.swift`, and only with Swift Testing's exit tests: child
+   processes of the tests themselves, in which the JSONDecoder that judges the reader is handed
+   the seven numbers that stop Apple's own strtod ("How a file's bytes are read" below). It is
+   also the one test file that may import Testing. (`core.device`, `tests.device`,
+   `tests.import`.)
 5. **No network in a test, in SnowlightCore or in a view, and one file that reads the live
    files.** (`core.network`, `tests.network`, `view.network`.) From route step 3 one kit
    file reaches the network, `Net/LiveFetcher.swift`, and nothing calls it before step 11:
@@ -147,8 +151,14 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 229 today; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only).
+   in `tools/test-count.txt` (`tests.count`, 230 today: 229 of XCTest's and one of Swift
+   Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
+   with no trait, so that it is counted and never left out; the UI tests have a count of their
+   own, `tools/ui-test-count.txt`, 17 today, since they run on the `ui` job only). A test asks
+   which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
+   (check-ios holds its five lines to their one form): a Bool that says whether the judge is
+   Apple's, and so in which process it is handed those seven numbers. The same rows are judged
+   on every machine.
 7. **Made-up schools only.** Fixtures are the pipeline's synthetic ones; no school crest or
    logo is ever committed.
 8. **The picture tour is debug code.** Everything under `Tour/` is inside one `#if DEBUG`
@@ -1187,11 +1197,12 @@ key `tour.measure` in the Release app. From R30, also: that `JSONReader` reads e
 Apple's JSONDecoder read it with the judge's key strategy (`JSONReadTests` in the Mac jobs' core
 tests, its made and changed files judged by Apple's Foundation: its encodings from
 String(bytes:encoding:), its rounding of numbers, its check of a zero and its read of a repeated
-key's later value); that the Mac's Swift runtime's `Double(String)` reads the numbers the
+key's later value); that Apple's strtod stops on the seven rows the tests say it stops on
+(`JSONReadTestsAppleStops`); that the Mac's Swift runtime's `Double(String)` reads the numbers the
 reader hands it (at most 19 significant digits, from 1e-307, as digits and an exponent) as
 Apple's strtod reads them as written (Swift's own parser on a 6.4 runtime, the C library's
 strtod before it; which one the Mac's runtime has, and which 6.4 release, no job prints; Linux
-CI's 6.4.3 was probed, no other release was), and that the reader's own reading of every other
+CI's 6.4.3 was probed, and Apple's strtod from its published source, no other), and that the reader's own reading of every other
 number, plain Swift on its own arrays, gives there what it gives on Linux; and the new read's
 seconds and memory on the simulator (`measure-parse`). Not proven by any job: which iOS 26
 releases' JSONDecoder passes a repeated key's later value over (the Mac's is not the phone's).
@@ -1350,7 +1361,8 @@ wrapped would read as a small one; and a table of the edge cases, each with what
 more exact ties, normal and subnormal, of either sign, are held to the even Double worked out in
 the test itself, and 2,063 numbers next to such ties, of every count of significant digits from 20
 to 801, to the Double each is made next to. The Mac's core tests hold the same against Apple's
-JSONDecoder. So the reader keeps JSONDecoder's ways, odd ones too: one comma after a last item, at
+JSONDecoder, but for seven rows of the table that stop it, which are judged in child processes
+("The rows that stop Apple's strtod", below). So the reader keeps JSONDecoder's ways, odd ones too: one comma after a last item, at
 most 512 lists and objects one inside another, the first of two same keys, and a zero written with
 an exponent refused where JSONDecoder's check of it misread its last bytes (`isTrueZero`: `0e1` and
 `-0.0e5` are refused, `0e0` and `-0e1` are zero). It reads a number of any length to the nearest
@@ -1388,7 +1400,12 @@ next to the points halfway between two Doubles, 1,085,932 of them of 16 to 19 si
 the rest fewer, in every binade from 1e-307 to the largest Double, of both signs, written as the
 reader hands them, found Swift 6.4.3's `Double(String)` wrong on none and stopped by none, and
 glibc's strtod wrong on none, against answers worked out exactly in Python (two ways that share
-nothing). Before 6.4 the runtime calls the C library's strtod (glibc's was right on all of them).
+nothing). Before 6.4 the runtime calls the C library's strtod: on a phone Apple's own, which has
+the second of these bugs too (below). So the same was asked of Apple's, built on Linux from its
+published source with its assertions on: 1,500,003 more such numbers, 1,458,123 of them of 16 to 19
+significant digits, in all 2,044 binades from 1e-307's to the largest Double's, of both signs,
+written as the reader hands them, against answers worked out exactly in Python: none wrong, none
+stopped. So no phone's runtime is handed a number its parser is not right on.
 Every other number, of more than 19 significant digits or below 1e-307, the reader works out
 itself, exactly, with no raw memory and no C library (`LongDecimal`, the way Go's strconv reads the
 numbers its fast paths cannot, in the reader's own words and code): it keeps the first 800
@@ -1410,6 +1427,33 @@ JSONSerialization was measured and not used: on Linux it read the same file in 2
 its peak, and Apple's hands back `true` and `1` as one kind of number, which the site's checks keep
 apart. `JSONValue` is no longer `Decodable` (a test holds that), so the old read cannot come back
 by mistake.
+
+**The rows that stop Apple's strtod** (LEAD-RULINGS R34). Apple's JSONDecoder hands a number's
+bytes to the C library's strtod, and Apple's own (Libc's `strtofp.c`, which Swift 6.4's parser is
+derived from) stops the process, as Swift 6.4.3's does, on a few long numbers its fast path cannot
+settle: `Assertion failed: (...), function divideMPByMP, file strtofp.c, line 1390`. It did so to
+the core tests of both Mac jobs the first time the table's long numbers reached them (iOS app run
+49236784546), and the tests after that row never ran. Apple's published source (Libc-1752.100.10,
+that line at that number) was built on Linux, outside this repo, and put under Linux's JSONDecoder
+in place of glibc's strtod, and every core test run that way: of all the numbers they hand it, in
+the golden families, the fixtures, the file of today's size, the made and changed files, the
+numbers of every length and the table, it stops on seven, all rows of the table
+(87487863878712927455281152 with 138 zeros in two forms and a tie of 369 digits with 267 zeros in
+one, each of either sign, and that tie in a second form), and reads every other as the table and
+the reader do. It is rare: of 1,500,000 more numbers next to ties, of 20 to 801 digits, it stopped
+on two (the shorter of 453 digits), and of a million more made files on none. No row is dropped for
+it. Those seven are a list of their own (`EdgeCases.stopApplesStrtod`). The app's reader is held to
+them on every machine, as to every row. On Linux JSONDecoder is handed them with all the others, in
+the tests' own process, as before. On Apple's platforms, where that would end the run, it is handed
+each in a child process instead, by a Swift Testing exit test (XCTest has none;
+`JSONReadTestsAppleStops`), which must stop, by the signal of an assertion (SIGABRT) and with
+`strtofp.c` in what it says as it stops, so a child that ends for any other reason fails; on Linux
+the same child must read the row right. A first child, which must read a plain number and end well
+on every machine, shows that a child runs at all. Should that test say that a child did not stop,
+Apple has mended its strtod in the Mac's system: then its row moves back to the table's other rows
+(`numbersInFull`), where the Mac's JSONDecoder is held to it again, and once none is left the file,
+its exception in check-ios and this paragraph go. Should the core tests on the Mac end with that
+assertion once more, a new number stops it: it goes into the list.
 
 The judge is the JSONDecoder of the machine the tests run on, and that changes with the
 runner's Swift, not with the repo (Linux CI's went from 6.4.2, P9, to 6.4.3). Should a later
@@ -1478,7 +1522,7 @@ Swift one throws (`SiteRefusal`); where it returns null, nil, and `delay` and `d
 the two apart. Where the site accepts a zone name the app does not hold, the app reads no
 clock: the `map-day` and `underWay` cases mark those `narrower`. The big status is always the
 school's light (`litStatus`), and it and the other posted days are always exactly the rows of
-the site's `schoolStatus`, the rows after tomorrow included. 229 tests today
+the site's `schoolStatus`, the rows after tomorrow included. 230 tests today
 (`tools/test-count.txt`).
 
 ## Bumping the pinned Xcode

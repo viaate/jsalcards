@@ -33,7 +33,8 @@
 //       the request sent as set, the only tag sent the caller's own, of a struct whole that
 //       only that file makes or reads, and which logs nothing and imports Foundation alone (route
 //       step 3, rules device.clock and net.*); and in the tests: the clock, the zone, the environment or the network
-//       (but in ThisMachineTests.swift), a skipped test, a test kept from one platform, a
+//       (but in ThisMachineTests.swift), a process started (but the exit tests of
+//       JSONReadTestsAppleStops.swift), a skipped test, a test kept from one platform, a
 //       count of tests that is not the committed one, a Swift test run in CI whose zone is
 //       UTC or not stated; the same in the UI tests (ios/UITests/), which have their own
 //       committed count;
@@ -114,6 +115,13 @@ const PHONE_SCRIPT_PATH = 'ios/tools/phone.sh';
 /** The ignore file that keeps Local.xcconfig, which holds the owner's team, out of every commit (M6). */
 const IOS_GITIGNORE = 'ios/.gitignore';
 const THIS_MACHINE = 'ThisMachineTests.swift';
+/**
+ * The one test file that starts a process, in Swift Testing's exit tests, and the one that asks
+ * which platform it is on, whole and once in the form below: the numbers that stop Apple's own
+ * strtod are handed to Apple's JSONDecoder in a child process that must stop (LEAD-RULINGS R34).
+ */
+const JUDGE_STOPS = 'ios/SnowlightCore/Tests/SnowlightCoreTests/JSONReadTestsAppleStops.swift';
+const JUDGE_PLATFORM = '#if canImport(Darwin)\nlet judgeReadsNumbersWithApplesStrtod = true\n#else\nlet judgeReadsNumbersWithApplesStrtod = false\n#endif\n';
 const WORKFLOWS = '.github/workflows/';
 
 /** (g) The map engine (M3 2.1): imported and named only in these two kit folders. */
@@ -882,8 +890,10 @@ const CORE_HOST = [
   [/(?<![A-Za-z0-9_])(?:random|randomElement|shuffled|shuffle|arc4random[A-Za-z0-9_]*|SystemRandomNumberGenerator|UUID|drand48)(?![A-Za-z0-9_])/, 'a random value (the core gives the same answer every time)', 'let pick = Int.random(in: 0...9)'],
   [/(?<![A-Za-z0-9_])(?:homeDirectory[A-Za-z]*|temporaryDirectory|currentDirectoryPath|NSHomeDirectory[A-Za-z]*|NSTemporaryDirectory|NSUserName|NSFullUserName)(?![A-Za-z0-9_])/, "this machine's own folders or user", 'let folder = NSTemporaryDirectory()'],
 ];
+/** A child process Swift Testing starts (an exit test): in JUDGE_STOPS alone. (c) */
+const CHILD_PROCESS = [/(?<![A-Za-z0-9_])(?:processExitsWith|ExitTest)(?![A-Za-z0-9_])/, 'a child process (an exit test)', 'await #expect(processExitsWith: .success) { }'];
 /** The tests read their fixtures from their own bundle, and nothing else of the machine. (c) */
-const TEST_HOST = [CORE_HOST[3], CORE_HOST[5]];
+const TEST_HOST = [CORE_HOST[3], CORE_HOST[5], CHILD_PROCESS];
 /** A string literal that is a path on this machine. In SnowlightCore and the tests. (c) */
 const MACHINE_PATH_LITERAL = /^\/[A-Za-z]/;
 
@@ -1270,8 +1280,10 @@ function checkTree(files, banned) {
         }
       }
       // No test starts a process, reads the user's folders or a path of the machine,
-      // ThisMachineTests.swift included: the fixtures come from the tests' own bundle.
+      // ThisMachineTests.swift included: the fixtures come from the tests' own bundle. One file
+      // may start one, and by an exit test alone (JUDGE_STOPS).
       for (const [pattern, what] of TEST_HOST) {
+        if (path === JUDGE_STOPS && pattern === CHILD_PROCESS[0]) continue;
         for (const found of matches(swift.code, pattern)) hit('tests.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'tests.device', hit);
@@ -1280,6 +1292,7 @@ function checkTree(files, banned) {
       if (coreTest) {
         for (const found of matches(swift.code, /^[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+([^\n]*)$/m)) {
           const module = found.match[1].trim();
+          if (path === JUDGE_STOPS && module === 'Testing') continue;
           if (!TEST_IMPORTS.includes(module)) hit('tests.import', path, found.line, `import ${module}: a test imports only ${TEST_IMPORTS.join(', ')}`);
         }
       }
@@ -1287,7 +1300,13 @@ function checkTree(files, banned) {
       for (const found of matches(swift.code, /(?<![A-Za-z0-9_])XCTSkip[A-Za-z]*/)) {
         hit('tests.skip', path, found.line, `${found.text}: a test that may be skipped`);
       }
-      for (const found of matches(swift.code, /^[ \t]*#(?:if|elseif)(?![A-Za-z0-9_])/m)) {
+      // Swift Testing's ways to leave a test out, or to let it fail: a trait, or a known issue.
+      for (const found of matches(swift.code, /@(?:Test|Suite)\s*\(|(?<![A-Za-z0-9_])(?:withKnownIssue(?![A-Za-z0-9_])|(?:Test|Case)\.cancel\s*\()/)) {
+        hit('tests.skip', path, found.line, `${found.text}: a test with traits or arguments, or one that may be left out`);
+      }
+      // JUDGE_STOPS asks the platform once, in one form, which holds a Bool and no test.
+      const asked = path === JUDGE_STOPS ? swift.code.replace(JUDGE_PLATFORM, '\n'.repeat(5)) : swift.code;
+      for (const found of matches(asked, /^[ \t]*#(?:if|elseif)(?![A-Za-z0-9_])/m)) {
         hit('tests.skip', path, found.line, 'a test file with #if: the same tests must run on Linux and on macOS');
       }
     }
@@ -1302,7 +1321,7 @@ function checkTree(files, banned) {
   return hits;
 }
 
-/** The modules a test may import. */
+/** The modules a test may import; JUDGE_STOPS may import Testing too. */
 const TEST_IMPORTS = ['XCTest', 'Foundation', 'SnowlightCore'];
 
 /**
@@ -1605,7 +1624,9 @@ function checkPublicSurface(path, code, hit) {
 /**
  * (c) The tests counted from their source equal the committed count, so a test that goes
  * missing is seen. Every XCTest test is an instance method `func test...()`; one marked
- * private or static is never run, so it is refused. Twice: the core tests, counted in
+ * private or static is never run, so it is refused. A Swift Testing test (JUDGE_STOPS) is
+ * written `@Test func test...()`, so it is counted too, and there one without the `@Test`, which
+ * is never run, is refused. Twice: the core tests, counted in
  * test-count.txt, and the UI tests, which run on one machine only, in ui-test-count.txt.
  */
 function checkTestCount(files, hit, folder, countFile) {
@@ -1618,6 +1639,14 @@ function checkTestCount(files, hit, folder, countFile) {
     count += matches(code, /(?<![A-Za-z0-9_])func\s+test[A-Za-z0-9_]*\s*\(\s*\)/).length;
     for (const found of matches(code, /(?<![A-Za-z0-9_])(?:private|fileprivate|static|class)\s+(?:@[A-Za-z_]+\s+)*func\s+test[A-Za-z0-9_]*\s*\(/)) {
       hit('tests.count', path, found.line, `a test method that XCTest never runs: ${found.text}`);
+    }
+    for (const found of matches(code, /@Test(?![A-Za-z0-9_])(?! func test[A-Za-z0-9_]*\(\))/)) {
+      hit('tests.count', path, found.line, 'a Swift Testing test not written @Test func test...(), so not counted');
+    }
+    if (path === JUDGE_STOPS) {
+      for (const found of matches(code, /(?<!@Test )(?<![A-Za-z0-9_])func\s+test[A-Za-z0-9_]*\s*\(\s*\)/)) {
+        hit('tests.count', path, found.line, `a test method that Swift Testing never runs: ${found.text}`);
+      }
     }
   }
   if (!any) return;
@@ -2131,6 +2160,7 @@ const PHONE_WORKFLOW = '.github/workflows/ios-sample-phone.yml';
 
 const view = (body) => `import SwiftUI\nstruct Sample: View {\n    var body: some View {\n        ${body}\n    }\n}\n`;
 const core = (body) => `import Foundation\nfunc sample() {\n    ${body}\n}\n`;
+const judgeStops = (body = '_ = 1') => `import Foundation\nimport Testing\n@testable import SnowlightCore\n\n${JUDGE_PLATFORM}\nstruct SampleStops {\n    @Test func testStops() async {\n        let ends: ExitTest.Condition = judgeReadsNumbersWithApplesStrtod ? .signal(SIGABRT) : .success\n        await #expect(processExitsWith: ends) { _ = JSONValue.read(Data()) }\n        ${body}\n    }\n}\n`;
 const test = (body) => `import XCTest\n@testable import SnowlightCore\n\nfinal class SampleTests: XCTestCase {\n    func testIt() throws {\n        _ = try GoldenFile.family("sample")\n        ${body}\n    }\n}\n`;
 /** A UI test as ios/UITests writes one: it starts the app and reads its own bundle. */
 const uiTest = (body) => `import XCTest\n\nfinal class Sample: XCTestCase {\n    @MainActor\n    func testIt() throws {\n        let app = XCUIApplication()\n        app.launchArguments = ["-tour.screen", "myschool"]\n        app.launch()\n        ${body}\n    }\n}\n`;
@@ -2261,7 +2291,9 @@ const CLEAN = new Map([
   [APP_FORMAT, 'enum AppFormat {\n    static func line(_ one: ShownText, _ other: ShownText) -> ShownText {\n        ShownText(one.drawnString + AppWords.w0.drawnString + other.drawnString)\n    }\n}\n'],
   [TEST_FILE, test('let fixed = Date(timeIntervalSince1970: 1_800_000_000)\n        let zone = TimeZone(identifier: "America/St_Johns")\n        let folder = Bundle.module.resourceURL\n        _ = (fixed, zone, folder)')],
   [`ios/SnowlightCore/Tests/SnowlightCoreTests/${THIS_MACHINE}`, 'import Foundation\nimport XCTest\nlet zone = TimeZone.current\nlet env = ProcessInfo.processInfo.environment\n'],
-  [TEST_COUNT, '# the tests\n1\n'],
+  // The one test file that starts a process (an exit test) and asks which platform it is on.
+  [JUDGE_STOPS, judgeStops()],
+  [TEST_COUNT, '# the tests\n2\n'],
   // A UI test may start the app, read the screen and read a file of its own bundle by path.
   [UI_TEST_FILE, uiTest('let url = Bundle(for: Sample.self).url(forResource: "light", withExtension: "txt", subdirectory: "tour-words/ui")\n        let words = try url.map { found in try String(contentsOf: found, encoding: .utf8) }\n        _ = (try app.snapshot().label, words)')],
   [UI_TEST_COUNT, '# the UI tests\n1\n'],
@@ -2487,9 +2519,21 @@ const SAMPLES = [
   { name: 'a UI test that may be skipped', rules: ['tests.skip'], files: [[UI_TEST_FILE, uiTest('throw XCTSkip("later")')]] },
   { name: 'a test skipped on a condition', rules: ['tests.skip'], files: [[TEST_FILE, test('try XCTSkipIf(true)')]] },
   { name: 'a test kept from one platform', rules: ['tests.skip'], files: [[TEST_FILE, `#if os(Linux)\n${test('_ = 1')}#endif\n`]] },
-  { name: 'a count of tests that is not the source', rules: ['tests.count'], files: [[TEST_COUNT, '# the tests\n2\n']] },
+  { name: 'a count of tests that is not the source', rules: ['tests.count'], files: [[TEST_COUNT, '# the tests\n3\n']] },
   { name: 'no count of tests', rules: ['tests.count'], files: [[TEST_COUNT, null]] },
   { name: 'a count file that is not one number', rules: ['tests.count'], files: [[TEST_COUNT, '1\n2\n']] },
+  // The one file that starts a process: only there, and there only by an exit test, with nothing
+  // else of the platform asked, and no test left out or uncounted.
+  { name: 'an exit test in another test file', rules: ['tests.device', 'tests.import'], files: [['ios/SnowlightCore/Tests/SnowlightCoreTests/OtherStopsTests.swift', judgeStops()]] },
+  { name: 'the platform asked in another test file', rules: ['tests.skip'], files: [[TEST_FILE, `${JUDGE_PLATFORM}${test('_ = 1')}`]] },
+  { name: 'a process started by hand in the file of the exit tests', rules: ['tests.device'], files: [[JUDGE_STOPS, judgeStops('Process().launch()')]] },
+  { name: 'a path of the machine in the file of the exit tests', rules: ['tests.device'], files: [[JUDGE_STOPS, judgeStops('let zone = "/etc/localtime"')]] },
+  { name: 'a test kept from one platform in the file of the exit tests', rules: ['tests.skip'], files: [[JUDGE_STOPS, `${judgeStops()}#if canImport(Darwin)\nstruct More {\n    @Test func testMore() {}\n}\n#endif\n`]] },
+  { name: 'the platform asked twice in the file of the exit tests', rules: ['tests.skip'], files: [[JUDGE_STOPS, `${judgeStops()}${JUDGE_PLATFORM}`]] },
+  { name: 'a Swift Testing test with a trait', rules: ['tests.skip'], files: [[JUDGE_STOPS, judgeStops().replace('@Test func', '@Test(.disabled()) func')]] },
+  { name: 'a known issue in the file of the exit tests', rules: ['tests.skip'], files: [[JUDGE_STOPS, judgeStops('withKnownIssue { #expect(1 == 2) }')]] },
+  { name: 'a Swift Testing test that is not counted', rules: ['tests.count'], files: [[JUDGE_STOPS, judgeStops().replace('func testStops()', 'func stops()')]] },
+  { name: 'a test Swift Testing never runs', rules: ['tests.count'], files: [[JUDGE_STOPS, judgeStops().replace('@Test func', 'func')]] },
   { name: 'a test method that is never run', rules: ['tests.count'], files: [[TEST_FILE, `${test('_ = 1')}extension SampleTests {\n    private func testHidden() {}\n}\n`]] },
   { name: 'a network address in SnowlightCore', rules: ['core.network'], files: [[CORE_FILE, core('let root = "https://live.invalid/v1/"')]] },
   // (a) Signing, secrets and billed machines.

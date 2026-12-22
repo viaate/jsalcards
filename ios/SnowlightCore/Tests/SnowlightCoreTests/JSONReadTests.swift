@@ -411,9 +411,13 @@ final class JSONReadTests: XCTestCase {
 
     /// The same table read by the judge: JSONDecoder read every edge case as the app does. Where
     /// this fails and nothing of the app changed, the runner's Foundation reads otherwise than
-    /// it did (ios/README.md, "How a file's bytes are read", says what to do).
+    /// it did (ios/README.md, "How a file's bytes are read", says what to do). On Apple's
+    /// platforms the rows that stop Apple's own strtod, and with it this process, are handed to
+    /// JSONDecoder in a child process instead (`JSONReadTestsAppleStops`): no row is left out.
     func testJSONDecoderStillReadsTheEdgeCasesAsTheTableSays() {
-        for (name, bytes, expected) in EdgeCases.all() {
+        let here = EdgeCases.judgedHere()
+        XCTAssertEqual(here.count, EdgeCases.all().count - (judgeReadsNumbersWithApplesStrtod ? EdgeCases.stopApplesStrtod().count : 0))
+        for (name, bytes, expected) in here {
             XCTAssertTrue(sameRead(JSONDecoderRead.read(Data(bytes)), expected), "JSONDecoder: \(name)")
         }
     }
@@ -572,7 +576,14 @@ private func shown(_ bytes: [UInt8]) -> String {
 /// site's `response.json()` reads otherwise; ios/README.md has the whole list of those).
 enum EdgeCases {
     static func all() -> [(String, [UInt8], JSONValue?)] {
-        return short() + numbersInFull()
+        return short() + numbersInFull() + stopApplesStrtod()
+    }
+
+    /// The rows JSONDecoder is handed in the tests' own process: every one, but on Apple's
+    /// platforms those that stop Apple's strtod, which `JSONReadTestsAppleStops` hands it in a
+    /// child process.
+    static func judgedHere() -> [(String, [UInt8], JSONValue?)] {
+        return judgeReadsNumbersWithApplesStrtod ? short() + numbersInFull() : all()
     }
 
     private static func short() -> [(String, [UInt8], JSONValue?)] {
@@ -713,10 +724,10 @@ enum EdgeCases {
     /// a Double turns, written out in full, exactly (to the even one) and then just past them
     /// either way by a digit thousands of places on; two of those points with zeros after them
     /// to either side of 768 bytes and of 768 digits; the numbers Swift 6.4.3's `Double(_:)`
-    /// stops the process on or reads as 2^-1022 for 2^-1021 (LEAD-RULINGS R33), each read as its
-    /// Double; a tie whose digit past halfway is dropped in a halving or doubling, or as the
-    /// number is read (the 801st), which the reader keeps as `cut`; and numbers either side of
-    /// the bounds of what Swift's `Double(_:)` is handed.
+    /// reads as 2^-1022 for 2^-1021 (LEAD-RULINGS R33; those it stops the process on are in
+    /// `stopApplesStrtod`), each read as its Double; a tie whose digit past halfway is dropped in
+    /// a halving or doubling, or as the number is read (the 801st), which the reader keeps as
+    /// `cut`; and numbers either side of the bounds of what Swift's `Double(_:)` is handed.
     private static func numbersInFull() -> [(String, [UInt8], JSONValue?)] {
         let ninth = JSONValue.number(1.0 / 9.0)
         let zeros = String(repeating: "0", count: 2_000)
@@ -738,15 +749,6 @@ enum EdgeCases {
         let lowest = Written.point(halfLowest, 751)
         func zeroRun(_ count: Int) -> String {
             return String(repeating: "0", count: count)
-        }
-        // 87487863878712927455281152 with 138 zeros after it, a whole number of 164 digits.
-        let crashWhole = "87487863878712927455281152." + zeroRun(138)
-        let crashValue = JSONValue.number(Double(bitPattern: 0x4552_1791_A6AA_BC24))
-        // The point halfway above 0x23B1F83EE4F2FF08 (369 digits), the even one below it.
-        let crashDouble = Double(bitPattern: 0x23B1_F83E_E4F2_FF08)
-        let crashTie = ExactTies.halfway(above: crashDouble)
-        func tieText(_ form: Int, _ negative: Bool, _ length: Int) -> String {
-            return ExactTies.written(crashTie.digits, crashTie.power, negative: negative, form: form, length: length)?.text ?? ""
         }
         // (2^54 - 1) x 2^-1075, halfway from the largest Double below 2^-1021 to 2^-1021.
         let halfCarry = Written.exactDigits((UInt64(1) << 54) - 1, fives: 1_075)
@@ -802,13 +804,6 @@ enum EdgeCases {
             ("halfway past the largest Double, then zeros (the site: Infinity)", halfTop + "." + zeros, nil),
             ("just below halfway past the largest Double, then nines", Written.lessOne(halfTop) + "." + nines, .number(Double.greatestFiniteMagnitude)),
             ("the same, negative", "-" + Written.lessOne(halfTop) + "." + nines, .number(-Double.greatestFiniteMagnitude)),
-            ("a whole number, a point and 138 zeros, 165 bytes (Swift 6.4.3's Double(String) alone: stops the process)", crashWhole, crashValue),
-            ("the same, negative", "-" + crashWhole, .number(-Double(bitPattern: 0x4552_1791_A6AA_BC24))),
-            ("the same in 168 bytes, with e25 (Swift 6.4.3's Double(String) alone: stops the process)", "8.7487863878712927455281152" + zeroRun(138) + "e25", crashValue),
-            ("the same in 168 bytes, negative", "-8.7487863878712927455281152" + zeroRun(138) + "e25", .number(-Double(bitPattern: 0x4552_1791_A6AA_BC24))),
-            ("a tie of 369 digits, 267 zeros and e-137: 642 bytes, to the even one (Swift 6.4.3's Double(String) alone: stops the process)", tieText(0, false, 642), .number(crashDouble)),
-            ("the same, negative: 643 bytes", tieText(0, true, 643), .number(-crashDouble)),
-            ("the same tie written out with its 267 zeros: 774 bytes, to the even one", tieText(1, false, 774), .number(crashDouble)),
             ("4.45014771701440252e-308, just past halfway below 2^-1021: 2^-1021 (Swift 6.4.3's Double(String) alone: 2^-1022)", "4.45014771701440252e-308", carry),
             ("the same, negative", "-4.45014771701440252e-308", carryBelow),
             ("445014771701440252e-325: 2^-1021 (Swift 6.4.3's Double(String) alone: 2^-1022)", "445014771701440252e-325", carry),
@@ -831,6 +826,37 @@ enum EdgeCases {
             ("20 digits from 1e-307, worked out by the reader", "10000000000000000001e-326", nearLeast),
             ("19 digits from just below 1e-307, worked out by the reader", "9999999999999999999e-326", nearLeast),
             ("19 digits from just below 1e-307, negative", "-9999999999999999999e-326", .number(-Double(bitPattern: 0x0031_FA18_2C40_C60D))),
+        ]
+        return cases.map { ($0.0, Array($0.1.utf8), $0.2) }
+    }
+
+    /// The rows Apple's own strtod stops the process on, with an assertion of its own in the
+    /// division its slow path ends in (LEAD-RULINGS R34): Apple's JSONDecoder hands it the number,
+    /// so it takes the tests down with it. Swift 6.4.3's `Double(_:)`, which has the same division,
+    /// stops on them too (R33). Each is read by the app on every machine as any other row, and by
+    /// JSONDecoder in this process where that is not Apple's (`judgedHere`), and in a child process
+    /// everywhere, which on Apple's platforms must stop (`JSONReadTestsAppleStops`).
+    static func stopApplesStrtod() -> [(String, [UInt8], JSONValue?)] {
+        func zeroRun(_ count: Int) -> String {
+            return String(repeating: "0", count: count)
+        }
+        // 87487863878712927455281152 with 138 zeros after it, a whole number of 164 digits.
+        let crashWhole = "87487863878712927455281152." + zeroRun(138)
+        let crashValue = JSONValue.number(Double(bitPattern: 0x4552_1791_A6AA_BC24))
+        // The point halfway above 0x23B1F83EE4F2FF08 (369 digits), the even one below it.
+        let crashDouble = Double(bitPattern: 0x23B1_F83E_E4F2_FF08)
+        let crashTie = ExactTies.halfway(above: crashDouble)
+        func tieText(_ form: Int, _ negative: Bool, _ length: Int) -> String {
+            return ExactTies.written(crashTie.digits, crashTie.power, negative: negative, form: form, length: length)?.text ?? ""
+        }
+        let cases: [(String, String, JSONValue?)] = [
+            ("a whole number, a point and 138 zeros, 165 bytes (Swift 6.4.3's Double(String) alone: stops the process)", crashWhole, crashValue),
+            ("the same, negative", "-" + crashWhole, .number(-Double(bitPattern: 0x4552_1791_A6AA_BC24))),
+            ("the same in 168 bytes, with e25 (Swift 6.4.3's Double(String) alone: stops the process)", "8.7487863878712927455281152" + zeroRun(138) + "e25", crashValue),
+            ("the same in 168 bytes, negative", "-8.7487863878712927455281152" + zeroRun(138) + "e25", .number(-Double(bitPattern: 0x4552_1791_A6AA_BC24))),
+            ("a tie of 369 digits, 267 zeros and e-137: 642 bytes, to the even one (Swift 6.4.3's Double(String) alone: stops the process)", tieText(0, false, 642), .number(crashDouble)),
+            ("the same, negative: 643 bytes", tieText(0, true, 643), .number(-crashDouble)),
+            ("the same tie written out with its 267 zeros: 774 bytes, to the even one", tieText(1, false, 774), .number(crashDouble)),
         ]
         return cases.map { ($0.0, Array($0.1.utf8), $0.2) }
     }
