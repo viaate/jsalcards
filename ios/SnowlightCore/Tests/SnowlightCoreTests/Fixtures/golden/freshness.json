@@ -1,6 +1,6 @@
 {"family": "freshness", "min_cases": 400, "made_from": [
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
-{"path": "web/src/copy.ts", "sha256": "6c6d5d00c61740f01f91a52008a3e5da8fe62568717da3b15abb7ae02bcc564b"},
+{"path": "web/src/copy.ts", "sha256": "48189554dd4db9b0c78ddd8c672c12a21fb26066451bdf8b517014c83ea2cef8"},
 {"path": "web/src/state/freshness.ts", "sha256": "c19c1c1ad338ca84d9586e528444580a7fbfbee5573f4e9eb58542f6018ed0ff"},
 {"path": "web/src/state/instant.ts", "sha256": "844a49ecd1c2319c7b23907762646580a6605033fb67af098d477293b6745503"}
 ], "cases": [

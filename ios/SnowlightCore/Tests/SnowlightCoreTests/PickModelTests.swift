@@ -1,0 +1,151 @@
+import Foundation
+import XCTest
+@testable import SnowlightCore
+
+/// The Pick screen's rows and states (Screens/PickModel.swift): schools alone are rows; a place
+/// typed, or the phone's, gives the schools nearest it; an answer to an older question never
+/// takes a newer one's place; and each state draws the line the lead approved or nothing.
+final class PickModelTests: XCTestCase {
+    private func query(_ text: String) -> SearchQuery {
+        var query = SearchQuery()
+        query.typed = text
+        return query
+    }
+
+    private func names(_ rows: [PickRow]) -> [String] {
+        return rows.map { $0.whole.drawnString }
+    }
+
+    private func row(_ id: String, _ name: String) -> PickRow {
+        return PickRow(school: HomeSchool(id: id), name: [NameRun(text: ShownText(name), strong: false)], place: nil)
+    }
+
+    func testOnlySchoolsAreRows() throws {
+        let engine = try SearchTests.engine()
+        for text in ["wrenwood", "wrenwood sd", "tarnby school district 12", "00001", "hollin", "s", "foxmere", "quillmarsh public schools"] {
+            let rows = engine.schools(for: query(text))
+            XCTAssertFalse(rows.isEmpty, text)
+            XCTAssertLessThanOrEqual(rows.count, SearchEngine.mostRows)
+            XCTAssertEqual(Set(rows.map { $0.school }).count, rows.count, text)
+            for one in rows {
+                XCTAssertTrue(isSchoolId(one.school.id), "\(text): \(one.school.id)")
+            }
+        }
+        XCTAssertEqual(engine.schools(for: query("")), [])
+        XCTAssertEqual(engine.schools(for: query("  ,")), [])
+        XCTAssertEqual(engine.schools(for: query("zzzz")), [])
+    }
+
+    func testASchoolsNameIsShownAsTheSiteShowsIt() throws {
+        let engine = try SearchTests.engine()
+        let first = try XCTUnwrap(engine.schools(for: query("wrenwood el")).first)
+        XCTAssertEqual(first.name, [
+            NameRun(text: ShownText("Wrenwood"), strong: true),
+            NameRun(text: ShownText(" "), strong: false),
+            NameRun(text: ShownText("Elementary"), strong: true),
+            NameRun(text: ShownText(" School"), strong: false),
+        ])
+        XCTAssertEqual(first.place, ShownText("Wrenwood, PA"))
+        // The one school of the two that share a name and a place, its run of spaces one space.
+        let twice = engine.schools(for: query("hollin middle"))
+        XCTAssertEqual(names(twice), ["Hollin Middle School"])
+    }
+
+    func testAPlaceGivesTheSchoolsNearestIt() throws {
+        let engine = try SearchTests.engine()
+        // A ZIP code: the schools around it, nearest first.
+        let zip = engine.schools(for: query("00001"))
+        XCTAssertEqual(names(zip).prefix(3), ["St Ann School", "St. Anne Catholic School", "Tarnby Central High"].prefix(3))
+        // A city: the schools there whose own name has it, then the ones nearest it, then the
+        // other schools of the name.
+        let city = names(engine.schools(for: query("tarnby")))
+        XCTAssertEqual(city.first, "Tarnby Central High")
+        XCTAssertTrue(city.contains("Brackenfell Elementary"))
+        // A district alone: the schools nearest it.
+        XCTAssertEqual(names(engine.schools(for: query("tarnby school district 12"))).first, "Tarnby Central High")
+        // A school's own name stays first, whatever place shares a word of it.
+        XCTAssertEqual(names(engine.schools(for: query("wrenwood high"))).first, "Wrenwood High School")
+    }
+
+    func testThePhonesPlaceGivesTheSchoolsNearestIt() throws {
+        let engine = try SearchTests.engine()
+        let place = try XCTUnwrap(PhonePlace(latitude: 42.89, longitude: -77.2))
+        let rows = engine.schools(near: place)
+        XCTAssertEqual(rows.count, SearchEngine.mostRows)
+        XCTAssertEqual(names(rows).prefix(2), ["PS 12 Tarn and Hollin", "St. Anne's Academy"].prefix(2))
+        XCTAssertTrue(rows.allSatisfy { row in row.name.allSatisfy { !$0.strong } })
+        XCTAssertNil(PhonePlace(latitude: 91, longitude: 0))
+        XCTAssertNil(PhonePlace(latitude: 0, longitude: -181))
+        XCTAssertNil(PhonePlace(latitude: Double.nan, longitude: 0))
+    }
+
+    func testAnOlderAnswerNeverReplacesANewerOne() throws {
+        var state = PickState()
+        let first = state.ask()
+        let second = state.ask()
+        let third = state.ask()
+        state.answer([row("A0000002", "Two")], to: second)
+        XCTAssertEqual(state.found, .rows([row("A0000002", "Two")]))
+        state.answer([row("A0000001", "One")], to: first)
+        XCTAssertEqual(state.found, .rows([row("A0000002", "Two")]))
+        state.answer([row("A0000003", "Three")], to: third)
+        XCTAssertEqual(state.found, .rows([row("A0000003", "Three")]))
+        state.answer([row("A0000003", "Four")], to: third + 1)
+        XCTAssertEqual(state.found, .rows([row("A0000003", "Three")]))
+        // The field emptied: nothing is shown, and an answer still on its way is not.
+        let late = state.ask()
+        state.withdraw()
+        state.answer([row("A0000005", "Late")], to: late)
+        XCTAssertEqual(state.found, .nothing)
+    }
+
+    func testTheLinesUnderTheField() throws {
+        var state = PickState()
+        XCTAssertEqual(PickResults(state), .nothing)
+        let first = state.ask()
+        XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school…")))
+        state.failedToLoad()
+        XCTAssertEqual(PickResults(state), .line(ShownText("Couldn’t load schools. Trying again.")))
+        state.loaded()
+        XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school…")))
+        state.answer([], to: first)
+        XCTAssertEqual(PickResults(state), .line(ShownText("No schools found")))
+        let second = state.ask()
+        state.answer([row("A0000001", "One")], to: second)
+        XCTAssertEqual(PickResults(state), .found(heading: ShownText("Results"), count: ShownText("1 school"), rows: [row("A0000001", "One")]))
+        let third = state.ask()
+        state.answer([row("A0000001", "One"), row("A0000002", "Two")], to: third)
+        guard case .found(_, let count, _) = PickResults(state) else {
+            return XCTFail("no rows")
+        }
+        XCTAssertEqual(count, ShownText("2 schools"))
+    }
+
+    func testTheTappedSchoolStaysWhileItIsListed() throws {
+        var state = PickState()
+        XCTAssertNil(state.chosen)
+        state.answer([row("A0000001", "One"), row("A0000002", "Two")], to: state.ask())
+        state.choose(row("A0000002", "Two"))
+        XCTAssertEqual(state.chosen?.school.id, "A0000002")
+        state.answer([row("A0000002", "Two")], to: state.ask())
+        XCTAssertEqual(state.chosen?.school.id, "A0000002")
+        state.answer([row("A0000001", "One")], to: state.ask())
+        XCTAssertNil(state.chosen)
+    }
+
+    func testTheScreensWords() throws {
+        XCTAssertEqual(shownTexts(in: PickModel(PickState())).map { $0.drawnString }, [
+            "Snowlight", "Pick your school", "Snowlight opens to it every time.", "Search a school, city, or ZIP",
+            "Use my location", "Never sent to us", "Continue",
+        ])
+        XCTAssertEqual(PickModel.clear.drawnString, "Clear search")
+    }
+
+    func testTheSheetRestsWhereTheDraftDrawsIt() {
+        XCTAssertEqual(PickPlace.rest(windowHeight: 874, topInset: 62, outside: false, typing: false), 302)
+        XCTAssertEqual(PickPlace.rest(windowHeight: 678, topInset: 0, outside: true, typing: false), 200)
+        // A shorter window keeps the wordmark's room; typing gives the results the keyboard's.
+        XCTAssertEqual(PickPlace.rest(windowHeight: 640, topInset: 60, outside: false, typing: false), 110)
+        XCTAssertEqual(PickPlace.rest(windowHeight: 874, topInset: 62, outside: false, typing: true), 68)
+    }
+}

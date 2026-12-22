@@ -316,6 +316,109 @@ function made(base, change) {
   return copy;
 }
 
+// The search families' inputs (lane PICK, R36) ---------------------------------------------
+//
+// Every school, district, town and ZIP code here is invented.
+
+/** A record as the index's builder reads it. */
+function searchRecord(kind, id, name, sub, state, lat, lon, weight, shown) {
+  const record = { kind, id, name, sub, state, lat, lon, weight };
+  return shown === undefined ? record : { ...record, shown };
+}
+
+/** The made-up index: towns, ZIP codes, districts and schools, with the forms names come in. */
+const SEARCH_RECORDS = [
+  searchRecord('city', '9000001', 'Wrenwood', 'Pennsylvania', 'PA', 40.5, -76.5, 60000),
+  searchRecord('city', '9000002', 'Wrenwood', 'Ohio', 'OH', 40.1, -82.5, 900),
+  searchRecord('city', '9000003', 'Wrenwood Falls', 'Minnesota', 'MN', 45.1, -94.2, 210000),
+  searchRecord('city', '9000004', 'Old Foxmere', 'Connecticut', 'CT', 41.4, -71.9, 3600),
+  searchRecord('city', '9000005', 'Foxmere', 'New York', 'NY', 42.9, -77.2, 12000),
+  searchRecord('city', '9000006', 'Tarnby', 'Missouri', 'MO', 39.1, -94.5, 480000),
+  searchRecord('city', '9000007', 'Tarnby', 'Kansas', 'KS', 39.1, -94.7, 150000),
+  searchRecord('city', '9000008', 'Cañada Brack', 'New Mexico', 'NM', 36.5, -104.9, 800),
+  searchRecord('city', '9000009', 'Saint Hollin', 'Minnesota', 'MN', 44.9, -93.1, 300000),
+  searchRecord('city', '9000010', 'Penn Tarn', 'Pennsylvania', 'PA', 40.8, -77.9, 4100),
+  searchRecord('zip', '00001', '00001', 'Tarnby, MO', 'MO', 39.05, -94.6, 21000),
+  searchRecord('zip', '00002', '00002', 'Wrenwood, PA', 'PA', 40.51, -76.52, 30000),
+  searchRecord('zip', '00012', '00012', 'Foxmere, NY', 'NY', 42.91, -77.21, 9000),
+  searchRecord('district', '4200000', 'Wrenwood SD', 'Wrenwood, PA', 'PA', 40.5, -76.51, 11000),
+  searchRecord('district', '4200001', 'WRENWOOD TWP SD', 'Penn Tarn, PA', 'PA', 40.79, -77.8, 900),
+  searchRecord('district', '3900000', 'Quillmarsh Pub Sch', 'Wrenwood, OH', 'OH', 40.12, -82.51, 1500, 'Quillmarsh Public Schools'),
+  searchRecord('district', '2900000', 'Tarnby School District 12', 'Tarnby, MO', 'MO', 39.1, -94.55, 14000),
+  searchRecord('school', '420000000101', 'Wrenwood High School', 'Wrenwood, PA', 'PA', 40.49, -76.5, 1700),
+  searchRecord('school', '420000000102', 'WRENWOOD EL SCH', 'Wrenwood, PA', 'PA', 40.5, -76.49, 420),
+  searchRecord('school', '420000000103', 'The Wrenwood Hill School - Foxmere Campus', 'Wrenwood, PA', 'PA', 40.52, -76.53, 240),
+  searchRecord('school', '420000000104', 'Franklin Academy Wrenwood Pines', 'Penn Tarn, PA', 'PA', 40.81, -77.9, 610),
+  searchRecord('school', '420000100105', 'Penn Tarn Jr/Sr HS', 'Penn Tarn, PA', 'PA', 40.82, -77.91, 800),
+  searchRecord('school', '390000000201', 'Wrenwood HS', 'Wrenwood, OH', 'OH', 40.1, -82.49, 310),
+  searchRecord('school', '390000000202', 'QUILLMARSH EL', 'Wrenwood, OH', 'OH', 40.13, -82.52, 280),
+  searchRecord('school', '390000000203', 'Quillmarsh Middle School', 'Wrenwood, OH', 'OH', 40.13, -82.51, 330),
+  searchRecord('school', '360000000301', 'PS 12 Tarn and Hollin', 'Foxmere, NY', 'NY', 42.9, -77.2, 500),
+  searchRecord('school', '360000000302', 'Foxmere County Public Schools Virtual School K-12', 'Foxmere, NY', 'NY', 42.95, -77.3, 2600),
+  searchRecord('school', '360000000303', 'P.S. 121', 'Foxmere, NY', 'NY', 42.89, -77.25, 700),
+  searchRecord('school', '360000000304', 'FOXMERE & BRACK MS', 'Foxmere, NY', 'NY', 42.92, -77.22, 640),
+  searchRecord('school', '290000000401', 'Tarnby Central High', 'Tarnby, MO', 'MO', 39.12, -94.52, 1900),
+  searchRecord('school', '290000000402', 'Brackenfell Elementary', 'Tarnby, MO', 'MO', 39.0, -94.45, 520),
+  searchRecord('school', '290000000403', 'BRACKENFELL MIDDLE', 'Tarnby, MO', 'MO', 39.01, -94.46, 560),
+  searchRecord('school', '290000000404', 'Brackenfell East Elementary', 'Tarnby, MO', 'MO', 39.02, -94.47, 480),
+  searchRecord('school', '200000000501', 'Brackenfell Elem', 'Tarnby, KS', 'KS', 39.08, -94.75, 390),
+  searchRecord('school', '200000000502', 'Hollin Voc Tech Ctr', 'Tarnby, KS', 'KS', 39.07, -94.74, 150),
+  searchRecord('school', 'A1000001', 'St. Anne Catholic School', 'Tarnby, KS', 'KS', 39.05, -94.71, 330),
+  searchRecord('school', 'A1000002', 'ST ANN SCHOOL', 'Prairie Hollin, KS', 'KS', 39.0, -94.63, 290),
+  searchRecord('school', 'A1000003', "St. Anne's Academy", 'Foxmere, NY', 'NY', 42.88, -77.19, 120),
+  searchRecord('school', 'A1000004', 'Elementary School', 'Saint Hollin, MN', 'MN', 44.95, -93.12, 210, 'Citizens of the Tarn Charter - Elementary School'),
+  searchRecord('school', 'A1000005', "O'Hollin Montessori", 'Saint Hollin, MN', 'MN', 44.91, -93.08, 60),
+  searchRecord('school', '270000000601', 'Escuela Peñasco de la Cañada', 'Cañada Brack, NM', 'NM', 36.51, -104.91, 95),
+  searchRecord('school', '270000000602', 'SAINT HOLLIN SR HIGH', 'Saint Hollin, MN', 'MN', 44.93, -93.11, 1500),
+  searchRecord('school', '270000000603', 'Wrenwood Falls Area Learning Center', 'Wrenwood Falls, MN', 'MN', 45.11, -94.21, 200),
+  searchRecord('school', '270000000604', 'Beth El Day School', 'Saint Hollin, MN', 'MN', 44.94, -93.17, 180),
+  searchRecord('school', '270000000605', 'Hollin Middle  School', 'Saint Hollin, MN', 'MN', 44.96, -93.18, 700),
+  searchRecord('school', '270000000606', 'Hollin Middle School', 'Saint Hollin, MN', 'MN', 44.961, -93.181, 700),
+];
+
+/** The build's fix for the one school named only by its level (tools/school-names.ts NameFix). */
+const SEARCH_FIXES = { schools: { A1000004: { district: 'Citizens of the Tarn Charter' } }, districts: {} };
+
+/** What is typed: [text, limit, [lat, lon, km]]; 16 results a group and no place where not said. */
+const SEARCH_TEXTS = [
+  [''], ['   '], ['!?'], ['w'], ['wr'], ['wren'], ['wrenwood'], ['Wrenwood', 1], ['wrenwood', 5, [40.1, -82.5, 40]], ['wrenwood', 5, [45.1, -94.2, 60]],
+  ['wrenwood '], ['wrenwood h'], ['wrenwood hi'], ['wrenwood high'], ['wrenwood high school'], ['WRENWOOD HS'], ['wrenwood hs oh'], ['wrenwood, ohio'], ['wrenwood oh'],
+  ['wrenwood pa'], ['wrenwood penn'], ['wrenwood pennsylvania'], ['wrenwood pensylvania'], ['wrenwod'], ['wernwood'], ['wrenwodo high'], ['wrnwood'], ['wrenwood elementary'], ['wrenwood el'],
+  ['wrenwood hill'], ['the wrenwood'], ['the wrenwood hill'], ['foxmere campus'], ['franklin wrenwood'], ['wrenwood franklin'], ['wrenwood falls'], ['wrenwood f'],
+  ['ps 12'], ['ps12'], ['p.s. 12'], ['PS 121'], ['12'], ['121'], ['public school 12'], ['k-12'],
+  ['foxmere'], ['old foxmere'], ['old fox'], ['old foxmere ct'], ['foxmere ny'], ['foxmere new york'], ['foxmere & brack'], ['foxmere and brack middle school'], ['foxmere county'],
+  ['tarnby'], ['tarnby mo'], ['tarnby ks'], ['tarnby, kansas'], ['tarnby central'], ['tarnby central high'], ['central tarnby'], ['tarnby school district 12'], ['brackenfell'], ['brackenfell elem'],
+  ['brackenfell elementary school'], ['brackenfel elementry'], ['brackenfell tarnby'], ['brackenfell elementary tarnby ks'], ['brackenfell middle in tarnby'], ['brackenfell ks'], ['brackenfell quillmarsh'],
+  ['st ann'], ['st anne'], ['saint anne'], ['st annes'], ["st anne's"], ['st annes catholic school tarnby'], ['st ann school tarnby ks'], ['st ann 00001'], ['st annes near tarnby'], ['saint anne foxmere'], ['st anne quillmarsh'],
+  ['st'], ['saint'], ['st hollin'], ['saint hollin'], ['saint hollin mn'], ['sr high'], ['senior high'], ['jr sr hs'], ['penn tarn'], ['penn tarn junior senior high school'],
+  ['0'], ['00'], ['00001'], ['00001-1234'], ['00012'], ['00002 wrenwood'], ['wrenwood 00002'], ['99999'],
+  ['pennsylvania'], ['minnesota'], ['new york'], ['pa'], ['mn'], ['minne'], ['kansas'], ['missuri'],
+  ['escuela'], ['penasco'], ['Peñasco'], ['canada brack'], ['Cañada'], ['CAÑADA BRACK'], ['ohollin'], ["o'hollin"], ['O’Hollin montessori'],
+  ['citizens of the tarn'], ['citizens tarn elementary'], ['elementary school'], ['quillmarsh public schools'], ['quillmarsh pub sch'], ['quillmarsh el'], ['quillmarsh elementary'], ['quilmarsh'],
+  ['beth el'], ['beth elementary'], ['hollin middle'], ['hollin voc tech'], ['hollin vocational'], ['hollin technology center'], ['hollin'], ['hollin', 50], ['hollin', 2], ['s', 50], ['school', 3], ['high', 50],
+  ['wrenwood high school wrenwood high school one two three four'], ['zzzz'], ['wrenwood zzzz'], ['zzzz wrenwood'], ['a b c d e f g h i j'], ['e'], ['éa'], ['ﬁne'], ['½'], ['名'],
+];
+
+/** Words the site always spells out (names.ts ALWAYS), as inputs. */
+const NAME_ALWAYS = ('SCH SCHL SCHS SCHLS ELEM ACAD CTR CNTR CHTR INTRMD LRNG HTS HGTS TWP VOC EDUC EDU DIST DST PGM PRG PRGM PROG ALT COOP INTL ENGR UNIV HOSP MTN INST LRN LRNING DEPT DIAG CNTY CHRTR ACD ACDY KDGN KDG ' +
+  'INTERMED INTERM RECEP RECEPT CONG TRMNT TRTMT REGNL REGL RGNL COMMUN BLDG CMPS EXCEP SPECL JUV JVNL FACIL MDLE JRSR CENTR LDRSHP SCI SCIS DEV ENV HMN EGNG APPL ACADS CHRTRS CHRT SRVS SRVCS SPCL BLND IMPRD CLTRL ' +
+  'CNTRL FRACTNL HNTNGTN TWNSHP HGHT HBR JNT NTH CMP SYS PRIV VIRT PRGS STDY LK').split(' ');
+/** Words the site spells out only beside some others, or reads by their place, as inputs. */
+const NAME_KEYS = ('EL ES HS MS JHS JH SHS JSHS CS PCS INT PRI PUB COM COMM CO SD MT BLVD RD CTY ALTER JR SR HI FT WM CONS AVE REG ED SP SPEC SERV PERF MID SEC CORR DET SEV CENT AC ACA ACADE ELE SCHO SCHOO SC KIND FAC TREAT ' +
+  'GR COL SOC JUST IND VIS PROF PT MO PA').split(' ');
+/** The words beside them, as inputs. */
+const NAME_CONTEXTS = ('SCH SCHL School SCHS Schools Elem ELEMENTARY Middle HIGH Hi HS JH MS Primary Grade SD DIST ISD H HSD EL D SR Senior JR Junior Comm COM Community County CO Sp Special ALT Adult Career Voc General CTR CENTER Prog ' +
+  'Program COOP Services ED Education AND A B SCI Academy Charter Magnet C Inst Correctional Learning View VALLEY Beth PREP Treat FAC Juvenile Arts Art DISABLED Ninth KING PUB Just SOC STDY Study IMPRD Dev 12 9th Arbor').split(' ');
+/** Names of odd forms: [written, state, district]. */
+const NAME_ODD = [
+  ['THE TARN HILL SCHOOL - HOLLIN CAMPUS'], ['TARN OF THE HOLLIN AND BRACK'], ['MCTARN MIDDLE'], ['MCT HIGH'], ["O'TARN ACADEMY"], ["TARN'S PLACE"], ["INT'L TARN"], ['TARN’S'], ['JOHN H TARN'], ['TARN II'], ['TARN XXXIX HS'], ['TARN XXXX'], ['TARN VIII'],
+  ['KIPP TARN'], ['TARN STEM ACADEMY'], ['TARN CISD'], ['WCJJAEP TARN'], ['ABCDEISD'], ['TARN 21ST CENTURY'], ['63RD STREET'], ['1ST TARN'], ['PS 15'], ['Ps 15 Tarn'], ['MS 45'], ['JHS 22'], ['TARN HS 9'], ['TARN H S'], ['TARN H.S.'], ['TARN H.S. OF HOLLIN'], ['H S TARN'], ['TARN H  S'],
+  ['TARN EL'], ['TARN EL/MS'], ['TARN EL - HOLLIN'], ['EL TARN'], ['BETH EL'], ['TARN EL.'], ['TARN SCH.OF ART'], ['TARN  EL   SCH'], ['WESTERN MO TARN CENTER', 'MO'], ['MO TARN FOR THE BLIND', 'MO'], ['MO-TARN', 'MO'], ['WESTERN PA TARN', 'PA'], ['TARN IN INDIANA', 'IN'], ['CO TARN', 'CO'], ['TARN CO-OP', 'CO'], ['TARN CO/HOLLIN'],
+  ['SHAW TARN PUB SCH', 'KS', true], ['Tarn Pub Schs', 'IL', true], ['Tarn Pub Sch', 'KS', false], ['TARN SD 12', 'SD', true], ['TARN SD 12', 'IL', true], ['TARN-HOLLIN COMM ARTS'], ['Tarn.com'], ['TARN J-SHS'], ['TARN (EL)'], ['TARN AC (90334)'],
+  ['Jr High Tarn'], ['Tarn Jr/Sr HS'], ['Martin Tarn King Jr High'], ['Escuela de la Cañada'], ['ESCUELA DE LA CAÑADA'], ['ÉCOLE TARN'], ['tarn lower'], ['Tarn'], [''], [' '], ['  TARN  '], ['TARN 12'], ['12'], ['Gr Tarn Voc'], ['GR 9-12 TARN'], ['Ninth Gr Ctr'], ['TARN MT'], ['Mt Tarn'], ['MT. TARN'], ['MT 12'],
+  ['TARN ACAD FOR SCI & TECH'], ['A TARN'], ['THE'], ['OF TARN'], ['TARN NY'], ['ST TARN'], ['DR TARN'], ['TARN LLC'], ['FT. HOLLIN'], ['WM TARN ELEM'], ['TARN INT'], ["TARN INT'L"],
+];
+
 // The families -----------------------------------------------------------------------------
 //
 // Each case is one line: an array whose first entries are the inputs and whose last entries
@@ -2481,6 +2584,121 @@ const FAMILIES = [
         const source = createDetailsSource(files, async (url) => Response.json(answers[url]));
         cases.push(['get', id, indexStamp, shardStamp, await source.get(id)]);
       }
+      return cases;
+    },
+  },
+  {
+    // The site's search (lane PICK, R36) over a made-up index its own builder wrote: every name,
+    // town, id and place below is invented, and the ZIP codes are none the mail uses.
+    // ["index", base64 of encodeIndex(SEARCH_RECORDS)'s bytes]: the file, inflated;
+    // ["record", place in the file, id, kind, name, shown or null, sub, state, lat, lon]: every
+    //   record, as SearchIndex.record gives it (kind as the file codes it: 0 school, 1 district,
+    //   2 city, 3 ZIP);
+    // ["search", text, limit, near or null, [schools], [cities], [zips], order]: SearchEngine.search
+    //   (near as [lat, lon, km]; order by group: 0 schools, 1 cities, 2 ZIPs). A hit is
+    //   [id, kind, match (0 exact, 1 prefix, 2 fuzzy), highlight, shown highlight or null];
+    // ["rows", text, [[id, [[text, matched]...], second line]...]]: the schools and districts
+    //   among searchOptions' rows, as the site's list draws them, with the one fix its build
+    //   would make for these names (SEARCH_FIXES), which the index carries as a shown name;
+    // ["refused", what, [[offset, byte]...], length kept or null]: the index with these bytes
+    //   changed, then cut, which loadIndex refuses.
+    family: 'search',
+    minCases: 250,
+    maxBytes: 200_000,
+    modules: ['search/encode.ts', 'search/decode.ts', 'search/engine.ts', 'app/search.ts'],
+    cases: (site) => {
+      const { encodeIndex } = site['search/encode.ts'];
+      const { loadIndex } = site['search/decode.ts'];
+      const { SearchEngine } = site['search/engine.ts'];
+      const { searchOptions } = site['app/search.ts'];
+      const { bytes } = encodeIndex(SEARCH_RECORDS);
+      const index = loadIndex(bytes);
+      const engine = new SearchEngine(index);
+      const kinds = ['school', 'district', 'city', 'zip'];
+      const matched = ['exact', 'prefix', 'fuzzy'];
+      const groups = ['schools', 'cities', 'zips'];
+      const ranges = (list) => list.map(([from, to]) => [from, to]);
+      const hit = (h) => [h.id, kinds.indexOf(h.kind), matched.indexOf(h.match), ranges(h.highlight), h.shownHighlight === undefined ? null : ranges(h.shownHighlight)];
+      const cases = [['index', Buffer.from(bytes).toString('base64')]];
+      for (let file = 0; file < index.recordCount; file += 1) {
+        const r = index.record(file);
+        cases.push(['record', file, r.id, kinds.indexOf(r.kind), r.name, r.shown ?? null, r.sub, r.state, r.lat, r.lon]);
+      }
+      for (const [text, limit = 16, near = null] of SEARCH_TEXTS) {
+        const found = engine.search(text, limit, near === null ? undefined : { lat: near[0], lon: near[1], km: near[2] });
+        cases.push(['search', text, limit, near, found.schools.map(hit), found.cities.map(hit), found.zips.map(hit), found.order.map((name) => groups.indexOf(name))]);
+        if (limit === 16 && near === null) {
+          const rows = searchOptions(found, 'x', SEARCH_FIXES).filter((row) => row.section === 'school' || row.section === 'district');
+          cases.push(['rows', text, rows.map((row) => [row.hit.id, row.parts.map((part) => [part.text, part.match]), row.sub])]);
+        }
+      }
+      for (const [what, changes, kept] of [
+        ['another first number', [[0, 0]], null],
+        ['a later format', [[4, 3]], null],
+        ['a later normalizer', [[6, 3]], null],
+        ['one record more', [[8, (bytes[8] + 1) & 0xff]], null],
+        ['a group one larger', [[20, (bytes[20] + 1) & 0xff]], null],
+        ['coordinates of eight decimals', [[32, 8]], null],
+        ['another section count', [[34, 12]], null],
+        ['a section past the end', [[43, 0x7f]], null],
+        ['a dictionary cut short', [[40 + 8 * 8 + 4, (bytes[40 + 8 * 8 + 4] + 255) & 0xff]], null],
+        ['half the file', [], bytes.length >> 1],
+        ['the header alone', [], 40],
+        ['nothing', [], 0],
+      ]) {
+        const changed = bytes.slice();
+        for (const [at, value] of changes) changed[at] = value;
+        let refused = false;
+        try {
+          loadIndex(kept === null ? changed : changed.slice(0, kept));
+        } catch {
+          refused = true;
+        }
+        if (!refused) throw new Error(`the site's reader takes an index with ${what}`);
+        cases.push(['refused', what, changes, kept]);
+      }
+      return cases;
+    },
+  },
+  {
+    // School, district and place names as the site shows them (lane PICK, R36): made-up names
+    // ("Tarn", "Hollin", "Ox") around each word the site's rules read.
+    // ["name", state or null, district, written, shown, [ranges in], [ranges out]]: nameLayout's
+    //   pieces joined, with no fix, and shownRanges of three stretches of the written name;
+    // ["place", written, casedName(written)];
+    // ["words", contexts]: the words NAME_CONTEXTS, then for each word NAME_KEYS
+    // ["pairs", word, state or null, [shown...]]: the shown form of `Ox <word> <context> Yu`
+    //   and then of `Ox <context> <word>` for each context, in order;
+    // ["state", id, stateOfId(id)].
+    family: 'written-names',
+    minCases: 400,
+    maxBytes: 270_000,
+    modules: ['text/names.ts', 'text/school-names.ts'],
+    cases: (site) => {
+      const { nameLayout, shownRanges, casedName } = site['text/names.ts'];
+      const { stateOfId } = site['text/school-names.ts'];
+      const shown = (raw, hint) => nameLayout(raw, hint).map((piece) => piece.text).join('');
+      const cases = [];
+      const name = (raw, state = null, district = false) => {
+        const layout = nameLayout(raw, { state, district });
+        const size = raw.length;
+        const given = [[0, Math.min(2, size)], [size >> 1, Math.min(size, (size >> 1) + 3)], [Math.max(0, size - 4), size]];
+        cases.push(['name', state, district, raw, layout.map((piece) => piece.text).join(''), given, shownRanges(layout, raw, given)]);
+      };
+      for (const word of NAME_ALWAYS) {
+        name(`TARN ${word} HOLLIN`);
+        name(`Tarn ${word.charAt(0)}${word.slice(1).toLowerCase()}. of Hollin`);
+        name(`${word}. TARN/${word}`, 'PA');
+      }
+      for (const [raw, state, district] of NAME_ODD) name(raw, state ?? null, district ?? false);
+      for (const raw of ['TARNBY, PA', 'Tarnby, PA', "O'HOLLIN SPRINGS, OH", 'ST TARN, MN', 'MCTARN OF THE HOLLIN, NJ']) cases.push(['place', raw, casedName(raw)]);
+      cases.push(['words', NAME_CONTEXTS]);
+      for (const word of NAME_KEYS) {
+        for (const state of word === 'MS' || word === 'SC' || word === 'MO' || word === 'PA' ? [null, word] : [null]) {
+          cases.push(['pairs', word, state, NAME_CONTEXTS.flatMap((context) => [shown(`Ox ${word} ${context} Yu`, { state }), shown(`Ox ${context} ${word}`, { state })])]);
+        }
+      }
+      for (const id of ['420000000101', '4200000', 'A1B2C3D4', '990000000001', '720000000001', '42000000010', '', '12 456789012']) cases.push(['state', id, stateOfId(id)]);
       return cases;
     },
   },

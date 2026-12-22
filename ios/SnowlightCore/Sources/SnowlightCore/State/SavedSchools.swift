@@ -1,8 +1,9 @@
 import Foundation
 
-// The schools the app keeps: their ids only, at most five, each once, the first the home
-// school. Nothing else of a school is kept: its name, place and status always come from the
-// files.
+// The schools the app keeps: their ids, at most five, each once, the first the home school.
+// ChosenSchools.swift keeps this list on the phone, with each school's name and place as the
+// search showed them when it was picked, for Settings' list alone; a school's status is never
+// kept, and every other screen's words come from the files.
 
 /// The saved schools, in order; the first is the home school.
 struct SavedSchools: Equatable {

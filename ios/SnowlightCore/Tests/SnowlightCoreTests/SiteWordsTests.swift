@@ -19,6 +19,7 @@ final class SiteWordsTests: XCTestCase {
 
     func testSearchPlaceholder() throws {
         XCTAssertEqual(SiteWords.searchPlaceholder.drawnString, try siteCopy(["search", "placeholder"]))
+        XCTAssertEqual(SiteWords.searchClear.drawnString, try siteCopy(["search", "clear"]))
     }
 
     func testMapLabel() throws {

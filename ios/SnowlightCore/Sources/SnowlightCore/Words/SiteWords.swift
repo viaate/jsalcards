@@ -20,6 +20,8 @@ enum SiteWords {
 
     /// `copy.search.placeholder`
     static let searchPlaceholder = ShownText("Search a school, city, or ZIP")
+    /// `copy.search.clear`: the VoiceOver label of the button that empties the field.
+    static let searchClear = ShownText("Clear search")
 
     /// `copy.map.label`: the map view's VoiceOver label (M3 SPEC r6 4.2).
     static let mapLabel = ShownText("Map of weather school closings")

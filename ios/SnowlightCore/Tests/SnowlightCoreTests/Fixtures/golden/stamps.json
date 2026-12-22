@@ -1,6 +1,6 @@
 {"family": "stamps", "min_cases": 600, "made_from": [
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
-{"path": "web/src/copy.ts", "sha256": "6c6d5d00c61740f01f91a52008a3e5da8fe62568717da3b15abb7ae02bcc564b"}
+{"path": "web/src/copy.ts", "sha256": "48189554dd4db9b0c78ddd8c672c12a21fb26066451bdf8b517014c83ea2cef8"}
 ], "cases": [
 [1799643600000,"America/New_York",1799729700000,"Live \u00b7 12:00\u00a0AM","Updated 12:00\u00a0AM","Offline \u00b7 Updated 12:00\u00a0AM","Posted 12:00\u00a0AM"],
 [1799643660000,"America/New_York",1799729700000,"Live \u00b7 12:01\u00a0AM","Updated 12:01\u00a0AM","Offline \u00b7 Updated 12:01\u00a0AM","Posted 12:01\u00a0AM"],

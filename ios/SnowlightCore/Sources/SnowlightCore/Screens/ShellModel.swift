@@ -44,9 +44,23 @@ public struct PlainScreenModel: Equatable, Sendable {
     public let title: ShownText
 }
 
-/// The search screen: the prompt in its empty field.
+/// The search screen: the prompt in its empty field, and the words of what a tap on a school
+/// offers (Settings' own words for the same: the drawing has no other). What is found is its own
+/// value (PickResults), since it changes as one types.
 public struct SearchModel: Equatable, Sendable {
     public let prompt: ShownText
+}
+
+extension SearchModel {
+    /// Offered for a school that is not the home school: it becomes the home school.
+    public static var asHome: ShownText {
+        return AppWords.homeSchoolOpensFirst
+    }
+
+    /// Offered for a school that is not saved, while there is room: it is saved.
+    public static var asSaved: ShownText {
+        return AppWords.addASchool
+    }
 }
 
 /// What a person has typed into the search field. It starts empty. It is input, not one
@@ -84,10 +98,53 @@ public struct OutsideScreenSection: Equatable, Sendable {
     public let chosen: OutsideScreenChoice
 }
 
-/// The Settings screen: its title, the Appearance section, and on an iPhone Duo the
-/// Outside screen section under it.
+/// One saved school as Settings lists it.
+public struct SavedSchoolRow: Equatable, Sendable {
+    public let school: HomeSchool
+    /// Its name as the search showed it when it was picked; nil where none was kept.
+    public let name: ShownText?
+    /// The home school's line, or where the school is.
+    public let line: ShownText?
+    public let isHome: Bool
+}
+
+/// The Saved schools section of Settings, shown once a school is picked: its heading, how many
+/// are saved, the schools, home first, and the row that adds one while there is room.
+public struct SavedSchoolsSection: Equatable, Sendable {
+    public let heading: ShownText
+    public let aside: ShownText
+    public let rows: [SavedSchoolRow]
+    public let add: ShownText?
+    public let left: ShownText?
+
+    /// Nil with no school picked.
+    init?(_ schools: ChosenSchools) {
+        let all = schools.all
+        guard let home = schools.home else {
+            return nil
+        }
+        heading = AppWords.savedSchools
+        aside = PickLines.saved(all.count)
+        rows = all.map { school in
+            let said = schools.said(of: school)
+            return SavedSchoolRow(
+                school: school,
+                name: said.flatMap { PickLines.kept($0.name) },
+                line: school == home ? AppWords.homeSchoolOpensFirst : said.flatMap { PickLines.kept($0.place) },
+                isHome: school == home
+            )
+        }
+        add = schools.isFull ? nil : AppWords.addASchool
+        left = schools.isFull ? nil : PickLines.left(SavedSchools.most - all.count)
+    }
+}
+
+/// The Settings screen: its title, the Saved schools section once a school is picked, the
+/// Appearance section, and on an iPhone Duo the Outside screen section under it.
 public struct SettingsModel: Equatable, Sendable {
     public let title: ShownText
+    /// The saved schools; nil until a school is picked.
+    public let savedSchools: SavedSchoolsSection?
     public let heading: ShownText
     /// The line beside the heading. Present only while System is chosen.
     public let followsPhone: ShownText?
@@ -122,8 +179,9 @@ public struct ShellModel: Equatable, Sendable {
     public let search: SearchModel
 
     /// `outsideScreen` is the kept Outside screen choice on a phone with an outside screen
-    /// (the iPhone Duo), and nil on any other phone, whose Settings has no such row.
-    public init(appearance: AppearanceChoice, outsideScreen: OutsideScreenChoice? = nil) {
+    /// (the iPhone Duo), and nil on any other phone, whose Settings has no such row. `schools`
+    /// are the schools picked on the phone, nil or empty before the first is picked.
+    public init(appearance: AppearanceChoice, outsideScreen: OutsideScreenChoice? = nil, schools: ChosenSchools? = nil) {
         tabs = TabsModel(
             mySchool: TabModel(id: .mySchool, title: AppWords.mySchool),
             map: TabModel(id: .map, title: AppWords.map),
@@ -145,6 +203,7 @@ public struct ShellModel: Equatable, Sendable {
         }
         settings = SettingsModel(
             title: AppWords.settings,
+            savedSchools: schools.flatMap { SavedSchoolsSection($0) },
             heading: AppWords.appearance,
             followsPhone: appearance == .system ? AppWords.followsYourPhone : nil,
             options: options,

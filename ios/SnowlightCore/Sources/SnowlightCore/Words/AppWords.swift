@@ -97,4 +97,41 @@ enum AppWords {
     /// says where the closings file has no row for the school's day and no chance leads. Never
     /// "open": the file says only that nothing was posted.
     static let nothingPosted = ShownText("No closing or delay on file")
+
+    // Pick, the Search tab and Settings' saved schools (lane PICK, R36): the words of approved
+    // draft 3's onboarding-pick-light.html and settings-light.html, and three lines the lead
+    // approved for what the drawings do not show (typed as the site types: U+2026 and U+2019).
+
+    /// Approved: the drawing (onboarding-pick-light.html), its title.
+    static let pickYourSchool = ShownText("Pick your school")
+    /// Approved: the drawing, the line under its title.
+    static let opensToItEveryTime = ShownText("Snowlight opens to it every time.")
+    /// Approved: the drawing.
+    static let useMyLocation = ShownText("Use my location")
+    /// Approved: the drawing, beside "Use my location".
+    static let neverSentToUs = ShownText("Never sent to us")
+    /// Approved: the drawing, over the schools found.
+    static let results = ShownText("Results")
+    /// Approved: the drawing ("4 schools"), after a count of one.
+    static let school = ShownText("school")
+    /// Approved: the drawing ("4 schools"), after any other count.
+    static let schools = ShownText("schools")
+    /// Approved: the drawing, its one button.
+    static let goOn = ShownText("Continue")
+    /// Approved: lead R36: while the schools load or the phone finds where it is.
+    static let findingYourSchool = ShownText("Finding your school…")
+    /// Approved: lead R36: nothing matches.
+    static let noSchoolsFound = ShownText("No schools found")
+    /// Approved: lead R36: the list of schools did not come; the app asks again by itself.
+    static let couldntLoadSchools = ShownText("Couldn’t load schools. Trying again.")
+    /// Approved: the drawing (settings-light.html), its first section.
+    static let savedSchools = ShownText("Saved schools")
+    /// Approved: the drawing ("2 of 5"), between the two counts.
+    static let of = ShownText("of")
+    /// Approved: the drawing, under the home school's name.
+    static let homeSchoolOpensFirst = ShownText("Home school, opens first")
+    /// Approved: the drawing, the row under the saved schools.
+    static let addASchool = ShownText("Add a school")
+    /// Approved: the drawing ("3 left"), after how many more can be saved.
+    static let left = ShownText("left")
 }

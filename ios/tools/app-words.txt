@@ -47,3 +47,19 @@ approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	since
 approved	LR-10 (route-to-phone, accepted in R26), through the drawing the owner approved (D1, R28): after the big number, as drawn (myschool-chance-light.html:54)	%
 approved	owner, R28 (all yes): owner question 14, the line when the app cannot reach its data and has nothing yet (sheet D, D5)	Snowlight can’t reach its data right now.
 approved	owner, R28 (all yes): owner question 2c, the line when nothing is posted and there is no chance (sheet D, D3)	No closing or delay on file
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Pick your school
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Snowlight opens to it every time.
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Use my location
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Never sent to us
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Results
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	school
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	schools
+approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Continue
+approved	lead R36, for what the drawings do not show	Finding your school…
+approved	lead R36, for what the drawings do not show	No schools found
+approved	lead R36, for what the drawings do not show	Couldn’t load schools. Trying again.
+approved	the owner-approved draft 3, settings-light.html (R36)	Saved schools
+approved	the owner-approved draft 3, settings-light.html (R36)	of
+approved	the owner-approved draft 3, settings-light.html (R36)	Home school, opens first
+approved	the owner-approved draft 3, settings-light.html (R36)	Add a school
+approved	the owner-approved draft 3, settings-light.html (R36)	left
