@@ -8,7 +8,13 @@
 // Brackenfell East Elementary (all of Tarnby, MO) and one more; with -tour.schools two the first
 // two are saved, Brackenfell Middle the home school, with -tour.schools lost the same two, the
 // first of which the site's directory no longer has, and with -tour.schools five three more after them,
-// the last of them Hollin Middle School.
+// the last of them Hollin Middle School. With -tour.schools storm three of a made-up storm's schools are
+// saved, whose days are known: Synthetic Middle School B, the home school, closed; Synthetic Middle School
+// 49, delayed; and Synthetic Middle School 10.
+//
+// A school's page (lead R39) is known by its button: "Close" in the system's sheet, "Back" in the panel of
+// the open iPhone Duo. For a school of the made-up list no record is had, so its page has shapes in the
+// day's place, as with no network, and the same offers.
 //
 // Every step waits for the element's own state (there, to be tapped, chosen, gone) and goes on as
 // soon as it holds; no step waits a set time, and none taps a place on the screen. A school taken,
@@ -79,30 +85,43 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
-    /// Search: a tap on a school offers to save it or to make it the home school.
+    /// Search: a tap on a school opens its page, which offers to save it or to make it the home school, and
+    /// changes nothing by itself.
     @MainActor
     func testSearchOffersHomeOrSaved() throws {
         let app = start("ui-schools-search", screen: "search", schools: "two")
         fill(app.searchFields.firstMatch, with: "brackenfell", in: app)
         let school = row("Brackenfell East Elementary", in: app)
         let asHome = button("Home school, opens first", in: app)
-        let asSaved = button("Add a school", in: app)
+        let asSaved = button("Save this school", in: app)
+        let close = button("Close", in: app)
         expect(school, State.tappable, "the name typed finds a school that is not saved")
         XCTAssertFalse(school.isSelected, "its ring is empty")
 
         school.tap()
-        expect(asHome, State.tappable, "a tap offers it as the home school")
+        expect(close, State.tappable, "a tap opens its page")
+        expect(saying("Loading", in: app), State.there, "whose day is on its way")
+        expect(asHome, State.tappable, "it offers it as the home school")
         expect(asSaved, State.tappable, "and as a saved one")
+        close.tap()
+        expect(close, State.gone, "the page closes")
+        expect(school, State.tappable, "back in the search, with what was found")
+        XCTAssertFalse(school.isSelected, "and nothing is saved by looking")
+
+        school.tap()
+        expect(asSaved, State.tappable, "opened again, it offers the same")
         asSaved.tap()
         expect(asSaved, State.gone, "the offer is taken")
+        expect(asHome, State.tappable, "a saved school is still offered as the home school")
+        close.tap()
         expect(school, State.chosen, "and the school is saved")
 
-        expect(school, State.tappable, "it can be tapped again")
         school.tap()
         expect(asHome, State.tappable, "a saved school is offered as the home school")
         XCTAssertFalse(asSaved.exists, "and no more as a saved one")
         asHome.tap()
         expect(button("My School", in: app), State.chosen, "a new home school opens My School")
+        expect(close, State.gone, "with its page closed")
         press("Settings", in: app)
         expect(row("Brackenfell East Elementary", in: app), State.chosen, "Settings lists it as the home school")
         app.terminate()
@@ -121,8 +140,8 @@ final class SchoolsTapTests: XCTestCase {
         let asHome = button("Home school, opens first", in: app)
         expect(school, State.tappable, "the name typed finds a sixth school")
         school.tap()
-        expect(asHome, State.tappable, "a tap offers it as the home school")
-        XCTAssertFalse(button("Add a school", in: app).exists, "and not as a saved one: five are")
+        expect(asHome, State.tappable, "its page offers it as the home school")
+        XCTAssertFalse(button("Save this school", in: app).exists, "and not as a saved one: five are")
 
         asHome.tap()
         let line = saying("You can save 5 schools, so Hollin Middle School was taken off.", in: app)
@@ -138,18 +157,32 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
-    /// Settings: the saved schools are listed; a tap makes one home, a swipe removes one.
+    /// Settings: the saved schools are listed; a tap opens one's page and leaves the home school alone, the
+    /// page's own button makes it home, a swipe removes one.
     @MainActor
     func testSavedSchoolsInSettings() throws {
-        let app = start("ui-schools-saved", screen: "settings", schools: "two")
-        let first = row("Brackenfell Middle", in: app)
-        let second = row("Brackenfell Elementary", in: app)
+        let app = start("ui-schools-saved", screen: "settings", schools: "storm")
+        let first = row("Synthetic Middle School B", in: app)
+        let second = row("Synthetic Middle School 49", in: app)
+        let close = button("Close", in: app)
         expect(first, State.chosen, "the home school is listed")
         expect(second, State.tappable, "and the other saved one")
         XCTAssertFalse(second.isSelected, "which is not the home school")
 
         second.tap()
-        expect(second, State.chosen, "a tap makes it the home school")
+        expect(close, State.tappable, "a tap opens its page")
+        expect(saying(startingWith: "Delayed start today", in: app), State.there, "which says its day")
+        close.tap()
+        expect(close, State.gone, "the page closes")
+        expect(first, State.chosen, "and the home school is the one it was")
+        XCTAssertFalse(second.isSelected)
+
+        second.tap()
+        expect(button("Home school, opens first", in: app), State.tappable, "its page offers it as the home school")
+        button("Home school, opens first", in: app).tap()
+        expect(button("My School", in: app), State.chosen, "which opens My School")
+        press("Settings", in: app)
+        expect(second, State.chosen, "and Settings lists it as the home school")
         expect(first, State.tappable, "the first is still listed")
         XCTAssertFalse(first.isSelected, "and is home no more")
 
@@ -160,13 +193,14 @@ final class SchoolsTapTests: XCTestCase {
             delete.tap()
         }
         expect(first, State.gone, "a swipe and Delete remove it")
-        expect(saying("1 of 5", in: app), State.there, "one school is saved now")
+        expect(saying("2 of 5", in: app), State.there, "two schools are saved now")
         expect(second, State.chosen, "the home school")
         app.terminate()
     }
 
     /// A home school that is no longer listed: the next saved one is the home school, with a line that
-    /// names the lost one, which Settings keeps; the line goes once the person puts the other first.
+    /// names the lost one, which Settings keeps. A tap on it has it looked for again and makes it no home
+    /// school; the line goes once the person takes it off the list.
     @MainActor
     func testASchoolThatIsNoLongerListed() throws {
         let app = start("ui-schools-lost", screen: "myschool", schools: "lost", more: ["-tour.fixture", "tour-closed"])
@@ -182,9 +216,57 @@ final class SchoolsTapTests: XCTestCase {
         XCTAssertFalse(lost.isSelected)
         expect(home, State.chosen, "the next one is the home school")
 
+        lost.tap()
+        let close = button("Close", in: app)
+        expect(close, State.tappable, "a tap on it opens its page, where it is looked for")
+        close.tap()
+        expect(close, State.gone, "the page closes")
+        expect(home, State.chosen, "and the home school is the one it was")
+        XCTAssertTrue(lost.label.hasSuffix("No longer listed"))
+
         home.tap()
+        expect(button("My School", in: app), State.chosen, "the home school's row opens My School")
+        expect(line, State.there, "which still names the lost one")
+
+        press("Settings", in: app)
+        expect(lost, State.tappable, "back in Settings")
+        lost.swipeLeft()
+        let delete = button("Delete", in: app)
+        if delete.waitForExistence(timeout: 10) {
+            delete.tap()
+        }
+        expect(lost, State.gone, "a swipe and Delete take it off")
         press("My School", in: app)
-        expect(line, State.gone, "put first by a tap, it needs no word about the other")
+        expect(line, State.gone, "and My School needs no word about it")
+        app.terminate()
+    }
+
+    /// A school's page open while an iPhone Duo is folded, and opened again: it is in the panel, then in the
+    /// sheet, then in the panel, one page at every moment, and the home school is the one it was.
+    @MainActor
+    func testAFoldWithAPageOpenKeepsIt() throws {
+        let app = start("ui-fold-page", screen: "settings", schools: "storm", more: ["-tour.room", "folds", "-tour.row", "shown"])
+        let second = row("Synthetic Middle School 49", in: app)
+        let back = button("Back", in: app)
+        let close = button("Close", in: app)
+        let day = saying(startingWith: "Delayed start today", in: app)
+        expect(second, State.there, "open, Settings lists the schools in the panel")
+        second.tap()
+        expect(back, State.there, "a tap opens the page in the panel")
+        expect(day, State.there, "which says the school's day")
+        XCTAssertFalse(close.exists, "and no sheet is over it")
+
+        fold(app)
+        expect(close, State.tappable, "folded, the page is in the sheet")
+        expect(day, State.there, "with the same day")
+        XCTAssertFalse(back.exists)
+
+        fold(app)
+        expect(back, State.there, "and opened again, in the panel")
+        expect(close, State.gone, "with no sheet over it")
+        back.tap()
+        expect(back, State.gone, "Back leaves the page")
+        expect(row("Synthetic Middle School B", in: app), State.chosen, "for the list, with the home school as it was")
         app.terminate()
     }
 
@@ -325,6 +407,13 @@ extension SchoolsTapTests {
     @MainActor
     private func button(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// Whatever begins to say this: the day on a school's page is one element, and a row's label starts with
+    /// its school's name.
+    @MainActor
+    private func saying(startingWith words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
     /// Whatever has this label.

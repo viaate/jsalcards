@@ -53,6 +53,9 @@
 //       - light-map-lights and dark-map-lights (R36): the lights of a made-up storm, the key,
 //         the pill and the buttons over the national view; one point, the middle of the chosen
 //         school's dot, in the look's closed color.
+//       - light-map-saved, dark-map-saved and light-map-saved-open (lead R39): the saved schools' days in the
+//         sheet over the same map, and in the open Duo's panel (savedPoints and savedOpenPoints below).
+//   - the page of any school (light-school-page, dark-school-page-chance, lead R39): schoolPagePoints below.
 //   - My School drawn from a tour fixture (<look>-myschool-closed, M1 5.4): the panel's
 //     ground in place of the page, at 50%, 75% (201, 655.5 pt: the empty panel below the
 //     season card, which ends at 547, and above the tab bar at 791), `sheet` within 8; the
@@ -1127,6 +1130,73 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
     return points
 }
 
+/// The points of the Map tab's sheet of saved schools (<look>-map-saved), worked out from
+/// State/MapSheetPlace.swift on the iPhone 17 Pro: three schools, so its top at 524 of 874, its rows 62
+/// high from 590 to 776, all over the tab bar at 791:
+///   - the sheet at 97%, 86% (389.9, 751.6 pt, right of the third row's words): `sheet` within 8;
+///   - the grabber at 50%, 61% (201.0, 533.1 pt; it is 183 to 219 by 531 to 536): `grab` within 16;
+///   - each row's words: across from x 5% to 50%, ink at the middle of its name (y 70%, 77% and 84%);
+///   - the first two rows' shapes, in the box from 5%, 71% to 7%, 73%, and 78% to 80%: something drawn;
+///   - the storm's lights, down x 70% from y 28% to 31%: the country stands 133 pt higher than with no
+///     sheet, so the chosen school's dot is at 281.4, 259.8.
+func savedPoints(look dark: Bool) -> [NamedPoint] {
+    let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    let grab = dark ? Wanted.grabDark : Wanted.grabLight
+    let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    var points = [
+        NamedPoint(x: 97, y: 86, expect: .near(sheet, 8), what: "the sheet beside the third row, over the tab bar, sheet " + sheet.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 50, y: 61, expect: .near(grab, 16), what: "the sheet's grabber, grab " + grab.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 70, y: 28, expect: .awayFrom(ground, 60), what: "the lights over the sheet: something of them somewhere down to y 31%", judged: placesMeasuredHere,
+                   runTo: 31, run: .someAwayFrom(ground, 60)),
+    ]
+    for (y, name) in [(70, "first"), (77, "second"), (84, "third")] {
+        points.append(NamedPoint(x: 5, y: y, expect: .awayFrom(sheet, 60), what: "the " + name + " school's name: ink somewhere across to x 50%", judged: placesMeasuredHere,
+                                 runTo: y, run: .someAwayFrom(sheet, 60), runAcrossTo: 50))
+    }
+    for (y, name) in [(71, "first"), (78, "second")] {
+        points.append(NamedPoint(x: 5, y: y, expect: .awayFrom(sheet, 60), what: "the " + name + " school's status shape: drawn somewhere in the box to 7%, " + String(y + 2) + "%",
+                                 judged: placesMeasuredHere, runTo: y + 2, run: .someAwayFrom(sheet, 60), runAcrossTo: 7))
+    }
+    return points
+}
+
+/// The same schools in the panel of the open iPhone Duo's room (light-map-saved-open; the room as
+/// `openPoints` has it): the panel is 330 of the room high, its rows from 74 on, each 62.
+///   - the map's ground at 47%, 60% (447, 541 of the room), beside the panel, and at 21%, 62% (200, 588),
+///     under its foot: `mapBg` within 8;
+///   - each row's words: ink somewhere in the box from x 3% to 25%, y 38% to 39% (86 to 107 of the
+///     room), 41% to 42% (148 to 169) and 44% to 45% (210 to 231).
+func savedOpenPoints() -> [NamedPoint] {
+    let ground = Wanted.mapBgLight
+    var points = [
+        NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 21, y: 62, expect: .near(ground, 8), what: "the map under the panel's foot, mapBg " + ground.hex, judged: placesMeasuredHere),
+    ]
+    for (y, name) in [(38, "first"), (41, "second"), (44, "third")] {
+        points.append(NamedPoint(x: 3, y: y, expect: .awayFrom(ground, 60), what: "the " + name + " school's row in the panel: ink somewhere in the box to 25%, " + String(y + 1) + "%",
+                                 judged: placesMeasuredHere, runTo: y + 1, run: .someAwayFrom(ground, 60), runAcrossTo: 25))
+    }
+    return points
+}
+
+/// The points of the page of any school in the system's sheet, over Settings (light-school-page,
+/// dark-school-page-chance). Where iOS stands that sheet's top edge is its own, so only what holds wherever
+/// it is within its known room, 40 to 90 pt down, is asked for:
+///   - the sheet down x 98% (394 pt, outside the column) from y 20% to 90%: `sheet` within 8 all the way;
+///   - the school's words, in the box from 5%, 14% to 50%, 24% (122 to 210 pt), and the day's big word or
+///     number under them, to y 40%.
+func schoolPagePoints(look dark: Bool) -> [NamedPoint] {
+    let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    return [
+        NamedPoint(x: 98, y: 20, expect: .near(sheet, 8), what: "the page's ground down to y 90%, sheet " + sheet.hex, judged: placesMeasuredHere,
+                   runTo: 90, run: .allNear(sheet, 8)),
+        NamedPoint(x: 5, y: 14, expect: .awayFrom(sheet, 60), what: "the school's name: ink somewhere in the box to 50%, 24%", judged: placesMeasuredHere,
+                   runTo: 24, run: .someAwayFrom(sheet, 60), runAcrossTo: 50),
+        NamedPoint(x: 5, y: 26, expect: .awayFrom(sheet, 60), what: "the day's big word or number: ink somewhere in the box to 50%, 40%", judged: placesMeasuredHere,
+                   runTo: 40, run: .someAwayFrom(sheet, 60), runAcrossTo: 50),
+    ]
+}
+
 /// A box of a picture, in points from the window's top leading corner, whose farthest shade
 /// from a color must be at least so far from it in some channel (M3 2.5): something is drawn
 /// in the box.
@@ -1257,6 +1327,15 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     let screen = parts.count > 1 ? parts[1] : ""
     if screen == "pick" {
         return pickPoints(look: page.shade.hex == Wanted.pageDark.hex)
+    }
+    if screen == "school" {
+        return schoolPagePoints(look: page.shade.hex == Wanted.pageDark.hex)
+    }
+    if picture == "light-map-saved-open" {
+        return savedOpenPoints()
+    }
+    if screen == "map" && parts.count > 2 && parts[2] == "saved" {
+        return savedPoints(look: page.shade.hex == Wanted.pageDark.hex)
     }
     if screen == "map" && parts.count > 2 {
         return mapPoints(for: picture, page: page.shade)

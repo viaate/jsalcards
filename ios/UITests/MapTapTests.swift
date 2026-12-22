@@ -1,10 +1,14 @@
 // A tap on the map, by hand (lead R37, R38): a school's light opens its card, which makes the school the
 // home school, saves it, or closes; a tap between several zooms the map in and opens none; a tap on
-// empty map closes a card; and a drag opens nothing.
+// empty map closes a card; and a drag opens nothing. And the sheet of saved schools over the same map (lead
+// R39): it says each one's day, goes down and up, and a tap on a row opens that school's page and changes
+// no school.
 //
 // Each test starts the app once with the made-up storm on the Map tab at the site's home view
 // (-tour.camera national, -tour.lights storm: Tour/TourMap.swift), and with two made-up schools
-// saved in a settings store of the tour's own (-tour.schools two), so nothing is read or sent.
+// saved in a settings store of the tour's own (-tour.schools two), so nothing is read or sent. No day is
+// known of those two, so the map has no sheet there but the one with -tour.schools storm: three of the
+// storm's own schools (Tour/TourDays.swift).
 //
 // These tests tap places on the screen, since a light is no element: a school's light is where the
 // home view of the phone the job runs, the iPhone 17 Pro, puts it. The school is the storm's fiftieth,
@@ -99,15 +103,67 @@ final class MapTapTests: XCTestCase {
         print("ui-read\tmap-tap\ta drag from a light opens nothing: yes")
         app.terminate()
     }
+
+    /// Every saved school's day at a glance, over the tab bar; the sheet let down and brought back; a row
+    /// opens its school's page, with the home school as it was; and the home school's row opens My School.
+    @MainActor
+    func testTheSavedSchoolsAndOneOfTheirPages() throws {
+        let app = start("ui-map-saved", schools: "storm")
+        let home = button(startingWith: "Synthetic Middle School B", in: app)
+        let second = button(startingWith: "Synthetic Middle School 49", in: app)
+        let third = button(startingWith: "Synthetic Middle School 10", in: app)
+        let map = button("Map", in: app)
+        expect(home, "the first saved school is listed")
+        for (row, said) in [(home, "Closed today"), (second, "Delayed start today"), (third, "No closing or delay on file")] {
+            XCTAssertTrue(row.label.contains(said), "its row says \(said): \(row.label)")
+            XCTAssertTrue(row.isHittable)
+            XCTAssertLessThanOrEqual(row.frame.maxY, map.frame.minY + 1, "clear of the tab bar")
+        }
+        XCTAssertTrue(second.label.contains("2-hour delay"), "with what is known of the late start: \(second.label)")
+        XCTAssertTrue(home.isSelected, "it is the home school")
+        XCTAssertFalse(second.isSelected)
+
+        let top: CGFloat = home.frame.minY
+        button("Lower the panel", in: app).tap()
+        let raise = button("Raise the panel", in: app)
+        expect(raise, "a tap on the grabber lets the sheet down")
+        comes("under where its first row was, with its title alone over the tab bar") {
+            raise.frame.minY > top && !second.isHittable
+        }
+        raise.tap()
+        expect(button("Lower the panel", in: app), "and another brings it back")
+        comes("to where it was") {
+            abs(home.frame.minY - top) < 1 && second.isHittable
+        }
+
+        second.tap()
+        let close = button("Close", in: app)
+        expect(close, "a tap on a row opens the school's page")
+        let asHome = button("Home school, opens first", in: app)
+        expect(asHome, "which offers it as the home school")
+        XCTAssertFalse(button("Save this school", in: app).exists, "and not to be saved: it is")
+        expect(saying(startingWith: "Delayed start today", in: app), "it says the school's day")
+        close.tap()
+        expectGone(close, "and closes")
+        XCTAssertTrue(map.isSelected, "on the Map tab as before")
+        XCTAssertTrue(home.isSelected, "with the home school as it was")
+
+        home.tap()
+        let mySchool = button("My School", in: app)
+        expect(mySchool, "the home school's row")
+        XCTAssertTrue(mySchool.isSelected, "opens My School")
+        XCTAssertFalse(close.exists, "and no page over it")
+        app.terminate()
+    }
 }
 
 extension MapTapTests {
     @MainActor
-    private func start(_ name: String) -> XCUIApplication {
+    private func start(_ name: String, schools: String = "two") -> XCUIApplication {
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
         let app = XCUIApplication()
         app.launchArguments = [
-            "-tour.screen", "map", "-tour.name", name, "-tour.camera", "national", "-tour.lights", "storm", "-tour.schools", "two",
+            "-tour.screen", "map", "-tour.name", name, "-tour.camera", "national", "-tour.lights", "storm", "-tour.schools", schools,
         ]
         app.launchAndDraw()
         // The map's one element has its label from the moment the map stands at its home view.
@@ -127,6 +183,32 @@ extension MapTapTests {
     @MainActor
     private func button(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// A row: the button whose label starts with its school's name.
+    @MainActor
+    private func button(startingWith name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    /// Whatever begins to say this: a page's day is one element, and a row's starts with its school's name.
+    @MainActor
+    private func saying(startingWith words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+    }
+
+    /// Waits until something that moves is as said: it looks twice a second.
+    @MainActor
+    private func comes(_ what: String, _ isSo: () -> Bool) {
+        var holds: Bool = isSo()
+        var tries = Int(2 * MapTapTests.patience)
+        while !holds && tries > 0 {
+            Thread.sleep(forTimeInterval: 0.5)
+            holds = isSo()
+            tries -= 1
+        }
+        print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
+        XCTAssertTrue(holds, "not so: \(what)")
     }
 
     @MainActor

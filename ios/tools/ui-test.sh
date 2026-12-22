@@ -6,8 +6,9 @@
 # screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab, and
 # ios/UITests/CallItTapTests.swift (R36) taps a tile of the Call it game, and
 # ios/UITests/SchoolsTapTests.swift (R36d) picks, saves, crowds out and removes made-up schools on Pick,
-# Search and Settings, says that the location is refused, and folds the phone with Search open;
-# ios/UITests/MapTapTests.swift (lead R37, R38) taps lights on the map, and
+# Search and Settings, says that the location is refused, and folds the phone with Search open and with a
+# school's page open;
+# ios/UITests/MapTapTests.swift (lead R37 to R39) taps lights on the map and the saved schools over it, and
 # ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger.
 # This script makes a simulator for a group (the last one goes on with the map's), builds the tests
 # (the first group only), runs the group's tests and checks how many ran.

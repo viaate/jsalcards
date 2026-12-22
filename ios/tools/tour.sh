@@ -392,6 +392,31 @@ if [ "$TOUR_SET" = map ]; then
   # ring round its light, and the two things the card offers, with two made-up schools saved.
   shoot light light-map-card map diff -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
   check_facts light-map-card
+  # Every saved school's day at a glance (lead R39), on the same map: three of the storm's own schools in the
+  # sheet over the tab bar, both looks, and in the open Duo's room in the panel (-tour.schools storm,
+  # Tour/TourDays.swift). The app must say that the sheet stands where the drawing has it, one row higher
+  # for the third school.
+  for mode in light dark; do
+    shoot "$mode" "$mode-map-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm
+    check_facts "$mode-map-saved"
+    if ! grep -q "the map's sheet stands at 524.0, let down at 719.0; 402.0 wide; its map down to 524.0" "$LOGS/$mode-map-saved.err" 2>/dev/null; then
+      grep -h -o -E "tour: the map's sheet .*" "$LOGS/$mode-map-saved.err" 2>/dev/null | tail -2 || true
+      echo "::error::'$mode-map-saved': the app did not say its sheet of saved schools stands at 524 of 874."
+      FAILED=1
+    fi
+  done
+  shoot light light-map-saved-open map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.room open
+  for want in "map views made: 1" "network requests: 0" "map: idle"; do
+    if ! grep -qxF "$want" "$OUT/words/light-map-saved-open.facts.txt" 2>/dev/null; then
+      echo "::error::'light-map-saved-open': the facts do not say '$want'."
+      FAILED=1
+    fi
+  done
+  # The whole page of any school (lead R39), in the system's sheet over Settings: a closed day with its
+  # details, light, and a storm night's chance, dark (-tour.page, Tour/TourDays.swift). Not a map; here
+  # because this list is the shortest.
+  shoot light light-school-page settings diff -tour.page tour-details
+  shoot dark dark-school-page-chance settings diff -tour.page tour-night
   shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.read live -tour.room open
