@@ -28,13 +28,17 @@
 //       formatter, a pattern engine, a crash path, any import but
 //       Foundation; in the kit and the app, the device's clock and zone read anywhere but in
 //       Net/DeviceClock.swift and there in any but its three forms, and the network named
-//       anywhere but in Net/LiveFetcher.swift (and the tour's guard, (g)), which may reach
-//       only the three live files the site reads, at the live root the site's build names
-//       (both held to the site's own files), by GET, with no body, cookie, credential, cache
-//       or redirect and only its own headers, each setting written once in its one form and
-//       the request sent as set, the only tag sent the caller's own, of a struct whole that
-//       only that file makes or reads, and which logs nothing and imports Foundation alone (route
-//       step 3, rules device.clock and net.*); and in the tests: the clock, the zone, the environment or the network
+//       anywhere but in Net/LiveFetcher.swift, Net/SiteFetcher.swift and, for the system's one
+//       monitor of it, Net/PhoneOnline.swift (and the tour's guard, (g)); the live fetcher may
+//       reach only the three live files the site reads, at the live root the site's build names
+//       (both held to the site's own files), and the site's fetcher only a file SnowlightCore
+//       named below the site's data folder, each by GET, with no body, cookie, credential,
+//       cache or redirect and only its own headers, each setting written once in its one form
+//       and the request sent as set, the only tag sent the caller's own, of a struct whole that
+//       only that file makes or reads; Net/ logs nothing and each of its files imports only the
+//       modules named for it, none that draws; and the readers are made and started in one
+//       place each, never by the tour (route steps 3 and 11, rules device.clock and net.*);
+//       and in the tests: the clock, the zone, the environment or the network
 //       (but in ThisMachineTests.swift), a process started (but the exit tests of
 //       JSONReadTestsAppleStops.swift), a skipped test, a test kept from one platform, a
 //       count of tests that is not the committed one, a Swift test run in CI whose zone is
@@ -175,14 +179,33 @@ const LOCATION_NAMES = /(?<![A-Za-z0-9_])(?:showsUserLocation|locationManager|us
 
 /**
  * (c) The kit's Net/ folder (route step 3). One file reads the phone's clocks and its zone, in
- * three forms only (rule device.clock); one file reaches the network, for the three live files
- * the site reads and nothing else (rules net.*); no file there logs anything (net.log), and each
- * imports Foundation alone (net.import). None lays anything out, so the rule of a length the
+ * three forms only (rule device.clock); one file reads the three live files the site reads and
+ * one the site's own files SnowlightCore names, and nothing else (rules net.*); no file there
+ * logs anything (net.log), and each imports the modules named for it alone (net.import). None
+ * lays anything out, so the rule of a length the
  * size of a screen (view.layout's numbers) is not read there; every other rule of a view is.
  */
 const NET_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Net/';
 const DEVICE_CLOCK = `${NET_DIR}DeviceClock.swift`;
 const LIVE_FETCHER = `${NET_DIR}LiveFetcher.swift`;
+/** (c) Route step 11 (R36): the site's own files, read below its data folder; the loop that reads; the network's own word. */
+const SITE_FETCHER = `${NET_DIR}SiteFetcher.swift`;
+const LIVE_SCHOOL = `${NET_DIR}LiveSchool.swift`;
+const PHONE_ONLINE = `${NET_DIR}PhoneOnline.swift`;
+/**
+ * What each file of Net/ imports (rule net.import): Foundation alone, but for the three that
+ * hand SnowlightCore's checked files on or hear the network, each with the modules named here
+ * and no other. None imports a module that draws.
+ */
+const NET_IMPORTS = new Map([
+  [SITE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
+  [LIVE_SCHOOL, new Set(['Combine', 'Foundation', 'SnowlightCore'])],
+  [PHONE_ONLINE, new Set(['Foundation', 'Network'])],
+]);
+const NET_IMPORTS_OTHER = new Set(['Foundation']);
+/** The one monitor Net/PhoneOnline.swift makes, and the one thing it asks of a path (rule net.online). */
+const FORM_MONITOR = /let\s+monitor\s*=\s*NWPathMonitor\s*\(\s*\)/;
+const FORM_MONITOR_PATH = /monitor\s*\.\s*pathUpdateHandler\s*=\s*\{\s*path\s+in\s+continuation\s*\.\s*yield\s*\(\s*path\s*\.\s*status\s*!=\s*\.\s*unsatisfied\s*\)\s*\}/;
 /** The three forms in which Net/DeviceClock.swift reads the device: the wall clock, the forward clock, the zone's name as bytes. */
 const DEVICE_CLOCK_FORMS = [
   /Date\(\)\.timeIntervalSince1970(?![A-Za-z0-9_])/,
@@ -407,19 +430,56 @@ const LIVE_FETCHER_NEVER = [
   [/(?<![A-Za-z0-9_])contentsOf(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:InputStream|OutputStream|Stream)(?![A-Za-z0-9_])/, 'a read past the session (a file or a stream read by its address)', ['try? await session.data(for: asked)', 'try? (Data(contentsOf: asked.url!), HTTPURLResponse())']],
   [/\.\s*init\s*\(/, 'a value made by .init (each is made by its own name, in its one form)', ['        let session = self.session\n', '        let session: URLSession = .init(configuration: .default)\n']],
   [/(?<![A-Za-z0-9_])DeviceClock(?![A-Za-z0-9_])/, "the phone's clocks or zone (Net/DeviceClock.swift), which no read may carry", ['        let asked = request\n', '        let asked = request\n        _ = DeviceClock.zone()\n']],
-  [/(?<![A-Za-z0-9_])(?:LiveFetcher|Self)\s*\(/, 'the fetcher made in its own file (none is made before route step 11, and then only by its caller, outside this file: net.caller)', ['    }\n}\nprivate final class NoRedirect', '    }\n}\nlet reader = LiveFetcher()\nprivate final class NoRedirect', 'let reader = LiveFetcher()']],
+  [/(?<![A-Za-z0-9_])(?:LiveFetcher|Self)\s*\(/, 'the fetcher made in its own file (only its caller, Net/LiveSchool.swift, makes one: net.caller)', ['    }\n}\nprivate final class NoRedirect', '    }\n}\nlet reader = LiveFetcher()\nprivate final class NoRedirect', 'let reader = LiveFetcher()']],
   [/(?<![A-Za-z0-9_])extension\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*Tag(?![A-Za-z0-9_])/, 'an extension of the tag (it holds the host\'s text and nothing else, and only the read makes one)', ['actor LiveFetcher {\n', 'extension LiveFetcher.Tag {\n    init(school: Data) {\n        self.init(value: school.base64EncodedString())\n    }\n}\nactor LiveFetcher {\n', 'extension LiveFetcher.Tag']],
   [/(?<![A-Za-z0-9_])(?:enum|class|actor|protocol|typealias|associatedtype)\s+Tag(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:func|init|subscript|struct|enum|class|actor|typealias|protocol)(?![A-Za-z0-9_])[^{(=\n]*?<[^<>{}]*(?<![A-Za-z0-9_])Tag(?![A-Za-z0-9_])[^<>{}]*>/, "another type, alias or generic parameter named Tag (the tag is the fetcher's own struct)", ['    func read(within', '    func read<Tag: Sendable>(within', 'a generic parameter named Tag']],
 ];
 /**
- * (c) Route step 8, LR-17: no request leaves the phone until route step 11 wires the one read,
- * and then only for a school the app is built with. Until then no file of the kit or the app
- * but Net/LiveFetcher.swift names the live fetcher, not even another file of Net/ or a file of
- * the debug tour (Tour/, which the words rules leave alone: LEAD-RULINGS R35), so nothing can
- * make a read in any build (rule net.caller). Route step 4's debug feed will carve out exactly
- * its own file.
+ * (c) Net/SiteFetcher.swift (route step 11): the live fetcher's own forms, but for the tag
+ * (it sends none), and the address of every read a `SiteFileName`'s, which only SnowlightCore's
+ * Files/SiteFiles.swift makes, below the site's data folder (rule core.address). So it writes no
+ * address and makes no URL, and its headers are the two of the live fetcher's own.
+ */
+const SITE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en']);
+const SITE_FETCHER_NETWORK = new Set(['URLSession', 'URLRequest']);
+const FORM_SITE_ADDRESS = /let\s+address\s*=\s*file\s*\.\s*address(?![A-Za-z0-9_]|\s*[.([?!])/;
+/** The entries of LIVE_FETCHER_FORMS and LIVE_FETCHER_NEVER about the tag, which the site fetcher has none of. */
+const ABOUT_TAG = /(?<![A-Za-z])tag(?![A-Za-z])/;
+const SITE_FETCHER_FORMS = [
+  ...LIVE_FETCHER_FORMS.filter((entry) => !ABOUT_TAG.test(entry.what)),
+  {
+    name: /(?<![A-Za-z0-9_])setValue\s*\(/, read: 'code', forms: [FORM_AGENT, FORM_LANGUAGE], count: [2, 2],
+    what: 'a header set only as its own User-Agent and its own Accept-Language',
+    breaks: [['        let asked = request\n', '        request.setValue(nil, forHTTPHeaderField: "User-Agent")\n        let asked = request\n']],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])address(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_SITE_ADDRESS, FORM_REQUEST], count: [3, 3],
+    what: "the address of a read, a site file's own (let address = file.address) and named only where the request is made",
+    breaks: [
+      ['let address = file.address', 'let address = file.address.deletingLastPathComponent()'],
+      ['        let asked = request\n', '        request.url = other.address\n        let asked = request\n'],
+    ],
+  },
+];
+const SITE_FETCHER_NEVER = [
+  ...LIVE_FETCHER_NEVER.filter(([, what]) => !ABOUT_TAG.test(what) && !what.startsWith('the fetcher made') && !what.startsWith('an address put together') && !what.startsWith('a read past the session')),
+  [/(?<![A-Za-z0-9_])(?:appendingPathComponent|appendingPathExtension|appending|deletingLastPathComponent|deletingPathExtension|URLComponents|URLQueryItem|fileURLWithPath|NSURL|CFURL|URL)(?![A-Za-z0-9_])/, 'an address made or changed here (SnowlightCore makes each)', ['        let asked = request\n', '        let other = URL(fileURLWithPath: "/")\n        let asked = request\n']],
+  [/(?<![A-Za-z0-9_])contentsOf(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:InputStream|OutputStream|Stream)(?![A-Za-z0-9_])/, 'a read past the session (a file or a stream read by its address)', ['try? await session.data(for: asked)', 'try? (Data(contentsOf: file.address), HTTPURLResponse())']],
+  [/(?<![A-Za-z0-9_])(?:SiteFetcher|Self)\s*\(/, 'the fetcher made in its own file (the root view makes the one: net.caller)', ['private final class NoRedirect', 'let reader = SiteFetcher()\nprivate final class NoRedirect']],
+];
+/**
+ * (c) Who may read (rule net.caller; route step 11, LR-17, R36). The live fetcher is named in
+ * its own file and in Net/LiveSchool.swift, which makes the one there is. The site's fetcher and
+ * the live school are made in the root view, once each, and the live school is shown a school
+ * only there, in one form, which hands it none on a launch of the picture tour or a UI test
+ * (`readsLive`, itself written in one form). The debug tour names none of the three, nor
+ * the network's word (Net/PhoneOnline.swift), so no picture's launch makes a request.
  */
 const LIVE_FETCHER_NAME = /(?<![A-Za-z0-9_])LiveFetcher(?![A-Za-z0-9_])/;
+const READERS_NAME = /(?<![A-Za-z0-9_])(?:LiveFetcher|SiteFetcher|LiveSchool|PhoneOnline)(?![A-Za-z0-9_])/;
+const FORM_LIVE_MADE = /private\s+let\s+live\s*=\s*LiveFetcher\s*\(\s*\)/;
+const FORM_LIVE_SHOW = /live\s*\.\s*show\s*\(\s*RootView\s*\.\s*readsLive\s*\?\s*schools\s*\.\s*chosen\s*\.\s*home\s*:\s*nil\s*\)/;
+const FORM_READS_LIVE = /private\s+static\s+var\s+readsLive\s*:\s*Bool\s*\{\s*#if\s+DEBUG\s+return\s+TourPlan\s*\.\s*ofThisLaunch\s*==\s*nil\s+#else\s+return\s+true\s+#endif\s*\}/;
 /** What no file of Net/ may do: write anything anywhere (rule net.log). */
 const NET_LOG = [
   [/(?<![A-Za-z0-9_.])(?:print|debugPrint|dump|NSLog|os_log|fputs|fprintf|puts|syslog)\s*\(/, 'a print or a log'],
@@ -428,8 +488,8 @@ const NET_LOG = [
   [/(?<![A-Za-z0-9_])Tour\s*\.\s*note(?![A-Za-z0-9_])/, "the tour's log"],
 ];
 /**
- * An import, with its attributes and its kind, and the module it names (rule net.import: Net/
- * imports Foundation alone): at the start of a line, or after a semicolon on a line it shares.
+ * An import, with its attributes and its kind, and the module it names (rule net.import,
+ * NET_IMPORTS): at the start of a line, or after a semicolon on a line it shares.
  */
 const NET_IMPORT = /(?:^|;)[ \t]*(?:@[A-Za-z_]+[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)/m;
 /** The site's files that say where the site reads the live files (rule net.site), read beside the tree. */
@@ -1101,13 +1161,8 @@ function checkTree(files, banned) {
       }
     }
 
-    // (c) No file of the kit or the app but Net/LiveFetcher.swift names the live fetcher, the
-    // debug tour's included: nothing reads the live files before route step 11 (rule net.caller).
-    if ((isViewCode(path) || isTourCode(path)) && path !== LIVE_FETCHER) {
-      for (const found of matches(swift.code, LIVE_FETCHER_NAME)) {
-        hit('net.caller', path, found.line, 'the live fetcher named outside Net/LiveFetcher.swift: nothing reads the live files before route step 11 wires the one read (LR-17)');
-      }
-    }
+    // (c) Who may read the live files and the site's, the debug tour's files included (rule net.caller).
+    if (isViewCode(path) || isTourCode(path)) checkCallers(path, swift, hit);
 
     if (isViewCode(path)) {
       // (b) No text in quotes in a view; in the names file, names only.
@@ -1119,6 +1174,13 @@ function checkTree(files, banned) {
         if (path === LIVE_FETCHER) {
           if (literal.interpolated || !(LIVE_ADDRESSES.has(literal.value) || LIVE_FETCHER_WORDS.has(literal.value))) {
             hit('net.literal', path, literal.line, `"${literal.value}" is not one of the three live addresses or ${[...LIVE_FETCHER_WORDS].join(', ')}${literal.interpolated ? ' (it puts a value in)' : ''}`);
+          }
+          continue;
+        }
+        // (c) The site's fetcher: its headers alone, no address.
+        if (path === SITE_FETCHER) {
+          if (literal.interpolated || !SITE_FETCHER_WORDS.has(literal.value)) {
+            hit('net.literal', path, literal.line, `"${literal.value}" is not one of ${[...SITE_FETCHER_WORDS].join(', ')}${literal.interpolated ? ' (it puts a value in)' : ''}`);
           }
           continue;
         }
@@ -1213,15 +1275,18 @@ function checkTree(files, banned) {
         }
       }
       if (path === LIVE_FETCHER) checkLiveFetcher(path, swift, hit);
+      else if (path === SITE_FETCHER) checkSiteFetcher(path, swift, hit);
+      else if (path === PHONE_ONLINE) checkPhoneOnline(path, swift, hit);
       else checkNetwork(path, swift, 'view.network', hit);
       if (path.startsWith(NET_DIR)) {
         for (const [pattern, what] of NET_LOG) {
           for (const found of matches(swift.code, pattern)) hit('net.log', path, found.line, `${found.text.trim()}: ${what} in Net/, which writes nothing anywhere`);
         }
-        // (c) Net/ imports Foundation alone: it draws nothing, so the rule of a length the size
-        // of a screen, which it is not read for, could hide nothing there.
+        // (c) Net/ imports nothing that draws, so the rule of a length the size of a screen,
+        // which it is not read for, could hide nothing there.
+        const modules = NET_IMPORTS.get(path) ?? NET_IMPORTS_OTHER;
         for (const found of matches(swift.code, NET_IMPORT)) {
-          if (found.match[1] !== 'Foundation') hit('net.import', path, found.line, `${found.text.trim()}: Net/ imports Foundation alone`);
+          if (!modules.has(found.match[1])) hit('net.import', path, found.line, `${found.text.trim()}: this file of Net/ imports ${[...modules].join(', ')} alone`);
         }
       }
       checkUnsafe(path, swift, hit);
@@ -1443,22 +1508,86 @@ function checkLiveFetcher(path, swift, hit) {
       hit('net.address', path, found.line, 'a URL made other than as URL(string: "<one of the three live addresses>")');
     }
   }
-  for (const entry of LIVE_FETCHER_FORMS) {
+  checkForms(path, swift, LIVE_FETCHER_FORMS, LIVE_FETCHER_NEVER, 'net.fetch', hit);
+}
+
+/** (c) A file's names, each in its forms and as often as it may be, and the names it never holds. */
+function checkForms(path, swift, forms, never, rule, hit) {
+  for (const entry of forms) {
     const named = matches(entry.read === 'text' ? swift.uncommented : swift.code, entry.name);
     const spans = formSpans(swift.uncommented, entry.forms);
     const [least, most] = entry.count;
-    if (named.length < least) hit('net.fetch', path, 0, `it must hold ${entry.what}`);
-    if (named.length > most) hit('net.fetch', path, named[most].line, `${named[0].text.trim()} is named ${named.length} times, at most ${most}: ${entry.what}`);
+    if (named.length < least) hit(rule, path, 0, `it must hold ${entry.what}`);
+    if (named.length > most) hit(rule, path, named[most].line, `${named[0].text.trim()} is named ${named.length} times, at most ${most}: ${entry.what}`);
     for (const found of named) {
       const at = found.match.index;
       if (!spans.some(([from, to]) => at >= from && at < to)) {
-        hit('net.fetch', path, found.line, `${found.text.trim()} outside its form: ${entry.what}`);
+        hit(rule, path, found.line, `${found.text.trim()} outside its form: ${entry.what}`);
       }
     }
   }
-  for (const [pattern, what] of LIVE_FETCHER_NEVER) {
-    for (const found of matches(swift.code, pattern)) hit('net.fetch', path, found.line, `${found.text.trim()}: ${what}`);
+  for (const [pattern, what] of never) {
+    for (const found of matches(swift.code, pattern)) hit(rule, path, found.line, `${found.text.trim()}: ${what}`);
   }
+}
+
+/** (c) Net/SiteFetcher.swift: the live fetcher's forms with no address and no tag (SITE_FETCHER_FORMS). */
+function checkSiteFetcher(path, swift, hit) {
+  for (const [pattern, what] of NETWORK) {
+    if (SITE_FETCHER_NETWORK.has(what)) continue;
+    for (const found of matches(swift.code, pattern)) hit('view.network', path, found.line, `the network: ${what}`);
+  }
+  for (const literal of swift.literals) {
+    if (ADDRESS_LITERAL.test(literal.value)) hit('net.address', path, literal.line, `an address in Net/SiteFetcher.swift, "${literal.value}" (SnowlightCore's Files/SiteFiles.swift makes each)`);
+  }
+  checkForms(path, swift, SITE_FETCHER_FORMS, SITE_FETCHER_NEVER, 'net.fetch', hit);
+}
+
+/** (c) Net/PhoneOnline.swift: Apple's one path monitor, asked for one yes or no (rule net.online). */
+function checkPhoneOnline(path, swift, hit) {
+  for (const [pattern, what] of NETWORK) {
+    for (const found of matches(swift.code, pattern)) {
+      if (found.text !== 'NWPathMonitor') hit('view.network', path, found.line, `the network: ${what}`);
+    }
+  }
+  checkForms(path, swift, [
+    { name: /(?<![A-Za-z0-9_])NW[A-Za-z0-9_]*/, read: 'code', forms: [FORM_MONITOR], count: [1, 1], what: 'one monitor (let monitor = NWPathMonitor())' },
+    { name: /(?<![A-Za-z0-9_])path(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_MONITOR_PATH], count: [2, 2], what: 'the path asked only whether it can be used (monitor.pathUpdateHandler = { path in continuation.yield(path.status != .unsatisfied) })' },
+  ], [], 'net.online', hit);
+}
+
+/** (c) Who names, makes and starts the readers (rule net.caller). */
+function checkCallers(path, swift, hit) {
+  const code = swift.code;
+  const once = (name, form, what) => {
+    const named = matches(code, name);
+    const spans = formSpans(code, [form]);
+    if (named.length !== 1) hit('net.caller', path, named[1]?.line ?? 0, `it holds ${what}: ${named.length} times, not once`);
+    for (const found of named) {
+      if (!spans.some(([from, to]) => found.match.index >= from && found.match.index < to)) hit('net.caller', path, found.line, `${found.text.trim()} outside its form: ${what}`);
+    }
+  };
+  const never = (pattern, what) => {
+    for (const found of matches(code, pattern)) hit('net.caller', path, found.line, `${found.text.trim()}: ${what}`);
+  };
+  const makes = (type) => new RegExp(`(?<![A-Za-z0-9_])${type}\\s*(?:\\.\\s*init\\s*)?\\(`);
+  if (isTourCode(path)) {
+    never(READERS_NAME, 'a reader of the live files or the site\'s named in the debug tour, whose launches make no request');
+    return;
+  }
+  if (path !== LIVE_FETCHER && path !== LIVE_SCHOOL) never(LIVE_FETCHER_NAME, 'the live fetcher named outside its own file and Net/LiveSchool.swift, the one that reads through it');
+  if (path === LIVE_SCHOOL) once(makes('LiveFetcher'), FORM_LIVE_MADE, 'the one live fetcher (private let live = LiveFetcher())');
+  if (path === LIVE_SCHOOL) return;
+  if (path === ROOT_VIEW) {
+    once(makes('SiteFetcher'), /let\s+reader\s*=\s*SiteFetcher\s*\(\s*\)/, 'the one site fetcher (let reader = SiteFetcher())');
+    once(makes('LiveSchool'), /_live\s*=\s*StateObject\s*\(\s*wrappedValue\s*:\s*LiveSchool\s*\(\s*site\s*:\s*reader\s*\)\s*\)/, 'the one live school (_live = StateObject(wrappedValue: LiveSchool(site: reader)))');
+    once(/(?<![A-Za-z0-9_])live\s*\.\s*show\s*\(/, FORM_LIVE_SHOW, 'the one place the live school is shown a school (live.show(RootView.readsLive ? schools.chosen.home : nil))');
+    once(/(?:let|var|func)\s+readsLive(?![A-Za-z0-9_])/, FORM_READS_LIVE, 'readsLive, false on a launch of the tour (#if DEBUG return TourPlan.ofThisLaunch == nil #else return true #endif)');
+    return;
+  }
+  never(makes('SiteFetcher'), 'a site fetcher made outside the root view');
+  never(makes('LiveSchool'), 'a live school made outside the root view');
+  never(/(?<![A-Za-z0-9_])live\s*\.\s*(?:show|front)\s*\(/, 'the live school started outside the root view');
 }
 
 /**
@@ -2170,6 +2299,8 @@ const TOUR_MEASURE_CLEAN = `#if DEBUG\nimport Darwin\nenum TourMeasure {\n    st
 const MAP_TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/SampleMap.swift';
 const MAP_FILE = 'ios/SnowlightKit/Sources/SnowlightKit/Map/Sample.swift';
 const ROOT_VIEW = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift';
+/** The clean root view: the map's host as the tour makes it, and the one live school, shown a school in its one form. */
+const ROOT_VIEW_CLEAN = 'import SwiftUI\nstruct RootView: View {\n    init() {\n        let reader = SiteFetcher()\n        _live = StateObject(wrappedValue: LiveSchool(site: reader))\n    }\n    private static var readsLive: Bool {\n        #if DEBUG\n        return TourPlan.ofThisLaunch == nil\n        #else\n        return true\n        #endif\n    }\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n        .onChange(of: schools.chosen, initial: true) {\n            live.show(RootView.readsLive ? schools.chosen.home : nil)\n        }\n        .onChange(of: scenePhase, initial: true) {\n            live.front(scenePhase == ScenePhase.active)\n        }\n    }\n}\n';
 const KIT_MANIFEST = `// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(\n    name: "SnowlightKit",\n    dependencies: [\n        .package(path: "../SnowlightCore"),\n        // .package(url: "https://example.com/other", exact: "1.0.0"),\n        ${MAP_PACKAGE_LINE}\n    ]\n)\n`;
 const CORE_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Days/Sample.swift';
 const SCREEN_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Screens/Sample.swift';
@@ -2316,6 +2447,45 @@ const LIVE_FETCHER_CLEAN = [
   '}',
   '',
 ].join('\n');
+/** The clean site fetcher, line for line in the live fetcher's own forms, so the same changes break it. */
+const SITE_FETCHER_CLEAN = [
+  'import Foundation',
+  'import SnowlightCore',
+  'actor SiteFetcher {',
+  '    private let session: URLSession',
+  '    init() {',
+  '        let configuration = URLSessionConfiguration.ephemeral',
+  '        configuration.urlCache = nil',
+  '        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData',
+  '        configuration.httpCookieStorage = nil',
+  '        configuration.httpCookieAcceptPolicy = .never',
+  '        configuration.httpShouldSetCookies = false',
+  '        configuration.urlCredentialStorage = nil',
+  '        session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)',
+  '    }',
+  '    func read(_ file: SiteFileName, within seconds: Double = 60) async -> Data? {',
+  '        let address = file.address',
+  '        var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: seconds)',
+  '        request.httpShouldHandleCookies = false',
+  '        request.setValue("Snowlight", forHTTPHeaderField: "User-Agent")',
+  '        request.setValue("en", forHTTPHeaderField: "Accept-Language")',
+  '        let asked = request',
+  '        let session = self.session',
+  '        guard let reply = try? await session.data(for: asked), let answer = reply.1 as? HTTPURLResponse, answer.statusCode == 200 else {',
+  '            return nil',
+  '        }',
+  '        return reply.0',
+  '    }',
+  '}',
+  'private final class NoRedirect: NSObject, URLSessionTaskDelegate {',
+  '    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {',
+  '        completionHandler(nil)',
+  '    }',
+  '}',
+  '',
+].join('\n');
+const PHONE_ONLINE_CLEAN = 'import Foundation\nimport Network\nenum PhoneOnline {\n    static func changes() -> AsyncStream<Bool> {\n        AsyncStream<Bool> { continuation in\n            let monitor = NWPathMonitor()\n            monitor.pathUpdateHandler = { path in\n                continuation.yield(path.status != .unsatisfied)\n            }\n            continuation.onTermination = { _ in\n                monitor.cancel()\n            }\n            monitor.start(queue: DispatchQueue.global(qos: .utility))\n        }\n    }\n}\n';
+const LIVE_SCHOOL_CLEAN = 'import Combine\nimport Foundation\nimport SnowlightCore\n@MainActor\nfinal class LiveSchool: ObservableObject {\n    private let site: SiteFetcher\n    private let live = LiveFetcher()\n    private var tags: [LiveFile: LiveFetcher.Tag] = [:]\n    init(site: SiteFetcher) {\n        self.site = site\n    }\n    func watch() async {\n        for await online in PhoneOnline.changes() {\n            front(online)\n        }\n    }\n}\n';
 const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https://snowlightmap.com/data/"\npublic struct SiteFileName: Equatable {\n    public let address: URL\n    fileprivate init?(path: String) {\n        guard let address = URL(string: siteDataFolder + path) else {\n            return nil\n        }\n        self.address = address\n    }\n}\n';
 const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
@@ -2390,7 +2560,7 @@ const CLEAN = new Map([
   [`${MAP_DIR}Styles/light.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background"}]}\n'],
   [EXPORT_STYLE, "const RESOURCE = 'snowlight-resource:/';\nconst TILES = 'snowlight-tiles:/';\n"],
   [MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static func styleText(at path: String) -> String? {\n        guard let resources = Bundle.module.resourceURL else {\n            return nil\n        }\n        let folder = URL(fileURLWithPath: resources.path, isDirectory: true)\n        let file = folder.appendingPathComponent(path, isDirectory: false)\n        return try? String(contentsOf: file, encoding: .utf8)\n    }\n}\n'],
-  [ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n    }\n}\n'],
+  [ROOT_VIEW, ROOT_VIEW_CLEAN],
   [`${MAP_DIR}MapHost.swift`, '#if DEBUG\nimport MapLibre\nstruct MapHost {\n    func made(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n#endif\n'],
   [`${TOUR_DIR}TourNetwork.swift`, '#if DEBUG\nimport Foundation\nimport MapLibre\nfinal class TourNetwork: URLProtocol {\n    override class func canInit(with request: URLRequest) -> Bool {\n        true\n    }\n    static let session = URLSession(configuration: MLNNetworkConfiguration.sharedManager.sessionConfiguration)\n}\n#endif\n'],
   // (c) Route step 3: the one file that reads the clocks and the zone, in its three forms;
@@ -2400,6 +2570,9 @@ const CLEAN = new Map([
   [DEVICE_CLOCK, DEVICE_CLOCK_CLEAN],
   [TOUR_MEASURE, TOUR_MEASURE_CLEAN],
   [LIVE_FETCHER, LIVE_FETCHER_CLEAN],
+  [SITE_FETCHER, SITE_FETCHER_CLEAN],
+  [PHONE_ONLINE, PHONE_ONLINE_CLEAN],
+  [LIVE_SCHOOL, LIVE_SCHOOL_CLEAN],
   [SITE_FILES, SITE_FILES_CLEAN],
   [SITE_LIVE.preview, PREVIEW_CLEAN],
   [SITE_LIVE.files, FILES_TS_CLEAN],
@@ -2926,8 +3099,8 @@ SAMPLES.push(
   { name: 'a session in Files/SiteFiles.swift', rules: ['core.network'], files: [[SITE_FILES, siteFiles('        self.address = address\n', '        self.address = address\n        URLSession.shared.dataTask(with: address).resume()\n')]] },
   { name: "the site's data folder in another file of SnowlightCore", rules: ['core.network'], files: [[CORE_FILE, core('let root = "https://snowlightmap.com/data/"')]] },
 );
-// (c) No file but Net/LiveFetcher.swift names the live fetcher before route step 11, not even
-// another file of Net/ or a debug tour file (rule net.caller).
+// (c) The live fetcher is named in its own file and in Net/LiveSchool.swift alone, not in another
+// file of Net/ or a debug tour file (rule net.caller).
 SAMPLES.push(
   { name: 'the live fetcher made in a view', rules: ['net.caller'], files: [[VIEW, view('let fetcher = LiveFetcher()')]] },
   { name: 'the live fetcher named in the app', rules: ['net.caller'], files: [['ios/App/Sample.swift', 'import SnowlightKit\nlet reader: LiveFetcher? = nil\n']] },
@@ -2936,6 +3109,47 @@ SAMPLES.push(
   { name: 'the live fetcher made and read in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nimport Foundation\nlet reader = LiveFetcher()\nfunc probe() async {\n    _ = await reader.read(.closings, within: 20, tag: nil)\n}\n#endif\n']] },
   { name: 'the live fetcher given another name in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\ntypealias TourReader = LiveFetcher\n#endif\n']] },
 );
+// (c) Route step 11: who makes, starts and names the readers; the site's fetcher; the network's word.
+/** A clean sample with one change; a change that finds nothing to change is the guard's own failure. */
+const altered = (clean, old, made) => {
+  if (!clean.includes(old)) throw new Error(`check-ios: a clean sample has no "${old}"`);
+  return clean.replace(old, made);
+};
+const SHOW_LINE = '            live.show(RootView.readsLive ? schools.chosen.home : nil)\n';
+SAMPLES.push(
+  { name: 'a second live fetcher in Net/LiveSchool.swift', rules: ['net.caller'], files: [[LIVE_SCHOOL, altered(LIVE_SCHOOL_CLEAN, '    init(site', '    private let other = LiveFetcher()\n    init(site')]] },
+  { name: 'the site fetcher made in a view', rules: ['net.caller'], files: [[VIEW, view('let site = SiteFetcher()')]] },
+  { name: 'a second site fetcher in the root view', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, '        let reader = SiteFetcher()\n', '        let reader = SiteFetcher()\n        let other = SiteFetcher()\n')]] },
+  { name: 'the live school made in a view', rules: ['net.caller'], files: [[VIEW, view('let live = LiveSchool(site: site)')]] },
+  { name: 'the live school shown a school on every launch', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, SHOW_LINE, '            live.show(schools.chosen.home)\n')]] },
+  { name: 'the live school shown a school twice', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, SHOW_LINE, `${SHOW_LINE}${SHOW_LINE}`)]] },
+  { name: 'readsLive true on a launch of the tour', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'return TourPlan.ofThisLaunch == nil', 'return true')]] },
+  { name: 'the live school shown a school in another view', rules: ['net.caller'], files: [[VIEW, view('live.show(school)')]] },
+  { name: 'the live school named in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet live: LiveSchool? = nil\n#endif\n']] },
+  { name: 'the site fetcher made in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet site = SiteFetcher()\n#endif\n']] },
+  { name: "the network's word heard in a debug tour file", rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet heard = PhoneOnline.changes()\n#endif\n']] },
+  { name: 'an address in Net/SiteFetcher.swift', rules: ['net.address', 'net.literal'], files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, '        let asked = request\n', '        let other = "https://snowlightmap.com/data/files.json"\n        let asked = request\n')]] },
+  { name: 'a URL made from text in Net/SiteFetcher.swift', rules: ['net.fetch', 'view.network'], files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, '        let address = file.address\n', '        let address = URL(string: "en") ?? file.address\n')]] },
+  { name: 'a header more in Net/SiteFetcher.swift', rules: ['net.fetch', 'net.literal'], files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, '        let asked = request\n', '        request.setValue("1", forHTTPHeaderField: "X-School")\n        let asked = request\n')]] },
+  { name: 'print in Net/SiteFetcher.swift', rules: ['net.log'], files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, '        let asked = request\n', '        print(address)\n        let asked = request\n')]] },
+  { name: 'SwiftUI imported in Net/LiveSchool.swift', rules: ['net.import'], files: [[LIVE_SCHOOL, altered(LIVE_SCHOOL_CLEAN, 'import Combine\n', 'import SwiftUI\n')]] },
+  { name: 'Network imported in Net/SiteFetcher.swift', rules: ['net.import'], files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, 'import SnowlightCore\n', 'import Network\n')]] },
+  { name: 'SnowlightCore imported in Net/PhoneOnline.swift', rules: ['net.import'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, 'import Foundation\n', 'import Foundation\nimport SnowlightCore\n')]] },
+  { name: 'a connection in Net/PhoneOnline.swift', rules: ['net.online', 'view.network'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, '            let monitor = NWPathMonitor()\n', '            let monitor = NWPathMonitor()\n            let link = NWConnection(host: host, port: 443, using: .tls)\n')]] },
+  { name: 'a second monitor in Net/PhoneOnline.swift', rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, '            let monitor = NWPathMonitor()\n', '            let monitor = NWPathMonitor()\n            let other = NWPathMonitor(requiredInterfaceType: .wifi)\n')]] },
+  { name: "more asked of the phone's network in Net/PhoneOnline.swift", rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, 'path.status != .unsatisfied', 'path.status != .unsatisfied && !path.isExpensive')]] },
+  { name: 'the path monitor in another file of Net/', rules: ['view.network'], files: [[NET_OTHER, 'import Foundation\nenum Other {\n    static let monitor = NWPathMonitor()\n}\n']] },
+);
+// (c) Each form of the live fetcher the site's fetcher keeps, broken in its clean sample too.
+for (const entry of SITE_FETCHER_FORMS) {
+  for (const [old, made, said] of entry.breaks) {
+    const change = said ?? (made.trim() === '' ? `no ${old.trim()}` : made.trim().split('\n').pop().trim());
+    SAMPLES.push({ name: `in Net/SiteFetcher.swift, ${change}`, rules: ['net.fetch'], says: entry.what, files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, old.replace('LiveFetcher', 'SiteFetcher'), made.replace('LiveFetcher', 'SiteFetcher'))]] });
+  }
+}
+for (const [, what, [old, made, said]] of SITE_FETCHER_NEVER) {
+  SAMPLES.push({ name: `in Net/SiteFetcher.swift, ${said ?? made.trim().split('\n').pop().trim()}`, rules: ['net.fetch'], says: what, files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, old, made)]] });
+}
 // (c) The tag sent as If-None-Match is the caller's own (rule net.fetch, the entry for `held`):
 // each of these sends something else through the same setValue, and each is refused for the
 // binding's own reason.
@@ -2976,7 +3190,7 @@ const RULES = [
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
   'map.names', 'map.resources', 'map.host', 'map.location',
-  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller',
+  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online',
 ];
 
 /**

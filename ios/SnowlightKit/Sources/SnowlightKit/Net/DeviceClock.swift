@@ -6,7 +6,8 @@
 // (web/src/data/live.ts `Clocks`), which the app's schedule reads (State/LiveSchedule.swift,
 // `LiveMoment`).
 //
-// Nothing reads it before step 11 but the debug tour's measure (Tour/TourMeasure.swift).
+// Net/LiveSchool.swift reads it for the live screen, and the debug tour's measure
+// (Tour/TourMeasure.swift) for its seconds.
 // tools/check-ios.mjs lets this file, and no other file of the kit or the app, read the
 // device's clock and zone, and only in the three forms below (rule device.clock); every other
 // rule of a view holds in it.

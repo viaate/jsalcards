@@ -1,4 +1,5 @@
-// The one way the app reaches the network (README rule 5, route step 3): the three live files
+// One of the two ways the app reaches the network (README rule 5, route step 3; the other is
+// Net/SiteFetcher.swift, for the site's own files): the three live files
 // the site reads from the live root its build names (web/src/data/files.ts `LIVE_PATHS`,
 // :80-84; .github/workflows/preview.yml:271), each read as the site reads it, with
 // `cache: 'no-cache'` (data/live.ts:503-507 for the closings file, :667-671 for the
@@ -27,12 +28,12 @@
 //
 // How often each file is read, and when a read is given up, is SnowlightCore's to say
 // (State/LiveSchedule.swift): the caller hands each read the time it may take, and gives up a
-// read on its way by cancelling the task that asked for it. Nothing calls this before step
-// 11, which reads only while the app is in front and parses each file off the main thread
-// (LR-3). tools/check-ios.mjs holds all of the above (rules net.fetch, net.address,
-// net.literal, net.log, net.import and net.site, with samples): this file alone of the kit and
-// the app may name the network, and only its three addresses, which must be the site's; each
-// setting of its session and its request is written once, in the one form the guard reads.
+// read on its way by cancelling the task that asked for it. Net/LiveSchool.swift alone calls
+// this, for a school chosen and only while the app is in front, and has each file parsed off
+// the main thread (LR-3). tools/check-ios.mjs holds all of the above (rules net.fetch,
+// net.address, net.literal, net.log, net.import, net.site and net.caller, with samples): this
+// file names only its three addresses, which must be the site's; each setting of its session
+// and its request is written once, in the one form the guard reads.
 
 import Foundation
 

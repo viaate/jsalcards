@@ -5,6 +5,13 @@
 // School tab shows the school's panel over the map (MySchool/MySchoolScreen.swift) when it
 // is handed a model, and the plain tab otherwise.
 //
+// The school is the home school the phone keeps (Shell/SchoolStore.swift), and its model the
+// live one (Net/LiveSchool.swift), made once here with the one reader of the site's files
+// (Net/SiteFetcher.swift). The live school is told which school to show and whether the scene
+// is active, and reads only then (route step 11). A launch of the picture tour or of a UI test
+// shows the live school none, so such a launch makes no request and its pictures are its own
+// fixtures' (`readsLive`, rule net.caller).
+//
 // The one map view (M3 2.4, lead ruling MV-1) is made once by the MapHost held here
 // (Map/MapHost.swift), so a tab switch never makes it again, and it is shown inside the Map
 // tab's page (Map/MapScreen.swift, which places it under the tab bar and measures the tab's
@@ -23,7 +30,12 @@ import SwiftUI
 public struct RootView: View {
     @StateObject private var appearance: AppearanceStore
     @StateObject private var outside: OutsideScreenStore
+    @StateObject private var schools: SchoolStore
+    @StateObject private var live: LiveSchool
+    /// The one reader of the site's own files, for every screen that reads one.
+    @State private var site: SiteFetcher
     @State private var selection: ScreenID
+    @Environment(\.scenePhase) private var scenePhase
     #if DEBUG
     /// The one map view's host, on a launch of the debug tour that asks for a map; nil on
     /// every other launch.
@@ -38,6 +50,10 @@ public struct RootView: View {
         #endif
         _appearance = StateObject(wrappedValue: AppearanceStore())
         _outside = StateObject(wrappedValue: OutsideScreenStore())
+        let reader = SiteFetcher()
+        _site = State(initialValue: reader)
+        _schools = StateObject(wrappedValue: SchoolStore())
+        _live = StateObject(wrappedValue: LiveSchool(site: reader))
         _selection = State(initialValue: RootView.firstScreen())
         #if DEBUG
         _mapHost = State(initialValue: Tour.makesMap ? MapHost(sources: Tour.mapSources) : nil)
@@ -67,16 +83,36 @@ public struct RootView: View {
         return ScreenID.mySchool
     }
 
-    /// The My School screen's model, when there is one to draw. In M1 the app reads no data
-    /// yet, so only a launch of the debug tour that names a fixture hands one (Tour/Tour.swift);
-    /// on every other launch, and always in a release build, the tab is the plain one.
-    private static var school: MySchoolModel? {
+    /// The My School screen's model, when there is one to draw: the live school's, or on a
+    /// launch of the debug tour that names a fixture, the fixture's (Tour/Tour.swift); nil with
+    /// no school chosen.
+    private var school: MySchoolModel? {
         #if DEBUG
         if let school = Tour.school {
             return school
         }
         #endif
-        return nil
+        return live.model
+    }
+
+    /// Whether this launch reads the live files: every launch but the picture tour's and a UI
+    /// test's, which draw their own fixtures and make no request.
+    private static var readsLive: Bool {
+        #if DEBUG
+        return TourPlan.ofThisLaunch == nil
+        #else
+        return true
+        #endif
+    }
+
+    /// Tells the live school which school to show.
+    private func showSchool() {
+        live.show(RootView.readsLive ? schools.chosen.home : nil)
+    }
+
+    /// Tells it whether the app is in front.
+    private func noteFront() {
+        live.front(scenePhase == ScenePhase.active)
     }
 
     /// What the shell shows, for the appearance now chosen and, on an iPhone Duo, the
@@ -104,8 +140,8 @@ public struct RootView: View {
     private var shell: some View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
-                if let school = RootView.school {
-                    MySchoolScreen(model: school, plain: model.mySchool)
+                if let shown = school {
+                    MySchoolScreen(model: shown, plain: model.mySchool)
                 } else {
                     EmptyTab(model: model.mySchool)
                 }
@@ -143,6 +179,13 @@ public struct RootView: View {
         .tint(Color.token(.ink))
         // Every screen reads the Outside screen layout from here (Layout/SideControls.swift).
         .environment(\.outsideScreen, outsideScreen)
+        // The live school: which school, and whether the app is in front (it reads only then).
+        .onChange(of: schools.chosen, initial: true) {
+            showSchool()
+        }
+        .onChange(of: scenePhase, initial: true) {
+            noteFront()
+        }
         .background {
             WindowStyle(choice: appearance.choice)
                 .frame(width: 0, height: 0)
