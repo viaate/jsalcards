@@ -35,6 +35,11 @@ extension Tour {
         return mapLive(input)
     }()
 
+    /// The storm's files, for the page of a school (TourDays.swift).
+    static var stormFiles: SchoolPageInput? {
+        Tour.stormInput?.forPage
+    }
+
     private static let stormInput: MapLiveInput? = TourFixtures.bytes(named: "tour-map-lights").flatMap { MapLiveInput.decode($0) }
 
     /// The card a tap opens on a launch with those lights, in place of the map feed's; nil on every

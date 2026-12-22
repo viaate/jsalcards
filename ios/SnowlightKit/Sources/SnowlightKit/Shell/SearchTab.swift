@@ -1,8 +1,7 @@
 // The search tab: a search field with the site's prompt, and the schools found under
 // it in the Pick screen's own rows (Pick/PickRows.swift). The ring of a saved school is filled.
-// A tap on a school offers, at its row, what the app can do with it: make it the home school, or
-// save it while there is room (Settings' own words for the same); a tap on the home school opens
-// My School. A school's own page comes later.
+// A tap on a school opens its page (Schools/SchoolPageSheet.swift), which offers what the app can do with
+// it: make it the home school, or save it while there is room; a tap on the home school opens My School.
 //
 // Whose field it is, is a matter of the phone and never of how it is held (`ownsField`), so that no
 // fold can ever leave two on the screen. On every iPhone but the Duo the system draws it, with its
@@ -29,10 +28,8 @@ struct SearchTab: View {
     /// live files put on it.
     let country: MapHost?
     let live: MapLive
-    /// Called with a school to make the home school.
-    let makeHome: (PickRow) -> Void
-    /// Called with a school to save.
-    let save: (PickRow) -> Void
+    /// Called with a school to open its page, or My School for the home school.
+    let open: (PickRow) -> Void
 
     /// What has been typed.
     @State private var query: SearchQuery
@@ -53,16 +50,14 @@ struct SearchTab: View {
         schools: ChosenSchools,
         country: MapHost?,
         live: MapLive,
-        makeHome: @escaping (PickRow) -> Void,
-        save: @escaping (PickRow) -> Void
+        open: @escaping (PickRow) -> Void
     ) {
         self.model = model
         self.search = search
         self.schools = schools
         self.country = country
         self.live = live
-        self.makeHome = makeHome
-        self.save = save
+        self.open = open
         _query = State(initialValue: query)
     }
 
@@ -158,7 +153,7 @@ struct SearchTab: View {
             isOn: { row in
                 schools.holds(row.school)
             },
-            tap: PickTap.offers(PickOffers(schools: schools, makeHome: makeHome, save: save))
+            tap: PickTap.opens(open)
         )
     }
 

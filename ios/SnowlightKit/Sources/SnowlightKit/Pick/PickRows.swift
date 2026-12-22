@@ -15,19 +15,8 @@ import SwiftUI
 enum PickTap {
     /// It takes the school: the Pick screen, whose Continue makes the one taken the home school.
     case takes((PickRow) -> Void)
-    /// It offers what can be done with the school: the Search tab.
-    case offers(PickOffers)
-}
-
-/// What the Search tab offers for a school, in the system's own dialog at the row tapped: to
-/// make it the home school, or to save it while there is room. For the home school there is
-/// nothing to choose, so a tap on it is `makeHome` at once, which opens My School.
-struct PickOffers {
-    let schools: ChosenSchools
-    /// Called with a school to make the home school.
-    let makeHome: (PickRow) -> Void
-    /// Called with a school to save.
-    let save: (PickRow) -> Void
+    /// It opens the school's page, which offers what can be done with it: the Search tab.
+    case opens((PickRow) -> Void)
 }
 
 /// What is under a search field: nothing, one line, or the schools found.
@@ -130,46 +119,14 @@ struct PickRowButton: View {
     let hasLine: Bool
     let tap: PickTap
 
-    /// What can be done with the school is offered now.
-    @State private var isOffered = false
-
     var body: some View {
-        switch tap {
-        case .takes(let take):
-            button {
-                take(row)
-            }
-        case .offers(let offers):
-            button {
-                if row.school == offers.schools.home {
-                    // All it can be already: the tap opens it.
-                    offers.makeHome(row)
-                } else {
-                    isOffered = true
-                }
-            }
-            // On the row and not on the list: from iOS 26 the system shows the dialog at the
-            // view it is set on.
-            .confirmationDialog(row.whole.text, isPresented: $isOffered, titleVisibility: Visibility.visible) {
-                Button {
-                    offers.makeHome(row)
-                } label: {
-                    ShownLabel(SearchModel.asHome)
-                }
-                if !offers.schools.holds(row.school) && !offers.schools.isFull {
-                    Button {
-                        offers.save(row)
-                    } label: {
-                        ShownLabel(SearchModel.asSaved)
-                    }
-                }
-            }
-        }
-    }
-
-    private func button(_ act: @escaping () -> Void) -> some View {
         Button {
-            act()
+            switch tap {
+            case .takes(let take):
+                take(row)
+            case .opens(let open):
+                open(row)
+            }
         } label: {
             PickRowLabel(row: row, isOn: isOn, hasLine: hasLine)
         }

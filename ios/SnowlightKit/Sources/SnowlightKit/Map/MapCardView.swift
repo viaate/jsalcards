@@ -5,7 +5,8 @@
 //
 // Top to bottom: the name, its campus and its town and district, with the close button at the
 // trailing corner; what is known of its day; and what can be done with it, side by side where both
-// fit. Until the school's record is read there are My School's grey shapes, read as "Loading".
+// fit. A tap on its words opens the school's whole page (Schools/SchoolPageSheet.swift), which the mark
+// after its town says; the home school's opens My School. Until the school's record is read there are My School's grey shapes, read as "Loading".
 // Where it stands and how tall it may be are SnowlightCore's (State/MapCardPlace.swift): it never
 // covers the map's round buttons, and longer words, as at the largest text sizes, scroll inside it.
 //
@@ -29,6 +30,8 @@ struct MapCardDesk {
     let makeHome: (PickRow) -> Void
     /// Saves a school.
     let save: (PickRow) -> Void
+    /// Opens a school's whole page; nil on Pick, where no page opens.
+    var openPage: ((PickRow) -> Void)? = nil
 }
 
 private struct MapCardDeskKey: EnvironmentKey {
@@ -129,6 +132,7 @@ private struct MapCardGap<Content: View>: View {
         let isUnder: Bool = cards.open?.page == page
         content
             .opacity(isUnder ? 0 : 1)
+            .allowsHitTesting(!isUnder)
             .accessibilityHidden(isUnder)
     }
 }
@@ -208,20 +212,62 @@ private struct MapCardView: View {
         let offers = MapCardOffers(card, in: desk.schools)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 8) {
-                words
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                closeButton
+                // One view whether they can be tapped yet or not: VoiceOver, which stands on them from
+                // before the record is had, stays there.
+                words(opens: opens)
+                    .accessibilityAddTraits(opens ? .isButton : [])
+                    .accessibilityFocused($isRead)
+                    .onTapGesture {
+                        openPage()
+                    }
+                    .accessibilityAction {
+                        openPage()
+                    }
+                RoundCloseButton(label: MapCard.close) {
+                    desk.cards.close()
+                }
+                // The room for a finger reaches into the card's own padding.
+                .padding(.top, RoundCloseButton.reach)
+                .padding(.trailing, RoundCloseButton.reach)
             }
             if let row = card.row {
-                actions(offers, row: row)
+                SchoolActions(
+                    offers: offers,
+                    openHome: {
+                        desk.cards.close()
+                        desk.openHome()
+                    },
+                    makeHome: {
+                        desk.cards.close()
+                        desk.makeHome(row)
+                    },
+                    save: {
+                        desk.save(row)
+                    }
+                )
+                .padding(.top, CGFloat(MapCardPlace.section))
             }
         }
         .padding(CGFloat(MapCardPlace.padding))
     }
 
+    /// Whether a tap on the words opens the school's page.
+    private var opens: Bool {
+        card.row != nil && desk.openPage != nil
+    }
+
+    private func openPage() {
+        guard let row = card.row, let open = desk.openPage else {
+            return
+        }
+        desk.cards.close()
+        open(row)
+    }
+
     // The words -------------------------------------------------------------------------------
 
-    private var words: some View {
+    /// The card's words, one element for VoiceOver; `opens` where a tap on them opens the school's page.
+    private func words(opens: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let name = card.name {
                 ShownLabel(name)
@@ -233,13 +279,22 @@ private struct MapCardView: View {
                 grey(campus)
             }
             if let place = card.place {
-                grey(place)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    grey(place)
+                    if opens {
+                        SymbolName.onward.image
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.token(.ink3))
+                            .accessibilityHidden(true)
+                    }
+                }
             }
             says
                 .padding(.top, card.place == nil ? 0 : CGFloat(MapCardPlace.section))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityFocused($isRead)
     }
 
     @ViewBuilder private var says: some View {
@@ -308,75 +363,82 @@ private struct MapCardView: View {
             .foregroundStyle(Color.token(.ink2))
             .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    // The buttons -----------------------------------------------------------------------------
+/// The round button that closes a card or a page: a round of a card's color, with room for a finger around
+/// it.
+struct RoundCloseButton: View {
+    let label: ShownText
+    let act: () -> Void
 
-    /// A round of a card's color in the corner, with room for a finger around it.
-    private var closeButton: some View {
+    @Environment(\.onGlass) private var onGlass
+
+    /// How far the room for a finger reaches past the round, below zero: for a padding that takes it back.
+    static var reach: CGFloat {
+        CGFloat(MapCardPlace.closeRound - MapCardPlace.close) / 2
+    }
+
+    var body: some View {
         let side = CGFloat(MapCardPlace.close)
         let round = CGFloat(MapCardPlace.closeRound)
-        return Button {
-            desk.cards.close()
-        } label: {
+        Button(action: act) {
             SymbolName.close.image
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Color.token(.ink2))
                 .frame(width: round, height: round)
                 .background {
                     Circle()
-                        .fill(Color.panelFill(onGlass: true))
+                        .fill(Color.panelFill(onGlass: onGlass))
                 }
                 .frame(width: side, height: side)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(MapCard.close.text)
-        // The room for a finger reaches into the card's own padding.
-        .padding(.top, (round - side) / 2)
-        .padding(.trailing, (round - side) / 2)
+        .accessibilityLabel(label.text)
     }
+}
 
-    /// Side by side where both fit on a line, else one under the other.
-    @ViewBuilder private func actions(_ offers: MapCardOffers, row: PickRow) -> some View {
+/// What can be done with a school, on its card and at the foot of its page: side by side where both fit on
+/// a line, else one under the other.
+struct SchoolActions: View {
+    let offers: MapCardOffers
+    let openHome: () -> Void
+    let makeHome: () -> Void
+    let save: () -> Void
+
+    var body: some View {
         ViewThatFits(in: Axis.Set.horizontal) {
             HStack(spacing: 8) {
-                buttons(offers, row: row, onOneLine: true)
+                buttons(onOneLine: true)
             }
             VStack(spacing: 8) {
-                buttons(offers, row: row, onOneLine: false)
+                buttons(onOneLine: false)
             }
         }
-        .padding(.top, CGFloat(MapCardPlace.section))
     }
 
-    @ViewBuilder private func buttons(_ offers: MapCardOffers, row: PickRow, onOneLine: Bool) -> some View {
+    @ViewBuilder private func buttons(onOneLine: Bool) -> some View {
         if let word = offers.opens {
-            MapCardButton(word: word, isFirst: true, onOneLine: onOneLine) {
-                desk.cards.close()
-                desk.openHome()
-            }
+            SchoolActionButton(word: word, isFirst: true, onOneLine: onOneLine, act: openHome)
         }
         if let word = offers.asHome {
-            MapCardButton(word: word, isFirst: true, onOneLine: onOneLine) {
-                desk.cards.close()
-                desk.makeHome(row)
-            }
+            SchoolActionButton(word: word, isFirst: true, onOneLine: onOneLine, act: makeHome)
         }
         if let word = offers.asSaved {
-            MapCardButton(word: word, isFirst: false, onOneLine: onOneLine) {
-                desk.save(row)
-            }
+            SchoolActionButton(word: word, isFirst: false, onOneLine: onOneLine, act: save)
         }
     }
 }
 
 /// One action: Pick's Continue for the first, a card's color for the other.
-private struct MapCardButton: View {
+private struct SchoolActionButton: View {
     let word: ShownText
     let isFirst: Bool
     /// Beside the other one: its words keep to one line, and it is never narrower than they are.
     let onOneLine: Bool
     let act: () -> Void
+
+    @Environment(\.onGlass) private var onGlass
 
     var body: some View {
         Button(action: act) {
@@ -391,7 +453,7 @@ private struct MapCardButton: View {
                 .frame(maxWidth: .infinity, minHeight: CGFloat(MapCardPlace.action))
                 .background {
                     Capsule()
-                        .fill(isFirst ? Color.token(.solid) : Color.panelFill(onGlass: true))
+                        .fill(isFirst ? Color.token(.solid) : Color.panelFill(onGlass: onGlass))
                 }
                 .contentShape(Capsule())
         }

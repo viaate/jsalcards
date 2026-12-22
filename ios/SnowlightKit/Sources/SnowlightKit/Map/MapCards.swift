@@ -178,7 +178,10 @@ final class MapCards: ObservableObject {
         }
         waking?.cancel()
         waking = nil
+        var now: Int64 = DeviceClock.wall()
         if let record = record, let files = input?() {
+            // The moment the card was made for, the picture tour's own on its launches.
+            now = files.now
             next.card = mapCard(record, at: next.school.place, files)
         } else {
             next.card = MapCard.waiting(failed: failed)
@@ -189,7 +192,7 @@ final class MapCards: ObservableObject {
         guard let change = next.card.nextChange else {
             return
         }
-        let wait = max(change - DeviceClock.wall(), 1)
+        let wait = max(change - now, 1)
         waking = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(wait))

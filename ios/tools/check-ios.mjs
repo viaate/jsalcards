@@ -293,8 +293,10 @@ const LIVE_FETCHER = `${NET_DIR}LiveFetcher.swift`;
 const SITE_FETCHER = `${NET_DIR}SiteFetcher.swift`;
 const LIVE_SCHOOL = `${NET_DIR}LiveSchool.swift`;
 const PHONE_ONLINE = `${NET_DIR}PhoneOnline.swift`;
+/** (c) The records of the schools besides the home school (lead ruling R39), read as the home school's is. */
+const SCHOOL_RECORDS = `${NET_DIR}SchoolRecords.swift`;
 /**
- * What each file of Net/ imports (rule net.import): Foundation alone, but for the four that
+ * What each file of Net/ imports (rule net.import): Foundation alone, but for the five that
  * hand SnowlightCore's checked files on or hear the network, each with the modules named here
  * and no other. None imports a module that draws.
  */
@@ -302,6 +304,7 @@ const NET_IMPORTS = new Map([
   [LIVE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
   [SITE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
   [LIVE_SCHOOL, new Set(['Combine', 'Foundation', 'SnowlightCore'])],
+  [SCHOOL_RECORDS, new Set(['Foundation', 'SnowlightCore'])],
   [PHONE_ONLINE, new Set(['Foundation', 'Network'])],
 ]);
 const NET_IMPORTS_OTHER = new Set(['Foundation']);
@@ -666,11 +669,17 @@ const SITE_FETCHER_NEVER = [
  * the live school are made in the root view, once each, and the live school is shown a school
  * only there, in one form, which hands it none on a launch of the picture tour or a UI test
  * (`readsLive`, itself written in one form); and so is the country's map behind Pick (R36f), whose
- * two files it reads with no school, in one form of the same kind. The debug tour names none of the three, nor
- * the network's word (Net/PhoneOnline.swift), so no picture's launch makes a request.
+ * two files it reads with no school, in one form of the same kind. The records of the other schools
+ * (Net/SchoolRecords.swift; R39) are read through one object, which the map feed makes and starts, once
+ * each, and no other file names: the feed itself is started on no launch of the tour (rule map.host). The
+ * debug tour names none of the four, nor the network's word (Net/PhoneOnline.swift), so no picture's launch
+ * makes a request.
  */
 const LIVE_FETCHER_NAME = /(?<![A-Za-z0-9_])LiveFetcher(?![A-Za-z0-9_])/;
-const READERS_NAME = /(?<![A-Za-z0-9_])(?:LiveFetcher|SiteFetcher|LiveSchool|PhoneOnline)(?![A-Za-z0-9_])/;
+const READERS_NAME = /(?<![A-Za-z0-9_])(?:LiveFetcher|SiteFetcher|LiveSchool|SchoolRecords|PhoneOnline)(?![A-Za-z0-9_])/;
+const RECORDS_NAME = /(?<![A-Za-z0-9_])SchoolRecords(?![A-Za-z0-9_])/;
+const FORM_RECORDS_MADE = /private\s+let\s+records\s*=\s*SchoolRecords\s*\(\s*\)/;
+const FORM_RECORDS_START = /records\s*\.\s*start\s*\(\s*site\s*:\s*site\s*\)/;
 const FORM_LIVE_MADE = /private\s+let\s+live\s*=\s*LiveFetcher\s*\(\s*\)/;
 const FORM_LIVE_SHOW = /live\s*\.\s*show\s*\(\s*RootView\s*\.\s*readsLive\s*\?\s*schools\s*\.\s*chosen\s*\.\s*home\s*:\s*nil\s*\)/;
 const FORM_LIVE_COUNTRY = /live\s*\.\s*country\s*\(\s*RootView\s*\.\s*readsLive\s*&&\s*seesCountry\s*\)/;
@@ -2013,6 +2022,12 @@ function checkCallers(path, swift, hit) {
   if (path !== LIVE_FETCHER && path !== LIVE_SCHOOL) never(LIVE_FETCHER_NAME, 'the live fetcher named outside its own file and Net/LiveSchool.swift, the one that reads through it');
   if (path === LIVE_SCHOOL) once(makes('LiveFetcher'), FORM_LIVE_MADE, 'the one live fetcher (private let live = LiveFetcher())');
   if (path === LIVE_SCHOOL) return;
+  if (path === MAP_FEED) {
+    once(RECORDS_NAME, FORM_RECORDS_MADE, 'the one reader of the other schools\' records (private let records = SchoolRecords())');
+    once(/(?<![A-Za-z0-9_])records\s*\.\s*start\s*\(/, FORM_RECORDS_START, 'its one start, with the feed\'s own (records.start(site: site))');
+  } else if (path !== SCHOOL_RECORDS) {
+    never(RECORDS_NAME, 'the reader of the other schools\' records named outside its own file and Map/MapFeed.swift, which makes and starts the one there is');
+  }
   if (path === ROOT_VIEW) {
     once(makes('SiteFetcher'), /let\s+reader\s*=\s*SiteFetcher\s*\(\s*\)/, 'the one site fetcher (let reader = SiteFetcher())');
     once(makes('LiveSchool'), /_live\s*=\s*StateObject\s*\(\s*wrappedValue\s*:\s*LiveSchool\s*\(\s*site\s*:\s*reader\s*\)\s*\)/, 'the one live school (_live = StateObject(wrappedValue: LiveSchool(site: reader)))');
@@ -3136,7 +3151,7 @@ const LOCATION_CLEAN = [
 ].join('\n');
 /** (g) The map engine's settings, a feed that makes the two hosts, and a host that makes its view. */
 const MAP_ENGINE_CLEAN = `import Foundation\nimport MapLibre\nenum MapEngine {\n    static let prepared: Bool = {\n${MAP_ENGINE_LINES.map((line) => `        ${line}`).join('\n')}\n        return true\n    }()\n}\n`;
-const MAP_FEED_CLEAN = 'final class MapFeed {\n    func make() {\n        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)\n        let behind = MapHost(sources: sources, place: MapHost.Place.panel)\n    }\n    func start() {\n    }\n}\n';
+const MAP_FEED_CLEAN = 'final class MapFeed {\n    private let records = SchoolRecords()\n    func make() {\n        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)\n        let behind = MapHost(sources: sources, place: MapHost.Place.panel)\n    }\n    func start() {\n        records.start(site: site)\n    }\n}\n';
 const MAP_HOST_CLEAN = 'import MapLibre\nfinal class MapHost {\n    func view(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n';
 
 /** A tree that every rule must pass: the allowed forms, side by side. */
@@ -3827,6 +3842,13 @@ SAMPLES.push(
   { name: 'the live school shown a school in another view', rules: ['net.caller'], files: [[VIEW, view('live.show(school)')]] },
   { name: 'the live school asked for lost schools in another view', rules: ['net.caller'], files: [[VIEW, view('live.seek([school])')]] },
   { name: 'the live school named in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet live: LiveSchool? = nil\n#endif\n']] },
+  { name: "the other schools' records read in a view", rules: ['net.caller'], files: [[VIEW, view('let records = SchoolRecords()')]] },
+  { name: "the other schools' records given another name in the root view", rules: ['net.caller'], files: [[ROOT_VIEW, `${ROOT_VIEW_CLEAN}typealias Others = SchoolRecords\n`]] },
+  { name: "the other schools' records read in a debug tour file", rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet records = SchoolRecords()\n#endif\n']] },
+  { name: "a second reader of the other schools' records in the map feed", rules: ['net.caller'], files: [[MAP_FEED, altered(MAP_FEED_CLEAN, '    func make', '    let more = SchoolRecords()\n    func make')]] },
+  { name: "the other schools' records started twice", rules: ['net.caller'], files: [[MAP_FEED, altered(MAP_FEED_CLEAN, '        records.start(site: site)\n', '        records.start(site: site)\n        records.start(site: site)\n')]] },
+  { name: "the other schools' records started with another reader", rules: ['net.caller'], files: [[MAP_FEED, altered(MAP_FEED_CLEAN, 'records.start(site: site)', 'records.start(site: other)')]] },
+  { name: "the other schools' records' file importing what draws", rules: ['net.import'], files: [[SCHOOL_RECORDS, 'import SnowlightCore\nimport SwiftUI\nfinal class SchoolRecords {\n}\n']] },
   { name: 'the site fetcher made in a debug tour file', rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet site = SiteFetcher()\n#endif\n']] },
   { name: "the network's word heard in a debug tour file", rules: ['net.caller'], files: [[`${TOUR_DIR}TourReadProbe.swift`, '#if DEBUG\nlet heard = PhoneOnline.changes()\n#endif\n']] },
   { name: 'an address in Net/SiteFetcher.swift', rules: ['net.address', 'net.literal'], files: [[SITE_FETCHER, altered(SITE_FETCHER_CLEAN, '        let asked = request\n', '        let other = "https://snowlightmap.com/data/files.json"\n        let asked = request\n')]] },

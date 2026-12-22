@@ -14,6 +14,10 @@
 //
 // A page on this panel and the same page on a closed Duo are two layouts of one view, so a fold
 // makes the scroll view anew. `KeptScroll` holds how far the page was scrolled over it.
+//
+// The page of any school (Schools/SchoolPageSheet.swift) opens in the panel, whichever screen's it is, in
+// place of what that screen has in it, and goes back to it. The panel says when it is shown, so that the
+// page is in the system's sheet where there is none.
 
 import SnowlightCore
 import SwiftUI
@@ -118,7 +122,83 @@ struct KeepsScroll: ViewModifier {
     }
 }
 
+/// The panel, with the screen's own content or the open page of a school in it.
 struct GlassPanel<Content: View>: View {
+    private let floating: FloatingPlace
+    private let kept: KeptScroll
+    private let moves: Bool
+    private let holds: (CGFloat) -> Void
+    private let content: Content
+
+    @Environment(\.schoolPages) private var pages
+
+    /// `moves` is whether the panel may be let down; false for a page whose map is framed by the panel.
+    /// `holds` is called with the height of what the panel holds, each time it changes: for a page whose map
+    /// takes the room under a short panel (Pick/CountryMap.swift).
+    init(
+        floating: FloatingPlace,
+        kept: KeptScroll,
+        moves: Bool = true,
+        holds: @escaping (CGFloat) -> Void = { _ in },
+        @ViewBuilder content: () -> Content
+    ) {
+        self.floating = floating
+        self.kept = kept
+        self.moves = moves
+        self.holds = holds
+        self.content = content()
+    }
+
+    var body: some View {
+        if let pages = pages {
+            PagedPanel(days: pages.days, pages: pages, floating: floating, kept: kept, moves: moves, holds: holds, content: content)
+        } else {
+            FloatingPanel(floating: floating, kept: kept, moves: moves, holds: holds) {
+                content
+            }
+        }
+    }
+}
+
+/// The panel of a screen on which the page of a school may open.
+private struct PagedPanel<Content: View>: View {
+    @ObservedObject var days: SchoolDays
+    let pages: SchoolPages
+    let floating: FloatingPlace
+    let kept: KeptScroll
+    let moves: Bool
+    let holds: (CGFloat) -> Void
+    let content: Content
+
+    var body: some View {
+        let isOpen: Bool = days.isOpen
+        FloatingPanel(
+            floating: floating,
+            kept: isOpen ? (days.why == nil ? days.kept : days.keptWhy) : kept,
+            moves: moves,
+            // The map stays framed as the screen's own content has it.
+            holds: { tall in
+                if !isOpen {
+                    holds(tall)
+                }
+            }
+        ) {
+            if isOpen {
+                SchoolPagePanel(days: days, pages: pages)
+            } else {
+                content
+            }
+        }
+        .onAppear {
+            days.panel(isShown: true)
+        }
+        .onDisappear {
+            days.panel(isShown: false)
+        }
+    }
+}
+
+private struct FloatingPanel<Content: View>: View {
     let floating: FloatingPlace
     let kept: KeptScroll
     /// Whether the panel may be let down; false for a page whose map is framed by the panel.
@@ -141,8 +221,8 @@ struct GlassPanel<Content: View>: View {
     init(
         floating: FloatingPlace,
         kept: KeptScroll,
-        moves: Bool = true,
-        holds: @escaping (CGFloat) -> Void = { _ in },
+        moves: Bool,
+        holds: @escaping (CGFloat) -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.floating = floating

@@ -47,8 +47,13 @@
 // request.
 //
 // A tap on a school's light or dot opens its card over the map (Map/MapCardView.swift), which offers
-// what Search does: the home school, which goes on to My School, or a saved one. One that could mean
-// several schools zooms the map in toward them and opens none (SnowlightCore's MapTap).
+// what a school's page does: the home school, which goes on to My School, or a saved one. One that could
+// mean several schools zooms the map in toward them and opens none (SnowlightCore's MapTap).
+//
+// Any school's whole page (lead ruling R39) opens over the tabs in the system's sheet, or on the open
+// iPhone Duo in the panel shown, and changes no saved school and no tab (Schools/SchoolDays.swift). A tap
+// on a saved school's row, in the Map tab's sheet and in Settings, on a school found in Search, and on a
+// card's words opens it; for the home school each opens My School, whose page that is.
 //
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
@@ -166,7 +171,10 @@ public struct RootView: View {
                 noteFront()
             }
             // Another page: the map behind the panels stands where that one has it, not where a tap on the
-            // last one had zoomed it in to.
+            // last one had zoomed it in to; and an open school's page is left with the tab.
+            .onChange(of: selection, initial: true) {
+                days.show(selection)
+            }
             .onChange(of: selection) {
                 countryMap?.standAgain()
                 if selection != ScreenID.mySchool {
@@ -376,8 +384,12 @@ public struct RootView: View {
         #endif
     }
 
-    /// Tells the live school which school to show.
+    /// Tells the live school which school to show, and the saved schools' days which there are.
     private func showSchool() {
+        days.heard = { word in
+            schools.hear(word)
+        }
+        days.see(schools.chosen)
         live.seek(schools.chosen.lost)
         live.show(RootView.readsLive ? schools.chosen.home : nil)
         showCountry()
@@ -483,21 +495,58 @@ public struct RootView: View {
                     schools: schools.chosen,
                     country: countryMap,
                     live: countryLive,
-                    makeHome: { row in
-                        makeHome(row)
-                    },
-                    save: { row in
-                        schools.add(row)
+                    open: { row in
+                        openPage(row.school, row: row)
                     }
                 )
             }
         }
     }
 
-    /// A school offered by Search, or by its card on the map, is made the home school. Its day is what
-    /// was asked for, as after Pick's Continue; the search itself would show no change for a school
-    /// already saved.
+    /// The saved schools' days, and the page of any school; on a launch of the picture tour, its own.
+    private var days: SchoolDays {
+        #if DEBUG
+        if let own = Tour.days {
+            return own
+        }
+        #endif
+        return maps.days
+    }
+
+    /// Opens a school's page; the home school's is My School.
+    private func openPage(_ school: HomeSchool, row: PickRow? = nil) {
+        if school == schools.chosen.home && !schools.chosen.allLost {
+            days.close()
+            selection = ScreenID.mySchool
+        } else {
+            days.open(school, row: row)
+        }
+    }
+
+    /// What opens a school's page, and what the page asks for.
+    private var pagesOfSchools: SchoolPages {
+        SchoolPages(
+            days: days,
+            open: { school in
+                openPage(school)
+            },
+            openHome: {
+                days.close()
+                selection = ScreenID.mySchool
+            },
+            makeHome: { row in
+                makeHome(row)
+            },
+            save: { row in
+                schools.add(row)
+            }
+        )
+    }
+
+    /// A school offered by its page, or by its card on the map, is made the home school. Its day is what
+    /// was asked for, as after Pick's Continue; the page itself would show no change.
     private func makeHome(_ row: PickRow) {
+        days.close()
         schools.choose(row)
         if isOpen {
             maps.expect(row)
@@ -505,8 +554,9 @@ public struct RootView: View {
         selection = ScreenID.mySchool
     }
 
-    /// What the card of a school tapped on a map needs (Map/MapCardView.swift).
-    private func cardDesk(makeHome: @escaping (PickRow) -> Void) -> MapCardDesk {
+    /// What the card of a school tapped on a map needs (Map/MapCardView.swift); on the tabs, a tap on its
+    /// words opens the school's page.
+    private func cardDesk(opensPage: Bool = false, makeHome: @escaping (PickRow) -> Void) -> MapCardDesk {
         MapCardDesk(
             cards: cards,
             schools: schools.chosen,
@@ -516,7 +566,8 @@ public struct RootView: View {
             makeHome: makeHome,
             save: { row in
                 schools.add(row)
-            }
+            },
+            openPage: opensPage ? { row in openPage(row.school, row: row) } : nil
         )
     }
 
@@ -530,11 +581,11 @@ public struct RootView: View {
         return maps.cards
     }
 
-    /// What the rows of the saved schools ask for: Settings', and the Map tab's on the open Duo.
+    /// What the rows of the saved schools in Settings ask for.
     private var savedActions: SavedSchoolsActions {
         SavedSchoolsActions(
-            makeHome: { school in
-                schools.makeHome(school)
+            open: { school in
+                openPage(school)
             },
             remove: { school in
                 schools.remove(school)
@@ -552,6 +603,8 @@ public struct RootView: View {
     /// compiler reads each on its own.
     private var shell: some View {
         tabs
+        .modifier(SchoolPageCover(days: days, pages: pagesOfSchools))
+        .environment(\.schoolPages, pagesOfSchools)
         .tint(Color.token(.ink))
         // Every screen reads the Outside screen layout from here (Layout/SideControls.swift).
         .environment(\.outsideScreen, outsideScreen)
@@ -559,7 +612,7 @@ public struct RootView: View {
         .environment(\.mapBehind, schoolMap)
         .environment(\.mapKnowsSchool, schoolMap == nil || knowsPlace)
         // The card of a school tapped on a map, on the Map tab and behind the open Duo's panels.
-        .environment(\.mapCardDesk, cardDesk { row in
+        .environment(\.mapCardDesk, cardDesk(opensPage: true) { row in
             makeHome(row)
         })
         #if DEBUG
@@ -577,7 +630,7 @@ public struct RootView: View {
     @ViewBuilder private var mapPage: some View {
         #if DEBUG
         if let host = mapHost {
-            MapScreen(host: host, live: Tour.mapLights)
+            mapScreen(host, live: Tour.mapLights)
         } else {
             liveMap
         }
@@ -588,13 +641,30 @@ public struct RootView: View {
 
     @ViewBuilder private var liveMap: some View {
         if let host = maps.tab {
-            MapScreen(host: host, live: maps.live, saved: model.settings.savedSchools, schools: savedActions)
+            mapScreen(host, live: maps.live)
         } else if RootView.readsLive && schools.chosen.home != nil {
             Color.token(.mapBg)
                 .ignoresSafeArea()
         } else {
             EmptyTab(model: model.map)
         }
+    }
+
+    private func mapScreen(_ host: MapHost, live: MapLive?) -> some View {
+        MapScreen(
+            host: host,
+            live: live,
+            days: days,
+            open: { school in
+                openPage(school)
+            },
+            add: {
+                selection = ScreenID.search
+            }
+        )
+        #if DEBUG
+        .modifier(TourFreeFoot())
+        #endif
     }
 
     /// A tab's label: its name from the model, and its glyph: the filled one while the

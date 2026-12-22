@@ -20,8 +20,13 @@
 // (Map/MapCardView.swift, Map/MapCards.swift): never taller than the room under the round buttons,
 // whose foot this page measures.
 //
-// On the open iPhone Duo, whose window is wide enough for a panel to float over the map, the saved
-// schools stand in one at the left (duo/html/land-map-light.html). It takes that part of the
+// From two saved schools on, their days stand in a sheet at the map's foot, with the key on its top edge
+// (Schools/MapSheet.swift; premium/d3t/map-light.html). The map's own room ends at the sheet's higher
+// place, whichever it is at, and the drawing has no fade at the foot there. A card takes the sheet's place
+// while it is open, as it takes the key's.
+//
+// On the open iPhone Duo, whose window is wide enough for a panel to float over the map, the same
+// schools stand in one at the left instead (duo/html/land-map-light.html). It takes that part of the
 // window from the map's room: the map opens, and the pill and the key stand, in what is left
 // between the panel and the system's side controls; and the drawing's fades are left out there.
 
@@ -33,21 +38,26 @@ struct MapScreen: View {
     let host: MapHost
     /// What the live files put on the map; nil on a tour launch that shows the bare map.
     let live: MapLive?
-    /// The saved schools and what their rows ask for, for the panel of a wide window; nil on a
-    /// tour launch and with no school picked.
-    var saved: SavedSchoolsSection? = nil
-    var schools: SavedSchoolsActions? = nil
+    /// The saved schools and their days, for the sheet and the panel of a wide window.
+    @ObservedObject var days: SchoolDays
+    /// Opens a school's page, or My School for the home school; and "Add a school".
+    let open: (HomeSchool) -> Void
+    let add: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The safe area, in the window's points: measured by a view that keeps to it.
     @State private var safe = CGRect.zero
     /// The window, in points: measured by a view that fills it.
     @State private var window = CGSize.zero
-    /// How far the panel's list is scrolled.
+    /// How far the list of the panel, or of the sheet, is scrolled.
     @State private var kept = KeptScroll()
+    /// The heights of the sheet's title and of a row, as drawn; they grow with the text.
+    @ScaledMetric(relativeTo: .largeTitle) private var head: CGFloat = CGFloat(MapSheetPlace.head)
+    @ScaledMetric(relativeTo: .headline) private var row: CGFloat = CGFloat(MapSheetPlace.row)
     /// The foot of the round buttons, from the window's top, once they are laid out.
     @State private var buttonsFoot: CGFloat = 0
 
@@ -84,9 +94,25 @@ struct MapScreen: View {
             if let live = live {
                 controls(live)
             }
-            if let place = floating, let saved = saved, let schools = schools {
+            if let live = live, let saved = days.days, let place = sheet {
+                UnderMapCard(page: MapHost.Place.tab) {
+                    MapSheet(
+                        days: saved,
+                        place: place,
+                        window: window,
+                        insets: insets,
+                        key: live.key,
+                        kept: kept,
+                        open: open,
+                        add: add
+                    )
+                }
+                .ignoresSafeArea()
+            }
+            if let place = floating, let saved = days.days {
                 GlassPanel(floating: place, kept: kept) {
-                    SavedSchoolsList(section: saved, actions: schools, asPage: true)
+                    SavedDaysColumn(days: saved, open: open, add: add)
+                        .padding(.horizontal, CGFloat(Bands.length(Band.marginBottomBar)))
                         .padding(.bottom, CGFloat(FloatingPlace.foot))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -104,18 +130,49 @@ struct MapScreen: View {
                 .ignoresSafeArea()
             }
         }
-        // The panel comes and goes with the window and with the schools: the map's room with it.
+        // The panel and the sheet come and go with the window and with the schools: the map's room with
+        // them.
         .onChange(of: floating) {
             report()
+        }
+        .onChange(of: sheet, initial: true) {
+            report()
+            #if DEBUG
+            Tour.noteMapSheet(sheet)
+            #endif
         }
     }
 
     /// The panel's place, where the window is wide enough for one and there is something in it.
     private var floating: FloatingPlace? {
-        if saved == nil || schools == nil || safe.width <= 0 || window.width <= 0 {
+        if days.days == nil || safe.width <= 0 || window.width <= 0 {
             return nil
         }
         return floatingPanel(sizeClass: sizeClass, window: window, insets: insets)?.floating
+    }
+
+    /// Whether the saved schools are in a sheet at the map's foot, which then has the key.
+    private var hasSheet: Bool {
+        live != nil && floating == nil && days.days?.hasSheet == true
+    }
+
+    /// The sheet's place, once the window and the buttons are measured.
+    private var sheet: MapSheetPlace? {
+        guard hasSheet, let saved = days.days, safe.width > 0, window.width > 0, buttonsFoot > 0 else {
+            return nil
+        }
+        let widthClass: WidthClass = sizeClass == .regular ? WidthClass.regular : WidthClass.compact
+        return mapSheetPlace(
+            shape: panelShape(outsideScreen: outsideScreen, widthClass: widthClass),
+            windowWidth: Double(window.width),
+            windowHeight: Double(window.height),
+            bottom: Double(insets.bottom),
+            trailing: Double(insets.trailing),
+            rows: saved.rows.count,
+            head: Double(head),
+            row: Double(row),
+            buttonsFoot: Double(buttonsFoot)
+        )
     }
 
     /// Where a card stands, once the window and the buttons are measured.
@@ -153,9 +210,11 @@ struct MapScreen: View {
             LinearGradient(colors: [ground, none], startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
                 .frame(height: CGFloat(MapBands.length(MapBand.topFade)))
             Spacer(minLength: 0)
-            LinearGradient(colors: [none, ground], startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
-                .frame(height: CGFloat(MapBands.length(MapBand.bottomFade)))
-                .opacity(colorScheme == ColorScheme.dark ? MapBands.bottomFadeDark : 1)
+            if !hasSheet {
+                LinearGradient(colors: [none, ground], startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
+                    .frame(height: CGFloat(MapBands.length(MapBand.bottomFade)))
+                    .opacity(colorScheme == ColorScheme.dark ? MapBands.bottomFadeDark : 1)
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -199,8 +258,10 @@ struct MapScreen: View {
             }
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                UnderMapCard(page: MapHost.Place.tab) {
-                    MapKey(key: live.key)
+                if !hasSheet {
+                    UnderMapCard(page: MapHost.Place.tab) {
+                        MapKey(key: live.key)
+                    }
                 }
             }
             .padding(.horizontal, edge)
@@ -223,7 +284,7 @@ struct MapScreen: View {
                 height: Double(window.height),
                 top: Double(insets.top),
                 leading: floating?.end ?? Double(insets.leading),
-                bottom: Double(insets.bottom),
+                bottom: sheet.map { place in Double(window.height) - place.mapFoot } ?? Double(insets.bottom),
                 trailing: Double(insets.trailing)
             )
         )

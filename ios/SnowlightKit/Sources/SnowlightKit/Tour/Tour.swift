@@ -41,9 +41,12 @@
 //                                 or first, as the app first opens, with nothing typed
 //                                 (TourPick.swift); no other tour launch shows it, but
 //                                 -tour.schools none
-//     -tour.schools <state>       schools saved in a store of the tour's own, none, two or lost, and
-//                                 Pick and Search over the made-up list (TourSchools.swift): the
-//                                 UI tests on them, and one picture of Settings
+//     -tour.schools <state>       schools saved in a store of the tour's own, none, two, lost, five or
+//                                 storm, and Pick and Search over the made-up list
+//                                 (TourSchools.swift): the UI tests on them, one picture of Settings,
+//                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
+//     -tour.page <fixture>        the page of any school open over the screen named, from a My School
+//                                 fixture (TourDays.swift)
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
 //                                 and the schools found (TourPick.swift)
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
@@ -744,6 +747,11 @@ enum Tour {
             note("the picture " + plan.name + " shows no screen of the shell, so it has no words")
             return
         }
+        // The page of a school open over the screen (-tour.page, TourDays.swift): the model it draws.
+        if let lines = MainActor.assumeIsolated({ Tour.pageLines }) {
+            Tour.write(lines, for: plan)
+            return
+        }
         // The Pick screen (-tour.pick, TourPick.swift): the model it draws.
         if Tour.showsPick {
             Tour.write(shownTexts(in: PickModel(Tour.pickState)).map { $0.drawnString }, for: plan)
@@ -1084,6 +1092,8 @@ enum Tour {
         if let live = Tour.mapLights {
             lines += shownTexts(in: live).map { $0.drawnString }
         }
+        // The saved schools' days, in the sheet over it or the panel.
+        lines += MainActor.assumeIsolated { Tour.dayLines }
         // The open card's, and what it offers.
         lines += MainActor.assumeIsolated { Tour.cardLines }
         if let model = mapModel {

@@ -5,21 +5,21 @@
 //
 // The rows are the system's own list, so that they move and go as in every other app: held and
 // dragged, a school changes its place, and the first is the home school; swiped, it offers the
-// system's own Delete. A tap makes a school the home school, for a hand or a VoiceOver user that
-// cannot drag. "Add a school" opens the search tab. A school the site's directory no longer has keeps
-// its place and says so; a tap has it looked for again, and a tap on the home school after it puts
-// that one first.
+// system's own Delete. A tap opens the school's page (Schools/SchoolPageSheet.swift), or My School for
+// the home school, and changes no school (lead ruling R39); the page has the button that makes it the home
+// school, for a hand or a VoiceOver user that cannot drag. "Add a school" opens the search tab. A school
+// the site's directory no longer has keeps its place and says so; a tap has it looked for again.
 //
-// On the open iPhone Duo the Map tab shows the same section in a short panel over the map
-// (duo/html/land-map-light.html), its heading then the panel's own title. The drawing's status and
-// weather of each school are left out there: the app reads the home school's day alone.
+// The schools' days are not here, as the drawing has none: the Map tab's sheet lists the same schools with
+// them (Schools/SavedDaysList.swift).
 
 import SnowlightCore
 import SwiftUI
 
 /// What the section's rows ask for.
 struct SavedSchoolsActions {
-    let makeHome: (HomeSchool) -> Void
+    /// Opens a school's page, or My School for the home school.
+    let open: (HomeSchool) -> Void
     let remove: (HomeSchool) -> Void
     let move: (IndexSet, Int) -> Void
     /// "Add a school".
@@ -29,8 +29,6 @@ struct SavedSchoolsActions {
 struct SavedSchoolsList: View {
     let section: SavedSchoolsSection
     let actions: SavedSchoolsActions
-    /// True where the section is a panel of its own: its heading is then the panel's title.
-    var asPage: Bool = false
 
     @Environment(\.onGlass) private var onGlass
 
@@ -50,8 +48,7 @@ struct SavedSchoolsList: View {
             List {
                 ForEach(section.rows, id: \.school) { row in
                     Button {
-                        // The home school too: it may stand after one that is no longer listed.
-                        actions.makeHome(row.school)
+                        actions.open(row.school)
                     } label: {
                         SavedSchoolLabel(row: row)
                             .frame(height: rowHeight)
@@ -84,54 +81,33 @@ struct SavedSchoolsList: View {
             .environment(\.defaultMinListRowHeight, 1)
             .frame(height: rowHeight * CGFloat(section.rows.count))
             if let title = section.add {
-                addRow(title)
+                AddSchoolRow(title: title, left: section.left, height: 52, add: actions.add)
                     .padding(.horizontal, 20)
             }
         }
     }
 
-    @ViewBuilder private var heading: some View {
-        if asPage {
-            // On one line, as drawn; the count goes under the title where the text is too large for it.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    pageTitle
-                    Spacer(minLength: 12)
-                    pageCount
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    pageTitle
-                    pageCount
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+    private var heading: some View {
+        SectionHeading(title: section.heading, aside: section.aside)
             .padding(.horizontal, 20)
-            .padding(.top, CGFloat(Bands.length(Band.contentTop)))
-            .padding(.bottom, 8)
-        } else {
-            SectionHeading(title: section.heading, aside: section.aside)
-                .padding(.horizontal, 20)
-                .padding(.top, 13)
-                .padding(.bottom, 2)
-        }
+            .padding(.top, 13)
+            .padding(.bottom, 2)
     }
+}
 
-    private var pageTitle: some View {
-        ShownLabel(section.heading)
-            .typeStyle(.titlePage)
-            .foregroundStyle(Color.token(.ink))
-            .accessibilityAddTraits(.isHeader)
-    }
+/// "Add a school" and how many more there is room for, under a list of the saved schools.
+struct AddSchoolRow: View {
+    let title: ShownText
+    let left: ShownText?
+    /// The row's least height, as its list's drawing has it.
+    let height: CGFloat
+    let add: () -> Void
 
-    private var pageCount: some View {
-        ShownLabel(section.aside)
-            .typeStyle(.meta)
-            .foregroundStyle(Color.token(.ink2))
-    }
+    @Environment(\.onGlass) private var onGlass
 
-    private func addRow(_ title: ShownText) -> some View {
+    var body: some View {
         Button {
-            actions.add()
+            add()
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 SymbolName.plus.image
@@ -147,7 +123,7 @@ struct SavedSchoolsList: View {
                     ShownLabel(title)
                         .typeStyle(.textStrong)
                 } value: {
-                    if let left = section.left {
+                    if let left = left {
                         ShownLabel(left)
                             .typeStyle(.meta)
                             .foregroundStyle(Color.token(.ink3))
@@ -155,7 +131,7 @@ struct SavedSchoolsList: View {
                 }
             }
             .foregroundStyle(Color.token(.ink))
-            .frame(minHeight: 52)
+            .frame(minHeight: height)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

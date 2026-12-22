@@ -5,6 +5,7 @@
 //     -tour.schools two    two are saved, the first of them the home school
 //     -tour.schools lost   the same two, the first of which the directory no longer has
 //     -tour.schools five   those two and three more, the most that can be saved
+//     -tour.schools storm  three of the made-up storm's own schools, whose days are known (TourDays.swift)
 //
 // The screens work as on any launch, and only what they stand on is made up: the schools are kept
 // in a settings store of the tour's own, emptied and filled again at each launch, so the app's
@@ -35,6 +36,11 @@ enum TourSchools {
         TourSchools.store.map { store in ChosenSchools.kept(in: store) }
     }
 
+    /// Whether the schools saved are the storm's.
+    static var isStorm: Bool {
+        TourSchools.store != nil && UserDefaults.standard.string(forKey: "tour.schools") == "storm"
+    }
+
     private static var bytes: Data? {
         TourFixtures.bytes(named: "tour-search.bin")
     }
@@ -43,7 +49,7 @@ enum TourSchools {
         guard let plan = TourPlan.ofThisLaunch, let state = UserDefaults.standard.string(forKey: "tour.schools") else {
             return nil
         }
-        guard state == "none" || state == "two" || state == "lost" || state == "five" else {
+        guard state == "none" || state == "two" || state == "lost" || state == "five" || state == "storm" else {
             Tour.note("there is no tour schools state named " + state)
             return nil
         }
@@ -53,7 +59,14 @@ enum TourSchools {
             return nil
         }
         store.removePersistentDomain(forName: suite)
-        if state != "none" {
+        if state == "storm" {
+            var schools = ChosenSchools.kept(in: store)
+            for one in Tour.stormSchools {
+                schools.add(one.row.school)
+                schools.learn(one.row)
+            }
+            schools.keep(in: store)
+        } else if state != "none" {
             var schools = ChosenSchools.kept(in: store)
             var asked: [(typed: String, first: Int)] = [(typed: "brackenfell", first: 2)]
             if state == "five" {
