@@ -307,6 +307,7 @@ const INSTALL_FORMS = [
   [/(?<![A-Za-z0-9_])UN[A-Za-z]*Trigger(?![A-Za-z0-9_])/, /UNTimeIntervalNotificationTrigger\(timeInterval: wait, repeats: false\)/, 'one notice that does not repeat (UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false))'],
   [/(?<![A-Za-z0-9_])giveNoticeWords(?![A-Za-z0-9_])/, /giveNoticeWords\(to: content, from: InstallEnd\.notice\)/, "the notice's one line (giveNoticeWords(to: content, from: InstallEnd.notice))"],
   [/(?<![A-Za-z0-9_])UNNotificationRequest\s*\(/, /UNNotificationRequest\(identifier: ThisInstall\.notice, content: content, trigger: due\)/, 'one request, by the one name (UNNotificationRequest(identifier: ThisInstall.notice, content: content, trigger: due))'],
+  [/(?<![A-Za-z0-9_])remove(?:All)?Delivered[A-Za-z]*/, /if end\?\.remindsIn\(ThisInstall\.clock\(\)\) != nil \{\s*notices\.removeDeliveredNotifications\(withIdentifiers: \[ThisInstall\.notice\]\)\s*\}/, "a notice already shown taken away only while this copy's own is still to come (if end?.remindsIn(ThisInstall.clock()) != nil { notices.removeDeliveredNotifications(withIdentifiers: [ThisInstall.notice]) })"],
 ];
 /** Every literal it may hold: the profile's name, its ending, and the notice's own name. */
 const THIS_INSTALL_WORDS = new Set(['embedded', 'mobileprovision', 'install.end']);
@@ -3484,9 +3485,8 @@ const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
-/** Shell/Shown.swift, with the one share sheet. */
+/** Shell/Shown.swift, with the one share sheet and the one notice's words. */
 const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\n';
-/** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
 /** The clean files of the widget's proof. */
 const WIDGET_SWIFT_CLEAN = 'import SwiftUI\nimport WidgetKit\n\n@main\nstruct SnowlightWidget: Widget {\n    var body: some WidgetConfiguration {\n        StaticConfiguration(kind: "snowlight.proof", provider: NameProvider()) { _ in\n            Text(verbatim: "Snowlight")\n        }\n        .supportedFamilies([.accessoryRectangular])\n    }\n}\nlet entry = NameEntry(date: Date.distantPast)\n';
 const WIDGET_GROUP_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n\t</array>\n</dict>\n</plist>\n';
@@ -3495,6 +3495,7 @@ const WIDGET_PROJECT_CLEAN = `# the proof\n${PROOF_APP_LINES.join('\n')}\n    ty
 const THIS_INSTALL_CLEAN = [
   'import Combine', 'import Foundation', 'import SnowlightCore', 'import UserNotifications', '@MainActor', 'final class ThisInstall: ObservableObject {',
   '    static let shared = ThisInstall()', '    private static let notice = "install.end"', '    private var notices: UNUserNotificationCenter {', '        UNUserNotificationCenter.current()', '    }',
+  '    func look() {', '        if end?.remindsIn(ThisInstall.clock()) != nil {', '            notices.removeDeliveredNotifications(withIdentifiers: [ThisInstall.notice])', '        }', '    }',
   '    func remind() {', '        Task {', '            if isSet {', '                notices.removePendingNotificationRequests(withIdentifiers: [ThisInstall.notice])', '            } else if await isAllowed() {', '                await setNotice()', '            }', '        }', '    }',
   '    private func isAllowed() async -> Bool {', '        let allowed: Bool? = try? await notices.requestAuthorization(options: [.alert, .sound])', '        return allowed == true', '    }',
   '    private func setNotice() async {', '        let content = UNMutableNotificationContent()', '        giveNoticeWords(to: content, from: InstallEnd.notice)', '        content.sound = UNNotificationSound.default', '        let due = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)', '        let request = UNNotificationRequest(identifier: ThisInstall.notice, content: content, trigger: due)', '        try? await notices.add(request)', '    }',
@@ -3504,6 +3505,7 @@ const THIS_INSTALL_CLEAN = [
 /** The clean file that makes the addresses of the site's two pages, and the site's own list of its pages. */
 const SITE_PAGES_CLEAN = 'import Foundation\nprivate let sitePageAsked = "https://snowlightmap.com/?"\npublic enum SitePage {\n    case how\n    case privacy\n    public var address: URL? {\n        return URL(string: sitePageAsked + name)\n    }\n    private var name: String {\n        switch self {\n        case .how:\n            return "how"\n        case .privacy:\n            return "privacy"\n        }\n    }\n}\n';
 const LEGAL_TS_CLEAN = "const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how'];\n";
+/** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
 const SETTINGS_CLEAN = 'import Foundation\nimport UIKit\nenum PhoneSettings {\n    @MainActor static var page: URL? {\n        URL(string: UIApplication.openSettingsURLString)\n    }\n}\n';
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
 const LOCATION_CLEAN = [
@@ -4156,6 +4158,8 @@ for (const [name, old, made, says] of [
   ['a notice for a clock time every day', '        let request =', '        let other = UNCalendarNotificationTrigger(dateMatching: parts, repeats: true)\n        let request =', 'UNCalendarNotificationTrigger outside its one form'],
   ['other words in the notice', 'InstallEnd.notice)', 'closed)', "the notice's one line"],
   ['the question asked with no tap', '    static let shared = ThisInstall()\n', '    static let shared = ThisInstall()\n    init() {\n        Task { _ = await isAllowed() }\n    }\n', 'that question asked by the button alone'],
+  ['a notice shown for this very copy taken away', 'if end?.remindsIn(ThisInstall.clock()) != nil {', 'if end != nil {', 'a notice already shown taken away only while'],
+  ['every notice the phone has shown taken away', 'notices.removeDeliveredNotifications(withIdentifiers: [ThisInstall.notice])', 'notices.removeAllDeliveredNotifications()', 'removeAllDelivered'],
   ['a notice that breaks through a Focus', '[.alert, .sound]', '[.alert, .sound, .criticalAlert]', 'the one question iOS asks'],
 ]) {
   SAMPLES.push({ name: `${name}, in Shell/ThisInstall.swift`, rules: ['phone.install'], says, files: [[THIS_INSTALL, install(old, made)]] });

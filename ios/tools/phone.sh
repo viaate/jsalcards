@@ -158,8 +158,12 @@ UNLOCK="Unlock the iPhone and keep it unlocked while this runs, then run this ag
 BUSY="Keep the iPhone plugged in and unlocked and wait about 5 minutes while the Mac gets it ready, then run this again."
 TRUST_DEVELOPER="On the iPhone, open Settings > General > VPN & Device Management, tap your Apple Account under Developer App, tap Trust and Trust again"
 UPDATE_XCODE="open the App Store on the Mac, click Updates and update Xcode, open it once, then run this again."
+# The words of a log that say Xcode cannot use the Apple Account in it: only the owner can help.
+ACCOUNT_WORDS='No Accounts|No account for team|session has expired|account.*expired|login details for account|sign in with your Apple'
+# The words of a log that say the Mac did not get through to Apple.
+NETWORK_WORDS='communication with Apple|network connection|Internet connection|request timed out|could not connect to the server|server with the specified hostname'
 # The words of a build's log that say no profile could be had for the app, so an older one may do.
-PROFILE_WORDS='No Accounts|No account for team|session has expired|account.*expired|sign in with your Apple|provisioning profile|No profiles for|communication with Apple|network connection|request timed out'
+PROFILE_WORDS="$ACCOUNT_WORDS|$NETWORK_WORDS|provisioning profile|No profiles for"
 # The words of a log that say this Mac's key could not be used, whatever is signed with it.
 KEYCHAIN_WORDS='errSecInternalComponent|User interaction is not allowed|keychain is locked|unable to access the keychain'
 # The words of a log that say the phone was locked, or that its developer is not trusted yet.
@@ -319,7 +323,7 @@ explain() {
   fi
   # A team missing for the app itself; one missing for another target (a package's bundle)
   # is not the owner's to fix, and falls through to the lines for the lead.
-  if grep -qiE 'No Accounts|No account for team|Signing for "Snowlight" requires a development team|sign in with your Apple (ID|Account)|session has expired|account.*expired' "$log"; then
+  if grep -qiE "$ACCOUNT_WORDS|Signing for \"Snowlight\" requires a development team" "$log"; then
     stop "$SIGN_IN"
   fi
   if grep -qiE "$KEYCHAIN_WORDS" "$log"; then
@@ -780,26 +784,47 @@ fresh_profile() {
 
 # --- Build, install, start -------------------------------------------------------------------
 
-# The day the install stops opening: the end of the profile Xcode put in the app, in the
-# Mac's own time, or empty when it cannot be read; and whether that is a new profile's, 6 days off
-# or more (a new one has 7).
-EXPIRES=""
-FRESH=1
-expiry() {
-  local app=$1 profile="" end="" secs=""
+# profile_end <app or extension>: the end of the profile Xcode put in it, in seconds, into END_AT;
+# empty where it cannot be read, and in a dry run.
+END_AT=""
+profile_end() {
+  local profile="" end=""
+  END_AT=""
   private
   profile="$PRIVATE/profile.plist"
-  EXPIRES=""
-  FRESH=1
-  if logged "$WORK/profile.txt" security cms -D -i "$app/embedded.mobileprovision" -o "$profile"; then
+  if logged "$WORK/profile.txt" security cms -D -i "$1/embedded.mobileprovision" -o "$profile"; then
     end=$(ask '<the day its profile ends>' plutil -extract ExpirationDate raw -o - "$profile" || true)
   fi
   if [ "$DRY" = 1 ]; then return 0; fi
   rm -f "$profile"
-  secs=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%SZ' "$end" '+%s' 2>/dev/null || true)
-  if [ -n "$secs" ]; then
-    EXPIRES=$(date -r "$secs" '+%A %B %e at %H:%M' 2>/dev/null | tr -s ' ' || true)
-    if [ $((secs - $(date '+%s'))) -lt $((6 * 86400)) ]; then FRESH=0; fi
+  END_AT=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%SZ' "$end" '+%s' 2>/dev/null || true)
+}
+
+# day_said <seconds>: that moment in the Mac's own time, as the owner reads it.
+day_said() { date -r "$1" '+%A %B %e at %H:%M' 2>/dev/null | tr -s ' ' || true; }
+
+# The day the install stops opening: the end of the profile Xcode put in the app, in the
+# Mac's own time, or empty when it cannot be read; and whether that is a new profile's, 6 days off
+# or more (a new one has 7). The widget's proof has a profile of its own, which Xcode may have had
+# before: WIDGET_EXPIRES is its end where that is over an hour before the app's, else empty.
+EXPIRES=""
+FRESH=1
+WIDGET_EXPIRES=""
+expiry() {
+  local app_end="" appex="$1/PlugIns/SnowlightWidget.appex"
+  EXPIRES=""
+  FRESH=1
+  WIDGET_EXPIRES=""
+  profile_end "$1"
+  app_end=$END_AT
+  if [ -n "$app_end" ]; then
+    EXPIRES=$(day_said "$app_end")
+    if [ $((app_end - $(date '+%s'))) -lt $((6 * 86400)) ]; then FRESH=0; fi
+  fi
+  case "$1" in */dd-widget/*) ;; *) return 0 ;; esac
+  profile_end "$appex"
+  if [ -n "$app_end" ] && [ -n "$END_AT" ] && [ $((app_end - END_AT)) -gt 3600 ]; then
+    WIDGET_EXPIRES=$(day_said "$END_AT")
   fi
 }
 
@@ -833,7 +858,14 @@ with_widget() {
   fi
   if ! build_app "$log"; then
     if grep -qiE "$KEYCHAIN_WORDS" "$log"; then explain "$log"; fi
-    WHY="Xcode did not build or sign it ($log)"
+    # An account or a line that is not there says nothing of what Apple would answer.
+    if grep -qiE "$ACCOUNT_WORDS" "$log"; then
+      WHY="Apple was not asked, because Xcode could not use the Apple Account in it, so whether Apple signs it is still not known ($log)"
+    elif grep -qiE "$NETWORK_WORDS" "$log"; then
+      WHY="Apple was not asked, because the Mac did not get through to Apple, so whether Apple signs it is still not known ($log)"
+    else
+      WHY="Xcode did not build or sign it ($log)"
+    fi
     grep -iE 'error:' "$log" | sort -u | head -4 | redact || true
     return 1
   fi
@@ -876,6 +908,20 @@ with_widget() {
 
 # FORM: which of the two forms is on the phone, the one plain line that says so.
 FORM=""
+# OLD_PROFILE: empty, or, where Xcode got no new profile and the app was built with the one it had, why
+# and what to do about it, which the ending says last.
+OLD_PROFILE=""
+
+# why_old <log>: OLD_PROFILE from the log of the build that got no new profile.
+why_old() {
+  if grep -qiE "$ACCOUNT_WORDS" "$1"; then
+    OLD_PROFILE="Xcode could not use the Apple Account in it. Until that is put right, no run can move the day. $SIGN_IN"
+  elif grep -qiE "$NETWORK_WORDS" "$1"; then
+    OLD_PROFILE="the Mac did not get through to Apple. When the Mac is online, run this again."
+  else
+    OLD_PROFILE="the reason is in $(hide "$1") on the Mac: its lines that say error are above. Ask the lead before that day."
+  fi
+}
 
 # build_install: this app's cached profile moved aside; the app with the widget's proof tried; and
 # where that did not come to the phone, the app alone: the build for the phone, the pin, the
@@ -908,11 +954,16 @@ build_install() {
   fi
   if ! build_app "$WORK/build.log"; then
     # No new profile could be had (Apple not reached, the account's session over). The one that was
-    # moved aside may have days left: the new version of the app goes on the phone with it.
-    if [ -z "$MOVED" ] || ! grep -qiE "$PROFILE_WORDS" "$WORK/build.log"; then explain "$WORK/build.log"; fi
+    # moved aside may have days left: the new version of the app goes on the phone with it. The log of
+    # the first build says why, so the second has a log of its own. (A log of codesign names the profile
+    # it signs with: a key it could not use is no missing profile.)
+    if [ -z "$MOVED" ] || grep -qiE "$KEYCHAIN_WORDS" "$WORK/build.log" || ! grep -qiE "$PROFILE_WORDS" "$WORK/build.log"; then explain "$WORK/build.log"; fi
+    why_old "$WORK/build.log"
+    case "$WHY" in "Xcode did not build"*) FORM="$FORM The app alone got no new profile either, so this is no answer on the widget." ;; esac
+    grep -iE 'error:' "$WORK/build.log" | sort -u | head -4 | redact || true
     put_back
     say "Xcode got no new profile: the one moved aside is back in its place, and the app is built with it."
-    if ! build_app "$WORK/build.log"; then explain "$WORK/build.log"; fi
+    if ! build_app "$WORK/build-old-profile.log"; then explain "$WORK/build-old-profile.log"; fi
   fi
   if ! logged "$WORK/pin.txt" pin_check "$PACKAGES"; then
     sed 's/^::error:://' "$WORK/pin.txt" | while IFS= read -r line; do printf '%s\n' "$(hide "$line")"; done
@@ -931,13 +982,22 @@ build_install() {
   INSTALLED=1
 }
 
-# ending: which form is on the phone, the day the install stops opening, and how it is renewed.
+# ending: which form is on the phone, the day the install stops opening, and how it is renewed; or,
+# last, why this run could not renew it and what to do.
 ending() {
   say "$FORM"
   if [ -n "$EXPIRES" ]; then
     say "a free Apple Account's install stops opening when its profile ends: $EXPIRES (this Mac's time)."
   else
     say "a free Apple Account's install stops opening 7 days after Xcode made its profile (its end could not be read from the app)."
+  fi
+  if [ -n "$WIDGET_EXPIRES" ]; then
+    say "the widget has a profile of its own, which ends before the app's: $WIDGET_EXPIRES. The widget may stop then."
+  fi
+  if [ -n "$OLD_PROFILE" ]; then
+    if [ "$FRESH" = 0 ]; then say "this run did NOT move that day: the app is signed with the profile Xcode already had."; fi
+    say "Xcode got no new profile when it asked: $OLD_PROFILE"
+    return 0
   fi
   if [ "$FRESH" = 0 ]; then
     say "that is less than 7 days off: Xcode signed with a profile it already had. Run this again before that day."
@@ -958,7 +1018,7 @@ not_started() {
     explain "$1"
   fi
   ending
-  printf '\nphone: installed, not started. %s\n' "$sentence"
+  printf '\nphone: installed, not started. %s Opening it once also moves the reminder to the day of this install, if you set one in Settings.\n' "$sentence"
   exit 3
 }
 

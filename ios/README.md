@@ -1752,9 +1752,14 @@ bash ios/tools/phone.sh --no-widget  # the app alone, the widget's proof not tri
    (`Provisioning Profiles moved by Snowlight/<day and time>`), which it says. It deletes none and
    touches no other app's. Where the app does not reach the phone, they go back. Where Xcode gets no
    new one (Apple not reached, the account's session over), the one moved aside goes back and the app
-   is built with it, and the script says the day did not move. Whether Apple gives a free account a
-   whole new 7 days each time is for the Mac to show: the script reads the end from the built app and
-   says so where it is less than 6 days off.
+   is built with it (its log is `build-old-profile.log`; `build.log` keeps the reason). The script
+   then says that the day did not move and, last of all, why and what to do: for a session that is
+   over the sentence that has the owner sign in again in Xcode, since no further run could move the
+   day until then; for a Mac that did not get through, to run it again once it is online. Whether
+   Apple gives a free account a whole new 7 days each time is for the Mac to show: the script reads
+   the end from the built app and says so where it is less than 6 days off. The widget's proof has a
+   profile of its own, which stays where it is (R39 names this app's own alone): where that one ends
+   before the app's, the script says its day too.
 7. **The form with the widget's proof, tried first** ("The widget's proof" below).
 8. **The build:** `xcodebuild build` for the phone (`platform=iOS,id=...`) with
    `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`: automatic signing with
@@ -1838,8 +1843,11 @@ CI but the one with a made-up end) or a zone the app's list does not have, nothi
 once the end is past. `Screens/SettingsFoot.swift` says what is shown and when the notice is due, pure and
 tested (`InstallEndTests`). `Shell/ThisInstall.swift` reads the profile and speaks to iOS (rule 12). An
 install before the notice is due has a later end, so each time the app comes to the front a notice that
-is set is set again for the end of the copy that is there; `tools/phone.sh` starts the app, so it is
-right from then on. Nothing of it leaves the phone.
+is set is set again for the end of the copy that is there, and one the phone has already shown for the
+copy before is taken out of Notification Center (only while this copy's own is still to come). That
+holds from the first time the new copy is opened: `tools/phone.sh` starts the app, and where the phone
+was locked and it could not, it says that opening the app once moves the reminder too. Until then the
+old notice would come at its old time. Nothing of it leaves the phone.
 
 **Settings' last row** is the approved drawing's (`settings-light.html`): the app's icon and name over two
 links, at the page's own foot as drawn, or after the last section where the page is longer than its room
@@ -1870,9 +1878,11 @@ installs it. Whatever goes wrong there, a project that is not made, a build, a s
 install the phone refuses, it says why in one line, shows the lines that say error with the private values
 hidden, and then builds and installs the app alone as if the other had never been. Only two causes end the
 run at once, since the app alone would meet them too: a key this Mac does not let `codesign` use, and a
-locked phone. Its last lines say which form is on the phone: "the app is on the iPhone WITH the widget" or
-"WITHOUT the widget", and why. The extension takes a second of the 10 identifiers a free account can make
-in a week, `<phone app id>.widget`, the same every time.
+locked phone. Where Xcode could not use its Apple Account, or the Mac did not get through to Apple, it says
+that Apple was not asked: that is no answer on the widget, and the proof is still open. Its last lines say
+which form is on the phone: "the app is on the iPhone WITH the widget" or "WITHOUT the widget", and why.
+The extension takes a second of the 10 identifiers a free account can make in a week,
+`<phone app id>.widget`, the same every time.
 
 CI builds both forms unsigned on every push: `project.yml`'s in every job, and this one in the map job
 (`tools/widget-check.sh`: Release for a generic iPhone, the identifiers, the extension's kind and its

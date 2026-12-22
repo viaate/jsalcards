@@ -10,7 +10,7 @@
 // it. iOS asks the person once, after a tap on the button in Settings and never before. There is one
 // notice, for one moment, and it does not repeat. The app may be put on the phone again before it is
 // due, with a later end: each time the app comes to the front, a notice that is set is set again for
-// the end of the copy that is here.
+// the end of the copy that is here, and one the phone has shown for the copy before is taken away.
 //
 // tools/check-ios.mjs lets this file, and no other of the kit or the app, read the profile, make a
 // notice and ask whether the phone is set to 24 hours, each in the one form below (rule phone.install);
@@ -49,6 +49,10 @@ final class ThisInstall: ObservableObject {
         say()
         guard end != nil, ThisInstall.asksThePhone else {
             return
+        }
+        // This copy's own notice is still to come, so one that is there was the copy before's.
+        if end?.remindsIn(ThisInstall.clock()) != nil {
+            notices.removeDeliveredNotifications(withIdentifiers: [ThisInstall.notice])
         }
         Task {
             await hear()

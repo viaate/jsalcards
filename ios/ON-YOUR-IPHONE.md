@@ -53,6 +53,9 @@ or after it. Each time, Xcode makes a new profile, good for 7 more days, and the
 day. (To get one, it moves the old profile of this app, and of no other, into a folder beside it on
 the Mac. It deletes nothing.) Your schools and the choices you made in the app stay.
 
+If the script ends with "Xcode got no new profile", the app is on the phone but the day has not
+moved. The same line says why and what to do. Most often you sign in to Xcode again (step 2 above).
+
 ## Good to know
 
 - The script first tries the app with a small test: a Lock Screen widget that only says Snowlight.
