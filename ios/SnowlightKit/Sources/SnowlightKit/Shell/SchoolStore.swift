@@ -87,13 +87,6 @@ import SnowlightCore
         }
     }
 
-    /// Makes a saved school the home school.
-    func makeHome(_ school: HomeSchool) {
-        change { schools in
-            schools.makeHome(school)
-        }
-    }
-
     /// Moves saved schools in the list, as the system's list hands the move over.
     func move(from places: IndexSet, to target: Int) {
         change { schools in
