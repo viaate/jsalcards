@@ -1,7 +1,8 @@
 // The search tab: the system's search field with the site's prompt, and the schools found under
 // it in the Pick screen's own rows (Pick/PickRows.swift). The ring of a saved school is filled.
 // A tap on a school offers, at its row, what the app can do with it: make it the home school, or
-// save it while there is room (Settings' own words for the same). A school's own page comes later.
+// save it while there is room (Settings' own words for the same); a tap on the home school opens
+// My School. A school's own page comes later.
 //
 // The system draws the field, its glass and its button. The prompt reaches this view as a
 // field of the screen's model, never from a word table.
@@ -29,6 +30,8 @@ struct SearchTab: View {
                     found
                 }
                 .searchable(text: $query.typed, prompt: model.prompt.text)
+                // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
+                .autocorrectionDisabled()
         }
         .onChange(of: query) {
             search.ask(query)

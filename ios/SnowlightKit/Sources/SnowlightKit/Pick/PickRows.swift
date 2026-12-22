@@ -20,7 +20,8 @@ enum PickTap {
 }
 
 /// What the Search tab offers for a school, in the system's own dialog at the row tapped: to
-/// make it the home school, or to save it while there is room.
+/// make it the home school, or to save it while there is room. For the home school there is
+/// nothing to choose, so a tap on it is `makeHome` at once, which opens My School.
 struct PickOffers {
     let schools: ChosenSchools
     /// Called with a school to make the home school.
@@ -87,8 +88,10 @@ struct PickRowButton: View {
             }
         case .offers(let offers):
             button {
-                // The home school is all it can be already.
-                if row.school != offers.schools.home {
+                if row.school == offers.schools.home {
+                    // All it can be already: the tap opens it.
+                    offers.makeHome(row)
+                } else {
                     isOffered = true
                 }
             }

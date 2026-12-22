@@ -70,25 +70,44 @@ struct SettingsScreen: View {
 /// Outside screen row's line in two on the closed Duo: the stack's own spacing then stood
 /// on both sides of the spacer, 24 points, and the line had no tracking.) The line is
 /// never made smaller; if it ever does not fit, it ends in an ellipsis on one line, for a
-/// person to see in the pictures.
+/// person to see in the pictures. At the accessibility text sizes, where a line holds a word or
+/// two, it goes whole under the heading.
 struct SectionHeading: View {
     let title: ShownText
     let aside: ShownText?
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            ShownLabel(title)
-                .typeStyle(.titleSection)
-                .foregroundStyle(Color.token(.ink))
-                .accessibilityAddTraits(.isHeader)
-                .layoutPriority(1)
-            Spacer(minLength: 12)
-            if let line = aside {
-                ShownLabel(line)
-                    .typeStyle(.meta)
-                    .foregroundStyle(Color.token(.ink2))
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                heading
+                line
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                heading
+                    .layoutPriority(1)
+                Spacer(minLength: 12)
+                line
                     .lineLimit(1)
             }
+        }
+    }
+
+    private var heading: some View {
+        ShownLabel(title)
+            .typeStyle(.titleSection)
+            .foregroundStyle(Color.token(.ink))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var line: some View {
+        if let said = aside {
+            ShownLabel(said)
+                .typeStyle(.meta)
+                .foregroundStyle(Color.token(.ink2))
         }
     }
 }

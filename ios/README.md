@@ -1206,11 +1206,12 @@ Settings' Alerts and the last row are not there yet. The drawing shows no keyboa
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
 tapped. On the closed Duo, Continue stays in the sheet, not among the system's side controls. The
 glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one line, as drawn,
-but at the accessibility text sizes, where it takes the lines it needs (two in Settings). In
+but at the accessibility text sizes, where it takes the lines it needs (two in Settings, whose rows
+are then half as high again, and whose counts go under their headings). In
 Settings a school is held and dragged to change its place, swiped to delete it (the system's own
 word), or tapped to become the home school. In Search a tap offers, at the row, to make the school
-the home school, which goes on to My School, or to save it, in Settings' own words; a school's page
-comes later. A name the
+the home school, which goes on to My School, or to save it, in Settings' own words; the home school
+itself has nothing to offer, so a tap on it opens My School; a school's page comes later. A name the
 directory cut off in the middle of its last word is shown as written, where the site, which knows
 the fix from its build, drops the cut word.
 

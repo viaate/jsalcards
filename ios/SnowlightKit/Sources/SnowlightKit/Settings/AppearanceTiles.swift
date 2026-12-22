@@ -87,6 +87,9 @@ struct SettingsTile<Picture: View>: View {
             ShownLabel(label)
                 .typeStyle(isChosen ? .subStrong : .sub)
         }
+        // Three share a row, so it stops growing where the narrowest phone still has room for the
+        // longest word: larger, "System" broke in the middle.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .foregroundStyle(Color.token(isChosen ? .ink : .ink2))
     }
 }

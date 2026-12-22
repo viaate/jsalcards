@@ -25,7 +25,14 @@ struct SavedSchoolsList: View {
     let actions: SavedSchoolsActions
 
     /// A row's height at the standard text size, as drawn; it grows with the text.
-    @ScaledMetric(relativeTo: .headline) private var rowHeight: CGFloat = 58
+    @ScaledMetric(relativeTo: .headline) private var drawnHeight: CGFloat = 58
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// A row's height now: half as high again at the accessibility text sizes, where the name and
+    /// the line under it take two lines each (SavedSchoolLabel).
+    private var rowHeight: CGFloat {
+        textSize.isAccessibilitySize ? drawnHeight * 1.5 : drawnHeight
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -90,13 +97,16 @@ struct SavedSchoolsList: View {
                             .fill(Color.token(.fill))
                     }
                     .accessibilityHidden(true)
-                ShownLabel(title)
-                    .typeStyle(.textStrong)
-                Spacer(minLength: 8)
-                if let left = section.left {
-                    ShownLabel(left)
-                        .typeStyle(.meta)
-                        .foregroundStyle(Color.token(.ink3))
+                // Side by side, as drawn; how many are left goes under at the accessibility sizes.
+                WordsAndValue(alignment: VerticalAlignment.center) {
+                    ShownLabel(title)
+                        .typeStyle(.textStrong)
+                } value: {
+                    if let left = section.left {
+                        ShownLabel(left)
+                            .typeStyle(.meta)
+                            .foregroundStyle(Color.token(.ink3))
+                    }
                 }
             }
             .foregroundStyle(Color.token(.ink))
@@ -122,7 +132,7 @@ struct SavedSchoolLabel: View {
                 HStack(alignment: .center, spacing: 6) {
                     if let name = row.name {
                         // One line, as drawn; two at the accessibility text sizes, whose rows
-                        // have the height for them.
+                        // have the height for them, as the line under it.
                         ShownLabel(name)
                             .typeStyle(.textStrong)
                             .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
@@ -139,7 +149,7 @@ struct SavedSchoolLabel: View {
                     ShownLabel(line)
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
-                        .lineLimit(1)
+                        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                 }
             }
             Spacer(minLength: 0)
