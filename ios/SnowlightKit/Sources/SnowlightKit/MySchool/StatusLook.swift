@@ -3,7 +3,8 @@
 //
 // The big word of a closing has a tint of its own (`closedHero`, CSS:32). The draft gives the
 // other three none, so sheet D's D2 draws their word in the status's text token, as it draws
-// their fact line (d2-delayed-light.html:72-78; the owner approved it, LEAD-RULINGS R28).
+// their fact line (d2-delayed-light.html:72-78; the owner approved it, LEAD-RULINGS R28). Which token
+// is a status's text and which its shape is SnowlightCore's (`inkToken`, `markToken`, Shadows.swift).
 //
 // The shapes are the draft's own, the map legend's (d3t/app.js:101-105, `sClosed` and the rest),
 // each drawn in a 12 point box: a disc for a closing, a ring for a delay, a diamond for remote
@@ -21,35 +22,6 @@ extension StatusKey {
             return Token.closedHero
         case .delayed, .remote, .earlyDismissal:
             return inkToken
-        }
-    }
-
-    /// The color of the status's shape: its dots, bars and arcs (CSS:30, :35, :37, :39).
-    var markToken: Token {
-        switch self {
-        case .closed:
-            return Token.closed
-        case .delayed:
-            return Token.delayed
-        case .remote:
-            return Token.remote
-        case .earlyDismissal:
-            return Token.early
-        }
-    }
-
-    /// The color of the status's other text on the panel: its fact line, and its line where it
-    /// is another day's.
-    var inkToken: Token {
-        switch self {
-        case .closed:
-            return Token.closedInk
-        case .delayed:
-            return Token.delayedInk
-        case .remote:
-            return Token.remoteInk
-        case .earlyDismissal:
-            return Token.earlyInk
         }
     }
 }

@@ -11,6 +11,11 @@
 // ground, ring and dark word (CSS:246-247) and its pie (app.js:174). Each value is written
 // here once, with its line beside it, and nowhere else.
 //
+// The draft draws a marker and a chip for a closing alone. A delay, remote learning and an early
+// dismissal have the same marker, each in its own color (lead R39), the one the live map draws that
+// school's light and marker in (ios/tools/export-style.mjs), and a chip in the status's ink on its
+// tint.
+//
 // A shadow is kept as the CSS writes it, `[inset] x y blur spread color`, in points; the
 // views decide how to draw it (a layer with a spread is drawn as a shape of its own). An
 // alpha is the CSS alpha times 255, rounded to the nearest whole number, a half up, as in
@@ -165,6 +170,38 @@ public enum Shadows {
         }
     }
 
+    /// A posted status's marker: the closed one's form in the status's own color. Its core is the
+    /// color the live map draws the chosen school in, and its halos or glows are that color at the
+    /// closed marker's own strengths; the white ring and the shadow are the closed marker's.
+    public static func statusMarker(_ status: StatusKey, in look: ResolvedAppearance) -> (core: TokenColor, layers: [ShadowLayer]) {
+        let closed = closedMarker(in: look)
+        guard status != .closed else {
+            return (core: closedMarkerCore(in: look), layers: closed)
+        }
+        let own = Tokens.color(status.markToken, in: look)
+        let colored: Range<Int> = 1..<3
+        return (core: own, layers: closed.enumerated().map { place, layer in
+            guard colored.contains(place) else {
+                return layer
+            }
+            return ShadowLayer(x: layer.x, y: layer.y, blur: layer.blur, spread: layer.spread, color: own.faded(to: layer.color.alpha))
+        })
+    }
+
+    /// A posted status's chip: a closing's is the draft's solid one (CSS:244-245, `closedOn` on
+    /// `closedChip`); each other's is its word in the status's ink on its tint, the status's color as
+    /// strong as the chance chip's own tint (CSS:246-247: 0.13 by day, 0.16 at night) over the panel's
+    /// ground. The tint is solid, so what the map shows under the glass never dims the word, which
+    /// stands out from it by 4.5 to 1 or more.
+    public static func statusChip(_ status: StatusKey, in look: ResolvedAppearance) -> (ground: TokenColor, word: TokenColor) {
+        guard status != .closed else {
+            return (ground: Tokens.color(.closedChip, in: look), word: Tokens.color(.closedOn, in: look))
+        }
+        let strength: Double = look == .light ? 0.13 : 0.16
+        let ground = Tokens.color(status.markToken, in: look).over(Tokens.color(.sheet, in: look), strength: strength)
+        return (ground: ground, word: Tokens.color(status.inkToken, in: look))
+    }
+
     /// The chance marker's ring (app.js:163, `gauge`): the track, a full circle, and the arc
     /// over it from 12 o'clock, clockwise, with round ends. Its stroke is a band
     /// (`chanceGaugeStrokeLight`, `chanceGaugeStrokeDark`).
@@ -296,5 +333,53 @@ public enum Shadows {
                 ShadowLayer(x: 0, y: 1, blur: 3, spread: 0, color: TokenColor(0x000000, alpha: 128)),
             ]
         }
+    }
+}
+
+extension StatusKey {
+    /// The color of the status's shape: its dots, bars and arcs (CSS:30, :35, :37, :39), and its light
+    /// and marker on the map.
+    public var markToken: Token {
+        switch self {
+        case .closed:
+            return Token.closed
+        case .delayed:
+            return Token.delayed
+        case .remote:
+            return Token.remote
+        case .earlyDismissal:
+            return Token.early
+        }
+    }
+
+    /// The color of the status's text on the panel: its fact line, and its line where it is another
+    /// day's.
+    public var inkToken: Token {
+        switch self {
+        case .closed:
+            return Token.closedInk
+        case .delayed:
+            return Token.delayedInk
+        case .remote:
+            return Token.remoteInk
+        case .earlyDismissal:
+            return Token.earlyInk
+        }
+    }
+}
+
+extension TokenColor {
+    /// The same color at another alpha, 0 to 255.
+    fileprivate func faded(to alpha: Int) -> TokenColor {
+        return TokenColor(UInt32(red) << 16 | UInt32(green) << 8 | UInt32(blue), alpha: alpha)
+    }
+
+    /// This color laid over another at a strength from 0 to 1: a color of its own that covers what
+    /// lies under it.
+    fileprivate func over(_ ground: TokenColor, strength: Double) -> TokenColor {
+        let mixed: (Int, Int) -> UInt32 = { top, under in
+            UInt32((Double(top) * strength + Double(under) * (1 - strength)).rounded())
+        }
+        return TokenColor(mixed(red, ground.red) << 16 | mixed(green, ground.green) << 8 | mixed(blue, ground.blue))
     }
 }

@@ -16,8 +16,8 @@
 // Both are drawings: hidden from VoiceOver, and they take no touch. The marker of a school
 // nothing lights (route step 9, sheet D's D3: draft 3's `pin({ kind: 'none' })`, CSS:237 light,
 // :231 dark) is the same core in `ink` by day and white at night, with its own ring, shadow and
-// glow, and the closed marker's stem. A delay, remote learning and an early dismissal have no
-// marker of their own in the draft: sheet D's D2 draws none (LEAD-RULINGS R27 Q5).
+// glow, and the closed marker's stem. A delay, remote learning and an early dismissal, for which the
+// draft draws none, have the closed marker in their own color (lead R39: Shadows.statusMarker).
 //
 // The chance's marker (route step 6, sheet D's D1: draft 3's `pin({ kind: 'chance' })`,
 // JS:157-166, CSS:226-236) is a 34 point ring under the dot: a full track and, over it from
@@ -29,18 +29,17 @@
 import SnowlightCore
 import SwiftUI
 
-/// The closed school's marker, or that of a school nothing lights, centred on the point it is
+/// The marker of a school with a status posted, or of one nothing lights, centred on the point it is
 /// placed at.
 struct SchoolMarker: View {
     let look: ResolvedAppearance
-    /// False for a school nothing lights.
-    var lit: Bool = true
+    /// The status posted; nil for a school nothing lights.
+    let status: StatusKey?
 
     var body: some View {
         let core = CGFloat(Bands.length(Band.markerCore))
-        let unlit = Shadows.unlitMarker(in: look)
-        let shadow: [ShadowLayer] = lit ? Shadows.closedMarker(in: look) : unlit.layers
-        let fill: TokenColor = lit ? Shadows.closedMarkerCore(in: look) : unlit.fill
+        let shadow: [ShadowLayer] = self.shadow
+        let fill: TokenColor = self.fill
         let layers: [DrawnShadow] = DrawnShadow.layers(shadow).reversed()
         ZStack {
             ForEach(layers.indices, id: \.self) { index in
@@ -58,6 +57,20 @@ struct SchoolMarker: View {
         .frame(width: core, height: core)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private var fill: TokenColor {
+        if let posted = status {
+            return Shadows.statusMarker(posted, in: look).core
+        }
+        return Shadows.unlitMarker(in: look).fill
+    }
+
+    private var shadow: [ShadowLayer] {
+        if let posted = status {
+            return Shadows.statusMarker(posted, in: look).layers
+        }
+        return Shadows.unlitMarker(in: look).layers
     }
 }
 

@@ -504,15 +504,16 @@ final class CallItTests: XCTestCase {
     }
 
     /// A pick waiting for today under the question for tomorrow, and the settled ones after it.
-    /// The callout and the marker under it are My School's own: the closed dot on a closed day, and
-    /// neither on a day with a delay, remote learning or an early dismissal (sheet D's D2), which
-    /// the closed dot would say wrongly. The question for tomorrow stands all the same.
+    /// The callout and the marker under it are My School's own, each posted status's in its own form
+    /// (lead R39). The question for tomorrow stands all the same.
     func testTheCalloutIsMySchoolsOwn() throws {
         let file = try predictions("2027-01-11T20:00:00Z", ["2027-01-11", "2027-01-12"], [nil, 0.64])
-        for status in [ClosingStatus.closed, .delayed, .remote, .earlyDismissal] {
+        let forms: [(ClosingStatus, StatusKey)] = [(.closed, .closed), (.delayed, .delayed), (.remote, .remote), (.earlyDismissal, .earlyDismissal)]
+        for (status, key) in forms {
             let posted = try closings("2027-01-11T20:00:00Z", [("2027-01-11", status.rawValue)])
             let model = callItModel(CallItBook(), try input("2027-01-11T20:30:00Z", posted, file))
-            XCTAssertEqual(model.callout?.form, status == .closed ? .status : nil, "\(status)")
+            XCTAssertEqual(model.callout?.form, .status(key), "\(status)")
+            XCTAssertEqual(model.callout?.chip, SiteWords.status(status), "\(status)")
             XCTAssertNotNil(model.question, "\(status)")
         }
     }

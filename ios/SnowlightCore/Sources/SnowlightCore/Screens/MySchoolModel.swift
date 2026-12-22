@@ -161,8 +161,8 @@ public struct MySchoolModel: Equatable, Sendable {
 
     /// The form of the callout's chip and of the school's marker.
     public enum CalloutForm: Equatable, Sendable {
-        /// A posted status's: the solid chip and the status's marker.
-        case status
+        /// A posted status's: the chip and the marker in its color (Shadows.statusChip, statusMarker).
+        case status(StatusKey)
         /// The chance's (sheet D's D1, from draft 3's `pin({ kind: 'chance', chip: 'chance' })`):
         /// the tinted chip with its pie and the ring marker, each showing this fraction, 0 to 1.
         case chance(Double)
@@ -477,7 +477,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     var callout: MySchoolModel.Callout?
     let lit = litStatus(input.closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
     if let name = named?.name, let light = lit {
-        callout = MySchoolModel.Callout(name: name, chip: SiteWords.status(light), form: MySchoolModel.CalloutForm.status)
+        callout = MySchoolModel.Callout(name: name, chip: SiteWords.status(light), form: MySchoolModel.CalloutForm.status(statusKey(light)))
     }
 
     // The site's status rows and lines; with no closings file, none.

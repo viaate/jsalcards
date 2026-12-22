@@ -267,8 +267,8 @@ final class MySchoolModelTests: XCTestCase {
                 if light == nil || callout.chip?.drawnString != light.map({ SiteWords.status(status(of: $0)).drawnString }) {
                     differences.note("\(here): the callout's chip is not the map's light \(String(describing: light))")
                 }
-                if callout.form != MySchoolModel.CalloutForm.status {
-                    differences.note("\(here): the callout's chip is not a status's, with no predictions file")
+                if light.map({ MySchoolModel.CalloutForm.status($0) }) != callout.form {
+                    differences.note("\(here): the callout's form is not the map's light's, with no predictions file")
                 }
                 if callout.name != model.header?.name {
                     differences.note("\(here): the callout's name is not the header's")

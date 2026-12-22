@@ -515,7 +515,7 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(model.chanceCard, MySchoolModel.ChanceCard(weekday: ShownText("Wednesday"), line: ShownText("Chance of no school")))
         XCTAssertEqual(model.cards, [], "no other day is posted")
         XCTAssertEqual(model.rest, .statusOnly)
-        XCTAssertEqual(model.callout?.form, .status)
+        XCTAssertEqual(model.callout?.form, .status(.closed))
         // With the late start the examples file gives (31%), the same card draws it.
         fields["predictions"] = examples
         let withDelay = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try JSONEncoder().encode(EncodableJSON(.object(fields))), viewerZone: nil)))

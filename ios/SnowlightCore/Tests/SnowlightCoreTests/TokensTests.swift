@@ -202,6 +202,61 @@ final class TokensTests: XCTestCase {
         XCTAssertEqual(Shadows.stem(in: .light).bottom.alpha, 77) // 76.5, a half, so up
     }
 
+    /// The marker and the chip of each posted status (lead R39): a closing's are the draft's; each
+    /// other's marker is the closed one with the status's own color, the one the live map draws a
+    /// chosen school in, in place of the closed blue and nothing else changed; and its chip's word
+    /// stands out from its ground by 4.5 to 1 or more in both looks, the least WCAG 2.2 asks of a text
+    /// of its size.
+    func testEachStatusHasTheClosedMarkerInItsOwnColor() throws {
+        let marks: [(StatusKey, Token, Token)] = [
+            (.closed, .closed, .closedInk), (.delayed, .delayed, .delayedInk), (.remote, .remote, .remoteInk), (.earlyDismissal, .early, .earlyInk),
+        ]
+        XCTAssertEqual(marks.count, StatusKey.allCases.count)
+        for look in [ResolvedAppearance.light, .dark] {
+            let closed = Shadows.closedMarker(in: look)
+            for (status, mark, ink) in marks {
+                XCTAssertEqual(status.markToken, mark)
+                XCTAssertEqual(status.inkToken, ink)
+                let marker = Shadows.statusMarker(status, in: look)
+                let own = Tokens.color(mark, in: look)
+                XCTAssertEqual(marker.core, own, "\(status), \(look): the map's own color for it")
+                XCTAssertEqual(marker.layers.count, closed.count)
+                for (place, (drawn, theClosed)) in zip(marker.layers, closed).enumerated() {
+                    XCTAssertEqual([drawn.x, drawn.y, drawn.blur, drawn.spread], [theClosed.x, theClosed.y, theClosed.blur, theClosed.spread])
+                    XCTAssertEqual(drawn.color.alpha, theClosed.color.alpha)
+                    let wanted = place == 1 || place == 2 ? own : theClosed.color
+                    XCTAssertEqual([drawn.color.red, drawn.color.green, drawn.color.blue], [wanted.red, wanted.green, wanted.blue], "\(status), \(look), layer \(place)")
+                }
+                let chip = Shadows.statusChip(status, in: look)
+                XCTAssertEqual(chip.ground.alpha, 255)
+                XCTAssertEqual(chip.word.alpha, 255)
+                guard status != .closed else {
+                    XCTAssertEqual(chip.ground, Tokens.color(.closedChip, in: look))
+                    XCTAssertEqual(chip.word, Tokens.color(.closedOn, in: look))
+                    continue
+                }
+                XCTAssertEqual(chip.word, Tokens.color(ink, in: look))
+                XCTAssertGreaterThanOrEqual(contrast(chip.word, chip.ground), 4.5, "\(status), \(look)")
+            }
+        }
+        // Worked out by hand once: 0.13 of #f0a020 over white, 0.16 of #45c987 over #1b1c21.
+        XCTAssertEqual(Shadows.statusChip(.delayed, in: .light).ground, cssColor("#fdf3e2"))
+        XCTAssertEqual(Shadows.statusChip(.earlyDismissal, in: .dark).ground, cssColor("#223831"))
+    }
+
+    /// WCAG's contrast of two solid colors.
+    private func contrast(_ one: TokenColor, _ other: TokenColor) -> Double {
+        let luminance = { (color: TokenColor) -> Double in
+            let parts = [color.red, color.green, color.blue].map { part -> Double in
+                let share = Double(part) / 255
+                return share <= 0.03928 ? share / 12.92 : pow((share + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+        }
+        let both = [luminance(one), luminance(other)].sorted()
+        return (both[1] + 0.05) / (both[0] + 0.05)
+    }
+
     /// The chance's marker and chip (route step 6, sheet D's D1): draft 3's script and style
     /// sheet, written out a second time as they write them.
     func testTheChanceMarkerAndChipAreTheDrafts() throws {

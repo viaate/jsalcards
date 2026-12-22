@@ -191,7 +191,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 461 today: 460 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 462 today: 461 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 32 today, since they run on the `ui` job only). A test asks
@@ -439,7 +439,7 @@ left and the top:
 | `<look>-myschool-loading` | 15%, 34% and 37%, 39%; 40%, 34% and 85%, 39% | the bones' `fill` within 8; right of each, `sheet` within 8: the bones are 30% and 80% of the column |
 | `<look>-myschool-cant-reach` | the line's two lines | each line's ink against the draft's own, printed until the new style is fitted |
 | `<look>-myschool-live` (route step 8, D6) | `-closed`'s points and four ink lines; across y 65%, x 38% to 62% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn; its ink against the draft's own, printed until the new style is fitted |
-| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word; with no marker 50%, 11% | as on `-closed`; the plain marker's core within 12, or `mapBg` within 8 where D2 draws no marker and no callout; the big word's own ink within 12 |
+| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12 |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -1308,9 +1308,12 @@ the name, the season card, the update line) is that page's.
   `format.dismissal`; `Posted.fact`) in the day's type and the status's ink; then the day and
   Posted. "Early dismissal" stands on two lines of 66, its two words one under the other
   (`ShownText.words`), since a text that wraps by itself would set them at the font's own height,
-  81; where the two fit on one line they stand on one. Over the map there is no marker and no
-  callout, as D2 draws it (R27 Q5): the draft has no marker for these statuses, and the map's own
-  comes with the map.
+  81; where the two fit on one line they stand on one. Over the map D2 draws no marker and no
+  callout, for the draft has none for these statuses, and R27 Q5 left them to come with the map. They
+  are there now (lead R39): the closed day's marker in the status's own color, the one the live map
+  draws a chosen school in, and the name with the site's status in its ink on its tint
+  (`Shadows.statusMarker`, `statusChip`; the chip's word stands out from its ground by 4.5 to 1 or
+  more, `TokensTests`). Call it's map has the same.
 - **D3, nothing posted** (`alt-d3-balanced`, the even break the lead chose, R27 Q6): the owner's
   line "No closing or delay on file" (question 2c), never "open", in the draft's page title, on
   two even lines (`EvenLines`, the CSS's `text-wrap: balance`), and the day the map is about. It
@@ -1568,8 +1571,7 @@ each other, and what a past pick brought under its day (My School's own rows do 
 
 **How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players
 on the map or in the fine print ("not other players" is cut), the school's last five picks in the
-Friends rows' place; no crest; the map's window, marker and callout are My School's own (so none
-on a day with a delay, remote learning or an early dismissal), and the
+Friends rows' place; no crest; the map's window, marker and callout are My School's own, and the
 panel rests where the chance's page does (288, drawn at 302); no shadow under the picked tile. The
 tiles are read, not tapped, once picks close. The seven words the drawing has none for are the
 lead's (R36; `tools/app-words.txt`, "R36 lane CALLIT").

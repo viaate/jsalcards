@@ -23,8 +23,8 @@
 //
 // What the panel holds is MySchool/SchoolDay.swift, which any school's own page stands on too. What
 // it draws is what leads (route-to-phone LR-5): a posted status (M1's drawing of a closing;
-// from route step 9 a delay, remote learning and an early dismissal, sheet D's D2, with no marker
-// over the map, as it draws none), the line that nothing is posted (step 9, D3:
+// from route step 9 a delay, remote learning and an early dismissal, sheet D's D2, each under a
+// marker and a chip in its own color, lead R39), the line that nothing is posted (step 9, D3:
 // MySchool/NothingBlock.swift), the other of today and tomorrow where only it is posted (step 12,
 // D4d: MySchool/OtherDayBlock.swift), or the chance (route step 6, sheet D's D1 and D1b: ChanceBlock, under the chance's own marker and
 // chip, with no season card, as the approved chance page draws none, R27 Q2 (b): the model

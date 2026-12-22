@@ -95,7 +95,7 @@
 //     run 43708366968).
 //     And on the pictures of its other states (route steps 9 and 12 to 14: StatePicture and
 //     mySchoolStatePoints below): the same grounds, tab points and grabber, the marker each
-//     draws or the map's ground where it draws none, each card's `fill` and the big word's color.
+//     draws in its own color, each card's `fill` and the big word's color.
 //   - Pick your school (<look>-pick, lane PICK): its own points (pickPoints below), and no
 //     page or tab bar point, since it lies over the whole window;
 //   - Call it with the game (<look>-callit-picked, light-callit-waits, R36): the map's ground,
@@ -345,8 +345,16 @@ struct StatePicture {
         case unlit
         /// The chance's, over the chance's rest: 288, the dot at 147 (mySchoolChancePoints).
         case chance
-        /// D2 draws none.
-        case none
+        /// Another posted status's (lead R39): the closed one's in this color, by day and at night.
+        case status(light: Shade, dark: Shade)
+
+        /// Over the chance's rest, whose grabber is lower.
+        var isChance: Bool {
+            if case .chance = self {
+                return true
+            }
+            return false
+        }
     }
     let marker: Marker
     /// Where the panel's ground is read at 75% from the top, in percent across: its middle, or
@@ -367,10 +375,11 @@ struct StatePicture {
 
     static let all: [String: StatePicture] = [
         // D2: the season card at 505 to 577 under the fact line, 475 to 547 with none, and 571 to
-        // 643 under "Early dismissal" on two lines; the word in its status's ink (CSS:36-40, :90-94).
-        "delayed": StatePicture(marker: .none, cards: [61], word: (45, Shade(red: 0x9a, green: 0x62, blue: 0x00), Shade(red: 0xf6, green: 0xb8, blue: 0x4a), "Delayed in delayedInk")),
-        "remote": StatePicture(marker: .none, cards: [56], word: (45, Shade(red: 0x6a, green: 0x4a, blue: 0xd8), Shade(red: 0xb7, green: 0x9c, blue: 0xff), "Remote in remoteInk")),
-        "early": StatePicture(marker: .none, cards: [69], word: (45, Shade(red: 0x0f, green: 0x7a, blue: 0x49), Shade(red: 0x5a, green: 0xd4, blue: 0x97), "Early in earlyInk")),
+        // 643 under "Early dismissal" on two lines; the word in its status's ink (CSS:36-40, :90-94);
+        // the marker in its color (CSS:35, :37, :39, :89, :91, :93), where the closed one stands.
+        "delayed": StatePicture(marker: .status(light: Shade(red: 0xf0, green: 0xa0, blue: 0x20), dark: Shade(red: 0xf6, green: 0xb8, blue: 0x4a)), cards: [61], word: (45, Shade(red: 0x9a, green: 0x62, blue: 0x00), Shade(red: 0xf6, green: 0xb8, blue: 0x4a), "Delayed in delayedInk")),
+        "remote": StatePicture(marker: .status(light: Shade(red: 0x8f, green: 0x72, blue: 0xf7), dark: Shade(red: 0xb7, green: 0x9c, blue: 0xff)), cards: [56], word: (45, Shade(red: 0x6a, green: 0x4a, blue: 0xd8), Shade(red: 0xb7, green: 0x9c, blue: 0xff), "Remote in remoteInk")),
+        "early": StatePicture(marker: .status(light: Shade(red: 0x22, green: 0xb4, blue: 0x6d), dark: Shade(red: 0x45, green: 0xc9, blue: 0x87)), cards: [69], word: (45, Shade(red: 0x0f, green: 0x7a, blue: 0x49), Shade(red: 0x5a, green: 0xd4, blue: 0x97), "Early in earlyInk")),
         // D3: the line on two lines from 362, the season card at 532 to 604 under the grey line.
         "nothing": StatePicture(marker: .unlit, cards: [65], word: (43, Shade(red: 0x0d, green: 0x0e, blue: 0x12), Shade(red: 0xf4, green: 0xf5, blue: 0xf7), "the line that nothing is posted, in ink")),
         // D1c: the chance's card at 475 to 565, the season card at 575 to 647.
@@ -392,8 +401,8 @@ struct StatePicture {
 
 /// The points of a picture of one of those states on the iPhone, <look>-myschool-<variant>: the
 /// panel's ground at 50%, 75% (655.5 pt), the tab points at 94%, the map's ground at 5%, 23%
-/// and the grabber at 50%, 31% (34% under the chance), as on the closed screen; the marker's core at 43%, 17% (the map's
-/// ground there, and at 50%, 11%, where no marker and no callout is drawn); each card's `fill`;
+/// and the grabber at 50%, 31% (34% under the chance), as on the closed screen; the marker's core at 43%, 17%
+/// (and across 12% the callout over a delay's, remote learning's or an early dismissal's); each card's `fill`;
 /// and the big word's own color.
 func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
@@ -406,7 +415,7 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
         NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
     ]
     if !state.raised {
-        points.append(NamedPoint(x: 50, y: state.marker == .chance ? 34 : 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 50, y: state.marker.isChance ? 34 : 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
     }
     for tab in tabs {
         if tab.screen == "myschool" {
@@ -425,10 +434,14 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
         // One pair of colors (CSS:231, :236-237): `ink` by day, white at night.
         let core = pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark)
         points.append(NamedPoint(x: 43, y: 17, expect: .near(core, 12), what: "the plain marker's core, or the chance's " + core.hex, judged: placesMeasuredHere))
-    case .none:
+    case .status(let light, let night):
+        // The callout over it: across y 12% (104.9 pt, the middle of the capsule, 83 to 121), from x 30%
+        // to 70%, some point at least 60 from the map's ground: its words.
+        let core = pick(light, night)
         points += [
-            NamedPoint(x: 43, y: 17, expect: .near(mapBg, 8), what: "no marker: the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
-            NamedPoint(x: 50, y: 11, expect: .near(mapBg, 8), what: "no callout: the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 43, y: 17, expect: .near(core, 12), what: "the status's marker's core " + core.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 30, y: 12, expect: .awayFrom(mapBg, 60), what: "the callout drawn: ink somewhere across to x 70%", judged: placesMeasuredHere,
+                       runTo: 12, run: .someAwayFrom(mapBg, 60), runAcrossTo: 70),
         ]
     }
     for card in state.cards {

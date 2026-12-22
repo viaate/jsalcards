@@ -191,10 +191,6 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
     let id = input.record.id
     let name = SchoolLines.schoolName(input.record)?.name
     let offer = callItOffer(input)
-    // My School draws no marker and no callout on a day with a delay, remote learning or an early
-    // dismissal (sheet D's D2): the one status marker drawn is the closed one.
-    let lit = litStatus(input.closings, directory: input.record.directory, school: input.school, zone: input.schoolZone, now: input.now)
-    let callout = lit == nil || lit == ClosingStatus.closed ? mySchool.callout : nil
 
     var question: CallItModel.Question?
     var asked: String?
@@ -236,7 +232,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
 
     return CallItModel(
         tabs: mySchool.tabs,
-        callout: callout,
+        callout: mySchool.callout,
         title: AppWords.callIt,
         flakes: count(book.flakes, CallItLines.flakes),
         streak: count(book.streak, CallItLines.streak),

@@ -19,14 +19,13 @@ import SnowlightCore
 import SwiftUI
 
 extension MySchoolModel {
-    /// The school's marker over the map: the closing's, the chance's, or the plain one where
-    /// nothing lights the school (nothing is posted for the map's day, or the day can't be told).
-    /// A delay, remote learning and an early dismissal have none in the draft (sheet D's D2;
-    /// LEAD-RULINGS R27 Q5), and neither has a first read.
+    /// The school's marker over the map: the posted status's, each in its own color (lead R39), the
+    /// chance's, or the plain one where nothing lights the school (nothing is posted for the map's
+    /// day, or the day can't be told). A first read has none.
     var marker: CalloutForm? {
         switch lead {
         case .posted(let shown):
-            return shown.status == StatusKey.closed ? CalloutForm.status : nil
+            return CalloutForm.status(shown.status)
         case .nothing, .other, .held:
             return CalloutForm.unlit
         case .chance:
@@ -41,7 +40,7 @@ struct MapWindow: View {
     let place: PanelPlace
     /// The callout, drawn only over a drawn marker.
     let callout: MySchoolModel.Callout?
-    /// The school's marker: the status's where the panel's status is a posted closing (M1),
+    /// The school's marker: the status's where one is posted (M1; lead R39 for all but a closing),
     /// the chance's where the chance leads (route step 6), the plain one where nothing is posted
     /// (route step 9), and none otherwise.
     let marker: MySchoolModel.CalloutForm?
@@ -173,14 +172,14 @@ struct SchoolOnMap: View {
         let chance: Bool = isChance
         ZStack(alignment: .topLeading) {
             switch form {
-            case .status:
-                SchoolMarker(look: look)
+            case .status(let status):
+                SchoolMarker(look: look, status: status)
                     .position(x: at.x, y: at.y)
             case .chance(let fraction):
                 ChanceMarker(look: look, fraction: fraction)
                     .position(x: at.x, y: at.y)
             case .unlit:
-                SchoolMarker(look: look, lit: false)
+                SchoolMarker(look: look, status: nil)
                     .position(x: at.x, y: at.y)
             }
             SchoolStem(look: look, chance: chance)

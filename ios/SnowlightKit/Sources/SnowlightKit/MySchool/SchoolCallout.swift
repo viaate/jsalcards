@@ -6,7 +6,8 @@
 // (the draft's own form with no crest, JS:178), 1 after it (CSS:243) and 5 after the chip
 // (CSS:240). The name is drawn in `mapInk` (CSS:175). The chip is 26 high, rounded 13, 10
 // in from each side, its word in `closedOn` on `closedChip` (CSS:244-245). Neither word
-// wraps (`white-space: nowrap`). In M1 only the closed chip is drawn.
+// wraps (`white-space: nowrap`). A delay, remote learning and an early dismissal have the same chip
+// with the word in the status's ink on its tint (lead R39: Shadows.statusChip).
 //
 // Where the chance leads (route step 6, sheet D's D1: draft 3's `chip: 'chance'`, JS:174),
 // the chip is the chance's: "62%" (the site's `format.chance`) after a 14 point pie of the
@@ -58,18 +59,20 @@ struct SchoolCallout: View {
     @ViewBuilder private var chip: some View {
         let radius = CGFloat(Bands.length(Band.chipRadius))
         switch callout.form {
-        case .status:
+        case .status(let status):
+            let light = Shadows.statusChip(status, in: ResolvedAppearance.light)
+            let dark = Shadows.statusChip(status, in: ResolvedAppearance.dark)
             if let word = callout.chip {
                 ShownLabel(word)
                     .typeStyle(.chip)
-                    .foregroundStyle(Color.token(.closedOn))
+                    .foregroundStyle(Color.following(light: light.word, dark: dark.word))
                     .lineLimit(1)
                     .fixedSize()
                     .padding(.horizontal, CGFloat(Bands.length(Band.chipPadding)))
                     .frame(height: CGFloat(Bands.length(Band.chipHeight)))
                     .background {
                         RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
-                            .fill(Color.token(.closedChip))
+                            .fill(Color.following(light: light.ground, dark: dark.ground))
                     }
             }
         case .chance(let fraction):
