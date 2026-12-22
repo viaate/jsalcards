@@ -218,6 +218,16 @@ enum AppWords {
     /// Approved: lead R38: in the name's place where none was kept.
     static let one = ShownText("one")
 
+    // When this copy of the app stops opening (lead R39), joined by Words/InstallLines.swift.
+    /// Approved: lead R39: before the day this copy stops opening.
+    static let thisCopyWorksUntil = ShownText("This copy works until")
+    /// Approved: lead R39: between that day and its time.
+    static let at = ShownText("at")
+    /// Approved: lead R39: sets the notice of the day before.
+    static let remindMeTheDayBefore = ShownText("Remind me the day before")
+    /// Approved: lead R39: what that notice says.
+    static let stopsOpeningTomorrow = ShownText("Snowlight stops opening tomorrow. Install it again to keep it.")
+
     // The map's key.
     /// Approved: the approved draft-3 drawing (map-full-light.html:59): the site's "Early
     /// dismissal", as the key has room for it.

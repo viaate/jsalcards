@@ -417,6 +417,11 @@ if [ "$TOUR_SET" = map ]; then
   # because this list is the shortest.
   shoot light light-school-page settings diff -tour.page tour-details
   shoot dark dark-school-page-chance settings diff -tour.page tour-night
+  # When this copy of the app stops opening, and the button under it (lead R39): Settings with two
+  # made-up schools saved and a made-up end (-tour.install ends, Tour/TourInstall.swift). The simulator's
+  # own app holds no profile, so no other picture has them. No map is in it: it is here for the time this
+  # job has left.
+  shoot light light-settings-install settings diff -tour.schools two -tour.install ends
   shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.read live -tour.room open

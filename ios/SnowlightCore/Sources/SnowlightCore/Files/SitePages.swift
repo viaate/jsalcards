@@ -1,0 +1,35 @@
+import Foundation
+
+// The two pages of the site that Settings links to (lead R39): "How Snowlight guesses" (?how) and
+// the privacy policy (?privacy), each by the address the site's own link to it has
+// (web/src/app/legal.ts `legalHref`). iOS opens them in the browser; the app reads nothing from them
+// and says nothing to them: the address is the same for everyone.
+//
+// This file makes an address in one form, of the site's own and a page's name written here, and no
+// other (rule core.address).
+
+/// The site's own address, with the mark that asks for a page.
+private let sitePageAsked = "https://snowlightmap.com/?"
+
+/// A page of the site that the app links to.
+public enum SitePage: Equatable, Hashable, Sendable, CaseIterable {
+    /// How the site guesses.
+    case how
+    /// The privacy policy.
+    case privacy
+
+    /// The page's address; nil only where Foundation made none of the text.
+    public var address: URL? {
+        return URL(string: sitePageAsked + name)
+    }
+
+    /// The page's name in the address (web/src/app/legal.ts `PAGES`).
+    private var name: String {
+        switch self {
+        case .how:
+            return "how"
+        case .privacy:
+            return "privacy"
+        }
+    }
+}

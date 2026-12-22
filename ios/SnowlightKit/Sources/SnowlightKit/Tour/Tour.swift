@@ -77,6 +77,8 @@
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
 //                                 book and fixture (TourCallIt.swift): picked or waits
+//     -tour.install ends          Settings says when this copy of the app stops opening, a made-up
+//                                 end (TourInstall.swift); no other launch of the tour has one
 //     -tour.measure parse         with -tour.screen myschool only, and no fixture, camera,
 //                                 tab or switch: build a predictions file of today's size in
 //                                 memory, read it as the app will, off the main thread, and
@@ -799,8 +801,13 @@ enum Tour {
         // that has an outside screen.
         let outsideScreen: OutsideScreenChoice? = Tour.showsOutsideScreenRow ? layout.choice : nil
         let model = ShellModel(appearance: store.choice, outsideScreen: outsideScreen, schools: TourSchools.kept).screen(screen)
-        let lines = shownTexts(in: model).map { $0.drawnString }
-        Tour.write(lines, for: plan)
+        var texts = shownTexts(in: model)
+        if screen == ScreenID.settings {
+            // Read on the main thread, where every words file is written.
+            let foot: SettingsFoot = MainActor.assumeIsolated { ThisInstall.shared.foot }
+            texts += shownTexts(in: foot)
+        }
+        Tour.write(texts.map { $0.drawnString }, for: plan)
     }
 
     /// Writes the words file of a picture, Documents/tour/<picture>.txt.

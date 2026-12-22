@@ -16,3 +16,6 @@ Follows your iPhone
 System
 Light
 Dark
+Snowlight
+How Snowlight guesses
+Privacy policy

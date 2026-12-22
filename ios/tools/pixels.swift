@@ -1389,7 +1389,7 @@ func namedPoints(for picture: String) -> [NamedPoint] {
             }
         }
     }
-    if picture == "light-settings-saved" {
+    if picture == "light-settings-saved" || picture == "light-settings-install" {
         // Settings with two schools saved (R36d). Places worked out from the plain Settings
         // pictures', whose tiles lie from 175 to 237 pt: with the Saved schools section over
         // them (its heading, two rows of 58 from 150 pt, "Add a school" of 52) they lie from
@@ -1403,6 +1403,18 @@ func namedPoints(for picture: String) -> [NamedPoint] {
         }
         points.append(NamedPoint(x: 40, y: 46, expect: .near(Wanted.pageLight, 8), what: "the Light tile " + Wanted.pageLight.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 72, y: 46, expect: .near(Wanted.pageDark, 8), what: "the Dark tile " + Wanted.pageDark.hex, judged: placesMeasuredHere))
+        if picture == "light-settings-install" {
+            // The foot of Settings (lead R39), worked out from the page's own foot at 791 pt up: the last
+            // row from 713, the button's row from 649, and over it the line that says when this copy
+            // stops opening, on one line or two. Each has ink somewhere right of the icon's place.
+            for (from, end, name) in [(71, 75, "the line that says when this copy stops opening"), (76, 79, "the button under it"), (83, 88, "the last row's words")] {
+                points.append(NamedPoint(
+                    x: 14, y: from, expect: .awayFrom(page.shade, 60),
+                    what: name + " drawn: ink somewhere across to x 50%", judged: placesMeasuredHere,
+                    runTo: end, run: .someAwayFrom(page.shade, 60), runAcrossTo: 50
+                ))
+            }
+        }
     } else if screen == "settings" {
         points.append(NamedPoint(x: 40, y: 22, expect: .near(Wanted.pageLight, 8), what: "the Light tile " + Wanted.pageLight.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 72, y: 22, expect: .near(Wanted.pageDark, 8), what: "the Dark tile " + Wanted.pageDark.hex, judged: placesMeasuredHere))

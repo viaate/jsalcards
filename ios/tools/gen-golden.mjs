@@ -973,6 +973,17 @@ const FAMILIES = [
     ],
   },
   {
+    // The two pages of the site that the app's Settings links to, in the app's order: the name the
+    // site's address asks for each by, and its title.
+    family: 'pages',
+    minCases: 2,
+    modules: ['copy-how.ts', 'copy-legal.ts'],
+    cases: (site) => [
+      { page: 'how', title: site['copy-how.ts'].howCopy.title },
+      { page: 'privacy', title: site['copy-legal.ts'].legalCopy.pages.privacy.title },
+    ],
+  },
+  {
     // [minute, format.clock(minute)]
     family: 'clock',
     minCases: 1443,

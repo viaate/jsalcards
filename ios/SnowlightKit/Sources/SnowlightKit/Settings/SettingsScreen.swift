@@ -7,6 +7,11 @@
 // is: the same heading and grey line beside it, the same tiles, ring and tick. It exists
 // only when the model has it, so on any other iPhone Settings is as it was.
 //
+// At its foot are when this copy of the app stops opening and the drawing's last row
+// (Settings/SettingsFootView.swift): at the page's own foot, where the drawing has it, and after the
+// last section where the page is longer than its room or is in the open Duo's panel, which is only as
+// tall as what it holds.
+//
 // On the open iPhone Duo the page is in the panel that floats over the map, over My School's own
 // map with the school's marker (duo/html/land-settings-light.html; Panel/GlassPanel.swift).
 
@@ -50,9 +55,13 @@ struct SettingsScreen: View {
             if let floating = place.floating {
                 GlassPanel(floating: floating, kept: kept) {
                     // The title's line starts 14 down the panel, clear of the grabber, as drawn.
-                    content(model.savedSchools)
-                        .padding(.top, 6)
-                        .padding(.bottom, CGFloat(FloatingPlace.foot))
+                    VStack(alignment: .leading, spacing: 0) {
+                        content(model.savedSchools)
+                        SettingsFootView()
+                            .padding(.top, 20)
+                    }
+                    .padding(.top, 6)
+                    .padding(.bottom, CGFloat(FloatingPlace.foot))
                 }
             }
         }
@@ -63,16 +72,17 @@ struct SettingsScreen: View {
         ZStack(alignment: .topLeading) {
             Color.token(.page)
                 .ignoresSafeArea()
-            if let saved = model.savedSchools {
+            GeometryReader { room in
                 ScrollView(.vertical) {
-                    content(saved)
-                        .padding(.bottom, 20)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 0) {
+                        content(model.savedSchools)
+                        Spacer(minLength: 20)
+                        SettingsFootView()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: room.size.height, alignment: .topLeading)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .modifier(KeepsScroll(kept))
-            } else {
-                content(nil)
             }
         }
     }

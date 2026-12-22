@@ -60,7 +60,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    who said so).
 3. **A view draws only what its screen model hands it.** No string literal in a view (but
    symbol names in `Shell/Names.swift`, the two names of `Shell/ThisPhone.swift`, rule
-   11, the eight header words of `Net/LiveFetcher.swift` and the four
+   11, the three names of `Shell/ThisInstall.swift`, rule 12, the eight header words of `Net/LiveFetcher.swift` and the four
    header words of `Net/SiteFetcher.swift`, rule 5; the map's names and the site's own six
    addresses in `Map/MapNames.swift`, `map.names` and `map.address`; and the four header words of
    `Map/MapEngine.swift`, `map.engine`);
@@ -70,7 +70,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    files, settings; but the clocks and the zone in `Net/DeviceClock.swift`, rule 4, and the
    settings store in `Shell/WindowStyle.swift` and `Shell/SchoolStore.swift`, which hand it
    whole to SnowlightCore; the copies of public files in `Net/KeptFiles.swift`, rule 5; and the app's own page in iOS Settings, whose address
-   `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`). The share sheet is
+   `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`; and what
+   `Shell/ThisInstall.swift` reads of this copy of the app, rule 12). The share sheet is
    opened by `Shell/Shown.swift` alone, over the one text SnowlightCore made for it (`view.share`). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
    person typed into search (`SearchQuery.typed`, reachable in a view only as the binding
@@ -130,10 +131,14 @@ Each rule is held by a script, a test or the compiler, named beside it.
    read: where it names others, by the repository variables the guard does not see, the app
    reads those from its next read on. It takes one only where the site's own rule for a root does
    (`liveRootOf`: https, a folder, no query, fragment or credentials), and only in its plainest
-   form; `core.address` holds that no other text becomes a root. Two addresses the app reads nothing from
-   are made in `Files/SchoolLink.swift`: the site's link to a school, which is only ever text, for the
+   form; `core.address` holds that no other text becomes a root. Four addresses the app reads nothing
+   from are made in two more files. `Files/SchoolLink.swift` makes two: the site's link to a school,
+   which is only ever text, for the
    share sheet, and the call to a school's phone, which iOS opens after a tap (`core.link`: each in one
    form, from an id the site's check takes or ten digits; no other text of the app calls or mails).
+   `Files/SitePages.swift` makes the two of the site's own pages that Settings
+   links to, each a name on the site's own list of pages (`core.address`), which iOS opens in the
+   browser.
    Each read is one GET with no body, from one ephemeral session with no cache, cookie
    store or credential store, no cookie sent or accepted and every redirect refused; with a
    User-Agent (`Snowlight`) and an Accept-Language (`en`) of its own in place of the system's,
@@ -202,7 +207,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 543 today: 542 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 552 today: 551 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -260,6 +265,15 @@ Each rule is held by a script, a test or the compiler, named beside it.
    is the simulator's device profile's, not yet confirmed on a real iPhone Duo). The file
    hands out one Bool. It alone may hold those two names and read `ProcessInfo`; every
    other rule holds in it (`words.literal`, `view.device`, with samples).
+12. **One file reads the signing profile inside the app and makes a notice, and there is one
+   notice** (lead R39). `Shell/ThisInstall.swift` hands the profile's bytes to SnowlightCore's
+   `InstallEnd`, which finds one date in them, and nowhere else; it alone asks whether the phone is
+   set to 24 hours; and it alone makes a notice of the phone's own, the one that says this copy of
+   the app stops opening tomorrow, which does not repeat and is asked for only by a tap. Each is
+   there once, in one form, and no other file of the kit or the app, the tour included, may name
+   the framework that shows notices (`phone.install`), but for the function in `Shell/Shown.swift`
+   that gives this one its words. So the app has no notice of a closing, whose silence a family
+   could take for "school is open" (R39), and none from a server.
 
 `check-ios.mjs` reads code, not comments, and skips itself and this file, which both name
 what is banned; the values of rule 1 (a team setting's value, a team value, an App ID's
@@ -422,10 +436,11 @@ left and the top:
 |---|---|---|
 | all but the probe and My School drawn from a fixture | 50%, 60% | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
 | the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass) |
-| settings but `-saved` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
-| settings but `-saved` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
+| settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
+| settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
-| `light-settings-forced-row` | the same run | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
+| `light-settings-install` (the `map` job: the same, and when this copy stops opening) | as `-saved`; and x 14% to 50%, some point from 71% to 75%, from 76% to 79% and from 83% to 88% | the same; and at least 60 from the `page` color: the line, the button under it and the last row's words |
+| `light-settings-forced-row` | the same run as on the plain ones | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
 | `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60%; on the four tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
 | `duo-closed-*-settings*` | x 10%, some point from 31% to 50% | at least 60 from the `page` color: the Outside screen row (its heading and its first tile's bold bar) under Appearance |
@@ -1512,7 +1527,7 @@ file out of form is refused whole and asked for again.
 **How it differs from the drawings**: no map picture and no pins behind the sheet but on the open Duo,
 where the map is the whole country ("The country behind Pick and Search" above), no school logos, no
 app icon beside the wordmark, no grades beside the town (the index holds none), and
-Settings' Alerts and the last row are not there yet. The drawing shows no keyboard: while one is
+Settings' Alerts are not there. The drawing shows no keyboard: while one is
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
 tapped. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
 the Duo, Continue is the phone's own round button among the side controls, as drawn
@@ -1787,6 +1802,37 @@ keychain box comes up; the real width; the 7 days. All of it is written from wha
 of them and walked only against stand-ins on Linux (each Mac command stood in for: every
 mode, each stop above, an interrupt mid-build, a failed write of the settings file). If
 command-line signing balks, `open.command` and Run in Xcode do the same with the same files.
+
+### When this copy stops opening (lead R39)
+
+A free Apple Account's install stops opening 7 days after its profile is made. Until version 4 only the
+Mac said the day. Now the app says it, from the profile iOS keeps inside it:
+
+- **In Settings**, at its foot: "This copy works until Monday, December 28 at 11:19 PM.", on the phone's
+  own clock, zone and 12 or 24 hours.
+- **At the top of My School**, the same line, in the copy's last two days.
+- **"Remind me the day before"**, under the line in Settings: iOS asks once, and the phone sets one
+  notice of its own for 6 PM on the day before the end, "Snowlight stops opening tomorrow. Install it
+  again to keep it." The button is then ticked, and a tap takes the notice back. Once that time is past
+  there is no button. Where iOS refuses, "Open Settings" stands in its place.
+
+`Files/InstallEnd.swift` looks for one key in the profile's bytes, `ExpirationDate`, and takes its date
+only where the key is there once with a whole date after it. Everything else in the profile (the team, the
+person's name, the phone's id) is not read. With no profile (the simulator, so every picture and test of
+CI but the one with a made-up end) or a zone the app's list does not have, nothing is said; and nothing
+once the end is past. `Screens/SettingsFoot.swift` says what is shown and when the notice is due, pure and
+tested (`InstallEndTests`). `Shell/ThisInstall.swift` reads the profile and speaks to iOS (rule 12). An
+install before the notice is due has a later end, so each time the app comes to the front a notice that
+is set is set again for the end of the copy that is there; `tools/phone.sh` starts the app, so it is
+right from then on. Nothing of it leaves the phone.
+
+**Settings' last row** is the approved drawing's (`settings-light.html`): the app's icon and name over two
+links, at the page's own foot as drawn, or after the last section where the page is longer than its room
+or is in the open Duo's panel. The links' words are the two pages' own titles on the site, "How Snowlight
+guesses" and "Privacy policy" (golden family `pages`), in place of the drawing's "How the chance works"
+and "Privacy"; `Files/SitePages.swift` makes their addresses. The line and the button have no drawing: they
+are the page's own grey line and row. The picture is `light-settings-install` (`-tour.install ends`,
+`Tour/TourInstall.swift`), in the map job.
 
 ## My School, live (route steps 7 and 11)
 
@@ -2412,7 +2458,7 @@ each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-c
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (21 today, raised by what the phone's copies go by) and
+the app's rules version (22 today, raised by the two page titles Settings links with) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).

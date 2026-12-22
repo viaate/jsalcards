@@ -7,3 +7,6 @@ Appearance
 System
 Light
 Dark
+Snowlight
+How Snowlight guesses
+Privacy policy

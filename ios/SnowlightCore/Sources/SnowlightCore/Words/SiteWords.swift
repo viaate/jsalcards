@@ -18,6 +18,13 @@ enum SiteWords {
     /// `copy.appName`
     static let appName = ShownText("Snowlight")
 
+    // The titles of the two pages Settings links to (golden family `pages`).
+
+    /// `howCopy.title` (web/src/copy-how.ts)
+    static let howTitle = ShownText("How Snowlight guesses")
+    /// `legalCopy.pages.privacy.title` (web/src/copy-legal.ts)
+    static let privacyTitle = ShownText("Privacy policy")
+
     /// `copy.search.placeholder`
     static let searchPlaceholder = ShownText("Search a school, city, or ZIP")
     /// `copy.search.clear`: the VoiceOver label of the button that empties the field.

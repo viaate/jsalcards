@@ -66,8 +66,8 @@ struct SymbolName {
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in
-/// Glyphs.xcassets, drawn as a template in the color around it. It gives its image and
-/// nothing else.
+/// Glyphs.xcassets, drawn as a template in the color around it (the app's icon, beside them, in its own
+/// colors). It gives its image and nothing else.
 struct GlyphName {
     fileprivate let name: String
 
@@ -98,4 +98,7 @@ struct GlyphName {
 
     /// The streak's flame on Call it.
     static let flame = GlyphName(name: "glyph.flame")
+
+    /// The app's own icon, in its own colors, at the foot of Settings.
+    static let appIcon = GlyphName(name: "app.icon")
 }

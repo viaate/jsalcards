@@ -1,16 +1,18 @@
 // The one place that turns a ShownText into drawn text.
 //
-// Every string the app draws, says or shares goes through one of the six things in this file. It is the
+// Every string the app draws, says or shares goes through one of the seven things in this file. It is the
 // only file in SnowlightKit or the app that makes a text view, and the only one that
 // reads a ShownText's characters, so no other view can draw words of its own or hand
 // characters to a control that takes a plain string: controls are given the text view
 // below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
-// by the function at the end (the map view's, M3 2.4). One more says one aloud (sayAloud), and one
-// hands one to the system's share sheet (ShareSchool).
+// by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), one hands one to the
+// system's share sheet (ShareSchool), and the last gives the app's one notice its words
+// (Shell/ThisInstall.swift).
 
 import SnowlightCore
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// Draws one `ShownText`.
 struct ShownLabel: View {
@@ -91,4 +93,10 @@ struct ShareSchool<Label: View>: View {
 /// no type of the map engine.
 func giveVoiceOverLabel(to view: UIView, from text: ShownText) {
     view.accessibilityLabel = text.drawnString
+}
+
+/// Gives a notice of the phone's own a `ShownText`'s characters: the one that says this copy of the app
+/// stops opening tomorrow (Shell/ThisInstall.swift). iOS writes the app's name over it.
+func giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {
+    content.body = text.drawnString
 }

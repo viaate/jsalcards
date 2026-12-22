@@ -24,9 +24,10 @@
 //       the size of a screen;
 //   (c) impurity in SnowlightCore: the device's clock or zone, the process's environment,
 //       the network (but for the site's data folder, written once in Files/SiteFiles.swift,
-//       which makes the site's file names below it in one form, and the two live roots, written
+//       which makes the site's file names below it in one form, the two live roots, written
 //       once each in Files/LiveAddress.swift, which makes the three live files' addresses at a
-//       root in one form; neither reads anything), a formatter, a pattern engine, a crash path, any import but
+//       root in one form, and the site's own address, written once in Files/SitePages.swift, which
+//       makes the two pages' that Settings links to in one form; none reads anything), a formatter, a pattern engine, a crash path, any import but
 //       Foundation; in the kit and the app, the device's clock and zone read anywhere but in
 //       Net/DeviceClock.swift and there in any but its three forms, and the network named
 //       anywhere but in Net/LiveFetcher.swift, Net/SiteFetcher.swift and, for the system's one
@@ -76,7 +77,9 @@
 //       and where the phone is asked for anywhere but in Pick/PhoneLocation.swift, and there
 //       other than as one reading after a tap, with the app's one sentence (map.location); and
 //       the app's own page in iOS Settings, whose address Pick/PhoneSettings.swift alone makes,
-//       in one form (view.settings);
+//       in one form (view.settings); and the profile inside the app and a notice of the phone's own,
+//       which Shell/ThisInstall.swift alone reads and makes, each in one form, so the one notice is
+//       the one that says this copy of the app stops opening (phone.install);
 //   (h) what keeps an ordinary iPhone upright and still gives the open iPhone Duo its whole inner
 //       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
 //       for the full screen, with which the Duo draws the app scaled (duo.window).
@@ -277,6 +280,35 @@ const LOCATION_NEVER = /(?<![A-Za-z0-9_])(?:start(?:Updating|Monitoring|Ranging)
 const PHONE_SETTINGS = 'ios/SnowlightKit/Sources/SnowlightKit/Pick/PhoneSettings.swift';
 const PHONE_SETTINGS_FORM = /static\s+var\s+page\s*:\s*URL\?\s*\{\s*URL\s*\(\s*string\s*:\s*UIApplication\s*\.\s*openSettingsURLString\s*\)\s*\}/;
 const PHONE_SETTINGS_NAMES = /(?<![A-Za-z0-9_])(?:URL|UIApplication)(?![A-Za-z0-9_])/;
+/**
+ * (g) When this copy of the app stops opening (rule phone.install; lead R39). One file reads the
+ * signing profile iOS keeps inside the app, and hands its bytes to one place, SnowlightCore's
+ * InstallEnd, which finds one date in them; it alone makes a notice of the phone's own, one, which
+ * does not repeat, asked for only after a tap; and it alone asks whether the phone is set to 24
+ * hours. No other file of the kit or the app, the tour included, names the framework that shows
+ * notices, but for the function in Shell/Shown.swift that gives this one its words. So the app has no
+ * notice of a closing, which it could not keep the promise of (R39), and none from a server.
+ */
+const THIS_INSTALL = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/ThisInstall.swift';
+const NOTICE_NAMES = /(?<![A-Za-z0-9_])(?:UN(?:User|Mutable|Notification|TimeInterval|Calendar|Location|Push|Text|Authorization)[A-Za-z0-9_]*|UserNotifications|registerForRemoteNotifications|remoteNotification)(?![A-Za-z0-9_])/;
+/** The two names Shell/Shown.swift may hold, once each: the import, and the type its function takes. */
+const NOTICE_WORDS = /^import UserNotifications$|func giveNoticeWords\(to content: UNMutableNotificationContent, from text: ShownText\)/m;
+/** What Shell/ThisInstall.swift holds, each once in its one form: [the name, the form, what it is]. */
+const INSTALL_FORMS = [
+  [/(?<![A-Za-z0-9_])Bundle(?![A-Za-z0-9_])/, /guard let place = Bundle\.main\.url\(forResource: "embedded", withExtension: "mobileprovision"\)/, 'the profile inside the app (Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"))'],
+  [/(?<![A-Za-z0-9_])bytes(?![A-Za-z0-9_])/, /let bytes = try\? Data\(contentsOf: place\) else \{\s*return nil\s*\}\s*return InstallEnd\(profile: bytes\)/, "the profile's bytes, handed to SnowlightCore's InstallEnd alone"],
+  [/(?<![A-Za-z0-9_])autoupdatingCurrent(?![A-Za-z0-9_])/, /let cycle: Locale\.HourCycle = Locale\.autoupdatingCurrent\.hourCycle(?![A-Za-z0-9_.])/, 'whether the phone is set to 24 hours (let cycle: Locale.HourCycle = Locale.autoupdatingCurrent.hourCycle)'],
+  [/\.\s*current(?![A-Za-z0-9_])/, /UNUserNotificationCenter\.current\(\)/, "the phone's own notices (UNUserNotificationCenter.current())"],
+  [/(?<![A-Za-z0-9_])requestAuthorization(?![A-Za-z0-9_])/, /notices\.requestAuthorization\(options: \[\.alert, \.sound\]\)/, 'the one question iOS asks (notices.requestAuthorization(options: [.alert, .sound]))'],
+  [/(?<![A-Za-z0-9_])isAllowed(?![A-Za-z0-9_])/, /private func isAllowed\(\)|\} else if await isAllowed\(\) \{\s*await setNotice\(\)/, 'that question asked by the button alone', 2],
+  [/(?<![A-Za-z0-9_])UN[A-Za-z]*Trigger(?![A-Za-z0-9_])/, /UNTimeIntervalNotificationTrigger\(timeInterval: wait, repeats: false\)/, 'one notice that does not repeat (UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false))'],
+  [/(?<![A-Za-z0-9_])giveNoticeWords(?![A-Za-z0-9_])/, /giveNoticeWords\(to: content, from: InstallEnd\.notice\)/, "the notice's one line (giveNoticeWords(to: content, from: InstallEnd.notice))"],
+  [/(?<![A-Za-z0-9_])UNNotificationRequest\s*\(/, /UNNotificationRequest\(identifier: ThisInstall\.notice, content: content, trigger: due\)/, 'one request, by the one name (UNNotificationRequest(identifier: ThisInstall.notice, content: content, trigger: due))'],
+];
+/** Every literal it may hold: the profile's name, its ending, and the notice's own name. */
+const THIS_INSTALL_WORDS = new Set(['embedded', 'mobileprovision', 'install.end']);
+/** The names of VIEW_DEVICE and CLOCK_ZONE it may hold, each only inside a form above or as the type of that one value. */
+const THIS_INSTALL_DEVICE = [...INSTALL_FORMS.slice(0, 4).map((one) => one[1]), /Locale\.HourCycle\.(?:zeroToTwentyThree|oneToTwentyFour)(?![A-Za-z0-9_])/];
 /** The sentence iOS asks with, whole, on its one line of project.yml (R36). */
 const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your phone. Your location is never sent."';
 
@@ -917,6 +949,23 @@ const CONTACT_LITERAL = /^(?:tel|telprompt|sms|mailto|facetime|facetime-audio):/
 const FORM_SHARE = /ShareLink\s*\(\s*item\s*:\s*share\s*\.\s*text\s*\.\s*drawnString\s*,\s*subject\s*:\s*share\s*\.\s*title\s*\?\s*\.\s*text\s*\)/;
 const SHARE_NAMES = /(?<![A-Za-z0-9_])(?:ShareLink|SharePreview|UIActivityViewController|UIActivityItemSource|UIActivity|Transferable|shareLink)(?![A-Za-z0-9_])/;
 
+/**
+ * (c) The last file of SnowlightCore that makes an address (lead R39), and how (rule core.address):
+ * the site's own with the mark that asks for a page, written once, and one URL, of it and a page's
+ * name, each a name the site's own list of pages has (web/src/app/legal.ts).
+ */
+const SITE_PAGES = 'ios/SnowlightCore/Sources/SnowlightCore/Files/SitePages.swift';
+const SITE_PAGES_LITERALS = ['https://snowlightmap.com/?', 'how', 'privacy'];
+const SITE_PAGES_FORMS = [
+  [/(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, 1, 'one URL (URL(string: sitePageAsked + name))'],
+  [/(?<![A-Za-z0-9_])sitePageAsked(?![A-Za-z0-9_])/, 2, "the site's address, written once (private let sitePageAsked = \"https://snowlightmap.com/?\") and named only where the one URL is made"],
+];
+const FORM_PAGE_ASKED = /private let sitePageAsked = "https:\/\/snowlightmap\.com\/\?"/;
+const FORM_PAGE_URL = /return URL\(string: sitePageAsked \+ name\)/;
+/** The site's own list of the pages its address may ask for. */
+const SITE_PAGES_SITE = 'web/src/app/legal.ts';
+const SITE_PAGES_LIST = /^const PAGES: readonly LegalPageName\[\] = \[([^\]\n]*)\];$/m;
+
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
 
@@ -1553,6 +1602,8 @@ function checkTree(files, banned) {
       checkMapHost(path, swift, hit);
       // (g) Where the phone is: one file asks, once, after a tap (rule map.location).
       checkLocation(path, swift, hit);
+      // (g) The profile inside the app, and the one notice (rule phone.install).
+      checkInstall(path, swift, hit);
     }
     // (g) Tour code names the network only in its guard (and in part 2's live tour).
     if (isTourCode(path) && !TOUR_NETWORK_FILES.has(path)) {
@@ -1569,6 +1620,9 @@ function checkTree(files, banned) {
       // (b) No text in quotes in a view; in the names file, names only.
       for (const literal of swift.literals) {
         if (path === THIS_PHONE && !literal.interpolated && THIS_PHONE_NAMES.has(literal.value)) {
+          continue;
+        }
+        if (path === THIS_INSTALL && !literal.interpolated && THIS_INSTALL_WORDS.has(literal.value)) {
           continue;
         }
         // (c) The live fetcher: its headers alone, no address, nothing put in.
@@ -1651,6 +1705,8 @@ function checkTree(files, banned) {
       // view's to read, so none of it can be drawn.
       // (c) Net/DeviceClock.swift reads the clocks and the zone in its three forms only.
       const deviceForms = path === DEVICE_CLOCK ? formSpans(swift.code, DEVICE_CLOCK_FORMS) : [];
+      // (g) Shell/ThisInstall.swift names the bundle, the locale and .current inside its forms only.
+      const installForms = path === THIS_INSTALL ? formSpans(swift.uncommented, THIS_INSTALL_DEVICE) : [];
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
         if (STORE_FILES.has(path) && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
@@ -1669,6 +1725,7 @@ function checkTree(files, banned) {
         const resource = what === BUNDLE_NAME || what === URL_NAME;
         if (path === MAP_RESOURCES && resource) continue;
         for (const found of matches(swift.code, pattern)) {
+          if (installForms.some(([from, to]) => found.match.index >= from && found.match.index < to)) continue;
           if (path.startsWith(MAP_DIR) && (resource || path === MAP_RESOURCES)) {
             hit('map.resources', path, found.line, resource ? `${what} outside Map/MapResources.swift` : `Map/MapResources.swift names the bundle, URL and one file read, and nothing else of the device: ${what}`);
           }
@@ -1753,10 +1810,11 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) hit('core.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'core.device', hit);
-      // (c) Three files of SnowlightCore make addresses, each in its own forms.
+      // (c) Four files of SnowlightCore make addresses, each in its own forms.
       if (path === SITE_FILES) checkSiteFiles(path, swift, hit);
       else if (path === LIVE_ADDRESS) checkLiveAddress(path, swift, hit);
       else if (path === SCHOOL_LINK) checkSchoolLink(path, swift, hit);
+      else if (path === SITE_PAGES) checkSitePages(path, swift, files, hit);
       else checkNetwork(path, swift, 'core.network', hit);
       checkUnsafe(path, swift, hit);
       for (const [pattern, what] of CORE_FORMATTER) {
@@ -1866,6 +1924,30 @@ function checkPhoneSettings(path, swift, hit) {
   for (const [pattern, what] of NETWORK) {
     if (what === 'a URL made from text') continue;
     for (const found of matches(swift.code, pattern)) hit('view.network', path, found.line, `the network: ${what}`);
+  }
+}
+
+/** (g) Rule phone.install in one Swift file of the kit or the app. */
+function checkInstall(path, swift, hit) {
+  if (path !== THIS_INSTALL) {
+    const spans = path === SHOWN ? formSpans(swift.code, [NOTICE_WORDS]) : [];
+    if (path === SHOWN && spans.length > 2) hit('phone.install', path, 0, 'the words of a notice are given once, in one function');
+    for (const found of matches(swift.code, NOTICE_NAMES)) {
+      if (spans.some(([from, to]) => found.match.index >= from && found.match.index < to)) continue;
+      hit('phone.install', path, found.line, `${found.text}: only Shell/ThisInstall.swift makes a notice, the one that says this copy of the app stops opening`);
+    }
+    for (const literal of swift.literals) {
+      if (/mobileprovision/i.test(literal.value)) hit('phone.install', path, literal.line, `"${literal.value}": only Shell/ThisInstall.swift reads the profile inside the app`);
+    }
+    return;
+  }
+  for (const [name, form, what, times = 1] of INSTALL_FORMS) {
+    const spans = formSpans(swift.uncommented, [form]);
+    if (spans.length !== times) hit('phone.install', path, 0, `it must hold ${what} ${times === 1 ? 'once' : `${times} times`}, not ${spans.length} times`);
+    for (const found of matches(swift.code, name)) {
+      const at = found.match.index;
+      if (!spans.some(([from, to]) => at >= from && at < to)) hit('phone.install', path, found.line, `${found.text.trim()} outside its one form: ${what}`);
+    }
   }
 }
 
@@ -2017,6 +2099,35 @@ function checkSharing(path, swift, hit) {
     if (!spans.some(([from, to]) => at >= from && at < to)) {
       hit('view.share', path, found.line, `${found.text} outside its one form in Shell/Shown.swift, ShareLink(item: share.text.drawnString, subject: share.title?.text)`);
     }
+  }
+}
+
+/**
+ * (c) Files/SitePages.swift: every rule of the network but its one address and its one way to make a
+ * URL (rule core.address), and no page the site's own list does not have.
+ */
+function checkSitePages(path, swift, files, hit) {
+  for (const [pattern, what] of NETWORK) {
+    if (what === 'a URL made from text') continue;
+    for (const found of matches(swift.code, pattern)) hit('core.network', path, found.line, `the network: ${what}`);
+  }
+  const typed = swift.literals.map((literal) => literal.value);
+  if (typed.join(' ') !== SITE_PAGES_LITERALS.join(' ')) {
+    hit('core.address', path, 0, `it holds ${typed.map((one) => `"${one}"`).join(', ')}, not the site's address and its two pages' names alone (${SITE_PAGES_LITERALS.join(', ')})`);
+  }
+  const spans = formSpans(swift.uncommented, [FORM_PAGE_ASKED, FORM_PAGE_URL]);
+  for (const [name, count, what] of SITE_PAGES_FORMS) {
+    const named = matches(swift.code, name);
+    if (named.length !== count) hit('core.address', path, named[count]?.line ?? 0, `it holds ${what}: named ${named.length} times, not ${count}`);
+    for (const found of named) {
+      if (!spans.some(([from, to]) => found.match.index >= from && found.match.index < to)) hit('core.address', path, found.line, `${found.text.trim()} outside its form: ${what}`);
+    }
+  }
+  const site = files.get(SITE_PAGES_SITE);
+  const list = typeof site === 'string' ? SITE_PAGES_LIST.exec(site) : null;
+  const pages = list === null ? [] : list[1].split(',').map((one) => one.trim());
+  for (const page of SITE_PAGES_LITERALS.slice(1)) {
+    if (!pages.includes(`'${page}'`)) hit('core.address', SITE_PAGES_SITE, 0, `the site's list of pages (PAGES) does not have '${page}', which Files/SitePages.swift asks for`);
   }
 }
 
@@ -3292,8 +3403,21 @@ const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/clo
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet. */
-const SHOWN_CLEAN = 'import SwiftUI\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\n';
+const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\n';
 /** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
+/** The clean Shell/ThisInstall.swift, each of whose forms a sample breaks. */
+const THIS_INSTALL_CLEAN = [
+  'import Combine', 'import Foundation', 'import SnowlightCore', 'import UserNotifications', '@MainActor', 'final class ThisInstall: ObservableObject {',
+  '    static let shared = ThisInstall()', '    private static let notice = "install.end"', '    private var notices: UNUserNotificationCenter {', '        UNUserNotificationCenter.current()', '    }',
+  '    func remind() {', '        Task {', '            if isSet {', '                notices.removePendingNotificationRequests(withIdentifiers: [ThisInstall.notice])', '            } else if await isAllowed() {', '                await setNotice()', '            }', '        }', '    }',
+  '    private func isAllowed() async -> Bool {', '        let allowed: Bool? = try? await notices.requestAuthorization(options: [.alert, .sound])', '        return allowed == true', '    }',
+  '    private func setNotice() async {', '        let content = UNMutableNotificationContent()', '        giveNoticeWords(to: content, from: InstallEnd.notice)', '        content.sound = UNNotificationSound.default', '        let due = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)', '        let request = UNNotificationRequest(identifier: ThisInstall.notice, content: content, trigger: due)', '        try? await notices.add(request)', '    }',
+  '    private static func readEnd() -> InstallEnd? {', '        guard let place = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),', '              let bytes = try? Data(contentsOf: place) else {', '            return nil', '        }', '        return InstallEnd(profile: bytes)', '    }',
+  '    private static var hours24: Bool {', '        let cycle: Locale.HourCycle = Locale.autoupdatingCurrent.hourCycle', '        return cycle == Locale.HourCycle.zeroToTwentyThree || cycle == Locale.HourCycle.oneToTwentyFour', '    }', '}', '',
+].join('\n');
+/** The clean file that makes the addresses of the site's two pages, and the site's own list of its pages. */
+const SITE_PAGES_CLEAN = 'import Foundation\nprivate let sitePageAsked = "https://snowlightmap.com/?"\npublic enum SitePage {\n    case how\n    case privacy\n    public var address: URL? {\n        return URL(string: sitePageAsked + name)\n    }\n    private var name: String {\n        switch self {\n        case .how:\n            return "how"\n        case .privacy:\n            return "privacy"\n        }\n    }\n}\n';
+const LEGAL_TS_CLEAN = "const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how'];\n";
 const SETTINGS_CLEAN = 'import Foundation\nimport UIKit\nenum PhoneSettings {\n    @MainActor static var page: URL? {\n        URL(string: UIApplication.openSettingsURLString)\n    }\n}\n';
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
 const LOCATION_CLEAN = [
@@ -3373,6 +3497,7 @@ const CLEAN = new Map([
   // (g) The one file that asks where the phone is, once, after a tap.
   [PHONE_LOCATION, LOCATION_CLEAN],
   [PHONE_SETTINGS, SETTINGS_CLEAN],
+  [THIS_INSTALL, THIS_INSTALL_CLEAN],
   // The one view file that knows the phone: its two names and ProcessInfo.
   [THIS_PHONE, 'import Foundation\nimport SnowlightCore\nenum ThisPhone {\n    static let hasOuterScreen: Bool = PhoneModel.hasOuterScreen(machine: ThisPhone.modelBytes())\n    private static func modelBytes() -> [UInt8] {\n        #if targetEnvironment(simulator)\n        guard let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] else {\n            return []\n        }\n        return Array(model.utf8)\n        #else\n        var size = 0\n        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0 else {\n            return []\n        }\n        var bytes = [UInt8](repeating: 0, count: size)\n        _ = sysctlbyname("hw.machine", &bytes, &size, nil, 0)\n        return bytes\n        #endif\n    }\n}\n'],
   // (g) The map engine: the kit's manifest with the pinned line; MapLibre imported and its
@@ -3407,6 +3532,8 @@ const CLEAN = new Map([
   [SITE_FILES, SITE_FILES_CLEAN],
   [LIVE_ADDRESS, LIVE_ADDRESS_CLEAN],
   [SCHOOL_LINK, SCHOOL_LINK_CLEAN],
+  [SITE_PAGES, SITE_PAGES_CLEAN],
+  [SITE_PAGES_SITE, LEGAL_TS_CLEAN],
   // (g) The map a build a person installs has: its addresses beside the site's, the one link,
   // the engine's settings, the two hosts and a host's one view.
   ['web/src/map/basemap/openfreemap.ts', MAP_ADDRESSES.filter((one) => one.site !== null && one.site[0].endsWith('openfreemap.ts')).map((one) => one.site[1]).join('\n')],
@@ -3899,6 +4026,38 @@ SAMPLES.push(
   { name: 'no sentence for location in project.yml', rules: ['map.location'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${LOCATION_SENTENCE}\n`, '')]], says: 'is there 0 times' },
 );
 
+// (g) The profile inside the app and the one notice (rule phone.install; lead R39): each form of
+// Shell/ThisInstall.swift broken, then the same asked for anywhere else.
+const install = (old, made) => {
+  if (!THIS_INSTALL_CLEAN.includes(old)) throw new Error(`check-ios: Shell/ThisInstall.swift's clean sample has no "${old}"`);
+  return THIS_INSTALL_CLEAN.replace(old, made);
+};
+for (const [name, old, made, says] of [
+  ['another file of the app read', 'forResource: "embedded", withExtension: "mobileprovision"', 'forResource: "Info", withExtension: "plist"', 'the profile inside the app'],
+  ["the app's identifier read", '    private static var hours24', '    static let id = Bundle.main.bundleIdentifier\n    private static var hours24', 'Bundle outside its one form'],
+  ["the profile's bytes kept", '        return InstallEnd(profile: bytes)\n', '        kept = bytes\n        return InstallEnd(profile: bytes)\n', "the profile's bytes, handed to"],
+  ["the phone's language read", 'Locale.autoupdatingCurrent.hourCycle', 'Locale.autoupdatingCurrent.hourCycle; let said = Locale.autoupdatingCurrent.language', 'autoupdatingCurrent outside its one form'],
+  ['a notice that repeats', 'repeats: false', 'repeats: true', 'one notice that does not repeat'],
+  ['a second notice', '        try? await notices.add(request)\n', '        try? await notices.add(request)\n        try? await notices.add(UNNotificationRequest(identifier: "install.end", content: content, trigger: nil))\n', 'one request, by the one name'],
+  ['a notice for a clock time every day', '        let request =', '        let other = UNCalendarNotificationTrigger(dateMatching: parts, repeats: true)\n        let request =', 'UNCalendarNotificationTrigger outside its one form'],
+  ['other words in the notice', 'InstallEnd.notice)', 'closed)', "the notice's one line"],
+  ['the question asked with no tap', '    static let shared = ThisInstall()\n', '    static let shared = ThisInstall()\n    init() {\n        Task { _ = await isAllowed() }\n    }\n', 'that question asked by the button alone'],
+  ['a notice that breaks through a Focus', '[.alert, .sound]', '[.alert, .sound, .criticalAlert]', 'the one question iOS asks'],
+]) {
+  SAMPLES.push({ name: `${name}, in Shell/ThisInstall.swift`, rules: ['phone.install'], says, files: [[THIS_INSTALL, install(old, made)]] });
+}
+SAMPLES.push(
+  { name: 'another name in Shell/ThisInstall.swift', rules: ['words.literal'], files: [[THIS_INSTALL, install('"install.end"', '"Closed today"')]] },
+  { name: 'the clock, in Shell/ThisInstall.swift', rules: ['view.device'], files: [[THIS_INSTALL, install('    private static var hours24', '    static let now = Date()\n    private static var hours24')]] },
+  { name: "the phone's zone, in Shell/ThisInstall.swift", rules: ['view.device', 'phone.install'], files: [[THIS_INSTALL, install('    private static var hours24', '    static let zone = TimeZone.autoupdatingCurrent\n    private static var hours24')]] },
+  { name: 'a request, in Shell/ThisInstall.swift', rules: ['view.network'], files: [[THIS_INSTALL, install('        try? await notices.add(request)\n', '        try? await notices.add(request)\n        URLSession.shared.dataTask(with: place).resume()\n')]] },
+  { name: 'a notice made in a view', rules: ['phone.install', 'view.device'], files: [[VIEW, view('let phone = UNUserNotificationCenter.current()')]] },
+  { name: "the framework of notices imported in Net/", rules: ['phone.install', 'net.import'], files: [[`${NET_DIR}Sample.swift`, 'import Foundation\nimport UserNotifications\n']] },
+  { name: 'a notice made in the debug tour', rules: ['phone.install'], files: [[TOUR, '#if DEBUG\nlet phone = UNUserNotificationCenter.current()\n#endif\n']] },
+  { name: "a notice from a server asked for in the app", rules: ['phone.install'], files: [['ios/App/Sample.swift', 'import SnowlightKit\nfunc ask(_ app: Any) {\n    app.registerForRemoteNotifications()\n}\n']] },
+  { name: 'a notice given words of another kind in Shell/Shown.swift', rules: ['phone.install'], files: [[SHOWN, 'import SwiftUI\nimport UserNotifications\nfunc give(_ closed: ShownText, to content: UNMutableNotificationContent) {\n    content.body = closed.drawnString\n}\n']] },
+  { name: 'the profile read in the debug tour', rules: ['phone.install'], files: [[TOUR, '#if DEBUG\nlet place = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")\n#endif\n']] },
+);
 // (c) Route step 3: the kit's Net/ folder and the site's files it is held to.
 const NET_OTHER = `${NET_DIR}Sample.swift`;
 /** The clean live fetcher with one change; a change that finds nothing to change is the guard's own failure. */
@@ -3990,6 +4149,20 @@ const altered = (clean, old, made) => {
   if (!clean.includes(old)) throw new Error(`check-ios: a clean sample has no "${old}"`);
   return clean.replace(old, made);
 };
+// (c) The site's two pages (rule core.address).
+for (const [name, old, made] of [
+  ['another address', '"https://snowlightmap.com/?"', '"https://example.com/?"'],
+  ['the address without the mark', '"https://snowlightmap.com/?"', '"https://snowlightmap.com/"'],
+  ['a page of another name', 'return "how"', 'return "admin"'],
+  ['a school in the address', 'sitePageAsked + name)', 'sitePageAsked + name + school)'],
+  ['a second address', '    private var name', '    public var other: URL? { URL(string: sitePageAsked) }\n    private var name'],
+]) {
+  SAMPLES.push({ name: `${name} in Files/SitePages.swift`, rules: ['core.address'], files: [[SITE_PAGES, altered(SITE_PAGES_CLEAN, old, made)]] });
+}
+SAMPLES.push(
+  { name: 'a session in Files/SitePages.swift', rules: ['core.network'], files: [[SITE_PAGES, altered(SITE_PAGES_CLEAN, '    private var name', '    static let session = URLSession.shared\n    private var name')]] },
+  { name: "a page the site's own list no longer has", rules: ['core.address'], files: [[SITE_PAGES_SITE, LEGAL_TS_CLEAN.replace(", 'how'", '')]], says: "does not have 'how'" },
+);
 const SHOW_LINE = '            live.show(RootView.readsLive ? schools.chosen.home : nil)\n';
 const COUNTRY_LINE = '            live.country(RootView.readsLive && seesCountry)\n';
 SAMPLES.push(
@@ -4125,7 +4298,7 @@ const RULES = [
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'duo.window',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept',
 ];
 
@@ -4244,8 +4417,8 @@ function readTree() {
     }
     files.set(path, text);
   }
-  // The site's files rule net.site reads, beside the tree: never checked as the tree's own.
-  for (const path of new Set([...Object.values(SITE_LIVE), ...MAP_ADDRESSES.filter((one) => one.site !== null).map((one) => one.site[0])])) {
+  // The site's files rules net.site, map.address and core.address read, beside the tree: never checked as the tree's own.
+  for (const path of new Set([...Object.values(SITE_LIVE), ...MAP_ADDRESSES.filter((one) => one.site !== null).map((one) => one.site[0]), SITE_PAGES_SITE])) {
     const absolute = join(REPO, ...path.split('/'));
     if (existsSync(absolute)) files.set(path, readFileSync(absolute, 'utf8'));
   }
