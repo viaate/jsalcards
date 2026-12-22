@@ -2297,6 +2297,193 @@ const FAMILIES = [
       return cases;
     },
   },
+  {
+    // The school details (route step 7): the index and the shards as details.ts reads them, over
+    // a made-up directory of six schools, and one school's record through the site's own reader
+    // (createDetailsSource), whose fetch is a stand-in that answers with these files. Kinds of
+    // case:
+    // ["index", name, json, accepted]: an index file, and whether parseShardIndex takes it;
+    // ["base", json]: the shard the next ones change; its `shown` column (S3) is no part of
+    //   any site answer: the site reads none here;
+    // ["shard", name, changes, accepted]: that shard with each change made (withChanges), and
+    //   whether parseShard takes it;
+    // ["shardOf", firstIds, id, n] and ["compare", a, b, sign]: details-format.ts shardOf and
+    //   the sign of compareSchoolIds;
+    // ["get", id, indexStamp, shardStamp, record]: the reader's answer for a school, the index
+    //   and the shard each stamped with a directory (null for their own): the site's record as
+    //   JSON, or null for no such school.
+    family: 'details-shards',
+    minCases: 110,
+    maxBytes: 25_000,
+    modules: ['data/details.ts', 'data/details-format.ts', 'data/files.ts'],
+    cases: async (site) => {
+      const { parseShardIndex, parseShard, createDetailsSource } = site['data/details.ts'];
+      const { shardOf, compareSchoolIds } = site['data/details-format.ts'];
+      const { createDataFiles } = site['data/files.ts'];
+      const { ids, names, districts } = SYNTHETIC_DIRECTORY;
+      const near = (at, metres) => [at, ids[at], names[at], metres, -84.25 - at / 100, 33.5 + at / 100];
+      const row = (at, flags, district, rest) => [
+        ids[at],
+        names[at],
+        flags,
+        district,
+        district === null ? null : districts.ids[district],
+        district === null ? null : districts.names[district],
+        ...rest,
+      ];
+      const shard = {
+        schema_version: 1,
+        directory: TOUR_DIRECTORY,
+        first: 0,
+        rows: [
+          row(0, 0, 0, ['1 EXAMPLE ST', 'EXAMPLE', 'GA', '00000', 'Example County', 'PK', '05', 412, '2005550100', [near(1, 0), near(2, 1609)]]),
+          row(1, 0, 0, [null, null, 'GA', null, null, '06', '08', null, null, []]),
+          row(2, 2, 1, ['3 Example Ave', 'Example', 'GA', '00000', null, '09', '12', 0, null, [near(3, 8047)]]),
+          row(3, 4, 1, [null, null, 'GA', null, null, null, '13', 1000000, '9995550199', []]),
+          row(4, 1, null, ['5 EXAMPLE RD', 'EXAMPLE', 'AK', '99999', 'Example Borough', 'KG', null, 85, null, [near(0, 12), near(1, 13), near(2, 14), near(5, 15)]]),
+          row(5, 7, null, [null, null, 'GA', null, null, 'TK', '01', 1, null, []]),
+        ],
+        shown: [
+          [names[0], districts.names[0]],
+          [names[1], districts.names[0]],
+          [names[2], districts.names[1]],
+          [names[3], districts.names[1]],
+          [names[4], null],
+          [names[5], null],
+        ],
+      };
+      const index = { schema_version: 1, directory: TOUR_DIRECTORY, shards: 1, first_ids: [ids[0]], files: ['0.0123456789.json'] };
+      const cases = [];
+
+      const without = (key) => changed(index, [key], REMOVE);
+      const INDEXES = [
+        ['as it is', index],
+        ['two shards, one unhashed', { ...index, shards: 2, first_ids: [ids[0], ids[4]], files: ['0.0123456789.json', '1.json'] }],
+        ['another version', { ...index, schema_version: 2 }],
+        ['the version as text', { ...index, schema_version: '1' }],
+        ['no directory', without('directory')],
+        ['a stamp with no day', { ...index, directory: { schools: 6, districts: 2 } }],
+        ['a stamp with a day not a day', { ...index, directory: { ...TOUR_DIRECTORY, generated_on: '2026-9-24' } }],
+        ['a stamp with a negative count', { ...index, directory: { ...TOUR_DIRECTORY, schools: -1 } }],
+        ['a count of shards not the shards', { ...index, shards: 2 }],
+        ['no count of shards', without('shards')],
+        ['no first ids', without('first_ids')],
+        ['no files', without('files')],
+        ['no shard at all', { ...index, shards: 0, first_ids: [], files: [] }],
+        ['a file short', { ...index, shards: 2, first_ids: [ids[0], ids[4]] }],
+        ['a first id a number', { ...index, first_ids: [1] }],
+        ['a first id that is no id', { ...index, first_ids: ['x'] }],
+        ['a file a number', { ...index, files: [0] }],
+        ['a file up a folder', { ...index, files: ['../0.json'] }],
+        ['a file elsewhere', { ...index, files: ['//example.com/0.json'] }],
+        ['a file with no number', { ...index, files: ['.json'] }],
+        ['a short hash', { ...index, files: ['0.012345678.json'] }],
+        ['a hash in capitals', { ...index, files: ['0.ABCDEF0123.json'] }],
+        ['a file and a line', { ...index, files: ['0.json\n'] }],
+        ['full-width digits', { ...index, files: ['\uff10.json'] }],
+        ['a list', [index]],
+        ['null', null],
+      ];
+      for (const [name, file] of INDEXES) cases.push(['index', name, file, parseShardIndex(file) !== null]);
+
+      cases.push(['base', shard]);
+      const at = (column, value) => [[['rows', 0, column], value]];
+      const long = 'x'.repeat(200);
+      const SHARDS = [
+        ['as it is', []],
+        ['another version', [[['schema_version'], 2]]],
+        ['no stamp', [[['directory'], null]]],
+        ['a first not at a shard', [[['first'], 1]]],
+        ['a first past the directory', [[['first'], 256]]],
+        ['a later shard', [[['first'], 256], [['directory', 'schools'], 262]]],
+        ['a school past the directory', [[['directory', 'schools'], 5]]],
+        ['a first that is text', [[['first'], '0']]],
+        ['a first that is not whole', [[['first'], 0.5]]],
+        ['no rows', [[['rows'], []]]],
+        ['rows an object', [[['rows'], {}]]],
+        ['a row an object', [[['rows', 5], {}]]],
+        ['a row short', [[['rows', 5], []]]],
+        ['a nameless id', at(0, '')],
+        ['an id short', at(0, '00000000001')],
+        ['a private id in small letters', at(0, '0000000a')],
+        ['an id a number', at(0, 1)],
+        ['a blank name', at(1, ' \u00a0\ufeff')],
+        ['a name of 200', at(1, long)],
+        ['a name of 201', at(1, `${long}x`)],
+        ['a name of one U+0085', at(1, '\u0085')],
+        ['flags 8', at(2, 8)],
+        ['flags true', at(2, true)],
+        ['flags negative', at(2, -1)],
+        ['a district with no id', at(4, null)],
+        ['a district id short', at(4, '000001')],
+        ['a district id in Arabic-Indic digits', at(4, '\u0660\u0660\u0660\u0660\u0660\u0660\u0661')],
+        ['a district with a blank name', at(5, '')],
+        ['a district id with no district', at(3, null)],
+        ['a district past any index', at(3, 4294967295)],
+        ['the last index a district may be', at(3, 4294967294)],
+        ['a street a number', at(6, 1)],
+        ['a blank street', at(6, '')],
+        ['a blank city', at(7, '\n')],
+        ['a state in small letters', at(8, 'ga')],
+        ['no state', at(8, null)],
+        ['a state of three', at(8, 'GAA')],
+        ['a zip of nine', at(9, '00000-0000')],
+        ['a zip a number', at(9, 0)],
+        ['a county of 201', at(10, `${long}x`)],
+        ['a grade not a code', at(11, '1')],
+        ['an ungraded grade', at(12, 'UG')],
+        ['a grade a number', at(12, 5)],
+        ['students not whole', at(13, 1.5)],
+        ['students past the most', at(13, 1000001)],
+        ['a phone from 1', at(14, '1995550100')],
+        ['a phone of nine', at(14, '200555010')],
+        ['nearby null', at(15, null)],
+        ['five nearby', at(15, [near(1, 0), near(1, 0), near(1, 0), near(1, 0), near(1, 0)])],
+        ['a nearby short', at(15, [near(1, 0).slice(0, 5)])],
+        ['a nearby too far', at(15, [near(1, 8048)])],
+        ['a nearby not whole', at(15, [near(1, 0.5)])],
+        ['a nearby with no place', at(15, [[null, ...near(1, 0).slice(1)]])],
+        ['a nearby off the earth', at(15, [[...near(1, 0).slice(0, 4), -181, 0]])],
+        ['a nearby past the pole', at(15, [[...near(1, 0).slice(0, 4), 0, 90.5]])],
+        ['a nearby on the line', at(15, [[...near(1, 0).slice(0, 4), -180, -90]])],
+        ['a nearby id short', at(15, [[1, '1', ...near(1, 0).slice(2)]])],
+        ['no shown names', [[['shown'], null]]],
+        ['shown names short', [[['shown'], []]]],
+      ];
+      for (const [name, changes] of SHARDS) {
+        cases.push(['shard', name, changes, parseShard(withChanges(shard, changes)) !== null]);
+      }
+
+      const FIRSTS = [[], [ids[0]], [ids[0], '000000000003', ids[4]], ['000000000002', 'A0000000', 'Z0000000'], ['', 'x']];
+      for (const firsts of FIRSTS) {
+        for (const id of [...ids, '000000000000', '999999999999', '00000000', 'ZZZZZZZZ']) cases.push(['shardOf', firsts, id, shardOf(firsts, id)]);
+      }
+      const PAIRS = [[ids[0], ids[1]], [ids[1], ids[0]], [ids[0], ids[0]], [ids[4], ids[0]], [ids[3], ids[4]], ['Z0000000', 'A0000000'], ['x', 'X'], ['\u212a', 'K'], ['\ufffd', '\u{10000}']];
+      for (const [a, b] of PAIRS) cases.push(['compare', a, b, Math.sign(compareSchoolIds(a, b))]);
+
+      // The site's own reader of one school, its files answered from here.
+      const OTHER = { ...TOUR_DIRECTORY, generated_on: '2026-09-25' };
+      const files = createDataFiles(['schools/details/index.fedcba9876.json'], 'https://site.invalid/data/');
+      const GETS = [
+        ...ids.map((id) => [id, null, null]),
+        ['000000000005', null, null],
+        ['000000000000', null, null],
+        ['0000000C', null, null],
+        [ids[0], OTHER, null],
+        [ids[0], null, OTHER],
+        [ids[0], OTHER, OTHER],
+      ];
+      for (const [id, indexStamp, shardStamp] of GETS) {
+        const answers = {
+          'https://site.invalid/data/schools/details/index.fedcba9876.json': { ...index, directory: indexStamp ?? TOUR_DIRECTORY },
+          'https://site.invalid/data/schools/details/0.0123456789.json': { ...shard, directory: shardStamp ?? TOUR_DIRECTORY },
+        };
+        const source = createDetailsSource(files, async (url) => Response.json(answers[url]));
+        cases.push(['get', id, indexStamp, shardStamp, await source.get(id)]);
+      }
+      return cases;
+    },
+  },
 ];
 
 class Stop extends Error {
@@ -2451,7 +2638,7 @@ async function makeAll() {
 
     let cases;
     try {
-      cases = spec.cases(site, context);
+      cases = await spec.cases(site, context);
     } catch (error) {
       if (error instanceof Stop) throw error;
       throw new Stop(
