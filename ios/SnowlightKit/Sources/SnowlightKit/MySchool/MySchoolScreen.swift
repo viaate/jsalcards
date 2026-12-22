@@ -31,8 +31,8 @@
 // (step 12, D1c, D4a and D4b), or as lines under the name where the chance leads (D4c:
 // MySchool/DayCards.swift). From route
 // step 8 it also draws the first read on its way and the line that says the data cannot be
-// reached (sheet D's D5: MySchool/FirstRead.swift; no name, no marker, no callout, at the
-// status page's rest), and the update line at the foot of the panel, where D6 draws it, on
+// reached (sheet D's D5: MySchool/FirstRead.swift; the name only where its record is had, no marker, no
+// callout, at the status page's rest), and the update line at the foot of the panel, where D6 draws it, on
 // every page that draws the school but the chance's, where it stands under the chance (ChanceBlock). A held lead (a day nothing can be said of) is D3's page
 // without its line and its day: the school's name, its season card and the update line, so the
 // tab is never empty.
@@ -44,8 +44,9 @@ struct MySchoolScreen: View {
     let model: MySchoolModel
     /// The plain tab, shown in a window the panel has no place in.
     let plain: PlainScreenModel
-    /// The lines that name the saved schools this one is shown in place of, which the site's directory
-    /// no longer has (SnowlightCore's ChosenSchools); none on most days.
+    /// The lines over the school, none on most days: when this copy of the app stops opening, in its last two
+    /// days (Shell/ThisInstall.swift), and the names of the saved schools this one is shown in place of, which
+    /// the site's directory no longer has (SnowlightCore's ChosenSchools).
     var lost: [ShownText] = []
     /// The line that names the school taken off a full list for this one, just made the home school
     /// (Shell/SchoolStore.swift); nil at any other time.

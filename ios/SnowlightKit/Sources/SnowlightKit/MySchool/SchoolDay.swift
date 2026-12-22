@@ -11,8 +11,8 @@ import SwiftUI
 
 struct SchoolDay: View {
     let model: MySchoolModel
-    /// The lines that stand over the school, each on its own: the saved schools it is shown in place
-    /// of, which the site's directory no longer has, and the one taken off a full list for it.
+    /// The lines that stand over the school, each on its own: when this copy of the app stops opening, the
+    /// saved schools it is shown in place of, which the site's directory no longer has, and the one taken off a full list for it.
     var lost: [ShownText] = []
     /// Asks for the chance's Why page.
     let openWhy: () -> Void
