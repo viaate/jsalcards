@@ -112,6 +112,38 @@ rule; the private record of which lists were read each morning never leaves the 
 audience is read from the days that are over only, so a day still in progress never changes an
 earlier day's rows. Closings named for flooding, storms, a power outage or fog count neither way.
 
+What a school did is its last status of the day. One that went dark before the day ended keeps the
+last status it showed if a status was showing at 09:30 local, and was taken back otherwise: the
+labels' own rule, from the one place both read it (`predict/day_status.py`; docs/predict.md, "A line
+that went dark after the day was called"). A status taken back does not count as shown, for the
+outcome or for who is carried.
+
+**The change of Dec 22, 2026.** Before it, every school dark at the day's last change was left out.
+That is two changes on the boards, shown apart because they pull opposite ways. On the live host's
+files of Dec 22 (82 pairs, the 28 finished days with a status from Nov 11 to Dec 21, district-days,
+the job's own code; A is ours, B the competitor's):
+
+| Winter board | Rows | Closed | Brier, A | Brier, B |
+|---|---|---|---|---|
+| Before | 2,603 | 822 | 0.244 | 0.136 |
+| The recovered closings alone, the carried list as it was | 2,823 | 1,050 | 0.288 | 0.150 |
+| With the wider list of carried districts too, as it runs | 3,645 | 1,050 | 0.223 | 0.117 |
+
+| Every closing | Rows | Closed | Brier, A | Brier, B |
+|---|---|---|---|---|
+| Before | 2,896 | 890 | 0.242 | 0.145 |
+| The recovered closings alone, the carried list as it was | 3,192 | 1,186 | 0.296 | 0.174 |
+| With the wider list of carried districts too, as it runs | 4,014 | 1,186 | 0.236 | 0.139 |
+
+The recovered closings make both look worse: they are days that closed on a low chance. The wider
+list adds 822 rows, all of them open days of districts that count as carried because a day their
+lines went dark now counts as shown (149 districts from 92), and that makes both look better.
+**Neither chance changed, and a lower number here does not mean a better one.** B has the lower
+Brier in every row. A and B are scored on the same rows, as before. About 70 of the recovered
+closings had no alert and named no reason, and count as winter closings here, as any closing with
+no reason does; a few of them are one day's water outage. Rows kept from a day no longer on the live
+host's index stay as they were scored.
+
 **Planned days off count neither way.** On a day the labels' own rule reads no district
 (`calendar.likely_break`: the general Election Day, Veterans Day as observed, Columbus Day, the
 Monday to Wednesday of Thanksgiving week, December 18 to January 3, Martin Luther King Jr. Day,
@@ -524,7 +556,9 @@ assumes no serving rule, so a change to one shows in the days after it.
 
 **Rows.** The leaderboard's own rows on the live board (`ab`), one per district and finished live
 school day, whatever issue they were scored at: each labeled district with a known outcome by the
-board's truth (`competitor/truth.py`: closings for winter weather or with no reason named), closed
+board's truth (`competitor/truth.py`: closings for winter weather or with no reason named; since Dec
+22, 2026 a line showing at 09:30 that went dark later in the day counts, so the days still on the
+live host's index are counted again), closed
 (no school) or open (open or delayed). Each issue is read in its own edition, as the trial's part
 reads them (`cli.board_issues`); a day is counted in its morning issue's edition, and an issue of
 another edition that day is left out. B per district is the school-weighted mean over its ZIP codes

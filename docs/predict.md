@@ -5143,12 +5143,15 @@ gained a named winter storm reason. The committed model is not refit for it: the
    words the reader was unsure of, that the map never showed, is unknown.
    The archive's rules then decide what it did: half its schools lit closed or remote is no
    school, half lit delayed is a delay, at most 10% lit is open. Everything else is unknown:
-   an unread or partly read district, a district whose status was taken back, a break day, a
+   an unread or partly read district, a district whose status was taken back (dark at the day's
+   end with none showing at 09:30: "A line that went dark after the day was called"), a break day, a
    day the emergency stop held the map dark, a dark district on a storm day when half its
    market closed, and a district whose weather class the passes did not record by 21:00 the
    evening before (the training snapshot; the passes keep it in their state). The labels go
    to `predictions/learn.json` on the live host: LEAIDs, days and outcomes, no text. A
-   labeled day is never labeled again, so a rerun changes nothing. A day that is not ready
+   labeled day is labeled again only once for each new rule of what a school did
+   (`day_status.READING`, 2 since Dec 22, 2026; "The labeled days read again" below), so a rerun
+   changes nothing. A day that is not ready
    waits and is tried again on the next run, and so does the school day after it, since
    which districts follow a closing is told from the day before.
 2. **Hold out.** The newest live days holding at least 100 storm district-days, on at least
@@ -5174,8 +5177,8 @@ gained a named winter storm reason. The committed model is not refit for it: the
    line, and the workflow opens one issue, "The snow-day model kept its last version",
    unless one is already open. The same issue opens when the step fails, except in the one
    case below where the new version was written and not confirmed.
-   The step writes its files (`learn.json` when it labeled a new day, then `learned.json` on
-   a swap or a reset) in one commit and reads each back, in that order, the way the passes
+   The step writes its files (`learn.json` and `learn-reading.json` when it labeled a new day or
+   read one again, then `learned.json` on a swap or a reset) in one commit and reads each back, in that order, the way the passes
    read theirs: at once, then again after 2, 4 and 8 s while the host gives other bytes
    (GitHub's API can answer with the file it held before the commit for a second or two;
    issue #65 was a single read that met it, after a write that had gone up). What is written
@@ -5186,8 +5189,9 @@ gained a named winter storm reason. The committed model is not refit for it: the
      the outlook's step, and exit 0 (or 4 for a refit kept out).
    - **Never confirmed** (no read of a file gave its bytes): every file of the commit was
      sent and went up as far as the host said; the step stops at the first such file
-     (exit 1) with `predict learn: error: wrote v1/predictions/learn.json and
-     v1/predictions/learned.json but v1/predictions/learned.json did not read back as written
+     (exit 1) with `predict learn: error: wrote v1/predictions/learn.json,
+     v1/predictions/learn-reading.json and v1/predictions/learned.json but
+     v1/predictions/learned.json did not read back as written
      (4 reads, none the blob 1a2b3c4d5e6f sent: HTTP 200 blob 9f8e7d6c5b4a, HTTP 304 blob
      9f8e7d6c5b4a, ...)` (a single file: `wrote <key> but it did not read back as
      written (...)`). No decision line and no outlook step follow.
@@ -5208,8 +5212,32 @@ gained a named winter storm reason. The committed model is not refit for it: the
    error), the step writes `learned=unconfirmed` to its step output, and the workflow opens
    "The snow-day model's new version is not confirmed" in place of the kept issue: the new
    version's files were written but could not be read back to confirm them, so the served
-   version may be the new one. `learn.json` alone not confirmed (no swap or reset) keeps the kept
+   version may be the new one. The labels alone not confirmed (no swap or reset) keep the kept
    issue: the served model did keep its last version.
+
+**The labeled days read again** (`learn.read_again`, `learn.label_days`). When the rule of what a
+school did changes, the labeled days still within `morning_reads_days` (44) are labeled again
+once, oldest first, at most 5 that need the record a run in each store (`learn.READ_AGAIN_DAYS`;
+the step has five minutes), in both stores: `predictions/learn.json` and the outlook's
+`predictions/outlook/learn.json`. Each day is labeled twice on what the record holds today, by the
+first rule and by the new one, and only the districts the two label differently change in the
+store. The record is not the one the day was labeled on (the change log and the morning record
+keep 45 days, so an old day's lists look thinner, and the usual sizes come from every day held), so
+a row that would change for another reason is counted and stays as it was labeled. The next school
+day's day-after marks follow a day whose closings changed. A day whose timeline, record or weather
+classes are no longer held, or are of another directory, keeps its labels; the outlook's record
+holds 10 school days of classes, so its store is read again no further back. The step says it in
+counts: `predict learn: read 5 labeled days again by rule 2 of what a school did (<days>): N
+district-days changed, N more moved only their day-after mark, N would change for another reason
+and stay as labeled`, and `predict learn: N labeled days stay as labeled: <why>`.
+
+The rule's number and the days it labeled are in a file beside each store
+(`predictions/learn-reading.json`, `predictions/outlook/learn-reading.json`; `learn.Readings`),
+never a field of the store: a run still on an earlier commit (the predict job's chain runs for
+hours on the commit it started on) refuses a store with a field it does not know, and would label
+nothing. It reads and writes the store as before, and a day it adds is not in the file, so the
+next run on the new code reads that day again. A store with no such file, or one that does not
+read, is all of the first rule. A file of a later rule than the code's own is left alone.
 
 Serving never depends on it: the step may fail or time out (5 minutes; it takes under a
 minute) and the passes run anyway. A learned file that is missing, does not validate, was
@@ -5599,7 +5627,9 @@ gates, one rule for all three, and more of its own:
   `PeerVouch` in `live_read.py`, which both sides call, with the peer's captures and
   reference as they stood that day: see the thin-reference bullet below) and its own rows
   (the record's `by`) named at least 3 districts under a warning-or-above class at that
-  day's snapshot that our map lit closed, remote or delayed, in a slot wholly inside each
+  day's snapshot that our map lit closed, remote or delayed (a line showing at 09:30 that went dark
+  later in the day counts, since Dec 22, 2026; past maps are read again on every run, so this
+  reaches back: a past day can now prove a list it did not), in a slot wholly inside each
   such district's 06:30-09:30 window (review R6-S5); its value is that day's largest such
   read. A day whose timeline is in another directory's school indexes gives no lit
   districts (review R6-S2). That our map lit districts the list carries or
@@ -5657,7 +5687,8 @@ class at the snapshot, and the earlier days' snapshots and maps only; on a warni
 morning also whether each list named any district for the day (`stale_populated`), never
 which. Then what the lists named and what the map lit are joined. A read district is `no_school` or `delayed` (lit at least
 half), `unknown` with why (named for the day anywhere in the day's record and not lit, lit
-in part, retracted, a likely break, or dark in a storm while half its market closed), or
+in part, retracted (dark at the day's end with no status showing at 09:30), a likely break, or
+dark in a storm while half its market closed), or
 `unnamed`: read, named by no list all day, and **dark**: not one of its schools lit with
 any status (one lit school with no list naming the district, an override or a closing lit
 on an earlier log day, makes it `unknown`, `partly_lit`). **An unnamed district counts as
@@ -6391,8 +6422,46 @@ as the record's own `no_school_units` does (`serve._no_school_schools`, `closed_
 districts take the record for Tuesday (122 before: the 28 move from 1% to 32%, none leaves it),
 5 Missouri districts with no winter class at Monday's snapshot stay at 1%, and no other chance or
 late start moves (two Arkansas districts' 1% now reads as a borrowed `none_after`, the same
-number). The labels (`live_labels.lit_of`) still read the last change, and the live history's
-ingest still records the dark change: a follow-up decides both.
+number). The live history's ingest still records the dark change: the map did go dark. The labels
+read the last change alone until Dec 22 (next).
+
+**A line that went dark after the day was called (Dec 22, 2026: the lead's ruling, what happened
+only).** The labels and the boards' truth read a school's last change of the day alone, so a school
+whose line went dark before midnight was read as taken back: its district was left unknown, or read
+as open where a list carries it. On the 28 finished days with a status from Nov 11 to Dec 21, 3,189
+school-days showed closed or remote at 09:30, and 651 of them were dark at the day's last change;
+2,679 ended the day closed or remote. Delays were lost less: 58 of 1,877. Open days are never lost,
+so every rate counted from these labels came out too low. The map goes dark in a day for reasons
+that say nothing about school: the next day's line in the same place, a list with no good read for a
+while, a new reader run.
+
+The rule, in one place (`snowlight/predict/day_status.py`, `last_statuses`) that both
+`live_labels.lit_of` and the boards' `competitor/truth.last_shown` read: **a school whose last
+change is dark keeps the last status it showed that day only if a status was showing at 09:30 local**
+(its last change before `labels.read_until` is not dark). Otherwise its status was taken back, as
+before. So a line gone at 09:29 is taken back and one that goes at 09:30 is kept; a line first lit
+after 09:30 that goes dark again is taken back (on Dec 15 the next day's line stood on the wrong day
+from 22:01 to 22:06); a delay that became a closing at 10:26 is a closing.
+
+- **Read by**: the learning step's labels, the read labels in all three places (the day's label, who
+  closed the day before, and the closing-size days that prove a list), the boards, the trial's
+  outcomes and the lead-time file. The read labels' written days stay as they are; the learner's
+  stores are read again ("The labeled days read again").
+- **Not changed**: the timelines, the school panel's season counts and the school's history (what the
+  map showed at the day's end), the each-school record and the serving pass's day-after flag (they
+  read 09:30 already), and the bus timing's call times. No served chance reads these labels today:
+  `predictions/learned.json` does not exist, and only the outlook, in shadow, reads the stores for
+  its report and its own check. Four stored passes made before and after are equal to the byte,
+  which shows only that serving was not touched.
+- **On the 28 stored days**, by the boards' truth: 148 district-days become closed (138 were unknown,
+  10 open), none stops being closed, 14 become delayed, 4 go from open to unknown (early dismissals
+  that went dark) and 424 more are open, since more districts count as carried (149 from 92;
+  docs/competitor.md, "Live truth"). In the labels at most 80 can become closings (79 of the 148, and
+  one district-day the boards already had closed): the other 69 had no alert and named no reason, and
+  the labels' own rule keeps those unknown.
+- **What the rule cannot tell.** 95 school-days went dark for good before 09:30 and stay unknown. A
+  line that was wrong all day is kept. An outside check found the district's own word for only 7 of
+  the recovered district-days (6 closed, 1 not), 4 of them one water outage, so it is no error rate.
 
 **The count** (`snowlight/predict/day_after.py`; `uv run snowlight predict day-after-level
 --weather <labels folder>/weather.parquet [--check]`). From `mo-days-ed1.csv` (the committed,
@@ -7815,7 +7884,8 @@ lines go first.
 
 **The v3 rates learn too.** The same learning step labels the live days under the 5 AM
 record's class (the record's morning part read as the passes' class snapshots, so S7-L's
-labeling rules are unchanged) into `predictions/outlook/learn.json`, and swaps a refit of the
+labeling rules are unchanged) into `predictions/outlook/learn.json` (with
+`predictions/outlook/learn-reading.json` beside it, as the served model's store), and swaps a refit of the
 v3 rates in under S7-L's own no-worse check (`predictions/outlook/learned-rates.json`, made over
 `model-f.json.gz`). The passes use it with the v3 rates (shadow and on); a file made over
 another artifact, or that does not build, is ignored. The v2 store and its swap are untouched.
@@ -8518,6 +8588,29 @@ passes"). The trial's module is `snowlight/predict/trial.py`, with `data/predict
 that closed list, and another that no module under `snowlight/predict` imports the competitor
 package: the shared code, the blend window and the ZIP places, lives in `predict/blendwin.py` and
 `predict/zips.py`, which the job imports back under its old names).
+
+**Log: the truth corrected during the trial (Dec 22, 2026).** The trial's outcomes are the boards'
+truth, and that truth now keeps a status showing at 09:30 that went dark later in the day ("A line
+that went dark after the day was called"). It treats A, B and C alike, and the rule (its numbers and
+its sha256), the model and `switch.json` did not change. The next fit reads every day again with the
+corrected truth; the kept fits stay. On the live host's files of Dec 22, the job's own code, checked
+through Dec 21, **A is served under both readings**, with nothing held and nothing pending:
+
+| The switch rule, A to C | Before | After | Needed |
+|---|---|---|---|
+| Closing region storms | 4 | 4 | 8 |
+| Closed district-days | 341 | 403 | 300 |
+| Missouri closing storms | 1 | 1 | 2 |
+| Measures C beats A on | 3 | 3 | 8 (one neither has is neutral) |
+| Measures that block | AUC, false alarms at A's recall, precision at 50% and at 90% | the same four | none |
+| Low end of the Brier gain, over storms and over days | 0.107, 0.059 | 0.148, 0.067 | above 0 |
+| Brier on Missouri, A and C | 0.655, 0.450 | 0.658, 0.451 | C no worse |
+| Brier over the newest 6 closing storms (4 so far), A and C | 0.600, 0.341 | 0.620, 0.347 | C no worse |
+| Trial rows | 889 | 1,006 | |
+
+A fit through Dec 17 on the corrected truth has 1,006 rows (889 before). Two states' numbers move:
+Indiana -1.33 to -0.49 and Ohio -0.18 to +0.37, both partly because their closings had gone dark at
+mid-morning; no other state's moves by more than 0.14.
 
 ## The trial on the passes (C: served only when its live record switches it on)
 
