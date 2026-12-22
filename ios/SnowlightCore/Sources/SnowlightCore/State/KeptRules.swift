@@ -15,7 +15,8 @@ import Foundation
 //      clock that only moves forward, and a read given up for its time says nothing here, so a wall clock set
 //      ahead opens nothing.
 //   4. A copy is never "Live" (`heldMs`): the page tells it with its age, "Updated 6:50 AM" or "Offline ·
-//      Updated 6:50 AM", in the same frame, and where no age can be told nothing is.
+//      Updated 6:50 AM", in the same frame, and where no age can be told nothing is. A saved school's row and a
+//      card, which have no line for it, say it after what they tell.
 //   5. A copy never says that nothing is posted (`mayLead`), which is stricter than the site: something may
 //      have been posted since. The page says that the data cannot be reached, or waits.
 //   6. A status is of its own day: nothing here says which, the page's own functions do (Days/, Screens/), so
@@ -34,6 +35,9 @@ import Foundation
 //      status just read is never made to look old for it (`mayLead`). The page's age is the closings
 //      file's, as on every page, and not "Live" even where that file was just read (rule 4).
 //  11. A copy's tag goes only to the root that gave it (`tagGoes`), and to it alone.
+//
+// All of it holds for every school the app tells a day of, the home school or another (State/KeptPages.swift;
+// lead ruling R40).
 //
 // Held to nothing but what it is told: no clock is read here, no file touched.
 

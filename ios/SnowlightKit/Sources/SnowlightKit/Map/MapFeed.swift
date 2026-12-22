@@ -14,7 +14,9 @@
 // files that takes: the card of one tapped (Map/MapCards.swift), and every saved school's day and the page
 // of any school (Schools/SchoolDays.swift). Their records are read by Net/SchoolRecords.swift, which it
 // starts with itself. None of them says that nothing is on file before both live files have been read since
-// the app was opened, or came back after long (SnowlightCore's FilesFromBefore).
+// the app was opened, or came back after long (SnowlightCore's FilesFromBefore). Where no read has brought a
+// file yet, the phone's copy of it may tell them, by My School's own rules and with its age (KeptPages); the
+// maps themselves draw only what was read.
 //
 // The work of 100,000 schools (reading their places, sorting out whose day it is, counting) is
 // done off the main thread; the main thread is handed the finished model. It is made again
@@ -64,8 +66,10 @@ final class MapFeed: ObservableObject {
     private var record: SchoolRecord?
     private var online = true
     private var inFront = false
-    /// When the app took the closings file it holds, on the clock that only moves forward.
-    private var heldSince: Int64 = 0
+    /// What the phone's copies may say of a school, until this launch's reads have answered for them.
+    private var kept: KeptPages?
+    /// Whether the chances of the predictions file are over.
+    private var chanceIsOver = false
     /// What may be said of the files held.
     private var before = FilesFromBefore()
     private var said = Said(settled: false, nothing: false)
@@ -156,7 +160,6 @@ final class MapFeed: ObservableObject {
         var changed = false
         if closings != school.closings {
             closings = school.closings
-            heldSince = DeviceClock.forward()
             changed = true
         }
         if predictions != school.predictions {
@@ -179,8 +182,10 @@ final class MapFeed: ObservableObject {
             }
         }
         let said = self.toSay()
-        if changed || said != self.said || season != school.season {
+        if changed || said != self.said || season != school.season || kept != school.keptPages || chanceIsOver != school.chanceIsOver {
             self.said = said
+            chanceIsOver = school.chanceIsOver
+            kept = school.keptPages
             season = school.season
             before.hold(closings: closings, predictions: predictions)
             records.hear(closings: closings, predictions: predictions, home: record)
@@ -330,8 +335,8 @@ final class MapFeed: ObservableObject {
         days.known = { [weak self] in
             self?.records.run ?? RecordRun()
         }
-        days.want = { [weak self] schools in
-            self?.records.want(schools)
+        days.want = { [weak self] schools, saved in
+            self?.records.want(schools, saved: saved)
         }
         days.lookAgain = { [weak self] school in
             self?.records.lookAgain(for: school)
@@ -341,6 +346,16 @@ final class MapFeed: ObservableObject {
         }
         records.changed = { [weak self] in
             self?.days.renew()
+        }
+        // The saved schools' records are kept on the phone by the live school's one keeper.
+        records.openCopy = { [weak self] one in
+            self?.school?.keptRecord(of: one) ?? Task<KeptBrought?, Never> { nil }
+        }
+        records.keepCopy = { [weak self] copy in
+            self?.school?.keep(copy)
+        }
+        records.eraseCopy = { [weak self] one in
+            self?.school?.erase(one)
         }
         // What was asked for before there was anyone to ask.
         days.ask()
@@ -366,13 +381,16 @@ final class MapFeed: ObservableObject {
             zone: DeviceClock.zone(),
             now: DeviceClock.wall(),
             settled: said.settled,
-            saysNothing: said.nothing || before.untilSaid(at: MapFeed.moment()) == 0
+            saysNothing: said.nothing || before.untilSaid(at: MapFeed.moment()) == 0,
+            kept: kept,
+            forward: DeviceClock.forward(),
+            chanceIsOver: chanceIsOver
         )
         return SchoolPageInput(
             files: files,
             season: season,
             online: online,
-            heldMs: closings == nil ? 0 : DeviceClock.forward() - heldSince
+            heldMs: school?.closingsHeldMs ?? 0
         )
     }
 
@@ -413,7 +431,7 @@ final class MapFeed: ObservableObject {
             zone: DeviceClock.zone(),
             now: DeviceClock.wall(),
             online: online,
-            heldMs: closings == nil ? 0 : DeviceClock.forward() - heldSince
+            heldMs: school?.closingsHeldMs ?? 0
         )
         making?.cancel()
         making = Task { [weak self] in

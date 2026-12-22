@@ -3,9 +3,10 @@
 // file. Then it is either the newest there is, and goes into the hold as if it had been read at the
 // moment the phone first had it, or it is gone.
 //
-// So whatever is in the hold is this launch's own, and only that is handed to the map, the game, the rows
-// of the saved schools and the look for a new directory: a copy speaks on My School alone, and there
-// by State/KeptRules.swift, with its age. State/LiveRun.swift keeps the one there is.
+// So whatever is in the hold is this launch's own, and only that is handed to the map, the game and the look
+// for a new directory. A copy speaks of a school's day alone, on My School and in the other schools' rows,
+// cards and pages, by State/KeptRules.swift and with its age (State/KeptPages.swift). State/LiveRun.swift
+// keeps the one there is.
 
 struct KeptHold: Equatable {
     /// A copy of a file, with when the phone first had it.
@@ -71,10 +72,26 @@ struct KeptHold: Equatable {
         return waits.filter { $0 > 0 }.min()
     }
 
+    /// Whether the closings file may be told from now, whatever its directory.
+    func saysClosings(at now: LiveMoment) -> Bool {
+        guard maySpeak, let kept = closings else {
+            return false
+        }
+        return !KeptRules.isAhead(held: kept.since.wall, made: kept.made, now: now.wall)
+    }
+
+    /// Whether a chance may be told from the predictions file now, whatever its directory.
+    func saysPredictions(at now: LiveMoment) -> Bool {
+        guard maySpeak, let kept = predictions else {
+            return false
+        }
+        return !KeptRules.isAhead(held: kept.since.wall, made: kept.made, now: now.wall)
+            && KeptRules.untilOver(made: kept.file.generatedAtMs, since: kept.since, now: now) > 0
+    }
+
     /// The closings file a page of this directory may be told from; nil for none.
     func saidClosings(_ directory: DirectoryStamp, at now: LiveMoment) -> ClosingsFile? {
-        guard maySpeak, let kept = closings, sameStamp(kept.file.directory, directory),
-              !KeptRules.isAhead(held: kept.since.wall, made: kept.made, now: now.wall) else {
+        guard saysClosings(at: now), let kept = closings, sameStamp(kept.file.directory, directory) else {
             return nil
         }
         return kept.file
@@ -82,9 +99,7 @@ struct KeptHold: Equatable {
 
     /// The predictions file a chance may be told from; nil for none.
     func saidPredictions(_ directory: DirectoryStamp, at now: LiveMoment) -> PredictionsFile? {
-        guard maySpeak, let kept = predictions, sameStamp(kept.file.directory, directory),
-              !KeptRules.isAhead(held: kept.since.wall, made: kept.made, now: now.wall),
-              KeptRules.untilOver(made: kept.file.generatedAtMs, since: kept.since, now: now) > 0 else {
+        guard saysPredictions(at: now), let kept = predictions, sameStamp(kept.file.directory, directory) else {
             return nil
         }
         return kept.file

@@ -40,6 +40,13 @@ final class LiveSchool: ObservableObject {
     /// What leads `model` does not say so, since a page may be told from the phone's copies before they have.
     @Published private(set) var settled: Bool = false
 
+    /// What the phone's copies may say of any school (SnowlightCore's KeptPages), for the other schools' rows,
+    /// cards and pages; nil where this launch's reads have answered for them.
+    @Published private(set) var keptPages: KeptPages?
+
+    /// Whether the chances of `predictions` are over, by the run's own count.
+    @Published private(set) var chanceIsOver: Bool = false
+
     /// Whether the phone is online, for the map's own update line.
     @Published private(set) var online: Bool = true
 
@@ -53,7 +60,7 @@ final class LiveSchool: ObservableObject {
     /// The sleep until the next step.
     private var sleeping: Task<Void, Never>?
     /// The copies the phone keeps: read for a school chosen, and written of what the reads bring, the two files of
-    /// the country's map with no school chosen too.
+    /// the country's map with no school chosen too, and the other saved schools' records.
     private let phone = KeptFiles()
     /// The school last shown, and whether the live files kept have been read from the phone, once a run.
     private var shown: HomeSchool?
@@ -82,6 +89,26 @@ final class LiveSchool: ObservableObject {
     /// The schools now saved: the copy of any other's record is deleted.
     func saved(_ schools: [HomeSchool]) {
         phone.keepOnly(schools)
+    }
+
+    // The other saved schools' records, for the one reader of them (Net/SchoolRecords.swift), which the map
+    // feed hands these three.
+
+    func keptRecord(of school: HomeSchool) -> Task<KeptBrought?, Never> {
+        phone.read(KeptItem.record(school))
+    }
+
+    func keep(_ copy: KeptCopy) {
+        phone.write(copy)
+    }
+
+    func erase(_ school: HomeSchool) {
+        phone.erase(KeptItem.record(school))
+    }
+
+    /// How long the closings file held has been held, in milliseconds, as My School's update line counts it.
+    var closingsHeldMs: Int64 {
+        run.closingsHeld(at: LiveSchool.moment())
     }
 
     /// Reads copies the phone kept; what each brings is a step of its own.
@@ -170,6 +197,12 @@ final class LiveSchool: ObservableObject {
         }
         if settled != run.settled {
             settled = run.settled
+        }
+        if chanceIsOver != run.chanceIsOver {
+            chanceIsOver = run.chanceIsOver
+        }
+        if keptPages != run.keptPages {
+            keptPages = run.keptPages
         }
         if directory != run.directory {
             directory = run.directory

@@ -8,7 +8,8 @@
 // card and a page never differ: "Closed today" and when it was posted; the other posted day; the chance;
 // or that nothing is on file. Until its record and the first reads are had, a row has the name and the
 // town that were kept when the school was picked, and says nothing of the day; one that is no longer
-// listed says that.
+// listed says that. A day told from the phone's copies has its age after it ("Closed today · Posted 5:42 AM ·
+// Offline · Updated 6:50 AM"), since a row has no update line (State/KeptPages.swift).
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
@@ -80,9 +81,9 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
         if isLost {
             day = SavedDayRow.Day.line(AppWords.noLongerListed)
         } else if let known = record {
-            let model = input.model(of: known)
-            next = earlier(next, model.nextChange)
-            day = says(model, input.lead(of: model)) ?? day
+            let told = input.told(of: known)
+            next = earlier(next, told.nextChange)
+            day = says(told) ?? day
         } else if isOut(school) {
             day = SavedDayRow.Day.line(AppWords.cantReach)
         }
@@ -105,17 +106,17 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
 }
 
 /// What a school's page leads with, on one line; nil where nothing can be said of the day.
-private func says(_ model: MySchoolModel, _ lead: MySchoolModel.Lead) -> SavedDayRow.Day? {
+private func says(_ told: MapCardInput.Told) -> SavedDayRow.Day? {
     func after(_ parts: [ShownText?]) -> ShownText? {
         return AppFormat.trailing(parts.compactMap { $0 })
     }
-    switch lead {
+    switch told.lead {
     case .posted(let shown):
-        return SavedDayRow.Day.posted(shown.status, line: shown.spoken, rest: after([shown.fact, shown.posted]))
+        return SavedDayRow.Day.posted(shown.status, line: shown.spoken, rest: after([shown.fact, shown.posted, told.age]))
     case .other(let shown):
-        return SavedDayRow.Day.posted(shown.status, line: shown.line, rest: after([shown.fact, shown.posted]))
+        return SavedDayRow.Day.posted(shown.status, line: shown.line, rest: after([shown.fact, shown.posted, told.age]))
     case .chance:
-        return model.chance.map { SavedDayRow.Day.chance($0.fraction, line: $0.spoken, rest: after([$0.meaning])) }
+        return told.model.chance.map { SavedDayRow.Day.chance($0.fraction, line: $0.spoken, rest: after([$0.meaning, told.age])) }
     case .nothing(let shown):
         return SavedDayRow.Day.line(shown.line)
     case .cantReach(let line):

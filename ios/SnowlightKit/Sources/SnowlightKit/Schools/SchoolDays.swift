@@ -37,8 +37,9 @@ final class SchoolDays: ObservableObject {
     var files: (() -> SchoolPageInput?)?
     /// What is known of the schools' records.
     var known: (() -> RecordRun)?
-    /// Called with the schools whose records are to be had, and with one to be looked for again.
-    var want: (([HomeSchool]) -> Void)?
+    /// Called with the schools whose records are to be had and all that are saved, and with one to be looked
+    /// for again.
+    var want: (([HomeSchool], [HomeSchool]) -> Void)?
     var lookAgain: ((HomeSchool) -> Void)?
     /// Called with what the site's directory says of a saved school, and with one whose being found again
     /// has been handed on.
@@ -137,7 +138,7 @@ final class SchoolDays: ObservableObject {
                 school != schools.home && !schools.isLost(school) && school != opened
             }
         }
-        want?(wanted)
+        want?(wanted, schools?.all ?? [])
     }
 
     /// Makes the rows and the page again, and wakes when either changes by itself.

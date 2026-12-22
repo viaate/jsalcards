@@ -5,8 +5,10 @@
 // same three files of the site as the home school's record, at the same addresses, so nothing sent says
 // which school was meant, only which 256 it is among.
 //
-// The records are kept in memory for the run of the app, and nowhere else. A school tapped on a map is
-// known by its place in the directory; its record is read here too, once, and kept with the others.
+// The records are kept in memory for the run of the app, and those of the saved schools on the phone too, as
+// the home school's is (lead ruling R40): the copies are read and written by the live school's one keeper of
+// them (Net/LiveSchool.swift), which the map feed hands on. A school tapped on a map is
+// known by its place in the directory; its record is read here too, once, and held with the others.
 //
 // It is made once, by the map feed (Map/MapFeed.swift), which is started on no launch of the picture tour
 // (tools/check-ios.mjs, rules map.host and net.caller), and is told there when the app is in front.
@@ -20,6 +22,10 @@ final class SchoolRecords {
     private(set) var run = RecordRun()
     /// Called when that has changed.
     var changed: (() -> Void)?
+    /// The phone's copies: reads a saved school's record, keeps one, and deletes a school's.
+    var openCopy: ((HomeSchool) -> Task<KeptBrought?, Never>)?
+    var keepCopy: ((KeptCopy) -> Void)?
+    var eraseCopy: ((HomeSchool) -> Void)?
 
     private var site: SiteFetcher?
     private var reading: Task<Void, Never>?
@@ -32,8 +38,9 @@ final class SchoolRecords {
         look()
     }
 
-    /// The schools whose records are to be had, the soonest first.
-    func want(_ schools: [HomeSchool]) {
+    /// The schools whose records are to be had, the soonest first, and all that are saved.
+    func want(_ schools: [HomeSchool], saved: [HomeSchool]) {
+        run.save(saved)
         run.want(schools)
         look()
     }
@@ -80,6 +87,9 @@ final class SchoolRecords {
             return
         }
         let step: RecordStep = run.step(at: SchoolRecords.moment())
+        for school in step.opens {
+            open(school)
+        }
         if let ask = step.ask {
             start(ask)
         }
@@ -96,22 +106,49 @@ final class SchoolRecords {
         }
     }
 
+    /// Reads the phone's copy of a saved school's record; what it brings is a step of its own.
+    private func open(_ school: HomeSchool) {
+        guard let reading = openCopy?(school) else {
+            run.opened(school, nil, at: SchoolRecords.moment())
+            return
+        }
+        Task { [weak self] in
+            let brought: KeptBrought? = await reading.value
+            self?.opened(school, brought)
+        }
+    }
+
+    private func opened(_ school: HomeSchool, _ brought: KeptBrought?) {
+        run.opened(school, brought, at: SchoolRecords.moment())
+        look()
+        changed?()
+    }
+
     private func start(_ ask: RecordAsk) {
         guard let site = site else {
             return
         }
         reading?.cancel()
         reading = Task { [weak self] in
-            let brought: RecordBrought? = await SchoolRecords.answer(to: ask, site: site)
+            let answer: Answer = await SchoolRecords.answer(to: ask, site: site)
             if !Task.isCancelled {
-                self?.ended(ask, brought)
+                self?.ended(ask, answer)
             }
         }
     }
 
-    private func ended(_ ask: RecordAsk, _ brought: RecordBrought?) {
-        run.ended(ask, brought, at: SchoolRecords.moment())
+    private func ended(_ ask: RecordAsk, _ answer: Answer) {
+        let now: LiveMoment = SchoolRecords.moment()
+        run.ended(ask, answer.brought, at: now)
+        if let body = answer.body {
+            for copy in run.copies(of: body, from: ask, at: now) {
+                keepCopy?(copy)
+            }
+        }
         look()
+        for school in run.takeDropped() {
+            eraseCopy?(school)
+        }
         changed?()
     }
 
@@ -149,22 +186,28 @@ final class SchoolRecords {
         return record
     }
 
+    /// What a read brought, checked, and the bytes it came in, to keep where they are a saved school's.
+    private struct Answer: Sendable {
+        let brought: RecordBrought?
+        var body: Data?
+    }
+
     /// A read, and its bytes read and checked off the main thread.
-    private nonisolated static func answer(to ask: RecordAsk, site: SiteFetcher) async -> RecordBrought? {
+    private nonisolated static func answer(to ask: RecordAsk, site: SiteFetcher) async -> Answer {
         switch ask.source {
         case .live:
             // The live files are the home school's run's to read.
-            return nil
+            return Answer(brought: nil)
         case .files(let again):
-            return await site.files(again: again).map { files in RecordBrought(files) }
+            return Answer(brought: await site.files(again: again).map { files in RecordBrought(files) })
         case .site(let name):
             guard let data = await site.read(name, within: ask.seconds) else {
-                return nil
+                return Answer(brought: nil)
             }
             let task = Task<RecordBrought?, Never>.detached(priority: .userInitiated) {
                 ask.decode(data)
             }
-            return await task.value
+            return Answer(brought: await task.value, body: data)
         }
     }
 

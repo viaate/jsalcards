@@ -25,7 +25,13 @@ import Foundation
 //     later and twice as long each time, at most ten minutes. The first such look that brings no newer
 //     record has the school's page say so, as My School does (State/LiveRun.swift);
 //   - a school that a list read anew does not have is said to be missing, and not looked for again until
-//     a live file is of another directory, or a person asks for it (`lookAgain`).
+//     a live file is of another directory, or a person asks for it (`lookAgain`);
+//   - the records of the saved schools are kept on the phone as the home school's is, by the rules of
+//     State/KeptRules.swift (lead ruling R40). The phone is asked for its copy before the network is, and waited
+//     for 2 s at most; with one had nothing is read, but where it is a week old or a live file is of another
+//     directory, and until then it stands. A saved school with no copy whose record was read before it was saved
+//     has its shard read once more, for the bytes a copy is made of. A school that is only looked at, on its page
+//     or a card, has none kept; and the copy of one the directory no longer has is deleted.
 
 /// A read the run asks for.
 public struct RecordAsk: Equatable, Sendable {
@@ -83,6 +89,8 @@ public struct RecordBrought: Equatable, Sendable {
 
 /// What there is to do at a moment.
 public struct RecordStep: Equatable, Sendable {
+    /// The saved schools whose copies are to be read from the phone now.
+    public let opens: [HomeSchool]
     /// The read to start now.
     public let ask: RecordAsk?
     /// How long until the next step, in milliseconds; nil where the next event is the next step.
@@ -141,6 +149,20 @@ public struct RecordRun: Sendable {
     /// Whether a record of the directory the live files are of now was looked for, and none came.
     private var looked = false
 
+    /// The saved schools, whose records the phone keeps.
+    private var saved: Set<String> = []
+    /// Those whose copies were asked of the phone, and since when for those it has not given yet.
+    private var opened: Set<String> = []
+    private var opening: [String: Wait] = [:]
+    /// Those the phone has a copy of, as far as is known.
+    private var onPhone: Set<String> = []
+    /// Those whose record is had and is to be read again all the same: the copy is a week old, or there is none.
+    private var renewing: Set<String> = []
+    /// The read that brought each record.
+    private var ticketsOf: [String: Int] = [:]
+    /// The saved schools a directory was just found not to have, whose copies are to be deleted.
+    private var dropped: [HomeSchool] = []
+
     public init() {}
 
     // What is known ------------------------------------------------------------------------------
@@ -171,7 +193,8 @@ public struct RecordRun: Sendable {
         guard gone[school.id] == nil else {
             return false
         }
-        return held[school.id].map { looked && isStale($0) } ?? failed
+        // The phone has not said yet whether it has a copy.
+        return held[school.id].map { looked && isStale($0) } ?? (failed && opening[school.id] == nil)
     }
 
     /// Whether a person asked for a school that was no longer listed, and the directory has it: true until
@@ -196,6 +219,55 @@ public struct RecordRun: Sendable {
     /// The schools whose records are to be had, the first the soonest.
     public mutating func want(_ schools: [HomeSchool]) {
         wanted = schools.map { $0.id }
+    }
+
+    /// The schools now saved. The phone's copy of any other's record is deleted (Net/KeptFiles.swift), so one
+    /// saved again later is as one never saved.
+    public mutating func save(_ schools: [HomeSchool]) {
+        saved = Set(schools.map { $0.id })
+        opened.formIntersection(saved)
+        onPhone.formIntersection(saved)
+        renewing.formIntersection(saved)
+        opening = opening.filter { saved.contains($0.key) }
+    }
+
+    /// The phone's copy of a saved school's record came, or none that reads (nil). One read this launch stands
+    /// before it, and so does the directory's word that it has no such school.
+    public mutating func opened(_ school: HomeSchool, _ brought: KeptBrought?, at now: LiveMoment) {
+        opening[school.id] = nil
+        guard saved.contains(school.id), gone[school.id] == nil else {
+            return
+        }
+        guard let copy = brought?.copy, copy.item == KeptItem.record(school), case .record(let record)? = brought?.what else {
+            if held[school.id] != nil, !onPhone.contains(school.id) {
+                renewing.insert(school.id)
+            }
+            return
+        }
+        onPhone.insert(school.id)
+        if held[school.id] == nil, !askedFor.contains(school.id) {
+            held[school.id] = record
+            if KeptRules.renews(held: copy.held, now: now.wall) {
+                renewing.insert(school.id)
+            }
+        }
+    }
+
+    /// The copies to keep of what a read brought, once `ended` has heard of it: one for each saved school it
+    /// brought the record of.
+    public func copies(of body: Data, from ask: RecordAsk, at now: LiveMoment) -> [KeptCopy] {
+        guard case .shard(let ids) = ask.part else {
+            return []
+        }
+        return ids.filter { saved.contains($0) && ticketsOf[$0] == ask.ticket }.map { id in
+            KeptCopy(item: KeptItem.record(HomeSchool(id: id)), held: now.wall, made: nil, tag: nil, body: body)
+        }
+    }
+
+    /// The saved schools a directory was found not to have since this was last asked: their copies go.
+    public mutating func takeDropped() -> [HomeSchool] {
+        defer { dropped = [] }
+        return dropped
     }
 
     /// A person asks for a school that is no longer listed: it is looked for once more, in a list read
@@ -227,7 +299,7 @@ public struct RecordRun: Sendable {
         nextLook = nil
         gone = gone.filter { entry in live.allSatisfy { sameStamp($0, entry.value) } }
         let read = index?.directory ?? list?.directory
-        if needed.contains(where: { held[$0] != nil }) || live.contains(where: { one in read.map { !sameStamp(one, $0) } ?? false }) {
+        if needed.contains(where: { held[$0].map { isStale($0) } ?? false }) || live.contains(where: { one in read.map { !sameStamp(one, $0) } ?? false }) {
             // The list kept is of the edition before.
             startOver()
         }
@@ -284,8 +356,19 @@ public struct RecordRun: Sendable {
             guard gone[id] == nil else {
                 return false
             }
-            return held[id].map { isStale($0) } ?? true
+            return held[id].map { isStale($0) || renewing.contains(id) } ?? true
         }
+    }
+
+    /// Asks the phone for the copies not asked for yet of the saved schools wanted, one ask for each.
+    private mutating func open(at now: LiveMoment) -> [HomeSchool] {
+        opening = opening.filter { $0.value.left(at: now) > 0 }
+        let ids = wanted.filter { saved.contains($0) && !opened.contains($0) && gone[$0] == nil && !askedFor.contains($0) }
+        for id in ids {
+            opened.insert(id)
+            opening[id] = Wait(since: now, ms: KeptRules.openWait)
+        }
+        return ids.map { HomeSchool(id: $0) }
     }
 
     private func isStale(_ record: SchoolRecord) -> Bool {
@@ -294,19 +377,31 @@ public struct RecordRun: Sendable {
 
     /// What to do at `now`.
     public mutating func step(at now: LiveMoment) -> RecordStep {
-        guard inFront, onWay == nil else {
-            return RecordStep(ask: nil, wake: nil)
+        guard inFront else {
+            return RecordStep(opens: [], ask: nil, wake: nil)
+        }
+        let opens = open(at: now)
+        let read = self.read(at: now)
+        // A copy the phone does not give is waited for no longer than its time.
+        let left = onWay == nil ? opening.values.map { $0.left(at: now) }.min() : nil
+        return RecordStep(opens: opens, ask: read.ask, wake: [read.wake, left].compactMap { $0 }.min())
+    }
+
+    /// The read to start at `now`, or how long until there may be one.
+    private mutating func read(at now: LiveMoment) -> (ask: RecordAsk?, wake: Int64?) {
+        guard onWay == nil else {
+            return (ask: nil, wake: nil)
         }
         if let shards = index {
             // An id before every shard's first is in none, and costs no read.
             lose(self.needed.filter { shards.shard(of: $0) == nil }, in: shards.directory)
         }
-        let needed = self.needed
+        let needed = self.needed.filter { opening[$0] == nil }
         guard !needed.isEmpty else {
             // What is read next is for a school asked for later: these are kept from before then.
             isAnew = false
             passed = []
-            return RecordStep(ask: nil, wake: nil)
+            return (ask: nil, wake: nil)
         }
         if needed.contains(where: { passed.contains($0) }), nextPart(needed) == nil {
             // Every other school's shard has been asked for.
@@ -314,17 +409,17 @@ public struct RecordRun: Sendable {
         }
         let isNew = needed.contains { held[$0] == nil }
         if let left = (isNew ? next : nextLook)?.left(at: now), left > 0 {
-            return RecordStep(ask: nil, wake: left)
+            return (ask: nil, wake: left)
         }
         guard let named = nextPart(needed) else {
             // The site still serves the edition these records are of.
             waitForEdition(at: now)
-            return RecordStep(ask: nil, wake: nextLook?.left(at: now))
+            return (ask: nil, wake: nextLook?.left(at: now))
         }
         tickets += 1
         let ask = RecordAsk(source: named.source, seconds: Double(RecordRun.timeout) / 1000, ticket: tickets, part: named.part)
         onWay = ask
-        return RecordStep(ask: ask, wake: nil)
+        return (ask: ask, wake: nil)
     }
 
     /// The next read for the schools needed; nil where the index held is of the edition they are had in, or
@@ -332,7 +427,7 @@ public struct RecordRun: Sendable {
     private func nextPart(_ needed: [String]) -> (part: RecordAsk.Part, source: LiveSource)? {
         if let shards = index {
             let left = needed.filter { id in
-                !passed.contains(id) && (held[id].map { !sameStamp($0.directory, shards.directory) } ?? true)
+                !passed.contains(id) && (held[id].map { !sameStamp($0.directory, shards.directory) || renewing.contains(id) } ?? true)
             }
             guard let first = left.first, let file = shards.shard(of: first) else {
                 return nil
@@ -370,7 +465,7 @@ public struct RecordRun: Sendable {
             list = files
             index = nil
             let needed = self.needed
-            if !needed.isEmpty, needed.allSatisfy({ id in held[id].map { sameStamp($0.directory, files.directory) } ?? false }) {
+            if !needed.isEmpty, needed.allSatisfy({ id in !renewing.contains(id) && held[id].map { sameStamp($0.directory, files.directory) } ?? false }) {
                 // Only a newer edition is looked for, and the site does not serve it yet.
                 waitForEdition(at: now)
             }
@@ -387,6 +482,11 @@ public struct RecordRun: Sendable {
             }
             for record in had {
                 held[record.id] = record
+                ticketsOf[record.id] = ask.ticket
+                renewing.remove(record.id)
+                if saved.contains(record.id) {
+                    onPhone.insert(record.id)
+                }
                 if askedFor.remove(record.id) != nil {
                     found.insert(record.id)
                 }
@@ -415,6 +515,11 @@ public struct RecordRun: Sendable {
         for id in ids {
             gone[id] = directory
             held[id] = nil
+            renewing.remove(id)
+            onPhone.remove(id)
+            if saved.contains(id) {
+                dropped.append(HomeSchool(id: id))
+            }
             askedFor.remove(id)
             found.remove(id)
         }

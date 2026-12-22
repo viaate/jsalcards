@@ -21,37 +21,69 @@ public struct MapCardInput: Sendable {
     public let now: Int64
     let settled: Bool
     let saysNothing: Bool
+    /// What the phone's copies may say where this launch's reads have brought none, and the moment on the
+    /// clock that only moves forward.
+    let kept: KeptPages?
+    let forward: Int64
+    /// Whether the chances of the predictions file are over by the clock that only moves forward: its schools'
+    /// clocks are still told from it.
+    let chanceIsOver: Bool
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock); `settled`
     /// whether the first reads of the live files have ended; `saysNothing` whether what is held may say
-    /// that nothing is on file (State/FilesFromBefore.swift).
-    public init(closings: ClosingsFile?, predictions: PredictionsFile?, zone: Data, now: Int64, settled: Bool, saysNothing: Bool = true) {
+    /// that nothing is on file (State/FilesFromBefore.swift); `kept` the phone's copies (State/KeptPages.swift), told
+    /// at `now` and at `forward`, the same moment on the clock that only moves forward; `chanceIsOver` whether the
+    /// predictions file's chances are over by the run's own count (`LiveRun.chanceIsOver`).
+    public init(closings: ClosingsFile?, predictions: PredictionsFile?, zone: Data, now: Int64, settled: Bool, saysNothing: Bool = true,
+                kept: KeptPages? = nil, forward: Int64 = 0, chanceIsOver: Bool = false) {
         self.closings = closings
         self.predictions = predictions
         self.viewerZone = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
         self.now = now
         self.settled = settled
         self.saysNothing = saysNothing
+        self.kept = kept
+        self.forward = forward
+        self.chanceIsOver = chanceIsOver
     }
 
-    init(closings: ClosingsFile?, predictions: PredictionsFile?, viewerZone: String?, now: Int64, settled: Bool, saysNothing: Bool = true) {
+    init(closings: ClosingsFile?, predictions: PredictionsFile?, viewerZone: String?, now: Int64, settled: Bool, saysNothing: Bool = true,
+         kept: KeptPages? = nil, forward: Int64 = 0, chanceIsOver: Bool = false) {
         self.closings = closings
         self.predictions = predictions
         self.viewerZone = viewerZone
         self.now = now
         self.settled = settled
         self.saysNothing = saysNothing
+        self.kept = kept
+        self.forward = forward
+        self.chanceIsOver = chanceIsOver
+    }
+
+    /// The predictions file a chance may be told from.
+    var chances: PredictionsFile? {
+        return chanceIsOver ? nil : predictions
+    }
+
+    /// The school's own clock, from the predictions file read or, where there is none of its directory, the
+    /// phone's copy, as for My School (`LiveHold.input`).
+    func clock(of record: SchoolRecord) -> String? {
+        var told = predictions
+        if let clocks = kept?.clocks, told.map({ !sameStamp($0.directory, record.directory) }) ?? true {
+            told = clocks
+        }
+        return toldSchoolZone(told, record: record)
     }
 
     /// My School's model of any school, from these files alone.
     func model(of record: SchoolRecord) -> MySchoolModel {
         return mySchoolModel(MySchoolInput(
             closings: closings,
-            predictions: predictions,
+            predictions: chances,
             season: nil,
             school: record.index,
             record: record,
-            schoolZone: toldSchoolZone(predictions, record: record),
+            schoolZone: clock(of: record),
             viewerZone: viewerZone,
             now: now
         ))
@@ -69,6 +101,33 @@ public struct MapCardInput: Sendable {
         case .other, .chance, .cantReach, .loading, .held:
             return settled ? model.lead : MySchoolModel.Lead.loading
         }
+    }
+
+    /// What the phone's copies say of a school now, and when that changes by the clock alone.
+    func copy(of record: SchoolRecord) -> (page: MySchoolModel?, turn: Int64?) {
+        return kept?.said(of: record, viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
+    }
+
+    /// A school's day, as a row or a card tells it.
+    struct Told {
+        let model: MySchoolModel
+        let lead: MySchoolModel.Lead
+        /// How old what it says is, "Offline · Updated 6:50 AM", where the phone's copies say it: said beside
+        /// it, since no update line stands under a row or a card (`KeptRules`, rule 4). Nil for this launch's reads.
+        let age: ShownText?
+        /// The next instant it changes with no new file; nil for none.
+        let nextChange: Int64?
+    }
+
+    /// What My School would say of a school at this moment, the phone's copies first where they may speak, as
+    /// there (State/LiveRun.swift).
+    func told(of record: SchoolRecord) -> Told {
+        let copy = self.copy(of: record)
+        if let page = copy.page {
+            return Told(model: page, lead: page.lead, age: page.update, nextChange: copy.turn)
+        }
+        let own = model(of: record)
+        return Told(model: own, lead: lead(of: own), age: nil, nextChange: earlier(own.nextChange, copy.turn))
     }
 }
 
@@ -188,29 +247,29 @@ public struct MapCardOffers: Equatable, Sendable {
 /// The card of a school whose record is had.
 public func mapCard(_ record: SchoolRecord, at place: MapPlace, _ input: MapCardInput) -> MapCard {
     let named = SchoolLines.schoolName(record)
-    let model = input.model(of: record)
+    let told = input.told(of: record)
     return MapCard(
         name: named?.name,
         campus: named?.campus,
         place: SchoolLines.townAndDistrict(record),
-        says: says(model, input.lead(of: model)),
+        says: says(told),
         row: PickLines.row(record, at: place),
-        nextChange: model.nextChange
+        nextChange: told.nextChange
     )
 }
 
-/// What My School leads with, as the card says it.
-private func says(_ model: MySchoolModel, _ lead: MySchoolModel.Lead) -> MapCard.Says {
-    switch lead {
+/// What My School leads with, as the card says it; from a copy of the phone's, its age after the day.
+private func says(_ told: MapCardInput.Told) -> MapCard.Says {
+    switch told.lead {
     case .posted(let shown):
-        return posted(shown.status, shown.spoken, shown.fact, shown.day, shown.posted)
+        return posted(shown.status, shown.spoken, shown.fact, [shown.day, shown.posted, told.age])
     case .other(let shown):
-        return posted(shown.status, shown.line, shown.fact, shown.day, shown.posted)
+        return posted(shown.status, shown.line, shown.fact, [shown.day, shown.posted, told.age])
     case .chance:
-        guard let chance = model.chance else {
+        guard let chance = told.model.chance else {
             return MapCard.Says.unsaid
         }
-        return MapCard.Says.chance(chance, day: try? AppFormat.dayLine(chance.day))
+        return MapCard.Says.chance(chance, day: SiteFormat.dotted([try? AppFormat.dayLine(chance.day), told.age].compactMap { $0 }))
     case .nothing(let shown):
         return MapCard.Says.nothing(shown.line, day: shown.day)
     case .cantReach(let line):
@@ -222,9 +281,11 @@ private func says(_ model: MySchoolModel, _ lead: MySchoolModel.Lead) -> MapCard
     }
 }
 
-private func posted(_ status: StatusKey, _ line: ShownText, _ fact: ShownText?, _ day: ShownText, _ at: ShownText?) -> MapCard.Says {
-    let when = SiteFormat.dotted([day, at].compactMap { $0 }) ?? day
-    return MapCard.Says.posted(status, line: line, fact: fact, day: when)
+private func posted(_ status: StatusKey, _ line: ShownText, _ fact: ShownText?, _ when: [ShownText?]) -> MapCard.Says {
+    guard let day = SiteFormat.dotted(when.compactMap { $0 }) else {
+        return MapCard.Says.unsaid
+    }
+    return MapCard.Says.posted(status, line: line, fact: fact, day: day)
 }
 
 extension TappedSchool {

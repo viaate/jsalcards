@@ -64,7 +64,7 @@ import Foundation
 //
 // Nothing here is kept past the app's life but what State/KeptRules.swift lets the phone keep (lead ruling
 // R39): the kit reads those copies as a school is shown (`opens`, `opened`), and keeps what the reads
-// bring (`copy(of:)`). The record of the school shown is one: with it the name is there at once and the
+// bring (`copy(of:)`). What they say of any school is State/KeptPages.swift's. The record of the school shown is one: with it the name is there at once and the
 // closings file alone can say "Closed".
 
 /// Where a read goes.
@@ -298,6 +298,20 @@ public struct LiveRun {
     /// waits. The map, the game and the other schools go by this and not by what leads My School, which may
     /// be told from the phone's copies while the reads are still on their way. False with no school.
     public private(set) var settled: Bool = false
+
+    /// What the phone's copies may say of any school, as at the last step (State/KeptPages.swift); nil once the
+    /// network has answered for them, or where there are none, and with no school.
+    public private(set) var keptPages: KeptPages?
+
+    /// Whether the chances of the predictions file held are over, as at the last step (`LiveHold.chanceIsOver`):
+    /// what the other schools' rows, cards and pages go by too.
+    public private(set) var chanceIsOver: Bool = false
+
+    /// How long the closings file held has been held, in milliseconds, from when the phone first had it: what My
+    /// School's update line goes by. 0 with none.
+    public func closingsHeld(at now: LiveMoment) -> Int64 {
+        return hold.closingsHeld(at: now)
+    }
 
     /// Whether the site's directory, read whole, has no school with the id shown.
     public var schoolGone: Bool {
@@ -983,11 +997,16 @@ public struct LiveRun {
     /// What My School shows at `now`.
     private mutating func shown(at now: LiveMoment, zone: Data) -> MySchoolModel? {
         settled = false
+        keptPages = nil
+        chanceIsOver = hold.chanceIsOver(at: now)
         guard school != nil else {
             return nil
         }
         hold.giveUp(at: now)
         copyTurn = nil
+        // Heard with no record of this school too: another school's may be on the phone.
+        copies.listen(ended: closingsAnswered, began: hold.firstBegan[.closings], at: now)
+        keptPages = KeptPages(hold, copies, at: now)
         guard let record = recordHeld else {
             // Nothing can be said of a school whose record is not had.
             settled = recordTried && hold.settled(at: now)
@@ -996,8 +1015,9 @@ public struct LiveRun {
         let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
         let own = ownPage(record, viewerZone: viewer, at: now)
         settled = own.lead != MySchoolModel.Lead.loading
-        copies.listen(ended: closingsAnswered, began: hold.firstBegan[.closings], at: now)
-        return copyPage(record, viewerZone: viewer, at: now) ?? own
+        let told = keptPages?.said(of: record, viewerZone: viewer, at: now)
+        copyTurn = told?.turn
+        return told?.page ?? own
     }
 
     /// The page this launch's own reads give, the phone's copies aside.
@@ -1023,29 +1043,6 @@ public struct LiveRun {
         case .posted, .chance, .other, .held:
             return model
         }
-    }
-
-    /// The page told from the phone's copies of the closings and predictions files, where this launch's reads
-    /// have brought none: by the very model of every page, with an age that is never "Live"; nil where they may
-    /// say nothing (`KeptRules`, rules 3 to 7, 9 and 10), and then the page is as if there were none.
-    private mutating func copyPage(_ record: SchoolRecord, viewerZone: String?, at now: LiveMoment) -> MySchoolModel? {
-        let closings = hold.closings == nil ? copies.saidClosings(record.directory, at: now) : nil
-        let predictions = hold.predictions == nil ? copies.saidPredictions(record.directory, at: now) : nil
-        guard closings != nil || predictions != nil else {
-            return nil
-        }
-        let zones = copies.predictions?.file
-        var input = hold.input(
-            school: record.index, record: record, viewerZone: viewerZone, at: now,
-            closings: closings, season: copies.season?.file, predictions: predictions, zones: zones
-        )
-        input.reads = hold.reads(at: now).asCopy
-        let page = mySchoolModel(input)
-        copyTurn = page.nextChange
-        guard page.update != nil, KeptRules.mayLead(page.lead, settled: hold.settled(at: now), closings: closings != nil) else {
-            return nil
-        }
-        return page
     }
 
     /// How long until the next step: the first of the next read, a read's timeout, the first

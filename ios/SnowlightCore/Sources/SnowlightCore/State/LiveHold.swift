@@ -245,6 +245,15 @@ struct LiveHold: Equatable {
         return LiveReads(settled: settled(at: now), online: online, closingsHeldMs: closingsHeld(at: now))
     }
 
+    /// Whether the chance of the predictions file held is over: 90 minutes after the file was made, on either
+    /// clock (`KeptRules.untilOver`), so a clock set back does not make it young again.
+    func chanceIsOver(at now: LiveMoment) -> Bool {
+        guard let file = predictions, let from = since[.predictions] else {
+            return false
+        }
+        return KeptRules.untilOver(made: file.generatedAtMs, since: from, now: now) == 0
+    }
+
     /// The My School input at `now`: the files held, the school's zone the panel tells from
     /// them (`toldSchoolZone`), the viewer's zone, and where the reads stand. The moment the
     /// model is told is the wall clock's, as every model reads it. A closings file of another
@@ -252,16 +261,13 @@ struct LiveHold: Equatable {
     /// for it, so it is had as none (an edition change, State/LiveRun.swift).
     /// The files named after it are the phone's own copies, told where this launch's reads have brought none
     /// (State/KeptHold.swift). `zones` is one that may tell no chance: the school's clock is
-    /// the same in every file of its directory. A chance is over 90 minutes after its file was made, on either
-    /// clock (`KeptRules.untilOver`).
+    /// the same in every file of its directory. No chance of a file is told that is over
+    /// (`chanceIsOver`).
     mutating func input(
         school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment, closings kept: ClosingsFile? = nil, season keptSeason: SeasonFile? = nil,
         predictions keptPredictions: PredictionsFile? = nil, zones: PredictionsFile? = nil
     ) -> MySchoolInput {
-        var isOver = false
-        if let file = predictions, let from = since[.predictions] {
-            isOver = KeptRules.untilOver(made: file.generatedAtMs, since: from, now: now) == 0
-        }
+        let isOver = chanceIsOver(at: now)
         var told = predictions
         if let clocks = zones, told.map({ !sameStamp($0.directory, record.directory) }) ?? true {
             told = clocks

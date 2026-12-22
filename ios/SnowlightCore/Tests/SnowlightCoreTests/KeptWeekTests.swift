@@ -585,6 +585,22 @@ final class KeptWeekTests: XCTestCase {
             if world.run.closings != nil, oracle.closings?.isFresh != true {
                 wrong.append("a copy was handed on")
             }
+            // Another school's page is told by the same rules (State/KeptPages.swift): this very school's, made as one,
+            // says what My School says, and where My School says nothing of the day neither does it. Looked at wherever a
+            // copy may speak, and at every fourth of the other steps: the Mac jobs have little time.
+            if isStep, world.run.keptPages != nil || steps % 4 == 0, let record = world.run.record {
+                let twin = schoolPage(world.phoneSchool, row: nil, record: record, isMissing: false, isOut: true, in: ChosenSchools(), world.fed(online: oracle.isOnline)).model
+                switch page {
+                case .waiting, .cantReach, .unsaid:
+                    if twin?.posted != nil || twin?.leadsWithADay != false {
+                        wrong.append("as another school's the page tells a day")
+                    }
+                case .posted, .chance, .other, .nothing:
+                    if twin?.lead != model.lead || twin?.update != model.update || twin?.chance != model.chance || twin?.posting != model.posting {
+                        wrong.append("as another school's the page is not the same")
+                    }
+                }
+            }
             if !wrong.isEmpty, faults.count < 12 {
                 faults.append("launch \(launches), \(World.instant(truth(world))) (\(world.now) ms in, \(net)): " + wrong.joined(separator: "; "))
             }
@@ -714,5 +730,17 @@ extension LiveRunTests.World {
     /// The school every walk is of.
     fileprivate var phoneSchool: HomeSchool {
         return HomeSchool(id: "000000000002")
+    }
+}
+
+extension MySchoolModel {
+    /// Whether the page tells anything of a day.
+    fileprivate var leadsWithADay: Bool {
+        switch lead {
+        case .posted, .chance, .other, .nothing:
+            return true
+        case .held, .loading, .cantReach:
+            return false
+        }
     }
 }

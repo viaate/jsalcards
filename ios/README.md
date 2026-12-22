@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 552 today: 551 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 563 today: 562 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1996,7 +1996,9 @@ network, something at all. LR-7 ("memory only") held until version 4.
 | `State/KeptRules.swift` | every rule of the copies, each a function with its own test (`KeptRulesTests`) |
 | `State/KeptFile.swift` | a copy as it is written: the file's own bytes as they came, and before them which file it is, the moment the app first held it, when it was made, and a sum over all of it. A copy cut short or with one byte turned does not read (`KeptFileTests`): JSON alone would read, and name another day |
 | `State/KeptHold.swift` | the copies of the live files while the app runs, apart from what its own reads brought, until the network has answered for each |
-| `State/LiveRun.swift` | what a copy changes in the run of the reads (`opens`, `opened`, `copyPage`, `copy(of:)`), on the same fake clocks (`KeptRunTests`, several runs of the app one after another) |
+| `State/KeptPages.swift` | what the copies may say of a school at a moment, My School's and every other's by the one function (`KeptPagesTests`) |
+| `State/LiveRun.swift` | what a copy changes in the run of the reads (`opens`, `opened`, `keptPages`, `copy(of:)`), on the same fake clocks (`KeptRunTests`, several runs of the app one after another) |
+| `State/RecordRun.swift` | the same for the other saved schools' records (`opens`, `opened`, `copies(of:)`; `RecordRunTests`) |
 | `Screens/WaitingModel.swift`, `MySchool/FirstRead.swift` | the page while it waits, under the school's name |
 | `Net/KeptFiles.swift` | the one file that touches the disk: one folder below Application Support, left out of the phone's backup; a copy written whole or not at all, one thing after another in the order asked for; and what is no copy deleted from the folder as it is listed, since an app ended as it writes may leave a part of one |
 
@@ -2007,8 +2009,10 @@ only for a school chosen. With none, the country's map behind Pick on the open i
 reads, closings and predictions, too. A launch
 of the picture tour or a UI test, which has no school of its own, reads and writes none.
 
-**The records of the saved schools.** A record is kept for a school once it has been the home school, not for one that was
-only saved. The school's name is drawn as soon as its record is read from the phone, over
+**The records of the saved schools.** The records of all of them are kept (lead ruling R40): the home school's as My School
+reads it, the others' as their rows and pages do (`Net/SchoolRecords.swift`), through the one keeper of the copies,
+`Net/LiveSchool.swift`'s. A school that is only looked at, on its page or a card, has none kept; saved from there it has its
+shard read once more, for the copy. The home school's name is drawn as soon as its record is read from the phone, over
 the shapes of what is coming, and the closings file alone can then say "Closed": the index and
 the shard are not asked for. A live file of another directory has the record read again, as before. So
 has a record had for a week, the age at which the site's own worker lets its directory go, since the names
@@ -2039,7 +2043,8 @@ could do, so:
   "Live". Else it is gone, from the phone too: a newer file with nothing in it clears everything. Which of the two is
   newer goes by when each was made, so a copy first had by a clock since set back still stands against an older file from a
   host that lags.
-- A copy speaks on My School alone. The map, the game, the other saved schools' rows and the look for a new
+- A copy speaks of a school's day alone, on My School and in the other schools' rows, cards and pages, where its
+  age is part of what they say ("Every saved school's day" below). The map, the game and the look for a new
   directory are handed only what this launch read, and whether its own first reads have ended (`settled`, in
   `State/LiveRun.swift` and `Net/LiveSchool.swift`). What leads My School does not tell them that: a chance from a copy may
   stand there while both reads are on their way.
@@ -2070,7 +2075,8 @@ is kept whole, read and written off the main thread.
 directory in the middle, and a phone lives through it: the app opened, put away and ended at any
 step, a copy on its way to the disk lost with it, on a good, a slow and a silent network and on none, with the phone's clock set back for
 some launches. At every step and every minute the page is compared with an oracle written in that file from the rules
-above alone, which calls none of the app's rules. 60 such weeks were walked when it was written. CI walks the
+above alone, which calls none of the app's rules; and at every step where a copy may speak, and every fourth of the others, the
+same school's page made as another school's is held to say what My School says. 60 such weeks were walked when it was written. CI walks the
 first, which comes by every kind of page: the Mac jobs run these tests too and have little time left (`weeks` is how many).
 
 ## A network that blocks the live host (R36d)
@@ -2329,7 +2335,13 @@ beside the panel would be read as the other school's, and a fold can cover the s
   the Map tab or a page is shown, one read at a time, and only in front. A try that brings nothing is made
   again after 1 s, then twice as long each time, at most 30 s; for a newer edition the site does not serve
   yet, after a minute, then twice as long, at most ten. A shard that does not come holds back only its own
-  schools: the others' are read before the next try. Nothing is kept on the phone.
+  schools: the others' are read before the next try. A saved school's record is kept on the phone, and
+  while that copy will do, nothing is read for it at all ("What the phone keeps" above).
+- *With no network, or a slow one*, a row, a card and a page say what the phone's copies of the live files do, by
+  My School's own rules for them and by the same code (`State/KeptPages.swift`): not before this launch's first
+  read of the closings file has ended, failed or gone on for 4 s, a chance no longer than 90 minutes, and
+  never that nothing is posted. A row and a card have no update line, so the copy's age stands in their own words:
+  "Closed today · Posted 5:42 AM · Offline · Updated 6:50 AM".
 - *Between two editions of the directory* a page does as My School does: shapes until the first look for the
   school's newer record has ended, then, should it have brought none, that the data cannot be reached.
 - The sheet has two heights by the panels' rules ("Panels that move" above): as drawn, one row higher from

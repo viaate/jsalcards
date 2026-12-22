@@ -128,6 +128,21 @@ public struct RootedRun {
         return run.settled
     }
 
+    /// What the phone's copies may say of any school (`LiveRun.keptPages`).
+    public var keptPages: KeptPages? {
+        return run.keptPages
+    }
+
+    /// Whether the chances of the predictions file held are over (`LiveRun.chanceIsOver`).
+    public var chanceIsOver: Bool {
+        return run.chanceIsOver
+    }
+
+    /// How long the closings file held has been held (`LiveRun.closingsHeld`).
+    public func closingsHeld(at now: LiveMoment) -> Int64 {
+        return run.closingsHeld(at: now)
+    }
+
     /// Whether the site's directory, read whole, has no school with the id shown.
     public var schoolGone: Bool {
         return run.schoolGone

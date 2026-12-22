@@ -377,4 +377,168 @@ final class RecordRunTests: XCTestCase {
         XCTAssertNil(drive(), "an index of another directory than the list's is read anew")
         XCTAssertEqual(asked, ["list anew", "index.0123456789.json", "0.0123456789.json"])
     }
+
+    // The phone's copies of the saved schools' records (lead ruling R40) ---------------------------
+
+    /// The phone's copy of a school's record: its shard, first had this long ago.
+    private func copy(_ school: HomeSchool, _ edition: Object = edition, ago: Int64 = 60_000) throws -> KeptBrought {
+        let isFirst = school != c
+        let rows: [[Any]] = (isFirst ? [a.id, b.id] : [c.id]).map { id in
+            [id, "Synthetic Middle School", 0, 0, "0000001", "Synthetic District One", NSNull(), NSNull(), "GA", NSNull(), NSNull(), "06", "08", NSNull(), NSNull(), [Any]()]
+        }
+        let body = bytes(["schema_version": 1, "directory": edition, "first": isFirst ? 0 : 256, "rows": rows,
+                          "shown": rows.map { _ in ["Synthetic Middle School", "Synthetic District One"] }])
+        return try XCTUnwrap(KeptCopy(item: KeptItem.record(school), held: now.wall - ago, made: nil, tag: nil, body: body).decode())
+    }
+
+    /// The phone is asked first, once for each saved school, and the network not before it has spoken, or 2 s
+    /// have passed; a school whose copy is had is not read, and one only looked at is not asked of the phone.
+    func testTheCopiesAreAskedForFirst() throws {
+        run.save([a, c])
+        run.want([a, c])
+        run.front(true)
+        let first = run.step(at: now)
+        XCTAssertEqual(first.opens, [a, c])
+        XCTAssertNil(first.ask)
+        XCTAssertEqual(first.wake, 2_000)
+        XCTAssertFalse(run.isOut(a))
+        run.opened(a, try copy(a), at: now)
+        run.opened(c, try copy(c), at: now)
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(Set(run.records.keys), [a, c])
+        // Another school's page: read from the network, and no copy made of what came for it.
+        run.want([b, a, c])
+        XCTAssertEqual(run.step(at: now).opens, [])
+        run.front(true)
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, RecordRunTests.whole + ["0.0123456789.json"])
+        // A phone that says nothing is waited for 2 s, and what it then gives stands behind what was read.
+        run = RecordRun()
+        asked = []
+        run.save([a])
+        run.want([a])
+        run.front(true)
+        XCTAssertEqual(run.step(at: now).opens, [a])
+        clock += 1_999
+        XCTAssertEqual(drive(), 1)
+        clock += 1
+        XCTAssertNil(drive(RecordRunTests.nextEdition))
+        run.opened(a, try copy(a), at: now)
+        XCTAssertEqual(run.record(of: a)?.directory.generatedOn, "2026-12-01")
+        XCTAssertNil(drive(), "and it is not read again for it")
+    }
+
+    /// One read's bytes are kept for each saved school they brought the record of, and for no other; a phone
+    /// with none has the record read and kept.
+    func testWhatIsReadIsKept() throws {
+        run.save([a, b])
+        run.want([c, a, b])
+        run.front(true)
+        let first = run.step(at: now)
+        XCTAssertEqual(first.opens, [a, b])
+        var next = first.ask
+        run.opened(a, nil, at: now)
+        run.opened(b, nil, at: now)
+        var kept: [KeptCopy] = []
+        while let ask = next {
+            let body = sent(ask, RecordRunTests.edition)
+            clock += 100
+            run.ended(ask, ask.decode(body), at: now)
+            kept += run.copies(of: body, from: ask, at: now)
+            next = run.step(at: now).ask
+        }
+        XCTAssertEqual(kept.map { $0.item }, [KeptItem.record(a), KeptItem.record(b)])
+        for one in kept {
+            let opened = try XCTUnwrap(KeptCopy.open(one.sealed(), as: one.item)?.decode())
+            guard case .record(let record) = opened.what else {
+                return XCTFail("no record")
+            }
+            XCTAssertEqual(record, run.record(of: HomeSchool(id: record.id)))
+        }
+    }
+
+    /// A school saved from its page, its record read before: its shard is read once more, for the copy.
+    func testASchoolSavedFromItsPage() throws {
+        run.save([])
+        run.want([a])
+        run.front(true)
+        drive()
+        XCTAssertEqual(asked.count, 3)
+        run.save([a])
+        XCTAssertEqual(run.step(at: now).opens, [a])
+        run.opened(a, nil, at: now)
+        let ask = try XCTUnwrap(run.step(at: now).ask)
+        XCTAssertNotNil(run.record(of: a), "it stands meanwhile")
+        XCTAssertFalse(run.isOut(a))
+        let body = sent(ask, RecordRunTests.edition)
+        XCTAssertNotNil(ask.decode(body), "the shard, by the index in hand")
+        run.ended(ask, ask.decode(body), at: now)
+        XCTAssertEqual(run.copies(of: body, from: ask, at: now).map { $0.item }, [KeptItem.record(a)])
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked.count, 3)
+        // Taken off the list and put on it again: its copy is gone from the phone, so it is asked for and kept anew.
+        run.save([])
+        XCTAssertEqual(run.step(at: now).opens, [])
+        run.save([a])
+        XCTAssertEqual(run.step(at: now).opens, [a])
+        run.opened(a, nil, at: now)
+        XCTAssertNotNil(run.step(at: now).ask)
+    }
+
+    /// A copy a week old, or from a clock since set back, stands and is read again, and where that brings
+    /// nothing it stands on; one of another directory than a live file's is read again too.
+    func testAnOldCopyIsReadAgain() throws {
+        for ago: Int64 in [7 * 86_400_000, -3_600_000] {
+            run = RecordRun()
+            asked = []
+            run.save([a])
+            run.want([a])
+            run.front(true)
+            _ = run.step(at: now)
+            run.opened(a, try copy(a, ago: ago), at: now)
+            XCTAssertEqual(drive(answers: false), 60_000)
+            XCTAssertNotNil(run.record(of: a))
+            XCTAssertFalse(run.isOut(a))
+            clock += 60_000
+            XCTAssertNil(drive())
+            XCTAssertEqual(asked.suffix(3), ["list anew", "index.0123456789.json", "0.0123456789.json"])
+        }
+        run = RecordRun()
+        asked = []
+        run.save([a])
+        run.want([a])
+        run.live(of: [stamp(RecordRunTests.nextEdition)])
+        run.front(true)
+        _ = run.step(at: now)
+        run.opened(a, try copy(a), at: now)
+        XCTAssertNil(drive(RecordRunTests.nextEdition))
+        XCTAssertEqual(run.record(of: a)?.directory.generatedOn, "2026-12-01")
+    }
+
+    /// A saved school the directory no longer has: its copy is to be deleted, once, and one that comes late
+    /// does not bring it back. A school looked for by hand is looked for in the directory, not on the phone.
+    func testTheCopyOfASchoolThatIsGone() throws {
+        run.save([absent, a])
+        run.want([absent, a])
+        run.front(true)
+        XCTAssertEqual(run.step(at: now).opens, [absent, a])
+        clock += 2_000
+        drive()
+        XCTAssertTrue(run.isMissing(absent))
+        XCTAssertEqual(run.takeDropped(), [absent])
+        XCTAssertEqual(run.takeDropped(), [])
+        let body = bytes(["schema_version": 1, "directory": RecordRunTests.edition, "first": 0,
+                          "rows": [[absent.id, "Synthetic Middle School", 0, 0, "0000001", "Synthetic District One", NSNull(), NSNull(), "GA", NSNull(), NSNull(), "06", "08", NSNull(), NSNull(), [Any]()] as [Any]],
+                          "shown": [["Synthetic Middle School", "Synthetic District One"]]])
+        let late = try XCTUnwrap(KeptCopy(item: KeptItem.record(absent), held: now.wall, made: nil, tag: nil, body: body).decode())
+        run.opened(absent, late, at: now)
+        XCTAssertNil(run.record(of: absent))
+        run.lookAgain(for: absent)
+        let step = run.step(at: now)
+        XCTAssertEqual(step.opens, [])
+        XCTAssertNotNil(step.ask)
+        run.opened(absent, late, at: now)
+        XCTAssertNil(run.record(of: absent))
+    }
 }

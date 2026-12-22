@@ -24,15 +24,21 @@ public struct SchoolPageInput: Sendable {
     }
 
     /// My School's model of a school, as the live run makes the home school's (LiveHold.input, LiveRun).
+    /// Where this launch's reads have brought no file, the phone's copies may tell the page, by the rules they tell
+    /// My School by (State/KeptPages.swift).
     fileprivate func model(of record: SchoolRecord, isOut: Bool) -> MySchoolModel {
+        return files.copy(of: record).page ?? own(of: record, isOut: isOut)
+    }
+
+    private func own(of record: SchoolRecord, isOut: Bool) -> MySchoolModel {
         var input = MySchoolInput(
             // One of another directory says nothing of the school, not even that nothing is posted.
             closings: files.closings.flatMap { sameStamp($0.directory, record.directory) ? $0 : nil },
-            predictions: files.predictions,
+            predictions: files.chances,
             season: season,
             school: record.index,
             record: record,
-            schoolZone: toldSchoolZone(files.predictions, record: record),
+            schoolZone: files.clock(of: record),
             viewerZone: files.viewerZone,
             now: files.now
         )
@@ -102,7 +108,7 @@ public func schoolPage(_ school: HomeSchool, row: PickRow?, record: SchoolRecord
         lost: [],
         row: known,
         offers: MapCardOffers(known?.school, in: schools),
-        nextChange: model.nextChange
+        nextChange: earlier(model.nextChange, record.flatMap { input.files.copy(of: $0).turn })
     )
 }
 
