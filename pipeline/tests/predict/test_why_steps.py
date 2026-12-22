@@ -755,6 +755,28 @@ def test_the_rule_numbers_the_steps_state_are_the_config_s() -> None:
     assert "It is never under a third of the usual amount." in words
 
 
+STARTS_RAISED = (
+    "This winter we raised two of the starts. The one for a winter advisory day went from 10% to"
+    " {advisory:.0f}%. The one for a storm warning day went from 45% to {warning:.0f}%."
+)
+"""The How page's words on the two starts raised on Dec 22, 2026 (live_score.prior)."""
+START_FROM_LISTS = "The start for a cold warning day still comes from them."
+"""The How page's words on the one start the closing lists still set."""
+
+
+def test_the_how_page_says_the_starts_the_config_holds() -> None:
+    """The one exception to the page's rule that no number that moves with the data is written on
+    it: what the advisory and warning starts were raised from and to this winter. The new ones are
+    the config's (``live_score.prior``), so the words never ship without the levels, and a later
+    change of either fails here until the page says it. The cold start is still the closing
+    lists' own (10%, corrected for how they were picked)."""
+    words = (WEB / "copy-how.ts").read_text()
+    prior = an.AnchorSettings.of(CONFIG).priors
+    target = {klass: 100 * prior[klass].target for klass in CLASSES}
+    assert STARTS_RAISED.format(**target) in words
+    assert (START_FROM_LISTS in words) is (round(target["cold"], 6) == 10.0)
+
+
 NEXT_DOOR_OFF = "When districts next door post a closing, that does not change the chance."
 """The How page's words on the districts next door while the reasons' terms are off."""
 

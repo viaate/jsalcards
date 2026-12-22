@@ -1817,3 +1817,39 @@ describe('the test step (stage 2)', () => {
     expect(stepsView({ ...back, source: null })).toEqual(stepsView({ ...held, source: null }));
   });
 });
+
+describe('the starts raised on Dec 22, 2026 (25% and 57%)', () => {
+  const raised = { fit: 25, now: 25, prior: 25 } as const;
+  const viewOf = (
+    klass: 'advisory' | 'warning',
+    level: { fit: number; now: number; prior: number },
+    fc: number,
+  ) => {
+    const file = {
+      ...FILE,
+      levels: { ...FILE.levels, [klass]: { ...LEVEL, ...level } },
+    } as unknown as StandingFile;
+    const alert = klass === 'advisory' ? 'winter_weather_advisory' : 'winter_storm_warning';
+    const why = classDay(level.now, [], { ...WAIT, fc } as const, { alert });
+    return stepsView(input(why, level.now / 100, { file }));
+  };
+  const start = (view: PlainWhyView | null) => view?.rows.find((one) => one.key === 'start');
+
+  it('says a start we raised as the start alone, never as one this winter’s storms changed', () => {
+    const advisory = start(viewOf('advisory', raised, 4));
+    expect(advisory?.number).toBe('25%');
+    expect(advisory?.text).toBe('Each day with a winter advisory starts here.');
+    const warning = start(viewOf('warning', { fit: 57, now: 57, prior: 57 }, 4));
+    expect(warning?.number).toBe('57%');
+    expect(warning?.text).toBe('Every storm warning day starts here.');
+  });
+
+  it('says live storms moved it only from the start the file gives', () => {
+    const moved = viewOf('advisory', { ...raised, now: 28, fit: 28 }, 4);
+    expect(start(moved)?.number).toBe('28%');
+    expect(start(moved)?.text).toBe(
+      'Each day with a winter advisory starts here. This winter’s storms changed it from 25%.',
+    );
+    if (moved !== null) readsPlain(moved);
+  });
+});

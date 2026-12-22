@@ -944,6 +944,38 @@ describe('the page How Snowlight guesses', () => {
     }
   });
 
+  it('says the two starts raised this winter, from what and to what, and why (Dec 22, 2026)', () => {
+    const storm = howCopy.sections.find((section) => section.heading === 'Days with a storm alert');
+    const said = (storm?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
+    // What we did, never what a start is today: live storms can move the starts afterwards, and
+    // pipeline/tests/predict/test_why_steps.py holds the new ones to config/predict.yaml.
+    expect(said).toContain(
+      'This winter we raised two of the starts. The one for a winter advisory day went from 10% to 25%. The one for a storm warning day went from 45% to 57%.',
+    );
+    expect(said).toContain(
+      'We did this because Missouri sent us its list of school days lost to weather. It covers all school days, not only storm mornings. On both kinds of day, schools there were off far more often than our old starts said.',
+    );
+    // The low case is said beside the raise, not left out.
+    expect(said).toContain(
+      'Ohio’s list backs both changes. Rhode Island’s list backs only the one for storm warning days. Only about 12% of its winter advisory days had no school.',
+    );
+    // The closing lists alone set only the cold warning day's start now.
+    const page = paragraphs.join(' ');
+    expect(page).toContain('The start for a cold warning day still comes from them.');
+    expect(page).not.toContain('We set these starts from past school closing lists.');
+    expect(page).toContain('This winter’s storms can still move these starts.');
+  });
+
+  it('says what still works from the starts before the raise: the no-alert limit and the test step', () => {
+    const page = paragraphs.join(' ');
+    expect(page).toContain(
+      'That chance is as it would be without a state’s own list. It also uses the starts from before we raised them this winter.',
+    );
+    expect(page).toContain(
+      'The step still works from the starts we had before we raised two of them this winter.',
+    );
+  });
+
   it('says a habit in the owner’s words and a late start, not a delayed one', () => {
     const page = paragraphs.join(' ');
     expect(page).toContain('tends to close easily');
@@ -1051,10 +1083,15 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
     ]) {
       expect([old, unscopedOrders(old)]).toEqual([old, [old]]);
     }
-    // The advisory-to-warning order holds under the test step too.
+    // The advisory-to-warning order holds under the test step too. It is said of what the forecast
+    // does: a district with no usual snow keeps its advisory chance whatever the forecast, and
+    // that can stand over its storm warning day with little snow.
     const warning =
-      'A winter advisory day never goes above a storm warning day with the same forecast.';
+      'The same forecast never lifts a winter advisory day above a storm warning day.';
     expect(unscopedOrders(warning)).toEqual([]);
+    const page = JSON.stringify(howCopy);
+    expect(page).toContain(warning);
+    expect(page).not.toContain('A winter advisory day never goes above');
     const sections = howCopy.sections.map((section) =>
       section.blocks.flatMap((block) => ('p' in block ? [block.p] : [])).join(' '),
     );

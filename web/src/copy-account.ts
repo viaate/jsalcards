@@ -422,7 +422,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       // The rule and the board's rows stop at the checked-through day; the where block's measures
       // say they count every finished day, past it too (where.share).
       intro:
-        'Scored on every finished school day with a winter alert since the trial began, up to the checked-through day, each chance on the same rows. This section moves no chance. The trial is served only when switch.json says so and every check on the pass holds.',
+        'Scored on every finished school day with a winter alert since the trial began, up to the checked-through day, each chance on the same rows. This section moves no chance. The trial is served only when switch.json says so and every check on the pass holds. A: since Dec 22, 2026, a winter advisory day starts at 25%, from 10%, and a storm warning day at 57%, from 45%. C: still on the old starts, as it was fitted on them. Earlier days keep the chance we showed then.',
       ruleRows: 'Every active district with an outcome',
       boardRows: 'The board’s own rows',
       measure: 'Measure',
@@ -572,7 +572,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     title: 'Who’s winning (live)',
     legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
     intro:
-      'Live only: every finished school day since live scoring began, each chance scored on the same rows against what the districts did, by the board’s own truth. Never the past winters or any training rows. It updates on every score run.',
+      'Live only: every finished school day since live scoring began, each chance scored on the same rows against what the districts did, by the board’s own truth. Never the past winters or any training rows. It updates on every score run. A: since Dec 22, 2026, a winter advisory day starts at 25%, from 10%, and a storm warning day at 57%, from 45%. Earlier days keep the chance we showed then.',
     a: 'A',
     b: 'B',
     c: 'C',
