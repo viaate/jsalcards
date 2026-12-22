@@ -988,7 +988,6 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
     return []
 }
 
-/// The points to read in a picture, by the picture's name.
 /// The points of Pick your school's pictures (lane PICK, R36), in their look, worked out from
 /// approved draft 3's places on the iPhone 17 Pro (402 x 874 pt; the sheet's top at 302, the
 /// rows from 547, each 58 high, Continue 778 to 834):
@@ -1011,6 +1010,7 @@ func pickPoints(look dark: Bool) -> [NamedPoint] {
     ]
 }
 
+/// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
         return duoPoints(for: String(picture.dropFirst(duoClosed.count)))

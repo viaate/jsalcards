@@ -4,8 +4,9 @@
 // never takes a newer one's place. The search itself runs in Pick/SchoolList.swift, off the main
 // thread: a key pressed does no more here than start a task.
 //
-// Where the list cannot be read, the question waits and the list is asked for again after 1, 2,
-// 4, 8 and then every 16 seconds, while the screen is open.
+// Where the list cannot be read, the list is asked for again after 1, 2, 4, 8 and then every 16
+// seconds, while the screen is open. One task does it, started when the screen opens, and every
+// question waits for that one, so typing with no connection never asks for the list more often.
 
 import Combine
 import Foundation
@@ -18,8 +19,9 @@ import SnowlightCore
     private let phone = PhoneLocation()
     /// The newest question's task.
     private var asking: Task<Void, Never>?
-    /// The list's first read, started when the screen opens.
-    private var loading: Task<Void, Never>?
+    /// The one read of the list, tried until it comes: true once the list is there, false where
+    /// the screen closed first.
+    private var loading: Task<Bool, Never>?
     /// The newest question is where the phone is, so an empty field asks nothing of its own.
     private var asksPlace = false
 
@@ -41,9 +43,9 @@ import SnowlightCore
         guard let list = self.list, loading == nil else {
             return
         }
-        loading = Task { [weak self] in
+        loading = Task<Bool, Never> { [weak self] in
             await list.opened()
-            _ = await self?.loaded(list)
+            return await self?.loaded(list) == true
         }
     }
 
@@ -78,8 +80,9 @@ import SnowlightCore
         asksPlace = false
         asking?.cancel()
         let number = state.ask()
+        let ready = loading
         asking = Task { [weak self] in
-            guard await self?.loaded(list) == true, let rows = await list.schools(for: query), !Task.isCancelled else {
+            guard await ready?.value == true, let rows = await list.schools(for: query), !Task.isCancelled else {
                 return
             }
             self?.state.answer(rows, to: number)
@@ -87,14 +90,16 @@ import SnowlightCore
     }
 
     /// "Use my location": one reading of where the phone is, then the schools nearest it. Where
-    /// the phone gives none (the person said no, or it has none), nothing is shown.
-    func askPlace() {
+    /// the phone gives none (the person said no, or it has none), nothing is shown and `none` is
+    /// called, unless something else was asked meanwhile.
+    func askPlace(orElse none: @escaping () -> Void) {
         guard let list = self.list else {
             return
         }
         asksPlace = true
         asking?.cancel()
         let number = state.ask()
+        let ready = loading
         let phone = self.phone
         asking = Task { [weak self] in
             let place = await phone.read()
@@ -104,9 +109,10 @@ import SnowlightCore
             guard let here = place else {
                 self?.asksPlace = false
                 self?.state.withdraw()
+                none()
                 return
             }
-            guard await self?.loaded(list) == true, let rows = await list.schools(near: here), !Task.isCancelled else {
+            guard await ready?.value == true, let rows = await list.schools(near: here), !Task.isCancelled else {
                 return
             }
             self?.state.answer(rows, to: number)

@@ -1097,12 +1097,14 @@ file out of form is refused whole and asked for again.
 - The engine is let go when neither screen is open; the file as it came stays in memory for the
   run and is never written to the phone.
 - Where the list does not come, the line says so once something is typed, and the list is asked
-  for again after 1, 2, 4, 8 and then every 16 seconds.
+  for again after 1, 2, 4, 8 and then every 16 seconds, by one task a screen: typing with no
+  connection never asks for it more often.
 - **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
   location": one permission (while the app is in use), one reading to about a kilometre, handed to
   the ranking on the phone and gone. No request ever carries it. `map.location` holds the file to
   those forms, refuses CoreLocation's asking types everywhere else, and holds the one sentence iOS
-  asks with in `project.yml`. A person who says no sees no line about it: none is approved.
+  asks with in `project.yml`. A person who says no, now or before, sees no line about it (none is
+  approved): the search field takes the keyboard instead, the other way to find a school.
 - What is kept on the phone is the schools' ids, home first, five at most, and each one's name and
   place as the search showed them when it was picked, so that Settings lists them at once and with
   no connection (`State/ChosenSchools.swift`). No status or chance is ever kept.
@@ -1111,18 +1113,21 @@ file out of form is refused whole and asked for again.
 logos, no app icon beside the wordmark, no grades beside the town (the index holds none), and
 Settings' Alerts and the last row are not there yet. The drawing shows no keyboard: while one is
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
-tapped. On the closed Duo, Continue stays in the sheet, not among the system's side controls. The glass, lock, arrow, plus and grip
-are the system's symbols. In Settings a school is held and dragged to change its place, swiped to
-delete it (the system's own word), or tapped to become the home school. In Search a tap offers the
-same two things in Settings' own words; a school's page comes later. A name the directory cut off
-in the middle of its last word is shown as written, where the site, which knows the fix from its
-build, drops the cut word.
+tapped. On the closed Duo, Continue stays in the sheet, not among the system's side controls. The
+glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one line, as drawn,
+but at the accessibility text sizes, where it takes the lines it needs (two in Settings). In
+Settings a school is held and dragged to change its place, swiped to delete it (the system's own
+word), or tapped to become the home school. In Search a tap offers, at the row, to make the school
+the home school or to save it, in Settings' own words; a school's page comes later. A name the
+directory cut off in the middle of its last word is shown as written, where the site, which knows
+the fix from its build, drops the cut word.
 
 **Measured** on the site's real index (198,726 records) on a busy Linux server, Release: read and
 taken apart in a third to half a second; the rows for a key pressed in 1.4 ms at the median and 15
 ms at most over 2,828 texts; the schools nearest a point in 1 ms; and on the main thread at most
-0.04 ms a key. The engine gave the site's own answer to all 2,695 texts asked of both, and each of
-141,079 real names read as the site shows it.
+0.04 ms a key. The engine gave the site's own answer to all 8,738 texts asked of both (6,043 of
+them picked again by a second check, with typos, marks, other scripts and long runs of words), and
+each of 141,079 real names read as the site shows it.
 
 The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
 the first school picked, over the golden family's made-up index); no other tour launch shows the

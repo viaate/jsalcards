@@ -101,13 +101,15 @@ public struct RootView: View {
     private var window: some View {
         ZStack {
             shell
-                .accessibilityHidden(showsPick)
             if showsPick {
                 PickScreen(search: pick, query: firstQuery) { row in
                     schools.choose(row)
                     selection = ScreenID.mySchool
                 }
                 .environment(\.outsideScreen, outsideScreen)
+                // VoiceOver stays on this screen, and off the tabs it covers.
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
                 .transition(.opacity)
             }
         }

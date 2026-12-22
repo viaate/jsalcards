@@ -114,14 +114,18 @@ struct SavedSchoolsList: View {
 struct SavedSchoolLabel: View {
     let row: SavedSchoolRow
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 6) {
                     if let name = row.name {
+                        // One line, as drawn; two at the accessibility text sizes, whose rows
+                        // have the height for them.
                         ShownLabel(name)
                             .typeStyle(.textStrong)
-                            .lineLimit(1)
+                            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                     }
                     if row.isHome {
                         GlyphName.schoolFill.decorative

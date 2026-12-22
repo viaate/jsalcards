@@ -3,17 +3,39 @@
 // stronger where it matched, its town under it, and a ring at the right that fills with a tick
 // when the school is taken. The draft's crests and grades are left out: the app holds no school
 // logo, and the search index holds no grades. The Search tab draws the same rows.
+//
+// A name keeps to one line, as drawn, up to the largest of the ordinary text sizes; at the
+// accessibility sizes it takes the lines it needs, since a line there holds only a word or two
+// and two schools of a town would read the same.
 
 import SnowlightCore
 import SwiftUI
+
+/// What a tap on a school does.
+enum PickTap {
+    /// It takes the school: the Pick screen, whose Continue makes the one taken the home school.
+    case takes((PickRow) -> Void)
+    /// It offers what can be done with the school: the Search tab.
+    case offers(PickOffers)
+}
+
+/// What the Search tab offers for a school, in the system's own dialog at the row tapped: to
+/// make it the home school, or to save it while there is room.
+struct PickOffers {
+    let schools: ChosenSchools
+    /// Called with a school to make the home school.
+    let makeHome: (PickRow) -> Void
+    /// Called with a school to save.
+    let save: (PickRow) -> Void
+}
 
 /// What is under a search field: nothing, one line, or the schools found.
 struct PickResultsList: View {
     let results: PickResults
     /// Whether a school's ring is filled.
     let isOn: (PickRow) -> Bool
-    /// A row was tapped.
-    let tap: (PickRow) -> Void
+    /// What a tap on a row does.
+    let tap: PickTap
 
     var body: some View {
         switch results {
@@ -31,16 +53,72 @@ struct PickResultsList: View {
                     .padding(.top, 14)
                     .padding(.bottom, 4)
                 ForEach(rows, id: \.school) { row in
-                    Button {
-                        tap(row)
-                    } label: {
-                        PickRowLabel(row: row, isOn: isOn(row), hasLine: row.school != rows.first?.school)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isOn(row) ? .isSelected : [])
+                    PickRowButton(row: row, isOn: isOn(row), hasLine: hasLine(row, in: rows), tap: tap)
                 }
             }
         }
+    }
+
+    /// The hairline above a row: none above the first, and none on either side of a taken one,
+    /// whose own ground sets it apart (`.sr.on + .sr::before, .sr.on::before`).
+    private func hasLine(_ row: PickRow, in rows: [PickRow]) -> Bool {
+        guard let at = rows.firstIndex(where: { one in one.school == row.school }), at > 0 else {
+            return false
+        }
+        return !isOn(row) && !isOn(rows[at - 1])
+    }
+}
+
+/// One row and its tap.
+struct PickRowButton: View {
+    let row: PickRow
+    let isOn: Bool
+    let hasLine: Bool
+    let tap: PickTap
+
+    /// What can be done with the school is offered now.
+    @State private var isOffered = false
+
+    var body: some View {
+        switch tap {
+        case .takes(let take):
+            button {
+                take(row)
+            }
+        case .offers(let offers):
+            button {
+                // The home school is all it can be already.
+                if row.school != offers.schools.home {
+                    isOffered = true
+                }
+            }
+            // On the row and not on the list: from iOS 26 the system shows the dialog at the
+            // view it is set on.
+            .confirmationDialog(row.whole.text, isPresented: $isOffered, titleVisibility: Visibility.visible) {
+                Button {
+                    offers.makeHome(row)
+                } label: {
+                    ShownLabel(SearchModel.asHome)
+                }
+                if !offers.schools.holds(row.school) && !offers.schools.isFull {
+                    Button {
+                        offers.save(row)
+                    } label: {
+                        ShownLabel(SearchModel.asSaved)
+                    }
+                }
+            }
+        }
+    }
+
+    private func button(_ act: @escaping () -> Void) -> some View {
+        Button {
+            act()
+        } label: {
+            PickRowLabel(row: row, isOn: isOn, hasLine: hasLine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -49,8 +127,10 @@ struct PickResultsList: View {
 struct PickRowLabel: View {
     let row: PickRow
     let isOn: Bool
-    /// The hairline above the row: every row but the first has it.
+    /// The hairline above the row.
     let hasLine: Bool
+
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -58,14 +138,15 @@ struct PickRowLabel: View {
                 NameLabel(row.name)
                     .typeStyle(.text)
                     .foregroundStyle(Color.token(.ink))
-                    .lineLimit(1)
+                    .lineLimit(lines)
                 if let place = row.place {
                     ShownLabel(place)
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
-                        .lineLimit(1)
+                        .lineLimit(lines)
                 }
             }
+            .padding(.vertical, textSize.isAccessibilitySize ? 8 : 0)
             Spacer(minLength: 0)
             PickRing(isOn: isOn)
         }
@@ -78,11 +159,16 @@ struct PickRowLabel: View {
             }
         }
         .overlay(alignment: .top) {
-            if hasLine && !isOn {
+            if hasLine {
                 Hairline()
             }
         }
         .contentShape(Rectangle())
+    }
+
+    /// One line, as drawn; as many as it takes at the accessibility text sizes.
+    private var lines: Int? {
+        return textSize.isAccessibilitySize ? nil : 1
     }
 }
 

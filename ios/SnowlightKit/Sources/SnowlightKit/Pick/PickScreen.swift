@@ -114,7 +114,7 @@ struct PickScreen: View {
                     isOn: { row in
                         row.school == search.state.chosen?.school
                     },
-                    tap: { row in
+                    tap: PickTap.takes { row in
                         search.choose(row)
                         typing = false
                     }
@@ -200,11 +200,15 @@ struct PickScreen: View {
         }
     }
 
-    /// "Use my location", and that it is never sent. The one tap that asks for it.
+    /// "Use my location", and that it is never sent. The one tap that asks for it. Where the
+    /// phone gives no place (the person said no, once or before), the field takes the keyboard:
+    /// the other way to find a school, with no line about it, since none is approved.
     private func place(_ model: PickModel) -> some View {
         Button {
             typing = false
-            search.askPlace()
+            search.askPlace {
+                typing = true
+            }
             query = SearchQuery()
         } label: {
             HStack(alignment: .center, spacing: 12) {
@@ -212,18 +216,22 @@ struct PickScreen: View {
                     .font(.system(size: 17, weight: .medium))
                     .frame(width: 22)
                     .accessibilityHidden(true)
-                ShownLabel(model.useMyLocation)
-                    .typeStyle(.textStrong)
-                Spacer(minLength: 8)
-                HStack(alignment: .center, spacing: 5) {
-                    SymbolName.lock.image
-                        .font(.system(size: 11, weight: .semibold))
-                        .accessibilityHidden(true)
-                    ShownLabel(model.neverSent)
-                        .typeStyle(.sub)
-                        .lineLimit(1)
+                // On one line, as drawn; one under the other where the text is too large for it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 0) {
+                        ShownLabel(model.useMyLocation)
+                            .typeStyle(.textStrong)
+                        Spacer(minLength: 20)
+                        neverSent(model)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        ShownLabel(model.useMyLocation)
+                            .typeStyle(.textStrong)
+                        neverSent(model)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
                 }
-                .foregroundStyle(Color.token(.ink2))
             }
             .foregroundStyle(Color.token(.ink))
             .frame(minHeight: 52)
@@ -233,6 +241,17 @@ struct PickScreen: View {
         .overlay(alignment: .bottom) {
             Hairline()
         }
+    }
+
+    private func neverSent(_ model: PickModel) -> some View {
+        HStack(alignment: .center, spacing: 5) {
+            SymbolName.lock.image
+                .font(.system(size: 11, weight: .semibold))
+                .accessibilityHidden(true)
+            ShownLabel(model.neverSent)
+                .typeStyle(.sub)
+        }
+        .foregroundStyle(Color.token(.ink2))
     }
 
     /// Continue, over the fade the last rows run under. It waits for a school to be picked.
@@ -257,6 +276,9 @@ struct PickScreen: View {
         .disabled(picked == nil)
         .opacity(picked == nil ? 0.35 : 1)
         .padding(.horizontal, margin)
+        // As wide as the column over it: on every iPhone and the closed Duo, the whole sheet.
+        .readableColumn()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 40)
         .padding(.bottom, 6)
         .background {
