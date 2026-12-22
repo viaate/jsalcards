@@ -15,6 +15,9 @@ import Foundation
 // the first stays home, so that it is still looked for, and Pick is back (`allLost`). A directory
 // that was not read says nothing, and changes nothing here.
 //
+// Five can be saved. A sixth is made the home school all the same (`choose`): one that is no longer
+// listed makes room for it, or else the last one, and never in silence: a line names it (lead ruling R38).
+//
 // The keys and the forms kept live here and nowhere else, as the appearance's do
 // (AppearanceChoice.swift): the store is read and written only through `kept(in:)` and
 // `keep(in:)`, and anything kept that this build does not know is left out.
@@ -142,16 +145,21 @@ public struct ChosenSchools: Equatable, Sendable {
         return saved.holds(school.id)
     }
 
-    /// Makes a school the home school, saving it first where it is not saved; the last one
-    /// leaves where five are held. One that was lost is looked for again.
-    public mutating func choose(_ school: HomeSchool) {
+    /// Makes a school the home school, saving it first where it is not saved. Where five are held one
+    /// makes room for it: the last of those no longer listed, or with none of them the last. Gives the
+    /// line that names that one; nil where none left. One that was lost is looked for again.
+    @discardableResult
+    public mutating func choose(_ school: HomeSchool) -> ShownText? {
+        var line: ShownText?
         if !saved.holds(school.id) {
-            if isFull, let last = saved.ids.last {
-                remove(HomeSchool(id: last))
+            if isFull, let leaves = saved.ids.last(where: { gone.contains($0) }) ?? saved.ids.last {
+                line = PickLines.takenOff(said[leaves].flatMap { PickLines.kept($0.name) })
+                remove(HomeSchool(id: leaves))
             }
             saved.add(school.id)
         }
         makeHome(school)
+        return line
     }
 
     /// Saves a school at the end of the list. False, with nothing changed, for one already

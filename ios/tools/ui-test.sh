@@ -5,7 +5,7 @@
 # School's ten iPhone pictures and reads the label and value of every element on the
 # screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab, and
 # ios/UITests/CallItTapTests.swift (R36) taps a tile of the Call it game, and
-# ios/UITests/SchoolsTapTests.swift (R36d) picks, saves and removes made-up schools on Pick,
+# ios/UITests/SchoolsTapTests.swift (R36d) picks, saves, crowds out and removes made-up schools on Pick,
 # Search and Settings, says that the location is refused, and folds the phone with Search open;
 # ios/UITests/MapTapTests.swift (lead R37, R38) taps lights on the map, and
 # ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger.
@@ -18,7 +18,7 @@
 #   ui-test.sh map         its own simulator, without building (it runs what my-school
 #                          built); runs MapTextTests, SchoolsTapTests, MapTapTests and
 #                          PanelDragTests (here, since this group took about 6 of its 15
-#                          minutes before the last nine tests, and my-school 11) when
+#                          minutes before the last eleven tests, and my-school 11) when
 #                          ios/UITests/MapTextTests.swift
 #                          exists, and otherwise says there are no map reads yet. It adds
 #                          its number to ui-ran.txt's, and the sum must equal

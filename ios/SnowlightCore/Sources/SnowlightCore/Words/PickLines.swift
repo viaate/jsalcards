@@ -93,6 +93,12 @@ enum PickLines {
         return joined([name ?? AppWords.yourSchool, AppWords.isNoLongerListed])
     }
 
+    /// "You can save 5 schools, so Synthetic Middle School B was taken off.", said on My School once a
+    /// sixth is made the home school; "one" where no name was kept with it.
+    static func takenOff(_ name: ShownText?) -> ShownText {
+        return joined([AppWords.canSaveFive, name ?? AppWords.one, AppWords.wasTakenOff])
+    }
+
     /// A small whole number (at most two digits here, so no mark between thousands).
     private static func number(_ value: Int) -> ShownText {
         return ShownText(String(value))

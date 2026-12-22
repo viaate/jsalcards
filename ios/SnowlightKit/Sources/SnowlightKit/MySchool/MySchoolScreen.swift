@@ -47,6 +47,9 @@ struct MySchoolScreen: View {
     /// The lines that name the saved schools this one is shown in place of, which the site's directory
     /// no longer has (SnowlightCore's ChosenSchools); none on most days.
     var lost: [ShownText] = []
+    /// The line that names the school taken off a full list for this one, just made the home school
+    /// (Shell/SchoolStore.swift); nil at any other time.
+    var takenOff: ShownText? = nil
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -59,6 +62,8 @@ struct MySchoolScreen: View {
     /// then makes way for the page in the panel. The page says so, not this screen's own window:
     /// what is under a cover may be out of the window, and hears of a fold only when it is back.
     @State private var whyMoves = false
+    /// Counts the times the page is to be seen from its first line.
+    @State private var start = 0
 
     var body: some View {
         WindowRoom { size, insets in
@@ -74,6 +79,15 @@ struct MySchoolScreen: View {
                 // The plain tab, given back the safe area this screen lays itself out over.
                 EmptyTab(model: plain)
                     .safeAreaPadding(insets)
+            }
+        }
+        .environment(\.pageStart, start)
+        // Said where it is looked for: at the page's top, however far down the page was, and aloud.
+        .onChange(of: takenOff, initial: true) {
+            if let line = takenOff {
+                showsWhy = false
+                start += 1
+                sayAloud(line)
             }
         }
         .onChange(of: leadingChance?.details?.why == nil) {
@@ -209,8 +223,8 @@ struct MySchoolScreen: View {
     /// The panel's content, top to bottom (M1 2.6; route step 8).
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(lost.indices, id: \.self) { index in
-                ShownLabel(lost[index])
+            ForEach(lines.indices, id: \.self) { index in
+                ShownLabel(lines[index])
                     .typeStyle(.sub)
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
@@ -250,6 +264,11 @@ struct MySchoolScreen: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The lines over the school: which one was taken off for it, and which are no longer listed.
+    private var lines: [ShownText] {
+        [takenOff].compactMap { line in line } + lost
     }
 
     /// True where the panel has a card under what leads.

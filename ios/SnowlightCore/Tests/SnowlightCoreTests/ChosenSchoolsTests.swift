@@ -55,6 +55,79 @@ final class ChosenSchoolsTests: XCTestCase {
         XCTAssertFalse(schools.holds(school(2)))
     }
 
+    /// Schools saved in the order of `ids` from the first, each with its name.
+    private func saved(_ count: Int) -> ChosenSchools {
+        var schools = ChosenSchools()
+        for at in 0..<count {
+            schools.add(school(at))
+            schools.learn(row(at))
+        }
+        return schools
+    }
+
+    /// Five saved, all of them listed: a sixth made home takes the last one's place, and a line says so.
+    func testASixthHomeSchoolTakesTheLastOnesPlace() throws {
+        var schools = saved(5)
+        let line = schools.choose(school(5))
+        XCTAssertEqual(line?.drawnString, "You can save 5 schools, so Synthetic School 4 was taken off.")
+        XCTAssertEqual(schools.all, [5, 0, 1, 2, 3].map { school($0) })
+        XCTAssertNil(schools.said(of: school(4)), "nothing is kept of it")
+        // The number in the words is the most that can be saved.
+        XCTAssertEqual(SavedSchools.most, 5)
+        // Only saved, and not made home, a sixth takes nobody's place.
+        var full = saved(5)
+        XCTAssertFalse(full.add(school(5)))
+        XCTAssertEqual(full, saved(5))
+    }
+
+    /// One that is no longer listed goes first, wherever it stands; of two, the later one.
+    func testASixthHomeSchoolTakesALostOnesPlaceFirst() throws {
+        for lost in 0..<5 {
+            var schools = saved(5)
+            schools.hear(DirectoryWord(lost: school(lost)))
+            XCTAssertEqual(schools.choose(school(5))?.drawnString, "You can save 5 schools, so Synthetic School \(lost) was taken off.")
+            XCTAssertEqual(schools.all, ([5] + (0..<5).filter { $0 != lost }).map { school($0) })
+            XCTAssertEqual(schools.lost, [], "\(lost)")
+            XCTAssertEqual(schools.noLongerListed, [])
+        }
+        var two = saved(5)
+        two.hear(DirectoryWord(lost: school(0)))
+        two.hear(DirectoryWord(lost: school(3)))
+        XCTAssertEqual(two.choose(school(5))?.drawnString, "You can save 5 schools, so Synthetic School 3 was taken off.")
+        XCTAssertEqual(two.lost, [school(0)])
+        // With no name kept the line still stands.
+        var bare = ChosenSchools()
+        for at in 0..<5 {
+            bare.add(school(at))
+        }
+        XCTAssertEqual(bare.choose(school(5))?.drawnString, "You can save 5 schools, so one was taken off.")
+    }
+
+    /// Nobody leaves, and nothing is said, where the school is one of the five, a lost one too, as every
+    /// school Settings can make home is; nor where there is room.
+    func testNobodyLeavesWhereThereIsRoom() throws {
+        for at in 0..<5 {
+            var schools = saved(5)
+            schools.hear(DirectoryWord(lost: school(2)))
+            var byHand = schools
+            XCTAssertNil(schools.choose(school(at)), "\(at)")
+            XCTAssertEqual(schools.all.first, school(at))
+            XCTAssertEqual(schools.all.count, 5)
+            byHand.makeHome(school(at))
+            XCTAssertEqual(byHand, schools, "a tap in Settings does the same")
+        }
+        for count in 0..<5 {
+            var schools = saved(count)
+            XCTAssertNil(schools.choose(school(5)), "\(count) saved")
+            XCTAssertEqual(schools.all, ([5] + Array(0..<count)).map { school($0) })
+        }
+        // Four, one of them lost: it stays, there is room.
+        var four = saved(4)
+        four.hear(DirectoryWord(lost: school(1)))
+        XCTAssertNil(four.choose(school(5)))
+        XCTAssertEqual(four.lost, [school(1)])
+    }
+
     func testMovingAsTheSystemsListHandsItOver() throws {
         var schools = ChosenSchools()
         for at in 0..<4 {

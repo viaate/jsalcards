@@ -5,6 +5,11 @@
 //
 // With no school picked, the app opens to the Pick screen (Shell/RootView.swift). A saved school
 // that leaves the site's directory is kept, with a mark, and the next one is shown (`hear`).
+//
+// Where five are saved and a sixth is made the home school, one makes room for it, and the line that
+// names that one is held here for My School, which every such tap leads to (`takenOff`; lead ruling R38).
+// It is kept nowhere, and goes by itself: with the page, as the app goes behind another, or with the next
+// change a person makes to the list.
 
 import Combine
 import Foundation
@@ -13,6 +18,8 @@ import SnowlightCore
 @MainActor final class SchoolStore: ObservableObject {
     /// The schools now picked, home first.
     @Published private(set) var chosen: ChosenSchools
+    /// The line that names the school taken off for the one just made home; nil for none.
+    @Published private(set) var takenOff: ShownText?
 
     private let store: UserDefaults
 
@@ -23,16 +30,27 @@ import SnowlightCore
 
     /// Makes a school the home school, saving it where it is not saved.
     func choose(_ school: HomeSchool) {
+        var line: ShownText?
         change { schools in
-            schools.choose(school)
+            line = schools.choose(school)
         }
+        takenOff = line
     }
 
     /// The same, for a school the search found: its name and place are kept for Settings' list.
     func choose(_ row: PickRow) {
+        var line: ShownText?
         change { schools in
-            schools.choose(row.school)
+            line = schools.choose(row.school)
             schools.learn(row)
+        }
+        takenOff = line
+    }
+
+    /// The page that says which school was taken off is left: it has been said.
+    func forgetTakenOff() {
+        if takenOff != nil {
+            takenOff = nil
         }
     }
 
@@ -64,9 +82,8 @@ import SnowlightCore
         var next = chosen
         next.hear(word)
         if next != chosen {
-            change { schools in
-                schools.hear(word)
-            }
+            // No change of the person's own: a line just said stays.
+            put(next)
         }
     }
 
@@ -84,10 +101,16 @@ import SnowlightCore
         }
     }
 
-    /// One change: kept on the phone, then shown.
+    /// One change a person makes: a line said of the one before goes.
     private func change(_ edit: (inout ChosenSchools) -> Void) {
         var next = chosen
         edit(&next)
+        forgetTakenOff()
+        put(next)
+    }
+
+    /// Kept on the phone, then shown.
+    private func put(_ next: ChosenSchools) {
         next.keep(in: store)
         chosen = next
     }

@@ -208,9 +208,15 @@ enum AppWords {
     /// Approved: lead R37: the same, the other way.
     static let lowerThePanel = ShownText("Lower the panel")
 
-    // The card of a school tapped on the map (lead R38).
+    // The card of a school tapped on the map, and a full list of saved schools (lead R38).
     /// Approved: lead R38: on the card, saves that very school.
     static let saveThisSchool = ShownText("Save this school")
+    /// Approved: lead R38: before the name of the school that made room for a new home school.
+    static let canSaveFive = ShownText("You can save 5 schools, so")
+    /// Approved: lead R38: after its name.
+    static let wasTakenOff = ShownText("was taken off.")
+    /// Approved: lead R38: in the name's place where none was kept.
+    static let one = ShownText("one")
 
     // The map's key.
     /// Approved: the approved draft-3 drawing (map-full-light.html:59): the site's "Early

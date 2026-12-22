@@ -70,11 +70,24 @@ private struct ScrollPlace: Equatable {
     let more: CGFloat
 }
 
+private struct PageStartKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
+extension EnvironmentValues {
+    /// Counts the times a page asks to be seen from its beginning, for the scroll view of its panel.
+    var pageStart: Int {
+        get { self[PageStartKey.self] }
+        set { self[PageStartKey.self] = newValue }
+    }
+}
+
 /// Starts a scroll view where the page was left, and keeps where it goes. Each new `toTop` takes it
-/// back to its beginning.
+/// back to its beginning, and so does the page itself (`pageStart`).
 struct KeepsScroll: ViewModifier {
     private let kept: KeptScroll
     private let toTop: Int
+    @Environment(\.pageStart) private var pageStart
     @State private var position: ScrollPosition
 
     init(_ kept: KeptScroll, toTop: Int = 0) {
@@ -97,6 +110,9 @@ struct KeepsScroll: ViewModifier {
                 kept.more = max(0, now.more)
             }
             .onChange(of: toTop) {
+                position.scrollTo(edge: Edge.top)
+            }
+            .onChange(of: pageStart) {
                 position.scrollTo(edge: Edge.top)
             }
     }

@@ -40,9 +40,11 @@
 // the home school and takes it away. Where the site's directory, read whole, no longer has the home
 // school (it closed, or its id changed), nothing could ever be shown of it: the next saved school that
 // is there is shown in its place, with a line that names the lost one (SnowlightCore's
-// ChosenSchools, which keeps it in its place in the list). Pick comes back only where none of the
-// saved schools is there any more, and says so. A launch of the picture tour shows it only where it
-// asks (-tour.pick, or -tour.schools with none saved), and never makes a request.
+// ChosenSchools, which keeps it in its place in the list). A sixth school made the home school, on any
+// page, takes the place of one of the five, and My School names that one until it is left. Pick comes
+// back only where none of the saved schools is there any more, and says so. A launch of the picture
+// tour shows it only where it asks (-tour.pick, or -tour.schools with none saved), and never makes a
+// request.
 //
 // A tap on a school's light or dot opens its card over the map (Map/MapCardView.swift), which offers
 // what Search does: the home school, which goes on to My School, or a saved one. One that could mean
@@ -167,6 +169,9 @@ public struct RootView: View {
             // last one had zoomed it in to.
             .onChange(of: selection) {
                 countryMap?.standAgain()
+                if selection != ScreenID.mySchool {
+                    schools.forgetTakenOff()
+                }
             }
             // The game hears every read, whichever tab is shown, so a pick settles.
             .onChange(of: gameReads, initial: true) {
@@ -389,6 +394,9 @@ public struct RootView: View {
 
     /// Tells it whether the app is in front; and the maps, which read only where one is shown.
     private func noteFront() {
+        if scenePhase == ScenePhase.background {
+            schools.forgetTakenOff()
+        }
         live.front(scenePhase == ScenePhase.active)
         maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || seesCountry))
     }
@@ -431,7 +439,7 @@ public struct RootView: View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
                 if let shown = school {
-                    MySchoolScreen(model: shown, plain: model.mySchool, lost: listedSchools?.noLongerListed ?? [])
+                    MySchoolScreen(model: shown, plain: model.mySchool, lost: listedSchools?.noLongerListed ?? [], takenOff: schools.takenOff)
                         #if DEBUG
                         .modifier(TourFreeFoot())
                         #endif

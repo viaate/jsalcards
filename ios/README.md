@@ -191,10 +191,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 448 today: 447 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 451 today: 450 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 31 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 32 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -1019,8 +1019,8 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (31: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the six on Pick,
+the late start. The number of UI tests run must equal `tools/ui-test-count.txt` (32: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the seven on Pick,
 Search and the saved schools, the three that tap the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
@@ -1407,6 +1407,16 @@ file out of form is refused whole and asked for again.
   list any more. Pick it again." under its title, in place of the drawing's line. The first is still
   looked for every ten minutes. The school picked goes to the front, and the lost ones are kept
   after it, as far as five have room.
+- **A sixth home school is never silent** (lead ruling R38, `ChosenSchools.choose`). Five can be saved.
+  Where five are and another is made the home school, on a tapped school's card, in Search or on Pick,
+  one makes room for it: one that is no longer listed (of several, the last in the list), else the last
+  one. My School, which each of those taps leads to, says so at its top, scrolled to its first line, and
+  VoiceOver says it: "You can save 5 schools, so Synthetic Middle School B was taken off." ("one" where
+  no name was kept with it). The line goes by itself as the page is left, as the app goes behind another
+  and with the next change made to the list (`SchoolStore.takenOff`), and is kept nowhere. In Settings
+  every school that can be made home is one of the five, so nobody leaves there. Where the list is full, a
+  school that is only to be saved is not offered to be: no "Add a school" in Search or Settings, and no
+  "Save this school" on a card.
 - **One search field.** Whose it is depends on the phone, never on how it is held
   (`Shell/SearchTab.swift`, `ownsField`): on every other iPhone it is the system's, and on an iPhone
   Duo, closed and open, the app's own, in one place of the code. The system keeps its field in its
@@ -1462,7 +1472,7 @@ The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made
 the first school picked, over the golden family's made-up index) and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, six, on the `ui` job, in the map's group, which
+**The UI tests** (`UITests/SchoolsTapTests.swift`, seven, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
 Continue lands on My School and Settings lists it as home; Search offers a school as home or saved,
 then, saved, as home only; and Settings lists two, makes the other one home by a tap and removes one
@@ -1470,10 +1480,11 @@ by a swipe and Delete; on a phone that keeps its place to itself (`-tour.locatio
 the phone nothing) a tap on "Use my location" says so and offers the page in Settings, and the search
 goes on (VoiceOver says the line at every such tap, a second one too, which changes nothing on the
 screen: `PickState.refuse` hands it the line); a school that is no longer listed gives way to the
-next, with its line, and is still in Settings; and a fold with Search open, and back, leaves one search field each time, with
+next, with its line, and is still in Settings; with five saved a sixth is made home from Search, and My
+School names the one taken off until it is left; and a fold with Search open, and back, leaves one search field each time, with
 the name typed in it (`-tour.room folds`: no simulator folds by a command, so the window is given
 the closed phone's room and the open one's by turns, as the app comes back to the front). They start
-the app with `-tour.schools none`, `two` or `lost` (`Tour/TourSchools.swift`, debug builds only):
+the app with `-tour.schools none`, `two`, `lost` or `five` (`Tour/TourSchools.swift`, debug builds only):
 the real Pick, Search and Settings, with the schools kept in a settings store of the tour's own,
 emptied at each launch, and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list
 with no reader), so nothing is asked of the network and the app's own schools are never touched.

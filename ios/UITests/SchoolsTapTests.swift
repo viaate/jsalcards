@@ -6,8 +6,9 @@
 // made-up list of the search's golden family, so no test reads or sends anything. The schools
 // typed for are that list's: "brackenfell" finds Brackenfell Middle, Brackenfell Elementary and
 // Brackenfell East Elementary (all of Tarnby, MO) and one more; with -tour.schools two the first
-// two are saved, Brackenfell Middle the home school, and with -tour.schools lost the same two, the
-// first of which the site's directory no longer has.
+// two are saved, Brackenfell Middle the home school, with -tour.schools lost the same two, the
+// first of which the site's directory no longer has, and with -tour.schools five three more after them,
+// the last of them Hollin Middle School.
 //
 // Every step waits for the element's own state (there, to be tapped, chosen, gone) and goes on as
 // soon as it holds; no step waits a set time, and none taps a place on the screen. A school taken,
@@ -103,6 +104,33 @@ final class SchoolsTapTests: XCTestCase {
         expect(button("My School", in: app), State.chosen, "a new home school opens My School")
         press("Settings", in: app)
         expect(row("Brackenfell East Elementary", in: app), State.chosen, "Settings lists it as the home school")
+        app.terminate()
+    }
+
+    /// Five schools saved, and a sixth made the home school: the last one makes room for it, and My School
+    /// says which until it is left. Only to be saved, the sixth is not offered.
+    @MainActor
+    func testASixthHomeSchoolTakesOneOff() throws {
+        let app = start("ui-schools-sixth", screen: "search", schools: "five", more: ["-tour.fixture", "tour-closed"])
+        fill(app.searchFields.firstMatch, with: "brackenfell", in: app)
+        let school = row("Brackenfell East Elementary", in: app)
+        let asHome = button("Home school, opens first", in: app)
+        expect(school, State.tappable, "the name typed finds a sixth school")
+        school.tap()
+        expect(asHome, State.tappable, "a tap offers it as the home school")
+        XCTAssertFalse(button("Add a school", in: app).exists, "and not as a saved one: five are")
+
+        asHome.tap()
+        let line = saying("You can save 5 schools, so Hollin Middle School was taken off.", in: app)
+        expect(button("My School", in: app), State.chosen, "the new home school opens My School")
+        expect(line, State.there, "which names the school that made room")
+
+        press("Settings", in: app)
+        expect(row("Brackenfell East Elementary", in: app), State.chosen, "Settings lists the new home school")
+        expect(saying("5 of 5", in: app), State.there, "five are saved, as before")
+        XCTAssertFalse(row("Hollin Middle School", in: app).exists, "and the one named is not among them")
+        press("My School", in: app)
+        expect(line, State.gone, "back on My School the line is gone")
         app.terminate()
     }
 
