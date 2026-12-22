@@ -109,6 +109,7 @@ from snowlight.predict.alerts_live import (
     live_events,
     live_heads_ups,
     memory_digest,
+    running_out,
     withdrawn,
 )
 from snowlight.predict.anchor import Anchor, Grid
@@ -208,7 +209,6 @@ from snowlight.predict.publish import (
 from snowlight.predict.serve import (
     NO_ALERTS_OUT,
     NO_ALERTS_OVER,
-    AlertsOver,
     DeployedDirectory,
     EarlierModelError,
     Fit,
@@ -2016,9 +2016,11 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
             if run.outlook_budget is not None:
                 run.outlook_budget.start()  # once per pass: the record step goes on with it
             log = remember_products(run, feed, now, reach)
-            built = _outlook_file(run, directory, counted, days, now, window, log)
+            built = _outlook_file(run, directory, counted, days, now, window, log, feed)
         else:
-            built = _pass_file(run, model, days, now, classes, private_classes, events=counted)
+            built = _pass_file(
+                run, model, days, now, classes, private_classes, events=counted, feed=feed
+            )
         checked(built.data)
     except DarkError as error:
         run._newer_code = isinstance(error, host_files.Refused) or error.reason is Dark.INVALID
@@ -2568,6 +2570,7 @@ def _outlook_file(  # noqa: PLR0913, PLR0917 - the pass, the directory, the aler
     now: datetime,
     window: Window,
     log: ProductLog,
+    feed: Any,
 ) -> _Made:
     """The file of a pass with the outlook on: every chance from the v3 rates, the class as
     issued under rule D2, and the outlook's line where it moves the chance (spec-f s. 7);
@@ -2614,7 +2617,7 @@ def _outlook_file(  # noqa: PLR0913, PLR0917 - the pass, the directory, the aler
         return chances, at
 
     built = _pass_file(
-        run, model, days, now, classes, private_classes, outlook=outlook, events=counted
+        run, model, days, now, classes, private_classes, outlook=outlook, events=counted, feed=feed
     )
     built.log = log
     built.chances = holder.get("chances")
@@ -2797,6 +2800,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     *,
     outlook: Callable[[dict[date, frozenset[int]]], tuple[Chances, datetime | None]] | None = None,
     events: Sequence[LiveEvent] = (),
+    feed: Any = None,
 ) -> _Made:
     """The pass's file within the size budget (:func:`fitted`), its bytes and gzip size, and
     the day-after sets it was made with; the host's files it reads (the last file, the day
@@ -2805,7 +2809,8 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     terms are not used). ``events``: the alerts the pass remembers (a private school's class
     the day before, :func:`_closed_on`, and the districts and private schools a winter alert
     is out for now, :func:`snowlight.predict.serve.alerts_out`, and the days whose alert is over,
-    :func:`snowlight.predict.serve.alerts_over`)."""
+    :func:`snowlight.predict.serve.alerts_over`); ``feed``: the feed the pass read, for the alerts
+    about to run out, which the last of those alone reads."""
     last = _last_file(run)
     timelines: dict[date, DayTimeline | None] = {}
     closed_on = _closed_on(run, model, timelines)
@@ -2837,6 +2842,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             private_classes,
             run.school_heights(model.directory),
             run.config.serve.elevation_margin_feet,
+            () if feed is None else running_out(feed.alerts),
         )
         if events
         else NO_ALERTS_OVER
@@ -3018,7 +3024,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         made, data, packed, more = _ladder(run, current, make, serve, stage.nights, last, lighter)
         _adjust_note(made, adjust and not reasons, model, kept_a(made))
         _follow_note(made, adjust and not reasons, model, forecasts)
-        _over_note(over)
+        _over_note(made)
         _day_after_note(run, model, made, after, timelines)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
@@ -3031,7 +3037,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     made, data, packed, _none = _ladder(run, current, make, serve, NO_NIGHTS, last, lighter)
     _adjust_note(made, adjust and not reasons, model, kept_a(made))
     _follow_note(made, adjust and not reasons, model, forecasts)
-    _over_note(over)
+    _over_note(made)
     _day_after_note(run, model, made, after, timelines)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
     shadow = None
@@ -3770,12 +3776,21 @@ def _district_classes_on(run: Pass, model: ServeModel, day: date) -> list[Weathe
     )
 
 
-def _over_note(over: AlertsOver) -> None:
-    """The pass's line on the days whose alert is over (``why.alert_over``): none, no line."""
-    if over.districts or over.schools:
+def _over_note(made: PredictionsFile) -> None:
+    """The pass's line on the days its file says have their alert over (``why.alert_over``), as
+    the file has them: no day that is not a school day, and none the flag was left off to fit. No
+    such day, no line."""
+
+    def says(day: object) -> bool:
+        return isinstance(day, ServedForecast) and day.why.alert_over
+
+    districts = sum(says(day) for entry in made.districts for day in entry.days)
+    named = {k for k, day in enumerate(made.outlooks) if says(day)}
+    schools = sum(k in named for school in made.schools for k in school.days) if named else 0
+    if districts or schools:
         _out(
-            f"predict: alert over: {len(over.districts):,} district-days and "
-            f"{len(over.schools):,} private school days keep the class of an alert that is over"
+            f"predict: alert over: {districts:,} district-days and {schools:,} private school "
+            "days keep the class of an alert that is over"
         )
 
 

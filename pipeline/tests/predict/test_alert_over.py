@@ -19,6 +19,7 @@ from snowlight.predict.alerts_live import (
     UgcIndex,
     live_events,
     memory_digest,
+    running_out,
     withdrawn,
 )
 from snowlight.predict.anchor_labels import serving_anchor
@@ -32,6 +33,7 @@ from snowlight.predict.serve import (
     alerts_over,
     build_model,
     forecast_file,
+    standing_at,
     unit_classes,
 )
 from snowlight.predict.situations import Situation, WeatherClass, Window
@@ -49,6 +51,7 @@ from snowlight.schemas.predictions import (
     without_trial,
 )
 from snowlight.sources.nws.alerts import ActiveFeed, parse_active
+from snowlight.sources.nws.elevation import Band, ElevationLimit
 
 WINDOW: Final = Window(time(18), time(9), 21)
 SHARE: Final = 0.5
@@ -75,6 +78,27 @@ def warning(  # noqa: PLR0913 - one alert's code, zones and times
         sent=sent,
         onset=onset,
         ends=ends,
+    )
+
+
+def expiring(  # noqa: PLR0913 - one message's code, zones and times
+    code: str = "WS.W",
+    etn: int = 4,
+    ugcs: tuple[str, ...] = ("MOZ028",),
+    *,
+    sent: str = "2026-01-07T10:44:00+00:00",
+    ends: str = "2026-01-07T11:00:00+00:00",
+    message_type: str = "Update",
+) -> dict[str, Any]:
+    """The message that an alert is about to run out (``EXP``), as the active feed holds it: its own
+    time as the start, the alert's end, and no begin in its VTEC."""
+    return world.feature(
+        f"/O.EXP.KEAX.{code}.{etn:04d}.000000T0000Z-260107T1100Z/",
+        ugcs,
+        sent=sent,
+        onset=sent,
+        ends=ends,
+        message_type=message_type,
     )
 
 
@@ -205,10 +229,79 @@ def test_an_alert_still_running_is_not_over_for_the_day_it_began_in(model: Serve
     assert over == {(i, 0) for i in range(5) if first[i, 0] < classes[i, 0]}
     assert over
     assert not over & HIT
-    # Moved to start later, with other zones, and still to come: it no longer reaches the day.
+    # Moved to start later the same day, with other zones, and still to come: a warning is out for
+    # the day, though its new hours miss the morning, so its words do not say it is over.
     moved = warning(ugcs=("MOZ028", "UTZ105"), onset="2026-01-07T20:00:00+00:00", ends=late)
     counted = memory.update(events_of(moved), noon)
-    assert over_of(model, counted, noon).districts >= HIT
+    alone, _private = unit_classes(model, events_of(moved), index(), DAYS, noon, WINDOW, SHARE)
+    assert not alone[[1, 2, 3], 0].any()
+    assert not over_of(model, counted, noon).districts & HIT
+
+
+def test_an_alert_about_to_run_out_is_in_force_until_its_end(model: ServeModel) -> None:
+    """At 4:44 AM Chicago the office says the warning will expire at 5. That message takes the
+    warning's place in the feed, and it is no live event, so the memory ends the warning when a pass
+    last saw it. For the words it runs until 5; at 5 it is over. The classes, the memory and
+    its digest read none of it."""
+    end = world.utc("2026-01-07T11:00:00")
+    before, after = world.utc("2026-01-07T10:40:00"), world.utc("2026-01-07T10:50:00")
+
+    def flagged(
+        now: datetime, *features: dict[str, Any], held: Sequence[dict[str, Any]] = ()
+    ) -> frozenset[tuple[int, int]]:
+        memory = Memory(30)
+        memory.update(events_of(*(held or [warning(ends=end.isoformat())])), before)
+        feed = feed_of(features, now)
+        assert live_events(feed) == []
+        assert memory_digest([], withdrawn(feed.alerts)) == memory_digest([], [])
+        counted = memory.update([], now, withdrawn(feed.alerts))
+        classes, private = unit_classes(model, counted, index(), DAYS, now, WINDOW, SHARE)
+        assert {i for i in range(5) if classes[i, 0]} >= {1, 2, 3}
+        assert over_of(model, counted, now).districts >= HIT  # without the message: over
+        return alerts_over(
+            model, counted, index(), DAYS, now, WINDOW, SHARE, classes, private,
+            ending=running_out(feed.alerts),
+        ).districts  # fmt: skip
+
+    assert flagged(after, expiring()) == frozenset()
+    assert flagged(end - timedelta(minutes=1), expiring()) == frozenset()
+    assert flagged(end, expiring()) == HIT
+    # Sent once the alert had ended, another event's or another zone's: the warning is over.
+    late = expiring(sent="2026-01-07T10:48:00+00:00", ends="2026-01-07T10:45:00+00:00")
+    for other in (late, expiring(etn=5), expiring("WW.Y"), expiring(ugcs=("UTZ105",))):
+        assert flagged(after, other) == HIT
+    # Taken back, not run out.
+    cancel = warning()
+    cancel["properties"]["parameters"]["VTEC"] = [
+        "/O.CAN.KEAX.WS.W.0004.000000T0000Z-260107T1100Z/"
+    ]
+    assert running_out(feed_of([cancel], after).alerts) == []
+    assert running_out(feed_of([expiring(message_type="Cancel")], after).alerts) == []
+    # An update after the start gave its own time as the start: still from the first start.
+    first = warning(ugcs=("MOZ028", "KSZ104"), ends=end.isoformat())
+    update = warning(
+        sent="2026-01-07T10:30:00+00:00", onset="2026-01-07T10:30:00+00:00", ends=end.isoformat()
+    )
+    assert not flagged(after, expiring(), held=[first, update]) & HIT
+
+
+def test_an_alert_about_to_run_out_keeps_the_heights_it_named() -> None:
+    """Its last message names no heights: the alert's newest form in the zones says them, and each
+    zone is taken once."""
+    old = ended(events_of(warning(ugcs=("MOZ028", "KSZ104")))[0], MORNING)
+    new = replace(
+        ended(events_of(warning(sent="2026-01-07T02:00:00+00:00"))[0], MORNING),
+        elevation=ElevationLimit((Band(low=5000, high=None),)),
+    )
+    end = MORNING + timedelta(minutes=15)
+    said = [("KEAX.WS.W.0004", frozenset({"MOZ028", "KSZ104", "UTZ105"}), end)]
+    found = standing_at([old, new], MORNING, said)
+    assert [(set(item.ugcs), item.elevation, item.event.end) for item in found] == [
+        ({"MOZ028"}, new.elevation, end),
+        ({"KSZ104"}, None, end),
+    ]
+    assert standing_at([old, new], end, said) == []
+    assert standing_at([], MORNING, said) == []
 
 
 def test_a_second_alert_for_the_next_day_keeps_the_days_apart(model: ServeModel) -> None:
@@ -432,6 +525,39 @@ def test_a_pass_after_the_alert_is_called_off_says_so_and_moves_no_chance(capsys
     assert cli.one_pass(run) == 0
     assert not world.says_alert_over(host.files[KEY])
     assert data != host.files[KEY]
+
+
+def test_a_pass_in_an_alert_s_last_minutes_does_not_say_it_is_over(capsys: Any) -> None:
+    end = "2026-01-07T11:00:00+00:00"
+    clock = Clock([warning(ends=end)], world.utc("2026-01-07T10:40:00"))
+    run, host = running(clock)
+    assert cli.one_pass(run) == 0
+    before = served(host)["districts"]
+    clock.features, clock.now = [expiring()], world.utc("2026-01-07T10:50:00")
+    assert cli.one_pass(run) == 0
+    assert not world.says_alert_over(host.files[KEY])
+    assert "alert over:" not in capsys.readouterr().out
+    clock.now = world.utc("2026-01-07T11:00:00")
+    assert cli.one_pass(run) == 0
+    assert world.says_alert_over(host.files[KEY])
+    assert "alert over: 3 district-days and " in capsys.readouterr().out
+    chances = [[day.get("p_no_school") for day in entry["days"]] for entry in before]
+    after = served(host)["districts"]
+    assert [[day.get("p_no_school") for day in entry["days"]] for entry in after] == chances
+
+
+def test_the_pass_s_line_counts_the_days_the_file_says(
+    classed: ServeModel, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gone = ended(events_of(warning())[0], world.utc("2026-01-07T08:00:00"))
+    over = over_of(classed, [gone])
+    found = file_of(classed, [gone], alert_over=over)
+    cli._over_note(found)
+    line = f"alert over: {len(over.districts)} district-days and {len(over.schools)} private"
+    assert line in capsys.readouterr().out
+    # The flag left off to fit: no line.
+    cli._over_note(without_alert_over(found))
+    assert capsys.readouterr().out == ""
 
 
 def test_the_flag_changes_neither_the_memory_nor_when_a_pass_runs() -> None:

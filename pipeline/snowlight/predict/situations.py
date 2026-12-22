@@ -182,8 +182,8 @@ class Event:
     end: datetime | None
     """``None``: until further notice."""
     withdrawn_at: datetime | None = None
-    """When a ``CAN`` or ``UPG`` product took the event back (S7-F rule D2, history only:
-    the live memory drops a withdrawn event at once); ``None``: never."""
+    """When a ``CAN`` or ``UPG`` product took the event back (S7-F rule D2, history only: the
+    live memory drops a withdrawn event when a pass reads that product); ``None``: never."""
 
     @property
     def weather(self) -> WeatherClass | None:

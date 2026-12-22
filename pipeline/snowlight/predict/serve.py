@@ -2111,23 +2111,40 @@ class AlertsOver:
 NO_ALERTS_OVER: Final = AlertsOver()
 
 
-def standing_at(events: Sequence[LiveEvent], now: datetime) -> list[LiveEvent]:
+type RunningOut = Sequence[tuple[str, frozenset[str], datetime]]
+"""The alerts about to run out (:func:`~snowlight.predict.alerts_live.running_out`)."""
+
+
+def standing_at(
+    events: Sequence[LiveEvent], now: datetime, ending: RunningOut = ()
+) -> list[LiveEvent]:
     """The events not over at ``now``: in the feed and not ended (no end: not ended), one sent
     and not begun with them. An alert the memory keeps after it left the feed ends when it was
     last seen (:meth:`~snowlight.predict.alerts_live.Memory.update`), so it is over here.
 
-    An alert in force is taken from its first known start. Each update of one that has begun
+    ``ending``: the alerts whose newest message in the feed says they are about to run out. That
+    message takes the place of the alert before its end, so the memory ends the alert when it was
+    last seen; it is in force until the end the message gives, in the zones it names, as its newest
+    form there gave it (the message names no heights).
+
+    An alert that stands is taken from its first known start. Each update of one that has begun
     gives its own time as the start, so by the afternoon a warning on since the night before reads
     as one that began after the morning; the memory's earlier forms of the same event say when it
-    began, for the zones they share."""
+    began, for the zones they share. One still to come whose start was moved later is taken from
+    its first start too: it is out, so its words must not say it is over."""
     found = [item for item in events if item.event.end is None or item.event.end > now]
-    earlier: dict[str, list[LiveEvent]] = defaultdict(list)
+    forms: dict[str, list[LiveEvent]] = defaultdict(list)
     for item in events:
-        earlier[item.key].append(item)
+        forms[item.key].append(item)
+    for key, zones, end in ending:
+        left = zones if end > now else frozenset[str]()
+        for form in sorted(forms[key], key=lambda item: item.event.issued, reverse=True):
+            shared = left & form.ugcs
+            if shared:
+                found.append(replace(form, ugcs=shared, event=replace(form.event, end=end)))
+                left -= shared
     for item in list(found):
-        if item.event.start > now:
-            continue  # still to come: a start moved later is the start
-        for form in earlier[item.key]:
+        for form in forms[item.key]:
             shared = item.ugcs & form.ugcs
             if form.event.start < item.event.start and shared:
                 event = replace(item.event, start=form.event.start)
@@ -2147,15 +2164,16 @@ def alerts_over(  # noqa: PLR0913, PLR0917 - as unit_classes, and the classes it
     private_classes: npt.NDArray[np.int64] | None,
     heights: npt.NDArray[np.float64] | None = None,
     margin: float = 0.0,
+    ending: RunningOut = (),
 ) -> AlertsOver:
     """The unit-days whose class, worked out again (:func:`unit_classes`) from the alerts still
-    standing at ``now`` alone (:func:`standing_at`), is lower than the one they are served:
-    nothing that would give the day its class, or a stronger one, is in force or to come. It
-    changes no class: a day keeps the one its ended or called-off alert gave it (the alert
-    memory), and only its words say the alert is over (``why.alert_over``)."""
+    standing at ``now`` alone (:func:`standing_at`, with ``ending``), is lower than the one they
+    are served: nothing that would give the day its class, or a stronger one, is in force or to
+    come. It changes no class: a day keeps the one its ended or called-off alert gave it (the
+    alert memory), and only its words say the alert is over (``why.alert_over``)."""
     if all(item.event.end is None or item.event.end > now for item in events):
         return NO_ALERTS_OVER
-    standing = standing_at(events, now)
+    standing = standing_at(events, now, ending)
     districts, private = unit_classes(
         model, standing, ugcs, days, now, window, share, heights, margin
     )

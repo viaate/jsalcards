@@ -4776,8 +4776,8 @@ Island's. So the code stays as it is, dropping them all is not built either, and
 memory nor when the passes run (`memory_gap_minutes`, the grid, the extra passes) may be changed
 without a registered test: each moves chances.
 
-**What changed: the words.** On those nine nights' morning files 793 district-days took their
-class from an alert that was over (219 ran out, 574 were called off). The app said "A winter
+**What changed: the words.** On those nine nights' morning files 787 district-days took their
+class from an alert that was over (213 ran out, 574 were called off). The app said "A winter
 storm warning is out for Tuesday" and "Active" on each of them, and the page said it is out where
 its headline named the alert, which it does only where no other part moved the chance more. A day
 now says so in the file: `why.alert_over: true` (left out where it is not so), on a district's or
@@ -4790,25 +4790,41 @@ schools): lower than the class the day is served, the flag is set. So:
   is not over; an alert sent and not begun is out;
 - where a weaker alert still runs, the flag is set, and the words speak of the class's alert
   alone;
-- an alert in force counts from its first known start. Each update of one that has begun gives
+- an alert about to run out is in force until its end. In its last half hour the weather service
+  sends a message that it will expire (`EXP`: 84 of this season's 104 came before the end, by 29
+  minutes at most). It takes the alert's place in the feed, and is no live event, so the memory
+  ends the alert when it was last seen; the flag alone reads the message
+  (`alerts_live.running_out`) and waits for the end it gives;
+- an alert that stands counts from its first known start. Each update of one that has begun gives
   its own time as the start, so a warning on since the evening would read by the afternoon as one
-  that began after 9 AM; the memory's earlier forms of it say when it began;
+  that began after 9 AM; the memory's earlier forms of it say when it began. One still to come
+  whose start is moved past 9 AM, with other zones, is the same: it is out, and not over;
 - it never comes with `why.alert_out`, which stays a day with no class while an alert is out;
 - it is as of the pass: an alert that runs out between two passes is said to be out until the
   next one.
 
+What it can still get wrong, both rare and in none of the passes read so far: an update after 9 AM
+that names the same zones takes the place of the earlier form in the memory, so its first start is
+lost, and where another alert of the class ended that day the day reads as over while this one is
+in force (the memory would have to keep more, and it may not change without a test); and an alert
+moved whole to a later day, with other zones, is still said to be out for the day it left.
+
 Nothing else reads it: no chance, late start, class, memory, record, push or pass time moves,
 and the file differs from one made without it in the flag alone (and in the private schools'
 table, where two outlooks part by it). The pass prints `predict: alert over: 659 district-days
-and 620 private school days keep the class of an alert that is over`; none, no line.
+and 620 private school days keep the class of an alert that is over`, counted in the file it made;
+none, no line.
 
 **The proof (Dec 22, 2026).** The evening and morning passes of those nine nights, made again from
 the alert messages with the flag and without it: 18 pairs of files, equal in every chance and
 every other field. Of 8,434 district-days and 6,523 private school days whose base names an
-alert, 1,907 and 1,511 say it is over. A second reading, from the weather service's own bulletins
+alert, 1,812 and 1,480 say it is over. A second reading, from the weather service's own bulletins
 with none of the pass's alert code (its own zones, times, heights and halves), agrees on every
 one: none is flagged while an alert that gives the class is in force or to come, and none is left
-out where there is none. It adds at most a tenth of a second to a pass.
+out where there is none. The first try of both took a message that an alert will expire as its end,
+so they were wrong together on 95 district-days and 31 private school days, at three passes that ran
+3 to 8 minutes before such an end; a review that read each alert's own end found it. It adds about a
+tenth of a second to a pass.
 
 **The words** (`copy-chance.ts` `alertSaid`, the app's `ChanceWords.alertSaid`, held to each other
 by the golden family `chance-details`): "A winter storm warning was out for Tuesday. It is over
@@ -4826,9 +4842,10 @@ words must be read again for an alert that ran out and for one that was called o
 room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs
 the file anything: a file over a limit (the budget, or the night charts' own cap) is tried again
 with no alert said to be over before the next step of `serve.Fit` (`cli._sized`,
-`predictions.without_alert_over`), the private schools' table the same way where the flag alone
-overflows it, and the pass warns `published it with none said to be over`. Such a day then says
-"is out", as before.
+`predictions.without_alert_over`), and the pass warns `published it with none said to be over`.
+Where the flag alone overflows the private schools' table, the table is made again without it: the
+districts keep it, no warning is printed, and the pass's line counts no private school day. A day
+with the flag left off says "is out", as before.
 
 **Old readers.** A page already open and the app's builds from before this read a file with the
 flag as they did before it: they look up the fields they know and pass over the rest, so they go

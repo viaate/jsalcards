@@ -140,6 +140,24 @@ def withdrawn(
     return found
 
 
+def running_out(alerts: Iterable[NwsAlert]) -> list[tuple[str, frozenset[str], datetime]]:
+    """The (event key, zones, end) of the class-making events whose newest message says they are
+    about to run out (``EXP``). The NWS sends most of these up to half an hour before the end, in
+    the place of the message the feed held, so :func:`live_events` no longer reads the event while
+    it is still in force. Only the words read this (``why.alert_over``,
+    :func:`snowlight.predict.serve.standing_at`): no class, memory or digest does."""
+    found: list[tuple[str, frozenset[str], datetime]] = []
+    for alert in alerts:
+        if alert.status != "Actual" or alert.message_type not in {"Alert", "Update"}:
+            continue
+        for vtec in alert.vtec:
+            code = f"{vtec.phenomena}.{vtec.significance}"
+            end = alert.ends or vtec.end
+            if vtec.action == "EXP" and code in CLASS_BY_CODE and end is not None and alert.ugc:
+                found.append((f"{vtec.office}.{code}.{vtec.etn:04d}", frozenset(alert.ugc), end))
+    return found
+
+
 def alerts_digest(events: Iterable[LiveEvent]) -> str:
     """A digest of the live events' change keys: it moves when an alert is issued, upgraded,
     extended or cancelled anywhere (the addendum's rerun trigger)."""
@@ -348,7 +366,9 @@ class ProductLog:
     minutes late, or the 05:00 record a pass takes at 05:40, reads exactly what stood then.
 
     Rule D2 on the live path: a ``CAN`` or ``UPG`` takes its zones back from its own ``sent``,
-    never before. The live memory drops them later, when a pass reads the take-back."""
+    never before, once a pass has read it. That is as late as in the live memory: a ``Cancel``
+    message is not in the active feed, so the log holds a called-off alert, ended when it was last
+    seen, until the product history is read again."""
 
     hours: int
     products: dict[tuple[str, frozenset[str], str, str], Product] = field(default_factory=dict)
