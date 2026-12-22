@@ -188,7 +188,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 397 today: 396 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 398 today: 397 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 21 today, since they run on the `ui` job only). A test asks
@@ -669,7 +669,9 @@ map view, the one that later stands behind My School, over the whole display. Se
   they always have (`LiveRun.country`, `LiveRunTests`), and the places file: what the lights, the key
   and the pill need; and the engine what its style names, as on the other maps. Pick tells the root
   view whether the map is seen, so folded, and on every other phone, that screen reads what it always
-  did. The two forms are held by `net.caller` and `map.host`.
+  did. The two forms are held by `net.caller` and `map.host`; and that the map coming or going never
+  shows the live school its school again, which where Pick is back for a school the directory has lost
+  would take Pick away and bring it back for ever (`net.caller`, `LiveRunTests`).
 - **The outline first.** The two map views are made at once there, with no school archive, so the
   country's bundled outline is on the screen before anything is read, and with no network at all. So
   it is behind My School, Call it and Settings on the open Duo until the school's place is known:

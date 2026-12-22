@@ -270,6 +270,11 @@ final class MapFeed: ObservableObject {
             tab?.show(made)
             panel?.show(made)
         }
+        if expected != nil && made.school != nil && school?.record != nil {
+            // Its record is here: the place is the record's from now on. Left standing, it would say
+            // the map is at this school when it is made the home school again after another.
+            expected = nil
+        }
         waking?.cancel()
         waking = nil
         guard inFront, let next = made.nextChange else {

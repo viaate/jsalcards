@@ -1896,6 +1896,9 @@ function checkCallers(path, swift, hit) {
     once(makes('LiveSchool'), /_live\s*=\s*StateObject\s*\(\s*wrappedValue\s*:\s*LiveSchool\s*\(\s*site\s*:\s*reader\s*\)\s*\)/, 'the one live school (_live = StateObject(wrappedValue: LiveSchool(site: reader)))');
     once(/(?<![A-Za-z0-9_])live\s*\.\s*show\s*\(/, FORM_LIVE_SHOW, 'the one place the live school is shown a school (live.show(RootView.readsLive ? schools.chosen.home : nil))');
     once(/(?<![A-Za-z0-9_])live\s*\.\s*country\s*\(/, FORM_LIVE_COUNTRY, 'the one place the live school is told of the country\'s map (live.country(RootView.readsLive && seesCountry))');
+    // Pick comes back over the map where the directory has lost the school kept, and showing the live
+    // school that very school makes it look anew: told from there, the two would turn for ever.
+    never(/onChange\s*\(\s*of\s*:\s*seesCountry(?!\)\s*\{\s*showCountry\(\)\s*\})/, 'the country\'s map seen or not tells the live school of the map alone (.onChange(of: seesCountry) { showCountry() })');
     once(/(?:let|var|func)\s+readsLive(?![A-Za-z0-9_])/, FORM_READS_LIVE, 'readsLive, false on a launch of the tour (#if DEBUG return TourPlan.ofThisLaunch == nil #else return true #endif)');
     return;
   }
@@ -3657,6 +3660,7 @@ SAMPLES.push(
   { name: 'the map feed started with nothing to show', rules: ['map.host'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'if RootView.readsLive, schools.chosen.home != nil || seesCountry {', 'if RootView.readsLive {')]] },
   { name: "the live school told of the country's map on every launch", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, '            live.country(seesCountry)\n')]] },
   { name: "the live school told of the country's map twice", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, `${COUNTRY_LINE}${COUNTRY_LINE}`)]] },
+  { name: "the live school shown its school again as the country's map comes", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, '        .onChange(of: scenePhase, initial: true) {', '        .onChange(of: seesCountry) {\n            showSchool()\n        }\n        .onChange(of: scenePhase, initial: true) {')]] },
   { name: "the live school told of the country's map in another view", rules: ['net.caller'], files: [[VIEW, view('live.country(true)')]] },
   { name: 'readsLive true on a launch of the tour', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'return TourPlan.ofThisLaunch == nil', 'return true')]] },
   { name: 'the live school shown a school in another view', rules: ['net.caller'], files: [[VIEW, view('live.show(school)')]] },

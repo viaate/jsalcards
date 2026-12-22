@@ -387,8 +387,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private var moved = false
     /// The chosen school's place the map last went to.
     private var stood: MapPlace?
-    /// Behind a panel, whether the map stands at the whole country.
+    /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
     private var atCountry = false
+    private var heading: MapView?
 
     init(place: MapHost.Place) {
         self.place = place
@@ -454,19 +455,26 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// Behind a panel: the school at its marker's point, or the whole country where the page has no
     /// point for a marker or the school's place is not known yet. From the country to the school it
     /// flies, and the country itself makes room for the keyboard as smoothly; in a window of another
-    /// size it is set there at once.
+    /// size it is set there at once. A camera asked for already is left to get there: a page just made
+    /// hears its safe area a moment after its window, and says again where the map stands.
     private func stand(sameSize: Bool) {
         guard let map = map, let model = model else {
             return
         }
         let flies: Bool = atCountry && sameSize && mayFly
-        guard let point = marker, let school = schoolAt else {
+        let camera: MapView
+        if let point = marker, let school = schoolAt {
+            atCountry = false
+            camera = model.placing(school, x: Double(point.x), y: Double(point.y))
+        } else {
             atCountry = true
-            move(map, to: model.home, animated: flies)
+            camera = model.home
+        }
+        if sameSize && camera == heading {
             return
         }
-        atCountry = false
-        move(map, to: model.placing(school, x: Double(point.x), y: Double(point.y)), animated: flies)
+        heading = camera
+        move(map, to: camera, animated: flies)
     }
 
     /// Not where the person asked for less motion, nor on a launch of the picture tour, whose

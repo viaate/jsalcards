@@ -962,6 +962,27 @@ final class LiveRunTests: XCTestCase {
         XCTAssertFalse(before.asked.contains { $0.name.hasPrefix("shard") })
     }
 
+    /// Pick back for a lost school stands over the country's map on the open Duo: that map coming and
+    /// going says nothing of the school, so Pick stays, and the school is looked for no sooner.
+    func testTheCountrysMapDoesNotBringALostSchoolBack() throws {
+        let world = try closedWorld()
+        world.replies["shard 000000000003"] = Reply(says: .file(shard()))
+        world.run.show(try school("000000000003"))
+        world.run.front(true)
+        world.run(until: 1_000)
+        XCTAssertTrue(world.run.schoolGone)
+        let looks = world.asked.filter { $0.name.hasPrefix("list") }.count
+        for seen in [true, false, true] {
+            world.run.country(seen)
+            world.look()
+            XCTAssertTrue(world.run.schoolGone)
+        }
+        world.run(until: 300_000)
+        XCTAssertTrue(world.run.schoolGone)
+        XCTAssertEqual(world.asked.filter { $0.name.hasPrefix("list") }.count, looks)
+        XCTAssertNotNil(world.run.closings, "the map has its lights")
+    }
+
     /// The very school the directory did not have, picked again on the Pick screen (a list of
     /// schools older or newer than the directory may offer it): the shapes at once, and it is looked
     /// for anew, not ten minutes on; it is there, or Pick comes back.

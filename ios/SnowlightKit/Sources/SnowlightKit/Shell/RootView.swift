@@ -145,8 +145,10 @@ public struct RootView: View {
             .onChange(of: schools.chosen, initial: true) {
                 showSchool()
             }
+            // Never the school with it: Pick may be back because the directory has lost the one kept,
+            // which the live school would then look for anew, take Pick away for, and lose again.
             .onChange(of: seesCountry) {
-                showSchool()
+                showCountry()
             }
             .onChange(of: scenePhase, initial: true) {
                 noteFront()
@@ -355,9 +357,14 @@ public struct RootView: View {
         #endif
     }
 
-    /// Tells the live school which school to show, and whether the country's map is seen.
+    /// Tells the live school which school to show.
     private func showSchool() {
         live.show(RootView.readsLive ? schools.chosen.home : nil)
+        showCountry()
+    }
+
+    /// Tells it whether the country's map is seen, and starts the maps once there is something to show.
+    private func showCountry() {
         live.country(RootView.readsLive && seesCountry)
         if RootView.readsLive, schools.chosen.home != nil || seesCountry {
             maps.start(site: site, school: live, atOnce: isOpen)
