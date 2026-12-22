@@ -72,6 +72,8 @@ public struct RootView: View {
     @StateObject private var live: LiveSchool
     /// The Map tab's map and the one behind My School, and what the live files put on them.
     @StateObject private var maps: MapFeed
+    /// When this copy of the app stops opening (Shell/ThisInstall.swift; lead R39).
+    @ObservedObject private var install = ThisInstall.shared
     /// The one reader of the site's own files, for every screen that reads one.
     @State private var site: SiteFetcher
     /// The Pick screen's search and the Search tab's, over the one list of schools.
@@ -407,10 +409,19 @@ public struct RootView: View {
         noteFront()
     }
 
+    /// The lines over My School: when this copy of the app stops opening, in its last two days, then the
+    /// saved schools that are no longer listed.
+    private var topLines: [ShownText] {
+        [install.lastDays].compactMap { line in line } + (listedSchools?.noLongerListed ?? [])
+    }
+
     /// Tells it whether the app is in front; and the maps, which read only where one is shown.
     private func noteFront() {
         if scenePhase == ScenePhase.background {
             schools.forgetTakenOff()
+        }
+        if scenePhase == ScenePhase.active {
+            install.look()
         }
         live.front(scenePhase == ScenePhase.active)
         maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || seesCountry))
@@ -454,7 +465,7 @@ public struct RootView: View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
                 if let shown = school {
-                    MySchoolScreen(model: shown, plain: model.mySchool, lost: listedSchools?.noLongerListed ?? [], takenOff: schools.takenOff)
+                    MySchoolScreen(model: shown, plain: model.mySchool, lost: topLines, takenOff: schools.takenOff)
                         #if DEBUG
                         .modifier(TourFreeFoot())
                         #endif
