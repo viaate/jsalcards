@@ -331,10 +331,9 @@ check_facts() {
 }
 
 # check_country <picture> <x>: the facts of a picture with the whole country behind a panel: it fails
-# the tour when they are missing, or say anything but one map view and no request. Whether the map
-# went idle and where the country stands (its room starts at <x>: 424 beside the panel, 24 under a
-# short one) are printed, and a warning says what is not as asked, until a run has shown the room
-# holds a map still.
+# the tour when they are missing, or say anything but one map view, no request and a map that went
+# idle after a full render; and when the app did not say that the country stands in its room (which
+# starts at <x>: 424 beside the panel, 24 under a short one).
 check_country() {
   local name=$1 from=$2 facts="$OUT/words/$1.facts.txt" want
   if [ ! -f "$facts" ]; then
@@ -344,17 +343,15 @@ check_country() {
   fi
   echo "--- $name.facts.txt"; cat "$facts"
   grep -h -o -E 'tour: (room|the country stands|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
-  for want in "map views made: 1" "network requests: 0"; do
+  for want in "map views made: 1" "network requests: 0" "map: idle"; do
     if ! grep -qxF "$want" "$facts"; then
       echo "::error::'$name': the facts do not say '$want'."
       FAILED=1
     fi
   done
-  if ! grep -qxF "map: idle" "$facts"; then
-    echo "::warning::'$name': the map did not go idle after a full render."
-  fi
   if ! grep -q "the country stands: window 951.0 x 669.0 pt; across $from.0 to 851.0" "$LOGS/$name.err" 2>/dev/null; then
-    echo "::warning::$name: the app did not say the country stands in its room of 951 x 669 pt, across $from to 851."
+    echo "::error::'$name': the app did not say the country stands in its room of 951 x 669 pt, across $from to 851."
+    FAILED=1
   fi
 }
 
@@ -388,20 +385,21 @@ if [ "$TOUR_SET" = map ]; then
   # its counts, the day pill, the two buttons and the chosen school's marker, from the fixture
   # tour-map-lights (Tour/TourMap.swift), with no request.
   shoot light light-map-lights map diff -tour.camera national -tour.lights storm
+  check_facts light-map-lights
+  shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
+  check_facts dark-map-lights
   # A tapped school's card (lead R37), over the same map: the storm's fiftieth school, delayed, with a
   # ring round its light, and the two things the card offers, with two made-up schools saved.
   shoot light light-map-card map diff -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
   check_facts light-map-card
-  check_facts light-map-lights
-  shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
-  check_facts dark-map-lights
   shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.room open
   for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance; do
     grep -h -o -E 'tour: (room|my school floats|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
     if ! grep -q 'my school floats: the panel at 8.0, 8.0, 400.0 wide, at most 653.0 high' "$LOGS/$name.err" 2>/dev/null; then
-      echo "::warning::$name: the app did not say its panel floats where the open Duo's drawing has it."
+      echo "::error::'$name': the app did not say its panel floats where the open Duo's drawing has it."
+      FAILED=1
     fi
   done
   # -tour.row shown: the app then takes this iPhone for a phone with an outside screen, whose Pick has

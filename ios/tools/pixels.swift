@@ -1134,8 +1134,10 @@ func pickPoints(look dark: Bool) -> [NamedPoint] {
 
 /// The points of the open iPhone Duo's layout, <look>-myschool-open-<fixture>: the open Duo's room,
 /// 951 x 669 pt, drawn at 402 / 951 in the middle of the iPhone 17 Pro's 402 x 874 screen
-/// (Tour/TourOpen.swift), so a point x, y of the room is at 0.4227 x, 295.6 + 0.4227 y. Printed and
-/// not judged until a run has shown the room is given as it is asked for:
+/// (Tour/TourOpen.swift), so a point x, y of the room is at 0.4227 x, 295.6 + 0.4227 y. Judged: two
+/// runs showed the room given as it is asked for (iOS app runs 50995571770 and 51103686792), but
+/// that the iPhone's own bars stood at its foot, where the open Duo has none. The room now has none
+/// either (Tour/TourOpen.swift), so what is asked for at the foot is what the Duo has there:
 ///   - the school's marker at 71%, 50% (675, 334.5 of the room; the marker's middle at 679.5,
 ///     334.5): its core within 12;
 ///   - the map's ground at 60%, 45% (571, 231), beside the panel, and at 21%, 65% (200, 645), under
@@ -1147,10 +1149,10 @@ func openPoints(look dark: Bool, chance: Bool) -> [NamedPoint] {
     let closed = dark ? Wanted.markerDark : Wanted.markerLight
     let core = chance ? (dark ? Wanted.chanceCoreDark : Wanted.chanceCoreLight) : closed
     return [
-        NamedPoint(x: 71, y: 50, expect: .near(core, 12), what: "the school's marker in the middle of the free map, " + core.hex, judged: false),
-        NamedPoint(x: 60, y: 45, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: false),
-        NamedPoint(x: 21, y: 65, expect: .near(ground, 8), what: "the map under the panel's foot, mapBg " + ground.hex, judged: false),
-        NamedPoint(x: 2, y: 38, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 25%", judged: false,
+        NamedPoint(x: 71, y: 50, expect: .near(core, 12), what: "the school's marker in the middle of the free map, " + core.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 60, y: 45, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 21, y: 65, expect: .near(ground, 8), what: "the map under the panel's foot, mapBg " + ground.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 2, y: 38, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 25%", judged: placesMeasuredHere,
                    runTo: 38, run: .someAwayFrom(ground, 60), runAcrossTo: 25),
     ]
 }
@@ -1159,9 +1161,8 @@ func openPoints(look dark: Bool, chance: Bool) -> [NamedPoint] {
 /// light-myschool-open-pick and dark-search-open-found, worked out from State/CountryPlace.swift; and
 /// light-myschool-open-first, Pick as the app first opens, whose country takes the width under the
 /// short panel, so a line of it is looked for there, where the others have the bare map.
-/// The room's foot holds an iPhone's own bar here, so the country may stand a little higher than on
-/// a Duo, and what depends on it is looked for down a run. Printed and not judged, as the others of
-/// this room:
+/// On Search the room's foot holds an iPhone's own search field, so the country stands a little higher
+/// than on a Duo, and what depends on it is looked for down a run. Judged, as the others of this room:
 ///   - the map's ground at 47%, 60% (447, 541 of the room), under the country's south-west;
 ///   - the first line over the map, in the box from 60%, 35% to 74%, 36% (24 to 45 of the room): on
 ///     Pick the wordmark, on Search the pill's words;
@@ -1175,21 +1176,21 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool) -> [NamedPoint] {
     let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
     if first {
         return [
-            NamedPoint(x: 21, y: 47, expect: .awayFrom(ground, 40), what: "the country under the short panel: a line of it somewhere down to y 58%", judged: false,
+            NamedPoint(x: 21, y: 47, expect: .awayFrom(ground, 40), what: "the country under the short panel: a line of it somewhere down to y 58%", judged: placesMeasuredHere,
                        runTo: 58, run: .someAwayFrom(ground, 40)),
             NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: "the wordmark over the map: ink somewhere in the box to 74%, 36%",
-                       judged: false, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
-            NamedPoint(x: 3, y: 36, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: false,
+                       judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
+            NamedPoint(x: 3, y: 36, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: placesMeasuredHere,
                        runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
         ]
     }
     return [
-        NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: false),
+        NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
         NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: (pick ? "the wordmark" : "the pill's words") + " over the map: ink somewhere in the box to 74%, 36%",
-                   judged: false, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
-        NamedPoint(x: 68, y: 43, expect: .awayFrom(ground, 60), what: "the school found on the map: ink somewhere down to y 52%", judged: false,
+                   judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
+        NamedPoint(x: 68, y: 43, expect: .awayFrom(ground, 60), what: "the school found on the map: ink somewhere down to y 52%", judged: placesMeasuredHere,
                    runTo: 52, run: .someAwayFrom(ground, 60)),
-        NamedPoint(x: 3, y: pick ? 36 : 39, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: false,
+        NamedPoint(x: 3, y: pick ? 36 : 39, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: placesMeasuredHere,
                    runTo: pick ? 36 : 39, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
     ]
 }

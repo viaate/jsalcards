@@ -107,7 +107,7 @@ struct PickScreen: View {
                     .ignoresSafeArea(.container, edges: Edge.Set.top)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .bottomBar) {
+                        ToolbarItem(placement: PickScreen.goOnPlace) {
                             goOnAtTheSide(PickModel(search.state, gone: isBack))
                         }
                     }
@@ -126,6 +126,17 @@ struct PickScreen: View {
         } else {
             screen
         }
+    }
+
+    /// The bar the system stands among an iPhone Duo's side controls. In the picture tour's room of the
+    /// open Duo, on a phone that would stand it at the window's foot, the bar at the top.
+    private static var goOnPlace: ToolbarItemPlacement {
+        #if DEBUG
+        if Tour.opensRoom {
+            return ToolbarItemPlacement.topBarTrailing
+        }
+        #endif
+        return ToolbarItemPlacement.bottomBar
     }
 
     private var screen: some View {

@@ -424,9 +424,10 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line. The rest of the picture is judged by eye: "Tuesday," whole, Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
-| `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words. Printed until a run has shown them |
-| `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick` | a line of the country under the short panel; the wordmark; the panel's words. Printed until a run has shown them |
-| `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words. Printed until a run has shown them |
+| `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
+| `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick` | a line of the country under the short panel; the wordmark; the panel's words |
+| `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words |
+| `light-map-card` (the `map` job: a tapped school's card) | 10%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8; the ring round the school's light, in ink, at least 150 from the map |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
@@ -631,11 +632,16 @@ wide enough for the panel and the map, and the page rests at the window's foot a
 itself: three pictures of the `map` job, `light-` and `dark-myschool-open-closed` and
 `light-myschool-open-chance`, for which a debug key (`-tour.room open`, `Tour/TourOpen.swift`) gives
 the window of the iPhone 17 Pro the open Duo's room and its regular size classes and draws it
-small; the words are held to `tools/tour-words/`, and the app's own line says where the panel
+small; the words are held to `tools/tour-words/`, and the app's own line must say where the panel
 floats. Three more have the country behind the panel, with the lights of the made-up storm and no
 request (`-tour.lights storm` in that room): `light-myschool-open-first`, Pick as the app first
 opens, `light-myschool-open-pick`, a name typed and a school picked, and `dark-search-open-found`.
-Continue stands at the window's foot in the first two, where an iPhone has a page's buttons. What only an open Duo shows: the system's side controls and time
+Each of these must make one map view, make no request and find the map idle, the app must say that
+the country stands in its room, and the named points are judged (from version 3; they were printed
+until runs 50995571770 and 51103686792 had shown the room). Those runs showed five points wrong, all
+for one cause: the iPhone stood its tab bar and Pick's Continue at the room's foot, where an open Duo
+has nothing. So in this room My School has no tab bar and Continue is in the bar at the top, and the
+country behind Pick has the whole height it has on a Duo. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
 
 **How it differs from the drawings.** Share, the weather, the crests and the snowfall are not in the
@@ -1810,14 +1816,14 @@ it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, and makes the two map views |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
+| `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | which school a tap means, how big the marks are, what its card says and offers, and where the card stands |
+| `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
 | `Map/MapScreen.swift`, `Map/MapControls.swift`, `Map/SchoolMap.swift` | the Map tab's page, its fades, pill, buttons and key; the map behind My School and Call it |
 
 **The rules** (in `MapLiveTests` and the golden family `map-lights`, against the site's code):
 
 - A school's light is the big status of its own My School page: its row on the day its own clock
   shows, by its zone from the predictions file. With no predictions file for that directory, the
-| `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | which school a tap means, how big the marks are, what its card says and offers, and where the card stands |
-| `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
   one day every contiguous clock agrees on; while they differ, no light and no pill.
 - The key counts the schools the map lights, and gives no count while it lights none, as the site
   does. A status with none beside others that have some is drawn quietly.

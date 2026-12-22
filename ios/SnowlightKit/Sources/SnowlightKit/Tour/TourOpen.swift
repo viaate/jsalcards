@@ -9,6 +9,11 @@
 // itself is given the open Duo's room, 951 x 669 points, its regular size classes and the 84
 // points its side controls take, and is scaled to the phone it is on. The app then lays itself
 // out by what it always reads, its window and its size class, and nothing in it knows of the tour.
+// An iPhone stands its tab bar, and a page's own buttons, at the window's foot, where the open Duo has
+// nothing: it stands them at its side. So in this room My School has no tab bar and Pick's Continue is
+// in the bar at the top, and the page has the whole height a Duo gives it. (Search keeps this phone's
+// own field at the foot.)
+//
 // What such a picture cannot show is the system's own part: where the open Duo stands the tab bar
 // and the time.
 
@@ -29,6 +34,18 @@ extension Tour {
         }
         return true
     }()
+}
+
+/// In the open Duo's room, a page with no tab bar at the window's foot.
+struct TourFreeFoot: ViewModifier {
+    func body(content: Content) -> some View {
+        if Tour.opensRoom {
+            content
+                .toolbar(.hidden, for: .tabBar)
+        } else {
+            content
+        }
+    }
 }
 
 /// Put behind the shell. It draws nothing and takes no touch.

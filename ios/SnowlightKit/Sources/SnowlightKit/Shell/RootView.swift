@@ -424,6 +424,9 @@ public struct RootView: View {
             Tab(value: ScreenID.mySchool) {
                 if let shown = school {
                     MySchoolScreen(model: shown, plain: model.mySchool)
+                        #if DEBUG
+                        .modifier(TourFreeFoot())
+                        #endif
                 } else {
                     EmptyTab(model: model.mySchool)
                 }
@@ -475,9 +478,6 @@ public struct RootView: View {
         }
     }
 
-    /// What the rows of the saved schools ask for: Settings', and the Map tab's on the open Duo.
-    private var savedActions: SavedSchoolsActions {
-        SavedSchoolsActions(
     /// A school offered by Search, or by its card on the map, is made the home school. Its day is what
     /// was asked for, as after Pick's Continue; the search itself would show no change for a school
     /// already saved.
@@ -514,6 +514,9 @@ public struct RootView: View {
         return maps.cards
     }
 
+    /// What the rows of the saved schools ask for: Settings', and the Map tab's on the open Duo.
+    private var savedActions: SavedSchoolsActions {
+        SavedSchoolsActions(
             makeHome: { school in
                 schools.makeHome(school)
             },
@@ -539,13 +542,13 @@ public struct RootView: View {
         // The map behind My School's panel and Call it's, and whether it stands at the school.
         .environment(\.mapBehind, schoolMap)
         .environment(\.mapKnowsSchool, schoolMap == nil || knowsPlace)
-        #if DEBUG
-        // The tab shown, for a map picture's facts (Tour/Tour.swift).
-        .onChange(of: selection, initial: true) {
         // The card of a school tapped on a map, on the Map tab and behind the open Duo's panels.
         .environment(\.mapCardDesk, cardDesk { row in
             makeHome(row)
         })
+        #if DEBUG
+        // The tab shown, for a map picture's facts (Tour/Tour.swift).
+        .onChange(of: selection, initial: true) {
             Tour.noteTab(selection)
         }
         #endif
