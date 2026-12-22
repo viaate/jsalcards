@@ -301,10 +301,14 @@ final class KeptRunTests: XCTestCase {
     func testAnAnswerThatIsNoNewerMakesTheCopyTheFileHeld() throws {
         let older = closings("2027-01-12T11:40:00Z")
         for body in [fixtures.bytes(try fixtures.tour("tour-closed", "closings")), older] {
-            let world = try launch(try usedPhone(), later: 60_000)
+            let phone = try usedPhone()
+            let world = try launch(phone, later: 60_000)
             world.replies["closings"] = Reply(says: .file(body))
             world.run(until: 200)
             XCTAssertEqual(world.step.model?.posted?.status, .closed)
+            // The copy on the phone, written again where the very file came, keeps the moment it was first had.
+            let copy = KeptCopy.open(try XCTUnwrap(phone.files[KeptItem.live(.closings)]), as: KeptItem.live(.closings))
+            XCTAssertEqual(copy?.held, LiveRunTests.start + 110)
             XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:50 AM")
             XCTAssertEqual(world.run.closings?.generatedAt, "2027-01-12T11:50:00Z")
             // Had since 6:55:00 and a little, whatever this launch: twenty minutes on it is live no more. The file

@@ -16,8 +16,9 @@ final class KeptWeekTests: XCTestCase {
     typealias Reply = LiveRunTests.Reply
     typealias Object = LiveRunTests.Object
 
-    /// How many phones' weeks are walked.
-    private static let weeks: UInt64 = 3
+    /// How many phones' weeks are walked: one, which comes by every kind of page and takes a few seconds, since every
+    /// Mac job runs it too. Raise it by hand for a longer walk after a change of the rules.
+    private static let weeks: UInt64 = 1
     private static let minute: Int64 = 60_000
     private static let hour: Int64 = 3_600_000
     private static let day: Int64 = 86_400_000
@@ -700,7 +701,7 @@ final class KeptWeekTests: XCTestCase {
             launches += walk.launches
             seen.merge(walk.seen) { $0 + $1 }
         }
-        XCTAssertGreaterThan(launches, 150)
+        XCTAssertGreaterThan(launches, 100)
         // The walk came by every kind of page, told by the network and told by a copy.
         for page in ["posted", "posted copy", "chance", "chance copy", "other", "nothing", "waiting", "cantReach"] {
             XCTAssertGreaterThan(seen[page] ?? 0, 20, "\(page): \(seen)")

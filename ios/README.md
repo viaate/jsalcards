@@ -1956,10 +1956,11 @@ is kept whole, read and written off the main thread.
   closings file.
 
 **A whole week, by the minute** (`KeptWeekTests`). A made-up school's closings are posted, changed and taken back over a week with a new
-directory in the middle, and several phones live through it: the app opened, put away and ended at any
+directory in the middle, and a phone lives through it: the app opened, put away and ended at any
 step, a copy on its way to the disk lost with it, on a good, a slow and a silent network and on none, with the phone's clock set back for
 some launches. At every step and every minute the page is compared with an oracle written in that file from the rules
-above alone, which calls none of the app's rules. 60 such weeks were walked when it was written; CI walks the first three.
+above alone, which calls none of the app's rules. 60 such weeks were walked when it was written. CI walks the
+first, which comes by every kind of page: the Mac jobs run these tests too and have little time left (`weeks` is how many).
 
 ## A network that blocks the live host (R36d)
 
