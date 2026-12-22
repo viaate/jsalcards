@@ -239,7 +239,8 @@ enum ChanceDetailLines {
     ) throws -> ChanceDetails.Why {
         let weekday = try SiteFormat.weekday(headline.day)
         var alert: ChanceDetails.Alert?
-        if let base = detail.why?.base, let named = dayAlert(base) {
+        // An alert that is over has no card: the card says that one is out.
+        if let whole = detail.why, !whole.alertOver, let named = dayAlert(whole.base) {
             alert = ChanceDetails.Alert(
                 title: ShownText(ChanceWords.capital(named.name)),
                 line: ShownText(ChanceWords.weatherService),

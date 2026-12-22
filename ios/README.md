@@ -1078,7 +1078,7 @@ of 37,560.
 | "Snow forecast in 4h 46m" | the night's chart shows and its snow is ahead | counts to the start of the first hour with new snow at every public school of the district; else the site's "Up from 41% at 5 PM" stands there |
 | The bars | exactly while the site shows its night chart | an hour a bar: how much the site's chart (the least new snow at any public school by then) grows in that hour, so heavy hours are tall; no bar says an amount. VoiceOver reads the site's own sentence |
 | The rows | what there is | the snow and its heaviest hours, the ice, the day's alert ("Active", or "Over" where the file says it is) or that there is none, and that school was said to be on |
-| The Why page | the site gives a why | the alert's card, the site's one plain reason, what comes hour by hour, "Not posted yet", and the parts that add up to the chance |
+| The Why page | the site gives a why | the alert’s card (none where the file says the alert is over), the site's one plain reason, what comes hour by hour, "Not posted yet", and the parts that add up to the chance |
 
 How it differs from the drawing: no "Bus hour" (no bus time is known; the chart ends at 7 AM as
 the site's does); no "Nights like this" (the site says it from its standing file, which the app
@@ -2019,7 +2019,7 @@ each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-c
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (17 today, raised by the words of a day whose alert is over) and
+the app's rules version (18 today, raised by the words of a day whose alert is over) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).

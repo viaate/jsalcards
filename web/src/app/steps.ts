@@ -685,6 +685,10 @@ function classView(input: StepsInput): PlainWhyView | null {
       break;
   }
 
+  // An alert that is over is said to be: by the headline where it names the alert, else here.
+  const saidOver = [headline.start, headline.parts].some(
+    (say) => reason === say(named, day.dayWord, true),
+  );
   const rows: WhyRowView[] = [
     {
       key: 'start',
@@ -692,6 +696,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       points: level.now,
       title: build.startTitle(named),
       text: [
+        ...(day.over && !saidOver ? [row.startOver] : []),
         build.startLine(klass),
         ...(level.prior !== level.now ? [row.startMoved(level.prior)] : []),
       ].join(' '),
@@ -1091,8 +1096,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const snowy = why.reasons.some((line) => line.kind === 'snow_total' || line.kind === 'ice');
   // A winter alert is out now, though none counts for this day: never "none is out".
   const out = why.alertOut === true;
-  // Its own alert is over, though it still counts for the day: never "is out".
-  const over = why.alertOver === true;
+  // Its own alert is over, though it still counts for the day: it was out for this weekday.
+  const was = why.alertOver === true ? chanceFormat.weekday(input.day) : null;
   const calm = (): string | null => (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
   const ending: 'storm' | 'ordinary' | 'alert' =
@@ -1106,7 +1111,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     case 'alert':
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;
       // Counted over other days than the day's own: no claim of what is out today.
-      reason = base.borrowed ? null : headline.alertDays(base.alert, p, over);
+      reason = base.borrowed ? null : headline.alertDays(base.alert, p, was);
       break;
     case 'day_after':
       text = `${row.ordOwn(d)} ${row.ordAfter} ${row.ordShare(p, true)}`;
@@ -1118,12 +1123,12 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         ? null
         : weather === null
           ? calm()
-          : headline.alertDays(weather, p, over);
+          : headline.alertDays(weather, p, was);
       break;
     }
     case 'pooled': {
       text = `${row.ordFrom(plain.ordinaryWhoOf(base.scope, d, school))} ${row.ordShare(p, false)}`;
-      reason = base.borrowed ? null : named === null ? calm() : headline.alertDays(named, p, over);
+      reason = base.borrowed ? null : named === null ? calm() : headline.alertDays(named, p, was);
       break;
     }
     case 'state_record': {
@@ -1134,7 +1139,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         if (named === null) return null;
         const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
         text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${lent}`;
-        reason = headline.afterFloor(base.state, named, p, base.borrowed, over);
+        reason = headline.afterFloor(base.state, named, p, base.borrowed, was);
         break;
       }
       const after = base.after === true;
@@ -1143,7 +1148,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         (base.alert === 'ice_storm_warning' || base.alert === 'blizzard_warning')
       ) {
         text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(base.alert)}`;
-        reason = headline.floorRecord(base.state, base.alert, after, p, over);
+        reason = headline.floorRecord(base.state, base.alert, after, p, was);
         break;
       }
       const day = base.alert ?? base.weather ?? null;
@@ -1157,7 +1162,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       reason =
         day === null
           ? headline.afterRecord(base.state, p, base.borrowed)
-          : headline.alertRecord(base.state, day, after, p, over);
+          : headline.alertRecord(base.state, day, after, p, was);
       break;
     }
   }

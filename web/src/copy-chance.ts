@@ -1680,13 +1680,14 @@ function plainClock(instant: Date, zones: Zones): string {
 /**
  * That the day's alert is out, or, where it is over (the file's ``alert_over``: it ran out or was
  * called off, and still counts for the day), that it was and is no more: never "is out" then.
- * With no day the sentence is of the day the chance is for.
+ * `was`: the weekday it was out for, where it is over; else null. With no day the sentence is of
+ * the day the chance is for.
  */
-function alertSaid(alert: string, day: string | null, over: boolean): string {
+function alertSaid(alert: string, day: string | null, was: string | null): string {
   const named = anAlert(alertOf(alert));
-  return over
-    ? `${named} was out for ${day ?? 'this day'}. It is over now.`
-    : `${named} is out${day === null ? '' : ` for ${day}`}.`;
+  return was === null
+    ? `${named} is out${day === null ? '' : ` for ${day}`}.`
+    : `${named} was out for ${was}. It is over now.`;
 }
 
 /** The headline reason (WHY-PLAIN 3b): the part that moved the chance most, in its own words. */
@@ -1717,11 +1718,11 @@ const headline = {
   start: (alert: string, day: string, over = false) =>
     over
       ? `${anAlert(alertOf(alert))} was out for ${day}. It is over now, but it still sets this chance.`
-      : `${alertSaid(alert, day, false)} That sets this chance.`,
+      : `${alertSaid(alert, day, null)} That sets this chance.`,
   /** Where the part that moved it most cannot be said in its own words (how often the alerts
    * come, against the side its sign takes): never that the alert alone sets the chance. */
   parts: (alert: string, day: string, over = false) =>
-    `${alertSaid(alert, day, over)} The parts below add up to this chance.`,
+    `${alertSaid(alert, day, over ? day : null)} The parts below add up to this chance.`,
   /** A day with no winter alert (the chain's ``none``): what the chance leaves out (`snowy`: the
    * forecast's snow or ice raised it, the snow-follow switch), never how
    * often schools close (the record counts a no-reason closing on such a day as unknown, so
@@ -1742,8 +1743,8 @@ const headline = {
       : p <= LOW_POINTS
         ? 'School was off the day before. No winter warning or advisory is out now, so the chance is low.'
         : 'School was off the day before. No winter warning or advisory is out now.',
-  alertDays: (alert: string, p: number, over = false) =>
-    `${alertSaid(alert, null, over)} Schools here ${oftenWords(p)[0]} on days like this.`,
+  alertDays: (alert: string, p: number, was: string | null = null) =>
+    `${alertSaid(alert, null, was)} Schools here ${oftenWords(p)[0]} on days like this.`,
   /** A day with no alert of its own while a winter alert is out now (it ends before the day or
    * starts too late to count): never "No winter warning or advisory is out". Only the forecast's
    * raise is said; with none, no headline. */
@@ -1770,26 +1771,41 @@ const headline = {
     named: RecordAlert | RecordWeather,
     after: boolean,
     p: number,
-    over = false,
+    was: string | null = null,
   ) =>
-    `${after ? 'School was off the day before. ' : ''}${alertSaid(named, null, over)} In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
+    `${after ? 'School was off the day before. ' : ''}${alertSaid(named, null, was)} In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
   /** An alert day right after a winter closing at a state's record of the day after (its
    * ``floor`` of ``day_after``): what happened the day before, the alert, that the day starts no
    * lower than with none, and how often that state's districts stay closed the next day.
    * `borrowed`: a district of another state, told plainly that the number is that state's. */
-  afterFloor: (state: RecordState, named: string, p: number, borrowed: boolean, over = false) =>
-    `School was closed or remote for winter weather the day before. ${alertSaid(named, null, over)} The chance starts no lower than with no alert. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
+  afterFloor: (
+    state: RecordState,
+    named: string,
+    p: number,
+    borrowed: boolean,
+    was: string | null = null,
+  ) =>
+    `School was closed or remote for winter weather the day before. ${alertSaid(named, null, was)} The chance starts no lower than with no alert. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
   /** An ice storm or blizzard warning day at a state record's advisory days' share (its
    * ``floor``): the alert, how often that state's districts have no school on advisory days like
    * it, and that this day starts no lower. */
-  floorRecord: (state: RecordState, alert: FloorAlert, after: boolean, p: number, over = false) =>
-    `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, over)} ${over ? 'The chance starts no lower than on' : 'It starts no lower than'} a winter advisory day like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on those days.`,
+  floorRecord: (
+    state: RecordState,
+    alert: FloorAlert,
+    after: boolean,
+    p: number,
+    was: string | null = null,
+  ) =>
+    `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, was)} ${was === null ? 'It starts no lower than' : 'The chance starts no lower than on'} a winter advisory day like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on those days.`,
 };
 
 /** The rows' sentences (WHY-PLAIN 3d), `{end}` filled by the caller's clock. */
 const row = {
   start: (alert: string, day: string, now: number, over = false) =>
-    `${alertSaid(alert, day, over)} Days like that start at ${String(now)}%.`,
+    `${alertSaid(alert, day, over ? day : null)} Days like that start at ${String(now)}%.`,
+  /** First in the start row, which its title names the alert of ("Winter storm warning"), on a day
+   * whose alert is over, where the headline names another part. */
+  startOver: 'This alert is over now.',
   startMoved: (prior: number) => `This winter’s storms changed it from ${String(prior)}%.`,
   placeOwn: (d: string, f: number, k: StepClass) => {
     const said = perWinter(f);
@@ -1912,7 +1928,7 @@ const row = {
       ? `${shareStart(points)} of them had no school.`
       : `${shareStart(points)} of those days had no school.`,
   fallbackStart: (alert: string, day: string, d: string, at: number, over = false) =>
-    `${alertSaid(alert, day, over)} For ${d}, days like that start at ${String(at)}%.`,
+    `${alertSaid(alert, day, over ? day : null)} For ${d}, days like that start at ${String(at)}%.`,
   fallbackPlace: 'That number already counts how often these alerts come here.',
 };
 

@@ -1,5 +1,5 @@
 {"family": "days", "min_cases": 373, "made_from": [
-{"path": "web/src/copy-chance.ts", "sha256": "cfcee61c3df3fc94f41056c299d50fe008dc9476721d87b2ed2d77d0429d0823"},
+{"path": "web/src/copy-chance.ts", "sha256": "3a046d9953fac4c155981cc2d2cf84a5ef15abf120cc1b4b2306dc4b878816dc"},
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy.ts", "sha256": "48189554dd4db9b0c78ddd8c672c12a21fb26066451bdf8b517014c83ea2cef8"},
 {"path": "web/src/search/states.ts", "sha256": "a980c8aa1718c327a2d4374f528dce0ca46025acc525c32b559205df90465f91"}

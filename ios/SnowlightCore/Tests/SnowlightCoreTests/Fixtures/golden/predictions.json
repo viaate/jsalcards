@@ -1,7 +1,7 @@
 {"family": "predictions", "min_cases": 1500, "made_from": [
 {"path": "web/src/app/chance.ts", "sha256": "b7803d0c1b98a20300baa8ad0aeec6161c3c2b39031e3f4eb5a0c3c767f90d43"},
-{"path": "web/src/app/steps.ts", "sha256": "ac08d4de938168dda718720c3dc36fa16fd34079e43c6cdca3b86b17eb9f2df1"},
-{"path": "web/src/copy-chance.ts", "sha256": "cfcee61c3df3fc94f41056c299d50fe008dc9476721d87b2ed2d77d0429d0823"},
+{"path": "web/src/app/steps.ts", "sha256": "a3f0c08b182169aa38800696d638d6c7742f878738f909f269a6b2ac3b935f20"},
+{"path": "web/src/copy-chance.ts", "sha256": "3a046d9953fac4c155981cc2d2cf84a5ef15abf120cc1b4b2306dc4b878816dc"},
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy.ts", "sha256": "48189554dd4db9b0c78ddd8c672c12a21fb26066451bdf8b517014c83ea2cef8"},
 {"path": "web/src/data/closings.ts", "sha256": "a716a86823af6a035413282e86bdda27dd0d409908fe2b6c827c8a5a45d0f66a"},

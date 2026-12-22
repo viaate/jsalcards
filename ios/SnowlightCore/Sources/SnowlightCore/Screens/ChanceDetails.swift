@@ -100,7 +100,7 @@ public struct ChanceDetails: Equatable, Sendable {
         public let day: ShownText
         /// "Back", read by VoiceOver for the button that closes the page.
         public let back: ShownText
-        /// The active alert, in a card over the page; nil on a day with none.
+        /// The active alert, in a card over the page; nil on a day with none, or whose alert is over.
         public let alert: Alert?
         /// The one plain reason (`PlainWhyView.headline`), or nil where none is true to say.
         public let sentence: ShownText?

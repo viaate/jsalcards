@@ -198,7 +198,8 @@ final class ChanceDetailsTests: XCTestCase {
     }
 
     /// A day whose alert is over (`alert_over`): its row says "Over" where it said "Active", its
-    /// words say the alert was out and never that it is, and nothing else moves. The site's own
+    /// words say the alert was out and never that it is, its Why page has no card of an alert that
+    /// is out, and nothing else moves. The site's own
     /// words for it are the family's "over" files; here every day of the family takes the flag,
     /// the test step's among them, and one whose base names no alert, or that has an alert out,
     /// is not read with it.
@@ -217,6 +218,7 @@ final class ChanceDetailsTests: XCTestCase {
             return try XCTUnwrap(parsePredictions(file), key)
         }
         var over = 0
+        var cards = 0
         var steps = 0
         var refused = 0
         for entries in family.cases {
@@ -248,6 +250,12 @@ final class ChanceDetailsTests: XCTestCase {
             XCTAssertEqual(now.why?.total, was.why?.total, key)
             XCTAssertEqual(chip(now), chip(was) == nil ? nil : "Over", key)
             XCTAssertEqual(chip(was), chip(was) == nil ? nil : "Active", key)
+            // The page's card of the alert stands exactly where the row says "Active".
+            if let page = was.why {
+                XCTAssertEqual(page.alert == nil, chip(was) == nil, key)
+                cards += page.alert == nil ? 0 : 1
+            }
+            XCTAssertNil(now.why?.alert, key)
             if texts(was).contains(where: { $0.contains(" is out") }) {
                 over += 1
                 XCTAssertTrue(texts(now).contains { $0.contains(" was out for ") && $0.contains("It is over now") }, key)
@@ -257,6 +265,7 @@ final class ChanceDetailsTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(over, 60)
+        XCTAssertGreaterThan(cards, 60)
         XCTAssertGreaterThan(steps, 3)
         XCTAssertGreaterThan(refused, 15)
     }

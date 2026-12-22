@@ -2764,7 +2764,8 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   the day before.").
   A day whose own alert is over though it still counts (`why.alert_over`, Dec 22, 2026, "The
   alert is over" below) never says "is out": "A winter storm warning was out for Thursday. It is
-  over now, but it still sets this chance."
+  over now, but it still sets this chance." Where the headline names another part, the start row
+  says it first: "This alert is over now. Every storm warning day starts here."
   Before, Dec 14's Tuesday read "No winter warning or advisory is out" on 551 Missouri panels
   while Monday's advisories and warning were in force until 6 PM. A Missouri day after a winter
   closing (its record, below) says what happened and how often: "School was closed or remote
@@ -4775,14 +4776,15 @@ Island's. So the code stays as it is, dropping them all is not built either, and
 memory nor when the passes run (`memory_gap_minutes`, the grid, the extra passes) may be changed
 without a registered test: each moves chances.
 
-**What changed: the words.** The page and the app said "A winter storm warning is out for
-Tuesday" whenever the day had the class, over or not: on those nine nights' morning files that
-was false on 793 district-days (219 ran out, 574 were called off). A day now says so in the
-file: `why.alert_over: true` (left out where it is not so), on a district's or private school's
-day whose base names its alert or weather. `serve.alerts_over` works the day's class out again
-from only the alerts still in the feed and not ended at the pass's time (`serve.standing_at`),
-by the pass's own rule (the hours, the heights, half the district's schools): lower than the
-class the day is served, the flag is set. So:
+**What changed: the words.** On those nine nights' morning files 793 district-days took their
+class from an alert that was over (219 ran out, 574 were called off). The app said "A winter
+storm warning is out for Tuesday" and "Active" on each of them, and the page said it is out where
+its headline named the alert, which it does only where no other part moved the chance more. A day
+now says so in the file: `why.alert_over: true` (left out where it is not so), on a district's or
+private school's day whose base names its alert or weather. `serve.alerts_over` works the day's
+class out again from only the alerts still in the feed and not ended at the pass's time
+(`serve.standing_at`), by the pass's own rule (the hours, the heights, half the district's
+schools): lower than the class the day is served, the flag is set. So:
 
 - an upgrade to a stronger alert that counts, or a second one of the same class still running,
   is not over; an alert sent and not begun is out;
@@ -4811,11 +4813,14 @@ out where there is none. It adds at most a tenth of a second to a pass.
 **The words** (`copy-chance.ts` `alertSaid`, the app's `ChanceWords.alertSaid`, held to each other
 by the golden family `chance-details`): "A winter storm warning was out for Tuesday. It is over
 now, but it still sets this chance.", or "... It is over now. The parts below add up to this
-chance."; where the sentence names no day, "A winter advisory was out for this day. It is over
-now. In Missouri, ...". In the app the alert's row says "Over" where it said "Active". The
-outlook's own line (off, "The night-before outlook") says what is out from the product log, which
-drops a take-back at once; before it is turned on, its words must be read again for an alert that
-ran out.
+chance."; on a day counted from a record, "A winter advisory was out for Tuesday. It is over
+now. In Missouri, ...". Where the page's headline names another part, its start row says "This
+alert is over now." first. In the app the alert's row says "Over" where it said "Active", the
+words under "Why" say it on every such day, and the Why page has no card of the alert, which says
+that one is out. The outlook's own line (off, "The night-before outlook") says what is out from
+the product log, which holds a called-off alert as the memory does: it reads the same feed, and
+drops the alert only when the product history is read again. Before the outlook is turned on, its
+words must be read again for an alert that ran out and for one that was called off.
 
 **The size.** The flag is 18 bytes a day (`"alert_over":true,`), which the least worst case has no
 room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs

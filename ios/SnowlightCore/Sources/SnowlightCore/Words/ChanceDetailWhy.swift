@@ -379,6 +379,8 @@ enum ChanceSum {
         let named = namedAlert(base)
         let snowy = why.reasons.contains { $0.reason.kind == "snow_total" || $0.reason.kind == "ice" }
         let calm = ChanceWords.calm(points, snowy: snowy, out: why.alertOut)
+        // Its own alert is over, though it still counts for the day: it was out for this weekday.
+        let was = why.alertOver ? try SiteFormat.weekday(context.day).drawnString : nil
         let own = ChanceWords.ordinaryOwn(context.district) + " "
         let share = try ChanceWords.ordinaryShare(points, own: false)
         let text: String
@@ -387,14 +389,14 @@ enum ChanceSum {
         switch base.kind {
         case .alert, .similarDays:
             text = try own + ChanceWords.ordinaryShare(points, own: true)
-            headline = base.borrowed ? nil : named.map { ChanceWords.alertDays($0, points, over: why.alertOver) } ?? calm
+            headline = base.borrowed ? nil : named.map { ChanceWords.alertDays($0, points, was: was) } ?? calm
         case .dayAfter:
             text = try own + ChanceWords.ordinaryAfter + " " + ChanceWords.ordinaryShare(points, own: true)
             headline = ChanceWords.after(points, snowy: snowy, out: why.alertOut)
             afterDay = true
         case .pooled(let scope):
             text = ChanceWords.ordinaryFrom(scope, context.district, privateSchools: base.privateSchools) + " " + share
-            headline = base.borrowed ? nil : named.map { ChanceWords.alertDays($0, points, over: why.alertOver) } ?? calm
+            headline = base.borrowed ? nil : named.map { ChanceWords.alertDays($0, points, was: was) } ?? calm
         case .stateRecord(let after, let floor):
             afterDay = true
             let lent = base.borrowed ? " " + ChanceWords.recordLent : ""
@@ -403,15 +405,15 @@ enum ChanceSum {
                     return nil
                 }
                 text = "\(ChanceWords.recordAfter) \(share) \(ChanceWords.recordAfterFloor(alert))\(lent)"
-                headline = try ChanceWords.afterRecord(points, borrowed: base.borrowed, alert: alert, over: why.alertOver)
+                headline = try ChanceWords.afterRecord(points, borrowed: base.borrowed, alert: alert, was: was)
             } else if let alert = named {
                 let low = floor == RecordFloor.advisory
                 let list = try ChanceWords.recordAlert(low ? NamedAlert(DayWeather.advisory) : alert, after: after)
                 text = low ? "\(list) \(share) \(ChanceWords.recordFloor(alert))" : "\(list) \(share)"
-                headline = try ChanceWords.alertRecord(alert, after: after, floor: low, points, over: why.alertOver)
+                headline = try ChanceWords.alertRecord(alert, after: after, floor: low, points, was: was)
             } else {
                 text = "\(ChanceWords.recordAfter) \(share)\(lent)"
-                headline = try ChanceWords.afterRecord(points, borrowed: base.borrowed, alert: nil, over: false)
+                headline = try ChanceWords.afterRecord(points, borrowed: base.borrowed, alert: nil, was: nil)
             }
         case .stormClass:
             return nil

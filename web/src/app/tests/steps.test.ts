@@ -573,12 +573,12 @@ describe('the why in plain words', () => {
       [
         base({ kind: 'alert', points: 45, alert: 'ice_storm_warning' }),
         'An ice storm warning is out. Schools here close about half the time on days like this.',
-        'An ice storm warning was out for this day. It is over now. Schools here close about half the time on days like this.',
+        'An ice storm warning was out for Thursday. It is over now. Schools here close about half the time on days like this.',
       ],
       [
         base({ kind: 'similar_days', points: 12, weather: 'advisory' }),
         'A winter advisory is out. Schools here do not often close on days like this.',
-        'A winter advisory was out for this day. It is over now. Schools here do not often close on days like this.',
+        'A winter advisory was out for Thursday. It is over now. Schools here do not often close on days like this.',
       ],
       [
         base({
@@ -590,28 +590,28 @@ describe('the why in plain words', () => {
           of: 'private_schools',
         }),
         'A cold warning is out. Schools here sometimes close on days like this.',
-        'A cold warning was out for this day. It is over now. Schools here sometimes close on days like this.',
+        'A cold warning was out for Thursday. It is over now. Schools here sometimes close on days like this.',
         school,
       ],
       [
         record({ weather: 'advisory' }),
         'A winter advisory is out. In Missouri, more than 1 in 3 districts have no school on days like this.',
-        'A winter advisory was out for this day. It is over now. In Missouri, more than 1 in 3 districts have no school on days like this.',
+        'A winter advisory was out for Thursday. It is over now. In Missouri, more than 1 in 3 districts have no school on days like this.',
       ],
       [
         record({ alert: 'winter_storm_warning', after: true }),
         'School was off the day before. A winter storm warning is out. In Missouri, more than 1 in 3 districts have no school on days like this.',
-        'School was off the day before. A winter storm warning was out for this day. It is over now. In Missouri, more than 1 in 3 districts have no school on days like this.',
+        'School was off the day before. A winter storm warning was out for Thursday. It is over now. In Missouri, more than 1 in 3 districts have no school on days like this.',
       ],
       [
         record({ alert: 'blizzard_warning', floor: 'advisory' }),
         'A blizzard warning is out. It starts no lower than a winter advisory day like this. In Missouri, more than 1 in 3 districts have no school on those days.',
-        'A blizzard warning was out for this day. It is over now. The chance starts no lower than on a winter advisory day like this. In Missouri, more than 1 in 3 districts have no school on those days.',
+        'A blizzard warning was out for Thursday. It is over now. The chance starts no lower than on a winter advisory day like this. In Missouri, more than 1 in 3 districts have no school on those days.',
       ],
       [
         record({ weather: 'advisory', floor: 'day_after', borrowed: true }),
         'School was closed or remote for winter weather the day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri, more than 1 in 3 districts have no school the next day. We use Missouri’s number here.',
-        'School was closed or remote for winter weather the day before. A winter advisory was out for this day. It is over now. The chance starts no lower than with no alert. In Missouri, more than 1 in 3 districts have no school the next day. We use Missouri’s number here.',
+        'School was closed or remote for winter weather the day before. A winter advisory was out for Thursday. It is over now. The chance starts no lower than with no alert. In Missouri, more than 1 in 3 districts have no school the next day. We use Missouri’s number here.',
       ],
     ];
     for (const [of, out, over, source] of cases) {
@@ -626,6 +626,31 @@ describe('the why in plain words', () => {
       expect({ ...after, headline: null }).toEqual({ ...before, headline: null });
       if (after !== null) readsPlain(after);
     }
+  });
+
+  it('says it in the start row where the headline names another part', () => {
+    const over = (why: WhyDetail): WhyDetail => ({ ...why, alertOver: true });
+    // More snow than usual moved it most: the headline is the snow's, so the start row says the
+    // alert is over, first, and only there.
+    const snow = { kind: 'snow_total', points: 9, low: 9.4, high: 9.4 } as unknown as ReasonDetail;
+    const read = { fc: null, snow: 9.4, ice: null, feels: null, held: null } as const;
+    const day = classDay(45, [snow], read);
+    const before = stepsView(input(day, 0.54));
+    const after = stepsView(input(over(day), 0.54));
+    expect(before?.headline).toBe(
+      'The forecast has more snow than usual here, so the chance goes up.',
+    );
+    expect(after?.headline).toBe(before?.headline);
+    expect(before?.rows[0]?.text).toBe('Every storm warning day starts here.');
+    expect(after?.rows[0]?.text).toBe(
+      'This alert is over now. Every storm warning day starts here.',
+    );
+    expect(after?.rows.slice(1)).toEqual(before?.rows.slice(1));
+    if (after !== null) readsPlain(after);
+    // Said once: where the headline says it, the start row is as it was.
+    const quiet = stepsView(input(over(classDay(45, [], WAIT)), 0.45));
+    expect(quiet?.headline).toContain('It is over now');
+    expect(quiet?.rows[0]?.text).toBe('Every storm warning day starts here.');
   });
 
   it('says it of the parts, with no standing file, and beside the test step', () => {

@@ -1,9 +1,9 @@
 {"family": "school-names", "min_cases": 56, "made_from": [
 {"path": "web/src/app/chance.ts", "sha256": "b7803d0c1b98a20300baa8ad0aeec6161c3c2b39031e3f4eb5a0c3c767f90d43"},
 {"path": "web/src/app/school.ts", "sha256": "a3e9c12e0c4d7224d56fec7f1db53ed523d937eb1bf10237401697297d65907e"},
-{"path": "web/src/app/steps.ts", "sha256": "ac08d4de938168dda718720c3dc36fa16fd34079e43c6cdca3b86b17eb9f2df1"},
+{"path": "web/src/app/steps.ts", "sha256": "a3f0c08b182169aa38800696d638d6c7742f878738f909f269a6b2ac3b935f20"},
 {"path": "web/src/app/tries.ts", "sha256": "2027a13272c9483b0a723ba2e3cc47e8deaa6c596d29998e46cb3866d79d3164"},
-{"path": "web/src/copy-chance.ts", "sha256": "cfcee61c3df3fc94f41056c299d50fe008dc9476721d87b2ed2d77d0429d0823"},
+{"path": "web/src/copy-chance.ts", "sha256": "3a046d9953fac4c155981cc2d2cf84a5ef15abf120cc1b4b2306dc4b878816dc"},
 {"path": "web/src/copy-details.ts", "sha256": "f6818e16f2a21eb1bb4354d7694fe33a0be05baf1030578f779e2963de4f013e"},
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy-season.ts", "sha256": "145d8558d5220be7e659409310f93fa5ecad334051141b8dd6027c88d72c9119"},
