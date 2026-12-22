@@ -570,8 +570,8 @@ when it first finishes and again only when its digest changes (a later day widen
 file came, the method changed); a day the board no longer holds is kept as held, and days are
 appended and never pruned, but for a planned day off, which the truth gives no outcome: a held one
 is dropped and none is counted (`leadtime.update`; on Dec 21, 2026 that took Dec 18, the one such
-day held, and Nov 23 to 25 are never counted). A run that only drops a day keeps `updated_at` and
-`stalled_runs` as held. A run counts at most 4 days (`leadtime.MAX_DAYS`): the days never counted
+day held, and Nov 23 to 25 are never counted). A run that only drops a day keeps `updated_at`
+as held. A run counts at most 4 days (`leadtime.MAX_DAYS`): the days never counted
 first, newest first, then the days whose digest changed, newest first, at most 2 of them
 (`leadtime.MAX_RECOUNTS`). So a day that has just finished never waits behind the board's truth
 changing older days, which it does often (in 8 of the leaderboard's 11 updates from Dec 10 to 19,
@@ -600,7 +600,8 @@ raw.githubusercontent.com.
 
 A run that had days to count and counted none writes the held file again with one more
 `stalled_runs` (the time a day was last counted stays as it was; a run that counts a day sets it
-back to 0). From 3 in a row (`leadtime.STALLED`) the job prints a warning naming the count; the
+back to 0, and so does a run with no day left to count, since the days that waited can leave the
+board or read again as they were counted). From 3 in a row (`leadtime.STALLED`) the job prints a warning naming the count; the
 lines before it say why (the budget, a version not read, a listing that failed). A run whose trial
 part failed counts nothing (its C files were not read, and a day counted without them would be
 counted again); any other failure is logged and writes nothing, and nothing in it can stop the

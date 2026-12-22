@@ -623,12 +623,13 @@ def update(  # noqa: PLR0913 - the held file, the days, the versions, the clock 
     max_recounts: int = MAX_RECOUNTS,
     budget: timedelta = BUDGET,
 ) -> bytes | None:
-    """The file to write, or ``None`` when there was nothing to count and nothing to drop. A run
+    """The file to write, or ``None`` when there was nothing to count and nothing to change. A run
     that had days to count and counted none writes the held days again with one more stalled run
-    (and the time a day was last counted kept); a run that counted a day sets it back to none. A
-    day the truth does not score (a planned break day, :func:`truth.scored`) is neither counted
-    nor held: a held one is dropped, and a run that only drops days keeps the time and the stalled
-    runs as held.
+    (and the time a day was last counted kept); a run that counted a day sets it back to none, and
+    so does a run with nothing left to count (the days that waited left the board, or read as they
+    were counted again): the runs before it are no longer in a row. A day the truth does not score
+    (a planned break day, :func:`truth.scored`) is neither counted nor held: a held one is dropped,
+    and a run that only drops days keeps the time.
 
     Raises:
         LeadTimeError: the held file does not read (it is never written over).
@@ -642,9 +643,11 @@ def update(  # noqa: PLR0913 - the held file, the days, the versions, the clock 
     if not new and not again:
         if held_file is None:
             return body_of(kept, now)
-        if len(kept) == len(held.days):
+        if len(kept) == len(held.days) and not held.stalled_runs:
             return None
-        return body_of(kept, held.updated_at or now, held.stalled_runs)
+        if held.stalled_runs:
+            say(f"how early: no day waits: the {held.stalled_runs} runs that counted none are over")
+        return body_of(kept, held.updated_at or now)
     work = to_count(kept, days, max_days, max_recounts)
     say(
         f"how early: waiting, {len(new)} never counted and {len(again)} to count again; this run "

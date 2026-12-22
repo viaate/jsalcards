@@ -747,6 +747,36 @@ def test_runs_that_count_nothing_are_counted_until_one_counts() -> None:
     )
 
 
+def test_a_run_with_nothing_left_to_count_ends_the_runs_in_a_row() -> None:
+    # Two runs could not read the day they had to count, and then it is on the board no more: the
+    # run after them has nothing to count, so a later run that counts none is the first in a row,
+    # never the third.
+    class Refused(Passes):
+        def read(self, version: str) -> bytes:
+            raise httpx.ConnectError(f"refused {version}")
+
+    said: list[str] = []
+
+    def run(data: bytes | None, days: list[leadtime.Day], hours: int) -> bytes | None:
+        now = _at("2026-12-17T00:00") + timedelta(hours=hours)
+        refused = Refused(_storm_versions())
+        return leadtime.update(data, days, refused, now, clock=_clock(now), say=said.append)
+
+    data, _ = _update(None, [_day()])
+    counted = leadtime.held_of(data)
+    waits = _day(day=date(2026, 12, 16))
+    for hours in (1, 2):
+        data = run(data, [_day(), waits], hours)
+    assert leadtime.held_of(data).stalled_runs == 2
+    data = run(data, [_day()], 3)
+    # The days and the time a day was last counted stay as they were.
+    assert leadtime.held_of(data) == counted
+    assert "how early: no day waits: the 2 runs that counted none are over" in said
+    # Written once: the next run with nothing to count writes nothing.
+    assert run(data, [_day()], 4) is None
+    assert leadtime.held_of(run(data, [_day(), waits], 5)).stalled_runs == 1
+
+
 def test_a_held_planned_break_day_is_dropped_and_never_counted_again() -> None:
     # A file held from before the truth left out planned break days: Dec 15 beside a copy of it
     # dated Dec 18, the first day of the winter break (``calendar.likely_break``).
@@ -762,7 +792,8 @@ def test_a_held_planned_break_day_is_dropped_and_never_counted_again() -> None:
     now = _at("2026-12-21T09:00")
     passes = Passes(_storm_versions())
     # Nothing to count (Dec 15's digest is the same; Dec 18's rows, if any, are not counted):
-    # the file is written without Dec 18, its time and stalled runs as held, nothing read.
+    # the file is written without Dec 18, its time as held and no run in a row left (no day
+    # waits), nothing read.
     after = leadtime.update(
         held,
         [_day(), _day(day=date(2026, 12, 18))],
@@ -774,7 +805,7 @@ def test_a_held_planned_break_day_is_dropped_and_never_counted_again() -> None:
     found = leadtime.held_of(after)
     assert sorted(found.days) == [D15]
     assert found.days[D15] == leadtime.days_of(first)[D15]
-    assert (found.updated_at, found.stalled_runs) == (body["updated_at"], 2)
+    assert (found.updated_at, found.stalled_runs) == (body["updated_at"], 0)
     assert passes.reads == []
     assert "how early: 1 held days dropped: planned break days" in said
     # Then nothing is left to drop or count: nothing is written.
