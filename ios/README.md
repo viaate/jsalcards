@@ -1240,7 +1240,7 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   element (`copy-format.ts:208-220`), so the two later forms are D6's own line in its other
   two states, in its place and type (LEAD-RULINGS R35 (a), accepted; shown to the owner beside
   D6 in the side by side). It stands at the foot of the panel on every page that draws the
-  school, but where the chance leads right under the chance ("Not posted yet" below): the site shows it beside every panel, the owner's answer to
+  school, but where the chance leads right under the chance ("Not posted yet" above): the site shows it beside every panel, the owner's answer to
   question 15 (R28) is that this line shows the screen is current, and R36 draws every part
   real data can reach (until route step 9 it was drawn on D6's own page alone, R35 (b)). With
   no reads (a fixture as it is), no closings file or no viewer's clock there is none. Where it is

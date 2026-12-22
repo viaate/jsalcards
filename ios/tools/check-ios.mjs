@@ -2982,7 +2982,7 @@ const LIVE_FETCHER_CLEAN = [
   '}',
   '',
 ].join('\n');
-/** The clean file that makes the live files' addresses. */
+/** The clean file that makes a school's link and its call (rule core.link). */
 const SCHOOL_LINK_CLEAN = [
   'import Foundation',
   `private let schoolPage = "${SCHOOL_PAGE}"`,
@@ -3011,6 +3011,7 @@ const SCHOOL_LINK_CLEAN = [
   '}',
   '',
 ].join('\n');
+/** The clean file that makes the live files' addresses. */
 const LIVE_ADDRESS_CLEAN = [
   'import Foundation',
   `private let firstLiveRoot = "${LIVE_ROOT}"`,
@@ -3111,9 +3112,9 @@ const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
-/** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
 /** Shell/Shown.swift, with the one share sheet. */
 const SHOWN_CLEAN = 'import SwiftUI\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\n';
+/** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
 const SETTINGS_CLEAN = 'import Foundation\nimport UIKit\nenum PhoneSettings {\n    @MainActor static var page: URL? {\n        URL(string: UIApplication.openSettingsURLString)\n    }\n}\n';
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
 const LOCATION_CLEAN = [
