@@ -326,16 +326,24 @@ struct StatePicture {
     enum Marker {
         case closed
         case unlit
+        /// The chance's, over the chance's rest: 288, the dot at 147 (mySchoolChancePoints).
+        case chance
         /// D2 draws none.
         case none
     }
     let marker: Marker
+    /// Where the panel's ground is read at 75% from the top, in percent across: its middle, or
+    /// its margin (12.1 pt) where a card lies there.
+    var ground: Int = 50
     /// The cards' points, each a percent from the top at 8% across (32.2 pt: inside the card,
     /// left of its text), top to bottom.
     let cards: [Int]
     /// A point inside the first letter's stem of the big word or the line in its place: its
     /// percent from the top at 6% across (24.1 pt), its color by day and at night, and what it is.
     let word: (y: Int, light: Shade, dark: Shade, what: String)
+
+    /// `closedHero`, the big word of a closing (CSS:32, :86), and `closed`, its shape (CSS:30, :84).
+    private static let closedWord = (y: 45, light: Shade(red: 0x0b, green: 0x84, blue: 0xcc), dark: Shade(red: 0x7f, green: 0xd4, blue: 0xff), what: "Closed in closedHero")
 
     static let all: [String: StatePicture] = [
         // D2: the season card at 505 to 577 under the fact line, 475 to 547 with none, and 571 to
@@ -345,12 +353,21 @@ struct StatePicture {
         "early": StatePicture(marker: .none, cards: [69], word: (45, Shade(red: 0x0f, green: 0x7a, blue: 0x49), Shade(red: 0x5a, green: 0xd4, blue: 0x97), "Early in earlyInk")),
         // D3: the line on two lines from 362, the season card at 532 to 604 under the grey line.
         "nothing": StatePicture(marker: .unlit, cards: [65], word: (43, Shade(red: 0x0d, green: 0x0e, blue: 0x12), Shade(red: 0xf4, green: 0xf5, blue: 0xf7), "the line that nothing is posted, in ink")),
+        // D1c: the chance's card at 475 to 565, the season card at 575 to 647.
+        "beside": StatePicture(marker: .closed, cards: [59, 70], word: closedWord),
+        // D4a and D4b: Wednesday's card at 475 to 562, Thursday's, with its late start's line, at
+        // 572 to 677, the season card at 687 to 759.
+        "days": StatePicture(marker: .closed, ground: 3, cards: [59, 70, 82], word: closedWord),
+        // D4c: no card; the shape of the line under the name, 9 round at 20, 386.5.
+        "evening": StatePicture(marker: .chance, cards: [], word: (45, Wanted.markerLight, Wanted.markerDark, "Closed today's shape in closed")),
+        // D4d: the line in closedInk (CSS:31, :85), the season card at 449 to 521.
+        "early-posted": StatePicture(marker: .unlit, cards: [55], word: (43, Shade(red: 0x0a, green: 0x74, blue: 0xb8), Shade(red: 0x7f, green: 0xd4, blue: 0xff), "Closed tomorrow in closedInk")),
     ]
 }
 
 /// The points of a picture of one of those states on the iPhone, <look>-myschool-<variant>: the
 /// panel's ground at 50%, 75% (655.5 pt), the tab points at 94%, the map's ground at 5%, 23%
-/// and the grabber at 50%, 31%, as on the closed screen; the marker's core at 43%, 17% (the map's
+/// and the grabber at 50%, 31% (34% under the chance), as on the closed screen; the marker's core at 43%, 17% (the map's
 /// ground there, and at 50%, 11%, where no marker and no callout is drawn); each card's `fill`;
 /// and the big word's own color.
 func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
@@ -360,9 +377,9 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     let fill = pick(Wanted.fillLight, Wanted.fillDark)
     let grab = pick(Wanted.grabLight, Wanted.grabDark)
     var points = [
-        NamedPoint(x: 50, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere),
+        NamedPoint(x: state.ground, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere),
         NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
-        NamedPoint(x: 50, y: 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 50, y: state.marker == .chance ? 34 : 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
     ]
     for tab in tabs {
         if tab.screen == "myschool" {
@@ -377,10 +394,10 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     case .closed:
         let core = pick(Wanted.markerLight, Wanted.markerDark)
         points.append(NamedPoint(x: 43, y: 17, expect: .near(core, 12), what: "the closed marker's core " + core.hex, judged: placesMeasuredHere))
-    case .unlit:
-        // The same two colors as the chance's core (CSS:231, :237): `ink` by day, white at night.
+    case .unlit, .chance:
+        // One pair of colors (CSS:231, :236-237): `ink` by day, white at night.
         let core = pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark)
-        points.append(NamedPoint(x: 43, y: 17, expect: .near(core, 12), what: "the plain marker's core " + core.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 43, y: 17, expect: .near(core, 12), what: "the plain marker's core, or the chance's " + core.hex, judged: placesMeasuredHere))
     case .none:
         points += [
             NamedPoint(x: 43, y: 17, expect: .near(mapBg, 8), what: "no marker: the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),

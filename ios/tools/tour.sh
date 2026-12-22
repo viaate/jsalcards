@@ -418,6 +418,25 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-nothing" myschool diff -tour.fixture tour-nothing
 done
 status_bar_at "6:55"
+# The other days (route step 12, sheet D's D1c and D4), light and dark, each at its fixture's own
+# time: tomorrow's chance in its card under today's closing, and a closing today with cards for
+# tomorrow and the day after, at 6:55; the evening after a closed day, today's line under the name
+# over tomorrow's chance, at 8:14; and tomorrow's closing posted early, at 1:05; then back at 6:55.
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-beside" myschool diff -tour.fixture tour-beside
+done
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-days" myschool diff -tour.fixture tour-days
+done
+status_bar_at "8:14"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-evening" myschool diff -tour.fixture tour-evening
+done
+status_bar_at "1:05"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-early-posted" myschool diff -tour.fixture tour-early-posted
+done
+status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
 # overlapping, the panel scrolls; its words are the closed screen's. The launch argument is

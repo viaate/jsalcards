@@ -43,8 +43,15 @@ final class MySchoolClockTests: XCTestCase {
             let before: [(Int64, Int64)] = [(12, 7 * 60 + 29), (12, 7 * 60 + 31), (12, 15 * 60 + 29)]
             for (day, minute) in before {
                 let shown = model(base, school: pair.school, viewer: pair.viewer, now: try at(day, minute, offset: pair.offset))
-                XCTAssertEqual(shown.lead, .held(.otherDayOnly), "\(pair.school) Jan \(day) minute \(minute)")
-                XCTAssertEqual(shown.held, [.otherDay(.closed)], "\(pair.school) Jan \(day) minute \(minute)")
+                guard case .other(let other) = shown.lead else {
+                    XCTFail("\(pair.school) Jan \(day) minute \(minute): the other day does not lead")
+                    continue
+                }
+                XCTAssertEqual(other.line.drawnString, "Closed tomorrow", "\(pair.school) Jan \(day) minute \(minute)")
+                XCTAssertEqual(other.day.drawnString, "Wednesday, January 13", "\(pair.school) Jan \(day) minute \(minute)")
+                XCTAssertEqual(shown.callout?.form, .unlit, "\(pair.school) Jan \(day) minute \(minute): nothing lights the school yet")
+                XCTAssertEqual(shown.cards, [], "\(pair.school) Jan \(day) minute \(minute)")
+                XCTAssertEqual(shown.held, [], "\(pair.school) Jan \(day) minute \(minute)")
             }
             let after: [(Int64, Int64, String)] = [
                 (12, 15 * 60 + 30, "Closed tomorrow"),
@@ -66,7 +73,12 @@ final class MySchoolClockTests: XCTestCase {
                 XCTAssertEqual(shown.held, [], "\(pair.school) Jan \(day) minute \(minute)")
             }
             let next = model(base, school: pair.school, viewer: pair.viewer, now: try at(13, 15 * 60 + 30, offset: pair.offset))
-            XCTAssertEqual(next.lead, .held(.otherDayOnly), "\(pair.school): Thursday is the status day at 3:30 PM on the 13th")
+            guard case .other(let past) = next.lead else {
+                XCTFail("\(pair.school): Thursday is the status day at 3:30 PM on the 13th, and Wednesday's closing still leads")
+                continue
+            }
+            XCTAssertEqual(past.line.drawnString, "Closed today", pair.school)
+            XCTAssertEqual(past.day.drawnString, "Wednesday, January 13", pair.school)
             // Nothing changes at 7:30 AM.
             for day: Int64 in [12, 13] {
                 let early = model(base, school: pair.school, viewer: pair.viewer, now: try at(day, 7 * 60 + 29, offset: pair.offset))

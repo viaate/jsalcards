@@ -76,7 +76,7 @@ final class MySchoolReadsTests: XCTestCase {
 
     /// The first reads, the closings file answering first and the predictions file late: the
     /// screen leads with loading until the predictions file's answer, then with the status and
-    /// its update line, and holds the chance beside it.
+    /// its update line, and the chance beside it in its card.
     func testTheClosingsFileFirstAndThePredictionsFileLate() throws {
         let own = try closedInput()
         let closings = try XCTUnwrap(own.closings)
@@ -107,7 +107,9 @@ final class MySchoolReadsTests: XCTestCase {
         }
         XCTAssertEqual(posted.status, .closed)
         XCTAssertEqual(model.update?.drawnString, "Live · 6:50\u{00A0}AM")
-        XCTAssertEqual(model.held, [.otherDayChance, .delay], "Wednesday's chance and its late start, held beside Tuesday's status")
+        XCTAssertEqual(model.held, [])
+        XCTAssertEqual(model.chanceCard?.weekday.drawnString, "Wednesday", "Wednesday's chance in its card under Tuesday's status")
+        XCTAssertEqual(model.chance?.delay?.drawnString, "31% chance of a late start instead")
         XCTAssertEqual(model.header?.name?.drawnString, "Synthetic Middle School B")
     }
 

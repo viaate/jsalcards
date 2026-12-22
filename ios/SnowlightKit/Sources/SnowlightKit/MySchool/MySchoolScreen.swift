@@ -34,14 +34,17 @@
 // What it draws is what leads (route-to-phone LR-5): a posted status (M1's drawing of a closing;
 // from route step 9 a delay, remote learning and an early dismissal, sheet D's D2, with no marker
 // over the map, as it draws none), the line that nothing is posted (step 9, D3:
-// MySchool/NothingBlock.swift), or the chance (route step 6, sheet D's D1 and D1b: ChanceBlock, under the chance's own marker and
+// MySchool/NothingBlock.swift), the other of today and tomorrow where only it is posted (step 12,
+// D4d: MySchool/OtherDayBlock.swift), or the chance (route step 6, sheet D's D1 and D1b: ChanceBlock, under the chance's own marker and
 // chip, with no season card, as the approved chance page draws none, R27 Q2 (b): the model
-// hands none there). A chance beside a status is held, not drawn (D1c waits). From route
+// hands none there). The other days stand in cards under what leads, tomorrow's chance first
+// (step 12, D1c, D4a and D4b), or as lines under the name where the chance leads (D4c:
+// MySchool/DayCards.swift). From route
 // step 8 it also draws the first read on its way and the line that says the data cannot be
 // reached (sheet D's D5: MySchool/FirstRead.swift; no name, no marker, no callout, at the
 // status page's rest), and the update line at the foot of the panel, where D6 draws it, on
-// every page that draws the school. A held lead (only the other day posted, or a day nothing
-// can be said of) shows the plain tab, never a look nobody approved (LR-5 rule 1).
+// every page that draws the school. A held lead (a day nothing can be said of) shows the plain
+// tab, never a look nobody approved (LR-5 rule 1).
 
 import SnowlightCore
 import SwiftUI
@@ -120,6 +123,14 @@ struct MySchoolScreen: View {
         return nil
     }
 
+    /// The other of today and tomorrow where it leads (route step 12), or nil.
+    private var other: MySchoolModel.OtherDay? {
+        if case .other(let shown) = model.lead {
+            return shown
+        }
+        return nil
+    }
+
     /// What the panel says where nothing is posted (route step 9), or nil.
     private var nothing: MySchoolModel.Nothing? {
         if case .nothing(let shown) = model.lead {
@@ -146,20 +157,22 @@ struct MySchoolScreen: View {
         model.lead == MySchoolModel.Lead.loading
     }
 
-    /// True when what leads has a drawing: a posted status, nothing posted, the chance, the
-    /// first read on its way or the line that says the data cannot be reached (LR-5 rule 1).
+    /// True when what leads has a drawing: a posted status, the other day's, nothing posted, the
+    /// chance, the first read on its way or the line that says the data cannot be reached (LR-5
+    /// rule 1).
     private var drawsALead: Bool {
-        posted != nil || nothing != nil || leadingChance != nil || loading || cantReach != nil
+        let status = posted != nil || other != nil || nothing != nil
+        return status || leadingChance != nil || loading || cantReach != nil
     }
 
     /// The school's marker over the map: the closing's, the chance's, or the plain one where
-    /// nothing is posted. A delay, remote learning and an early dismissal have none in the draft
+    /// nothing lights the school (nothing is posted for the map's day). A delay, remote learning and an early dismissal have none in the draft
     /// (sheet D's D2; LEAD-RULINGS R27 Q5).
     private var marker: MySchoolModel.CalloutForm? {
         if let shown = posted {
             return shown.status == StatusKey.closed ? MySchoolModel.CalloutForm.status : nil
         }
-        if nothing != nil {
+        if nothing != nil || other != nil {
             return MySchoolModel.CalloutForm.unlit
         }
         if let chance = leadingChance {
@@ -227,15 +240,20 @@ struct MySchoolScreen: View {
                 if let header = model.header {
                     SchoolHeader(header: header)
                 }
+                ForEach(model.bands.indices, id: \.self) { index in
+                    OtherDayBand(band: model.bands[index])
+                }
                 if let shown = posted {
                     StatusBlock(posted: shown)
+                } else if let shown = other {
+                    OtherDayBlock(other: shown)
                 } else if let shown = nothing {
                     NothingBlock(nothing: shown)
                 } else if let chance = leadingChance {
                     ChanceBlock(chance: chance)
                 }
-                if let season = model.season {
-                    SeasonCard(season: season)
+                if hasCards {
+                    cards
                         .padding(.top, CGFloat(Bands.length(cardGap)))
                 }
                 if let update = model.update {
@@ -246,9 +264,29 @@ struct MySchoolScreen: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    /// The gap above the season card: 17 under the day row, 14 under a grey line below it.
+    /// True where the panel has a card under what leads.
+    private var hasCards: Bool {
+        model.chanceCard != nil || !model.cards.isEmpty || model.season != nil
+    }
+
+    /// The panel's cards, 10 apart (H:37): tomorrow's chance, the other posted days, the season.
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: CGFloat(Bands.length(Band.draftCardToCard))) {
+            if let card = model.chanceCard, let chance = model.chance {
+                OtherChanceCard(card: card, chance: chance)
+            }
+            ForEach(model.cards.indices, id: \.self) { index in
+                OtherDayCard(card: model.cards[index])
+            }
+            if let season = model.season {
+                SeasonCard(season: season)
+            }
+        }
+    }
+
+    /// The gap above the cards: 17 under the day row, 14 under a grey line below it.
     private var cardGap: Band {
-        let underALine = posted?.details != nil || nothing?.wait != nil
+        let underALine = posted?.details != nil || other?.note != nil || other?.details != nil || nothing?.wait != nil
         return underALine ? Band.cardGapAfterDetails : Band.cardGap
     }
 }

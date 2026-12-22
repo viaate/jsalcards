@@ -349,3 +349,67 @@ func goldenStatus(_ status: SchoolStatus) -> GoldenValue {
         .array(status.later.map { GoldenValue.array([.string($0.day), goldenRow($0.row)]) }),
     ])
 }
+
+/// One status line of the site's as the My School model draws it, wherever it does: its tone, its
+/// headline, its late start's or early dismissal's detail, its note, its details and its day.
+struct DrawnLine: Equatable {
+    let tone: String
+    let headline: String
+    let detail: String?
+    /// The note, or for a line under the name (D4c) nil: `rest` holds it with the others.
+    let note: String?
+    let said: String?
+    /// The parts after the headline as one run (D4c), or nil where they are drawn apart.
+    let rest: String?
+}
+
+/// The word of a tone as the site's lines name it.
+func toneWord(_ status: StatusKey) -> String {
+    switch status {
+    case .closed:
+        return "closed"
+    case .delayed:
+        return "delayed"
+    case .remote:
+        return "remote"
+    case .earlyDismissal:
+        return "earlyDismissal"
+    }
+}
+
+/// Every status line the model draws: the big status or the other day that leads, the cards and
+/// the lines under the name. A big status's note is its drawn parts, joined as the site joins them.
+func drawnLines(in model: MySchoolModel) -> [DrawnLine] {
+    var lines: [DrawnLine] = []
+    let joined = { (parts: [ShownText?]) -> String? in SiteFormat.dotted(parts.compactMap { $0 })?.drawnString }
+    switch model.lead {
+    case .posted(let shown):
+        lines.append(DrawnLine(tone: toneWord(shown.status), headline: shown.spoken.drawnString, detail: shown.fact?.drawnString, note: joined([shown.posted]), said: shown.details?.drawnString, rest: nil))
+    case .other(let shown):
+        lines.append(DrawnLine(tone: toneWord(shown.status), headline: shown.line.drawnString, detail: shown.fact?.drawnString, note: joined([shown.note, shown.posted]), said: shown.details?.drawnString, rest: nil))
+    case .chance, .nothing, .loading, .cantReach, .held:
+        break
+    }
+    for card in model.cards {
+        lines.append(DrawnLine(tone: toneWord(card.status), headline: card.line.drawnString, detail: card.fact?.drawnString, note: card.note?.drawnString, said: card.details?.drawnString, rest: nil))
+    }
+    for band in model.bands {
+        lines.append(DrawnLine(tone: toneWord(band.status), headline: band.line.drawnString, detail: nil, note: nil, said: nil, rest: band.rest?.drawnString ?? ""))
+    }
+    return lines
+}
+
+/// Whether a drawn line is the site's: the same tone, headline, detail, note and details, each
+/// whole, or for a line under the name the same said after the dot. `spares` are the parts of a
+/// note the model holds.
+func isTheSites(_ line: DrawnLine, tone: String?, headline: String?, detail: String?, note: String?, said: String?, spares: [String] = []) -> Bool {
+    guard line.tone == tone, line.headline == headline else {
+        return false
+    }
+    if let rest = line.rest {
+        let parts = [detail, note, said].compactMap { $0 }
+        return rest == (parts.isEmpty ? "" : SiteFormat.dot + parts.joined(separator: SiteFormat.dot))
+    }
+    let kept = (note?.components(separatedBy: SiteFormat.dot) ?? []).filter { !spares.contains($0) }.joined(separator: SiteFormat.dot)
+    return line.detail == detail && line.said == said && (line.note ?? "") == kept
+}

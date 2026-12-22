@@ -23,6 +23,11 @@ struct SchoolStatusLine: Equatable {
     let detail: ShownText?
     /// "Confirmed by our team", the reason and when it was posted, with the site's dot.
     let note: ShownText?
+    /// The note's last part alone, "Posted 5:42 AM"; nil where the row has no time, or there is
+    /// no viewer's clock.
+    let posted: ShownText?
+    /// The note without it, "Confirmed by our team · Winter storm"; nil for neither.
+    let remark: ShownText?
     /// The plain details its listings state.
     let said: ShownText?
     /// The day the line is about (YYYY-MM-DD), where the site names one.
@@ -124,14 +129,20 @@ enum SchoolLines {
         if let named = reason {
             notes.append(named)
         }
-        if let posted = row.announcedAt, let viewer = zone {
-            notes.append(try SiteFormat.posted(posted, zone: viewer, now: now))
+        let remark = SiteFormat.dotted(notes)
+        var told: ShownText?
+        if let at = row.announcedAt, let viewer = zone {
+            let posted = try SiteFormat.posted(at, zone: viewer, now: now)
+            told = posted
+            notes.append(posted)
         }
         return SchoolStatusLine(
             tone: row.status,
             headline: which == PostedDay.today ? words.today : words.tomorrow,
             detail: detail,
             note: SiteFormat.dotted(notes),
+            posted: told,
+            remark: remark,
             said: DetailsWords.said(row.details),
             day: date,
             reason: reason,
@@ -147,6 +158,8 @@ enum SchoolLines {
             headline: line.headline,
             detail: line.detail,
             note: line.note,
+            posted: line.posted,
+            remark: line.remark,
             said: line.said,
             day: line.day,
             reason: line.reason,
@@ -187,6 +200,8 @@ enum SchoolLines {
                 headline: headline,
                 detail: line.detail,
                 note: line.note,
+                posted: line.posted,
+                remark: line.remark,
                 said: line.said,
                 day: line.day,
                 reason: line.reason,

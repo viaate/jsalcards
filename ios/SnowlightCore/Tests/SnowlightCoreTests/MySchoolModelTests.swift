@@ -8,8 +8,9 @@ import XCTest
 ///       title, the record's shown name, or an app format of the case's own inputs, and nothing
 ///       else;
 ///   (2) the callout's chip and the big status are the school's light on the site's map;
-///   (3) the drawn status and the held parts are exactly the site's lines, and nothing is said
-///       of the day only where it cannot be told;
+///   (3) the lines drawn (the big status or the other day that leads, and the cards of the other
+///       days) are exactly the site's, each once and whole but for the parts of a note that are
+///       held, and nothing is said of the day only where it cannot be told;
 ///   (4) where the site's panel has no line for today or tomorrow, the model says that nothing
 ///       is posted (route step 9), and draws no status;
 ///   (5) the season card and the district line take the form the lead ruled.
@@ -89,22 +90,6 @@ final class MySchoolModelTests: XCTestCase {
         }
     }
 
-    /// A tone as the site's lines name it.
-    private func tone(_ text: String?) -> StatusKey? {
-        switch text {
-        case "closed":
-            return .closed
-        case "delayed":
-            return .delayed
-        case "remote":
-            return .remote
-        case "earlyDismissal":
-            return .earlyDismissal
-        default:
-            return nil
-        }
-    }
-
     /// The site's season line cut at its key: the key and the rest after its joiner.
     private func cutSeason(_ line: String) -> (key: String, rest: String)? {
         let key = "This school year"
@@ -135,6 +120,8 @@ final class MySchoolModelTests: XCTestCase {
         let tourStamp = try XCTUnwrap(stamps["tour-closed"], "the tour's closings have no stamp.")
         let differences = Differences()
         var posted = 0
+        var others = 0
+        var cards = 0
         var nothings = 0
         var unsaid = 0
         var drawnSeasons = 0
@@ -202,6 +189,9 @@ final class MySchoolModelTests: XCTestCase {
                     }
                 }
                 if let note = line[3].text {
+                    // A card draws the note whole, the other blocks its parts.
+                    allowed.insert(note)
+                    allowed.insert(note.components(separatedBy: SiteFormat.dot).dropLast().joined(separator: SiteFormat.dot))
                     for part in note.components(separatedBy: SiteFormat.dot) {
                         allowed.insert(part)
                     }
@@ -214,6 +204,15 @@ final class MySchoolModelTests: XCTestCase {
             }
             for status in [ClosingStatus.closed, .delayed, .remote, .earlyDismissal] {
                 allowed.insert(SiteWords.status(status).drawnString)
+            }
+            // The other days' keys and day line, by their own days.
+            for card in model.cards {
+                allowed.insert(card.weekday.drawnString)
+            }
+            for near in [schoolToday(now, zone), schoolToday(now, zone).flatMap { siteNextDay($0) }] {
+                if case .other = model.lead, let day = near, let line = try? AppFormat.dayLine(day) {
+                    allowed.insert(line.drawnString)
+                }
             }
             for tab in [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings] {
                 allowed.insert(tab.drawnString)
@@ -252,10 +251,17 @@ final class MySchoolModelTests: XCTestCase {
             }
 
             // (2) The chip and the big status are the map's light.
-            if let callout = model.callout, case .nothing = model.lead {
-                // D3: nothing lights the school, so the name stands with no chip.
+            var unlit = false
+            switch model.lead {
+            case .nothing, .other:
+                unlit = true
+            case .posted, .chance, .loading, .cantReach, .held:
+                break
+            }
+            if let callout = model.callout, unlit {
+                // D3, D4d: nothing lights the school, so the name stands with no chip.
                 if light != nil || callout.chip != nil || callout.form != .unlit || callout.name != model.header?.name {
-                    differences.note("\(here): nothing posted, and the callout is \(callout), the map's light \(String(describing: light))")
+                    differences.note("\(here): nothing lights the school, and the callout is \(callout), the map's light \(String(describing: light))")
                 }
             } else if let callout = model.callout {
                 if light == nil || callout.chip?.drawnString != light.map({ SiteWords.status(status(of: $0)).drawnString }) {
@@ -271,46 +277,21 @@ final class MySchoolModelTests: XCTestCase {
                 differences.note("\(here): the map lights the school and there is no callout")
             }
 
-            // (3) The drawn status and the held parts are exactly the site's lines.
-            var mine: [String] = []
-            var heroLine: [GoldenValue]?
+            // (3) The lines drawn are exactly the site's.
             switch model.lead {
             case .posted(let shown):
                 posted += 1
                 if shown.status != light {
                     differences.note("\(here): the posted status is not the map's light")
                 }
-                mine.append("\(shown.status) today-or-tomorrow")
-                heroLine = siteLines.compactMap { $0.entries }.first { $0.count == 7 && $0[6] == .bool(false) && $0[1].text == shown.spoken.drawnString }
-                if let line = heroLine {
-                    // The hero's note parts: confirmed, reason, posted, in the site's order.
-                    let parts = line[3].text?.components(separatedBy: SiteFormat.dot) ?? []
-                    var expected: [String] = []
-                    if model.held.contains(.confirmed) {
-                        expected.append(SiteWords.detailConfirmed.drawnString)
-                    }
-                    let reasons = parts.filter { $0 != SiteWords.detailConfirmed.drawnString && $0.hasPrefix(SiteWords.detailPosted.drawnString + " ") == false }
-                    if model.held.contains(.reason) {
-                        expected.append(contentsOf: reasons)
-                    }
-                    if let at = shown.posted {
-                        expected.append(at.drawnString)
-                    }
-                    if parts != expected || (reasons.isEmpty == false) != model.held.contains(.reason) {
-                        differences.note("\(here): the note \(parts), the app's parts \(expected)")
-                    }
-                    if line[4].text != shown.details?.drawnString || tone(line[0].text) != shown.status || line[2].text != shown.fact?.drawnString {
-                        differences.note("\(here): the posted status's details, fact or tone differ from the site's line")
-                    }
-                } else {
-                    differences.note("\(here): the posted status is no line of the site's")
-                }
                 if shown.day.drawnString != siteDay.flatMap({ try? AppFormat.dayLine($0).drawnString }) {
                     differences.note("\(here): the posted day is not the map's day")
                 }
-            case .held(.otherDayOnly):
-                if siteLines.isEmpty {
-                    differences.note("\(here): only the other day, where the site has no line")
+            case .other(let shown):
+                others += 1
+                // The day of the line: the school's today or tomorrow, never the map's day.
+                if light != nil || shown.day.drawnString == siteDay.flatMap({ try? AppFormat.dayLine($0).drawnString }) {
+                    differences.note("\(here): the other day leads, \(shown), on a day of its own that is the map's")
                 }
             case .nothing(let shown):
                 nothings += 1
@@ -334,35 +315,38 @@ final class MySchoolModelTests: XCTestCase {
             case .chance:
                 differences.note("\(here): a chance leads, with no predictions file")
             }
-            if model.chance != nil {
+            if model.chance != nil || model.chanceCard != nil || !model.bands.isEmpty {
                 differences.note("\(here): a chance, with no predictions file")
             }
-            for part in model.held {
-                switch part {
-                case .otherDay(let status):
-                    mine.append("\(status) today-or-tomorrow")
-                case .laterDay(let status):
-                    mine.append("\(status) later")
-                case .reason, .confirmed, .campus, .name:
-                    break
-                case .otherDayChance:
-                    differences.note("\(here): a chance held, with no predictions file")
-                case .delay:
-                    differences.note("\(here): a late start held, with no predictions file")
-                case .season:
-                    differences.note("\(here): the season card held, with no predictions file")
+            if model.held.contains(.season) {
+                differences.note("\(here): the season card held, with no predictions file")
+            }
+            // The parts of the big status's note that are held: "Confirmed by our team" and the reason.
+            var spares: [String] = []
+            if case .posted(let shown) = model.lead, let own = siteLines.compactMap({ $0.entries }).first(where: { $0.count == 7 && $0[1].text == shown.spoken.drawnString }) {
+                let parts = own[3].text?.components(separatedBy: SiteFormat.dot) ?? []
+                spares = parts.filter { $0 != shown.posted?.drawnString }
+                let confirmed = spares.contains(SiteWords.detailConfirmed.drawnString)
+                if model.held.contains(.confirmed) != confirmed || model.held.contains(.reason) != (spares.count > (confirmed ? 1 : 0)) {
+                    differences.note("\(here): the note \(parts), the held parts \(model.held)")
                 }
             }
-            var theirs: [String] = []
+            var mine = drawnLines(in: model)
             for entry in siteLines {
-                guard let line = entry.entries, line.count == 7, let status = tone(line[0].text) else {
+                guard let line = entry.entries, line.count == 7 else {
                     continue
                 }
-                theirs.append("\(status) " + (line[6] == .bool(true) ? "later" : "today-or-tomorrow"))
+                let own = model.posted?.spoken.drawnString == line[1].text
+                if let at = mine.firstIndex(where: { isTheSites($0, tone: line[0].text, headline: line[1].text, detail: line[2].text, note: line[3].text, said: line[4].text, spares: own ? spares : []) }) {
+                    mine.remove(at: at)
+                } else {
+                    differences.note("\(here): the site's line \(line) is not drawn")
+                }
             }
-            if mine.sorted() != theirs.sorted() {
-                differences.note("\(here): the app's lines \(mine), the site's \(theirs)")
+            if !mine.isEmpty {
+                differences.note("\(here): lines the site does not have: \(mine)")
             }
+            cards += model.cards.count
 
             // (4) Nothing drawn where the site's panel has no line; a season card exactly where it has one.
             if siteLines.isEmpty, case .posted = model.lead {
@@ -407,6 +391,8 @@ final class MySchoolModelTests: XCTestCase {
         }
         differences.report("school-view, the My School model")
         XCTAssertGreaterThan(posted, 100, "the model draws a posted status in many cases")
+        XCTAssertGreaterThan(others, 100, "the other day leads in many cases")
+        XCTAssertGreaterThan(cards, 100, "the other days have cards in many cases")
         XCTAssertGreaterThan(nothings, 100, "the model says that nothing is posted in many cases")
         XCTAssertGreaterThan(unsaid, 0, "a day that cannot be told is somewhere")
         XCTAssertGreaterThan(drawnSeasons, 100, "the model draws the draft's season form in many cases")

@@ -16,7 +16,9 @@
 // 8) are sheet D's D5 and D6 (d5-loading-light.html "D5", d5-cant-reach-light.html "D5R",
 // d6-live-light.html "D6"), which copy the approved closed page. The other statuses and nothing
 // posted (route step 9) are its D2 and D3 (d2-delayed-light.html "D2", alt-d3-balanced-light.html
-// "D3"), which copy it too. The draft's full content heights are summed from those
+// "D3"), which copy it too, and the other days (step 12) its D1c and D4
+// (d1c-closed-with-chance-card-light.html, the approved page's own card; d4a-today-and-tomorrow-light.html
+// "D4", d4c-evening-after-closed-light.html "D4C"). The draft's full content heights are summed from those
 // lines by the build spec's bands.mjs (bands.out). Only what M1 draws is here: the parts
 // the build spec leaves out (the map picture, the snowfall, the weather, the crests, the
 // share button, the chance card, the season strip) bring their lengths when they are
@@ -211,6 +213,47 @@ public enum Band: Equatable, Hashable, Sendable, CaseIterable {
     /// The line that nothing is posted, in the big word's place: its line box. CSS:272 .title
     /// { font: 700 34px/40px }, D3:96.
     case nothingLine
+
+    // The other days' cards and lines (route step 12, sheet D's D1c and D4).
+
+    /// The gap between a card's key and the mark before it. H:39 .mod .k { gap: 6px }.
+    case keyGap
+    /// The mark before a card's key: a status's shape, or the chance's pie. H:40 .mod .k i { width: 13px; height: 13px }.
+    case keyMark
+    /// The gap above a card's line, or its number, under the key. H:43 .wed { margin-top: 6px }; D4:74 .other.
+    case cardLineGap
+    /// A card's line's line box. H:47, D4:75 font: 600 17px/21px.
+    case cardLine
+    /// The line box of the grey lines under it. H:48, D4:76 font: 400 14px/18px.
+    case cardNoteLine
+    /// The chance's number in a card: its line box. H:44 .wed .n { font: 700 44px/42px }.
+    case cardNumberLine
+    /// Its sign's line box. H:45 font: 700 22px/22px.
+    case cardPercentLine
+    /// The sign's top below the number's line box's top. H:45 margin: 2px 0 0 2px.
+    case cardPercentTop
+    /// The gap between the number and its sign. H:45.
+    case cardPercentGap
+    /// The gap between the number and the words beside it. H:46 .wed .l { margin-left: 12px }.
+    case cardTextGap
+    /// How far the words' foot sits above the number's. H:46 padding-bottom: 3px.
+    case cardTextBottom
+    /// The line of another day under the school's name: its line box. D4C:53 .today { font: 600 14px/18px }.
+    case bandLine
+    /// The gap between its mark and its words. D4C:53 gap: 6px.
+    case bandGap
+    /// Its mark. D4C:54 .today i { width: 9px; height: 9px }.
+    case bandMark
+    /// The box a status's shape is drawn in. JS:102 S('0 0 12 12', ...)
+    case shapeBox
+    /// A closing's shape in it: a disc, across. JS:102 circle r="5".
+    case shapeDot
+    /// A delay's, and an early dismissal's: a ring, across the middle of its stroke. JS:103, :105 circle r="4.1".
+    case shapeRing
+    /// The ring's stroke. JS:103, :105 stroke-width="1.9".
+    case shapeRingStroke
+    /// Remote learning's: a diamond, from point to point. JS:104 M6 .8 11.2 6 6 11.2.8 6z.
+    case shapeDiamond
 
     // Where the panel rests (build spec 2.0 and 2.7; RD-11 as ruled).
 
@@ -424,6 +467,44 @@ public enum Bands {
             return 25 // D2:78 font: 600 20px/25px
         case .nothingLine:
             return 40 // CSS:272 .title { font: 700 34px/40px }; D3:96 <div class="title">
+        case .keyGap:
+            return 6 // H:39 .mod .k { gap: 6px }
+        case .keyMark:
+            return 13 // H:40 .mod .k i { width: 13px; height: 13px }
+        case .cardLineGap:
+            return 6 // H:43 .wed { margin-top: 6px }; D4:74 .other
+        case .cardLine:
+            return 21 // H:47, D4:75 font: 600 17px/21px
+        case .cardNoteLine:
+            return 18 // H:48, D4:76 font: 400 14px/18px
+        case .cardNumberLine:
+            return 42 // H:44 .wed .n { font: 700 44px/42px }
+        case .cardPercentLine:
+            return 22 // H:45 font: 700 22px/22px
+        case .cardPercentTop:
+            return 2 // H:45 margin: 2px 0 0 2px
+        case .cardPercentGap:
+            return 2 // H:45
+        case .cardTextGap:
+            return 12 // H:46 .wed .l { margin-left: 12px }
+        case .cardTextBottom:
+            return 3 // H:46 padding-bottom: 3px
+        case .bandLine:
+            return 18 // D4C:53 .today { font: 600 14px/18px }
+        case .bandGap:
+            return 6 // D4C:53 gap: 6px
+        case .bandMark:
+            return 9 // D4C:54 .today i { width: 9px; height: 9px }
+        case .shapeBox:
+            return 12 // JS:102 S('0 0 12 12', ...)
+        case .shapeDot:
+            return 10 // JS:102 circle r="5"
+        case .shapeRing:
+            return 8.2 // JS:103, :105 circle r="4.1"
+        case .shapeRingStroke:
+            return 1.9 // JS:103, :105 stroke-width="1.9"
+        case .shapeDiamond:
+            return 10.4 // JS:104 M6 .8 11.2 6 6 11.2.8 6z
         case .draftChanceCard:
             return 166 // bands.out chance: 166
         case .draftSeasonCard:

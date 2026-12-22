@@ -55,6 +55,16 @@ enum AppFormat {
         return joined([AppWords.since, AppWords.space, day])
     }
 
+    /// What a status line says of itself after its headline, on the headline's own line, as the
+    /// draft's saved-school row writes it (map-light.html:59, " · Posted 5:42 AM"): the dot, then
+    /// each part with the site's dot between them; nil for no part.
+    static func trailing(_ parts: [ShownText]) -> ShownText? {
+        guard let said = SiteFormat.dotted(parts) else {
+            return nil
+        }
+        return joined([AppWords.dot, said])
+    }
+
     /// Pieces of words, one after the other.
     private static func joined(_ pieces: [ShownText]) -> ShownText {
         var characters = String()

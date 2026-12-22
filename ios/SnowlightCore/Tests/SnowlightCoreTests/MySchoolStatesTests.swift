@@ -7,8 +7,8 @@ import XCTest
 /// that draw them, each at its own moment and over a sweep of two days, and changed copies of the
 /// one with nothing posted, for the line that says when the next chance shows. For each case:
 ///   (1) the school's zone, its map day and its light are the site's;
-///   (2) every part of every site line (its headline, its fact, its note's parts and its
-///       details) is drawn once, by the big status or by a held part, and nothing else is;
+///   (2) every site line is drawn once, whole (its headline, its fact, its note and its
+///       details), by what leads, by a card or by a line under the name, and nothing else is;
 ///   (3) the chance is the site's; the line of the next chance is drawn exactly where the site
 ///       gives it, and only where nothing is posted.
 /// And each fixture's words, as the picture tour's words files hold them.
@@ -58,25 +58,15 @@ final class MySchoolStatesTests: XCTestCase {
         )
     }
 
-    /// The word of a tone as the site's lines name it.
-    private func tone(_ status: StatusKey) -> String {
-        switch status {
-        case .closed:
-            return "closed"
-        case .delayed:
-            return "delayed"
-        case .remote:
-            return "remote"
-        case .earlyDismissal:
-            return "earlyDismissal"
-        }
-    }
-
     func testEveryCaseAsTheSite() throws {
         let read = try family()
         let differences = Differences()
         var waits = 0
         var facts = 0
+        var others = 0
+        var cards = 0
+        var bands = 0
+        var chanceCards = 0
         for (variant, now, number) in read.cases {
             differences.compared()
             let here = "\(variant) at \(now)"
@@ -100,49 +90,63 @@ final class MySchoolStatesTests: XCTestCase {
                 differences.note("\(here): the site's light \(answer[6]), the app's \(String(describing: light))")
             }
 
-            // (2) The lines.
-            var theirs: [String] = []
+            // (2) The lines: each of the site's drawn once, whole, and nothing else.
+            var mine = drawnLines(in: model)
             for entry in siteLines {
                 // [tone, headline, detail, note, said, day, dated]
-                guard let line = entry.entries, line.count == 7, let lineTone = line[0].text else {
+                guard let line = entry.entries, line.count == 7 else {
                     differences.note("\(here): a site line this test cannot read")
                     continue
                 }
-                theirs.append("\(lineTone) \(line[6] == .bool(true) ? "later" : "near")")
+                if let at = mine.firstIndex(where: { isTheSites($0, tone: line[0].text, headline: line[1].text, detail: line[2].text, note: line[3].text, said: line[4].text) }) {
+                    mine.remove(at: at)
+                } else {
+                    differences.note("\(here): the site's line \(line) is not drawn")
+                }
             }
-            var mine: [String] = []
+            if !mine.isEmpty {
+                differences.note("\(here): lines the site does not have: \(mine)")
+            }
+            if !model.bands.isEmpty, model.lead != .chance || !model.cards.isEmpty {
+                differences.note("\(here): lines under the name where the chance does not lead, or beside cards")
+            }
             if case .posted(let shown) = model.lead {
-                mine.append("\(tone(shown.status)) near")
-                let own = siteLines.compactMap { $0.entries }.first { $0.count == 7 && $0[1].text == shown.spoken.drawnString }
-                if own?[2].text != shown.fact?.drawnString || own?[4].text != shown.details?.drawnString || own?[5].text != answer[5].text {
-                    differences.note("\(here): the big status \(shown), the site's line \(String(describing: own))")
+                if shown.day.drawnString != answer[5].text.flatMap({ try? AppFormat.dayLine($0).drawnString }) {
+                    differences.note("\(here): the big status is for \(shown.day.drawnString), the map's day is \(answer[5])")
                 }
                 if shown.fact != nil {
                     facts += 1
                 }
-                let note = [shown.posted?.drawnString].compactMap { $0 }.joined(separator: SiteFormat.dot)
-                if own?[3].text != note {
-                    differences.note("\(here): the big status's note '\(note)', the site's \(String(describing: own?[3]))")
+            }
+            if case .other(let shown) = model.lead {
+                others += 1
+                let day = siteLines.compactMap { $0.entries }.first { $0.count == 7 && $0[1].text == shown.line.drawnString }?[5].text
+                if light != nil || shown.day.drawnString != day.flatMap({ try? AppFormat.dayLine($0).drawnString }) {
+                    differences.note("\(here): the other day leads as \(shown), its own day \(String(describing: day)), the map's light \(String(describing: light))")
                 }
             }
-            for part in model.held {
-                switch part {
-                case .otherDay(let status):
-                    mine.append("\(tone(status)) near")
-                case .laterDay(let status):
-                    mine.append("\(tone(status)) later")
-                case .reason, .confirmed, .campus, .name, .otherDayChance, .delay, .season:
-                    break
+            for card in model.cards {
+                let day = siteLines.compactMap { $0.entries }.first { $0.count == 7 && $0[1].text == card.line.drawnString }?[5].text
+                if card.weekday.drawnString != day.flatMap({ try? SiteFormat.weekday($0).drawnString }) {
+                    differences.note("\(here): the card of \(String(describing: day)) is keyed \(card.weekday.drawnString)")
                 }
             }
-            if mine.sorted() != theirs.sorted() {
-                differences.note("\(here): the app's lines \(mine), the site's \(theirs)")
-            }
+            cards += model.cards.count
+            bands += model.bands.count
 
             // (3) The chance, and the line of the next one.
             let chance: GoldenValue = model.chance.map { .array([.string($0.day), .string($0.number.drawnString), .string($0.meaning.drawnString), golden($0.delay?.drawnString)]) } ?? .null
             if chance != answer[2] {
                 differences.note("\(here): the site's chance \(answer[2]), the app's \(chance)")
+            }
+            // A chance leads, or stands in its card, keyed by its weekday (D1c).
+            if let shown = model.chance, model.lead != .chance {
+                chanceCards += 1
+                if model.chanceCard?.weekday.drawnString != (try? SiteFormat.weekday(shown.day).drawnString) || model.chanceCard?.line != SiteWords.chanceNoSchool {
+                    differences.note("\(here): the chance's card is \(String(describing: model.chanceCard))")
+                }
+            } else if model.chanceCard != nil {
+                differences.note("\(here): a chance's card with no chance beside a status")
             }
             var wait: ShownText?
             if case .nothing(let shown) = model.lead {
@@ -164,6 +168,10 @@ final class MySchoolStatesTests: XCTestCase {
         differences.report("school-states, the My School model")
         XCTAssertGreaterThanOrEqual(waits, 8, "the line of the next chance is drawn in many cases")
         XCTAssertGreaterThan(facts, 0, "a late start's fact is drawn somewhere")
+        XCTAssertGreaterThan(others, 0, "the other day leads somewhere (D4d)")
+        XCTAssertGreaterThan(cards, 0, "another day has a card somewhere (D4a, D4b)")
+        XCTAssertGreaterThan(bands, 0, "another day has a line under the name somewhere (D4c)")
+        XCTAssertGreaterThan(chanceCards, 0, "a chance stands in its card somewhere (D1c)")
     }
 
     private func words(_ name: String) throws -> [String] {
@@ -183,5 +191,14 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertEqual(try words("tour-remote"), tabs + [school, "Remote", district, school, "Remote", "Tuesday, January 12", "Posted 6:05\u{00A0}AM", "Remote learning today"] + season)
         XCTAssertEqual(try words("tour-early"), tabs + [school, "Early dismissal", district, school, "Early dismissal", "Dismissal at 12:30\u{00A0}PM · 2 hours early", "Tuesday, January 12", "Posted 9:48\u{00A0}AM", "Early dismissal today"] + season)
         XCTAssertEqual(try words("tour-nothing"), tabs + [school, district, school, "No closing or delay on file", "Saturday, January 16", "The next chance of no school shows here the day before the day it is for."] + season)
+    }
+
+    /// Step 12's fixtures (sheet D's D1c and D4), word for word.
+    func testStepTwelvesFixturesWords() throws {
+        let closed = tabs + [school, "Closed", district, school, "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today"]
+        XCTAssertEqual(try words("tour-beside"), closed + ["41", "%", "Chance of no school Wednesday", "23% chance of a late start instead", "41%", "Wednesday", "Chance of no school"] + season)
+        XCTAssertEqual(try words("tour-days"), closed + ["Wednesday", "Closed tomorrow", "Posted 6:02\u{00A0}AM", "Thursday", "Delayed start Thu, Jan 14", "2-hour delay · Starts at 10:00\u{00A0}AM", "Winter storm · Posted 6:02\u{00A0}AM"] + season)
+        XCTAssertEqual(try words("tour-evening"), tabs + [school, "64%", district, school, "Closed today", " · Posted 5:42\u{00A0}AM", "64", "%", "Chance of no school Wednesday", "64%"])
+        XCTAssertEqual(try words("tour-early-posted"), tabs + [school, district, school, "Closed tomorrow", "Wednesday, January 13", "Posted 12:58\u{00A0}PM"] + season)
     }
 }

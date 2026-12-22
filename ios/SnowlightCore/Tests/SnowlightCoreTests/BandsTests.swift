@@ -13,7 +13,8 @@ final class BandsTests: XCTestCase {
     /// html/d1-chance-light.html and d1b-chance-delay-light.html, DUOC
     /// duo/html/closed-chance-light.html; route step 8: D5, D5R and D6 sheet D's
     /// html/d5-loading-light.html, d5-cant-reach-light.html and d6-live-light.html; route step 9:
-    /// D2 and D3 sheet D's html/d2-delayed-light.html and alt-d3-balanced-light.html).
+    /// D2 and D3 sheet D's html/d2-delayed-light.html and alt-d3-balanced-light.html; step 12: D4
+    /// and D4C its html/d4a-today-and-tomorrow-light.html and d4c-evening-after-closed-light.html).
     private let written: [(Band, Double)] = [
         (.topFade, 90), // CSS:219 .mapfade { height: 90px; }
         (.markerCore, 16), // CSS:226 .mk .core { width: 16px; height: 16px; }
@@ -98,6 +99,25 @@ final class BandsTests: XCTestCase {
         (.factGap, 5), // D2:78 .fact { margin-top: 5px; }
         (.factLine, 25), // D2:78 font: 600 20px/25px
         (.nothingLine, 40), // CSS:272 .title { font: 700 34px/40px; }, D3:96
+        (.keyGap, 6), // H:39 .mod .k { gap: 6px }
+        (.keyMark, 13), // H:40 .mod .k i { width: 13px; height: 13px }
+        (.cardLineGap, 6), // H:43 .wed { margin-top: 6px }; D4:74 .other
+        (.cardLine, 21), // H:47, D4:75 font: 600 17px/21px
+        (.cardNoteLine, 18), // H:48, D4:76 font: 400 14px/18px
+        (.cardNumberLine, 42), // H:44 .wed .n { font: 700 44px/42px }
+        (.cardPercentLine, 22), // H:45 font: 700 22px/22px
+        (.cardPercentTop, 2), // H:45 margin: 2px 0 0 2px
+        (.cardPercentGap, 2), // H:45
+        (.cardTextGap, 12), // H:46 .wed .l { margin-left: 12px }
+        (.cardTextBottom, 3), // H:46 padding-bottom: 3px
+        (.bandLine, 18), // D4C:53 .today { font: 600 14px/18px }
+        (.bandGap, 6), // D4C:53 gap: 6px
+        (.bandMark, 9), // D4C:54 .today i { width: 9px; height: 9px }
+        (.shapeBox, 12), // JS:102 S('0 0 12 12', ...)
+        (.shapeDot, 10), // JS:102 circle r="5"
+        (.shapeRing, 8.2), // JS:103, :105 circle r="4.1"
+        (.shapeRingStroke, 1.9), // JS:103, :105 stroke-width="1.9"
+        (.shapeDiamond, 10.4), // JS:104 M6 .8 11.2 6 6 11.2.8 6z
         (.draftChanceCard, 166), // bands.out chance: 166
         (.draftSeasonCard, 126), // bands.out season: 126
         (.draftCardToCard, 10), // H:37 .mod + .mod { margin-top: 10px; }
@@ -119,7 +139,7 @@ final class BandsTests: XCTestCase {
 
     func testEveryBandIsInTheWrittenTableOnce() {
         XCTAssertEqual(written.map { $0.0 }, Band.allCases)
-        XCTAssertEqual(written.count, 100)
+        XCTAssertEqual(written.count, 119)
     }
 
     func testEveryLengthIsTheDrafts() {
@@ -201,6 +221,33 @@ final class BandsTests: XCTestCase {
         let wait = day + sum([.dayLine, .detailsGap])
         XCTAssertEqual(wait, 478)
         XCTAssertEqual(wait + 2 * Bands.length(.detailsLine) + Bands.length(.cardGapAfterDetails), 532)
+    }
+
+    /// The other days (route step 12) land where sheet D's D1c and D4 draw them, as above: under
+    /// "Closed" the first card's top 475, its key 488 to 503, its line 509 to 530 and a grey line
+    /// to 548, its foot 562, the next card 10 under it at 572; the chance's card, its number 509 to
+    /// 551 and its foot 565; under the name where the chance leads, the line 382 to 400 and the
+    /// number 448 to 516; "Closed tomorrow" 362 to 402, its day 407 and the season card 449.
+    func testTheOtherDaysLandWhereSheetDDrawsThem() {
+        let sum = { (bands: [Band]) -> Double in bands.map { Bands.length($0) }.reduce(0, +) }
+        let word = 260 + sum([.contentTop, .topRow, .nameGap, .nameLine, .heroGap])
+        let card = word + sum([.statusLine, .dayGap, .dayLine, .cardGap])
+        XCTAssertEqual(card, 475)
+        let line = card + sum([.cardTop, .keyLine, .cardLineGap])
+        XCTAssertEqual(line, 509)
+        let foot = line + sum([.cardLine, .cardNoteLine, .cardBottom])
+        XCTAssertEqual(foot, 562)
+        XCTAssertEqual(foot + Bands.length(.draftCardToCard), 572)
+        XCTAssertEqual(line + sum([.cardNumberLine, .cardBottom]), 565)
+        // The words beside the number, with a late start under them, are as high as the number.
+        XCTAssertEqual(sum([.cardLine, .cardNoteLine, .cardTextBottom]), Bands.length(.cardNumberLine))
+        let name = 288 + sum([.contentTop, .topRow, .nameGap, .nameLine])
+        XCTAssertEqual(name, 382)
+        XCTAssertEqual(name + Bands.length(.bandLine), 400)
+        XCTAssertEqual(name + sum([.bandLine, .chanceHeroGap, .chancePillRow, .chanceNumberGap]), 448)
+        let day = word + sum([.nothingLine, .dayGap])
+        XCTAssertEqual(day, 407)
+        XCTAssertEqual(day + sum([.dayLine, .cardGap]), 449)
     }
 
     /// The first read and the update line (route step 8) land where sheet D's D5 and D6 draw

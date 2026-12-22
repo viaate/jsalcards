@@ -49,6 +49,10 @@
 // (500 12/15, whose letter-spacing the draft's renderer computes as the page's -0.41, which
 // the `font` shorthand does not reset), moved as the card's key moved (12 points: CSS 0.6,
 // measured 0.61), the measured style of its size. Both wait for the first macos-26 pictures.
+//
+// The five styles of the other days' cards and lines (route step 12, sheet D's D1c and D4) take
+// a measured style's value where size, weight and CSS agree, and else its move, until a macos-26
+// run's pictures fit them.
 
 import SwiftUI
 import UIKit
@@ -109,6 +113,20 @@ enum TypeStyle {
     /// page's, inherited), line box 15 (D6:74).
     case updateLine
 
+    // My School's other days (route step 12): sheet D's D1c and D4.
+
+    /// The line of another day under the school's name: 14 points, semibold, CSS tracking -0.15,
+    /// line box 18 (D4C:53).
+    case dayBand
+    /// A card's line: 17 points, semibold, CSS tracking -0.41, line box 21 (H:47, D4:75).
+    case cardLine
+    /// The grey lines under it: 14 points, regular, CSS tracking -0.15, line box 18 (H:48, D4:76).
+    case cardNote
+    /// The chance's number in a card: 44 points, bold, CSS tracking -1.4, line box 42 (H:44).
+    case cardNumber
+    /// Its sign: 22 points, bold, CSS tracking -0.3, line box 22 (H:45).
+    case cardPercent
+
     var size: CGFloat {
         switch self {
         case .titlePage:
@@ -145,6 +163,16 @@ enum TypeStyle {
             return 34 // CSS:272 font: 700 34px/40px
         case .updateLine:
             return 12 // D6:74 font: 500 12px/15px
+        case .dayBand:
+            return 14 // D4C:53 font: 600 14px/18px
+        case .cardLine:
+            return 17 // H:47 font: 600 17px/21px
+        case .cardNote:
+            return 14 // H:48 font: 400 14px/18px
+        case .cardNumber:
+            return 44 // H:44 font: 700 44px/42px
+        case .cardPercent:
+            return 22 // H:45 font: 700 22px/22px
         }
     }
 
@@ -166,6 +194,16 @@ enum TypeStyle {
             return .heavy // HC:16 font-weight 800
         case .updateLine:
             return .medium // D6:74 font-weight 500
+        case .dayBand:
+            return .semibold // D4C:53 font: 600 14px/18px
+        case .cardLine:
+            return .semibold // H:47 font: 600 17px/21px
+        case .cardNote:
+            return .regular // H:48 font: 400 14px/18px
+        case .cardNumber:
+            return .bold // H:44 font: 700 44px/42px
+        case .cardPercent:
+            return .bold // H:45 font: 700 22px/22px
         }
     }
 
@@ -207,6 +245,16 @@ enum TypeStyle {
             return -0.71 // estimated, not fitted (the school's name's move, -0.26, the nearest measured bold style); CSS -0.45 (CSS:272)
         case .updateLine:
             return -0.40 // estimated, not fitted (the card key's move, +0.01, the measured style of its size); CSS -0.41 (D6:74, the page's, inherited)
+        case .dayBand:
+            return 0.00 // estimated, not fitted (the callout name's move, which takes the CSS's own value off, at 15 semibold); CSS -0.15 (D4C:53)
+        case .cardLine:
+            return 0.04 // the counts' measured value, the same size, weight and CSS value; CSS -0.41 (H:47)
+        case .cardNote:
+            return 0.05 // estimated, not fitted (the grey line's measured 0.05, at 15 regular); CSS -0.15 (H:48)
+        case .cardNumber:
+            return -1.77 // estimated, not fitted (the big sign's move, -0.37 at 36 bold); CSS -1.4 (H:44)
+        case .cardPercent:
+            return -0.56 // the school's name's measured value, the same size, weight and CSS value; CSS -0.3 (H:45)
         }
     }
 
@@ -235,6 +283,16 @@ enum TypeStyle {
             return .headline
         case .chip:
             return .footnote
+        case .dayBand:
+            return .footnote
+        case .cardLine:
+            return .headline
+        case .cardNote:
+            return .footnote
+        case .cardNumber:
+            return .largeTitle
+        case .cardPercent:
+            return .largeTitle
         }
     }
 
@@ -266,6 +324,16 @@ enum TypeStyle {
             return 40 // CSS:272
         case .updateLine:
             return 15 // D6:74
+        case .dayBand:
+            return 18 // D4C:53 font: 600 14px/18px
+        case .cardLine:
+            return 21 // H:47 font: 600 17px/21px
+        case .cardNote:
+            return 18 // H:48 font: 400 14px/18px
+        case .cardNumber:
+            return 42 // H:44 font: 700 44px/42px
+        case .cardPercent:
+            return 22 // H:45 font: 700 22px/22px
         }
     }
 

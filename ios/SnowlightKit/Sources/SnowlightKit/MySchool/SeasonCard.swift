@@ -28,8 +28,6 @@ import SwiftUI
 struct SeasonCard: View {
     let season: MySchoolModel.Season
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ShownLabel(key)
@@ -43,14 +41,7 @@ struct SeasonCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CGFloat(Bands.length(Band.countsGap)))
         }
-        .padding(.top, CGFloat(Bands.length(Band.cardTop)))
-        .padding(.horizontal, CGFloat(Bands.length(Band.cardSide)))
-        .padding(.bottom, CGFloat(Bands.length(Band.cardBottom)))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            CardGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light)
-        }
-        .accessibilityElement(children: .combine)
+        .modifier(PanelCard())
     }
 
     private var key: ShownText {
@@ -70,6 +61,24 @@ struct SeasonCard: View {
         case .site(_, let rest):
             return rest.text
         }
+    }
+}
+
+/// A card of the panel (H:36): its padding, its ground across the column, and its words read as
+/// one element. The season card's, and the other days' (MySchool/DayCards.swift).
+struct PanelCard: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, CGFloat(Bands.length(Band.cardTop)))
+            .padding(.horizontal, CGFloat(Bands.length(Band.cardSide)))
+            .padding(.bottom, CGFloat(Bands.length(Band.cardBottom)))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                CardGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light)
+            }
+            .accessibilityElement(children: .combine)
     }
 }
 
