@@ -21,6 +21,7 @@
   } from './competitor';
   import { adminLiveFetch } from './live-read';
   import TrialSection from './CompetitorTrial.svelte';
+  import FairBoard from './FairBoard.svelte';
   import ZipDays from './CompetitorZipDays.svelte';
 
   interface Props {
@@ -91,6 +92,9 @@
   {:else if board === null}
     <p class="muted">{copy.unread}</p>
   {:else}
+    {#if board.fair !== null}
+      <FairBoard fair={board.fair} />
+    {/if}
     <div class="controls">
       <div class="segments" role="group" aria-label={copy.set}>
         {#each BOARDS as name (name)}

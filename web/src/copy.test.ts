@@ -3130,6 +3130,14 @@ describe('account copy (src/copy-account.ts)', () => {
       accountFormat.ahead('B'),
       accountFormat.lower('C'),
       accountFormat.winsOf8(5),
+      // The fair board: what it rests on, and whose days it holds.
+      accountFormat.rightOf(69, 107),
+      accountFormat.better('C'),
+      accountFormat.fairStorms(1, 0, 3, 8),
+      accountFormat.fairStorms(4, 2, 3, 8),
+      accountFormat.fairChanged('2026-12-22', 0, 5),
+      accountFormat.fairChanged('2026-12-22', 1, 5),
+      accountFormat.fairChanged('2026-12-22', 1_204, 2_000),
     ];
     expect(allProblems(shown)).toEqual([]);
     expect(accountFormat.ahead('B')).toBe('B ahead');

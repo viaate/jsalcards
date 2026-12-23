@@ -1,0 +1,564 @@
+"""The fair board: A, B and C on districts chosen before the day, beside the present boards
+(docs/competitor.md, "The fair board").
+
+The present boards take a closing or a delay whenever a list shows one, but an open day only of a
+district the map has shown on two or more days (:func:`truth.carried`). So their days are chosen
+by how they ended: nearly every closing is in and nearly every quiet day is out, and a side gains
+by saying higher chances. This board chooses the districts first and reads what they did after.
+
+**The choice** (:data:`CHOICES`, ``fair``). A district is in on a day, at both issues, when one of
+these was already true before the day: a station's list carried it in past seasons
+(``audiences.json.gz``, built before the winter; a list known to go unread that day does not count,
+:data:`UNREAD_LISTS`), or the map showed one of its eligible schools on a finished day before it
+in the same school year. Nothing shown on the day itself or later brings a district in, and the
+same test holds for a closing, a delay and an open day alike.
+
+**What it did** is the boards' own truth (:func:`truth.outcomes`) with two differences: every
+district may read as open, not only a carried one, and one reads as open only when at most a tenth
+of its schools showed any status **at any time** that day, so a district whose lines went dark is
+unknown (or closed, where the truth keeps the last status), never open.
+
+**Two more choices** are scored beside it as a check, and the present board's own on the same kind
+of rows: ``lists`` (the past lists alone), ``every`` (every district, a quiet one read as open) and
+``board`` (every closing and delay, and the open days of carried districts).
+
+**Two sets of rows**, one row a district and issue, weighted by its eligible schools: ``trial``
+(the districts a C file holds: A, B and C on the same rows) and ``winter`` (every district with
+winter weather either side could see, a winter alert on our side or snow or ice in the forecast at
+one of its ZIP codes, whatever it did: A and B). B is the school-weighted mean over the district's
+ZIP codes.
+
+The scoreboard's ``fair`` key holds the scores and, under ``days``, each finished day's sums by
+region, from which every number is made: no district, school or ZIP code. A day that no longer
+reads by index (after a directory deploy) keeps the sums it had. Report only: no rule reads it.
+"""
+
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+import numpy.typing as npt
+
+from snowlight.competitor import formula, score, trial_score, truth
+from snowlight.competitor.pairs import PairFile
+from snowlight.competitor.places import Directory, ZipPlaces
+from snowlight.competitor.trial_issue import CFile
+from snowlight.competitor.truth import Outcome
+from snowlight.predict import live_read
+from snowlight.predict.geography import REGION_OF, state_of_leaid
+from snowlight.schemas.live import DayTimeline
+
+type Floats = npt.NDArray[np.float64]
+type Mask = npt.NDArray[np.bool_]
+type Ints = npt.NDArray[np.int64]
+type Day = dict[str, Any]
+"""One finished day's sums (:func:`day_of`)."""
+
+RULE: Final = 1
+"""The choice's number: sums made by another are never read."""
+CHOICES: Final = ("fair", "lists", "every", "board")
+SETS: Final[Mapping[str, tuple[str, ...]]] = {"trial": ("A", "B", "C"), "winter": ("A", "B")}
+"""Each set of rows and the models scored on it."""
+UNREAD_LISTS: Final[tuple[tuple[str, date, date], ...]] = (
+    ("tegna-", date(2026, 12, 17), date(2026, 12, 22)),
+)
+"""Lists known to have gone unread (the start of their ids, the first day and the last): a
+district no other past list carries is not chosen by them on those days."""
+A_CHANGED: Final = date(2026, 12, 22)
+"""When the chance the site shows on an alert day last changed its starting levels
+(docs/predict.md, "The levels of Dec 22"): days before it score an A no longer shown."""
+MIN_STORMS: Final = 8
+"""No side is named better before this many storms with :data:`CLOSING_STORM` closed
+district-days, the count the trial's rule asks."""
+CLOSING_STORM: Final = 3
+LEVEL: Final = 0.9
+REPS: Final = 2000
+SEED: Final = 20261223
+CALLS: Final = (0.25, 0.5)
+COUNTS: Final = ("rows", "schools", "closed_schools", "days", "closed_days", "delayed")
+"""A region's counts, first in its row: rows, their schools, the schools that closed, the
+district-days (a district once a day), those that closed, and the rows that were delayed."""
+SUMS: Final = ("brier", "log", "chance", "right25", "made25", "right50", "made50")
+"""Then, for each model of the set, its sums: the squared error, the log loss and the chance (each
+times the schools), and the rows called at 25% and at 50% (those that closed, and all)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Districts:
+    """The directory's districts as the choice needs them, by index."""
+
+    weight: Floats
+    """Eligible schools."""
+    region: npt.NDArray[np.str_]
+    """The climate region, empty outside the contiguous states."""
+    schools: list[npt.NDArray[np.int64]]
+    at: Mapping[str, int]
+
+
+def districts_of(directory: Directory) -> Districts:
+    """The districts of ``directory``."""
+    schools = truth.district_schools(directory)
+    states = [state_of_leaid(leaid) for leaid in directory.district_ids]
+    return Districts(
+        weight=np.array([len(s) for s in schools], dtype=np.float64),
+        region=np.array([REGION_OF.get(s, "") if s else "" for s in states], dtype=np.str_),
+        schools=schools,
+        at={leaid: k for k, leaid in enumerate(directory.district_ids)},
+    )
+
+
+# --- the choice ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Lists:
+    """The past seasons' lists: each one's districts, and the school year they were built for."""
+
+    audiences: Mapping[str, frozenset[str]]
+    season: int
+
+    @classmethod
+    def load(cls, path: Path = live_read.AUDIENCES_PATH) -> "Lists":
+        """The committed file.
+
+        Raises:
+            ValueError: it is absent or does not read.
+        """
+        season = live_read.load_audience_season(path)
+        if season is None:
+            raise ValueError(f"{path.name}: absent")
+        return cls(live_read.load_audiences(path), season)
+
+    def carry(self, day: date, at: Mapping[str, int]) -> Mask:
+        """The districts a past list carries, but those only lists unread on ``day`` do."""
+        found = np.zeros(len(at), dtype=bool)
+        for name, leaids in self.audiences.items():
+            if any(name.startswith(p) and a <= day <= b for p, a, b in UNREAD_LISTS):
+                continue
+            found[[at[leaid] for leaid in leaids if leaid in at]] = True
+        return found
+
+
+def shown_before(lit_days: Mapping[date, set[int]], day: date, districts: int) -> Mask:
+    """The districts the map showed on a finished day before ``day``, in its school year
+    (``lit_days``: the finished days' districts, :func:`truth.districts_shown`)."""
+    found = np.zeros(districts, dtype=bool)
+    season = live_read.season_of(day)
+    for earlier, lit in lit_days.items():
+        if season <= earlier < day:
+            found[list(lit)] = True
+    return found
+
+
+def ever_shown(timeline: DayTimeline | None, directory: Directory) -> Floats:
+    """How many of each district's eligible schools showed a status at any time of the day."""
+    count = len(directory.district_ids)
+    if timeline is None:
+        return np.zeros(count)
+    schools = np.array(timeline.schools(), dtype=np.int64)
+    schools = schools[schools < len(directory)]
+    schools = schools[directory.eligible[schools]]
+    return np.bincount(directory.district[schools], minlength=count).astype(np.float64)
+
+
+@dataclass(frozen=True, slots=True)
+class Chosen:
+    """One day's districts: which each choice takes, and what each did."""
+
+    take: Mapping[str, Mask]
+    """Per choice, the districts in it with a known outcome."""
+    closed: Mask
+    delayed: Mask
+
+
+def choose(  # noqa: PLR0913, PLR0917 - the day, what the map showed and what was known before it
+    day: date,
+    shown: Mapping[int, truth.Shown],
+    ever: Floats,
+    places: Districts,
+    past: Mask,
+    earlier: Mask,
+    carried: Mapping[int, date],
+) -> Chosen:
+    """Every choice of ``day`` (``past``: :meth:`Lists.carry`; ``earlier``:
+    :func:`shown_before`; ``carried``: the boards' audience, :func:`truth.carried`)."""
+    count = len(places.weight)
+    anyone = dict.fromkeys(range(count), day)
+    did = truth.outcomes(shown, places.schools, day, anyone)
+    closed, delayed, quiet = (np.zeros(count, dtype=bool) for _ in range(3))
+    for k, outcome in did.items():
+        closed[k] = outcome is Outcome.NO_SCHOOL
+        delayed[k] = outcome is Outcome.DELAYED
+        quiet[k] = outcome is Outcome.OPEN
+    on_board = np.zeros(count, dtype=bool)
+    on_board[[k for k, first in carried.items() if first <= day]] = True
+    dark = ever > truth.OPEN_MAX_SHARE * places.weight
+    known = closed | delayed | (quiet & ~dark)
+    return Chosen(
+        take={
+            "fair": known & (past | earlier),
+            "lists": known & past,
+            "every": known,
+            "board": closed | delayed | (quiet & on_board),
+        },
+        closed=closed,
+        delayed=delayed,
+    )
+
+
+# --- one day's sums ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Chances:
+    """One issue's chances by district (NaN: none)."""
+
+    a: Floats
+    b: Floats
+    c: Floats
+    alert: Mask
+    wintry: Mask
+    """Snow or ice in the forecast at one of the district's ZIP codes."""
+
+
+def chances_of(
+    pair: PairFile, c_file: CFile | None, directory: Directory, zips: ZipPlaces, places: Districts
+) -> Chances:
+    """A, B and C of one issue at every district (C by its LEAID, so a C file of an earlier
+    edition reads too)."""
+    count = len(places.weight)
+    a, c = np.full(count, np.nan), np.full(count, np.nan)
+    alert = np.zeros(count, dtype=bool)
+    a[list(pair.ours.p)] = list(pair.ours.p.values())
+    alert[[k for k, on in pair.ours.alert.items() if on]] = True
+    eligible = np.flatnonzero(directory.eligible)
+    district, zip_of = directory.district[eligible], zips.school_zip[eligible]
+    theirs = formula.chance(pair.theirs.value)[zip_of]
+    on_grid = ~np.isnan(pair.theirs.value[zip_of])
+    schools = np.bincount(district[on_grid], minlength=count)
+    total = np.bincount(district[on_grid], theirs[on_grid], count)
+    b = np.where(schools > 0, total / np.maximum(schools, 1), np.nan)
+    snow = pair.theirs.wintry
+    wintry = (
+        np.zeros(count, dtype=bool)
+        if snow is None
+        else np.bincount(district, snow[zip_of].astype(np.float64), count) > 0
+    )
+    for row in () if c_file is None else c_file.rows:
+        k = places.at.get(row.leaid)
+        if k is not None:
+            c[k] = row.c / 100
+    return Chances(a, b, c, alert, wintry)
+
+
+def _number(value: float) -> float | int:
+    """A sum as stored: to 4 places, an integer where it is one."""
+    found = round(float(value), 4)
+    return int(found) if found.is_integer() else found
+
+
+def sums_of(p: Floats, y: Floats, w: Floats) -> list[float]:
+    """One model's :data:`SUMS` on rows."""
+    q = np.clip(p, score.EPS, 1 - score.EPS)
+    found = [
+        float(np.sum(w * (p - y) ** 2)),
+        float(-np.sum(w * (y * np.log(q) + (1 - y) * np.log(1 - q)))),
+        float(np.sum(w * p)),
+    ]
+    for threshold in CALLS:
+        called = p >= threshold - trial_score.TOL
+        found += [float(np.sum(called * y)), float(np.sum(called))]
+    return found
+
+
+def order_of(p: Floats, y: Floats) -> float:
+    """Over every closed row paired with every row not closed: how many times the closed one had
+    the higher chance, a tie counting half."""
+    up, down = np.sort(p[y > 0.5]), np.sort(p[y <= 0.5])  # noqa: PLR2004 - a 0/1 label
+    under = np.searchsorted(down, up, side="left")
+    over = np.searchsorted(down, up, side="right")
+    return float(np.sum(under + over) / 2)
+
+
+def day_of(day: date, chosen: Chosen, issues: Sequence[Chances], places: Districts) -> Day:
+    """A finished day's sums over its issues: per set and choice, each region's :data:`COUNTS`
+    and each model's :data:`SUMS`; the pairs within an issue and each model's right ones
+    (``order``); and the regions with a winter alert on our side (``alert``), which make the
+    storms."""
+    rows: dict[str, dict[str, dict[str, list[float | int]]]] = {}
+    order: dict[str, dict[str, list[float | int]]] = {}
+    known = (places.weight > 0) & (places.region != "")
+    alert: set[str] = set()
+    for found in issues:
+        alert |= set(places.region[found.alert & known & ~np.isnan(found.a)].tolist())
+    for name, models in SETS.items():
+        for choice in CHOICES:
+            regions: dict[str, Floats] = {}
+            pairs = np.zeros(1 + len(models))
+            seen: dict[str, set[int]] = {}
+            for found in issues:
+                kept = found.alert | found.wintry if name == "winter" else ~np.isnan(found.c)
+                take = np.flatnonzero(
+                    chosen.take[choice] & known & kept & ~np.isnan(found.a) & ~np.isnan(found.b)
+                )
+                if not take.size:
+                    continue
+                y, w = chosen.closed[take].astype(np.float64), places.weight[take]
+                ps = [{"A": found.a, "B": found.b, "C": found.c}[m][take] for m in models]
+                closed = float(np.sum(y))
+                pairs += [closed * (len(y) - closed), *(order_of(p, y) for p in ps)]
+                for region in np.unique(places.region[take]).tolist():
+                    at = places.region[take] == region
+                    seen.setdefault(region, set()).update(take[at].tolist())
+                    counts = [
+                        float(np.sum(at)),
+                        float(np.sum(w[at])),
+                        float(np.sum(w[at] * y[at])),
+                        0.0,
+                        0.0,
+                        float(np.sum(chosen.delayed[take[at]])),
+                    ]
+                    sums = [s for p in ps for s in sums_of(p[at], y[at], w[at])]
+                    regions[region] = regions.get(region, 0.0) + np.array(counts + sums)
+            for region, ks in seen.items():
+                regions[region][3] = len(ks)
+                regions[region][4] = int(np.sum(chosen.closed[list(ks)]))
+            if regions:
+                rows.setdefault(name, {})[choice] = {
+                    r: [_number(v) for v in values] for r, values in sorted(regions.items())
+                }
+                order.setdefault(name, {})[choice] = [_number(v) for v in pairs]
+    return {
+        "day": day.isoformat(),
+        "issues": len(issues),
+        "c_issues": sum(1 for found in issues if not np.all(np.isnan(found.c))),
+        "alert": sorted(alert),
+        "rows": rows,
+        "order": order,
+    }
+
+
+def days_from(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have them
+    pairs: Sequence[PairFile],
+    timelines: Mapping[date, DayTimeline],
+    shown_by_day: Mapping[date, Mapping[int, truth.Shown]],
+    final: frozenset[date],
+    directory: Directory,
+    zips: ZipPlaces,
+    c_files: Mapping[tuple[date, str], CFile],
+    lists: Lists,
+) -> dict[date, Day]:
+    """Every finished day the truth scores with a pair of the directory in use, in the school
+    year the past lists were built for: a later build has seen this winter's lists, so a day of
+    an earlier year is never chosen by it."""
+    places = districts_of(directory)
+    lit = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
+    carried = truth.carried(lit)
+    by_day: dict[date, list[PairFile]] = {}
+    for pair in pairs:
+        if (
+            pair.day in final
+            and truth.scored(pair.day)
+            and live_read.season_of(pair.day).year == lists.season
+            and not directory.edition_of(pair.directory)
+        ):
+            by_day.setdefault(pair.day, []).append(pair)
+    found: dict[date, Day] = {}
+    for day, issues in sorted(by_day.items()):
+        chosen = choose(
+            day,
+            shown_by_day.get(day, {}),
+            ever_shown(timelines.get(day), directory),
+            places,
+            lists.carry(day, places.at),
+            shown_before(lit, day, len(places.weight)),
+            carried,
+        )
+        chances = [
+            chances_of(p, c_files.get((day, p.issue.value)), directory, zips, places)
+            for p in sorted(issues, key=lambda p: p.issue.value)
+        ]
+        found[day] = day_of(day, chosen, chances, places)
+    return found
+
+
+# --- the scores ----------------------------------------------------------------------------------
+
+
+def storms_of(days: Iterable[Mapping[str, Any]]) -> dict[tuple[str, str], str]:
+    """Each region and day with an alert to its storm, ``region:first-day``: days at most one
+    calendar day apart are one storm."""
+    by_region: dict[str, list[str]] = {}
+    for item in sorted(days, key=lambda d: str(d["day"])):
+        for region in item["alert"]:
+            by_region.setdefault(region, []).append(item["day"])
+    found: dict[tuple[str, str], str] = {}
+    for region, dates in by_region.items():
+        first = last = dates[0]
+        for day in dates:
+            if date.fromisoformat(day) - date.fromisoformat(last) > timedelta(days=1):
+                first = day
+            found[(region, day)] = f"{region}:{first}"
+            last = day
+    return found
+
+
+def _r(value: float) -> float:
+    return round(float(value), 5)
+
+
+def scores(
+    days: Sequence[Mapping[str, Any]], name: str, choice: str, storms: Mapping[tuple[str, str], str]
+) -> dict[str, Any]:
+    """One set's scores by one choice over ``days``: the counts, each model's, and the gap in
+    Brier score between each two with its 90% range over whole storms (a region's day with no
+    alert, only snow or ice in the forecast, is a storm of its own)."""
+    models = SETS[name]
+    clusters: dict[str, Floats] = {}
+    order = np.zeros(1 + len(models))
+    n_days = 0
+    for item in days:
+        regions = item["rows"].get(name, {}).get(choice)
+        if not regions:
+            continue
+        n_days += 1
+        order += np.array(item["order"][name][choice], dtype=np.float64)
+        for region, values in regions.items():
+            storm = storms.get((region, item["day"]), f"{region}:{item['day']}:forecast")
+            clusters[storm] = clusters.get(storm, 0.0) + np.array(values, dtype=np.float64)
+    if not clusters:
+        return {"rows": 0}
+    table = np.array([clusters[s] for s in sorted(clusters)])
+    total = dict(zip(COUNTS, table.sum(axis=0), strict=False))
+    schools = total["schools"]
+    closed_in = table[:, COUNTS.index("closed_days")]
+    closing = int(np.sum(closed_in >= CLOSING_STORM))
+    sides: dict[str, dict[str, Any]] = {}
+    errors: dict[str, Floats] = {}
+    for at, model in enumerate(models):
+        part = table[:, len(COUNTS) + at * len(SUMS) :][:, : len(SUMS)]
+        errors[model] = part[:, 0]
+        mine = dict(zip(SUMS, part.sum(axis=0), strict=True))
+        sides[model] = {
+            "brier": _r(mine["brier"] / schools),
+            "log_loss": _r(mine["log"] / schools),
+            "mean": _r(mine["chance"] / schools),
+            "order": None if order[0] <= 0 else _r(order[1 + at] / order[0]),
+            **{k: int(mine[k]) for k in SUMS[3:]},
+        }
+    return {
+        **{k: int(total[k]) for k in COUNTS},
+        "closed_share": _r(total["closed_schools"] / schools),
+        "scored_days": n_days,
+        "storms": len(clusters),
+        "closed_storms": int(np.sum(closed_in > 0)),
+        "closing_storms": closing,
+        "models": sides,
+        "gaps": [
+            gap(one, other, errors, table[:, COUNTS.index("schools")], closing)
+            for one, other in (("A", "B"), ("A", "C"), ("B", "C"))
+            if other in models
+        ],
+    }
+
+
+def gap(
+    one: str, other: str, errors: Mapping[str, Floats], schools: Floats, closing: int
+) -> dict[str, Any]:
+    """``one``'s Brier score less ``other``'s (above 0: ``other`` is better), its range over
+    resampled storms, and the side it names better: none while the range holds 0 or fewer than
+    :data:`MIN_STORMS` storms closed :data:`CLOSING_STORM` district-days."""
+    diff = errors[one] - errors[other]
+    value = float(np.sum(diff) / np.sum(schools))
+    n = len(diff)
+    found: dict[str, Any] = {"of": one, "less": other, "brier": _r(value), "range": None}
+    ahead = None
+    if n > 1:
+        picks = np.random.default_rng(SEED).integers(0, n, size=(REPS, n))
+        drawn = np.sum(diff[picks], axis=1) / np.sum(schools[picks], axis=1)
+        tail = 100 * (1 - LEVEL) / 2
+        low, high = (_r(v) for v in np.percentile(drawn, [tail, 100 - tail]))
+        found["range"] = [low, high]
+        if closing >= MIN_STORMS and (low > 0 or high < 0):
+            ahead = other if low > 0 else one
+    found["ahead"] = ahead
+    return found
+
+
+def merged(held: Mapping[date, Day], new: Mapping[date, Day]) -> list[Day]:
+    """The days, oldest first: one scored this run takes the place of the one held, unless it
+    scores fewer issues, or fewer with C (after a directory deploy, or where a C file did not
+    read this run); one the truth no longer scores is dropped."""
+    found = dict(held)
+    for day, item in new.items():
+        before = held.get(day)
+        if before is None or all(item[k] >= before[k] for k in ("issues", "c_issues")):
+            found[day] = item
+    return [found[day] for day in sorted(found) if truth.scored(day)]
+
+
+def board(days: Sequence[Day]) -> dict[str, Any]:
+    """The scoreboard's ``fair`` key: each set's scores by each choice, the same by the fair one
+    on the days since A last changed, and the days' sums."""
+    storms = storms_of(days)
+    changed = [d for d in days if d["day"] >= A_CHANGED.isoformat()]
+    return {
+        "rule": RULE,
+        "since": days[0]["day"] if days else None,
+        "through": days[-1]["day"] if days else None,
+        "a_changed": A_CHANGED.isoformat(),
+        "min_storms": MIN_STORMS,
+        "closing_storm": CLOSING_STORM,
+        "sets": {
+            name: {choice: scores(days, name, choice, storms) for choice in CHOICES}
+            for name in SETS
+        },
+        "since_change": {name: scores(changed, name, "fair", storms) for name in SETS},
+        "days": list(days),
+    }
+
+
+def held_days(scoreboard: bytes | None) -> dict[date, Day]:
+    """The days' sums the published scoreboard holds: none when there is none, it is from before
+    this board, or its sums are of another rule.
+
+    Raises:
+        ValueError: its ``fair`` key does not read.
+    """
+    if scoreboard is None:
+        return {}
+    try:
+        body = json.loads(scoreboard)
+        fair = body.get("fair")
+        if fair is None or fair["rule"] != RULE:
+            return {}
+        found: dict[date, Day] = {}
+        for item in fair["days"]:
+            for name, choices in item["rows"].items():
+                width = len(COUNTS) + len(SETS[name]) * len(SUMS)
+                for choice, regions in choices.items():
+                    if len(item["order"][name][choice]) != 1 + len(SETS[name]):
+                        raise ValueError("a day's order is of another width")
+                    if any(len(values) != width for values in regions.values()):
+                        raise ValueError("a region's sums are of another width")
+            _ = (int(item["issues"]), int(item["c_issues"]), list(item["alert"]))
+            found[date.fromisoformat(item["day"])] = item
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"the fair board's days do not read ({error!r})") from error
+    return found
+
+
+def summary_line(found: Mapping[str, Any]) -> str:
+    """One line of the run's log: the fair choice's scores where C has one."""
+    scored = found["sets"]["trial"]["fair"]
+    if not scored["rows"]:
+        return "no rows with a trial chance"
+    sides = ", ".join(f"{m} {s['brier']:.3f}" for m, s in scored["models"].items())
+    return (
+        f"{scored['rows']} rows, {scored['closing_storms']} storms with "
+        f"{CLOSING_STORM} or more closed districts: Brier {sides}"
+    )

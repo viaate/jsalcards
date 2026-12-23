@@ -5,8 +5,9 @@
   written to ``v1/competitor/days/<day>-<issue>.json`` and listed in ``v1/competitor/index.json``.
 * ``competitor score``: every pair whose day is over, scored against what the districts did
   (the live host's day timelines), with the archive backtest beside it, into
-  ``v1/competitor/scoreboard.json``, which the admin view's Competitor tab reads, with the
-  leaderboard (:mod:`leaderboard`) and how early each chance rose (:mod:`leadtime`).
+  ``v1/competitor/scoreboard.json``, which the admin view's Competitor tab reads, with the fair
+  board (:mod:`fair`), the leaderboard (:mod:`leaderboard`) and how early each chance rose
+  (:mod:`leadtime`).
 * ``competitor backtest`` (internal): the archive's labeled days, our walk-forward chances
   against the formula on the blend's archived forecasts; writes only aggregate scores.
 * ``competitor calibrate``: each model's calibration (tables, ECE, MCE, intercept and slope,
@@ -36,6 +37,7 @@ import polars as pl
 
 from snowlight.competitor import (
     blend,
+    fair,
     leaderboard,
     leadtime,
     mapping,
@@ -433,10 +435,12 @@ def scoreboard(
     backtest: Mapping[str, Any] | None,
     generated: datetime,
     trial: Mapping[str, Any] | None = None,
+    fair_key: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The published scoreboard: the live board on every closing, the live board on winter
     weather only (:func:`score.winter_only`), the archive backtest's and, with ``trial``, A, B
-    and C on the trial's rows (:mod:`trial_board`)."""
+    and C on the trial's rows (:mod:`trial_board`), and with ``fair_key``, the fair board
+    (:mod:`fair`)."""
     live = score.board(frame)
     winter = score.board(score.winter_only(frame))
     for board in (live, winter):
@@ -452,6 +456,8 @@ def scoreboard(
     }
     if trial is not None:
         found["trial"] = dict(trial)
+    if fair_key is not None:
+        found["fair"] = dict(fair_key)
     return found
 
 
@@ -647,6 +653,43 @@ def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and
         return trial_board.Result(key={"error": repr(error)})
     _out(f"competitor: trial: scored in {time.monotonic() - began:.1f} s")
     return found
+
+
+def fair_board(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have them
+    held: bytes | None,
+    found: Sequence[PairFile],
+    days: LiveDays,
+    directory: Directory,
+    zips: ZipPlaces,
+    trialed: trial_board.Result,
+    lists: Callable[[], fair.Lists] = fair.Lists.load,
+) -> dict[str, Any] | None:
+    """The scoreboard's ``fair`` key (:mod:`fair`) from the same pairs, day timelines and C
+    files as the boards, over the days ``held`` (the published scoreboard) keeps. Any failure is
+    logged and leaves the key as it was held: nothing in it may stop the board, and nothing reads
+    it but the admin view."""
+    try:
+        kept = fair.held_days(held)
+        shown = {day: truth.last_shown(t) for day, t in days.timelines.items() if day in days.final}
+        new = fair.days_from(
+            found, days.timelines, shown, days.final, directory, zips, trialed.c_files, lists()
+        )
+        key = fair.board(fair.merged(kept, new))
+    except Exception as error:  # nothing in the fair board may stop the board
+        _out(f"::warning::competitor: fair board: not scored, left as it was held ({error!r})")
+        return _held_key(held, "fair")
+    _out(f"competitor: fair board: {len(key['days'])} days; {fair.summary_line(key)}")
+    return key
+
+
+def _held_key(held: bytes | None, name: str) -> dict[str, Any] | None:
+    """One key of the published scoreboard as it stands (``None``: there is none)."""
+    try:
+        body = json.loads(held or b"{}")
+    except ValueError:
+        return None
+    found = body.get(name) if isinstance(body, dict) else None
+    return found if isinstance(found, dict) else None
 
 
 def scoreboard_changed(held: bytes | None, board: Mapping[str, Any]) -> bool:
@@ -850,8 +893,9 @@ class PagesStore:
     copy can lag a deploy behind (Pages caches a file up to about 10 minutes), an index read
     stale would drop the pairs of the run before, and a month file read stale would drop the
     rows kept the run before and be written back without them. So are the trial's changing files,
-    the leaderboard (a stale copy would lose the issues the run before added) and the lead-time
-    file (one would lose the days the run before counted)."""
+    the leaderboard (a stale copy would lose the issues the run before added), the lead-time
+    file (one would lose the days the run before counted) and the scoreboard (one would lose the
+    fair board's days of the run before)."""
 
     http: Http
     root: str
@@ -859,7 +903,7 @@ class PagesStore:
 
     def read(self, key: str) -> bytes | None:
         if self.writer is not None and (
-            key in {pairs.INDEX_KEY, leaderboard.KEY, leadtime.KEY}
+            key in {pairs.INDEX_KEY, pairs.SCOREBOARD_KEY, leaderboard.KEY, leadtime.KEY}
             or key.startswith(pairs.KEPT_PREFIX)
             or key in trial_issue.THROUGH_WRITER
         ):
@@ -1046,13 +1090,21 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
         json.loads(args.backtest.read_text(encoding="utf-8")) if args.backtest.is_file() else None
     )
     trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now)
-    files.update(trialed.files)
-    files.update(leaderboard_files(store, frame, fresh_frame, fresh, directory, held, trialed, now))
+    files |= trialed.files | leaderboard_files(
+        store, frame, fresh_frame, fresh, directory, held, trialed, now
+    )
     passes = predictions_history(http, os.environ.get("GITHUB_TOKEN"))
     files.update(leadtime_files(store, passes, fresh_frame, fresh, directory, held, trialed, now))
-    board = scoreboard(frame, backtest, now, trialed.key)
+    published = store.read(pairs.SCOREBOARD_KEY)
+    board = scoreboard(
+        frame,
+        backtest,
+        now,
+        trialed.key,
+        fair_board(published, found, days, directory, zips, trialed),
+    )
     data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
-    if scoreboard_changed(store.read(pairs.SCOREBOARD_KEY), board):
+    if scoreboard_changed(published, board):
         files[pairs.SCOREBOARD_KEY] = data
     else:
         _out("competitor: the scoreboard is unchanged; not written")

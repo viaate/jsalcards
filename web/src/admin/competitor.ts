@@ -7,6 +7,7 @@
 
 import type { DataFiles } from '../data/files';
 import { PUBLISHED_PATHS } from '../types/generated';
+import { fairOf, type Fair } from './fair';
 
 export const SCOREBOARD_PATH = 'competitor/scoreboard.json';
 
@@ -139,6 +140,8 @@ export interface Scoreboard {
   readonly backtest: Board | null;
   /** A, B and C on the trial's rows (docs/competitor.md, "C, the trial"), or null without it. */
   readonly trial: Trial | null;
+  /** The fair board (docs/competitor.md), or null on an older scoreboard. */
+  readonly fair: Fair | null;
 }
 
 /** The scoreboard's three boards. */
@@ -557,6 +560,7 @@ export function parseScoreboard(raw: unknown): Scoreboard | null {
     live_winter: boardOf(raw.live_winter),
     backtest: boardOf(raw.backtest),
     trial: trialOf(raw.trial),
+    fair: fairOf(raw.fair),
   };
 }
 

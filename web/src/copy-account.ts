@@ -413,6 +413,39 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     loading: 'Reading…',
     refresh: 'Refresh',
     scored: 'Scored',
+    /** The fair board (FairBoard.svelte), above the boards it is read against. */
+    fair: {
+      title: 'Who is better: the fair board',
+      legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+      trust:
+        'For who is better, trust this board. The boards below count right, and so does the live leaderboard, but the days they count were picked by how they ended.',
+      why: 'The boards below take every closing and delay a list shows, but an open day only for a district the map has shown on two days or more. So nearly every closing is in, most quiet days are out, and a side that says higher chances looks better there. This board picks the districts before each day: those on a station’s list in past winters, or shown on the map on an earlier day this school year. Then a closing, a delay and a quiet day all count alike.',
+      sets: {
+        trial: 'Every chance on the same rows: the districts with a trial chance',
+        winter:
+          'Since launch, without the trial: the districts with a winter alert or snow or ice in the forecast',
+      },
+      compared: 'Compared',
+      verdict: 'Better',
+      gap: 'Brier gap, the first less the second (below 0: the first scores lower)',
+      range: '90% range over storms',
+      few: 'Too few storms to say',
+      unclear: 'No clear winner',
+      measure: 'Measure',
+      order: 'Closings ranked right within a day',
+      calls25: 'Calls at 25% that closed',
+      calls50: 'Calls at 50% that closed',
+      choice: 'How the districts are picked',
+      choices: {
+        fair: 'This board: a past list, or shown before',
+        lists: 'Past lists only',
+        every: 'Every district, a quiet one read as open',
+        board: 'As the boards below pick them',
+      },
+      limits:
+        'A district picked here that no list showed counts as open. If some of them closed with no list saying so, every side looks too high here, and most of all the side with the highest chances.',
+      rule: 'This board moves no chance and no switch. The trial’s rule was locked before it and still reads days picked the old way.',
+    },
     trial: {
       title: 'The trial beside the chance without it',
       legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
@@ -573,6 +606,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
     intro:
       'Live only: every finished school day since live scoring began, each chance scored on the same rows against what the districts did, by the board’s own truth. Never the past winters or any training rows. It updates on every score run. A: since Dec 22, 2026, a winter advisory day starts at 25%, from 10%, and a storm warning day at 57%, from 45%. Earlier days keep the chance we showed then.',
+    fair: 'These rows take nearly every closing and few of the quiet days, so a side that says higher chances looks better here. For who is better, read the fair board, at the top of the tab beside this one.',
     a: 'A',
     b: 'B',
     c: 'C',
@@ -963,6 +997,28 @@ function scanned(n: number): string {
   return `${format.number(n)} ${n === 1 ? 'username' : 'usernames'} checked`;
 }
 
+/** "69 of 107": the calls that closed, of all made. */
+function rightOf(right: number, made: number): string {
+  return `${format.number(right)} of ${format.number(made)}`;
+}
+
+/** "C is better": only where the fair board names one. */
+function better(name: string): string {
+  return `${name} is better`;
+}
+
+/** What the fair board rests on: its storms with a closing, and how many it needs. */
+function fairStorms(closed: number, closing: number, each: number, need: number): string {
+  const storms = `${format.number(closed)} ${closed === 1 ? 'storm' : 'storms'} with a closing`;
+  return `Rests on ${storms}. In ${format.number(closing)} of them, ${format.number(each)} or more of these districts closed. No side is called better before ${format.number(need)} storms like that.`;
+}
+
+/** How many of the fair board's days score the chance we show now. */
+function fairChanged(changed: string, after: number, days: number): string {
+  const since = after === 0 ? 'None' : format.number(after);
+  return `The chance we show on alert days changed on ${scoredDay(changed)}. ${since} of the ${format.number(days)} days here ${after === 1 || after === 0 ? 'is' : 'are'} from after that, and the earlier ones score the chance we showed then.`;
+}
+
 export const accountFormat = /* @__PURE__ */ deepFreeze({
   joinNumber,
   userTag,
@@ -1006,6 +1062,10 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   districtDays,
   closingsCount,
   noZone,
+  rightOf,
+  better,
+  fairStorms,
+  fairChanged,
 });
 
 export type AccountCopy = typeof accountCopy;

@@ -155,6 +155,7 @@
   <h4 class="title">{copy.title}</h4>
   <p class="letters" data-testid="winning-legend">{copy.legend}</p>
   <p class="muted intro">{copy.intro}</p>
+  <p class="muted intro" data-testid="winning-fair">{copy.fair}</p>
 
   <div class="controls">
     <div class="segments wrap" role="group" aria-label={copy.period}>

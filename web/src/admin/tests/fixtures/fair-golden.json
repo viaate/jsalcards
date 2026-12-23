@@ -1,0 +1,471 @@
+{
+  "rule": 1,
+  "since": "2026-12-14",
+  "through": "2026-12-17",
+  "a_changed": "2026-12-22",
+  "min_storms": 8,
+  "closing_storm": 3,
+  "sets": {
+    "trial": {
+      "fair": {
+        "rows": 272,
+        "schools": 544,
+        "closed_schools": 176,
+        "days": 136,
+        "closed_days": 44,
+        "delayed": 0,
+        "closed_share": 0.32353,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.31512,
+            "log_loss": 0.93795,
+            "mean": 0.50151,
+            "order": 0.53131,
+            "right25": 68,
+            "made25": 207,
+            "right50": 49,
+            "made50": 135
+          },
+          "B": {
+            "brier": 0.32294,
+            "log_loss": 0.96059,
+            "mean": 0.52681,
+            "order": 0.54622,
+            "right25": 70,
+            "made25": 211,
+            "right50": 49,
+            "made50": 145
+          },
+          "C": {
+            "brier": 0.30768,
+            "log_loss": 0.91028,
+            "mean": 0.48643,
+            "order": 0.5415,
+            "right25": 66,
+            "made25": 201,
+            "right50": 46,
+            "made50": 129
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": -0.00782,
+            "range": [-0.03927, 0.02184],
+            "ahead": null
+          },
+          {
+            "of": "A",
+            "less": "C",
+            "brier": 0.00744,
+            "range": [-0.01607, 0.02961],
+            "ahead": null
+          },
+          {
+            "of": "B",
+            "less": "C",
+            "brier": 0.01526,
+            "range": [0.00538, 0.02574],
+            "ahead": null
+          }
+        ]
+      },
+      "lists": {
+        "rows": 240,
+        "schools": 480,
+        "closed_schools": 144,
+        "days": 120,
+        "closed_days": 36,
+        "delayed": 0,
+        "closed_share": 0.3,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.31151,
+            "log_loss": 0.93,
+            "mean": 0.50354,
+            "order": 0.54907,
+            "right25": 56,
+            "made25": 181,
+            "right50": 42,
+            "made50": 119
+          },
+          "B": {
+            "brier": 0.32531,
+            "log_loss": 0.96412,
+            "mean": 0.52904,
+            "order": 0.5431,
+            "right25": 57,
+            "made25": 186,
+            "right50": 41,
+            "made50": 130
+          },
+          "C": {
+            "brier": 0.2989,
+            "log_loss": 0.87386,
+            "mean": 0.477,
+            "order": 0.5504,
+            "right25": 55,
+            "made25": 178,
+            "right50": 36,
+            "made50": 110
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": -0.0138,
+            "range": [-0.03387, 0.00627],
+            "ahead": null
+          },
+          {
+            "of": "A",
+            "less": "C",
+            "brier": 0.01262,
+            "range": [-0.00601, 0.03124],
+            "ahead": null
+          },
+          {
+            "of": "B",
+            "less": "C",
+            "brier": 0.02642,
+            "range": [0.01003, 0.0428],
+            "ahead": null
+          }
+        ]
+      },
+      "every": {
+        "rows": 480,
+        "schools": 960,
+        "closed_schools": 272,
+        "days": 240,
+        "closed_days": 68,
+        "delayed": 0,
+        "closed_share": 0.28333,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.3259,
+            "log_loss": 0.95964,
+            "mean": 0.49862,
+            "order": 0.50779,
+            "right25": 101,
+            "made25": 359,
+            "right50": 74,
+            "made50": 239
+          },
+          "B": {
+            "brier": 0.32106,
+            "log_loss": 0.94544,
+            "mean": 0.49857,
+            "order": 0.52685,
+            "right25": 106,
+            "made25": 362,
+            "right50": 68,
+            "made50": 237
+          },
+          "C": {
+            "brier": 0.31566,
+            "log_loss": 0.93213,
+            "mean": 0.48308,
+            "order": 0.52038,
+            "right25": 98,
+            "made25": 346,
+            "right50": 70,
+            "made50": 232
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": 0.00483,
+            "range": [-0.02513, 0.03479],
+            "ahead": null
+          },
+          {
+            "of": "A",
+            "less": "C",
+            "brier": 0.01024,
+            "range": [-0.00896, 0.02944],
+            "ahead": null
+          },
+          {
+            "of": "B",
+            "less": "C",
+            "brier": 0.00541,
+            "range": [-0.01138, 0.0222],
+            "ahead": null
+          }
+        ]
+      },
+      "board": {
+        "rows": 152,
+        "schools": 304,
+        "closed_schools": 272,
+        "days": 76,
+        "closed_days": 68,
+        "delayed": 0,
+        "closed_share": 0.89474,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.31976,
+            "log_loss": 0.92631,
+            "mean": 0.50395,
+            "order": 0.56801,
+            "right25": 101,
+            "made25": 111,
+            "right50": 74,
+            "made50": 82
+          },
+          "B": {
+            "brier": 0.32172,
+            "log_loss": 0.95919,
+            "mean": 0.51764,
+            "order": 0.44853,
+            "right25": 106,
+            "made25": 120,
+            "right50": 68,
+            "made50": 76
+          },
+          "C": {
+            "brier": 0.33382,
+            "log_loss": 1.00395,
+            "mean": 0.50197,
+            "order": 0.47978,
+            "right25": 98,
+            "made25": 109,
+            "right50": 70,
+            "made50": 79
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": -0.00196,
+            "range": [-0.09651, 0.07984],
+            "ahead": null
+          },
+          {
+            "of": "A",
+            "less": "C",
+            "brier": -0.01405,
+            "range": [-0.0757, 0.03719],
+            "ahead": null
+          },
+          {
+            "of": "B",
+            "less": "C",
+            "brier": -0.0121,
+            "range": [-0.04379, 0.02082],
+            "ahead": null
+          }
+        ]
+      }
+    },
+    "winter": {
+      "fair": {
+        "rows": 272,
+        "schools": 544,
+        "closed_schools": 176,
+        "days": 136,
+        "closed_days": 44,
+        "delayed": 0,
+        "closed_share": 0.32353,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.31512,
+            "log_loss": 0.93795,
+            "mean": 0.50151,
+            "order": 0.53131,
+            "right25": 68,
+            "made25": 207,
+            "right50": 49,
+            "made50": 135
+          },
+          "B": {
+            "brier": 0.32294,
+            "log_loss": 0.96059,
+            "mean": 0.52681,
+            "order": 0.54622,
+            "right25": 70,
+            "made25": 211,
+            "right50": 49,
+            "made50": 145
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": -0.00782,
+            "range": [-0.03927, 0.02184],
+            "ahead": null
+          }
+        ]
+      },
+      "lists": {
+        "rows": 240,
+        "schools": 480,
+        "closed_schools": 144,
+        "days": 120,
+        "closed_days": 36,
+        "delayed": 0,
+        "closed_share": 0.3,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.31151,
+            "log_loss": 0.93,
+            "mean": 0.50354,
+            "order": 0.54907,
+            "right25": 56,
+            "made25": 181,
+            "right50": 42,
+            "made50": 119
+          },
+          "B": {
+            "brier": 0.32531,
+            "log_loss": 0.96412,
+            "mean": 0.52904,
+            "order": 0.5431,
+            "right25": 57,
+            "made25": 186,
+            "right50": 41,
+            "made50": 130
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": -0.0138,
+            "range": [-0.03387, 0.00627],
+            "ahead": null
+          }
+        ]
+      },
+      "every": {
+        "rows": 480,
+        "schools": 960,
+        "closed_schools": 272,
+        "days": 240,
+        "closed_days": 68,
+        "delayed": 0,
+        "closed_share": 0.28333,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.3259,
+            "log_loss": 0.95964,
+            "mean": 0.49862,
+            "order": 0.50779,
+            "right25": 101,
+            "made25": 359,
+            "right50": 74,
+            "made50": 239
+          },
+          "B": {
+            "brier": 0.32106,
+            "log_loss": 0.94544,
+            "mean": 0.49857,
+            "order": 0.52685,
+            "right25": 106,
+            "made25": 362,
+            "right50": 68,
+            "made50": 237
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": 0.00483,
+            "range": [-0.02513, 0.03479],
+            "ahead": null
+          }
+        ]
+      },
+      "board": {
+        "rows": 152,
+        "schools": 304,
+        "closed_schools": 272,
+        "days": 76,
+        "closed_days": 68,
+        "delayed": 0,
+        "closed_share": 0.89474,
+        "scored_days": 4,
+        "storms": 3,
+        "closed_storms": 3,
+        "closing_storms": 3,
+        "models": {
+          "A": {
+            "brier": 0.31976,
+            "log_loss": 0.92631,
+            "mean": 0.50395,
+            "order": 0.56801,
+            "right25": 101,
+            "made25": 111,
+            "right50": 74,
+            "made50": 82
+          },
+          "B": {
+            "brier": 0.32172,
+            "log_loss": 0.95919,
+            "mean": 0.51764,
+            "order": 0.44853,
+            "right25": 106,
+            "made25": 120,
+            "right50": 68,
+            "made50": 76
+          }
+        },
+        "gaps": [
+          {
+            "of": "A",
+            "less": "B",
+            "brier": -0.00196,
+            "range": [-0.09651, 0.07984],
+            "ahead": null
+          }
+        ]
+      }
+    }
+  },
+  "since_change": {
+    "trial": {
+      "rows": 0
+    },
+    "winter": {
+      "rows": 0
+    }
+  },
+  "days": []
+}
