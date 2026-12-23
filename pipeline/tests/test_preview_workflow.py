@@ -415,6 +415,7 @@ def test_the_download_cache_follows_both_pin_files(build_steps: list[Step]) -> N
 
 FETCH_LIVE = "node scripts/fetch-live.mjs"
 SITE_BUILD = 'npx vite build --base="${BASE_PATH}/"'
+POST_BUILD = 'npx vite build --config vite.post.config.ts --base="${BASE_PATH}/"'
 PAGES_CHECK = "the build wrote $got school pages"
 
 
@@ -427,6 +428,8 @@ def test_the_live_files_are_fetched_from_the_page_s_root_just_before_the_build(
     assert lines == [
         f'{FETCH_LIVE} --root "$VITE_SNOWLIGHT_LIVE_ROOT" --out .live',
         SITE_BUILD,
+        # The owner's post page, into the same dist/ after the site's build.
+        POST_BUILD,
     ]
     env = step["env"]
     assert isinstance(env, dict)

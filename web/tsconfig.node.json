@@ -11,6 +11,7 @@
   "include": [
     "vite.config.ts",
     "vite.get.config.ts",
+    "vite.post.config.ts",
     "svelte.config.js",
     "eslint.config.js",
     "tools/**/*.ts"

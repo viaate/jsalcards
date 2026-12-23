@@ -147,6 +147,10 @@ The admin view has six parts:
   pick their new name.
 - **Audit**: every admin action, newest first.
 
+Not in the admin view, and with no log in: `https://snowlightmap.com/post` writes the words, the
+picture and the link for a town, to send by hand (`web/src/post/`, built by
+`web/vite.post.config.ts`). Nothing links to it and it is `noindex`; it shows only public numbers.
+
 ## Usernames and join numbers
 
 - A username is 3 to 20 letters, numbers or underscores, not all numbers, with

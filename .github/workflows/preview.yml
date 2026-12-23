@@ -254,11 +254,14 @@ jobs:
       # The school pages (web/tools/school-pages.ts, docs/school-pages.md) are built with the
       # build from the live files of this moment, fetched first from the same live root the page
       # reads; a file that cannot be had is a warning, and the pages then point to the live map.
+      # Then the owner's post page, /post (web/vite.post.config.ts): a build of its own into the
+      # same dist/, so the map loads nothing of it.
       - if: steps.pages.outcome == 'success'
         working-directory: web
         run: |
           node scripts/fetch-live.mjs --root "$VITE_SNOWLIGHT_LIVE_ROOT" --out .live
           npx vite build --base="${BASE_PATH}/"
+          npx vite build --config vite.post.config.ts --base="${BASE_PATH}/"
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_API_ROOT: ${{ steps.api.outputs.root }}

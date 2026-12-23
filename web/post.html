@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <title>%copy.appName%</title>
+    <link rel="icon" href="/favicon-32.v2.png" type="image/png" sizes="32x32" />
+    <!-- The owner's post page (vite.post.config.ts, src/post/): nothing links to it. -->
+    <style>
+      @font-face {
+        font-family: 'Geist Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url('/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')
+          format('woff2-variations');
+      }
+
+      body {
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .maplibregl-map {
+        overflow: hidden;
+        font: 11px/16px var(--font-sans);
+      }
+
+      .maplibregl-canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+    </style>
+    <link rel="stylesheet" href="/src/styles/global.css" />
+  </head>
+  <body>
+    <div id="post"></div>
+    <script type="module" src="/src/post/main.ts"></script>
+  </body>
+</html>

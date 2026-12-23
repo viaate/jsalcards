@@ -105,6 +105,7 @@ export const COPY_MODULES = [
   'src/copy-flights.ts',
   'src/copy-trips.ts',
   'src/copy-pages.ts',
+  'src/copy-post.ts',
 ];
 
 /** The waitlist page's words (src/copy-waitlist.ts), filled into pages under copy.waitlist. */
@@ -5889,7 +5890,7 @@ function htmlCode(tree) {
 
 const PLACEHOLDER = /%copy\.[A-Za-z0-9_.]+%/gu;
 /** The pages at the web root that Vite builds, filled in from the copy modules. */
-export const PAGES = ['index.html', 'privacy.html', 'get/index.html'];
+export const PAGES = ['index.html', 'privacy.html', 'post.html', 'get/index.html'];
 const MANIFEST_FILE = /(?:\.webmanifest|(?:^|[/\\])manifest\.json)$/u;
 
 /**
