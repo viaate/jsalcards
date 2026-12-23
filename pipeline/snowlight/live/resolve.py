@@ -129,10 +129,27 @@ re-worded on Tuesday to "Closed tomorrow"), and its reading depends on which: it
 left undated (``REWORDED``, :meth:`~snowlight.live.ledger.Ledger.reword`), so it
 lights nothing under this or any later version and only darkens. The same holds when
 the predecessor has no readable derivation under the current version to compare
-with. A row
-whose listing is present under a newer key is **superseded**
-(:attr:`RowResult.superseded`): the source no longer says it, so merge takes no
-status or open signal from it, whatever its successor derives.
+with.
+
+**The last word.** A row that is gone is **superseded** (:attr:`RowResult.superseded`) while
+its listing is present under another key, and after the listing has left the list too when
+another row of the listing was seen later: the last word of a listing stays its last word, so
+an emptied list never brings back the delay a closing replaced, nor a closing the station
+reworded away. The source no longer says it, so merge takes no status or open signal from it,
+whatever its successor derives. One exception: a row keeps the days that every later row of
+its listing **repeats** (:attr:`Derived.repeats`, :func:`_still_said`). A ``REWORDED`` row
+repeats a day when its words, read at their first sighting, give that day the status and the
+length the row they replaced gave it ("Closed tomorrow" on Monday, "Closed today" on Tuesday):
+whichever posting the new words are, the station says the same of that day. They may have been
+put up at any time since the last read without them, so a day they drop when read at one of
+those times is not repeated ("Closed Monday and Tuesday" narrowed on Monday night to "Closed
+today", first read after midnight: :meth:`Resolver._repeats`). Words that move
+the day, change the status or the length, or cannot be read repeat nothing, and nor do words
+that say themselves that they are older than that reading ("Closed today \u00b7 1d":
+:func:`_stated_since`), as no such words date a row whose posting time is unknown. The old row
+keeps its own posting time, so a later word of any source that can be dated still wins over
+it. It keeps the day and the status only: not its plain details, which the new words may take
+back, and its reason only when every later row gives the same one.
 
 The derivation of a row depends only on its key, its ledger entry and the
 ``derived_version`` (digests of the reader's and the matcher's code and tables, of
@@ -636,6 +653,11 @@ class Derived:
     (:func:`~snowlight.live.details.row_details`, codes of
     :data:`~snowlight.schemas.vocab.DETAIL_BY_CODE`). Empty for any other row. They never
     change what it lights."""
+    repeats: tuple[DayClaim, ...] = ()
+    """For a ``REWORDED`` row only: the statuses its words give when read at their first
+    sighting, when the words they replaced gave the same days the same statuses ("Closed
+    tomorrow" on Monday, "Closed today" on Tuesday). They light nothing: they let the row
+    they replaced keep those days (:func:`_still_said`). Empty otherwise."""
 
     def check_codes(self) -> None:
         """Raise unless every string kept is a code (no raw text can be stored).
@@ -651,7 +673,7 @@ class Derived:
             bad.append("match_level")
         if self.source_type is not None and self.source_type not in SOURCE_TYPES:
             bad.append("source_type")
-        for claim in self.claims:
+        for claim in (*self.claims, *self.repeats):
             if claim.kind not in STATUS_KINDS:
                 bad.append("claim.kind")
             if claim.reason is not None and claim.reason not in REASON_BY_LABEL:
@@ -674,10 +696,7 @@ class Derived:
         self.check_codes()
         stored: dict[str, object] = {
             "withheld": None if self.withheld is None else self.withheld.value,
-            "claims": [
-                [c.day.isoformat(), c.kind, c.reason, c.shift_minutes, c.clock_minute, c.ufn]
-                for c in self.claims
-            ],
+            "claims": [_stored_claim(claim) for claim in self.claims],
             "opens": [day.isoformat() for day in self.opens],
             "dissent": None if self.dissent is None else [d.isoformat() for d in self.dissent],
             "targets": [[t.index, t.nces_id, t.level] for t in self.targets],
@@ -698,6 +717,8 @@ class Derived:
         }
         if self.details:
             stored["details"] = list(self.details)
+        if self.repeats:
+            stored["repeats"] = [_stored_claim(claim) for claim in self.repeats]
         return stored
 
     @classmethod
@@ -742,14 +763,28 @@ class Derived:
             stands=tuple(_target(item) for item in _list(body["stands"])),
             reach=tuple(_str(leaid) for leaid in _list(body["reach"])),
             details=tuple(_str(detail) for detail in _list(details)),
+            repeats=tuple(_day_claim(item) for item in _list(body.get("repeats", []))),
         )
         derived.check_codes()
         return derived
 
 
 _DROP_CODES: Final = frozenset(reason.value for reason in Withheld) | {"not_in_directory"}
+_HOUR: Final = timedelta(hours=1)
+_MINUTE: Final = timedelta(minutes=1)
 LEAID_DIGITS: Final = 7
 NCES_DIGITS: Final = 12
+
+
+def _stored_claim(claim: DayClaim) -> list[object]:
+    return [
+        claim.day.isoformat(),
+        claim.kind,
+        claim.reason,
+        claim.shift_minutes,
+        claim.clock_minute,
+        claim.ufn,
+    ]
 
 
 def reach_of(targets: Iterable[Target]) -> tuple[str, ...]:
@@ -893,6 +928,52 @@ def _named_changed(now: Sequence[str], before: Sequence[str]) -> bool:
     return set(now) != set(before)
 
 
+def _said(claims: Iterable[DayClaim]) -> frozenset[DayClaim]:
+    """``claims`` without their reasons: rewording why a school is closed changes no day."""
+    return frozenset(replace(claim, reason=None) for claim in claims)
+
+
+def _still_said(results: Sequence["RowResult"]) -> list["RowResult"]:
+    """``results``, where a superseded row keeps the days every later row of its listing
+    repeats (:attr:`Derived.repeats`): the source still says them, in words that cannot be
+    dated. It keeps its own posting time, so any later dated word of another source still
+    wins. Its plain details are the old words' and go; so does a reason the later rows do
+    not all give."""
+    by_listing: dict[bytes, list[RowResult]] = {}
+    for result in results:
+        by_listing.setdefault(result.row.ident, []).append(result)
+    kept: list[RowResult] = []
+    for result in results:
+        if result.superseded and result.derived.claims:
+            since = [
+                later
+                for later in by_listing[result.row.ident]
+                if later.present or later.row.last_seen > result.row.last_seen
+            ]
+            said = _said(result.derived.claims)
+            for later in since:
+                said &= _said(later.derived.repeats)
+            if said:
+                claims = tuple(
+                    claim
+                    if all(claim in later.derived.repeats for later in since)
+                    else replace(claim, reason=None)
+                    for claim in result.derived.claims
+                    if _said([claim]) <= said
+                )
+                kept.append(
+                    replace(
+                        result,
+                        superseded=False,
+                        derived=replace(result.derived, claims=claims, details=()),
+                        last_word=max(since, key=lambda later: later.row.last_seen).row,
+                    )
+                )
+                continue
+        kept.append(result)
+    return kept
+
+
 @dataclass(frozen=True, slots=True)
 class RowResult:
     """One ledger row and what it gives."""
@@ -902,9 +983,19 @@ class RowResult:
     present: bool
     reused: bool
     superseded: bool = False
-    """Absent, while its listing is present under a newer key: the source no longer says it."""
+    """Absent, while its listing is present under another key or was seen later under one: the
+    source no longer says it. A row that keeps the days the later rows repeat is not one, and
+    its derivation holds only those days (:func:`_still_said`)."""
     version: str = ""
     """The ``derived_version`` the derivation was made under."""
+    last_word: LedgerRow | None = None
+    """For a row kept only because the later rows of its listing repeat it: the last of them."""
+
+    @property
+    def gone_at(self) -> datetime | None:
+        """When its listing left the source's list, ``None`` while it is there: a row kept
+        under new words left when they did, not when they replaced it."""
+        return (self.last_word or self.row).absent_since
 
 
 @dataclass(frozen=True, slots=True)
@@ -1034,7 +1125,11 @@ class Resolver:
         results: list[RowResult] = []
         refused = self._refused(station)
         version_now = self.version_for(station)
-        for found in self.ledger.rows(station.id):
+        held_rows = self.ledger.rows(station.id)
+        last_word: dict[bytes, datetime] = {}
+        for row in held_rows:
+            last_word[row.ident] = max(row.last_seen, last_word.get(row.ident, row.last_seen))
+        for found in held_rows:
             entry = found
             seen = by_key.get(entry.key)
             if refused is not None:
@@ -1063,13 +1158,14 @@ class Resolver:
                 if query not in unmatched:
                     unmatched.append(query)
             here = seen is not None or (carried and entry.absent_since is None and not entry.gone)
-            superseded = not here and entry.ident in listed
+            superseded = not here and (
+                entry.ident in listed or entry.last_seen < last_word[entry.ident]
+            )
             counts["reused" if reused else "derived"] += 1
             counts[f"withheld:{derived.withheld}" if derived.withheld else "kept"] += 1
             if derived.dated_by:
                 counts[f"{derived.dated_by}_dated"] += 1
                 counts[f"self_dated:{_unknown_start(entry.start)}"] += 1
-            counts["superseded"] += superseded
             for reason, number in derived.target_drops.items():
                 counts[f"target:{reason}"] += number
             results.append(
@@ -1082,6 +1178,8 @@ class Resolver:
                     version=version,
                 )
             )
+        results = _still_said(results)
+        counts["superseded"] = sum(result.superseded for result in results)
         return Resolved(
             station.id,
             tuple(results),
@@ -1255,7 +1353,60 @@ class Resolver:
         self.ledger.reword(entry.key)
         counts["successor:reworded"] += 1
         undated = own_entry._replace(lo=None, start=Start.REWORDED, row_stamp=None)
-        return undated, None
+        repeats = () if earlier is None else self._repeats(station, own_entry, seen, earlier)
+        if not repeats:
+            return undated, None
+        counts["successor:repeats"] += 1
+        return undated, replace(self.derive(station, undated, seen), repeats=repeats)
+
+    def _repeats(
+        self, station: Station, entry: LedgerRow, seen: SeenRow, earlier: Derived
+    ) -> tuple[DayClaim, ...]:
+        """The statuses a reworded row's words give when read at their first sighting, when
+        the row it replaced (``earlier``, its derivation) gave each of those days the same
+        status, else none. The old row then keeps those days (:func:`_still_said`),
+        whichever posting this is. Words that say themselves that they were not posted that
+        day ("Closed Thursday \u00b7 1d", "Closed today. Posted Monday") are not read so, and
+        repeat nothing; words that state that day must say the same at every time of it up
+        to the sighting (:func:`_stated_since`).
+
+        The words were put up at any time since ``lo``, the last read without them (none known
+        after 36 hours without a good read), so they are read at each of those times too. A
+        time when they give some of the old row's days keeps only those: "Closed today" for
+        "Closed Monday and Tuesday" may be Monday night's, first read on Tuesday. A time when
+        they cannot be read, or give only other days, repeats nothing: they may have moved
+        the day. The one exception is an evening when they name no day after it ("Closed
+        today" for "Closed tomorrow", put up around midnight): nobody closes a school day
+        that is over."""
+        if entry.lo is None:
+            return ()
+        sighted = self.derive(station, entry._replace(lo=entry.hi), seen)
+        said = _said(sighted.claims)
+        old = _said(earlier.claims or earlier.repeats)
+        if sighted.voters or not said or not said <= old:
+            return ()
+        zones = self._zones(sighted.targets) or ()
+        for moment in samples(entry.lo, entry.hi, zones, self.rules.sample_step):
+            for zone in zones:
+                then = _said(self._reading(seen, moment, zone).claims)
+                if then & old:
+                    said &= then
+                    continue
+                today = moment.astimezone(_zone(zone)).date()
+                if (
+                    not then
+                    or max(claim.day for claim in then) > today
+                    or not self._evening(moment, zone)
+                ):
+                    return ()
+        since = _stated_since(seen, entry, zones)
+        if since is None:
+            return ()
+        if since < entry.hi:
+            whole = self.derive(station, entry._replace(lo=since), seen)
+            if whole.claims != sighted.claims:
+                return ()
+        return tuple(claim for claim in sighted.claims if _said([claim]) <= said)
 
     def _widened(self, entry: LedgerRow, pred: LedgerRow) -> LedgerRow:
         """``entry`` dated from the earliest its predecessor can have been posted (its row
@@ -1933,23 +2084,64 @@ def _posted_before(
         ):
             return False  # "Closed Thursday. Updated Fri 10/30" read Thursday: an earlier week's
         owned: list[date | None] = list(stamps)
-        if entry.row_stamp is not None:
-            owned.append(entry.row_stamp.astimezone(tz).date())
-        elif seen.row_date.strip():
-            try:
-                stamp = posted_stamp(seen.row_date, entry.hi, zone)
-                if stamp is None:
-                    owned.append(board_date(seen.row_date))
-                else:
-                    owned.append(stamp.day if stamp.date_only else stamp.at.astimezone(tz).date())
-            except (ValueError, OverflowError):
-                return False
+        owned.extend(_row_days(seen, entry, zone))
         if any(posted is None or not day - POSTED_WINDOW < posted <= today for posted in owned):
             return False
         page_day = _page_day(seen.page_date, entry.hi, zone) if seen.page_date.strip() else None
         if page_day is not None and page_day <= day - POSTED_WINDOW:
             return False  # the page was last changed a week before: so was the row
     return True
+
+
+def _row_days(seen: SeenRow, entry: LedgerRow, zone: str) -> tuple[date | None, ...]:
+    """The local day a row's own stamp or row date states: none when it has neither,
+    ``None`` in it when what it has cannot be read; never raises."""
+    tz = _zone(zone)
+    if entry.row_stamp is not None:
+        return (entry.row_stamp.astimezone(tz).date(),)
+    if not seen.row_date.strip():
+        return ()
+    try:
+        stamp = posted_stamp(seen.row_date, entry.hi, zone)
+        if stamp is None:
+            return (board_date(seen.row_date),)
+        return (stamp.day if stamp.date_only else stamp.at.astimezone(tz).date(),)
+    except (ValueError, OverflowError):
+        return (None,)
+
+
+def _stated_since(seen: SeenRow, entry: LedgerRow, zones: Sequence[str]) -> datetime | None:
+    """The earliest a row's own words and row date let it have been posted, when they do not
+    contradict a posting on the local day of its first sighting ``hi``: ``hi`` itself when
+    they say nothing of when it was posted, and the start of that day when they do.
+
+    ``None`` when one of them says another day in any zone, or says something it does not
+    give a day for: a posting age that reaches the day before ("1d", "9h" read at 5 AM; an
+    age counts whole hours or minutes, so it may be one longer) or cannot be read, a stamp of
+    another day or with no day ("Updated 9:00 PM"), a row date of another day, or a page last
+    changed a week before (:func:`_page_day`)."""
+    ages = post_ages(seen.text)
+    phrases = len(STAMP_PHRASE.findall(seen.text))
+    since: list[datetime] = []
+    for zone in zones:
+        tz = _zone(zone)
+        now = entry.hi.astimezone(tz)
+        today = now.date()
+        start = datetime.combine(today, time(0), tz).astimezone(UTC)
+        for age in ages:
+            if age is None or entry.hi - age - (_HOUR if age >= _HOUR else _MINUTE) < start:
+                return None
+        if len(stamp_dates(seen.text, today, now, clocked=False)) < phrases:
+            return None
+        stated = (*stamp_dates(seen.text, today, now), *_row_days(seen, entry, zone))
+        if any(day != today for day in stated):
+            return None
+        page_day = _page_day(seen.page_date, entry.hi, zone) if seen.page_date.strip() else None
+        if page_day is not None and page_day <= today - POSTED_WINDOW:
+            return None
+        if ages or stated:
+            since.append(start)
+    return min(since, default=entry.hi)
 
 
 def _page_day(text: str, hi: datetime, zone: str) -> date | None:

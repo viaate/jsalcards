@@ -44,15 +44,19 @@ is recent). For each school and local day:
    a school is never shown with its district's status while its own row says
    something else.
 3. **A vanished row is kept through its day** while its source is held, unless
-   the ``vanish_retracts`` flag is on, it is superseded (its listing is present
-   under a newer row: the source no longer says it, so it gives no status or open
-   signal, only its dissents), or it vanished before its day began in the school's
+   the ``vanish_retracts`` flag is on, it is superseded (another row of its listing is
+   present, or was seen later than it: the source no longer says it, so it gives no
+   status or open signal, only its dissents), or it vanished before its day began in the school's
    zone (``VANISHED_BEFORE_DAY``: "Closed Thursday" taken down on Wednesday, or
    "Closed" for Tuesday posted Monday at 20:00 and taken down at 21:30;
-   ``vanished_before_day`` sets a margin, none by default). A row gone from every
+   ``vanished_before_day`` sets a margin, none by default). So a delay changed to a
+   closing stays the closing when the list then drops it, as a plain closing does. A row
+   replaced by words that cannot be dated but say the same of a day is kept for that day
+   in the same way (:mod:`snowlight.live.resolve`, "The last word"). A row gone from every
    source that carried it within an hour of first sight is logged
    (:attr:`Merged.fast_vanishes`), and so is every status lit only by vanished rows
-   (:attr:`Merged.held_vanishes`), so the soak can count both for the owner's
+   (:attr:`Merged.held_vanishes`; one whose listing is still on a list in new words is
+   marked :attr:`HeldVanish.reworded` and counted apart), so the soak can count both for the owner's
    ``vanish_retracts`` decision.
 4. **Until further notice** (F14): a status the reader marks open-ended also covers
    the school days after its first, up to the school's local today and three
@@ -189,13 +193,16 @@ class FastVanish:
 
 @dataclass(frozen=True, slots=True)
 class HeldVanish:
-    """A status lit only by rows their sources took down (kept through its day)."""
+    """A status lit only by rows their sources took down or reworded (kept through its day)."""
 
     school: int
     day: date
     sources: tuple[str, ...]
     gone_at: datetime
-    """When the last of them vanished."""
+    """When the last of them vanished (or was reworded)."""
+    reworded: bool = False
+    """Whether a source still lists it, in new words that repeat it: nothing vanished, so it
+    says nothing of ``vanish_retracts``. Only the emergency stop's release takes it as gone."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -463,18 +470,21 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         closings.append(closing)
         provenance.append(_provenance(closing, winner, top, announced_by, generated_at))
         if not any(item.result.present for item in top):
-            gone = [at for item in top if (at := item.result.row.absent_since) is not None]
+            results = [item.result for item in top]
+            gone = [at for r in results if (at := r.gone_at or r.row.absent_since) is not None]
             kept_vanished.append(
                 HeldVanish(
                     school=school,
                     day=day,
                     sources=tuple(sorted({item.source_id for item in top})),
                     gone_at=max(gone, default=latest),
+                    reworded=any(r.last_word is not None and r.gone_at is None for r in results),
                 )
             )
     counts["closings"] = len(closings)
     counts["opens"] = len(opens)
-    counts["held_vanishes"] = len(kept_vanished)
+    counts["held_reworded"] = sum(vanish.reworded for vanish in kept_vanished)
+    counts["held_vanishes"] = len(kept_vanished) - counts["held_reworded"]
     return Merged(
         closings=tuple(closings),
         opens=tuple(opens),
@@ -510,7 +520,7 @@ def _order(item: Item) -> tuple[str, bytes]:
 def _fast_vanish(school: int, day: date, claims: Sequence[Item], rules: Rules) -> FastVanish | None:
     if not claims or any(item.result.present for item in claims):
         return None
-    gone = [item.result.row.absent_since for item in claims]
+    gone = [item.result.gone_at for item in claims]
     if any(at is None for at in gone):
         return None
     first = min(item.posted_hi for item in claims)

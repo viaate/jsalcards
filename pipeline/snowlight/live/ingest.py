@@ -970,7 +970,7 @@ def health(  # noqa: PLR0913 - one pass's parts
         "opens": len(merged.opens),
         "breakers": list[JSONValue](merged.breakers),
         "fast_vanishes": len(merged.fast_vanishes),
-        "held_vanishes": len(merged.held_vanishes),
+        "held_vanishes": sum(not vanish.reworded for vanish in merged.held_vanishes),
         "edition": edition,
         "gate": report.to_json(),
     }
