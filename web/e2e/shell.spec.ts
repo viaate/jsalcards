@@ -1214,12 +1214,16 @@ test.describe('handover to the WebGL map', () => {
     test.setTimeout(240_000);
     const workflow = readFileSync(path.join(WEB, '../.github/workflows/preview.yml'), 'utf8');
     // The step runs the live files' fetch for the school pages first (docs/school-pages.md), then
-    // this build, and its env follows the build line.
-    expect(workflow).toContain('\n          npx vite build --base="${BASE_PATH}/"\n        env:\n');
+    // this build, then the owner's post page's (vite.post.config.ts, into the same dist/), and
+    // its env follows that line.
+    const builds =
+      '\n          npx vite build --base="${BASE_PATH}/"\n' +
+      '          npx vite build --config vite.post.config.ts --base="${BASE_PATH}/"\n';
+    expect(workflow).toContain(`${builds}        env:\n`);
     // The build step's settings, as that workflow writes them: every VITE_ one it gives the
     // build is given to this one, so a setting added there, or a default given to one, is
     // built with here too or fails here.
-    const step = (workflow.split('npx vite build --base="${BASE_PATH}/"\n')[1] ?? '').split('\n');
+    const step = (workflow.split(builds)[1] ?? '').split('\n');
     const indent = (line: string): number => line.length - line.trimStart().length;
     const envAt = step.findIndex((line) => line.trim() === 'env:');
     expect(envAt, "the build step's env").toBe(0);
