@@ -127,11 +127,14 @@ final class MapTapTests: XCTestCase {
         XCTAssertFalse(second.isSelected)
 
         let top: CGFloat = home.frame.minY
+        let foot: CGFloat = add.frame.maxY
         button("Lower the panel", in: app).tap()
         let raise = button("Raise the panel", in: app)
         expect(raise, "a tap on the grabber lets the sheet down")
-        comes("under where its first row was, with its title alone over the tab bar") {
-            raise.frame.minY > top && !second.isHittable
+        // Where the last row ended, the sheet's own color begins, over every row. That color is no element, so
+        // whether a row under it can be tapped says nothing here: its place does.
+        comes("under where its first row was, with its title alone over where the last row ended") {
+            raise.frame.minY > top && home.frame.minY > foot - 1
         }
         raise.tap()
         expect(button("Lower the panel", in: app), "and another brings it back")
