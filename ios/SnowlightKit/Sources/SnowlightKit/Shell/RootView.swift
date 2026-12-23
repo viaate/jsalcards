@@ -330,7 +330,8 @@ public struct RootView: View {
             predictions: live.predictions,
             season: live.season,
             record: live.record,
-            settled: live.settled
+            settled: live.settled,
+            chanceIsOver: live.chanceIsOver
         )
     }
 

@@ -296,9 +296,9 @@ final class KeptRunTests: XCTestCase {
         return fixtures.bytes(["schema_version": 1, "generated_at": at, "directory": edition, "days": days])
     }
 
-    /// The school shown closed on a day, and no other.
-    private func closed(_ day: String) -> LiveRunTests.Object {
-        return ["day": day, "gaps": [1], "statuses": [0], "announced": [5], "reasons": [NSNull()], "shifts": [Any](), "clocks": [Any]()]
+    /// The school shown closed on a day, or the one at another place in the directory, and no other.
+    private func closed(_ day: String, _ place: Int = 1) -> LiveRunTests.Object {
+        return ["day": day, "gaps": [place], "statuses": [0], "announced": [5], "reasons": [NSNull()], "shifts": [Any](), "clocks": [Any]()]
     }
 
     /// What each step of a world shows, as `watch` tells it.
@@ -743,6 +743,38 @@ final class KeptRunTests: XCTestCase {
         }
     }
 
+    /// A launch with the phone's clock two hours ahead, then the clock right again: the copy is as none until the network
+    /// answers, and then its chance is as old as its file, not as that clock said. So it is by the word that the
+    /// file has not changed and by the same file sent again, for My School and for the other schools.
+    func testACopyHadByAClockThatWasAhead() throws {
+        for isUnchanged in [true, false] {
+            let phone = LiveRunTests.Phone()
+            try chanceLaunch(phone, later: 2 * 3_600_000).run(until: 1_000)
+            let world = try chanceLaunch(phone, later: 60_000)
+            if isUnchanged {
+                for name in ["closings", "predictions", "season"] {
+                    world.replies[name] = Reply(after: 1_000, says: .unchanged)
+                }
+            }
+            if isUnchanged {
+                world.run(until: 900)
+                XCTAssertNotEqual(world.step.model?.lead, .chance)
+            }
+            world.run(until: 5_000)
+            XCTAssertEqual(world.step.model?.lead, .chance)
+            XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:50 AM")
+            XCTAssertFalse(world.run.chanceIsOver)
+            // And no longer than 90 minutes after its file was made.
+            world.replies = [:]
+            let end: Int64 = 34 * 60_000
+            world.run(until: end)
+            XCTAssertEqual(world.step.model?.lead, .chance)
+            world.run(until: end + 1)
+            XCTAssertNotEqual(world.step.model?.lead, .chance)
+            XCTAssertTrue(world.run.chanceIsOver)
+        }
+    }
+
     /// With the closings file just read and the predictions file on its way, the chance is told from the copy
     /// meanwhile, and the page is not called live for it; the word that the file has not changed makes it so.
     func testAChanceFromACopyBesideAFileJustRead() throws {
@@ -777,7 +809,8 @@ final class KeptRunTests: XCTestCase {
     /// leads My School meanwhile.
     private func game(_ world: World) throws -> CallItModel {
         let reads = CallItReads(
-            closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record, settled: world.run.settled
+            closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record, settled: world.run.settled,
+            chanceIsOver: world.run.chanceIsOver
         )
         return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall)))
     }

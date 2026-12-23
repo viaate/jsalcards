@@ -135,15 +135,19 @@ public struct CallItReads: Equatable, Sendable {
     let season: SeasonFile?
     let record: SchoolRecord?
     let settled: Bool
+    /// Whether the chances of the predictions file are over: the school's clock is still told from it.
+    let chanceIsOver: Bool
 
     /// `settled` is whether this launch's own first reads have ended (`RootedRun.settled`), which a page told
-    /// from the phone's copies does not say.
-    public init(closings: ClosingsFile?, predictions: PredictionsFile?, season: SeasonFile?, record: SchoolRecord?, settled: Bool) {
+    /// from the phone's copies does not say; `chanceIsOver` whether the predictions file's chances are over by the
+    /// run's own count (`RootedRun.chanceIsOver`), so that the game asks at no chance My School has none of.
+    public init(closings: ClosingsFile?, predictions: PredictionsFile?, season: SeasonFile?, record: SchoolRecord?, settled: Bool, chanceIsOver: Bool) {
         self.closings = closings
         self.predictions = predictions
         self.season = season
         self.record = record
         self.settled = settled
+        self.chanceIsOver = chanceIsOver
     }
 
     /// The screen's input at a moment, for a phone whose zone has this name (its UTF-8 bytes);
@@ -154,7 +158,7 @@ public struct CallItReads: Equatable, Sendable {
         }
         var input = MySchoolInput(
             closings: closings,
-            predictions: predictions,
+            predictions: chanceIsOver ? nil : predictions,
             season: season,
             school: school.index,
             record: school,

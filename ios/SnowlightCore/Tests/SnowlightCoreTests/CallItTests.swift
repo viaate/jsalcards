@@ -588,7 +588,7 @@ final class CallItTests: XCTestCase {
         let evening = try monday()
         let book = CallItBook().picking(.closed, in: evening)
         func reads(_ record: SchoolRecord?, settled: Bool = true) -> CallItReads {
-            return CallItReads(closings: evening.closings, predictions: evening.predictions, season: evening.season, record: record, settled: settled)
+            return CallItReads(closings: evening.closings, predictions: evening.predictions, season: evening.season, record: record, settled: settled, chanceIsOver: false)
         }
         let newYork = Data("America/New_York".utf8)
         XCTAssertNil(reads(nil).input(phoneZone: newYork, now: evening.now))
@@ -600,6 +600,34 @@ final class CallItTests: XCTestCase {
         // A phone set to a zone the app has no clock for: the hour picks close is left out.
         let nowhere = try XCTUnwrap(reads(evening.record).input(phoneZone: Data("Nowhere/Here".utf8), now: evening.now))
         XCTAssertEqual(callItModel(book, nowhere).question?.fine.drawnString.hasSuffix("Settled by what your school posts."), true)
+    }
+
+    /// Where the run says that the file's chances are over, as a clock set back while the app runs has it by the
+    /// clock that only moves forward alone, My School has none and the game asks at none: no question, no bar over a
+    /// pick that waits. The school's clock still comes from the file.
+    func testNoQuestionAtAChanceThatIsOver() throws {
+        let evening = try monday()
+        func input(isOver: Bool) throws -> MySchoolInput {
+            let reads = CallItReads(
+                closings: evening.closings, predictions: evening.predictions, season: evening.season, record: evening.record, settled: true, chanceIsOver: isOver
+            )
+            return try XCTUnwrap(reads.input(phoneZone: Data("America/New_York".utf8), now: evening.now))
+        }
+        let told = try input(isOver: false)
+        let over = try input(isOver: true)
+        XCTAssertNotNil(callItModel(CallItBook(), told).question)
+        XCTAssertNotNil(mySchoolModel(told).chance)
+        XCTAssertNil(callItOffer(over))
+        XCTAssertNil(callItModel(CallItBook(), over).question)
+        XCTAssertEqual(callItModel(CallItBook(), over).line, AppWords.callItWaits)
+        XCTAssertNil(mySchoolModel(over).chance)
+        XCTAssertNotNil(told.schoolZone)
+        XCTAssertEqual(over.schoolZone, told.schoolZone)
+        let picked = CallItBook().picking(.closed, in: told)
+        XCTAssertNotNil(callItModel(picked, told).question?.split)
+        XCTAssertNotNil(callItModel(picked, over).question)
+        XCTAssertNil(callItModel(picked, over).question?.split)
+        XCTAssertEqual(CallItBook().picking(.closed, in: over), CallItBook())
     }
 
     /// Before the first reads end the game shows its own part alone; with no file, the owner's line.

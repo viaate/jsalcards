@@ -204,6 +204,19 @@ final class LiveScheduleTests: XCTestCase {
         XCTAssertEqual(newerClosings(held, nil), held, "a failed read keeps what is held")
     }
 
+    /// The wall clock set anew: by a minute or more, either way, against the one that only moves forward.
+    func testAClockSetAnew() throws {
+        let start = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z"))
+        let hour: Int64 = 3_600_000
+        let first = moment(start, 0)
+        for by: Int64 in [60_000, -60_000, 3 * hour, -hour] {
+            XCTAssertTrue(LiveMoment(wall: start + hour + by, monotonic: hour).isSetAnew(since: first), "\(by)")
+        }
+        for by: Int64 in [59_999, -59_999, 0] {
+            XCTAssertFalse(LiveMoment(wall: start + hour + by, monotonic: hour).isSetAnew(since: first), "\(by)")
+        }
+    }
+
     /// The phone's wall clock set back an hour just after every file was read (data/live.ts
     /// `elapsed`: "A wall clock set back counts nothing"): each file is still read at its pace,
     /// by the clock that only moves forward, and the screen is woken for it. The wall clock

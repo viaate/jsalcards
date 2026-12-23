@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 563 today: 562 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 567 today: 566 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -2046,7 +2046,8 @@ could do, so:
   was set back, or was ahead then.
 - When the network answers for the file, by the word that nothing changed or by a file, the copy is the file held
   where it is still the newest, from the moment the phone first had it, and only then may its line say
-  "Live". Else it is gone, from the phone too: a newer file with nothing in it clears everything. Which of the two is
+  "Live". A moment later than now was told by a clock that was ahead, and is taken as now, or a chance minutes old
+  would count as hours old. Else it is gone, from the phone too: a newer file with nothing in it clears everything. Which of the two is
   newer goes by when each was made, so a copy first had by a clock since set back still stands against an older file from a
   host that lags.
 - A copy speaks of a school's day alone, on My School and in the other schools' rows, cards and pages, where its
@@ -2066,7 +2067,8 @@ is kept whole, read and written off the main thread.
 
 - No chance is told from a copy before the closings file's first read lets it speak, since a status that read is about to
   bring may stand against it, and none 90 minutes after its file was made, by the wall clock or by the one that only moves forward. The page
-  wakes for that moment. The same end now holds for a file read this launch, where a clock set back gave it longer.
+  wakes for that moment. The same end now holds for a file read this launch, where a clock set back gave it longer,
+  on My School, in the other schools' rows, cards and pages, and in the game, which then asks for no pick.
 - Beside a closings file just read, a copy gives the page its chance only where the chance leads, and the line then says
   "Updated" until the predictions file's own answer comes; a status just read is not made to look old for it.
 - The school's clock comes with a copy of any age: it is the same in every file of a directory.

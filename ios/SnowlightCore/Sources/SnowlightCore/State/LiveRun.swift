@@ -459,17 +459,17 @@ public struct LiveRun {
             guard let copy = copies.takeClosings(), unchanged || !KeptRules.isAhead(held: copy.made ?? copy.since.wall, made: nil, now: now.wall) else {
                 return false
             }
-            hold.hold(copy)
+            hold.hold(copy.held(at: now))
         case .season:
             guard let copy = copies.takeSeason() else {
                 return false
             }
-            hold.hold(copy)
+            hold.hold(copy.held(at: now))
         case .predictions:
             guard let copy = copies.takePredictions(), unchanged || !KeptRules.isAhead(held: copy.made ?? copy.since.wall, made: nil, now: now.wall) else {
                 return false
             }
-            hold.hold(copy)
+            hold.hold(copy.held(at: now))
         }
         return true
     }

@@ -21,7 +21,8 @@
 // The work of 100,000 schools (reading their places, sorting out whose day it is, counting) is
 // done off the main thread; the main thread is handed the finished model. It is made again
 // when a file, the school or the phone's connection changes, and when the model itself says it
-// is no longer true (a clock's 3:30 PM or midnight, the end of "Live").
+// is no longer true (a clock's 3:30 PM or midnight, the end of "Live"), or the phone's clock was set anew. The
+// rows, a school's page and a card are made again at every step of the live school's, as My School is.
 //
 // The two map views are made once the list says where the school archive is, so that the map
 // loads its style once; after two seconds without it they are made with no school dots, and
@@ -54,9 +55,11 @@ final class MapFeed: ObservableObject {
 
     private var site: SiteFetcher?
     private var school: LiveSchool?
-    private var hears: AnyCancellable?
+    private var hasStarted = false
     private var reading: Task<Void, Never>?
     private var making: Task<Void, Never>?
+    /// When the model was last asked for, on the phone's two clocks.
+    private var madeAt: LiveMoment?
     private var waking: Task<Void, Never>?
 
     private var points: SchoolPoints?
@@ -86,13 +89,14 @@ final class MapFeed: ObservableObject {
     /// on the maps are kept. The root view calls it on every launch but the picture tour's, and only
     /// then is anything read (rule map.host). `atOnce` makes the maps before the site's list is had.
     func start(site: SiteFetcher, school: LiveSchool, atOnce: Bool) {
-        guard hears == nil else {
+        guard !hasStarted else {
             return
         }
+        hasStarted = true
         self.site = site
         self.school = school
-        hears = school.objectWillChange.sink { [weak self] _ in
-            // It is about to change: what it then holds is read once it has.
+        school.stepped = { [weak self] in
+            // A step may be taken as a page is laid out, when nothing may be published: it is heard right after.
             Task { @MainActor [weak self] in
                 self?.hear()
             }
@@ -129,7 +133,7 @@ final class MapFeed: ObservableObject {
         }
         inFront = now
         before.front(now, at: MapFeed.moment())
-        guard hears != nil else {
+        guard hasStarted else {
             return
         }
         records.front(now)
@@ -182,17 +186,26 @@ final class MapFeed: ObservableObject {
             }
         }
         let said = self.toSay()
-        if changed || said != self.said || season != school.season || kept != school.keptPages || chanceIsOver != school.chanceIsOver {
+        let isNew: Bool = changed || said != self.said || season != school.season || kept != school.keptPages || chanceIsOver != school.chanceIsOver
+        if isNew {
             self.said = said
             chanceIsOver = school.chanceIsOver
             kept = school.keptPages
             season = school.season
             before.hold(closings: closings, predictions: predictions)
             records.hear(closings: closings, predictions: predictions, home: record)
+        }
+        if isNew || inFront {
+            // At every step, as My School is made at every one: a wait for a time of day counts on the clock
+            // that only moves forward, and with the phone's clock set anew it would end too late.
             cards.renew(over: live)
             days.renew()
         }
         guard changed else {
+            if inFront, let then = madeAt, MapFeed.moment().isSetAnew(since: then) {
+                // The same for the lights, which cost too much to make at every step.
+                make()
+            }
             return
         }
         make()
@@ -423,6 +436,7 @@ final class MapFeed: ObservableObject {
 
     /// Makes the model again, off the main thread; a newer asking takes the older one's place.
     private func make() {
+        madeAt = MapFeed.moment()
         let input = MapLiveInput(
             closings: closings,
             predictions: predictions,

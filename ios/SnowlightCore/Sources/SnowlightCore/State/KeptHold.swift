@@ -16,6 +16,11 @@ struct KeptHold: Equatable {
         let made: Int64?
         /// When it was first had, on both clocks: the wall clock's is the one kept.
         let since: LiveMoment
+
+        /// The same as the file held from `now` on (`KeptRules.had`).
+        func held(at now: LiveMoment) -> Copy {
+            return Copy(file: file, made: made, since: KeptRules.had(since, now: now))
+        }
     }
 
     private(set) var closings: Copy<ClosingsFile>?

@@ -90,6 +90,13 @@ public struct LiveMoment: Equatable, Sendable {
         self.wall = wall
         self.monotonic = monotonic
     }
+
+    /// Whether the wall clock was set anew between an earlier moment and this one: by a minute or more, on either
+    /// side of what the clock that only moves forward says has passed. What waits for a time of day, with
+    /// that clock alone to count by, then waits for the wrong one.
+    public func isSetAnew(since earlier: LiveMoment) -> Bool {
+        return abs((wall - earlier.wall) - (monotonic - earlier.monotonic)) >= minuteMs
+    }
 }
 
 /// A file the screen reads.

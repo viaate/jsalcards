@@ -50,6 +50,10 @@ final class LiveSchool: ObservableObject {
     /// Whether the phone is online, for the map's own update line.
     @Published private(set) var online: Bool = true
 
+    /// Called at the end of each step, also one that changed nothing the screens are handed: whatever is told by
+    /// the clock is then told anew, as `model` was in it (Map/MapFeed.swift).
+    var stepped: (() -> Void)?
+
     private let site: SiteFetcher
     private let live = LiveFetcher()
     private var run = RootedRun()
@@ -155,6 +159,9 @@ final class LiveSchool: ObservableObject {
 
     /// One step of the run.
     private func look() {
+        defer {
+            stepped?()
+        }
         let step: RootedStep = run.step(at: LiveSchool.moment(), zone: DeviceClock.zone())
         hand(step.model)
         for number in step.stops {

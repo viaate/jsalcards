@@ -27,7 +27,8 @@ import Foundation
 //      rule of any file read, with the moment it was first had (`since`); else it is gone. So a newer closings
 //      file with nothing in it clears everything, on the page and on the phone. Beside a file, only a copy made
 //      later than now is as none (rule 7): one first had later than now, by a clock since set back, is
-//      still the newer of the two, and an older file from a host that lags does not take its place.
+//      still the newer of the two, and an older file from a host that lags does not take its place. Its
+//      moment is then no later than now (`had`): a clock that was ahead says nothing of how old a chance is.
 //   9. No chance is told before rule 3 lets a copy speak, and none 90 minutes after its file was made (`isOver`,
 //      the site's `PREDICTIONS_FRESH_MS`), by the wall clock and by the one that only moves forward: a clock set
 //      back while the app runs makes no chance young again.
@@ -97,6 +98,12 @@ enum KeptRules {
     /// then, so it is counted back from now.
     static func since(held: Int64, now: LiveMoment) -> LiveMoment {
         return LiveMoment(wall: held, monotonic: now.monotonic - max(0, now.wall - held))
+    }
+
+    /// The moment a copy that is now the file held was first had (rule 8): none is had later than now, and one a
+    /// clock ahead said so of would have rule 9 count that lead as the chance's age.
+    static func had(_ since: LiveMoment, now: LiveMoment) -> LiveMoment {
+        return since.wall > now.wall ? now : since
     }
 
     /// How long until a predictions file's chance is over (rule 9), 0 for one that is: `made` by its own
