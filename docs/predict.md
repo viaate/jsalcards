@@ -2595,6 +2595,43 @@ Both kinds are out, so nothing ships, in North Dakota or in Ohio, which would ha
 No level may be scored again on North Dakota's snow-alert days. Its days under a cold warning alone
 were never read.
 
+## Levels by place, and by Illinois' own record (Dec 23, 2026: tested, nothing served, the result of a registered test)
+
+**What was tried.** Two changes, on advisory days and on storm-warning days. *By place:* raise a
+district's start where it gets few alerts and lies outside built-up country, by a rule learned from
+Ohio, Rhode Island and Missouri. *By its own record:* learn a level for the state and for each
+district from the winters before, up or down. **No chance changed.**
+
+**The set.** Illinois' public school calendars, 2016-17 to 2025-26 without 2020-21: 849 of 911 districts, 26,374
+known district-days with an alert, in 65 advisory and 25 warning storms. They were read and sealed by
+a lane that saw no chance. The plan, its hash and every limit came before the one score, and a second
+count with other code gave all 314 numbers again. A change in Brier score below 0 is better.
+
+| | By place | By its own record |
+|---|---|---|
+| Advisory days raised | +0.0404, **out** | -0.0083, stands (397 district-days) |
+| Advisory days lowered | not tried | -0.0154, stands (17,136 district-days) |
+| Warning days raised | +0.0274, **out** | +0.0033, **out** |
+| Warning days lowered | not tried | 3 storms, too few, **out** |
+| Advisory days together, after the first winter | | -0.0131 (95%: -0.0185 to -0.0079) |
+
+- **By place is out.** On the advisory days it raised it said 39.8% and 19.5% closed; on warning days
+  81.1% against 61.1%. The order of the places was right, the levels were far too high. The plan's
+  words for it are "not shown", for the file may lack closings, so it is no proof against the idea.
+- **By its own record passed, and still nothing is served.** Its gain is in the lowering, and a lower
+  start may be served only when enough closings posted elsewhere are on the state's file. 261 were
+  looked up before the score and 221 were on it, one fewer than the 85% asked. What was left, raises in 37
+  districts, is not shown to be better than today (-0.00015, 95%: -0.00045 to +0.00012; worked out
+  after the result was known), so it stays out too.
+- **What it says about today's chances.** On Illinois' advisory days we start at about 25% and the
+  file has 13% closed; on warning days we say 59.0% (the days by place would raise) and 61.1% closed.
+  It is the second state, after North Dakota, whose calendars close less on advisory days than we
+  say. Both files lean to open, so this alone lowers nothing.
+- **Built-up places** closed on 5% of advisory days and the others on 20%. Part of that gap may be
+  closings the file misses, and none of it says anything about one city's own level.
+
+Neither change may be scored again on these days.
+
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
 **Since Nov 4, 2026 no timing serves** (predict-next TIMING-AUTO, the owner's ruling: no timing
