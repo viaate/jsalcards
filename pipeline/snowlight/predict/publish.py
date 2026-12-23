@@ -247,6 +247,10 @@ class State:
     index, kept here until an evidence database holds it
     (:func:`snowlight.predict.live_labels.pending_tables`), so a
     content no longer deployed still has its table kept."""
+    carried: dict[str, object] = field(default_factory=dict)
+    """Which list has lit a school of which district this school year, and from which day
+    (:data:`snowlight.predict.morning_reads.Carried`), written by ``predict learn`` only: the live
+    change log forgets it after 45 days. It names lists, so it never leaves this state."""
     chart_health: dict[str, object] = field(default_factory=dict)
     """The last pass with the night chart not off: when, its mode, the nights it built, their
     NBM cycle, and what it withheld (``chart: withheld, <code>``)."""
@@ -279,8 +283,8 @@ class State:
 
     def _outlook_json(self, when: Callable[[datetime | None], str | None]) -> dict[str, object]:
         """The outlook's keys, only when it keeps any (so a pass with the outlook off keeps
-        the state it kept before S7-F F3, byte for byte), and the evidence record's, only
-        when it has any."""
+        the state it kept before S7-F F3, byte for byte), and those of the evidence record and
+        of who carries whom, only when they hold any."""
         found: dict[str, object] = {}
         if self.products or self.products_since is not None:
             found["products"] = self.products
@@ -294,10 +298,8 @@ class State:
             found["trial_health"] = self.trial_health
         if self.trial_reads:
             found["trial_reads"] = self.trial_reads
-        if self.evidence:
-            found["evidence"] = self.evidence
-        if self.tables:
-            found["tables"] = self.tables
+        kept = {"evidence": self.evidence, "tables": self.tables, "carried": self.carried}
+        found.update({name: value for name, value in kept.items() if value})
         if self.chart_health:
             found["chart_health"] = self.chart_health
         if self.chart_shadow:
@@ -331,6 +333,7 @@ class State:
         trial_reads = value.get("trial_reads")
         evidence = value.get("evidence")
         tables = value.get("tables")
+        carried = value.get("carried")
         chart = value.get("chart_health")
         shadow = value.get("chart_shadow")
         taken = value.get("memory_taken")
@@ -379,6 +382,7 @@ class State:
             }
             if isinstance(tables, dict)
             else {},
+            carried=dict(carried) if isinstance(carried, dict) else {},
             chart_health=dict(chart) if isinstance(chart, dict) else {},
             chart_shadow=[dict(item) for item in shadow if isinstance(item, dict)]
             if isinstance(shadow, list)

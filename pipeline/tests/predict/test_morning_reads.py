@@ -34,12 +34,14 @@ from predict.test_learn import (
     state_source,
     stats,
 )
-from snowlight.live.history import ChangeLog
+from snowlight.live.history import DURABLE, ChangeLog
+from snowlight.live.history import Change as LogChange
 from snowlight.live.morning import MorningLog
 from snowlight.live.publishers import PublishError
 from snowlight.predict import cli, learn, live_read, morning_reads
 from snowlight.predict.live_labels import Morning, NoLiveSource, label_live_day, whole_reads
 from snowlight.predict.morning_reads import MorningReads
+from snowlight.predict.publish import State
 from snowlight.predict.situations import WeatherClass
 
 STORE = f"v1/{learn.LEARN_PATH}"
@@ -133,10 +135,14 @@ def lit(day: date = DAY) -> dict[str, dict[str, date]]:
     return {"tv": dict.fromkeys(KC_CARRIED, day - timedelta(days=5))}
 
 
-def reads_of(morning: Morning, past: Mapping[str, frozenset[str]] = PAST) -> frozenset[str]:
+def reads_of(
+    morning: Morning,
+    past: Mapping[str, frozenset[str]] = PAST,
+    carried: morning_reads.Carried | None = None,
+) -> frozenset[str]:
     return whole_reads(
         morning,
-        morning_reads.carriers_of(morning, past),
+        morning_reads.carriers_of(morning, past, carried or {}),
         directory=learn.directory_of(built()),
         settings=CFG.labels,
     )
@@ -214,29 +220,118 @@ def test_a_record_that_stops_or_a_map_held_dark_reads_nobody() -> None:
 def test_a_list_carries_from_its_first_lit_day_or_from_a_past_season() -> None:
     # The boards count a district as carried from the first of its two days, so a day between
     # the two must be able to read as open: one lit day is enough here, where a label asks two.
-    once = {"tv": {"2900001": DAY, "2900002": DAY + timedelta(days=1)}}
+    once = {"tv": {"2900001": MONDAY, "2900002": DAY, "2000004": DAY + timedelta(days=1)}}
     morning = replace(morning_of({"tv": [WHOLE]}, audience={}), lit=once)
-    assert reads_of(morning) == {"2900001"}  # not 2900002: lit for the day after only
+    assert reads_of(morning) == {"2900001"}  # not one lit for the day itself or a later one only
     both = replace(morning, slots=morning_of({"tv": [WHOLE], "radio": [WHOLE]}).slots)
     assert reads_of(both) == {"2900001", "2900003"}
     assert reads_of(both, past={}) == {"2900001"}
 
 
-def test_the_state_folder_gives_the_lists_that_lit_a_district_once(tmp_path: Path) -> None:
-    log = MorningLog(tmp_path / "morning")
-    for at in ("2026-01-06T13:00:00", "2026-01-06T17:00:00"):
+def state_of(folder: Path, *lines: LogChange) -> Morning:
+    """SYNTHETIC: Tuesday as the live state holds it, the TV list read whole all morning and the
+    list of past seasons not read at all, with the change log's ``lines``."""
+    log = MorningLog(folder / "morning")
+    for at in ("2026-01-06T13:00:00", "2026-01-06T15:05:00", "2026-01-06T17:00:00"):
         log.record(world.utc(at), shown="v1", reads={"tv": WHOLE}, unknown=(), named={})
-    ChangeLog(tmp_path / "changes").commit(
-        [
-            listing(MONDAY, "290000100001", "tv"),
-            listing(MONDAY, "290000200003", "tv"),
-            listing(DAY, "290000100001", "tv"),
-        ]
-    )
-    found = state_source(tmp_path).morning(DAY)
+    ChangeLog(folder / "changes").commit(list(lines))
+    found = state_source(folder).morning(DAY)
     assert isinstance(found, Morning)
-    assert found.lit == {"tv": {"2900001": MONDAY, "2900002": MONDAY}}
+    return found
+
+
+def test_the_state_folder_gives_the_lists_that_lit_a_district_before_the_day(
+    tmp_path: Path,
+) -> None:
+    found = state_of(
+        tmp_path,
+        listing(MONDAY, "290000100001", "tv"),
+        listing(MONDAY, "290000200003", "tv"),
+        listing(DAY, "290000100001", "tv"),
+        listing(DAY, "290000300001", "tv"),
+    )
+    assert found.lit == {"tv": {"2900001": MONDAY, "2900002": MONDAY}}  # not 2900003
     assert found.audience == {"tv": {"2900001": MONDAY}}  # a label asks two days, as before
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_an_entry_does_not_know_how_its_day_ended(tmp_path: Path, *, before: bool) -> None:
+    # Past seasons' list carries 2900003 and is not read this morning; the TV list is. The same
+    # reads and the same days before: whether the TV list shows 2900003 closed today or shows
+    # nothing of it, the entry is the same one. With today's showing counted it would hold the
+    # district only on the day it closed, and the boards would take closings and leave quiet days.
+    history = [listing(MONDAY, "290000200003", "tv")]
+    history += [listing(MONDAY, "290000300001", "tv")] if before else []
+    quiet = state_of(tmp_path / "quiet", *history)
+    closed = state_of(tmp_path / "closed", *history, listing(DAY, "290000300001", "tv"))
+    # Said the evening before, it is still what the day did.
+    eve = replace(listing(DAY, "290000300001", "tv"), at=world.utc("2026-01-05T23:00:00"))
+    said_early = state_of(tmp_path / "early", *history, eve)
+    entries = [reads_of(morning) for morning in (quiet, closed, said_early)]
+    assert entries == [frozenset({"2900002", "2900003"} if before else {"2900002"})] * 3
+    kept = [morning_reads.remember({}, m) for m in (quiet, closed, said_early)]
+    assert kept[0] == kept[1] == kept[2]
+
+
+# --- who carries whom, kept past the change log ---------------------------------------------------
+
+
+def test_a_list_still_carries_a_district_the_change_log_has_forgotten(tmp_path: Path) -> None:
+    # The TV list showed 2900003 once, 47 days ago, and is read whole today, a quiet day.
+    old = DAY - timedelta(days=47)
+    morning = state_of(
+        tmp_path, listing(old, "290000300001", "tv"), listing(MONDAY, "290000200003", "tv")
+    )
+    whole = frozenset({"2900002", "2900003"})
+    assert reads_of(morning, past={}) == whole
+    kept = morning_reads.remember({}, morning)
+    (tmp_path / "changes" / DURABLE).write_text(json.dumps({"through": old.isoformat()}))
+    assert ChangeLog(tmp_path / "changes").prune(DAY) == [old]
+    later = state_source(tmp_path).morning(DAY)
+    assert isinstance(later, Morning)
+    assert reads_of(later, past={}) == {"2900002"}  # by the log alone it is gone for good
+    assert reads_of(later, past={}, carried=kept) == whole
+    assert morning_reads.remember(kept, later) == kept  # and it stays, from its first day
+
+
+def test_the_record_keeps_the_first_day_of_each_pair_and_ends_with_the_school_year() -> None:
+    may, september = date(2025, 5, 20), date(2025, 9, 3)
+    known = {"tv": {"2900001": may, "2900002": september}, "radio": {"2900003": may}}
+    morning = replace(
+        morning_of({"tv": [WHOLE]}), lit={"tv": {"2900001": MONDAY, "2900002": MONDAY}}
+    )
+    kept = morning_reads.remember(known, morning)
+    assert kept == {"tv": {"2900001": MONDAY, "2900002": september}}
+    # Nor does last school year's showing carry anyone on the day itself.
+    assert morning_reads.carriers_of(morning, {}, known) == {
+        "2900001": ("tv",), "2900002": ("tv",)
+    }  # fmt: skip
+    # A pair first shown on the day or after it says nothing of the day (a day listed late).
+    after = {"tv": {"2900003": DAY, "2000004": DAY + timedelta(days=1)}}
+    assert set(morning_reads.carriers_of(morning, {}, after)) == {"2900001", "2900002"}
+    # In the private state and back; what does not read is left out.
+    text = json.loads(json.dumps(morning_reads.carried_json(kept)))
+    assert text == {"tv": {"2900001": "2026-01-05", "2900002": "2025-09-03"}}
+    assert morning_reads.carried_from(text) == kept
+    odd = {"tv": {"2900001": "2026-01-05", "2900002": "x", "2900003": None}, "radio": [1]}
+    assert morning_reads.carried_from(odd) == {"tv": {"2900001": MONDAY}}
+    assert morning_reads.carried_from(None) == morning_reads.carried_from([1]) == {}
+
+
+def test_the_passes_carry_the_record_along_in_their_private_state(tmp_path: Path) -> None:
+    path = tmp_path / "state.json"
+    record = {"tv": {"2900001": "2026-01-05"}}
+    assert not cli.note_carried(path, record)  # no state yet: nothing is made up
+    assert not path.exists()
+    cli.save_state(path, State(digest="d"))
+    before = json.loads(path.read_text())
+    assert "carried" not in before  # a state with none is as it was
+    assert cli.note_carried(path, record)
+    assert json.loads(path.read_text()) == {**before, "carried": record}
+    state = cli.load_state(path)
+    assert state.carried == record
+    cli.save_state(path, state)  # a pass
+    assert json.loads(path.read_text())["carried"] == record
 
 
 # --- in predict learn -----------------------------------------------------------------------------
@@ -317,8 +412,60 @@ def test_a_day_before_the_first_or_out_of_reach_is_not_listed(
     )
     done = morning_reads.add_days(
         MorningReads.empty(), store.labeled(), source_of(), learn.directory_of(built()), short, NOW,
+        {},
     )  # fmt: skip
     assert done.added == [DAY]
+
+
+def test_the_step_keeps_who_carries_whom_in_the_private_state_alone(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    kept: list[Mapping[str, object]] = []
+
+    def keep(record: Mapping[str, object]) -> bool:
+        kept.append(record)
+        return True
+
+    # Before the file's first day no entry is made, but the record starts at once: what the change
+    # log drops until then is not lost.
+    monkeypatch.setattr(morning_reads, "FIRST_DAY", DAY + timedelta(days=30))
+    host = Host()
+    run = replace(run_of(host, source_of()), keep_carried=keep)
+    assert cli.learn_once(run) == 0
+    assert set(host.files) == {STORE, READINGS}
+    first = {"tv": dict.fromkeys(sorted(KC_CARRIED), "2026-01-01")}
+    assert kept == [first]
+    out = capsys.readouterr().out
+    assert f"predict learn: {len(KC_CARRIED)} pairs of a list and a district it showed are" in out
+    # Held and nothing new: no morning is read for it (one takes seconds) and nothing is written.
+    asked: list[date] = []
+    source = source_of()
+
+    def morning(day: date) -> Morning | str:
+        asked.append(day)
+        return source_of().morning(day)
+
+    source.morning = morning  # type: ignore[method-assign]
+    held_run = replace(run_of(host, source), keep_carried=keep)
+    assert cli.learn_once(replace(held_run, carried=first)) == 0
+    assert (asked, len(kept)) == ([], 1)
+    # Lost, it is started again on the next run, from the newest labeled day.
+    assert cli.learn_once(held_run) == 0
+    assert (asked, kept.pop()) == ([DAY], first)
+    # From the first day on each entry asks it, and adds what the log says by then.
+    monkeypatch.setattr(morning_reads, "FIRST_DAY", MONDAY)
+    known = {"tv": {"2900003": "2025-11-10"}}
+    assert cli.learn_once(replace(run, carried=known)) == 0
+    assert held(host) == dict.fromkeys((MONDAY, DAY), frozenset({*KC_CARRIED, "2900003"}))
+    assert kept[1:] == [
+        {"tv": {**dict.fromkeys(sorted(KC_CARRIED), "2025-12-31"), "2900003": "2025-11-10"}}
+    ]
+    assert "2025-11-10" not in host.files[READS].decode()
+    # With no pass state to keep it in the entries are made all the same.
+    del host.files[READS]
+    assert cli.learn_once(replace(run, keep_carried=lambda _record: False)) == 0
+    assert set(held(host)) == {MONDAY, DAY}
+    assert "no pass state to keep which list showed which district in" in capsys.readouterr().out
 
 
 def test_a_day_whose_record_does_not_read_is_left_out_and_tried_again(capsys: Any) -> None:

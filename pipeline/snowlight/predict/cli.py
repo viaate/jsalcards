@@ -5221,6 +5221,11 @@ class LearnRun:
     (:mod:`snowlight.predict.outlook_learn`)."""
     outlook_state: Mapping[str, object] = field(default_factory=dict)
     """The passes' outlook record (their private state)."""
+    carried: Mapping[str, object] = field(default_factory=dict)
+    """Which list has lit a school of which district, as the passes' private state holds it
+    (:data:`snowlight.predict.morning_reads.Carried`)."""
+    keep_carried: Callable[[Mapping[str, object]], bool] | None = None
+    """Writes that record back into the private state (:func:`note_carried`); ``None``: nowhere."""
     outlook: Callable[[], tuple[OutlookServe, str]] | None = None
     """The v3 rates on the deployed directory with the committed ``T``, and the artifact's
     SHA-256."""
@@ -5301,7 +5306,8 @@ def _morning_reads(run: LearnRun, store: learn.LearnStore) -> dict[str, bytes]:
     """The districts read each morning (:mod:`snowlight.predict.morning_reads`), to write with
     the labels when a labeled day had no entry yet. Nothing here may stop the labels: a failure
     writes no entry, and the boards wait for it and then call no district open that day. A file
-    that does not read is started again from the days still in reach."""
+    that does not read is started again from the days still in reach. Which list shows which
+    district is kept in the passes' private state beside it (:attr:`LearnRun.keep_carried`)."""
     key = f"{run.prefix}/{morning_reads.READS_PATH}"
     try:
         data = run.host.read(key)
@@ -5310,9 +5316,17 @@ def _morning_reads(run: LearnRun, store: learn.LearnStore) -> dict[str, bytes]:
         except ValueError:
             _warn(f"predict learn: {key} does not read: it starts again")
             held = morning_reads.MorningReads.empty()
+        carried = morning_reads.carried_from(run.carried)
         kept = morning_reads.add_days(
             held, store.labeled(), run.source, learn.directory_of(run.model), run.config, run.now,
+            carried,
         )  # fmt: skip
+        if kept.carried != carried and run.keep_carried is not None:
+            pairs = sum(len(leaids) for leaids in kept.carried.values())
+            if run.keep_carried(morning_reads.carried_json(kept.carried)):
+                _out(f"predict learn: {pairs} pairs of a list and a district it showed are kept")
+            else:
+                _out("predict learn: no pass state to keep which list showed which district in")
     except Exception as error:  # the labels and the served model never wait for it
         _warn(f"predict learn: the districts read each morning: {type(error).__name__}: no entry")
         return {}
@@ -5598,10 +5612,21 @@ def note_kept(state: Path, known: PredictKept) -> bool:
     """Write ``known`` as the pass state's ``evidence`` entry, nothing else changed (the next
     pass reads it: :func:`snowlight.predict.live_labels.record_snapshots`). False, and nothing
     written, when the state does not read."""
+    return _note(state, "evidence", known.as_json())
+
+
+def note_carried(state: Path, carried: Mapping[str, object]) -> bool:
+    """Write ``carried`` (:func:`snowlight.predict.morning_reads.carried_json`) as the pass
+    state's ``carried`` entry, nothing else changed (the passes carry it along). False, and
+    nothing written, when the state does not read."""
+    return _note(state, "carried", dict(carried))
+
+
+def _note(state: Path, key: str, value: object) -> bool:
     found = _state_json(state)
     if found is None:
         return False
-    found["evidence"] = known.as_json()
+    found[key] = value
     write_bytes_atomic(state, json.dumps(found, sort_keys=True).encode())
     return True
 
@@ -6137,6 +6162,8 @@ def _run_learn(args: argparse.Namespace, scratch: Path) -> int:  # pragma: no co
             now=datetime.now(UTC),
             outlook_mode=run.outlook_mode,
             outlook_state=run.state.outlook,
+            carried=run.state.carried,
+            keep_carried=lambda carried: note_carried(args.state, carried),
             outlook=outlook_of,
             outlook_build=outlook_build,
             output=Path(env["GITHUB_OUTPUT"]) if env.get("GITHUB_OUTPUT") else None,

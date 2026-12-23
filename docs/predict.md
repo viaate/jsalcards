@@ -5313,21 +5313,37 @@ commit as the labels.
   quiet list on an alert morning would count as unread, and the boards, which pick their days by this
   file, would pick them by how they ended. On a day the emergency stop held the map dark nobody is in.
 - **Which lists carry it.** Those of past seasons (`audiences.json.gz`, while it is of the season)
-  and every list that has lit one of its schools on a live day up to that one. One day is enough
-  here, where a label asks for two: the boards count a district as carried from the first of its two
-  showings, and an entry is never made again, so with two here the open days between the two would
-  be lost.
+  and every list that lit one of its schools on a live day of the same school year **before that
+  day**. What a list lit for the day itself counts for nothing. With it, a district whose usual
+  lists went unread would be in on the day another list showed it closed and out had it stayed
+  quiet, so the boards would take the closings of an outage and leave its quiet days. One day is
+  enough here, where a label asks for two: the boards count a district as carried from the first of
+  its two showings, and an entry is never made again, so with two here the open days between the two
+  would be lost.
+- **Who carried whom is kept past the change log.** The live change log says which list lit which
+  school, and keeps 45 days. A district last shown in December would leave the entries of February,
+  on every quiet day, though its list is read each morning: of the 182 districts the boards carried
+  on Dec 23, 105 would be gone by Feb 1 if nothing new were shown. So each run that makes an entry
+  also adds what the log says (each list, its districts and the first day of each) to the predict
+  pass's private state (`state.json`, `carried`), and entries are made from both. The first run that
+  finds no such record starts it from the log, before Jan 4 too. It names lists, so it is never
+  published; this winter's showings to Dec 23 make about 20 KB. A pair of an earlier school year is
+  dropped. A record that is lost (the state's cache gone, or a run on an earlier commit) starts
+  again from the 45 days, which can only leave a district out. The step says `predict learn: N pairs
+  of a list and a district it showed are kept`.
 - **What it says.** `districts`, a table of LEAIDs that only grows, and `days`, each with a bit for
   each district of the table as hex. It names the districts that **had** a read: one it does not
   name, or a day it does not hold, is not a read, so nothing missing can turn into an open day.
 - **What it does not say**: no list, no count of a list and no reason. Districts drop out together
-  when a list fails, and with the past lists in this repository a reader can often guess which: that
-  much the ids themselves show.
+  when a list fails, and 66 of the 71 past lists in this repository hold a district no other of them
+  does, so a reader who knows them can often tell which list was not read. Any file of district ids
+  shows that much.
 - **Size.** The past lists and this winter's showings to Dec 23 carry 2,436 districts: 24 KB of
   table and 0.6 KB a day, about 100 KB by June (7 KB zipped).
 - **An earlier commit** reads and writes its own files as before and makes no entry; the next run on
-  this code adds one for every labeled day of the last 44 that has none, at most 5 a run. A day
-  whose record cannot be read gets none, and the log counts it.
+  this code adds one for every labeled day in reach that has none, at most 5 a run. In reach is what
+  the live morning record still holds: 45 days at most, 26 on Dec 22 (its 16 MB limit), never fewer
+  than 10. A day whose record is gone or cannot be read gets none, and the log counts it.
 - **Nothing in it stops the labels.** A failure is a warning and no entry; the boards then wait 72
   hours for the day and call nothing open on it. A file that does not read starts again from the
   days in reach. The step says `predict learn: listed the districts read on <days>`.

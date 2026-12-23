@@ -338,8 +338,11 @@ class Morning:
     held: bool = False
     """The emergency stop held the map dark that day: nothing is labeled."""
     lit: Mapping[str, Mapping[str, date]] = field(default_factory=dict)
-    """:attr:`audience` with one lit day enough: every district each source is known to list by
-    the end of ``day`` (what :mod:`snowlight.predict.morning_reads` asks; no label reads it)."""
+    """:attr:`audience` with one lit day enough, and only the days **before** ``day``: every
+    district each source was known to list before the day began (what
+    :mod:`snowlight.predict.morning_reads` asks; no label reads it). What a source lit for
+    ``day`` itself is left out: with it a district would count as read by the very list that
+    showed it closed, and as unread had it stayed quiet."""
 
 
 def leaid_of(nces_id: str) -> str | None:
@@ -587,7 +590,7 @@ class StateSource:
             prefix=self.prefix,
             named_before=named_for(before, day),
             held=held_on(changes, day),
-            lit=audiences(listings, 1),
+            lit=audiences((item for item in listings if item[2] < day), 1),
         )
 
 
