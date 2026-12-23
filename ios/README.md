@@ -311,12 +311,14 @@ change rarely.
   (`tools/sync-fixtures.mjs --check`), the golden check under two odd zones
   (`America/St_Johns`, `Pacific/Kiritimati`), a syntax-only parse of the kit, the app and the widget's proof
   (`swiftc -frontend -parse`), and the core tests under each of the two zones.
-- **`ios-app.yml`, iOS app** (macOS: about 21 to 25 minutes on macos-26 since M1's UI test,
-  up to 26 on xcode-27,
-  which also tours the iPhone Duo; the two run side by side). On the same changes. Two jobs:
-  `app (macos-26, Xcode 26.6)`, the one that counts, with Xcode pinned by its path; and
+- **`ios-app.yml`, iOS app** (macOS: about 25 minutes in all, its jobs side by side). On the same
+  changes. Five jobs: `app (macos-26, Xcode 26.6)`, the one that counts, with Xcode pinned by its path;
+  `map` and `ui` on the same image, below;
   `app (xcode-27, may fail)`, the same steps on the newer image with its default Xcode and
-  an iOS 27 simulator, allowed to fail while that image is marked a preview. Each runs the
+  an iOS 27 simulator, allowed to fail while that image is marked a preview, but for the core tests, which
+  there run in the fifth, `duo (xcode-27, may fail)`, after the iPhone Duo's tour (below). The two app jobs took
+  23:45 and 28:07 in run 51215714686, 3 minutes of the second the core tests, which it then still had; their limit is
+  40 and only ends a job that hangs. An app job runs the
   core tests on Apple's Foundation, fetches XcodeGen (pinned by version and checksum),
   generates the project, builds Debug and Release unsigned for the simulator, takes the
   picture tour (and, in it, prints the seconds and memory of a read of a predictions file of
@@ -3060,8 +3062,8 @@ duo; iOS core took one to two minutes on every step):
 | 3b2, fix | 13.1 | 6.1 | 16.1 | 12.5 | 11.8 |
 
 On step 2b the xcode-27 job passed the 27-minute line (a slow runner: the Duo's tour ran
-to its deadline), so the Duo's pictures moved to their own `duo` job (cut (3)); no job has
-passed 27 minutes since. The `duo` job may fail like the xcode-27 job: its three red runs
+to its deadline), so the Duo's pictures moved to their own `duo` job (cut (3)); no job
+passed 27 minutes again until version 3 (28:07 in run 51215714686; "The workflows" above). The `duo` job may fail like the xcode-27 job: its three red runs
 were the simulator's (a screenshot that never came, twice, and once an install so slow
 that its 1000-second budget ran out after 9 of its 18 pictures, all 9 passing). No run was
 ever started again by hand.
