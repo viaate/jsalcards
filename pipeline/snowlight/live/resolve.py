@@ -83,7 +83,9 @@ spec 7.4):
    **A row that says its own day** (:data:`~snowlight.live.provenance.BOARD_ROW_DATES`) needs
    none of this: whenever it went up, it is for the day in its own field. Held for its posting
    time, whatever the reason, it is read once at ``hi``, lights only when its words give that
-   one day a status, and is kept as posted at an unknown time in the same way.
+   one day a status, and is kept as posted at an unknown time in the same way. Its status is
+   for that day alone: "until further notice" adds none, as the list says the next day in a
+   row of its own.
 6. **Gates** on every reading: a status kind at 0.8 or more (G4; ``WEAK`` counts
    0.7, owner Q5), only the notes ``undated`` and ``unread_words`` (``NOTE``),
    weather (G7, ``NOT_WEATHER``), the wording gates (:func:`~snowlight.live.guards.
@@ -230,6 +232,7 @@ from snowlight.live.provenance import (
     BOARD_ROW_DATES,
     BOARD_TYPES,
     DAY_LISTS,
+    MORNING_LISTS,
     PLATFORM_TYPES,
     WHOLE_LISTS,
     SourceType,
@@ -1046,6 +1049,10 @@ class Resolved:
     """Whether its list holds one day's rows at a time
     (:data:`~snowlight.live.provenance.DAY_LISTS`): a row gone while others of its day are
     there was taken back."""
+    holds_mornings: bool = False
+    """Whether its list still shows a day's rows that morning
+    (:data:`~snowlight.live.provenance.MORNING_LISTS`): a row last seen before it ended was
+    taken back."""
 
 
 # --- reading one row ---------------------------------------------------------------------------
@@ -1074,7 +1081,9 @@ def _minute(value: time | None) -> int | None:
     return None if value is None else value.hour * 60 + value.minute
 
 
-def _claim(entry: EntryLike, day: date, reason: str | None) -> DayClaim:
+def _claim(entry: EntryLike, day: date, reason: str | None, own: date | None) -> DayClaim:
+    """``entry``'s status for ``day``. ``own``: the day the row says it is for, on a list whose
+    rows say one; no "until further notice" then takes it to a later day."""
     if entry.kind == "delayed":
         shift, clock = entry.delay_minutes, _minute(entry.opens_at)
     elif entry.kind == "early_dismissal":
@@ -1087,7 +1096,7 @@ def _claim(entry: EntryLike, day: date, reason: str | None) -> DayClaim:
         reason=reason if reason in REASON_BY_LABEL else None,
         shift_minutes=shift,
         clock_minute=clock,
-        ufn=entry.until_further_notice,
+        ufn=entry.until_further_notice and own is None,
     )
 
 
@@ -1225,6 +1234,7 @@ class Resolver:
             version=version_now,
             whole=station.platform in WHOLE_LISTS,
             day_by_day=station.platform in DAY_LISTS,
+            holds_mornings=station.platform in MORNING_LISTS,
         )
 
     def _refused(self, station: Station) -> Derived | None:
@@ -1426,9 +1436,10 @@ class Resolver:
         if sighted.voters or not said or not said <= old:
             return ()
         zones = self._zones(sighted.targets) or ()
+        own = _own_date(station, seen)
         for moment in samples(entry.lo, entry.hi, zones, self.rules.sample_step):
             for zone in zones:
-                then = _said(self._reading(seen, moment, zone).claims)
+                then = _said(self._reading(seen, moment, zone, own).claims)
                 if then & old:
                     said &= then
                     continue
@@ -1931,8 +1942,9 @@ class Resolver:
         board: bool = False,
     ) -> _Reading:
         """What a row's words say when posted at ``moment``. ``own`` is the day a board's row
-        date names: a status for that day alone may be posted any time before it. ``board``:
-        the row is a board's, whose bare "Open" is for the day it was put up."""
+        date names: a status for that day alone may be posted any time before it, and goes on
+        to no day after it. ``board``: the row is a board's, whose bare "Open" is for the day it
+        was put up."""
         rules = self.rules
         parsed = self.reader(seen.text, posted_at=moment, tz=zone)
         local = moment.astimezone(_zone(zone)).date()
@@ -1987,7 +1999,7 @@ class Resolver:
             return _Reading("withheld", reason=Withheld.OUT_OF_WINDOW, notes=notes, kinds=named)
         claims = tuple(
             sorted(
-                (_claim(item, day, parsed.reason) for item in entries for day in item.dates),
+                (_claim(item, day, parsed.reason, own) for item in entries for day in item.dates),
                 key=lambda claim: (claim.day, claim.kind),
             )
         )

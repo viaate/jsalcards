@@ -74,11 +74,16 @@ is recent). For each school and local day:
    such a list during its day, so a report gone from it was taken back, or cut to some of its
    district's schools, which then have rows of their own. One whose list holds one day's rows
    at a time (West Virginia's, :attr:`~snowlight.live.resolve.Resolved.day_by_day`) keeps none
-   for a day it still has other rows of; once it has moved to the next day, its rows for this
-   one are kept as a TV list's.
+   for a day it still has other rows of. A list that still shows a day's rows that morning
+   (West Virginia's, WDEL's: :attr:`~snowlight.live.resolve.Resolved.holds_mornings`) keeps none
+   that it was not seen to have at :data:`~snowlight.live.provenance.MORNING_KEPT` or later of
+   its own day, so a closing moved to the next day at 5:30 AM, or a list cleared then, leaves
+   the day dark. Once such a list has moved to the next day, its rows for this one are kept as
+   a TV list's.
 4. **Until further notice** (F14): a status the reader marks open-ended also covers
    the school days after its first, up to the school's local today and three
-   school days in all, while its row is present and its source held.
+   school days in all, while its row is present and its source held. Never one of a list whose
+   rows say their day (:mod:`snowlight.live.resolve`).
 5. **Expiry** (G10): a day before the school's local today in any of its zones is
    dropped (``PAST_DAY``), and so is a day outside ``live.local_days``
    (``OUT_OF_WINDOW``).
@@ -105,7 +110,7 @@ from zoneinfo import ZoneInfo
 
 from snowlight.live.details import agreed
 from snowlight.live.guards import Rules, Withheld, breaker_limit
-from snowlight.live.provenance import SourceType, provenance_line
+from snowlight.live.provenance import MORNING_KEPT, SourceType, provenance_line
 from snowlight.live.resolve import DayClaim, LiveDirectory, Resolved, RowResult
 from snowlight.output import JSONValue
 from snowlight.schemas.live import Closing, local_days
@@ -351,7 +356,10 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
                     if item.verdict == "open":
                         items.append(replace(item, verdict="dissent"))
                 elif not result.present and (
-                    rules.vanish_retracts or source.whole or item.day in listed
+                    rules.vanish_retracts
+                    or source.whole
+                    or item.day in listed
+                    or (source.holds_mornings and _gone_by_morning(item, directory))
                 ):
                     withheld["vanished"] += 1
                 else:
@@ -541,6 +549,17 @@ def _listed_days(source: Resolved) -> frozenset[date]:
     return frozenset(
         claim.day for result in source.rows if result.present for claim in result.derived.claims
     )
+
+
+def _gone_by_morning(item: Item, directory: LiveDirectory) -> bool:
+    """Whether a row was not seen on its list at :data:`MORNING_KEPT` or later of the day it is
+    for, in its school's zones. It asks when the row was last there and not when it was found
+    gone: a list with no read between may have dropped it at any time since."""
+    if item.day is None:
+        return False
+    row = (item.result.last_word or item.result.row).last_seen
+    zones = directory.schools[item.nces_id].zones
+    return any(row < datetime.combine(item.day, MORNING_KEPT, ZoneInfo(zone)) for zone in zones)
 
 
 def _said_before(board: Item, newest: Sequence[Item], listings: Listings) -> bool:

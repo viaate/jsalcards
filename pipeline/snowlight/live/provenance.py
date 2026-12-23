@@ -13,6 +13,7 @@ another type that files each row under a day is held to that day in the same way
 """
 
 from collections.abc import Mapping
+from datetime import time
 from enum import StrEnum
 from typing import Final
 
@@ -121,12 +122,21 @@ WHOLE_LISTS: Final = frozenset({"alsde", "gohsep", "scdoe"})
 nothing ages off such a list during its day, as rows do off a TV list, so a row gone from it was
 taken back or changed, and lights nothing from then on (:mod:`snowlight.live.merge`)."""
 
-
 DAY_LISTS: Final = frozenset({"wveis"})
 """Platforms whose list holds the announcements of one day at a time, all of them until it moves
 to the next: a row gone from it while others of its day are still there was taken back, and
-lights nothing from then on. Where its whole day is gone the list has moved on or was cleared,
-which says nothing of it, and it stays through its day as a TV list's row does."""
+lights nothing from then on. Where its whole day is gone, :data:`MORNING_LISTS` asks when."""
+
+MORNING_LISTS: Final = frozenset({"eventdelay", "wveis"})
+"""Platforms whose list still shows a day's rows that morning, so one not seen there at
+:data:`MORNING_KEPT` or later of its own day, and gone, was taken back, its whole day with it or
+not. Gone later, the list may have moved on to the next day or been cleared, which says nothing
+of the row, and it stays through its day as a TV list's row does. West Virginia's lists held
+their own day at 8:56 AM (Feb 23, 2026) and 12:45 PM (Jan 29, 2026), and the earliest posting
+seen for a next day is of 11:08 AM; WDEL's widget held its own at 12:46 PM (Jan 8, 2025)."""
+
+MORNING_KEPT: Final = time(9)
+"""The local time of its own day from which a row of :data:`MORNING_LISTS` is kept once seen."""
 
 
 def source_type(platform: str) -> SourceType:

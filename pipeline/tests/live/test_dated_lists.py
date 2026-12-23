@@ -526,6 +526,106 @@ def test_two_words_that_may_have_been_posted_together_light_neither(
     assert merged.withheld["conflict"] == 2
 
 
+# --- a day's rows gone from a list that still shows them that morning (West Virginia, WDEL) -------
+
+SAME_DAY = pytest.mark.parametrize("shape", [WDEL, FEED, PRIVATE], ids=lambda one: one.source)
+
+
+def closed_since(folder: Path, shape: Shape, reads: Sequence[str]) -> Lists:
+    """The list with one closing for Tuesday, put up on Monday evening and read at ``reads``."""
+    lists = shape.lists(folder)
+    lists.warm("2027-01-11 18:00", {shape.source: shape.body(local("2027-01-11 18:00"), ())})
+    for when in ("2027-01-11 18:10", *reads):
+        lists.read(shape.source, when, shape.body(local(when), [Said()]))
+        assert lists.lit(when) == both(ALDER, TUESDAY, "CLOSED")
+    return lists
+
+
+@SAME_DAY
+def test_a_closing_moved_to_the_next_day_early_that_morning_leaves_its_day(
+    tmp_path: Path, shape: Shape
+) -> None:
+    # The only closing on the list for Tuesday is corrected at 5:30 that morning to Wednesday.
+    lists = closed_since(tmp_path, shape, ["2027-01-12 05:10"])
+    moved = Said(day=WEDNESDAY, posted="2027-01-12 05:30")
+    for when in ("2027-01-12 05:40", "2027-01-12 07:30", "2027-01-12 12:00", "2027-01-12 21:00"):
+        lists.read(shape.source, when, shape.body(local(when), [moved]))
+        assert lists.lit(when) == both(ALDER, WEDNESDAY, "CLOSED")
+        assert lists.shows(when).opens == ()
+
+
+@SAME_DAY
+def test_a_list_cleared_early_that_morning_leaves_its_day_dark_and_not_open(
+    tmp_path: Path, shape: Shape
+) -> None:
+    lists = closed_since(tmp_path, shape, ["2027-01-12 05:10"])
+    lists.read(shape.source, "2027-01-12 05:40", shape.body(local("2027-01-12 05:40"), ()))
+    assert lists.lit("2027-01-12 05:41") == both(ALDER, TUESDAY, "CLOSED")  # it is asked again
+    for when in ("2027-01-12 05:50", "2027-01-12 09:30", "2027-01-12 15:00"):
+        lists.read(shape.source, when, shape.body(local(when), ()))
+        merged = lists.shows(when)
+        assert (merged.closings, merged.opens) == ((), ())
+
+
+@SAME_DAY
+@pytest.mark.parametrize(
+    ("last", "stays"),
+    [("08:50", False), ("08:59", False), ("09:00", True), ("12:30", True)],
+)
+def test_the_morning_ends_at_nine_by_the_last_read_that_had_the_row(
+    tmp_path: Path, shape: Shape, last: str, stays: bool
+) -> None:
+    # The list is found empty at half past two. Whether it dropped the row that morning or
+    # moved on since is told by when the row was last there, not by when it was found gone.
+    lists = closed_since(tmp_path, shape, ["2027-01-12 05:10", f"2027-01-12 {last}"])
+    for when in ("2027-01-12 14:30", "2027-01-12 14:40", "2027-01-12 21:00"):
+        lists.read(shape.source, when, shape.body(local(when), ()))
+    assert lists.lit("2027-01-12 21:01") == (both(ALDER, TUESDAY, "CLOSED") if stays else {})
+    assert lists.shows("2027-01-12 21:01").opens == ()
+
+
+@SAME_DAY
+def test_reads_that_fail_through_the_morning_never_bring_a_closing_back(
+    tmp_path: Path, shape: Shape
+) -> None:
+    lists = closed_since(tmp_path, shape, ["2027-01-12 05:10"])
+    for when in ("2027-01-12 05:40", "2027-01-12 07:00", "2027-01-12 08:30"):
+        lists.read(shape.source, when, 503)
+    assert lists.lit("2027-01-12 08:31") == {}  # the hold has ended
+    for when in ("2027-01-12 10:00", "2027-01-12 10:10"):
+        lists.read(shape.source, when, shape.body(local(when), ()))
+        assert lists.lit(when) == {}
+
+
+def unending(shape: Shape, today: date, said: Said) -> bytes:
+    """The list with one closing "until further notice", still on it on ``today``."""
+    if shape is WDEL:
+        return widget(today, {said.day: filed(said, words="Closed Until Further Notice")})
+    sentence = (
+        "All schools in SYNTHETIC Alder County will be closed on Tue. Jan. 12, 2027 "
+        "until further notice due to snow."
+    )
+    return feed(posting(said, sentence))
+
+
+@pytest.mark.parametrize("shape", [WDEL, FEED], ids=lambda one: one.source)
+@pytest.mark.parametrize("posted", ["2027-01-11 18:02", "2027-01-12 05:12"])
+def test_until_further_notice_lights_no_day_after_its_own(
+    tmp_path: Path, shape: Shape, posted: str
+) -> None:
+    body = unending(shape, TUESDAY, Said(posted=posted))
+    lists = shape.lists(tmp_path)
+    lists.warm(posted, {shape.source: shape.body(local(posted), ())})
+    for when in ("2027-01-12 05:20", "2027-01-12 23:50"):
+        lists.read(shape.source, when, body)
+        assert lists.lit(when) == both(ALDER, TUESDAY, "CLOSED")
+    # Just after midnight, before a read of the new day, and after reads that still have it.
+    assert lists.lit("2027-01-13 00:01") == {}
+    for when in ("2027-01-13 00:20", "2027-01-13 05:10"):
+        lists.read(shape.source, when, body)
+        assert lists.lit(when) == {}
+
+
 # --- WDEL's own -----------------------------------------------------------------------------------
 
 
@@ -663,14 +763,19 @@ def test_west_virginias_feed_moving_to_the_next_day_keeps_this_days_closings(
     assert {day for _school, day in lists.lit("2027-01-13 05:11")} == {WEDNESDAY}
 
 
-def test_west_virginias_feed_with_nothing_posted_opens_no_one(tmp_path: Path) -> None:
+def test_west_virginias_feed_cleared_in_the_afternoon_keeps_the_day_and_opens_no_one(
+    tmp_path: Path,
+) -> None:
+    # In the morning it was taken back (above). After it the day's closings are over or the feed
+    # has moved on: they are as true as they were.
     lists = wv(tmp_path)
-    lists.read(FEED.source, "2027-01-12 05:10", feed(posting(Said())))
-    for when in ("2027-01-12 05:40", "2027-01-12 06:10"):
+    for when in ("2027-01-12 05:10", "2027-01-12 09:10", "2027-01-12 13:10"):
+        lists.read(FEED.source, when, feed(posting(Said())))
+    for when in ("2027-01-12 13:40", "2027-01-12 14:10"):
         lists.read(FEED.source, when, feed())
-    merged = lists.shows("2027-01-12 06:11")
+    merged = lists.shows("2027-01-12 14:11")
     assert merged.opens == ()
-    assert lists.lit("2027-01-12 06:11") == both(ALDER, TUESDAY, "CLOSED")
+    assert lists.lit("2027-01-12 14:11") == both(ALDER, TUESDAY, "CLOSED")
 
 
 def test_west_virginias_page_never_takes_a_tv_lists_closing_away(tmp_path: Path) -> None:

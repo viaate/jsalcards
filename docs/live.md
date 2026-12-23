@@ -611,6 +611,18 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     for Tuesday in new words. A row that keeps its day and changes its status is new words, posted
     since the last read without them: a delay raised to a closing outranks what a TV list said
     before it.
+  - Its status is for that day alone. "Closed until further notice" adds no later day, as it does
+    for a TV list's row: such a list says the next day in a row of its own.
+  - Where the list still shows a day's rows that morning (`MORNING_LISTS` in
+    `snowlight/live/provenance.py`: West Virginia's lists and WDEL's widget), a row that was not
+    seen there at 9 AM or later of its own day, and is gone, was taken back and goes dark, its
+    whole day with it or not. So a closing for Tuesday that is corrected at 5:30 AM to Wednesday
+    leaves Tuesday, and a list cleared then leaves the day dark, never open. What counts is the
+    last read that had the row, not the one that found it gone, so a morning of failed reads
+    brings nothing back. A row gone later stays to the end of its day, as a TV list's does: the
+    list may have moved on to the next day. The archive holds West Virginia's lists with their
+    own day at 8:56 AM and 12:45 PM and no posting for a next day before 11:08 AM, and WDEL's
+    widget with its own at 12:46 PM.
   - A row for a day that is over is dropped at the read (`source_read` in
     `snowlight/live/reads.py`), and a read that holds no other counts as empty, judged from old
     rows. A list left over from yesterday, or an old copy of one, lights nothing.
@@ -693,8 +705,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   - The lists hold one day's announcements at a time (six filled captures, January 2025 to
     February 2026: none of a day that was over). A row gone while the list still has others of its
     day was taken back and goes dark at that read (`DAY_LISTS` in `snowlight/live/provenance.py`).
-    One gone with its whole day stays to the end of that day, as a TV list's does: the list has
-    moved on to the next day, or was cleared.
+    One gone with its whole day was taken back in the morning, and after 9 AM stays to the end of
+    that day (above).
   - Whether every county posts there is not known, so its silence is no word (`SILENT_LISTS`).
 - **Alabama's and Louisiana's lists** (`alsde-statewide`, `gohsep-parish-schools`) light since
   Dec 23, 2026, as South Carolina's does: each row its own day, held to the one district of its
