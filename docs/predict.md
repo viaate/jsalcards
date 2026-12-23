@@ -2330,7 +2330,7 @@ in turn, each on top of what was already in:
 |---|---|---|
 | The whole window | the forecast period under way counted whole, as the climate was fitted | out: its primary bound was +0.0024 against +0.002; every guard held |
 | **The levels** | advisory 25%, warning 57% | **in**: every gate and guard held |
-| A steeper advisory day | more rise for more snow than usual | out: it moved 2 warning chances, where none was allowed, so it was never scored |
+| A steeper advisory day | more rise for more snow than usual | out: it moved 2 warning chances, where none was allowed, so it was never scored (tried again the same day with that clause eased, and out again: "The 24-hour forecast read", below) |
 
 The levels against the code of that morning, on the same district-days (A before is that code; a
 Brier score is lower when better; the interval is 90%, by storm on the live board and by date in the
@@ -2502,6 +2502,55 @@ drill's days with no alert are the same, and `tests/competitor/test_trial_parity
 side. The stage-1 bytes still hold: `world.before_dec_22` puts the levels back, and the drill's
 story and the trial's passes then publish and freeze, byte for byte, what the code before stage 2
 did. A test that pinned the old levels pins the new ones as strictly.
+
+## The 24-hour forecast read (Dec 22, 2026: tried, not served, the result of a registered test)
+
+**What was tried.** The forecast's part of a chance counts snow and ice from 9 PM the evening before,
+so what falls in the afternoon and early evening is left out. The change counted the four whole
+forecast periods from noon to noon Central instead, on alert days and on days with no alert, against
+past forecasts counted the same way, with each district's usual snow solved again. **It failed, so no
+chance changed: the read still starts at 9 PM.**
+
+**The rule, and its result.** The arm, the sets, every gate and every guard were written down and
+hashed before the first score, and it was scored once. The live board's outcomes were known by then,
+so the two states' records decided. A negative change in Brier score is better; intervals are 90%, by
+date in the records and by storm on the live board.
+
+| What was asked | Result | Limit | |
+|---|---|---|---|
+| Change in Brier, the two states equally, the level of each class taken out (11,510 district-days: Rhode Island on 63 dates, Missouri on 53) | +0.0010 (-0.0042 to +0.0058; with a second seed -0.0040 to +0.0060). Rhode Island +0.0022, Missouri -0.0002 | upper end below 0 | **out** |
+| The same with the level left in | +0.0019 (-0.0041 to +0.0073) | at most 0 | **out** |
+| Open warning days said at 50% or more, per 100 | Rhode Island 75.2 to 72.8; Missouri 66.3 to 68.6 (169 to 175 of 255) | 2.0 more | **out** in Missouri, by one day |
+| Closings caught at 50%, and at 25% | 41.5% to 36.5%; 82.7% to 79.6% | 1 point fewer | **out**, both |
+| Order inside a day (log-likelihood a district-day, higher is better) | +0.0024 (-0.0025 to +0.0078; second seed -0.0024 to +0.0077) | at least 0, lower end at least -0.005 | in |
+| The live board this winter, Missouri out (2,192 rows, 25 storms) | -0.015 (-0.047 to +0.003) | at most 0 | in |
+
+Every other gate and guard that was judged held (the words are judged on a build, and there was none).
+A failure here says "not shown", not "shown to be wrong".
+
+- **On the live board it looked far better, and that did not count for it.** Closings caught at 25%
+  went from 218 to 364 of 489 and the chance that a day that closed stands over one that did not, on
+  the same day, from 0.69 to 0.85. Worked out after the score, so it explains and tests nothing:
+  nearly all of that is one storm, Dec 15. Without that day the change in Brier is +0.0020, worse.
+- **Why it lost**, worked out after the score too: the usual snow is solved again on 24 hours, so a
+  storm that falls only after 6 PM Central is held against a bigger usual and reads lower. In the
+  records most such warning days closed.
+- **Days with no alert.** Over all 28,778,977 of them in eight winters each zone's average moved by at
+  most 0.0135 points, inside the limit of 0.02, which was ruled before the score to be over every such
+  day. Over the 751,809 with snow or ice in the forecast alone, every zone moved by more than that:
+  Central -0.15 points, Mountain -0.30, Pacific +0.34, Eastern +0.25, Arizona +0.70 (the nation +0.09,
+  from 5.45% to 5.54%). The change should not be read as one that leaves those days alone.
+
+**A steeper advisory day, tried a second time.** It is the third candidate of the table above in "The
+levels of Dec 22", with the clause that stopped it there eased before any score. It is out again, by
+another guard and with no outcome read: it lowers days with no alert. The Eastern zone's average falls
+by 0.0326 points (Mountain 0.0273) where 0.02 is the limit, and by 0.0247 on top of the 24-hour read,
+and the days with no alert at 25% or more go from 7,329 to 4,212. A no-alert day may not read over the
+same district's advisory day, and the steeper rise makes that advisory day read lower on middling
+snow. Whether it sorts advisory days better was never computed.
+
+Neither change may be scored again on these days. A change that failed may come back only under a new
+registered rule, on live days from Jan 4, 2027 that no change was scored on.
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
